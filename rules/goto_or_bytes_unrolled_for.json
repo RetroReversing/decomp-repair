@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "goto_or_bytes_unrolled_for",
+  "description": "The search's form of the same draft as m2c_frame_bytes_or_unrolled_for, after its temporaries were folded and the buffer was declared an array: `i = 4; if (r == 0) { *p = buf[0]; *p = *p | buf[1]; .. buf[3]; loop: { q = &buf[i]; *p = *p | q[0]; .. q[3]; i += 4; } if (i != N) { goto loop; }`. Written as the loop IDO -O2 unrolled, `*p = buf[0]; for (i = 1; i < N; i++) { *p |= *(&buf[0] + i); }`. Case: an 88-instruction N64 function, libultra's Game Boy pak status (ido-5.3 -O2 -mips2 -G 0 -non_shared), from a searched near-match: 1989 -> 1612 alone, and with callee_arity_trim 31, where the pair without this loop stays at 1754.",
+  "families": [
+    "goto_or_bytes_unrolled_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    },
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<i>@IDENT@) = 4;\\n(?P<g1>[ \\t]*if \\([^;\\n]*\\) \\{\\n)(?P<il2>[ \\t]*)\\*(?P<p>@IDENT@) = (?:\\(u8\\) )?\\(?(?P<s>\\w+)\\[0\\]\\)?;\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=s)\\[1\\];\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=s)\\[2\\];\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=s)\\[3\\];\\n[ \\t]*(?P<lab>\\w+): \\{\\n[ \\t]*(?P<q>\\w+) = &(?P=s)\\[(?P=i)\\];\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=q)\\[0\\];\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=q)\\[1\\];\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=q)\\[2\\];\\n(?:[ \\t]*(?P<t>\\w+) = (?P=q)\\[3\\];\\n[ \\t]*\\*(?P=p) = \\*(?P=p) \\| \\((?P=t) & 0xFF\\);\\n|[ \\t]*\\*(?P=p) = \\*(?P=p) \\| (?P=q)\\[3\\];\\n)[ \\t]*(?P=i) \\+= 4;\\n[ \\t]*\\} if \\((?P=i) != (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{ goto (?P=lab); \\}\\n",
+      "replace": "{g1}{il2}*{p} = {s}[0];\n{il2}for ({i} = 1; {i} < {n}; {i}++) { *{p} |= *(&{s}[0] + {i}); }\n"
+    }
+  ],
+  "children": {
+    "all": "goto_or_bytes_unrolled_for"
+  }
+}

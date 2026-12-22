@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "guard_status_and_result_one_local",
+  "description": "One status local that m2c gives a name per call: a first guard's (`a = f(..); if (a != 0) { return a; }`), a second call's (`b = g(..); v = b; if (b == 0) { .. } else if (b == K) { v = E; } return v;`) and the one returned. All written with the returned one, and the declarations of the others dropped: IDO -O2 gives each declared scalar a frame word though it lives in a register, so the frame is 8 bytes too large with the three. Taken only when the guard's local is named nowhere else and the arms of the second test never name `b`. `m2c_call_result_code_local` and `status_pair_one_local` need the mapped code before the guard; here it is the function's last arm. Case: an 88-instruction N64 function, libultra's Game Boy pak status (ido-5.3 -O2 -mips2 -G 0 -non_shared), 2 -> 0 as the last edit on m2c's draft.",
+  "families": [
+    "guard_status_and_result_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 167,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 (?P<r>@IDENT@);\\n(?=(?:(?!\\b(?P=r)\\b)[\\s\\S])*^[ \\t]*(?P=r) = [^;\\n]+;\\n[ \\t]*if \\((?P=r) != 0\\) \\{\\n[ \\t]*return (?P=r);\\n(?![\\s\\S]*\\b(?P=r)\\b)[\\s\\S]*^[ \\t]*\\} else if \\([^;\\n]*\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*return (?P=v);)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*if \\((?P=r) != 0\\) \\{\\n(?P<in>[ \\t]*)return (?P=r);\\n(?![\\s\\S]*\\b(?P=r)\\b)(?=[\\s\\S]*^[ \\t]*\\} else if \\([^;\\n]*\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*return (?P=v);\\s*\\})",
+      "replace": "{lead}{v} = {c};\n{lead}if ({v} != 0) {\n{in}return {v};\n"
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<r>@IDENT@);\\n(?=(?:(?!\\b(?P=r)\\b)[\\s\\S])*^[ \\t]*(?P=r) = [^;\\n]+;\\n[ \\t]*(?P<v>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=r) == 0\\) \\{\\n(?:(?!\\b(?P=r)\\b)[\\s\\S])*^[ \\t]*\\} else if \\((?P=r) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=v) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*return (?P=v);)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=r) == 0\\) \\{\\n(?P<body>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)(?P<e>^[ \\t]*\\} else if \\()(?P=r)(?P<f> == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=v) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*return (?P=v);)",
+      "replace": "{lead}{v} = {c};\n{lead}if ({v} == 0) {\n{body}{e}{v}{f}"
+    }
+  ],
+  "children": {
+    "all": "guard_status_and_result_one_local"
+  }
+}

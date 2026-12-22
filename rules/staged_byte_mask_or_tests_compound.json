@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "staged_byte_mask_or_tests_compound",
+  "description": "A byte behind a pointer masked, OR-ed with another and then tested twice, as m2c stages it (`t1 = x & K; *p = t1; t2 = t1 | e; v = t2 & 0xFF; *p = t2; if (!(v & A)) { .. } else if (v & B)`), written on the byte itself: `*p = x & K; *p |= e; if (!(*p & A)) { .. } else if (*p & B)`. IDO -O2 forwards the stored byte and its `andi 0xff` by itself; the staged word and byte locals take frame homes and other registers. Only when nothing after the second test names the three locals. Case: an 88-instruction N64 function, libultra's Game Boy pak status (ido-5.3 -O2 -mips2 -G 0 -non_shared), 66 -> 12 after m2c_frame_bytes_or_unrolled_for (11692 -> 11287 on the draft alone).",
+  "families": [
+    "staged_byte_mask_or_tests_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    },
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>\\w+) = (?P<x>\\*?\\w+) & (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n[ \\t]*\\*(?P<p>@IDENT@) = (?P=t1);\\n[ \\t]*(?P<t2>\\w+) = (?P=t1) \\| (?P<e>[^;\\n]+);\\n[ \\t]*(?P<v>\\w+) = (?P=t2) & 0xFF;\\n[ \\t]*\\*(?P=p) = (?P=t2);\\n(?P<g1>[ \\t]*if \\(!?\\(?)(?P=v)(?P<g2> & (?:0[xX][0-9a-fA-F]+|[0-9]+)\\)[^;]*;\\s*\\} else if \\()(?P=v)(?P<g3> & (?:0[xX][0-9a-fA-F]+|[0-9]+)\\))(?![\\s\\S]*\\b(?:(?P=t1)|(?P=t2)|(?P=v))\\b)",
+      "replace": "{lead}*{p} = {x} & {k};\n{lead}*{p} |= {e};\n{g1}*{p}{g2}*{p}{g3}"
+    }
+  ],
+  "children": {
+    "all": "staged_byte_mask_or_tests_compound"
+  }
+}

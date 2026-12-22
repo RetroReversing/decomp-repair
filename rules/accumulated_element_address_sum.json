@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "accumulated_element_address_sum",
+  "description": "A counted loop whose one statement accumulates a local byte buffer's element (`for (i = 1; i < 32; i++) { *p |= buf[i]; }`) reading it as `*(&buf[0] + i)`. IDO -O2 turns the counter of `buf[i]` into a pointer stepped to an end address (`addiu $v0, $sp, 0x2c; addiu $v1, $sp, 0x48; .. lbu $t1, -3($v0)`); with the explicit address sum it keeps the counter and adds it to the buffer's address each pass (`addu $v0, $a3, $v1`), and the address becomes one value with the calls that are given the buffer (`addiu $a3, $sp, 0x28` in branch slots). A pointer local (`u8 *q = buf; .. q[i]`) gives the same code. The guard asks the target for that sum: a counter added to a register, a byte read through it and the counter stepped. Case: an 88-instruction N64 function, libultra's Game Boy pak status (ido-5.3 -O2 -mips2 -G 0 -non_shared), from the plain source with the loop as `buf[i]`: 1540 -> 0.",
+  "families": [
+    "accumulated_element_address_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    },
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\bfor \\((?P<i>@IDENT@) = (?:0|1); (?P=i) (?:<|!=) (?:0[xX][0-9a-fA-F]+|[0-9]+); (?:(?P=i)\\+\\+|(?P=i) \\+= 1)\\) \\{?\\s*[^;{}\\n]*?[|&^+-]?= [^;{}\\n]*?)(?<![\\w.>*])(?P<s>@IDENT@)\\[(?P=i)\\](?=[^;\\[\\]]*;)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, (?P<c>\\$\\w+)\\nlbu \\$\\w+, (?:0x)?0?\\((?P=a)\\)\\n(?:[^\\n]*\\n)?addiu (?P=c), (?P=c), (?:0x)?[14]$"
+        }
+      ],
+      "replace": "{h}*(&{s}[0] + {i})"
+    }
+  ],
+  "children": {
+    "all": "accumulated_element_address_sum"
+  }
+}

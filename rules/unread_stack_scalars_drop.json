@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unread_stack_scalars_drop",
-  "description": "m2c's stack scalars nothing in the function mentions again (`s32 sp48; s32 sp44;`) dropped, all of them in one child. At IDO -O1 each still takes a frame home, so the frame is too large or the homes below them move down. `ido_sp_frame_gaps` drops them only while it lays the frame out again; this is the drop alone, which pays off once the other locals' declarations are in order (`register_locals_below_stack_locals`). Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 1506 alone, 28 -> 0 as the last step. Also m2c's `temp_`/`var_` and the search's `__repair_` scalars, 64-bit ones, and a name whose only other mention is another scope's declaration of it (312-instruction save-record checker, same profile: 1142 -> 1051). The second place is m2c's pointers (`u8 *temp_a0_9;`), left when a draft's cursor chain has become packets on the parameter: IDO -O2 gives them frame homes too (227-instruction background drawer, ido-5.3 -O2 -mips2, 8 -> 0).",
+  "description": "m2c's stack scalars nothing in the function mentions again (`s32 sp48; s32 sp44;`) dropped, all of them in one child. At IDO -O1 each still takes a frame home, so the frame is too large or the homes below them move down. `ido_sp_frame_gaps` drops them only while it lays the frame out again; this is the drop alone, which pays off once the other locals' declarations are in order (`register_locals_below_stack_locals`). Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 1506 alone, 28 -> 0 as the last step. Also m2c's `temp_`/`var_` and the search's `__repair_` scalars, 64-bit ones, and a name whose only other mention is another scope's declaration of it (312-instruction save-record checker, same profile: 1142 -> 1051). The second place is m2c's pointers (`u8 *temp_a0_9;`), left when a draft's cursor chain has become packets on the parameter: IDO -O2 gives them frame homes too (227-instruction background drawer, ido-5.3 -O2 -mips2, 8 -> 0). The names a search or an agent shortens (`u8 temp3;`, `s32 tmp;`) count too: the last frame word but one of an 88-instruction N64 function (ido-5.3 -O2 -mips2 -G 0), 31 -> 17 on a searched near-match.",
   "families": [
     "unread_stack_scalars_drop"
   ],
@@ -11,11 +11,11 @@
   "order": 100,
   "sites": [
     {
-      "match": "^[ \\t]*(?:[su](?:8|16|32|64)|int|f32|f64)[ \\t]+(?P<v>sp[0-9A-F]+|temp_\\w+|var_\\w+|__repair_\\w+)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![su]32 )(?<![su]16 )(?<![su]64 )(?<![su]8 )(?<!int )(?<!f32 )(?<!f64 )\\b(?P=v)\\b)",
+      "match": "^[ \\t]*(?:[su](?:8|16|32|64)|int|f32|f64)[ \\t]+(?P<v>sp[0-9A-F]+|te?mp\\w*|var_\\w+|__repair_\\w+)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![su]32 )(?<![su]16 )(?<![su]64 )(?<![su]8 )(?<!int )(?<!f32 )(?<!f64 )\\b(?P=v)\\b)",
       "replace": ""
     },
     {
-      "match": "^[ \\t]*(?:[su](?:8|16|32|64)|void|f32|f64)[ \\t]*\\*+[ \\t]*(?P<v>temp_\\w+|var_\\w+)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^[ \\t]*(?:[su](?:8|16|32|64)|void|f32|f64)[ \\t]*\\*+[ \\t]*(?P<v>te?mp\\w*|var_\\w+)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": ""
     }
   ],
