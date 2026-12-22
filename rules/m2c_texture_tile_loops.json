@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_texture_tile_loops",
+  "description": "m2c's draft of a drawer that covers the screen with texture tiles, two nested loops around gDPLoadTextureTile, gDPSetTileSize and gSPTextureRectangle on a cursor parameter, written from those macros. m2c writes the eleven packets as stores through a temporary each (`temp_a0_10 = var_a0 + 8; ... M2C_FIELD(temp_a0_10, s32 *, 8) = 0xE6000000;`), the shared words in locals, the inner loop as a `goto` and the outer one as `do { } while (y != END)` with the next row in a stack word. The child is `for (y = 0; y < END; y += H) { for (x = 0; x < END; x += W) { ... } }` with a `{ u8 *__pkt = arg0; arg0 += 8; w0; w1; }` a packet on the parameter itself, each composite macro on one source line, the corners as the macro's masked shifts (`((u32) (x << 2) & 0xFFF) << 12`; `x * 4` scores 9469) and the line width as the macro's own sum, `((((x + 63) - x + 1) * 2) + 7) >> 3`, which leaves the target's `addiu 0x87; sra 3` (written `0x87 >> 3` or `0x10`, 4037). m2c_packet_run_param_cursor then writes the packets above the loops. Case: a 227-instruction N64 background drawer (ido-5.3 -O2 -mips2), 22268 -> 10336 -> 4974, then gbi_packet_macro_words, the byte parameters and unread_stack_scalars_drop to 0.",
+  "families": [
+    "m2c_texture_tile_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 180,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = temp_\\w+ \\+ 8;\\s*(?P<y>@IDENT@) = 0;\\s*do \\{\\s*(?P<yn>@IDENT@) = (?P=y) \\+ (?P<h>\\w+);\\s*(?P<ul>@IDENT@) = \\((?P=y) \\* 4\\) & 0xFFF;\\s*(?P<lr>@IDENT@) = \\(\\((?P=y) \\+ (?P<h1>\\w+)\\) \\* 4\\) & 0xFFF;\\s*(?P<sp>@IDENT@) = (?P=yn);\\s*(?P<x>@IDENT@) = 0;\\s*(?P<loop>@IDENT@):\\s*M2C_FIELD\\((?P=c), s32 \\*, 0\\) = (?P<fd>0xFD\\w{6});[^{}]*?M2C_FIELD\\((?P=c), s32 \\*, 4\\) = (?P<img>@IDENT@);[^{}]*?(?P<sz>@IDENT@) = \\(\\(\\((?P<n>\\w+) >> 3\\) & 0x1FF\\) << 9\\) \\| (?P<f5>0xF5\\w{6});\\s*(?P<ux>@IDENT@) = \\(\\((?P=x) \\* 4\\) & 0xFFF\\) << 0xC;[^{}]*?8\\) = (?P=sz);[^{}]*?4\\) = (?P<t7>0x07\\w{6});[^{}]*?= 0xE6000000;[^{}]*?\\((?P=ux) \\| 0xF4000000 \\| (?P=ul)\\);\\s*(?P<rx>@IDENT@) = \\(\\(\\((?P=x) \\+ (?P<w1>\\w+)\\) \\* 4\\) & 0xFFF\\) << 0xC;[^{}]*?\\((?P=rx) \\| 0x07000000 \\| (?P=lr)\\);[^{}]*?= 0xE7000000;[^{}]*?8\\) = (?P=sz);[^{}]*?4\\) = (?P<t0>\\w+);\\s*(?P<xn>@IDENT@) = (?P=x) \\+ (?P<w>\\w+);[^{}]*?\\((?P=rx) \\| (?P=lr)\\);[^{}]*?\\((?P=ux) \\| 0xF2000000 \\| (?P=ul)\\);[^{}]*?4\\) = (?P<ts>\\w+);[^{}]*?= 0xF2000000;[^{}]*?\\(\\(\\(\\(\\((?P=xn) \\* 4\\) - 1\\) & 0xFFF\\) << 0xC\\) \\| 0xE4000000 \\| \\(\\(\\((?P=yn) \\* 4\\) - 1\\) & 0xFFF\\)\\);[^{}]*?\\((?P=ux) \\| (?P=ul)\\);[^{}]*?= 0xE1000000;[^{}]*?4\\) = (?P<st>\\w+);\\s*(?P=x) = (?P=xn);[^{}]*?= 0xF1000000;[^{}]*?4\\) = (?P<d>\\w+);\\s*(?P=c) = temp_\\w+ \\+ 8;\\s*if \\((?P=xn) != (?P<xe>\\w+)\\) \\{\\s*goto (?P=loop);\\s*\\}\\s*(?P=y) = (?P=sp);\\s*\\} while \\((?P=y) != (?P<ye>\\w+)\\);\\s*return (?P=c);",
+      "where": [
+        {
+          "asm_matches": "^sra \\$\\w+, \\$\\w+, 3$"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$zero, {n}$"
+        }
+      ],
+      "replace": "{l}for ({y} = 0; {y} < {ye}; {y} += {h}) {\n{l}    for ({x} = 0; {x} < {xe}; {x} += {w}) {\n{l}        { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = {fd}; *(u32 *) (__pkt + 4) = (u32) {img}; } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = {f5} | ((((u32) ((((({x} + {w1}) - {x} + 1) * 2) + 7) >> 3)) & 0x1FF) << 9); *(u32 *) (__pkt + 4) = {t7}; } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xE6000000; *(u32 *) (__pkt + 4) = 0; } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xF4000000 | ((((u32) ({x} << 2)) & 0xFFF) << 12) | ((((u32) ({y} << 2)) & 0xFFF)); *(u32 *) (__pkt + 4) = 0x07000000 | ((((u32) (({x} + {w1}) << 2)) & 0xFFF) << 12) | ((((u32) (({y} + {h1}) << 2)) & 0xFFF)); } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xE7000000; *(u32 *) (__pkt + 4) = 0; } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = {f5} | ((((u32) ((((({x} + {w1}) - {x} + 1) * 2) + 7) >> 3)) & 0x1FF) << 9); *(u32 *) (__pkt + 4) = {t0}; } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xF2000000 | ((((u32) ({x} << 2)) & 0xFFF) << 12) | ((((u32) ({y} << 2)) & 0xFFF)); *(u32 *) (__pkt + 4) = ((((u32) (({x} + {w1}) << 2)) & 0xFFF) << 12) | ((((u32) (({y} + {h1}) << 2)) & 0xFFF)); }\n{l}        { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xF2000000; *(u32 *) (__pkt + 4) = {ts}; }\n{l}        { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xE4000000 | ((((u32) ((({x} + {w}) << 2) - 1)) & 0xFFF) << 12) | ((((u32) ((({y} + {h}) << 2) - 1)) & 0xFFF)); *(u32 *) (__pkt + 4) = ((((u32) ({x} << 2)) & 0xFFF) << 12) | ((((u32) ({y} << 2)) & 0xFFF)); } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xE1000000; *(u32 *) (__pkt + 4) = {st}; } { u8 *__pkt = arg0; arg0 += 8; *(u32 *) __pkt = 0xF1000000; *(u32 *) (__pkt + 4) = {d}; }\n{l}    }\n{l}}\n{l}return arg0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_texture_tile_loops"
+  }
+}
