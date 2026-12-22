@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "local_stepped_in_place",
-  "description": "A local m2c sets in one expression, written as the source stepped it, one operation a statement in the same local: a word loaded through a loaded pointer (`p = *(T *) t[i];` -> `p = (T) t[i]; p = *(T *) p;`), a difference shifted down (`n = (a - b) >> 4;` -> `n = a - b; n >>= 4;`), and a sum kept and stored (`p = (T) (t[i] + d); t[i] = (u32) p;` -> `t[i] += d; p = (T) t[i];`). SN GCC 2.7.2 gives the half-way value of the one-expression form a scratch register of its own; the stepped local holds it in the local's register (`lw $a2, 16($a0); lw $a2, 0($a2)`; `subu $a3; srl $a3, $a3, 4`), and the stored-first sum leaves `addu $v0; move $a2, $v0; sw $a2`. Each site is taken only when the target has that shape. A shifted difference stored to memory (`t[2] = (a - b) >> 4;`) is worked out in an integer local that is dead there: the next statement naming it, in the same straight line, clears it (`n = a - b; n >>= 4; t[2] = n;`). A float average scaled in double, `v = (f32) (((f64) (v / 5.0f)) * 0.5);`, is `v = v / 5.0f; v = v * 0.5;`: IDO -O1 stores the quotient to v's frame home as well (`div.s $f18; cvt.d.s $f6, $f18; .. swc1 $f18, 0x2c($sp)`), one swc1 the one-expression form lacks (539 -> 439 alone, the last 100 of a 203-instruction N64 texture generator).",
+  "description": "A local m2c sets in one expression, written as the source stepped it, one operation a statement in the same local: a word loaded through a loaded pointer (`p = *(T *) t[i];` -> `p = (T) t[i]; p = *(T *) p;`), a difference shifted down (`n = (a - b) >> 4;` -> `n = a - b; n >>= 4;`), and a sum kept and stored (`p = (T) (t[i] + d); t[i] = (u32) p;` -> `t[i] += d; p = (T) t[i];`). SN GCC 2.7.2 gives the half-way value of the one-expression form a scratch register of its own; the stepped local holds it in the local's register (`lw $a2, 16($a0); lw $a2, 0($a2)`; `subu $a3; srl $a3, $a3, 4`), and the stored-first sum leaves `addu $v0; move $a2, $v0; sw $a2`. Each site is taken only when the target has that shape. A shifted difference stored to memory (`t[2] = (a - b) >> 4;`) is worked out in an integer local that is dead there: the next statement naming it, in the same straight line, clears it (`n = a - b; n >>= 4; t[2] = n;`). A float average scaled in double, `v = (f32) (((f64) (v / 5.0f)) * 0.5);`, is `v = v / 5.0f; v = v * 0.5;`: IDO -O1 stores the quotient to v's frame home as well (`div.s $f18; cvt.d.s $f6, $f18; .. swc1 $f18, 0x2c($sp)`), one swc1 the one-expression form lacks (539 -> 439 alone, the last 100 of a 203-instruction N64 texture generator). A float local or parameter whose narrowed double step is worked out inside the last `return`, `return (f32) (1.0 - (2.0 * (f64) (f32) ((f64) v - 0.5)));`, is stepped first, `v = (f32) ((f64) v - 0.5); return (f32) (1.0 - (2.0 * (f64) v));`: IDO -O2 then converts the difference back into v's own register (`cvt.d.s $ft0, $fa1; sub.d $ft1, $ft0, $ft5; cvt.s.d $fa1, $ft1`) where the one-expression form takes the next temporary and moves every one after it (25 -> 0 after dead_param_inplace_reuse's 55 -> 25, a 46-instruction N64 noise falloff; alone 55 -> 45).",
   "families": [
     "local_stepped_in_place",
     "local_stepped_in_place_one"
@@ -84,6 +84,15 @@
         }
       ],
       "replace": "{lead}{v} = {v} / {k};\n{lead}{v} = (f32) (((f64) {v}) {o} {d});"
+    },
+    {
+      "match": "(?P<before>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)return\\b(?=[^;{}\\n]*?\\(\\s*(?:f32|float)\\s*\\)\\s*\\(\\s*\\(\\s*(?:f64|double)\\s*\\)\\s*(?P<v>(?!D_)@IDENT@)\\s*[-+*/])(?P<pre>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*?)\\(\\s*(?:f32|float)\\s*\\)\\s*\\(\\s*\\(\\s*(?:f64|double)\\s*\\)\\s*(?P=v)\\s*(?P<o>[-+*/])\\s*(?P<d>\\d+\\.\\d*)\\s*\\)(?P<post>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*);",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.d\\.s (?P<x>\\$\\w+), (?P<r>\\$\\w+)\\n[\\s\\S]{0,40}?^(?:add|sub|mul|div)\\.d (?P<y>\\$\\w+), (?P=x), \\$\\w+\\n[\\s\\S]{0,40}?^cvt\\.s\\.d (?P=r), (?P=y)$"
+        }
+      ],
+      "replace": "{before}{lead}{v} = (f32) ((f64) {v} {o} {d});\n{lead}return{pre}{v}{post};"
     }
   ],
   "children": {
