@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "compound_assign_argument_next_local",
+  "description": "A compound assignment inside a call's argument (`f(..., (v += s) - 1, ...);`, optionally followed by `a = b;`) split into a block-local next value that the call reads and the variable takes afterwards (`{ __typeof__(v) v_next = v + s; f(..., v_next - 1, ...); a = b; v = v_next; }`). The in-argument assignment makes KMC GCC 2.7.2 write v back before the call and keep it in a call-saved register; the next-value local lets the update land after the call as in the target, and every loop register settles. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a sprite tile drawer's tiling loop advancing a coordinate by its step inside the draw call: 3180 -> 1505.",
+  "families": [
+    "compound_assign_argument_next_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@\\([^;{}\\n]*?)\\(\\s*(?P<v>@IDENT@)\\s*\\+=\\s*(?P<s>[^;{}()\\n]+?)\\s*\\)(?P<post>[^;{}\\n]*\\)\\s*;)[ \\t]*\\n(?P<after>[ \\t]*@IDENT@\\s*=\\s*@IDENT@\\s*;)[ \\t]*\\n",
+      "replace": "{lead}{\n{lead}    __typeof__({v}) {v}_next = {v} + {s:strip};\n{lead}    {pre}{v}_next{post}\n{lead}    {after:strip}\n{lead}    {v} = {v}_next;\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@\\([^;{}\\n]*?)\\(\\s*(?P<v>@IDENT@)\\s*\\+=\\s*(?P<s>[^;{}()\\n]+?)\\s*\\)(?P<post>[^;{}\\n]*\\)\\s*;)[ \\t]*\\n",
+      "replace": "{lead}{\n{lead}    __typeof__({v}) {v}_next = {v} + {s:strip};\n{lead}    {pre}{v}_next{post}\n{lead}    {v} = {v}_next;\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "compound_assign_argument_next_local"
+  }
+}

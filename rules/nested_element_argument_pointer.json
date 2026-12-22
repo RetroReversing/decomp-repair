@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "nested_element_argument_pointer",
+  "description": "A member of a nested array element passed straight to a call (`f(T[i].e[j].m, ...);`) read through a block-local pointer to the element (`{ __typeof__(&T[i].e[j]) elem = &T[i].e[j]; f(elem->m, ...); }`). KMC GCC 2.7.2 then computes the element address as one value and loads the member at its offset, in the order and registers the target has, rather than folding the member offset into the subscript arithmetic. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a sprite tile drawer passing a palette entry's data pointer from a per-slot table to a texture loader: 545 -> 60, then typed_member_slide reaches 0.",
+  "families": [
+    "nested_element_argument_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<e>@IDENT@\\[[^\\[\\];{}\\n]+\\]\\.@IDENT@\\[[^\\[\\];{}\\n]+\\])\\.(?P<m>@IDENT@)(?P<rest>\\s*,[^;{}\\n]*\\)\\s*;)[ \\t]*$",
+      "replace": "{lead}{\n{lead}    __typeof__(&{e}) elem = &{e};\n{lead}    {f}(elem->{m}{rest}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_element_argument_pointer"
+  }
+}
