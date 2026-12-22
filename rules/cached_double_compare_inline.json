@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "cached_double_compare_inline",
+  "description": "m2c's local for a converted float, `t = (f64) x; if (t == 0.0) { ..; return; } y = 1.0 - t;` (or the use in the `else`), written at both places it is read, `if ((f64) x == 0.0) .. 1.0 - (f64) x`. uopt keeps the one conversion in its register either way, but the local makes the compare name it first (`c.eq.d $f0, $f16`) where the target has the constant first (`c.eq.d $f16, $f0`); exchanging the operands in C does not turn it round. Case: a 52-instruction N64 vertex setter (IDO 5.3 -O2 -mips2), 5 -> 0.",
+  "families": [
+    "cached_double_compare_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "c.eq.d",
+            "c.lt.d",
+            "c.le.d"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>\\(\\s*f64\\s*\\)\\s*[^;{}=\\n]+);[ \\t]*\\n(?P<i>[ \\t]*if\\s*\\(\\s*)(?P=t)\\s*(?P<op>==|!=|<=?|>=?)\\s*(?P<k>-?[0-9.]+)\\s*\\)\\s*\\{(?P<arm>(?:(?!\\b(?P=t)\\b)[^{}])*)(?P<r>\\breturn\\s*;\\s*\\}\\s*)(?P<b>[^;{}\\n]*)\\b(?P=t)\\b(?P<c>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{i}{e} {op} {k}) {{arm}{r}{b}{e}{c}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>\\(\\s*f64\\s*\\)\\s*[^;{}=\\n]+);[ \\t]*\\n(?P<i>[ \\t]*if\\s*\\(\\s*)(?P=t)\\s*(?P<op>==|!=|<=?|>=?)\\s*(?P<k>-?[0-9.]+)\\s*\\)\\s*\\{(?P<arm>(?:(?!\\b(?P=t)\\b)[^{}])*)(?P<r>\\}\\s*else\\s*\\{\\s*)(?P<b>[^;{}\\n]*)\\b(?P=t)\\b(?P<c>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{i}{e} {op} {k}) {{arm}{r}{b}{e}{c}"
+    }
+  ],
+  "children": {
+    "all": "cached_double_compare_inline"
+  }
+}
