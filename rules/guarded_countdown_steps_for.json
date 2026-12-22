@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "guarded_countdown_steps_for",
+  "description": "m2c's guarded count-down whose body ends stepping other locals, `if (n != 0) { do { ..; p += K; x += dx; y += dy; } while (--n != 0); }`, written as the loop it came from, `for (; n != 0; n--, p += K, x += dx, y += dy) { .. }` (up to the last three steps, locals only, moved into the header after the counter's; the body has no nested block, `break` or `continue`). IDO -O1 loads every stack variable for its step in the order the steps are written and hands out temporaries in rotation, so the counter's step first gives the target's registers, and the counter's halfword is read before the pointer. Measured on one N64 cone-vertex loop (127 insns, ido-5.3 -O1 -mips1 -G 0): this for 345 -> 250 (every register and order row), `n--;` first in the do-while's body 1185. The counted-up sibling is counted_do_while_step_for; a guard with nothing but the counter's step is ido_countdown_for_lines.",
+  "families": [
+    "guarded_countdown_steps_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*do\\s*\\{(?P<body>(?:(?!\\bcontinue\\b|\\bbreak\\b)[^{}\\\"'])*;)\\s*(?P<a>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*(?P<b>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*(?P<c>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=n)\\s*(?:!=\\s*0\\s*)?\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "for (; {n} != 0; {n}--, {a:strip}, {b:strip}, {c:strip}) {{body}\n}"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*do\\s*\\{(?P<body>(?:(?!\\bcontinue\\b|\\bbreak\\b)[^{}\\\"'])*;)\\s*(?P<a>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*(?P<b>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=n)\\s*(?:!=\\s*0\\s*)?\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "for (; {n} != 0; {n}--, {a:strip}, {b:strip}) {{body}\n}"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{\\s*do\\s*\\{(?P<body>(?:(?!\\bcontinue\\b|\\bbreak\\b)[^{}\\\"'])*;)\\s*(?P<a>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=n)\\s*(?:!=\\s*0\\s*)?\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "for (; {n} != 0; {n}--, {a:strip}) {{body}\n}"
+    }
+  ],
+  "children": {
+    "all": "guarded_countdown_steps_for"
+  }
+}

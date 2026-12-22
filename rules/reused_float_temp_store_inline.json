@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "reused_float_temp_store_inline",
+  "description": "The first store through a temporary m2c reuses for another value, `t = (f32) (E); s = t;` with `t` next assigned again, written as `s = (f32) (E);`. The name is not the source's: IDO -O1 gives every named local a store of its own, so the temporary costs one extra `swc1`/`sw` to a frame slot the target fills only later. Only when the next mention of `t` is a new assignment, `t` is not named after a closing brace, and the value is already cast to `f32`, so dropping `t` changes no width. Case: an N64 cone-vertex loop (127 insns, ido-5.3 -O1 -mips1 -G 0), the one extra `swc1 $f16, 0x1c($sp)`: 250 -> 0 together with one of the block's `extern f64` pool constants written as its literal (double_literal_global); without the literal ugen drops the counter it just stored and reloads it (610), and the literal without this fold is 1150.",
+  "families": [
+    "reused_float_temp_store_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@)\\s*=(?!=)\\s*(?P<e>\\(\\s*(?:f32|float)\\s*\\)(?:(?!\\b(?P=t)\\b)[^;{}\\\"'])+?)\\s*;\\s*(?P<s>(?!(?P=t)\\b)@IDENT@)\\s*=\\s*(?P=t)\\s*;(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?<![\\w.>*&])(?P=t)\\s*=(?!=))(?![\\s\\S]*\\}[^{}]*\\b(?P=t)\\b)",
+      "replace": "{s} = {e:strip};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "reused_float_temp_store_inline",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
