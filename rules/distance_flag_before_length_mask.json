@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "distance_flag_before_length_mask",
+  "description": "A back reference's far bit taken after the length was masked out of the same token, `n = t & 7; if (n == 0) { .. } r = d - ((t & 8) << 11);`, written before it, stepped in its own statements: `r = d; r -= (t & 8) << 11; n = t & 7; if (n == 0) { .. }`. The target takes both masks together (`andi t9, t2, 0x8; andi t6, t2, 0x7`) ahead of the length's test; when length and token are one local the later place would read the bit after it was masked away. Only when the target has the two `andi`s of one register side by side. Case: a 224-instruction N64 decompressor of the public LZO1X kind (ido-5.3 -O1 -mips1 -G 0): 3622 -> 3047 as the third step.",
+  "families": [
+    "distance_flag_before_length_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*&\\s*(?P<m>[1-9])\\s*;(?P<b>\\s*if\\s*\\(\\s*(?P=n)\\s*==\\s*0\\s*\\)\\s*\\{(?:(?!\\bgoto\\b|\\breturn\\b|\\belse\\b)[\\s\\S])*?\\})\\s*(?P<r>@IDENT@)\\s*=\\s*\\(?\\s*(?P<d>@IDENT@)\\s*\\)?\\s*-\\s*\\(\\s*\\(\\s*(?P=t)\\s*&\\s*(?P<f>[1-9])\\s*\\)\\s*<<\\s*(?P<k>\\d+)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, (?P<t>\\$\\w+), 0x{f}\\nandi \\$\\w+, (?P=t), 0x{m}$"
+        }
+      ],
+      "replace": "{lead}{r} = {d};\n{lead}{r} -= ({t} & {f}) << {k};\n{lead}{n} = {t} & {m};{b}"
+    }
+  ],
+  "children": {
+    "all": "distance_flag_before_length_mask"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "zero_run_lookahead_while",
+  "description": "A run of zero bytes that extends a length, read one byte ahead by a draft or a search (`if (*p != 0) { goto L; } while (p[1] == 0) { n += 0xFF; p++; } L:`, `if (p[0] == 0) { while (p[1] == 0) { .. } }`, or m2c's `if (*p == 0) { do { c = p[1]; n += 0xFF; p += 1; } while (c == 0); }`), written as the loop it is, `while (*p == 0) { n += 0xFF; p++; }`. IDO -O1 rotates that loop: the entry tests `0(p)` and the body reads `1(p)` before the two steps with `beqz` back to itself, which is what the draft copied; the first two spellings also count one 0xFF too few. The target's four instructions are asked for. Case: a 224-instruction N64 decompressor of the public LZO1X kind (ido-5.3 -O1 -mips1 -G 0): three such runs, 6751 -> 5286 alone, 4961 -> 3622 after indexed_match_copy_postinc.",
+  "families": [
+    "zero_run_lookahead_while",
+    "zero_run_lookahead_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\*\\s*(?P<p>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=p)\\s*\\[\\s*1\\s*\\]\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*\\+=\\s*0[xX](?P<k>[0-9A-Fa-f]+)\\s*;\\s*(?:(?P=p)\\s*\\+\\+|\\+\\+\\s*(?P=p)|(?P=p)\\s*\\+=\\s*1)\\s*;\\s*\\}\\s*(?P=l)\\s*:(?![\\s\\S]*\\bgoto\\s+(?P=l)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x1\\((?P<p>\\$\\w+)\\)\\naddiu (?P<t>\\$\\w+), (?P=t), 0x(?i:{k})\\nbeqz (?P=r), \\S+\\naddiu (?P=p), (?P=p), 0x1$"
+        }
+      ],
+      "replace": "{lead}while (*{p} == 0) {\n{lead}    {t} += 0x{k};\n{lead}    {p}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*==\\s*0\\s*\\)\\s*\\{\\s*while\\s*\\(\\s*(?P=p)\\s*\\[\\s*1\\s*\\]\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*\\+=\\s*0[xX](?P<k>[0-9A-Fa-f]+)\\s*;\\s*(?:(?P=p)\\s*\\+\\+|\\+\\+\\s*(?P=p)|(?P=p)\\s*\\+=\\s*1)\\s*;\\s*\\}\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x1\\((?P<p>\\$\\w+)\\)\\naddiu (?P<t>\\$\\w+), (?P=t), 0x(?i:{k})\\nbeqz (?P=r), \\S+\\naddiu (?P=p), (?P=p), 0x1$"
+        }
+      ],
+      "replace": "{lead}while (*{p} == 0) {\n{lead}    {t} += 0x{k};\n{lead}    {p}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\*\\s*(?P<p>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<c>@IDENT@)\\s*=\\s*(?P=p)\\s*\\[\\s*1\\s*\\]\\s*;\\s*(?P<t>@IDENT@)\\s*\\+=\\s*0[xX](?P<k>[0-9A-Fa-f]+)\\s*;\\s*(?:(?P=p)\\s*\\+\\+|\\+\\+\\s*(?P=p)|(?P=p)\\s*\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=c)\\s*==\\s*0\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x1\\((?P<p>\\$\\w+)\\)\\naddiu (?P<t>\\$\\w+), (?P=t), 0x(?i:{k})\\nbeqz (?P=r), \\S+\\naddiu (?P=p), (?P=p), 0x1$"
+        }
+      ],
+      "replace": "{lead}while (*{p} == 0) {\n{lead}    {t} += 0x{k};\n{lead}    {p}++;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "zero_run_lookahead_while",
+    "each": {
+      "family": "zero_run_lookahead_while_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "compare_returns_nested_ternary",
+  "description": "Three returns of constants at a function's end, `if (a == b) { return X; } if (a < b) { return Y; } return Z;`, written as the one return they were, `return (a == b ? X : (a < b ? Y : Z));`. IDO -O1 gives each `?:` a temporary of its own and copies the inner one into the outer and that into `$v0` (`or $t4, $t5, $zero; .L: or $v0, $t4, $zero`), where the three returns set `$v0` three times; the copies are asked for. Case: a 224-instruction N64 decompressor of the public LZO1X kind (ido-5.3 -O1 -mips1 -G 0): 795 -> 5 near the end (7893 from 6751 alone: a source that is still far off shows it as a loss).",
+  "families": [
+    "compare_returns_nested_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>[^;{}()?]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<x>[^;{}?]+?)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P<c>[^;{}()?]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<y>[^;{}?]+?)\\s*;\\s*\\}\\s*return\\s+(?P<z>[^;{}?]+?)\\s*;(?=\\s*\\}?\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "asm_matches": "^or (?P<o>\\$t\\d), \\$t\\d, \\$zero\\n\\.?\\w+:\\nor \\$v0, (?P=o), \\$zero$"
+        }
+      ],
+      "replace": "{lead}return ({a} ? {x} : ({c} ? {y} : {z}));"
+    }
+  ],
+  "children": {
+    "all": "compare_returns_nested_ternary"
+  }
+}

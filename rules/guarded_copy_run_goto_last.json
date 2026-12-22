@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_copy_run_goto_last",
+  "description": "A guard whose arm repeats, statement for statement, the copy loop, the next token's read and the jump that end the function's main loop (`if (n < 4) { do { *d++ = *s++; } while (--n != 0); n = *s++; goto big; } .. do { .. } while (--n != 0); n = *s++; goto big;`), written as the `goto` into the loop's tail it was, on the last copy. The target branches forward to that one copy (`bnez $at, .L; nop`) where a second copy inverts the test and puts a loop behind it. identical_run_goto refuses a run that ends in a `goto`. Case: a 224-instruction N64 decompressor of the public LZO1X kind (ido-5.3 -O1 -mips1 -G 0): 1755 -> 795 once the length and the token are one local.",
+  "families": [
+    "guarded_copy_run_goto_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^;{}()]+)\\)\\s*\\{\\s*do\\s*\\{\\s*\\*\\s*(?P<d>@IDENT@)\\s*\\+\\+\\s*=\\s*\\*\\s*(?P<s>@IDENT@)\\s*\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P<t>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*;\\s*(?P=t)\\s*=\\s*\\*\\s*(?P=s)\\s*\\+\\+\\s*;\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}(?!\\s*else\\b)(?P<mid>(?:(?!\\bcopy_run_tail\\b)[\\s\\S])*\\n)(?P<tail>[ \\t]*do\\s*\\{\\s*\\*\\s*(?P=d)\\s*\\+\\+\\s*=\\s*\\*\\s*(?P=s)\\s*\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=t)\\s*!=\\s*0\\s*\\)\\s*;\\s*(?P=t)\\s*=\\s*\\*\\s*(?P=s)\\s*\\+\\+\\s*;\\s*goto\\s+(?P=l)\\s*;)",
+      "replace": "{lead}if ({c}) {\n{lead}    goto copy_run_tail;\n{lead}}{mid}copy_run_tail:\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_copy_run_goto_last"
+  }
+}
