@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "prototype_int_parameter_float_zero_mfc1",
+  "description": "A caller's prototype that declares an integer parameter where the target passes the float 0.0f in `$a1` or `$a2` through the FPU (`mtc1 $zero, $fs0` ... `mfc1 $a1, $fs0`): `void *f(s32 *, s32, f32);` called `f(p, 0, one)` builds the zero as `addu $a1, $zero, $zero`, and `void *f(s32 *, f32, f32);` builds it from the saved float zero. The callee may itself be defined with integer parameters (an 8-byte pair initialiser was): the caller declared its own prototype. The call needs no change, as the literal 0 converts. gcc_prototype_float_zero_fpu_arguments takes only an unprototyped callee given `0, 0`, and float_argument_prototype does not follow the zero through mfc1. One N64 record reset (KMC GCC 2.7.2 -g, 36 instructions): 485 -> 180, then the library's do-while removal reaches 0.",
+  "families": [
+    "prototype_int_parameter_float_zero_mfc1"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "mfc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,[ \\t]*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$[\\s\\S]*?^mfc1 \\$a1, \\$\\1$[\\s\\S]*?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,[ \\t]*f32[ \\t]*,[ \\t]*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$[\\s\\S]*?^mfc1 \\$a2, \\$\\1$[\\s\\S]*?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{tail}"
+    }
+  ],
+  "children": {
+    "all": "prototype_int_parameter_float_zero_mfc1"
+  }
+}
