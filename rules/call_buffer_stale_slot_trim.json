@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_buffer_stale_slot_trim",
+  "description": "A byte buffer declared for a call (`char buf[0x40]; f(buf, ...)`), where the target passes `$sp + 0x10` and our frame is 8 bytes larger than the target's with every instruction right: the buffer was 8 bytes smaller, `char buf[0x40 - 8];`. KMC GCC 2.7.2's combine folds a narrow load and its sign-extension shifts (`s16 n = G; ... n + 1`) into one `lh`, and the deleted shift's pseudo keeps its reference count, gets no register and is given an 8-byte stack slot by reload that nothing uses (hypothesis read from the -da dumps: the pseudo is listed `ST_REGS or none` in .lreg and absent from .greg's dispositions); so the original's buffer plus that slot fill the frame, and sizing the buffer to the whole reserved area (stack_buffer_frame_fit) is 8 too many. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4 -> 0 on a 60-instruction N64 table-append routine (frame 0x60 -> 0x58, the message buffer for an sprintf-style call).",
+  "families": [
+    "call_buffer_stale_slot_trim"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:unsigned[ \\t]+)?char|u8|s8)[ \\t]+(?P<name>@IDENT@)[ \\t]*\\[[ \\t]*(?P<n>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]|[1-9][0-9]+)[ \\t]*\\][ \\t]*;(?=[\\s\\S]*?[(,][ \\t]*(?P=name)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$sp, 0x10$"
+        }
+      ],
+      "replace": "{lead}{ty} {name}[{n} - 8];"
+    }
+  ],
+  "children": {
+    "all": "call_buffer_stale_slot_trim"
+  }
+}
