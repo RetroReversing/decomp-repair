@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "word_global_low_byte_cast_drop",
+  "description": "A word global under m2c's narrowing cast, `f(.., (u8) G, ..)` (typed from the callee's `u8` parameter) or `A[i] = (s8) G;`, written without it when the target loads the whole word: straight into the argument register (`lw $a2, %lo(G)($a2)`), into a register it only copies there, or for the byte store. The cast costs the argument an `andi` and a temporary, and makes the store read the word's last byte (`lb $t6, %lo(G + 3)`), and every register after it moves. Every such cast in one child. cast_call_parameter_passthrough is a parameter handed on. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 26156 -> 20095.",
+  "families": [
+    "word_global_low_byte_cast_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "(?P<c>, )\\((?:u8|s8|u16|s16)\\) (?P<g>D_\\w+)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a\\d, %lo\\({g}\\)\\(\\$a\\d\\)$"
+        }
+      ],
+      "replace": "{c}{g}"
+    },
+    {
+      "match": "(?P<c>, )\\((?:u8|s8|u16|s16)\\) (?P<g>D_\\w+)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$t\\d), %lo\\({g}\\)\\((?P=r)\\)\\n(?:(?!\\w (?P=r), )[\\s\\S])*?^or \\$a\\d, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{c}{g}"
+    },
+    {
+      "match": "(?P<c>[)\\]] = )\\((?:u8|s8)\\) (?P<g>D_\\w+);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$t\\d), %lo\\({g}\\)\\((?P=r)\\)\\n(?:(?!\\w (?P=r), )[\\s\\S])*?^sb (?P=r), "
+        }
+      ],
+      "replace": "{c}{g};"
+    }
+  ],
+  "children": {
+    "all": "word_global_low_byte_cast_drop"
+  }
+}

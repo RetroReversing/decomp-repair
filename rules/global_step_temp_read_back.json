@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "global_step_temp_read_back",
+  "description": "m2c's temporary for a word global that a statement sets and the next one uses, `t = G + E; G = t; f(.., t, ..);` (also `t = E; G = t;`, `} while (t < K);`, and with one constant store to another global between the two), written on the global itself: `G += E; f(.., G, ..);`, every such temporary in one child and its declaration dropped. IDO -O1 keeps a stored value in its register, so the read of G costs no load and moves the same register into the argument (`addu $t2, $t3, $s0; sw $t2, %lo(G)($at); or $a2, $t2, $zero`), while each named temporary has a frame home that is stored first and widens the frame. Only a temporary used once after the store, with no call and no other write of G in between, and only a global the target stores as a word. m2c_temps_written_in_place writes the plain sum and stops at a call. global_masked_step_tested is the masked halfword test, global_step_local_to_global the halfword subscript. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 85012 -> 28231 in one step.",
+  "families": [
+    "global_step_temp_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>D_\\w+) \\+ (?P<e>[^;{}<>=?|^]+);[ \\t]*(?P<mid>(?:\\n[ \\t]*(?!(?P=g)\\b)D_\\w+ = -?\\w+;[ \\t]*)?)\\n[ \\t]*(?P=g) = (?P=t);(?P<gap>(?:(?!\\b(?P=t)\\b|\\b(?P=g) (?:[-+*/%|&^]|<<|>>)?=(?!=)|(?P=g)\\+\\+|&(?P=g)\\b|(?<!M2C_FIEL)\\w\\()[\\s\\S])*?(?:(?<!M2C_FIEL)\\w\\((?:(?!\\b(?P=t)\\b|\\b(?P=g) (?:[-+*/%|&^]|<<|>>)?=(?!=)|(?P=g)\\+\\+|&(?P=g)\\b)[^;{}])*?)?)\\b(?P=t)\\b(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^s(?:w|wc1) \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{g} += {e};{mid}{gap}{g}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>(?!D_\\w+ \\+)[^;{}]+);[ \\t]*(?P<mid>(?:\\n[ \\t]*D_\\w+ = -?\\w+;[ \\t]*)?)\\n[ \\t]*(?P<g>D_\\w+) = (?P=t);(?P<gap>(?:(?!\\b(?P=t)\\b|\\b(?P=g) (?:[-+*/%|&^]|<<|>>)?=(?!=)|(?P=g)\\+\\+|&(?P=g)\\b|(?<!M2C_FIEL)\\w\\()[\\s\\S])*?(?:(?<!M2C_FIEL)\\w\\((?:(?!\\b(?P=t)\\b|\\b(?P=g) (?:[-+*/%|&^]|<<|>>)?=(?!=)|(?P=g)\\+\\+|&(?P=g)\\b)[^;{}])*?)?)\\b(?P=t)\\b(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^s(?:w|wc1) \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{g} = {e};{mid}{gap}{g}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "global_step_temp_read_back"
+  }
+}

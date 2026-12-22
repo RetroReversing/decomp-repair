@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_sp_indexed_frame_byte",
+  "description": "A frame buffer indexed by a variable, which m2c writes through a stand-in for the stack pointer, `M2C_FIELD((sp + i), s8 *, 0x68) = ..;` with `u8 sp[256];` declared for it, written on the buffer's own name, `*((s8 *) &sp68 + (i)) = ..;`, and the stand-in's declaration dropped. The stand-in is an array of its own: 256 bytes too much frame, and the program writes to it, not to the buffer its calls take (`bzero(&sp68, 0x15)`). Every such access in one child; ido_sp_frame_gaps then pads the holes between them. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 2884 -> 0 with the frame gaps padded.",
+  "families": [
+    "m2c_sp_indexed_frame_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\((?P<sp>sp) \\+ (?P<i>\\w+)\\), (?P<t>[su](?:8|16|32)) \\*, 0x(?P<h>[0-9A-F]+)\\)",
+      "replace": "*({t} *) ((s8 *) &sp{h} + {i})"
+    },
+    {
+      "match": "^[ \\t]*u8 sp\\[\\w+\\];[ \\t]*\\n(?![\\s\\S]*\\bsp\\b(?! \\+ \\w+\\), [su](?:8|16|32) \\*, 0x))",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_sp_indexed_frame_byte",
+    "require_all_sites": true
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_pair_high_byte_first",
-  "description": "A big-endian halfword put together from two bytes with the low byte written first, `x[1] | (x[0] << 8)`, written high byte first, `(x[0] << 8) | x[1]`. IDO -O1 loads the pointer and the two bytes in the opposite turn under the two spellings, so the temporaries around them move one round. m2c prints the `or`'s operands in the target's register order, which is the low byte first for the high-first source. Case: the two centred-image widths of a 3939-instruction N64 menu drawer (ido-5.3 -O1 -mips1): 5335 -> 0.",
+  "description": "A big-endian halfword put together from two bytes with the low byte written first, `x[1] | (x[0] << 8)`, written high byte first, `(x[0] << 8) | x[1]`. IDO -O1 loads the pointer and the two bytes in the opposite turn under the two spellings, so the temporaries around them move one round. m2c prints the `or`'s operands in the target's register order, which is the low byte first for the high-first source. Case: the two centred-image widths of a 3939-instruction N64 menu drawer (ido-5.3 -O1 -mips1): 5335 -> 0. m2c's accessor spelling, `M2C_FIELD(p, u8 *, 1) | (M2C_FIELD(p, u8 *, 0) << 8)`, is taken too (a 5608-instruction file-list screen's two banners, 26606 -> 26156).",
   "families": [
     "byte_pair_high_byte_first",
     "byte_pair_high_byte_first_one"
@@ -24,6 +24,10 @@
     },
     {
       "match": "(?P<lo>\\(\\*\\(u8 \\*\\)@PARENS@\\))[ \\t]*\\|[ \\t]*(?P<hi>\\(\\(\\*\\(u8 \\*\\)@PARENS@\\)[ \\t]*<<[ \\t]*8[ \\t]*\\))",
+      "replace": "{hi} | {lo}"
+    },
+    {
+      "match": "(?P<lo>M2C_FIELD\\((?P<p>\\w+), u8 \\*, 1\\))[ \\t]*\\|[ \\t]*(?P<hi>\\(M2C_FIELD\\((?P=p), u8 \\*, 0\\)[ \\t]*<<[ \\t]*8[ \\t]*\\))",
       "replace": "{hi} | {lo}"
     }
   ],

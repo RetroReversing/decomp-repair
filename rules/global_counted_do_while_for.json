@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "global_counted_do_while_for",
+  "description": "A loop on a global counter that m2c writes as a do/while, `G = 0; [constant stores to other globals] do { ..; G += 1; } while (G < K);`, written as the counted `for` it came from: `G = 0; .. for (; G < K; G++) { .. }`. IDO -O1 emits the same bottom test for both, but forgets the stored counter at the end of a do/while's body and loads it again (`lui; lw; nop; slti`), where a `for`'s step and test share a register (`addiu $t2, $t5, 1; sw $t2; slti $at, $t2, K`). Every innermost loop in one child; run again for the loop around it. counted_do_while_step_for is the local's. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 28231 -> 26856, the loop around it 26606.",
+  "families": [
+    "global_counted_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_\\w+) = (?P<z>0);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?P=g)\\b)D_\\w+ = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*(?!(?P=g)\\b)D_\\w+ = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*(?!(?P=g)\\b)D_\\w+ = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*(?!(?P=g)\\b)D_\\w+ = -?\\w+;[ \\t]*\\n)?)(?P<in>[ \\t]*)do \\{[ \\t]*\\n(?P<b>(?:(?!\\bdo \\{|\\bcontinue\\b)[\\s\\S])*?)\\n[ \\t]*(?P=g)(?: \\+= 1|\\+\\+);[ \\t]*\\n[ \\t]*\\} while \\((?P=g) < (?P<k>(?!0\\b)\\w+)\\);",
+      "replace": "{lead}{g} = 0;\n{mid}{in}for (; {g} < {k}; {g}++) {\n{b}\n{in}}"
+    }
+  ],
+  "children": {
+    "all": "global_counted_do_while_for"
+  }
+}
