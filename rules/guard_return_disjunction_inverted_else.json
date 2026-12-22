@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "guard_return_disjunction_inverted_else",
+  "description": "A guard that returns from a block when any of a few `!=` tests holds, followed by one `if` and the block's own `return;`: `if (a != k || b != k || c != k) { X; return; } if (t) { Y; } return; }`, written the other way round as the original's if/else: `if (a == k && b == k && c == k) { if (t) { Y; } } else { X; } return; }`. GCC 2.7.2 lays the then-arm out first, so the all-equal path falls through each test (`bc1fl` to the else arm, its first instruction in the slot) and the else arm is cross-jumped into a later identical store; the guard's form branches the other way and keeps its own copy (the plain if/else without the negation scores the same as the guard). Case: a 187-instruction N64 sensor-impact update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2342 -> 872.",
+  "families": [
+    "guard_return_disjunction_inverted_else"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^()&|;{}\\n=!<>]+?)\\s*!=\\s*(?P<k>[\\w.]+)\\s*\\|\\|\\s*(?P<b>[^()&|;{}\\n=!<>]+?)\\s*!=\\s*(?P=k)\\s*\\|\\|\\s*(?P<c>[^()&|;{}\\n=!<>]+?)\\s*!=\\s*(?P=k)\\)\\s*\\{[ \\t]*\\n(?P<x>[^{}]*?)\\n[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<rest>[ \\t]*if\\s*\\([^{};]*\\)\\s*\\{[^{}]*\\}[ \\t]*\\n)(?P<ret>[ \\t]*return;[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{lead}if ({a:strip} == {k} && {b:strip} == {k} && {c:strip} == {k}) {\n{rest}{lead}} else {\n{x}\n{lead}}\n{ret}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^()&|;{}\\n=!<>]+?)\\s*!=\\s*(?P<k>[\\w.]+)\\s*\\|\\|\\s*(?P<b>[^()&|;{}\\n=!<>]+?)\\s*!=\\s*(?P=k)\\)\\s*\\{[ \\t]*\\n(?P<x>[^{}]*?)\\n[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<rest>[ \\t]*if\\s*\\([^{};]*\\)\\s*\\{[^{}]*\\}[ \\t]*\\n)(?P<ret>[ \\t]*return;[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{lead}if ({a:strip} == {k} && {b:strip} == {k}) {\n{rest}{lead}} else {\n{x}\n{lead}}\n{ret}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^()&|;{}\\n=!<>]+?)\\s*!=\\s*(?P<k>[\\w.]+)\\)\\s*\\{[ \\t]*\\n(?P<x>[^{}]*?)\\n[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<rest>[ \\t]*if\\s*\\([^{};]*\\)\\s*\\{[^{}]*\\}[ \\t]*\\n)(?P<ret>[ \\t]*return;[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{lead}if ({a:strip} == {k}) {\n{rest}{lead}} else {\n{x}\n{lead}}\n{ret}"
+    }
+  ],
+  "children": {
+    "all": "guard_return_disjunction_inverted_else"
+  }
+}
