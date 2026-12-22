@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "while_offset_element_counter",
+  "description": "m2c's byte offset of a word walk, `o = 0; while (*(s32 *)(o + B) != 0) { f(*(s32 *)(o + B)); o += 4; .. }`, written as the element counter it came from, `o = 0; while (*(s32 *)((o * 4) + B) != 0) { f(*(s32 *)((o * 4) + B)); o += 1; .. }`, every read in the loop's test and its body before the step scaled at once (only when every mention of the offset in the brace-free body before the step is such a read, and nothing after the step names it; the step's site cannot look back, so a body that also uses the offset otherwise before the step gets that loop's step alone, which the judge rejects). The scaled index is the form other repairs read as a subscript: symbol_row_arrays then writes `*(s32 *)((o * 4) + ((G * 0x1C) + T))` as `T[G][o]`, declaration included. Under KMC GCC 2.7.2 the byte offset and the element counter are different loop givs, and only the counter (with the typed table) gives the target's row-sum-then-offset addressing and registers. Case: a 150-instruction N64 menu-list drawer walking zero-terminated rows of `s32 T[][7]` and `s32 T[][3]` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 350 -> 60 by this, 0 with symbol_row_arrays next; before guarded_offset_do_while_while's reassociated site 1125.",
+  "families": [
+    "while_offset_element_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 105,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = 0;[ \\t]*\\n(?P=lead)while \\(\\*\\((?P<t>s32|u32|f32) \\*\\)\\((?P=o) \\+ (?P<rest>[^;{}\\n]*\\{[ \\t]*\\n)(?=(?:(?!\\b(?P=o)\\b)[^{}]|\\*\\((?:s32|u32|f32) \\*\\)\\((?P=o) \\+ )*^[ \\t]*(?P=o) \\+= 4;[ \\t]*\\n(?:(?!\\b(?P=o)\\b)[^{}])*\\}(?![ \\t]*while\\b))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{o} = 0;\n{lead}while (*({t} *)(({o} * 4) + {rest}"
+    },
+    {
+      "match": "\\*\\((?P<t>s32|u32|f32) \\*\\)\\((?P<o>@IDENT@) \\+ (?=(?:(?!\\b(?P=o)\\b)[^{}]|\\*\\((?:s32|u32|f32) \\*\\)\\((?P=o) \\+ )*^[ \\t]*(?P=o) \\+= 4;[ \\t]*\\n(?:(?!\\b(?P=o)\\b)[^{}])*\\}(?![ \\t]*while\\b))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "*({t} *)(({o} * 4) + "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) \\+= 4;(?P<end>[ \\t]*\\n)(?=(?:(?!\\b(?P=o)\\b)[^{}])*\\}(?![ \\t]*while\\b))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{o} += 1;{end}"
+    }
+  ],
+  "children": {
+    "all": "while_offset_element_counter"
+  }
+}

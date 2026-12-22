@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_offset_do_while_while",
-  "description": "m2c's rotated sentinel walk whose guard reads the first element without the offset, `if (*(s32 *)(B) != 0) { off = 0; do { BODY } while (*(s32 *)(B + off) != 0); }` (or `if (T[0] != 0) { i = 0; do { BODY } while (T[i] != 0); }`), written as the `while` it came from, `off = 0; while (*(s32 *)(B + off) != 0) { BODY }`. The guard is the while's first test with the counter still 0, so the two are the same program; guarded_sentinel_while only takes a guard whose text is the loop's own test. GCC 2.7.2 copies a while's exit test above the loop (jump.c duplicate_loop_exit_test) and cse then carries the test's load of a reloaded global into the next pass's first read (target `lw $a0, %lo(G)` before `bnez` and no reload at the loop's top), which the hand-guarded do-while does not give. Case: a 224-instruction N64 menu-column printer with two such walks over `s32 T[][5]` and `s32 T[][3]` rows (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1370 -> 765 by this alone, and the match (0) needs it; the do-while kept with every other edit is 919.",
+  "description": "m2c's rotated sentinel walk whose guard reads the first element without the offset, `if (*(s32 *)(B) != 0) { off = 0; do { BODY } while (*(s32 *)(B + off) != 0); }` (or `if (T[0] != 0) { i = 0; do { BODY } while (T[i] != 0); }`), written as the `while` it came from, `off = 0; while (*(s32 *)(B + off) != 0) { BODY }`. The guard is the while's first test with the counter still 0, so the two are the same program; guarded_sentinel_while only takes a guard whose text is the loop's own test. GCC 2.7.2 copies a while's exit test above the loop (jump.c duplicate_loop_exit_test) and cse then carries the test's load of a reloaded global into the next pass's first read (target `lw $a0, %lo(G)` before `bnez` and no reload at the loop's top), which the hand-guarded do-while does not give. Case: a 224-instruction N64 menu-column printer with two such walks over `s32 T[][5]` and `s32 T[][3]` rows (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1370 -> 765 by this alone, and the match (0) needs it; the do-while kept with every other edit is 919. A third site takes m2c's reassociated spelling, the guard `if (*(s32 *)(T + (G * K)) != 0)` over `do { } while (*(s32 *)(off + ((G * K) + T)) != 0)`, written `off = 0; while (*(s32 *)(off + ((G * K) + T)) != 0) { BODY }`: a 150-instruction N64 menu-list drawer of the same game (two walks over `s32 T[][7]` and `s32 T[][3]` rows), 1125 -> 350 by this alone, then while_offset_element_counter 60 and symbol_row_arrays 0.",
   "families": [
     "guarded_offset_do_while_while"
   ],
@@ -33,6 +33,10 @@
         }
       ],
       "replace": "{lead}{k} = 0;\n{lead}while ({a}[{k}] {cmp} {v}) {\n{body}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\*\\((?P<t>[^()\\n]+)\\)\\((?P<sym>@IDENT@) \\+ \\((?P<row>[^;{}\\n()]+?) \\* (?P<k>\\w+)\\)\\) (?P<cmp>!=|==) (?P<v>[\\w-]+)\\) \\{[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<body>[\\s\\S]*?)[ \\t]*\\} while \\(\\*\\((?P<t2>[^()\\n]+)\\)\\((?P=o) \\+ \\(\\((?P=row) \\* (?P=k)\\) \\+ (?P=sym)\\)\\) (?P=cmp) (?P=v)\\);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}{o} = 0;\n{lead}while (*({t2})({o} + (({row} * {k}) + {sym})) {cmp} {v}) {\n{body}{lead}}"
     }
   ],
   "children": {
