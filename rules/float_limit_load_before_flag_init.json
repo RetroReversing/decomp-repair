@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "float_limit_load_before_flag_init",
+  "description": "A flag set, some zeros stored, then cleared by a float test against a loaded limit (`flag = 1; p->a = 0; p->b = 0; if (!(p->q->limit <= x)) flag = 0;`, m2c's usual spelling) where the target loads the limit BEFORE it sets the flag (`lwc1 $f2, K($v0); addiu $v1, $zero, 1; sw $zero; c.le.s`): the limit was read into a local first (`limit = p->q->limit; flag = 1; ...; if (!(limit <= x))`). The stores may alias the limit, so no scheduler moves the load above them. KMC GCC 2.7.2 -O2 -g, a 43-instruction N64 speed-state reset: 510 -> 135, then 0 with the stores written as record members.",
+  "families": ["float_limit_load_before_flag_init"],
+  "archs": ["mips"],
+  "order": 63,
+  "gate": [{"asm_has": ["lwc1"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)(?P<init>(?P<flag>@IDENT@)[ \\t]*=[ \\t]*[01];[ \\t]*\\n)(?P<stores>[^{}]*?= 0;[ \\t]*\\n)(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*!?[ \\t]*\\(?[ \\t]*)(?P<load>M2C_FIELD[ \\t]*\\([^\\n]*?,[ \\t]*f32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)[ \\t]*\\))(?P<rest>[ \\t]*(?:<=|>=|<|>)[ \\t]*@IDENT@[ \\t]*\\)?[ \\t]*\\)\\s*\\{\\s*(?P=flag)[ \\t]*=[ \\t]*[01];\\s*\\})",
+      "where": [{"asm_matches": "^lwc1 \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:nop\\n)?(?:addiu|li) \\$\\w+, "}],
+      "replace": "{lead}{ty} {v};\n{lead}{ty} {v}_limit;{mid}{il}{v}_limit = {load};\n{il}{init}{stores}{test}{v}_limit{rest}"
+    }
+  ],
+  "children": {"all": "float_limit_load_before_flag_init"}
+}
