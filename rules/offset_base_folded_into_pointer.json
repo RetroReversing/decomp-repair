@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "offset_base_folded_into_pointer",
+  "description": "m2c's two pointers for one element, `b = E; ... q = b + K;` with b read once more as `(*(T *)((s8 *)b + K))`, written with q alone: `q = E + K; ... (*(T *)((s8 *)q + 0))`, b's declaration dropped (and the declarators after it put on a line of their own, which merge_disjoint_temporaries needs). IDO -O1 gives b a saved register and a frame home of its own. Case: a 164-instruction N64 panel swap (IDO 5.3 -O1 -mips1 -G 0 -non_shared), the other element of a two-element array, `arr[-(s32) i] + 0xA48`: 619 -> 279, then merge_disjoint_temporaries writes q as the function's earlier pointer, 6.",
+  "families": [
+    "offset_base_folded_into_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ty>[ \\t]*(?:register )?@IDENT@ )(?P<pre>[^;=()\\n]+?), \\*(?P<b>@IDENT@), (?P<post>[^;=\\n]+);(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*(?P=b) = [^;={}]+;(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*@IDENT@ = (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);(?:(?!\\b(?P=b)\\b)[\\s\\S])*?\\(s8 \\*\\)(?P=b) \\+ (?P=k)\\)(?![\\s\\S]*\\b(?P=b)\\b))",
+      "replace": "{ty}{pre};\n{ty}{post};"
+    },
+    {
+      "match": "^(?P<ty>[ \\t]*(?:register )?@IDENT@ )(?P<pre>[^;=()\\n]+?), \\*(?P<b>@IDENT@);(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*(?P=b) = [^;={}]+;(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*@IDENT@ = (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);(?:(?!\\b(?P=b)\\b)[\\s\\S])*?\\(s8 \\*\\)(?P=b) \\+ (?P=k)\\)(?![\\s\\S]*\\b(?P=b)\\b))",
+      "replace": "{ty}{pre};"
+    },
+    {
+      "match": "^(?P<ty>[ \\t]*(?:register )?@IDENT@ )\\*(?P<b>@IDENT@), (?P<post>[^;=\\n]+);(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*(?P=b) = [^;={}]+;(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*@IDENT@ = (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);(?:(?!\\b(?P=b)\\b)[\\s\\S])*?\\(s8 \\*\\)(?P=b) \\+ (?P=k)\\)(?![\\s\\S]*\\b(?P=b)\\b))",
+      "replace": "{ty}{post};"
+    },
+    {
+      "match": "^(?P<ty>[ \\t]*(?:register )?@IDENT@ )\\*(?P<b>@IDENT@);[ \\t]*\\n(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*(?P=b) = [^;={}]+;(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*@IDENT@ = (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);(?:(?!\\b(?P=b)\\b)[\\s\\S])*?\\(s8 \\*\\)(?P=b) \\+ (?P=k)\\)(?![\\s\\S]*\\b(?P=b)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = (?P<e>[^;={}]+);(?P<m>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^[ \\t]*(?P<q>@IDENT@) = (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<n>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)\\(s8 \\*\\)(?P=b) \\+ (?P=k)\\)(?![\\s\\S]*\\b(?P=b)\\b)",
+      "replace": "{lead}{q} = {e} + {k};{m}{n}(s8 *){q} + 0)"
+    }
+  ],
+  "children": {
+    "all": "offset_base_folded_into_pointer"
+  }
+}
