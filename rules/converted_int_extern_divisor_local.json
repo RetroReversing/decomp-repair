@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "converted_int_extern_divisor_local",
+  "description": "A word extern m2c typed `f32` whose value the target loads with lwc1 and converts at once (`lwc1 $f; cvt.s.w $f, $f`) is an `s32`: the declaration is retyped, so the `(f32)` in the body converts. Where the target also builds a wide integer in a saved register before a branch and converts it there (`mtc1 $sN; cvt.s.w`), the literal `(f32) 0xBF443` inside the `if` is a local of a block opened around the `if` (`{ s32 range = 0xBF443; if (c) { .. (f32) range .. } }`): a literal in the expression folds to a float constant (`lui $at; ori $at`), while a local set before the branch stays an integer converted at run time. Case: a 41-instruction N64 scroll-ratio draw setup (KMC GCC 2.7.2 -O2 -g): 807 -> 0 with both, each alone worse or short.",
+  "families": [
+    "converted_int_extern_divisor_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<f>\\$\\w+), %lo\\({v}\\)\\(\\$\\w+\\)\\n(?:nop\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{lead}extern s32 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^{};]+\\)[ \\t]*\\{\\n(?:[^{}]*?))\\(f32\\) ?(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d{4,})\\b(?P<rest>[^{}]*)\\}",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$s\\d, (?P<f>\\$\\w+)\\n(?:nop\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}s32 held_int = {k};\n\n{lead}{head}(f32) held_int{rest}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "converted_int_extern_divisor_local"
+  }
+}
