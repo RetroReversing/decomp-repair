@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ternary_base_store_arms",
+  "description": "A store through a pointer picked by a conditional expression (`(c ? p : q)->f->g = v;`), written as the two stores it came from: `if (c) { p->f->g = v; } else { q->f->g = v; }`. GCC 2.7.2 keeps the picked base in a register of its own and loads through it once after the join; written as two stores, each arm loads its own base's chain and jump2 cross-jumps only the shared store, which is what the target has (each arm's own `lw` chain before one `sw`/`sh`). The value is written twice, so a value with a call, an assignment or an increment is left alone. Case: an N64 game-state update (SN GCC 2.7.2 build 0006, 940 instructions): 420 -> 0 with every other edit in place.",
+  "families": [
+    "ternary_base_store_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)\\((?P<c>[^?:;{}()\\n]+)\\?[ \\t]*(?P<a>[A-Za-z_][\\w>.-]*)[ \\t]*:[ \\t]*(?P<b>[A-Za-z_][\\w>.-]*)[ \\t]*\\)(?P<path>(?:->|\\.)[A-Za-z_][\\w>.-]*)[ \\t]*=[ \\t]*(?![^;\\n]*(?:\\+\\+|--))(?P<v>[^;{}()=\\n]+);",
+      "replace": "{i}if ({c:strip}) {\n{i}    {a}{path} = {v:strip};\n{i}} else {\n{i}    {b}{path} = {v:strip};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_base_store_arms"
+  }
+}
