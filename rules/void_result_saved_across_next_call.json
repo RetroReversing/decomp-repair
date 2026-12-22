@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "void_result_saved_across_next_call",
+  "description": "A callee declared void whose result the target saves in a saved register in the next jal's delay slot (`jal f; ...; jal g; addu $sN, $v0, $zero`), so m2c reads it later as an unset local: `f(); x = g(); ... h(unset_v0);` becomes `unset_v0 = f();` with `f` declared `s32`. The result of `void_call_unset_v0_capture` only covers a read right after the call. Case: an N64 loader that keeps a heap mark to restore on failure (KMC GCC 2.7.2 -O2 -g): with the other capture and the cursor rewrite, 660 -> 0.",
+  "families": [
+    "void_result_saved_across_next_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\(\\);[ \\t]*\\n(?P<next>[ \\t]*(?:@IDENT@ = )?(?P<g>@IDENT@)\\([^;{}]*\\);)(?=(?:(?!unset_v)[\\s\\S])*?\\b@IDENT@\\([^;{}()]*\\b(?P<u>unset_v\\d+)\\b[^;{}()]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n.*\\njal {g}\\naddu \\$s\\d, \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{ind}{u} = {f}();\n{next}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)void (?P<f>@IDENT@)\\((?P<args>(?:void)?)\\);",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n.*\\njal \\w+\\naddu \\$s\\d, \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{ind}s32 {f}({args});"
+    }
+  ],
+  "children": {
+    "all": "void_result_saved_across_next_call",
+    "require_all_sites": true
+  }
+}
