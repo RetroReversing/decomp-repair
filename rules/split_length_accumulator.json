@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "split_length_accumulator",
+  "description": "A 2D squared length tested inline (`sp[0] = x; y = ..; sp[1] = y; if ((x * x + y * y) <= K)`) with the later dot products of the same stack pair, written as one float accumulator: `len = x * x;` before y is computed, `len += y * y;`, and each dot product assigned to len before its test. KMC GCC 2.7.2 then computes x*x before loading y and keeps every sum in one register of its own ($f4). Case: a 180-instruction N64 path follower (-O2 -g): 635 -> 300 alone, 415 -> 80 after clamp_field_step_const_limit.",
+  "families": [
+    "split_length_accumulator",
+    "split_length_accumulator_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<d>[ \\t]*f32 (?P<arr>@IDENT@)\\[2\\];\\n)",
+      "replace": "{d}    f32 repair_len;\n"
+    },
+    {
+      "match": "(?P<first>[ \\t]*(?P<arr>@IDENT@)\\[0\\] = (?P<x>@IDENT@);\\n)(?P<mid>[ \\t]*(?P<y>@IDENT@) = [^;]+;\\n[ \\t]*(?P=arr)\\[1\\] = (?P=y);\\n)(?P<ind>[ \\t]*)if \\(\\((?P=x) \\* (?P=x) \\+ (?P=y) \\* (?P=y)\\) (?P<cmp><=|<|>=|>) (?P<k>-?[\\w.]+)\\) \\{",
+      "replace": "{first}{ind}repair_len = {x} * {x};\n{mid}{ind}repair_len += {y} * {y};\n{ind}if (repair_len {cmp} {k}) {"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)if \\(\\((?P<a>@IDENT@\\[0\\] \\* [^;{}]+?) \\+ (?P<b>@IDENT@\\[1\\] \\* [^;{}]+?)\\) (?P<cmp><=|<|>=|>) (?P<k>-?[\\w.]+)\\) \\{",
+      "replace": "{ind}repair_len = {a} + {b};\n{ind}if (repair_len {cmp} {k}) {"
+    }
+  ],
+  "children": {
+    "all": "split_length_accumulator"
+  }
+}

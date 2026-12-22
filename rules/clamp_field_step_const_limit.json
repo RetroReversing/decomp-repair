@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "clamp_field_step_const_limit",
+  "description": "m2c's clamped field update through two temporaries (`v = F + G; l = LIMIT; F = v; if (l <= v) { F = l; }`) written as the game's `F += G; if (LIMIT <= F) { F = LIMIT; }` with the limit read through `const`. KMC GCC 2.7.2's scheduler lets a load marked RTX_UNCHANGING_P (from TREE_READONLY) pass the store of F, so the limit is loaded before F is stored and reorg puts that store in the branch's slot, while cse still reloads the record pointer after the store. A 180-instruction N64 path follower (-O2 -g): 635 -> 415, and 0 with split_length_accumulator, stride8_float_record_element and store_before_counter_step.",
+  "families": [
+    "clamp_field_step_const_limit",
+    "clamp_field_step_const_limit_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<f>FLD\\([^;=\\n]+\\)) (?P<op>[-+*]) (?P<g>[^;=\\n]+);\\n[ \\t]*(?P<l>@IDENT@) = FLD\\((?P<lb>[^;=\\n]+), (?P<ty>f32|s32|s16|u16|s8|u8|u32), (?P<off>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\);\\n[ \\t]*(?P=f) = (?P=v);\\n[ \\t]*if \\((?P=l) <= (?P=v)\\) \\{\\s*(?P=f) = (?P=l);\\s*\\}",
+      "replace": "{ind}{f} {op}= {g};\n{ind}if (FLD({lb}, const {ty}, {off}) <= {f}) {\n{ind}    {f} = FLD({lb}, const {ty}, {off});\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<f>FLD\\([^;=\\n]+\\)) (?P<op>[-+*]) (?P<g>[^;=\\n]+);\\n[ \\t]*(?P<l>@IDENT@) = FLD\\((?P<lb>[^;=\\n]+), (?P<ty>f32|s32|s16|u16|s8|u8|u32), (?P<off>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\);\\n[ \\t]*(?P=f) = (?P=v);\\n[ \\t]*if \\((?P=v) <= (?P=l)\\) \\{\\s*(?P=f) = (?P=l);\\s*\\}",
+      "replace": "{ind}{f} {op}= {g};\n{ind}if ({f} <= FLD({lb}, const {ty}, {off})) {\n{ind}    {f} = FLD({lb}, const {ty}, {off});\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<f>FLD\\([^;=\\n]+\\)) (?P<op>[-+*]) (?P<g>[^;=\\n]+);\\n[ \\t]*(?P<l>@IDENT@) = FLD\\((?P<lb>[^;=\\n]+), (?P<ty>f32|s32|s16|u16|s8|u8|u32), (?P<off>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\);\\n[ \\t]*(?P=f) = (?P=v);\\n[ \\t]*if \\((?P=l) < (?P=v)\\) \\{\\s*(?P=f) = (?P=l);\\s*\\}",
+      "replace": "{ind}{f} {op}= {g};\n{ind}if (FLD({lb}, const {ty}, {off}) < {f}) {\n{ind}    {f} = FLD({lb}, const {ty}, {off});\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<f>FLD\\([^;=\\n]+\\)) (?P<op>[-+*]) (?P<g>[^;=\\n]+);\\n[ \\t]*(?P<l>@IDENT@) = FLD\\((?P<lb>[^;=\\n]+), (?P<ty>f32|s32|s16|u16|s8|u8|u32), (?P<off>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\);\\n[ \\t]*(?P=f) = (?P=v);\\n[ \\t]*if \\((?P=v) >= (?P=l)\\) \\{\\s*(?P=f) = (?P=l);\\s*\\}",
+      "replace": "{ind}{f} {op}= {g};\n{ind}if ({f} >= FLD({lb}, const {ty}, {off})) {\n{ind}    {f} = FLD({lb}, const {ty}, {off});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "clamp_field_step_const_limit",
+    "each": {
+      "family": "clamp_field_step_const_limit_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
