@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "pointer_field_minus_one_store",
+  "description": "Two fields both set to -1, `M2C_FIELD(p, s32 *, 8) = -1; ..; M2C_FIELD(q, s32 *, 0xC) = -1;`, where the target loads -1 once for each store (`addiu $t4, $zero, -1; sw $t4, 0x8(..); ..; addiu $t5, $zero, -1; sw $t5, 0xc(..)`): the fields are pointers, `M2C_FIELD(p, void **, 8) = (void *) -1;`. uopt keeps one integer -1 in a register and hoists it out of the loop; a pointer constant is loaded again at each store. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), a \"to be allocated\" mark in two pointer fields: 3625 -> 2785 from m2c's draft after its siblings of the same pull request, 3462 -> 2447 once the loops are written as `for`.",
+  "families": [
+    "pointer_field_minus_one_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<a>\\bM2C_FIELD\\([^;{}\\n]{1,60}?, )s32 \\*, (?P<o>\\w+)\\) = -1;(?P<m>[^{}]*?\\bM2C_FIELD\\([^;{}\\n]{1,60}?, )s32 \\*, (?P<o2>\\w+)\\) = -1;",
+      "where": [
+        {
+          "asm_matches": "\\baddiu (?P<r>\\$\\w+), \\$zero, -(?:0x)?1$[^\\0]*?^sw (?P=r), 0x[0-9A-F]+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{a}void **, {o}) = (void *) -1;{m}void **, {o2}) = (void *) -1;"
+    }
+  ],
+  "children": {
+    "all": "pointer_field_minus_one_store"
+  }
+}

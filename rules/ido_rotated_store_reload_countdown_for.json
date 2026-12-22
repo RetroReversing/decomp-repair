@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_rotated_store_reload_countdown_for",
+  "description": "A count-down loop IDO -O2 unrolled four times and rotated, as m2c drafts it: `if (n != 0) { r = -(n & 3); if (r != 0) { e = r + n; n -= 1; F(p, K) = v; w = F(p, K); if (e != n) { do { .. } while (e != n); } TAIL if (n != 0) goto L; } else { L: m = n - 4; .. do { .. } while (m != 0); .. } }`. The body starts with a store through the cursor that every later statement reads back, so as1 moves the store and its reload into the branch's slot and m2c writes the body's start before each loop and its end after it. Written as the one loop it was, `for (; n != 0; n--) { F(p, K) = v; v += S; w = F(p, K); TAIL }`; the stepped value moves up to right after its store, so uopt can't forward it and the first read loads the field again. ido_countdown_remainder_unrolled_for has the loops that are not rotated. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), a loop that hands each node a block and clears twelve floats in it: m2c's draft 77597 -> 21495 (25365 with the step left where m2c has it).",
+  "families": [
+    "ido_rotated_store_reload_countdown_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@) != 0\\) \\{\\n[ \\t]*(?P<r>@IDENT@) = -\\((?P=n) & 3\\);\\n[ \\t]*if \\((?P=r) != 0\\) \\{\\n[ \\t]*(?P<e>@IDENT@) = (?:(?P=r) \\+ (?P=n)|(?P=n) \\+ (?P=r));\\n[ \\t]*(?P=n) -= 1;\\n(?P<st>[ \\t]*(?P<f>[^;{}=\\n]+) = (?P<v>@IDENT@);\\n)(?P<ld>[ \\t]*(?P<w>@IDENT@) = (?P=f);\\n)[ \\t]*if \\((?P=e) != (?P=n)\\) \\{\\n[ \\t]*do \\{\\n[^{}]*\\} while \\((?P=e) != (?P=n)\\);\\n[ \\t]*\\}\\n(?P<body>(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*?)(?P<step>[ \\t]*(?P=v) \\+= \\w+;\\n)(?P<rest>(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*?)[ \\t]*if \\((?P=n) != 0\\) \\{\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=l):\\n[ \\t]*(?P<n2>@IDENT@) = (?P=n) - 4;\\n[^{}]*if \\((?P=n2) != 0\\) \\{\\n[ \\t]*do \\{\\n[^{}]*\\b(?P=n2) -= 4;[^{}]*\\} while \\((?P=n2) != 0\\);\\n[ \\t]*\\}\\n[^{}]*\\}\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0x3\\n(?:negu|neg) (?P=r), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}for (; {n} != 0; {n}--) {\n{st}{step}{ld}{body}{rest}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_rotated_store_reload_countdown_for"
+  }
+}

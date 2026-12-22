@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_countdown_local_word",
+  "description": "m2c types a loop's counter after the byte or halfword it is loaded from, `u8 n; .. for (; n != 0; n--)`, so each step masks it (`andi $t7, $v1, 0xff`) where the target only decrements the register: the counter is an `s32`. Follows ido_countdown_remainder_unrolled_for, whose loops have this header. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 10118 -> 9543 from m2c's draft.",
+  "families": [
+    "m2c_byte_countdown_local_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u(?:8|16) (?P<n>@IDENT@);(?=[^\\0]*\\bfor \\(; (?P=n) != 0; (?P=n)--)",
+      "replace": "{l}s32 {n};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_countdown_local_word"
+  }
+}

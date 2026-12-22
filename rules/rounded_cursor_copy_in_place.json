@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "rounded_cursor_copy_in_place",
+  "description": "An allocation cursor rounded up, stored, copied for a loop that fills the block and then set past it, as m2c drafts it: `v = (s32) (s + 7) & ~7; F = v; t = v; ..; for (..) { .. v .. } s = t + E;`. The cursor was rounded in place: `s = (s + 7) & ~7; F = s; ..; v = s; for (..) { .. } s += E;`, with the loop's own cursor set last, after the source's (their order picks `$v0`/`$v1`). Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 8498 -> 5443 from m2c's draft.",
+  "families": [
+    "rounded_cursor_copy_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\(s32\\) \\((?P<s>@IDENT@) \\+ (?P<k>\\w+)\\) & ~(?P=k);\\n(?P<f>[^;{}=\\n]+) = (?P=v);\\n[ \\t]*(?P<t>@IDENT@) = (?P=v);\\n(?P<m>(?:(?!\\b(?:(?P=v)|(?P=s)|(?P=t))\\b)[^{}])*?)(?P<h>[ \\t]*for \\([^{}\\n]*\\) \\{\\n@BODY@\\}\\n)[ \\t]*(?P=s) = (?P=t) \\+ (?P<e>[^;{}\\n]+);",
+      "replace": "{l}{s} = (void *) (((s32) {s} + {k}) & ~{k});\n{f} = {s};\n{m}{l}{v} = (s32) {s};\n{h}{l}{s} += {e};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\((?P<s>@IDENT@) \\+ (?P<k>\\w+)\\) & ~(?P=k);\\n(?P<f>[^;{}=\\n]+) = (?P=v);\\n[ \\t]*(?P<t>@IDENT@) = (?P=v);\\n(?P<m>(?:(?!\\b(?:(?P=v)|(?P=s)|(?P=t))\\b)[^{}])*?)(?P<h>[ \\t]*for \\([^{}\\n]*\\) \\{\\n@BODY@\\}\\n)[ \\t]*(?P=s) = (?P=t) \\+ (?P<e>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l}{s} = ({s} + {k}) & ~{k};\n{f} = {s};\n{m}{l}{v} = {s};\n{h}{l}{s} += {e};"
+    }
+  ],
+  "children": {
+    "all": "rounded_cursor_copy_in_place"
+  }
+}

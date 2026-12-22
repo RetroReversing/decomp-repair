@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_typed_pointer_byte_step",
-  "description": "m2c names a register that walks records by the first field it reads, `s16 *v = p->tab;`, and still steps it in bytes, `v += 8;`, so C steps it by twice (`s16`) or four times (`s32`, `f32`) the record's size: `addiu $v0, $v0, 0x10` where the target has `0x8`. The step is written on bytes, `v = (s16 *) ((s8 *) v + 0x8);`, when the target steps a register by that count. word_pointer_byte_step_cast does it for `void **` in a saved register; this one takes the type from the declaration. One pointer's first step a child. Found on a keyframe animation's set-up function (IDO 5.3 -O2 -mips2, the m2c draft's search loop, 768 -> 618).",
+  "description": "m2c names a register that walks records by the first field it reads, `s16 *v = p->tab;`, and still steps it in bytes, `v += 8;`, so C steps it by twice (`s16`) or four times (`s32`, `f32`) the record's size: `addiu $v0, $v0, 0x10` where the target has `0x8`. The step is written on bytes, `v = (s16 *) ((s8 *) v + 0x8);`, when the target steps a register by that count. word_pointer_byte_step_cast does it for `void **` in a saved register; this one takes the type from the declaration. One pointer's first step a child. Found on a keyframe animation's set-up function (IDO 5.3 -O2 -mips2, the m2c draft's search loop, 768 -> 618). A second site takes a cursor that m2c names after its register (`var_t0`), whatever its type (`M2C_UNK *` too) and a step of 4, from its first read through `*v` to the step: the register in the name must be stepped by that count, `addiu $t0, $t0, 0x4`. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), lists of pointers: 21495 -> 16950 in three steps.",
   "families": [
     "m2c_typed_pointer_byte_step"
   ],
@@ -18,6 +18,15 @@
           "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), 0x{k}$"
         }
       ]
+    },
+    {
+      "match": "^(?P<h>[^\\n]*\\*(?P<p>var_(?P<r>[astv]\\d)(?:_\\d+)?)\\b(?:(?!\\bdo\\b)[^\\0])*?\\n[ \\t]*)(?P=p) \\+= (?:0x)?(?P<k>[0-9A-F]*[048C]);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\${r}, \\${r}, 0x{k}$"
+        }
+      ],
+      "replace": "{h}{p} = (void *) ((s8 *) {p} + 0x{k});"
     }
   ],
   "children": {

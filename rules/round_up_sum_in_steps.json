@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "round_up_sum_in_steps",
+  "description": "`v = ((v + K) & ~K) + E;` in one statement, written as the steps the game had, `v += K; v &= ~K; v += E;`. IDO -O2 adds in v's own register in the target (`addiu $a3, $a3, 0x7; and $t9, $a3, $at; ..; addu $a3, $t9, $t6`); the one statement keeps the sum in a temporary. align_up_in_steps has the round-up to a variable power of two. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 8498 -> 8243 from m2c's draft.",
+  "families": [
+    "round_up_sum_in_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\(\\((?P=v) \\+ (?P<k>\\w+)\\) & ~(?P=k)\\) \\+ (?P<e>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l}{v} += {k};\n{l}{v} &= ~{k};\n{l}{v} += {e};"
+    }
+  ],
+  "children": {
+    "all": "round_up_sum_in_steps"
+  }
+}

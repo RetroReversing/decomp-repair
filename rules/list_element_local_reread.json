@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "list_element_local_reread",
+  "description": "m2c's local for a list's element, `temp_a = *p;` read exactly three times, written as `(*p)` at each read. The game wrote `(*p)->field` everywhere and uopt keeps the element in a register only as far as the next store; the local keeps one register to the end and moves every register after it. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 8498 -> 7098 from m2c's draft.",
+  "families": [
+    "list_element_local_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = \\*(?P<p>@IDENT@);\\n(?P<a>(?:(?!\\b(?P=t)\\b)[^\\0])*?)\\b(?P=t)\\b(?P<b>(?:(?!\\b(?P=t)\\b)[^\\0])*?)\\b(?P=t)\\b(?P<c>(?:(?!\\b(?P=t)\\b)[^\\0])*?)\\b(?P=t)\\b(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{a}(*{p}){b}(*{p}){c}(*{p})"
+    }
+  ],
+  "children": {
+    "all": "list_element_local_reread"
+  }
+}
