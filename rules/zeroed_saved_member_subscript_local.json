@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "zeroed_saved_member_subscript_local",
+  "description": "A record's array member subscripted with the constant 0 everywhere (`t[r].s[0].x`), written through an `s32` index local set to zero: `s32 index = 0; ... t[r].s[index].x ...`. GCC 2.7.2 folds the zero into each address all the same (cse), but the local's set survives into register allocation and, live across a call, takes a saved register that is never read once the uses fold: the target saves `$sN` and only ever sets it with `addu $sN, $zero, $zero`. With the literal subscript the register, its save and its frame word are missing. Taken only where the target zeroes a saved register that no instruction other than its save and restore names. Case: a 187-instruction N64 sensor-impact update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 337 -> 0 as the last step.",
+  "families": [
+    "zeroed_saved_member_subscript_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addu",
+          "argc": 3,
+          "arg1": "$zero",
+          "arg2": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{(?P<nl>[ \\t]*\\n)(?P<lead>(?:    |\\t))(?=[A-Za-z_])(?=[\\s\\S]*?(?:\\.|->)@IDENT@\\[\\s*0\\s*\\])",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$s[0-7]), \\$zero, \\$zero$(?![\\s\\S]*^(?!(?:sw|lw) (?P=r), )[^\\n]*(?P=r)\\b)"
+        }
+      ],
+      "replace": "{{nl}{lead}s32 index = 0;\n{lead}"
+    },
+    {
+      "match": "(?P<op>\\.|->)(?P<m>@IDENT@)\\[\\s*0\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$s[0-7]), \\$zero, \\$zero$(?![\\s\\S]*^(?!(?:sw|lw) (?P=r), )[^\\n]*(?P=r)\\b)"
+        }
+      ],
+      "replace": "{op}{m}[index]"
+    }
+  ],
+  "children": {
+    "all": "zeroed_saved_member_subscript_local"
+  }
+}
