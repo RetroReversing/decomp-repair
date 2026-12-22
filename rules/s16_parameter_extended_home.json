@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "s16_parameter_extended_home",
+  "description": "A word parameter (`s32 argK`) declared `s16` when the target copies `$aK` into a saved register at entry (`addu $s1, $a0, $zero`) and later sign-extends that home in place of a use (`sll $v0, $s1, 16; sra $a0, $v0, 16`). KMC GCC 2.7.2 keeps a `short` parameter in a HImode pseudo and extends it at each use, so each loop's preheader, the store and the call each get their own `sll/sra` from the home; an `s32` parameter with `(s16)` casts is extended once and lives in `$a0`, with every register after it shifted (a slot-table lookup of 112 instructions, -G0 -mips3 -mgp32 -mfp32 -O2: both parameters narrowed 380 -> 0, the second alone 170, the first alone 520 worse). One child with every such parameter narrowed, then one per parameter; casts left in the body are harmless. The site reads the signature (`\"in\": \"signature\"`) and takes only m2c's `s32 argK`, whose number names the register the guard looks for (a `^` anchor never matches the first parameter there, so the pattern starts at `\\b`).",
+  "families": [
+    "s16_parameter_extended_home",
+    "s16_parameter_extended_home_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bs32\\s+arg(?P<k>[0-3])\\b(?!\\s*\\[)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or) (?P<h>\\$s[0-7]), \\$a{k}, \\$zero$[\\s\\S]*?^sll \\$\\w+, (?P=h), 16$"
+        }
+      ],
+      "replace": "s16 arg{k}"
+    }
+  ],
+  "children": {
+    "all": "s16_parameter_extended_home",
+    "each": {
+      "family": "s16_parameter_extended_home_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
