@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "void_returns_stored_record",
+  "description": "m2c wrote void for a constructor whose target copies the new record from its saved register into $v0 and stores its fields through $v0: it returns the record. The return type becomes `void *` and `return x;` is added before the closing brace. Case: an N64 named-texture table's entry allocator (KMC GCC 2.7.2 -O2 -g), 330 -> 185, 145 -> 0 after bump_pointer_end_local.",
+  "families": [
+    "void_returns_stored_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<rest>(?:(?!\\breturn\\b)[\\s\\S])*?\\b(?P=x)\\)?->(?:(?!\\breturn\\b)[\\s\\S])*?)^\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) \\$v0, \\$s\\d(?:, \\$zero)?\\ns[whb] [^\\n]*\\(\\$v0\\)\\ns[whb] [^\\n]*\\(\\$v0\\)\\n"
+        }
+      ],
+      "replace": "{lead}{x} = {rest}    return (void *) {x};\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "void *"
+    }
+  ],
+  "children": {
+    "all": "void_returns_stored_record",
+    "require_all_sites": true
+  }
+}

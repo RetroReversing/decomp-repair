@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "bump_pointer_end_local",
+  "description": "A bump allocator, `x = G; G += N;`, where the target loads G into a scratch register, adds N from it and copies it to a saved register: the source read the old end into a block local, `end = G; G = end + N; x = end;`. Its overflow guard's `label: goto label;` self-loop is written `while (1) {}` with it, as under -g the two only pay together. Case: an N64 named-texture table's entry allocator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 330 -> 145, then void_returns_stored_record 0.",
+  "families": [
+    "bump_pointer_end_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P=g) \\+= (?P<n>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, (?P<r>\\$v\\d), (?:0x[0-9A-F]+|\\d+)\\n(?:addu|move) \\$s\\d, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 end;\n\n{lead}    end = {g};\n{lead}    {g} = end + {n};\n{lead}    {x} = end;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):[ \\t]*\\n[ \\t]*goto (?P=l);",
+      "where": [
+        {
+          "asm_matches": "^(?P<t>\\.L\\w+):\\nj (?P=t)$"
+        }
+      ],
+      "replace": "{lead}while (1) {\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "bump_pointer_end_local"
+  }
+}
