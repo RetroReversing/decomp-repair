@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "return_ladder_two_case_switch",
+  "description": "m2c's reading of a two-case `switch` whose cases both return and whose default returns after it, at the end of a function: `if (v == A) { a; return x; } if (v != B) { return d; } b; return y;`, written as the `switch` it was: `switch (v) { case A: a; return x; case B: b; return y; } return d;`. GCC 2.7.2 tests a small switch's cases in label order with `beq` (`addiu $v0, $zero, A; beq $a2, $v0, .LA; addiu $v0, $zero, B; beq $a2, $v0, .LB; move $v0, $zero; j .Lend`) and lays the case bodies out in source order, with the default's result in the last `beq`'s slot; m2c's ladder gives a `bne` round the second body and the default's return between the two. Only when the first arm ends in a `return` at its top level, the tail ends in one and nothing follows it in the function, and no `break` or `continue` follows (a `break` would leave the switch instead). Case: a 184-instruction N64 timer-digit formatter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with the rest written as the game had it, the ladder 660 against the switch 0.",
+  "families": [
+    "return_ladder_two_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?![\\s\\S]*\\b(?:break|continue)\\s*;)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*==[ \\t]*(?P<a>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\{(?P<ba>@BODY@\\breturn\\b[^;{}]*;)\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<b>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\{\\s*(?P<dflt>return\\b[^;{}]*;)\\s*\\}(?P<bb>@BODY@\\breturn\\b[^;{}]*;)(?![\\s\\S]*;)",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:{ba}\n{lead}case {b}:{bb}\n{lead}}\n{lead}{dflt}"
+    }
+  ],
+  "children": {
+    "all": "return_ladder_two_case_switch"
+  }
+}
