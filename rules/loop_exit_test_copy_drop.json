@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_exit_test_copy_drop",
+  "description": "The exit test of an endless loop that copies the outer counter into the inner one, `for (y = 0;;) { x = 0; ..; y++; if ((x = y) >= K) { break; } }`, written as the test of the counter itself, `if (y >= K)`. The copy is never read: x is set again at the head of the body, before anything names it, and is named nowhere after the loop. IDO -O1 gives the copy a store of its own (`sw $t8, 0x3c($sp); bnez; sw $t8, 0x24($sp)`) where the target stores the counter once, in the branch's slot. Case: a 203-instruction N64 texture generator with a row and a column loop (ido-5.3 -O1 -mips1), 539 -> 438 alone.",
+  "families": [
+    "loop_exit_test_copy_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for\\s*\\([^;{}]*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))(?P<b0>\\s*\\{[ \\t]*\\n[ \\t]*)(?P<x>@IDENT@)(?P<set>\\s*=\\s*\\d+\\s*;)(?P<b1>(?:(?!\\n(?P=lead)\\}|& ?(?P=x)\\b|\\bcontinue\\b)[\\s\\S])*?\\n[ \\t]*if\\s*\\(\\s*)\\(\\s*(?P=x)\\s*=\\s*(?P<y>@IDENT@)\\s*\\)(?P<t>\\s*(?:>=|==|>)\\s*\\w+\\s*\\)\\s*\\{\\s*break\\s*;\\s*\\}[ \\t]*\\n(?P=lead)\\})(?![\\s\\S]*\\b(?P=x)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{head}{b0}{x}{set}{b1}{y}{t}"
+    }
+  ],
+  "children": {
+    "all": "loop_exit_test_copy_drop"
+  }
+}
