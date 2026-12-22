@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ido_guard_void_return_else_arm",
+  "description": "A guard that only leaves, `if (C) { return; } BODY`, with BODY running to the end of its block, written as the two-way branch it was: `if (!(C)) { BODY } else { return; }`. IDO -O1 keeps what the test loaded in its registers when the work is the test's own arm (`lbu $t1; slt; beqz $at, EXIT; addiu $t0, $t1, 1`, the pointer still in `$t8`), and loads the pointer and the field again after a guard, whose return starts a new block. `if (C) { return; } else { BODY }` is the guard's code, so the test is inverted. The inverse of ido_guard_prefix_return. Case: the slider arms of a 3939-instruction N64 menu drawer (ido-5.3 -O1 -mips1): 3655 -> 0 with both sites, the last step.",
+  "families": [
+    "ido_guard_void_return_else_arm",
+    "ido_guard_void_return_else_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)if[ \\t]*\\((?P<c>[^\\n;{}]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)return[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?P<body>\\n(?P=lead)(?![ \\t]*\\}|else\\b)(?:(?!\\n(?!(?P=lead)))[\\s\\S])*)(?=\\n[ \\t]*\\})",
+      "replace": "{lead}if (!({c:strip})) {{body}\n{lead}} else {\n{ind}return;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_guard_void_return_else_arm",
+    "each": {
+      "family": "ido_guard_void_return_else_arm_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
