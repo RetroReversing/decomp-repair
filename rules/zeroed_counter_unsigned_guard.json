@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "zeroed_counter_unsigned_guard",
+  "description": "A guarded do-while whose counter was just cleared, `i = 0; if ((u32) n > 0U) { .. do { .. } while (i < n); }`, with the guard written as the loop's own first test, `if (i < (u32) n)`. GCC folds `> 0U` to a `beqz` on the bound; comparing the zeroed counter instead keeps the unsigned compare, `sltu $v0, zero-register, n; beqz $v0`, as a `for` loop's entry test does. The counter is 0 there, so both are the same program (a signed bound keeps its unsigned reading through the cast). zeroed_counter_guard covers the signed `> 0` guard only. Case: a 92-instruction N64 table loader (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 105 -> 0.",
+  "families": [
+    "zeroed_counter_unsigned_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<mid>(?:(?!\\b(?P=i)\\b|[{}])[\\s\\S])*?\\n[ \\t]*)if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?(?P<e>\\([^;{}]*?\\)|[A-Za-z_]\\w*)[ \\t]*>[ \\t]*0[uU][ \\t]*\\)(?=[ \\t]*\\{[\\s\\S]*?\\bwhile[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;{mid}if ({i} < (u32) {e})"
+    }
+  ],
+  "children": {
+    "all": "zeroed_counter_unsigned_guard"
+  }
+}
