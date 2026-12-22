@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "nested_call_argument_signed_byte_register",
+  "description": "A call passed straight to another, `v = g(f(x));`, where the target sign-extends f's result as a byte in a saved register of its own and passes that (`jal f; sll $s7, $v0, 24; sra $t5, $s7, 24; or $s7, $t5, $zero; jal g; or $a0, $s7, $zero`): the result was a `register s8` local, declared last of the registers. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): 8375 -> 8110.",
+  "families": [
+    "nested_call_argument_signed_byte_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<decl>^[ \\t]*register[^;{}()]+;)(?P<mid>(?![ \\t]*\\n[ \\t]*register\\b)[\\s\\S]*?)(?P<ind>^[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)\\([ \\t]*(?P<f>@IDENT@)\\((?P<x>[^;{}()]*)\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$s\\d), \\$v0, 24\\nsra (?P<t>\\$\\w+), (?P=s), 24\\nor (?P=s), (?P=t), \\$zero\\njal {g}\\nor \\$a0, (?P=s), \\$zero$"
+        }
+      ],
+      "replace": "{decl}\n    register s8 {f}_result;{mid}{ind}{f}_result = {f}({x});\n{ind}{v} = {g}({f}_result);"
+    }
+  ],
+  "children": {
+    "all": "nested_call_argument_signed_byte_register"
+  }
+}

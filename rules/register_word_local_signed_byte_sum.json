@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "register_word_local_signed_byte_sum",
+  "description": "A `register s32 v;` set to a sum, `v = E + 1;`, where the target steps a saved register and sign-extends it as a byte in place (`addiu $s2, $s2, 0x1; sll $t8, $s2, 24; or $s2, $t8, $zero; sra`): the local was a `register s8`. No cast of the sum gives the copies back to the saved register. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): 8908 -> 8375 after register_word_local_signed_byte_load.",
+  "families": [
+    "register_word_local_signed_byte_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*register[ \\t]+)(?:s32|int)(?P<gap>[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?\\b(?P=v)[ \\t]*=[ \\t]*[^;{}=]+\\+[ \\t]*(?P<k>[1-9])[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<s>\\$s\\d), (?P=s), 0x{k}\\nsll (?P<t>\\$\\w+), (?P=s), 24\\nor (?P=s), (?P=t), \\$zero\\nsra \\$\\w+, (?P=s), 24$"
+        }
+      ],
+      "replace": "{lead}s8{gap}{mid}"
+    }
+  ],
+  "children": {
+    "all": "register_word_local_signed_byte_sum"
+  }
+}

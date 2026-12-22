@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "centred_call_argument_register_local",
+  "description": "Text centred inside a draw call's argument, `draw(a, font, (K - (width(font, s) / 2)) & 0xFFFF, y, ...)`, where the target keeps the position in a saved register (`addiu $t2, $zero, K; subu $s4, $t2, $t1; andi $t3, $s4, 0xFFFF; or $s4, $t3, $zero`): a `register u16` local set in a statement before the call, `x = K - width(font, s) / 2;`. Written inside the call, IDO -O1 also saves the width's result across the other arguments. Two such calls are rewritten together (one alone keeps the other's extra saved register: 7915 -> 10958, both 5170), and a single one by itself. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): 7915 -> 5170.",
+  "families": [
+    "centred_call_argument_register_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<decl>^[ \\t]*register[ \\t]+u16[ \\t]+(?P<x>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?)(?P<ind>^[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]+?),[ \\t]*\\([ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*-[ \\t]*\\([ \\t]*(?P<g>@IDENT@)\\((?P<args>[^;{}]+?)\\)[ \\t]*/[ \\t]*2[ \\t]*\\)[ \\t]*\\)[ \\t]*&[ \\t]*0xFFFF[ \\t]*,(?P<mid2>[\\s\\S]*?)(?P<ind2>^[ \\t]*)(?P<f2>@IDENT@)\\((?P<a2>[^;{}]+?),[ \\t]*\\([ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+)[ \\t]*-[ \\t]*\\([ \\t]*(?P<g2>@IDENT@)\\((?P<args2>[^;{}]+?)\\)[ \\t]*/[ \\t]*2[ \\t]*\\)[ \\t]*\\)[ \\t]*&[ \\t]*0xFFFF[ \\t]*,",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$zero, {k}\\nsubu (?P<s>\\$s\\d), (?P=t), \\$\\w+\\nandi (?P<m>\\$\\w+), (?P=s), 0xFFFF\\nor (?P=s), (?P=m), \\$zero$"
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$zero, {k2}\\nsubu (?P<s>\\$s\\d), (?P=t), \\$\\w+\\nandi (?P<m>\\$\\w+), (?P=s), 0xFFFF\\nor (?P=s), (?P=m), \\$zero$"
+        }
+      ],
+      "replace": "{decl}{mid}{ind}{x} = {k} - {g}({args}) / 2;\n{ind}{f}({a}, {x},{mid2}{ind2}{x} = {k2} - {g2}({args2}) / 2;\n{ind2}{f2}({a2}, {x},"
+    },
+    {
+      "match": "(?P<decl>^[ \\t]*register[ \\t]+u16[ \\t]+(?P<x>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?)(?P<ind>^[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]+?),[ \\t]*\\([ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*-[ \\t]*\\([ \\t]*(?P<g>@IDENT@)\\((?P<args>[^;{}]+?)\\)[ \\t]*/[ \\t]*2[ \\t]*\\)[ \\t]*\\)[ \\t]*&[ \\t]*0xFFFF[ \\t]*,",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$zero, {k}\\nsubu (?P<s>\\$s\\d), (?P=t), \\$\\w+\\nandi (?P<m>\\$\\w+), (?P=s), 0xFFFF\\nor (?P=s), (?P=m), \\$zero$"
+        }
+      ],
+      "replace": "{decl}{mid}{ind}{x} = {k} - {g}({args}) / 2;\n{ind}{f}({a}, {x},"
+    }
+  ],
+  "children": {
+    "all": "centred_call_argument_register_local"
+  }
+}
