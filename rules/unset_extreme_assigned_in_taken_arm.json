@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "unset_extreme_assigned_in_taken_arm",
+  "description": "m2c loses the store of a running maximum or minimum (`if ((found == 0) || (unset_f2 < p->v)) { found = 1; best = p; }` with `unset_f2` never set): the compared value is assigned to that local first thing in the taken arm, `unset_f2 = p->v;`. The target reloads the field into the unset register there. One N64 node search (KMC GCC 2.7.2 -O2) from the m2c draft: 1010 -> 500, then `counted_for_loop` to 0.",
+  "families": [
+    "unset_extreme_assigned_in_taken_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 41,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>if\\s*\\([^{};]*?(?<![\\w.>])(?P<u>unset_[a-z]+[0-9]+(?:_[0-9]+)?)\\s*[<>]=?\\s*(?P<e>M2C_FIELD@PARENS@|@IDENT@(?:\\[[^\\[\\]{};]*\\])?(?:->|\\.)@IDENT@|@IDENT@\\[[^\\[\\]{};]*\\])[^{};]*\\)\\s*\\{[ \\t]*\\n)(?![ \\t]*(?P=u) = )",
+      "replace": "{lead}{open}{lead}    {u} = {e};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>if\\s*\\([^{};]*?(?P<e>M2C_FIELD@PARENS@|@IDENT@(?:\\[[^\\[\\]{};]*\\])?(?:->|\\.)@IDENT@|@IDENT@\\[[^\\[\\]{};]*\\])\\s*[<>]=?\\s*(?P<u>unset_[a-z]+[0-9]+(?:_[0-9]+)?)\\b[^{};]*\\)\\s*\\{[ \\t]*\\n)(?![ \\t]*(?P=u) = )",
+      "replace": "{lead}{open}{lead}    {u} = {e};\n"
+    }
+  ],
+  "children": {
+    "all": "unset_extreme_assigned_in_taken_arm"
+  }
+}
