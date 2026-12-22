@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "stepped_start_into_for_header",
+  "description": "Starts of the variables a `for` header steps beside its counter (`p = &m->pos[0]; f = &car->force[0]; for (i = 0; i < 4; i++, p++, f++)`, as element_member_walk and m2c write the walk) written in the header after the counter's literal start: `for (i = 0, p = &m->pos[0], f = &car->force[0]; i < 4; i++, p++, f++)`. GCC 2.7.2 (KMC) emits the starts in written order and numbers their pseudos so: the counter set first takes the target's first register (`move $t0, $zero` heads the loop setup, then `addiu $a1, $a0, 0x58`), and the walked pointers then get the target's registers through the loop. Only when the counter's start is a literal and no moved start names the counter, so no value changes. Case: a 227-instruction N64 car torque accumulator (KMC GCC 2.7.2 -G0 -mips3 -O2), 4296 -> 2872 after the walk, 1375 -> 0 with vector_copy_scale_factor_local.",
+  "families": [
+    "stepped_start_into_for_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^\\n]*\\n[^\\n]*\\n[ \\t]*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<pe>(?:(?!\\b(?P=i)\\b)[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<qe>(?:(?!\\b(?P=i)\\b)[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)for[ \\t]*\\([ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P<iz>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=[^;\\n]*;[^;\\n]*?\\b(?P=p)[ \\t]*\\+\\+)(?=[^;\\n]*;[^;\\n]*?\\b(?P=q)[ \\t]*\\+\\+)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i",
+              "q"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {iz}, {p} = {pe:strip}, {q} = {qe:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^\\n]*\\n[ \\t]*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<pe>(?:(?!\\b(?P=i)\\b)[^;\\n])+?)[ \\t]*;[ \\t]*\\n(?P=lead)for[ \\t]*\\([ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P<iz>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=[^;\\n]*;[^;\\n]*?\\b(?P=p)[ \\t]*\\+\\+)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {iz}, {p} = {pe:strip};"
+    }
+  ],
+  "children": {
+    "all": "stepped_start_into_for_header"
+  }
+}
