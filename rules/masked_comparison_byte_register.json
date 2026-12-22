@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "masked_comparison_byte_register",
+  "description": "m2c's `register s32 v;` that takes a masked comparison, `v = (A < B) & 0xFF;`, written as the byte local it is, `register u8 v; v = A < B;`. IDO -O1 emits the same `slt; andi 0xFF; move`, but gives each declared local, `register` ones too, a frame home of its declared width, so the word moves every stack slot below it. Dropping only the mask or only narrowing the local is wrong: the mask with a byte local is a second `andi`. Taken only where the target masks an `slt` result to a byte and the local is otherwise set to small literals only. Case: a 357-instruction N64 puzzle game's computer player (IDO 5.3 -O1 -mips1): alone 2214 -> 2396 (the frame moves away before the other locals are right), last 30 -> 0.",
+  "families": [
+    "masked_comparison_byte_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\bregister[ \\t]+(?:s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S])*?)(?<![\\w.>])(?P=v)[ \\t]*=[ \\t]*\\((?P<c>[^;{}()=&|]+[<>]=?[^;{}()=&|]+)\\)[ \\t]*&[ \\t]*(?:0xFFu?|255)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:=(?!=)(?! ?(?:\\d{1,2}|0[xX][0-9A-Fa-f]{1,2});)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))",
+      "where": [
+        {
+          "asm_matches": "^sltu? (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\nandi \\$\\w+, (?P=r), 0xFF$"
+        }
+      ],
+      "replace": "register u8 {v};{mid}{v} = {c:strip};"
+    }
+  ],
+  "children": {
+    "all": "masked_comparison_byte_register"
+  }
+}

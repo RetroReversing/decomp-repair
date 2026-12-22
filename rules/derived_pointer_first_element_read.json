@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "derived_pointer_first_element_read",
+  "description": "A byte read through the pointer a second pointer was made from, `q = (s8 *) p + 5; ... f(p[5], q[1])`, written through the second pointer, `((u8 *) q)[0]`. The same byte while neither pointer is set in between (checked). IDO -O1 keeps each `register` pointer in a register of its own and reads through the one the source names: the target has `lbu $a0, 0($s7); lb $a1, 1($s7)` where the read through `p` is `lbu $a0, 5($s6)`. Taken only where the target reads bytes 0 and then another of one saved register. One or two reads. Case: a 357-instruction N64 puzzle game's computer player (IDO 5.3 -O1 -mips1): 2214 -> 1914 alone, 300 -> 0 with every other edit in place.",
+  "families": [
+    "derived_pointer_first_element_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<def>(?<![\\w.>])(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?:\\((?:s8|u8|char|void)[ \\t]*\\*\\)[ \\t]*)?(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;)(?P<m1>(?:(?!(?<![\\w.>])(?:(?P=p)|(?P=q)) ?(?:=(?!=)|\\+\\+|--|[-+]=))[\\s\\S])*?)(?<![\\w.>])(?P=p)\\[(?P=k)\\](?![ \\t]*(?:=(?!=)|[-+|&^]=|\\+\\+|--))(?P<m2>(?:(?!(?<![\\w.>])(?:(?P=p)|(?P=q)) ?(?:=(?!=)|\\+\\+|--|[-+]=))[\\s\\S])*?)(?<![\\w.>])(?P=p)\\[(?P=k)\\](?![ \\t]*(?:=(?!=)|[-+|&^]=|\\+\\+|--))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x0\\((?P<r>\\$s\\d)\\)\\nlbu? \\$\\w+, 0x[1-9A-F]\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{def}{m1}((u8 *) {q})[0]{m2}((u8 *) {q})[0]"
+    },
+    {
+      "match": "(?P<def>(?<![\\w.>])(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?:\\((?:s8|u8|char|void)[ \\t]*\\*\\)[ \\t]*)?(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;)(?P<m1>(?:(?!(?<![\\w.>])(?:(?P=p)|(?P=q)) ?(?:=(?!=)|\\+\\+|--|[-+]=))[\\s\\S])*?)(?<![\\w.>])(?P=p)\\[(?P=k)\\](?![ \\t]*(?:=(?!=)|[-+|&^]=|\\+\\+|--))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x0\\((?P<r>\\$s\\d)\\)\\nlbu? \\$\\w+, 0x[1-9A-F]\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{def}{m1}((u8 *) {q})[0]"
+    }
+  ],
+  "children": {
+    "all": "derived_pointer_first_element_read"
+  }
+}
