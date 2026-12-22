@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "status_pair_one_local",
+  "description": "One status local that a draft split in two, `r = f(..); v = r;` at every call, where `r` is tested and `v` returned: the retry head (`if (r == K) { r = f(..); v = r; } if (r == K) { return E; } if (r == 0)`), the guards (`r = g(..); if (r != 0) { return r; }`) and the mapped code (`if (r == K) { v = E; }`), all written with `v` and the declaration of `r` dropped. A later reuse of `r` for a table index read once (`r = p[K]; if (r < N) { .. T[r]; }`) becomes the read itself at both places, so the declaration can go. IDO -O2 gives each declared scalar a frame word and prefers the split pair's registers, so the edits pay only together. `m2c_call_result_code_local` does this for m2c's own temp_v0 webs; this is for a searched best's two names. Case: newtetris/func_800B5B30, 110 instructions, libultra's Game Boy pak ID read (IDO 5.3 -O2 -mips2 -G 0): 43 -> 15 after peeled_byte_checksum_for and block_tail_same_return_drop, then unused_result_callee_void's void bcopy 0; the merge without the index read is worse (43 -> 294).",
+  "families": [
+    "status_pair_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register )?s32 (?P<r>@IDENT@);\\n(?=[\\s\\S]*^[ \\t]*(?P=r) = [^;\\n]+;\\n[ \\t]*(?P<v>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=r) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=v) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=r) == (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\n(?P<in>[ \\t]*)(?P=r) = (?P<c2>[^;\\n]+);\\n[ \\t]*(?P=v) = (?P=r);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=r) == (?P<k2>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\n[ \\t]*return (?P<e>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=r) == 0\\)",
+      "replace": "{lead}{v} = {c};\n{lead}if ({v} == {k}) {\n{in}{v} = {c2};\n{lead}}\n{lead}if ({v} == {k2}) {\n{in}return {e};\n{lead}}\n{lead}if ({v} == 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*if \\((?P=r) != 0\\) \\{\\n(?P<in>[ \\t]*)return (?P=r);\\n(?=[\\s\\S]*^[ \\t]*(?P<v>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=r) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=v) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)",
+      "replace": "{lead}{v} = {c};\n{lead}if ({v} != 0) {\n{in}return {v};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=r) == (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\n(?P<in>[ \\t]*)(?P=v) = (?P<e>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n",
+      "replace": "{lead}{v} = {c};\n{lead}if ({v} == {k}) {\n{in}{v} = {e};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<e>@IDENT@\\[(?:0[xX][0-9a-fA-F]+|[0-9]+)\\]);\\n[ \\t]*if \\((?P=r) < (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\n(?P<st>[^;{}\\n]*\\[)(?P=r)\\];\\n(?P<close>[ \\t]*\\})",
+      "replace": "{lead}if ({e} < {k}) {\n{st}{e}];\n{close}"
+    }
+  ],
+  "children": {
+    "all": "status_pair_one_local"
+  }
+}

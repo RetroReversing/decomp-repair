@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "peeled_byte_checksum_for",
+  "description": "An 8-bit checksum over part of a local byte array, drafted as IDO's uopt unrolled it: the two bytes left over from a count of 4n + 2 added first (`s = (buf[K] + buf[K + 1]) & 0xFF;`), then a do loop adding four a pass through a pointer up to `buf + END`. Written as the one loop it was, `for (i = K; i < END; i++) { sum += buf[i]; }` with a u8 sum, whose masks and peel IDO -O2 makes itself; from the unrolled C it unrolls the loop again. The pointer's declaration (and an unread word beside it) goes, the counter is declared first and the byte array last, since IDO gives frame homes in declaration order from the top down. The peel must be the two bytes just before the loop's start: the judge decides. Case: newtetris/func_800B5B30, 110 instructions, libultra's Game Boy pak ID read (IDO 5.3 -O2 -mips2 -G 0): 2253 -> 243, then block_tail_same_return_drop 43, status_pair_one_local, unused_result_callee_void 0.",
+  "families": [
+    "peeled_byte_checksum_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<arr>[ \\t]*u8 (?P<a>@IDENT@)\\[[^\\]\\n]+\\];\\n)(?P<pre>[\\w\\s;]*?)(?P<lead>[ \\t]*)(?:register )?u8 \\*(?P<p>@IDENT@);\\n(?:[ \\t]*(?:register )?s32 (?P<dead>@IDENT@);\\n(?![\\s\\S]*\\b(?P=dead)\\b))?(?=[\\s\\S]*^[ \\t]*@IDENT@ = \\((?P=a)\\[(?:0[xX][0-9a-fA-F]+|[0-9]+)\\] \\+ (?P=a)\\[(?:0[xX][0-9a-fA-F]+|[0-9]+)\\]\\) & 0xFF;\\n[ \\t]*(?P=p) = (?P=a) \\+ (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*do \\{)",
+      "replace": "{lead}s32 byte_index;\n{pre}{lead}u8 byte_sum;\n{arr}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = \\((?P<a>@IDENT@)\\[(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\] \\+ (?P=a)\\[(?:0[xX][0-9a-fA-F]+|[0-9]+)\\]\\) & 0xFF;\\n[ \\t]*(?P<p>@IDENT@) = (?P=a) \\+ (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*do \\{\\n[ \\t]*(?P=s) = \\((?P=s) \\+ (?P=p)\\[0\\] \\+ (?P=p)\\[1\\] \\+ (?P=p)\\[2\\] \\+ (?P=p)\\[3\\]\\) & 0xFF;\\n[ \\t]*(?P=p) \\+= 4;\\n[ \\t]*\\} while \\((?P=p) != (?P=a) \\+ (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\);\\n[ \\t]*if \\(\\((?P=s) \\+ (?P<c>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) & 0xFF\\)",
+      "replace": "{lead}byte_sum = 0;\n{lead}for (byte_index = {k}; byte_index < {n}; byte_index++) {\n{lead}    byte_sum += {a}[byte_index];\n{lead}}\n{lead}if ((byte_sum + {c}) & 0xFF)"
+    }
+  ],
+  "children": {
+    "all": "peeled_byte_checksum_for"
+  }
+}
