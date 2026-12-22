@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_twice_read_steps_one_cursor",
+  "description": "m2c's four pointers for one stepped cursor, `q = arg + K; .. a = q + 4; .. b = a + 4; .. c = b + 0x18;`, whose elements are each read twice between the steps (`f(-*p); g(-*p); p++;`), written as one pointer stepped in place: `c = arg + K; .. c += 4; .. c += 4; .. c += 0x18;`, every read before the last step at offset 0. Each copy is a value of its own to uopt, which keeps several across the calls and spills others; one pointer is spilled once and then stays in `$s0` (`lw $s0, 0x30($sp); lwc1 $f4, 4($s0); addiu $s0, $s0, 4`). The cursor keeps m2c's last name and not its `spXX` one: that slot is the compiler's own spill, no declared home, and `ido_sp_declaration_order` then places the declaration among the others. Case: a 116-instruction N64 rotation-matrix builder (IDO 5.3 -O2 -mips2 -G 0).",
+  "families": [
+    "m2c_twice_read_steps_one_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u8 \\*(?P<q>@IDENT@);\\n(?P<d1>[^={}()]*?)[ \\t]*(?:u8|void) \\*(?P<a>@IDENT@);\\n[ \\t]*(?:u8|void) \\*(?P<b>@IDENT@);\\n[ \\t]*(?:u8|void) \\*(?P<c>@IDENT@);\\n(?P<pre>(?:(?!\\b(?:(?P=q)|(?P=a)|(?P=b))\\b)[^{}])*?)(?P<i>[ \\t]*)(?P=q) = (?P<arg>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<s1>[^;{}]*)M2C_FIELD\\((?P=arg), (?P<t>f32|s32|u32|f64) \\*, (?P=k)\\)(?P<s2>[^;{}]*;[^;{}]*)M2C_FIELD\\((?P=q), (?P=t) \\*, 0\\)(?P<s3>[^;{}]*;\\n)[ \\t]*(?P=a) = (?P=q) \\+ (?P<n>0x[0-9A-Fa-f]+|\\d+);\\n(?P<s4>[^;{}]*)M2C_FIELD\\((?P=q), (?P=t) \\*, (?P=n)\\)(?P<s5>[^;{}]*;\\n)[ \\t]*(?P=b) = (?P=a) \\+ (?P=n);\\n(?P<s6>[^;{}]*)M2C_FIELD\\((?P=q), (?P=t) \\*, (?P=n)\\)(?P<s7>[^;{}]*;\\n)(?P<s8>[^;{}]*)M2C_FIELD\\((?P=a), (?P=t) \\*, (?P=n)\\)(?P<s9>[^;{}]*;[^;{}]*)M2C_FIELD\\((?P=a), (?P=t) \\*, (?P=n)\\)(?P<s10>[^;{}]*;\\n)(?P<mid>(?:(?!\\b(?:(?P=q)|(?P=a)|(?P=b))\\b)[^{}])*?)[ \\t]*(?P=c) = (?P=b) \\+ (?P<l>0x[0-9A-Fa-f]+|\\d+);\\n(?P<tail>(?:(?!\\b(?:(?P=q)|(?P=a)|(?P=b))\\b)[^{}])*)M2C_FIELD\\((?P=b), (?P=t) \\*, (?P=l)\\)(?![\\s\\S]*\\b(?:(?P=q)|(?P=a)|(?P=b))\\b)",
+      "replace": "{d1}{i}u8 *{c};\n{pre}{i}{c} = {arg} + {k};\n{s1}M2C_FIELD({c}, {t} *, 0){s2}M2C_FIELD({c}, {t} *, 0){s3}{i}{c} += {n};\n{s4}M2C_FIELD({c}, {t} *, 0){s5}{s6}M2C_FIELD({c}, {t} *, 0){s7}{i}{c} += {n};\n{s8}M2C_FIELD({c}, {t} *, 0){s9}M2C_FIELD({c}, {t} *, 0){s10}{mid}{i}{c} += {l};\n{tail}M2C_FIELD({c}, {t} *, 0)"
+    }
+  ],
+  "children": {
+    "all": "m2c_twice_read_steps_one_cursor"
+  }
+}
