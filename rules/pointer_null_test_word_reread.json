@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "pointer_null_test_word_reread",
+  "description": "A pointer field tested against NULL and relocated under the test by integer arithmetic, `if (*(T **)(p + k) != NULL) { *(T **)(p + k) = (T *)((u32)*(T **)(p + k) + (u32)p + 0x10); }`, with the second read taken as the integer word it is used as, `*(u32 *)(p + k)`. IDO's uopt shares two loads only when they have one type: read once as a pointer and once as an integer the word is loaded again under the test, as the target does (`lw $t6, 0x28($a0); beql $t6, $zero, L; lw ..; lw $t7, 0x28($a0)`), and the branches become `beql` with the next test's load in the slot; a `volatile` read reloads too but moves the parameter's copy up. The second site is m2c's `M2C_FIELD(p, T **, k) + p + 0x10`, a sum of two pointers that does not compile, wherever it stands: the word read takes its place. Case: newtetris/func_800AA980, IDO 5.3 -O2 -mips2, 99 instructions, seven fields: 2970 -> 345 after ido_countdown_remainder_unrolled_for.",
+  "families": [
+    "pointer_null_test_word_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<head>if\\s*\\(\\s*\\(?\\*\\((?P<t>@IDENT@) \\*\\*\\)\\((?P<e>[^()\\n]+)\\)\\)?\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{)(?P<mid>[^{}]*?)\\((?P<i>u32|s32)\\)\\s*\\*\\((?P=t) \\*\\*\\)\\((?P=e)\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?P<o>0x\\w+)\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?b(?:eq|ne)\\w* (?P=r), [^\\n]+\\n[^\\n]+\\nlw \\$\\w+, (?P=o)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{head}{mid}*({i} *)({e})"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<q>@IDENT@), @IDENT@ \\*\\*, (?P<o>\\w+)\\) \\+ (?P=q)\\b",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?P<o>0x\\w+)\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?b(?:eq|ne)\\w* (?P=r), [^\\n]+\\n[^\\n]+\\nlw \\$\\w+, (?P=o)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({q}, s32 *, {o}) + (s32) {q}"
+    }
+  ],
+  "children": {
+    "all": "pointer_null_test_word_reread"
+  }
+}

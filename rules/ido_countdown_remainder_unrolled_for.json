@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_countdown_remainder_unrolled_for",
+  "description": "A count-down loop IDO's uopt unrolled four times, kept in the draft as the target shows it (`if (n != 0) { r = -(n & 3); if (r != 0) { e = n + r; do { BODY n--; p += K; } while (n != e); } if (n != 0) { do { n -= 4; BODY x4 p += 4 * K; } while (n != 0); } }`), written as the one loop it was, `for (; n != 0; n--) { BODY p += K; }`. IDO -O2 makes the remainder loop (`andi 0x3; negu`) and the four copies itself, and unrolls the written-out ones again, so no spelling of the copies is exact. Two sites: the copies in full (the four statements of the second loop must be the remainder loop's own with another offset), and m2c's form, whose remainder loop jumps into the second one with a `goto`. Case: newtetris/func_800AA980, 99 instructions, IDO 5.3 -O2 -mips2: 11000 -> 2970 alone, and 0 with pointer_null_test_word_reread and stored_relocated_pointer_reread.",
+  "families": [
+    "ido_countdown_remainder_unrolled_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?:@INTEGER@\\s+)?(?P<r>@IDENT@)\\s*=\\s*-\\s*\\(\\s*(?P=n)\\s*&\\s*3\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=r)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?:@INTEGER@\\s+)?(?P<e>@IDENT@)\\s*=\\s*(?:(?P=n)\\s*\\+\\s*(?P=r)|(?P=r)\\s*\\+\\s*(?P=n))\\s*;\\s*(?:do|(?P<l>@IDENT@)\\s*:)\\s*\\{\\s*(?P<a>\\*\\(@IDENT@ \\*\\*?\\))\\((?P<p>@IDENT@) \\+ (?P<o>\\w+)\\)(?P<b>[^;{}\\n]*?)\\((?P=p) \\+ (?P=o)\\)(?P<c>[^;{}\\n]*);\\s*(?P=n)\\s*(?:--|-=\\s*1)\\s*;\\s*(?P=p)\\s*\\+=\\s*(?P<k>\\w+)\\s*;\\s*\\}\\s*(?:while\\s*\\([^;{}]*\\)\\s*;|if\\s*\\([^;{}]*\\)\\s*\\{?\\s*goto\\s+(?P=l)\\s*;\\s*\\}?)\\s*\\}\\s*if\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=n)\\s*-=\\s*4\\s*;\\s*(?P=a)\\((?P=p) \\+ (?P<q0>\\w+)\\)(?P=b)\\((?P=p) \\+ (?P=q0)\\)(?P=c);\\s*(?P=a)\\((?P=p) \\+ (?P<q1>\\w+)\\)(?P=b)\\((?P=p) \\+ (?P=q1)\\)(?P=c);\\s*(?P=a)\\((?P=p) \\+ (?P<q2>\\w+)\\)(?P=b)\\((?P=p) \\+ (?P=q2)\\)(?P=c);\\s*(?P=a)\\((?P=p) \\+ (?P<q3>\\w+)\\)(?P=b)\\((?P=p) \\+ (?P=q3)\\)(?P=c);\\s*(?P=p)\\s*\\+=\\s*\\w+\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0x3\\n(?:negu|neg) (?P=r), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}for (; {n} != 0; {n}--) {\n{lead}    {a}({p} + {o}){b}({p} + {o}){c};\n{lead}    {p} += {k};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@)\\s*=\\s*-\\s*\\(\\s*(?P=n)\\s*&\\s*3\\s*\\)\\s*;\\s*(?P<e>@IDENT@)\\s*=\\s*(?:(?P=n)\\s*\\+\\s*(?P=r)|(?P=r)\\s*\\+\\s*(?P=n))\\s*;\\s*if\\s*\\(\\s*(?P=r)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<x>(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*?)[ \\t]*(?P=n)\\s*-=\\s*1\\s*;[ \\t]*\\n(?P<y>(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?:(?P=e)\\s*!=\\s*(?P=n)|(?P=n)\\s*!=\\s*(?P=e))\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*(?P=l)\\s*:[^{}]*?\\b(?P=n)\\s*-=\\s*4\\s*;[^{}]*\\}\\s*while\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0x3\\n(?:negu|neg) (?P=r), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}for (; {n} != 0; {n}--) {\n{x}{y}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_countdown_remainder_unrolled_for"
+  }
+}
