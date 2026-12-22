@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "embedded_table_pointer_store_stage",
+  "description": "A field store whose value takes a table pointer in an embedded assignment, `*(T *)((s8 *)obj + off) = f(*(p = (i * 4) + Table));`, written as three statements in one block: the store's address in a pointer local, the table's address in a byte-pointer local of its own, then `p` and the store (`{ T *__dst = ...; u8 *__table_base = (u8 *) Table; p = (i * 4) + __table_base; *__dst = f(*p); }`). GCC 2.7.2 expands statements in order and the first scheduler breaks ties by that order, so only the staged spelling loads `obj` and builds the table's address (`lui; addiu`) before the index's `sll`; the embedded form puts the `sll` first. Each edit alone is no better (address 60 -> 60, table base 60 -> 270); together 60 -> 0 on a 183-instruction N64 HUD function, the second of two twin blocks whose first was already written this way (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2). Offered only where the target builds the table's address before the shift that scales the index.",
+  "families": [
+    "embedded_table_pointer_store_stage",
+    "embedded_table_pointer_store_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(?\\s*\\*\\s*\\(\\s*(?P<ty>(?:unsigned\\s+|signed\\s+)?@IDENT@\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<obj>@IDENT@)\\s*\\+\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)?\\s*=\\s*(?P<pre>[^;{}]*?)\\*\\s*\\(\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P<idx>[^;{}()]+?)\\s*\\*\\s*(?P<k>\\d+)\\s*\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*\\)(?P<post>[^;{}]*?);",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\([\\w.]+\\)\\n(?:[^:]{0,80}?\\n)?d?sll (?P<s>\\$\\w+), (?P=s), \\d+\\nd?addu \\$\\w+, (?:(?P=s), (?P=b)|(?P=b), (?P=s))$"
+        }
+      ],
+      "replace": "{lead}{ {ty:strip} __dst = ({ty:strip}) ((s8 *) {obj} + {off}); u8 *__table_base = (u8 *) {sym}; {p} = (__typeof__({p})) (({idx:strip} * {k}) + __table_base); *__dst = {pre}*{p}{post}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\s*\\(\\s*(?P<obj>@IDENT@)\\s*,\\s*(?P<ty>(?:unsigned\\s+|signed\\s+)?@IDENT@\\s*\\*)\\s*,\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P<pre>[^;{}]*?)\\*\\s*\\(\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P<idx>[^;{}()]+?)\\s*\\*\\s*(?P<k>\\d+)\\s*\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*\\)(?P<post>[^;{}]*?);",
+      "where": [
+        {
+          "asm_matches": "^d?addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\([\\w.]+\\)\\n(?:[^:]{0,80}?\\n)?d?sll (?P<s>\\$\\w+), (?P=s), \\d+\\nd?addu \\$\\w+, (?:(?P=s), (?P=b)|(?P=b), (?P=s))$"
+        }
+      ],
+      "replace": "{lead}{ {ty:strip} __dst = ({ty:strip}) ((s8 *) {obj} + {off}); u8 *__table_base = (u8 *) {sym}; {p} = (__typeof__({p})) (({idx:strip} * {k}) + __table_base); *__dst = {pre}*{p}{post}; }"
+    }
+  ],
+  "children": {
+    "all": "embedded_table_pointer_store_stage",
+    "each": {
+      "family": "embedded_table_pointer_store_stage_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
