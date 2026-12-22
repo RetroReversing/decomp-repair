@@ -279,6 +279,136 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             }
         }
     }
+    for child in offset_variants(source, name) {
+        let item = (FAMILY.to_string(), child);
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+/// A cursor stepped beside a partner at any depth of the loop (the two steps in one block): `a = B` beside a counter
+/// `n` from 0 reads `a[c]` as `B[c + n]`; `q = p + C` beside `p` reads `*q` as `p[C]` and `q` as `&p[C]`.
+fn offset_cursor(clean: &[char], source: &[char], part_opening: usize, part_end: usize, start: usize, body: (usize, usize), stop: usize, cursor: &[char]) -> Option<Vec<Edit>> {
+    let c = st(cursor);
+    let before = slice(clean, part_opening, start);
+    let inits = re(&format!(r"(?<![\w.>*]){c}\s*=\s*({IDENT})(?:\s*\+\s*(0[xX][0-9A-Fa-f]+|\d+))?\s*;")).find_all(before);
+    let init = inits.last()?;
+    let base = group(before, init, 1).to_vec();
+    let offset_text = group(before, init, 2).to_vec();
+    let offset: i64 = if offset_text.is_empty() { 0 } else { int_of(&offset_text)? };
+    let step_re = |n: &str| re(&format!(r"(?<![\w.>]){n}\s*\+=\s*(0[xX][0-9A-Fa-f]+|\d+)\s*;"));
+    let region = slice(clean, body.0, body.1);
+    let mine = step_re(&c).find_all(region);
+    if mine.len() != 1 || writes(slice(clean, start, stop), cursor) != 1 {
+        return None;
+    }
+    let amount = int_of(group(region, &mine[0], 1))?;
+    let (at_step, end_step) = (body.0 + mine[0][0].unwrap(), body.0 + mine[0][1].unwrap());
+    // The partner: the base itself for `p + C`, else a counter set to 0 before the loop.
+    let partners: Vec<Text> = if offset != 0 {
+        vec![base.clone()]
+    } else {
+        re(&format!(r"(?<![\w.>])({IDENT})\s*=\s*0\s*;")).find_all(before).iter().map(|m| group(before, m, 1).to_vec()).collect()
+    };
+    let mut chosen = None;
+    for partner in partners {
+        let n = st(&partner);
+        let theirs = step_re(&n).find_all(region);
+        if partner == cursor || theirs.len() != 1 || writes(slice(clean, start, stop), &partner) != 1 || int_of(group(region, &theirs[0], 1))? != amount {
+            continue;
+        }
+        let (a, b) = (body.0 + theirs[0][0].unwrap(), body.0 + theirs[0][1].unwrap());
+        let between = if a < at_step { slice(clean, b, at_step) } else { slice(clean, end_step, a) };
+        if between.iter().any(|&ch| ch == '{' || ch == '}') {
+            continue;
+        }
+        chosen = Some((partner, between.to_vec()));
+        break;
+    }
+    let (partner, between) = chosen?;
+    let word = re(&format!(r"(?<![\w.>]){c}\b"));
+    if word.search(&between, 0).is_some() {
+        return None;
+    }
+    let p = st(&partner);
+    let (init_start, init_end) = (part_opening + init[0].unwrap(), part_opening + init[1].unwrap());
+    let decl = re_m(&format!(r"^[ \t]*(?:\w+\s+)+\*\s*{c}\s*;[ \t]*\n")).search(slice(clean, part_opening, part_end), 0);
+    let line_of = |at: usize| clean[..at].iter().rposition(|&ch| ch == '\n').map_or(0, |q| q + 1);
+    let whole_line = |from: usize, to: usize| -> Edit {
+        let line = line_of(from);
+        let after = clean[to..].iter().position(|&ch| ch == '\n').map_or(clean.len(), |q| to + q + 1);
+        if strip(slice(clean, line, from)).is_empty() && strip(slice(clean, to, after)).is_empty() { (line, after, vec![]) } else { (from, to, vec![]) }
+    };
+    let mut edits = vec![whole_line(init_start, init_end), whole_line(at_step, end_step)];
+    let (ds, de) = decl.map_or((0, 0), |d| (part_opening + d[0].unwrap(), part_opening + d[1].unwrap()));
+    if de > ds {
+        edits.push((ds, de, vec![]));
+    }
+    let subscript = |k: i64| -> String {
+        if offset != 0 {
+            format!("{p}[{}]", offset + k)
+        } else if k == 0 {
+            format!("{}[{p}]", st(&base))
+        } else {
+            format!("{}[{k} + {p}]", st(&base))
+        }
+    };
+    let mut uses = 0;
+    for hit in word.find_all(slice(clean, part_opening, part_end)) {
+        let at = part_opening + hit[0].unwrap();
+        let after_name = at + cursor.len();
+        if (ds <= at && at < de) || (init_start <= at && at < init_end) || (at_step <= at && at < end_step) {
+            continue;
+        }
+        if !(start <= at && at < stop) {
+            return None;
+        }
+        let tail = slice_from(source, after_name);
+        let lead = rstrip(slice(clean, 0, at));
+        if let Some(m) = re(r"\s*\[\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\]").match_at(tail, 0) {
+            let k = int_of(group(tail, &m, 1))?;
+            edits.push((at, after_name + m[1].unwrap(), cs(&subscript(k))));
+        } else if re(r"\s*(?:\[|\+\+|--|=(?!=)|->)").match_at(tail, 0).is_some() {
+            return None;
+        } else if lead.last() == Some(&'*') && !re(r"[\w)\]]$").search(rstrip(&lead[..lead.len() - 1]), 0).is_some() {
+            edits.push((lead.len() - 1, after_name, cs(&subscript(0))));
+        } else {
+            let value = if offset != 0 { format!("&{}", subscript(0)) } else { format!("({} + {p})", st(&base)) };
+            edits.push((at, after_name, cs(&value)));
+        }
+        uses += 1;
+    }
+    (uses > 0).then_some(edits)
+}
+
+fn int_of(t: &[char]) -> Option<i64> {
+    let t = st(t);
+    t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).map_or_else(|| t.parse().ok(), |h| i64::from_str_radix(h, 16).ok())
+}
+
+/// Every cursor folded in one child, then one per cursor.
+fn offset_variants(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let region = slice(clean, part.opening, part.end);
+    let mut pointers: Vec<Text> = re(&format!(r"\*\s*({IDENT})\s*(?=;)")).find_all(region).iter().map(|m| group(region, m, 1).to_vec()).collect();
+    pointers.sort();
+    pointers.dedup();
+    let mut out = vec![];
+    for (start, opening, closing, stop) in loops(clean, part.opening + 1, part.end) {
+        let found: Vec<Vec<Edit>> = pointers
+            .iter()
+            .filter_map(|p| offset_cursor(clean, source, part.opening, part.end, start, (opening + 1, closing), stop, p))
+            .collect();
+        if found.len() > 1 {
+            out.push(edit(source, &unique(&found.concat())));
+        }
+        for edits in &found {
+            out.push(edit(source, &unique(edits)));
+        }
+    }
     out
 }
 
@@ -318,5 +448,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod offset_tests {
+    #[test]
+    fn cursors_inside_an_if_become_base_and_counter() {
+        let src = "void f(u32 *base, u32 *p, u32 *end) {\n    u32 n;\n    u32 *q;\n    u32 *a1;\n    n = 0;\n    a1 = base;\n    q = p + 1;\n    while (p < end) {\n        if (p[0] == 5) {\n            a1[4] = (u32) q;\n            a1[5] = *q;\n            a1 += 2;\n            n += 2;\n        }\n        p += 2;\n        q += 2;\n    }\n}\n";
+        let out = super::variants(&super::cs(src), &super::cs("f"));
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("base[4 + n] = (u32) &p[1];"), "{first}");
+        assert!(first.contains("base[5 + n] = p[1];") && !first.contains("a1") && !first.contains('q'));
     }
 }
