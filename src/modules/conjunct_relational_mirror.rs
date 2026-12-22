@@ -122,6 +122,37 @@ fn conjuncts(cond: &[char]) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The spans of the conjuncts that are no chain themselves: m2c writes `((A && B) && C) && D`, each term in brackets.
+fn leaves(cond: &[char]) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    for (mut a, mut b) in conjuncts(cond) {
+        let mut stripped = false;
+        while cond[a] == '(' && close_of(cond, a) == Some(b - 1) {
+            a += 1;
+            b -= 1;
+            stripped = true;
+            while a < b && cond[a].is_whitespace() {
+                a += 1;
+            }
+            while b > a && cond[b - 1].is_whitespace() {
+                b -= 1;
+            }
+            if a == b {
+                break;
+            }
+        }
+        if a == b {
+            continue;
+        }
+        if stripped {
+            out.extend(leaves(&cond[a..b]).into_iter().map(|(x, y)| (a + x, a + y)));
+        } else {
+            out.push((a, b));
+        }
+    }
+    out
+}
+
 /// A mirrored conjunct: its absolute span in the source, its text, and the replacement.
 struct Site {
     start: usize,
@@ -141,7 +172,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         at = m[1].unwrap();
         let Some(close) = close_of(clean, open) else { continue };
         let cond = &clean[open + 1..close];
-        let terms = conjuncts(cond);
+        let terms = leaves(cond);
         if terms.len() < 2 {
             continue; // a single comparison is relational_operand_mirror's
         }
@@ -210,6 +241,14 @@ mod tests {
         let kids: Vec<String> = res.iter().map(|(_, c)| s(c)).collect();
         assert!(kids.iter().any(|k| k.contains("if (z > w && D / 4 - w < p->z) {")), "{kids:?}");
         assert!(kids.iter().any(|k| k.contains("if (w < z && p->z > D / 4 - w) {")), "{kids:?}");
+    }
+
+    #[test]
+    fn looks_inside_bracketed_chains() {
+        let src = "void f(void) {\n    if (((x >= (*(p + 0))) && (((*(p + 0)) + 3) >= x)) && (y <= 3)) {\n        h();\n    }\n}\n";
+        let kids: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|(_, c)| s(c)).collect();
+        assert_eq!(kids.len(), 3, "{kids:?}");
+        assert!(kids.iter().any(|k| k.contains("if ((((*(p + 0)) <= x) && (((*(p + 0)) + 3) >= x)) && (y <= 3))")), "{kids:?}");
     }
 
     #[test]

@@ -34,6 +34,11 @@
 //! and one `spXX` local is enough. Two twin 108-instruction updaters (N64 IDO 7.1 `-g3 -O1 -mips1`) were exact but for
 //! those 40 bytes, 16 -> 0.
 //!
+//! A frame can be short with every home in place: an unread local declared after the last named one sits between it and
+//! the saved registers (a 171-instruction N64 function, `-0x50` against `-0x58` with its buffer ending at the top,
+//! 28 -> 0 with one `s32`). When the space between the highest register save and the lowest home is a word or more,
+//! children with one and two unread words there are offered; the exact count isn't derived from the frame.
+//!
 //! Children: pads first (growing only where no pad fits), and growth first (a pad where nothing can grow). The draft's
 //! other locals follow the named ones. A plain one nothing reads (`f32 temp;`, a search's `s32 __repair_unused_frame_0;`)
 //! has a home as well and makes the frame larger, so when there is one, each child comes without those first, then
@@ -366,6 +371,18 @@ fn frame_top(asm: &str) -> Option<usize> {
     })
 }
 
+/// Where the registers the prologue saves end (`sw $ra/$sN/$fp, X($sp)` before the first call).
+fn saved_end(asm: &str) -> Option<usize> {
+    asm.lines()
+        .take_while(|line| !line.split_whitespace().any(|w| w == "jal" || w == "jalr"))
+        .filter_map(|line| {
+            let words: Vec<&str> = line.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
+            let at = words.windows(3).find(|w| w[0] == "sw" && (w[1] == "$ra" || w[1] == "$fp" || w[1].starts_with("$s")) && w[1] != "$sp")?;
+            Some(parse_int(at[2].strip_suffix("($sp)")?)? + 4)
+        })
+        .max()
+}
+
 fn layout(sp: &[Local], top: Option<usize>, prefer_pad: bool, code: &str) -> Vec<Option<Fix>> {
     let mut fixes = vec![None; sp.len()];
     for i in 0..sp.len() {
@@ -413,7 +430,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         locals.push(local);
     }
     let (mut sp, rest): (Vec<Local>, Vec<Local>) = locals.into_iter().partition(|l| l.offset.is_some());
-    let top = frame_top(&asm.iter().collect::<String>());
+    let asm: String = asm.iter().collect();
+    let top = frame_top(&asm);
     if sp.is_empty() || (sp.len() < 2 && top.is_none()) {
         return vec![];
     }
@@ -481,6 +499,30 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
             if seen.insert(block.clone() + &code) {
                 out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{code}{suffix}"))));
+            }
+        }
+    }
+    // Every home fits and the first ends at the frame's top, yet there is room below the last: an unread local.
+    let lowest = &sp[sp.len() - 1];
+    let fits = top.zip(sp[0].size().zip(sp[0].align())).is_some_and(|(top, (size, align))| place(top, size, align) == sp[0].offset);
+    let room = saved_end(&asm).zip(lowest.offset).filter(|(saved, low)| low.saturating_sub(*saved) >= 4);
+    if fits && layout(&sp, top, true, &tail).iter().all(Option::is_none) {
+        if let Some((saved, _)) = room {
+            let mut pad = format!("pad{saved:X}");
+            while taken.contains(&pad) {
+                pad.push('_');
+            }
+            let named: String = sp.iter().map(|l| l.line.as_str()).collect();
+            for words in ["", "[2]"] {
+                for others in &others {
+                    let mut block = format!("{named}{}s32 {pad}{words};\n", lowest.indent);
+                    for local in *others {
+                        block.push_str(&local.line);
+                    }
+                    if seen.insert(block.clone() + &tail) {
+                        out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{tail}{suffix}"))));
+                    }
+                }
             }
         }
     }
@@ -665,6 +707,18 @@ void f(void *arg0) {
         let res = with_asm(one, "addiu $sp,$sp,-40\n");
         assert_eq!(res.len(), 1, "{res:#?}");
         assert!(res[0].contains("    s32 pad20[2];\n    s32 sp1C;\n"), "{}", res[0]);
+    }
+
+    #[test]
+    fn offers_an_unread_local_below_the_lowest_home() {
+        let src = "void f(u32 a) {\n    char sp44[20];\n\n    g(sp44, a);\n}\n";
+        let asm = "addiu $sp, $sp, -0x58\nsw $ra, 0x34($sp)\nsw $s0, 0x30($sp)\njal g\nsw $s1, 0x40($sp)\n";
+        let res = with_asm(src, asm);
+        assert_eq!(res.len(), 2, "{res:#?}");
+        assert!(res[0].contains("    char sp44[20];\n    s32 pad38;\n"), "{}", res[0]);
+        assert!(res[1].contains("    s32 pad38[2];\n"), "{}", res[1]);
+        // No room under the home, or the home doesn't end at the top.
+        assert!(with_asm(src, "addiu $sp, $sp, -0x58\nsw $ra, 0x40($sp)\n").is_empty());
     }
 
     #[test]

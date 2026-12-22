@@ -16,6 +16,7 @@
 //! byte, and a `u8`'s `++` wraps where the mask did. It declines a local whose address is taken, that is stepped any
 //! other way (`++`, `+=`, a wider literal), or that is assigned anything else.
 use super::integer_repair_support::view;
+use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "ido_register_byte_counter";
@@ -78,8 +79,13 @@ fn locals(clean: &str, opening: usize, end: usize) -> Vec<Local> {
             continue;
         }
         let Some(decl) = trimmed.strip_suffix(';') else { break };
-        if decl.contains(['=', '(', '{', '}', ',', '[', '*']) {
+        if decl.contains(['=', '(', '{', '}']) {
             break;
+        }
+        // A pointer, array or list is no counter, but locals are declared after it too.
+        if decl.contains([',', '[', '*']) {
+            at = stop + 1;
+            continue;
         }
         let words: Vec<&str> = decl.split_whitespace().collect();
         if words.len() < 2 || !words.iter().all(|w| ident(w)) || ["return", "goto", "break", "continue"].contains(&words[0]) {
@@ -153,6 +159,30 @@ fn balanced(t: &str) -> bool {
     depth == 0
 }
 
+/// Whether `rhs` reads a byte the source declares unsigned: a `u8` variable, or a dereference or subscript of a `u8 *`
+/// (or `u8` array) name.
+fn byte_read(clean: &str, rhs: &str) -> bool {
+    let mut t = rhs.trim();
+    while t.starts_with('(') && t.ends_with(')') && balanced(&t[1..t.len() - 1]) {
+        t = t[1..t.len() - 1].trim();
+    }
+    let text = cs(clean);
+    let declared = |tail: &str| re(&format!(r"\b(?:u8|unsigned\s+char){tail}")).search(&text, 0).is_some();
+    let pointer = |n: &str| declared(&format!(r"\s*\*\s*{n}\b(?!\s*\[)"));
+    let array = |n: &str| declared(&format!(r"\s+{n}\s*\[[^\]]*\](?!\s*\[)"));
+    if let Some(name) = t.strip_prefix('*') {
+        let name = name.trim();
+        return ident(name) && (pointer(name) || array(name));
+    }
+    if let Some(open) = t.find('[') {
+        let name = t[..open].trim();
+        let inner = &t[open + 1..];
+        let one = inner.strip_suffix(']').is_some_and(|i| balanced(i));
+        return one && ident(name) && (pointer(name) || array(name));
+    }
+    ident(t) && declared(&format!(r"\s+{t}\b(?!\s*[\[(])"))
+}
+
 /// The edits that make `local` a `u8` counter, or `None` when it is not one.
 fn counter_edits(clean: &str, local: &Local, end: usize) -> Option<Vec<Edit>> {
     let name = local.name.as_str();
@@ -185,7 +215,9 @@ fn counter_edits(clean: &str, local: &Local, end: usize) -> Option<Vec<Edit>> {
             let b = b.trim_end();
             b.ends_with("for") && !b[..b.len() - 3].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
         });
-        if !(before.ends_with(';') || before.ends_with('{') || before.ends_with('}') || before.ends_with(':') || for_init) {
+        // `*p = v = 0xC8;`: the chain passes on the byte `v` holds.
+        let chained = before.strip_suffix('=').is_some_and(|b| !b.ends_with(['=', '!', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^']));
+        if !(before.ends_with(';') || before.ends_with('{') || before.ends_with('}') || before.ends_with(':') || for_init || chained) {
             return None;
         }
         let eq = hit + name.len() + (clean[hit + name.len()..].len() - after.len());
@@ -195,11 +227,11 @@ fn counter_edits(clean: &str, local: &Local, end: usize) -> Option<Vec<Edit>> {
         if rhs.contains(['{', '}', '=', ',']) {
             return None;
         }
-        if masked_step(rhs, name) {
+        if masked_step(rhs, name) && !chained {
             let (cut, text) = if closer == ';' { (stop + 1, format!("{name}++;")) } else { (stop, format!("{name}++")) };
             edits.push((hit, cut, text));
             steps += 1;
-        } else if !byte_literal(rhs) {
+        } else if !byte_literal(rhs) && !byte_read(clean, rhs) {
             return None;
         }
         skip_to = stop;
@@ -253,12 +285,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let declared = locals(&clean, opening, end);
     let mut counters: Vec<Edit> = vec![];
     let mut unused: Vec<Edit> = vec![];
+    let mut dropped: Vec<Edit> = vec![];
     for local in &declared {
         if !local.register || !WORD.contains(&local.kind.as_str()) {
             continue;
         }
         if word_hits(&clean, &local.name, local.line_end, end).is_empty() {
             unused.push((local.type_span.0, local.type_span.1, "u8".to_string()));
+            let line_start = clean[..local.type_span.0].rfind('\n').map_or(0, |p| p + 1);
+            dropped.push((line_start, local.line_end, String::new()));
         } else if let Some(edits) = counter_edits(&clean, local, end) {
             counters.extend(edits);
         }
@@ -273,6 +308,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         out.push((cs(FAMILY), cs(&apply(&text, &both))));
     }
     out.push((cs(if out.is_empty() { FAMILY } else { ONLY }), cs(&apply(&text, &counters))));
+    if !dropped.is_empty() {
+        let mut without = counters.clone();
+        without.extend(dropped);
+        out.push((cs(FAMILY), cs(&apply(&text, &without))));
+    }
     out.retain(|(_, child)| child.as_slice() != source);
     out
 }
@@ -310,10 +350,33 @@ mod tests {
         assert!(child.contains("n++;"));
         assert!(!child.contains("& 0xFF"));
         assert!(child.contains("n = 0xC8;"));
+        assert!(!out[2].1.contains("spare"));
+        assert!(out[2].1.contains("register u8 n;\n  n = 0;"), "{}", out[2].1);
         let (family, only) = &out[1];
         assert_eq!(family, ONLY);
         assert!(only.contains("register s32 spare;"));
         assert!(only.contains("register u8 n;"));
+    }
+
+    #[test]
+    fn sees_locals_declared_after_a_pointer() {
+        let src = BEST.replace("register s32 spare;", "register u8 *p;\n  register s32 spare;");
+        assert!(kids(&src).iter().any(|(_, c)| !c.contains("spare")));
+    }
+
+    #[test]
+    fn takes_a_counter_loaded_from_a_byte() {
+        let loaded = BEST.replace("n = 0xC8;", "n = *t;");
+        assert!(kids(&loaded)[0].1.contains("register u8 n;"));
+        let chain = BEST.replace("n = 0xC8;", "*t = n = 0xC8;");
+        assert!(kids(&chain)[0].1.contains("register u8 n;"));
+        assert!(kids(&chain)[0].1.contains("*t = n = 0xC8;"));
+        let subscript = BEST.replace("n = 0xC8;", "n = t[2];");
+        assert!(kids(&subscript)[0].1.contains("register u8 n;"));
+        let variable = BEST.replace("n = 0xC8;", "n = a;");
+        assert!(kids(&variable)[0].1.contains("register u8 n;"));
+        let word = loaded.replace("u8 *t", "s32 *t");
+        assert!(kids(&word).iter().all(|(_, c)| c.contains("register s32 n;")));
     }
 
     #[test]

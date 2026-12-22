@@ -138,7 +138,7 @@ fn commuted(value: &str) -> Option<String> {
 }
 
 /// The stores (`LHS = value;`) in the body whose value is an `|`, as edits that exchange its operands.
-fn stores(clean: &str, opening: usize, end: usize) -> Vec<Edit> {
+fn stores(src: &str, clean: &str, opening: usize, end: usize) -> Vec<Edit> {
     let bytes = clean.as_bytes();
     let mut out = vec![];
     let mut depth = 0i32;
@@ -169,8 +169,11 @@ fn stores(clean: &str, opening: usize, end: usize) -> Vec<Edit> {
                 }
                 if let Some(k) = eq {
                     let value = &statement[k + 1..];
-                    if let Some(new) = commuted(value) {
-                        out.push((start + k + 1, i, new));
+                    // A value holding a string or comment is left alone: its operators were read off the blanked text.
+                    if &src[start + k + 1..i] == value {
+                        if let Some(new) = commuted(value) {
+                            out.push((start + k + 1, i, new));
+                        }
                     }
                 }
                 start = i + 1;
@@ -199,10 +202,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let src: String = source.iter().collect();
     let clean: String = blank(source).iter().collect();
     let (opening, end) = (found.opening, found.end);
-    if src[opening..end] != clean[opening..end] {
-        return vec![];
-    }
-    let edits = stores(&clean, opening, end);
+    let edits = stores(&src, &clean, opening, end);
     let mut out: Vec<(Text, Text)> = vec![];
     for e in &edits {
         out.push((cs(FAMILY), cs(&apply(&src, &[e]))));
@@ -261,6 +261,14 @@ mod tests {
         let pairs: Vec<&String> = out.iter().filter(|(f, _)| f == PAIR).map(|(_, c)| c).collect();
         assert_eq!(pairs.len(), 3);
         assert!(pairs[0].contains(tile) && pairs[0].contains(half));
+    }
+
+    #[test]
+    fn a_string_or_comment_elsewhere_hides_nothing_and_a_value_holding_one_is_left_alone() {
+        let source = SOURCE.replace("    if (k == 1) {", "    g(\"x | y\"); /* a | b */\n    *(s32 *)(p + 20) = h(\"|\") | 1;\n    if (k == 1) {");
+        let out = run(&source);
+        assert_eq!(out.iter().filter(|(f, _)| f == FAMILY).count(), 3);
+        assert!(out.iter().all(|(_, c)| c.contains("*(s32 *)(p + 20) = h(\"|\") | 1;") && c.contains("g(\"x | y\"); /* a | b */")));
     }
 
     #[test]
