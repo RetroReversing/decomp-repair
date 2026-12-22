@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "builder_sibling_parameters_forwarded",
+  "description": "m2c calls the first of two sibling builders with only its out-pointer (`func_A(sp10); func_B(sp18, arg1, arg2, arg3);`) because the caller's parameters are still in $a1..$a3 there and nothing sets them up. Pass them on, and give the first callee's prototype the sibling's parameter types: `func_A(sp10, arg1, arg2, arg3);`. The registers were saved (`addu $s1, $a1, $zero; ...`) before the call, which is then allocated as the original was. Case: a 39-instruction N64 vector difference (KMC GCC 2.7.2 -O2 -g), 330 -> 270, and 0 with int_pair_store_record_copy.",
+  "families": [
+    "builder_sibling_parameters_forwarded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>&?@IDENT@)\\s*\\)\\s*;(?P<gap>\\s*)(?P<g>@IDENT@)\\s*\\(\\s*(?P<y>&?@IDENT@)\\s*,\\s*(?P<p>arg1\\s*,[^();]*)\\)\\s*;",
+      "replace": "{f}({x}, {p:strip});{gap}{g}({y}, {p:strip});"
+    },
+    {
+      "in": "declarations",
+      "match": "void\\s+(?P<f>@IDENT@)\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\*\\s*\\)\\s*;(?P<gap>\\s*)void\\s+(?P<g>@IDENT@)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\*\\s*,(?P<t>[^();]*)\\)\\s*;",
+      "replace": "void {f}({a} *,{t});{gap}void {g}({b} *,{t});"
+    }
+  ],
+  "children": {
+    "all": "builder_sibling_parameters_forwarded"
+  }
+}
