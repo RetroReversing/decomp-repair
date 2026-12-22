@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "u64_to_double_fold",
+  "description": "GCC's inline u64 to double conversion written out as calls (`if (__cmpdi2(q, 0) > 0) r = x - __floatdidf(q); else { r = x; r -= 2.0 * __floatdidf(q >> 1); }`) back to `(f64) (u64) q`, from which GCC emits the same compare and libcalls.",
+  "families": [
+    "u64_to_double_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "if \\(\\s*\\w+\\(\\s*(?P<q>\\w+)\\s*,\\s*0\\s*\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>\\w+)\\s*=\\s*(?P<x>\\w+)\\s*(?P<op>[-+])\\s*(?P<conv>\\w+)\\(\\s*(?P=q)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=x)\\s*;\\s*(?P=r)\\s*(?P=op)=\\s*2\\.0\\s*\\*\\s*(?P=conv)\\(\\s*(?:\\(s64\\)\\s*)?(?:\\(\\s*\\(u64\\)\\s*(?P=q)\\s*>>\\s*1\\s*\\)|\\(\\s*(?P=q)\\s*>>\\s*1\\s*\\))\\s*\\)\\s*;\\s*\\}",
+      "replace": "{r} = {x} {op} (f64) (u64) {q};"
+    }
+  ],
+  "children": {
+    "all": "u64_to_double_fold"
+  }
+}
