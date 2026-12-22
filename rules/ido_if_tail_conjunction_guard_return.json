@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "ido_if_tail_conjunction_guard_return",
+  "description": "A void function whose whole work is `if (A) { locals set; if (B && C ..) { BODY } }`, with the inner test written as the guard the source had, `if (!(B && C ..)) { return; }`, and BODY after it (in a block, so its declarations stay at a block's start). ugen at IDO -O1 remembers which register holds a loaded value across a branch's fall-through and forgets it at a label, so the label after `return;` changes what BODY's first statements load again: the target's `beq $t6, $t7; nop; move $t0, $t7` (a switch reading the compared local's register) came out as `lw $t0, 0xDC($sp)` under the nested `&&`. The label rule is a hypothesis from the output, IDO has no source. ido_guard_return_split does this for an `&&` that wraps the whole body; this is the second test inside it. Case: a 1112-instruction N64 clipped scaled-sprite drawer (IDO 5.3 -O1 -mips1 -G 0), 468 -> 168 after incremented_operand_scale_shift, 300 more at every step; the condition negated term by term (`||`) scores the same.",
+  "families": [
+    "ido_if_tail_conjunction_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<outer>@PARENS@)\\s*\\{(?P<pre>[^{}]*;[ \\t]*\\n)(?P<in>[ \\t]*)if\\s*(?=\\([^;{}]*&&)(?P<c>@PARENS@)\\s*\\{(?P<body>@BODY@)\\}(?=\\s*\\n[ \\t]*\\}[ \\t]*\\n\\}[ \\t]*(?:\\n|\\Z))",
+      "replace": "{lead}if {outer} {{pre}{in}if (!{c}) {\n{in}    return;\n{in}}\n{in}{{body}}"
+    }
+  ],
+  "children": {
+    "all": "ido_if_tail_conjunction_guard_return"
+  }
+}

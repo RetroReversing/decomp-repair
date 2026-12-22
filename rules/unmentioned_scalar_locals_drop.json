@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unmentioned_scalar_locals_drop",
-  "description": "Scalar locals the function declares and never names again (`s32 temp_t7, temp_t4;`, `register s32 k;`, left behind by m2c or an earlier repair) taken out, all of them in one child, `spXX` names kept (they stand for frame homes). IDO -O1 gives each declared scalar a word of frame whether or not it is used, so the frame is too large by their number and every stack row is off; and a two-name declaration also keeps ido_sp_declaration_order from sorting the `spXX` homes. Case: a 927-instruction N64 score-table update (IDO 5.3 -O1 -mips1 -G 0), 2773 -> 2237, then ido_sp_declaration_order 2028.",
+  "description": "Scalar locals the function declares and never names again (`s32 temp_t7, temp_t4;`, `register s32 k;`, left behind by m2c or an earlier repair) taken out, all of them in one child, `spXX` names kept (they stand for frame homes). IDO -O1 gives each declared scalar a word of frame whether or not it is used, so the frame is too large by their number and every stack row is off; and a two-name declaration also keeps ido_sp_declaration_order from sorting the `spXX` homes. Case: a 927-instruction N64 score-table update (IDO 5.3 -O1 -mips1 -G 0), 2773 -> 2237, then ido_sp_declaration_order 2028. The last two places are one such name inside a list whose others are used (`s32 w0, w1, n, h;` with no `n`), taken out of the list: a 1112-instruction N64 clipped scaled-sprite drawer (IDO 5.3 -O1 -mips1), 238 -> 9 once each packet's cursor is a local of its own.",
   "families": [
     "unmentioned_scalar_locals_drop"
   ],
@@ -33,6 +33,14 @@
     {
       "match": "^[ \\t]*(?:register[ \\t]+)?(?:s32|u32|int|s16|u16|s8|u8|f32)[ \\t]+(?P<a>(?!sp[0-9A-F]+\\b)@IDENT@)[ \\t]*,[ \\t]*(?P<b>(?!sp[0-9A-F]+\\b)@IDENT@)[ \\t]*,[ \\t]*(?P<c>(?!sp[0-9A-F]+\\b)@IDENT@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=a)\\b)(?![\\s\\S]*\\b(?P=b)\\b)(?![\\s\\S]*\\b(?P=c)\\b)",
       "replace": ""
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?:register[ \\t]+)?(?:s32|u32|int|s16|u16|s8|u8|f32)[ \\t]+[\\w \\t,]*?)\\b(?P<a>(?!sp[0-9A-F]+\\b)@IDENT@)[ \\t]*,[ \\t]*(?=@IDENT@[ \\t]*[,;])(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{h}"
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?:register[ \\t]+)?(?:s32|u32|int|s16|u16|s8|u8|f32)[ \\t]+@IDENT@\\b[\\w \\t,]*?)[ \\t]*,[ \\t]*(?P<a>(?!sp[0-9A-F]+\\b)@IDENT@)[ \\t]*;(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{h};"
     }
   ],
   "children": {

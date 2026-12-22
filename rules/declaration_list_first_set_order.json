@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "declaration_list_first_set_order",
+  "description": "A declaration list whose last scalar is set before one that stands earlier in the list, `s32 w, n, h, v, sw;` with `w = ..; sw = ..; h = ..; v = ..;` in the body, with that name moved in front of the first name the body has not mentioned yet: `s32 w, sw, n, h, v;`. IDO -O1 gives every declared local a frame home in declaration order, the first highest, and people declare locals in the order they set them, so a searched list that puts one out of place shifts every home after it. Case: a 1112-instruction N64 clipped scaled-sprite drawer (IDO 5.3 -O1 -mips1 -G 0), with each packet's cursor a local of its own: 9 -> 0 as the last step.",
+  "families": [
+    "declaration_list_first_set_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu"
+          ],
+          "arg0": "$sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<t>[ \\t]*(?:register[ \\t]+)?(?:s32|u32|int|s16|u16|s8|u8|f32)[ \\t]+)(?P<pre>[\\w \\t,]*?)\\b(?P<y>@IDENT@)\\b(?P<m>[\\w \\t,]*?)[ \\t]*,[ \\t]*(?P<z>@IDENT@)[ \\t]*;(?=(?:(?!\\b(?P=y)\\b|\\b(?P=z)\\b)[^\\x00])*\\n[ \\t]*(?P=z)[ \\t]*=[^=])",
+      "replace": "{t}{pre}{z}, {y}{m};"
+    }
+  ],
+  "children": {
+    "all": "declaration_list_first_set_order"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "switch_missing_default_return",
+  "description": "A switch with no `default:` that ends the then-arm of an `if`/`else`, given the `default: return;` the target has. m2c's draft and searched sources let a value no case names fall to the code after the `if`; the target's dispatch ends with a branch to the epilogue (`beq $t0, $at, case; nop; b end; nop`), so the two are different programs, by one branch target. Taken only when the target has such a dispatch whose last `b` goes to a label within a dozen instructions of `jr $ra`. Case: a 1112-instruction N64 clipped scaled-sprite drawer (IDO 5.3 -O1 -mips1 -G 0): 168 -> 158, and 10 -> 0 as the last step.",
+  "families": [
+    "switch_missing_default_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch\\s*(?P<e>@PARENS@)\\s*\\{(?!(?:(?!\\belse\\b)[^\\x00])*\\bdefault\\b)(?P<body>@BODY@)\\}(?=\\s*\\}\\s*else\\b)(?![^\\x00]*\\breturn\\s*[^;\\s])",
+      "where": [
+        {
+          "asm_matches": "^beq \\$\\w+, \\$at, \\.L\\w+\\nnop\\nb (?P<l>\\.L\\w+)\\nnop\\n[\\s\\S]*^(?P=l):?\\n[\\s\\S]{0,60}?^jr \\$ra$"
+        }
+      ],
+      "replace": "{lead}switch {e} {{body}default:\n{lead}    return;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "switch_missing_default_return"
+  }
+}
