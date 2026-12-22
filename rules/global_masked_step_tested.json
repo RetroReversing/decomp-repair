@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "global_masked_step_tested",
+  "description": "m2c's local for a halfword global stepped by one, stored and tested (`v = (G - 1) & 0xFFFF; G = v; if (v == 0) {`): the source stepped the global and tested the global, `G--; if (G == 0) {`. IDO keeps the stored value in its register for the test, so no reload shows. Case: libultra's VI manager thread (IDO 5.3 -O2 -mips2), after `extern_scalar_function_static` and `clock_accumulate_dead_first_read`. A first site takes the whole life of such a local, its first value too (`v = X; G = v; if (v == 0) {` as `G = X; if (G == 0) {`), and drops its declaration: at -O2 an unused scalar still takes a frame word.",
+  "families": [
+    "global_masked_step_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:u16|s32|u32) (?P<v>@IDENT@);[ \\t]*\\n(?P<m1>[\\s\\S]*?)^(?P<rl>[ \\t]*)(?P=v) = (?P<x>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P=v);[ \\t]*\\n(?P<ri>[ \\t]*if \\()(?P=v)(?P<rt> [!=]= 0\\) \\{)(?P<m2>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=v) = \\((?P=g) - 1\\) & 0xFFFF;[ \\t]*\\n[ \\t]*(?P=g) = (?P=v);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?P=v)(?P<t> [!=]= 0\\) \\{)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{m1}{rl}{g} = {x};\n{ri}{g}{rt}{m2}{lead}{g}--;\n{i}{g}{t}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\((?P<g>@IDENT@) - 1\\) & 0xFFFF;[ \\t]*\\n[ \\t]*(?P=g) = (?P=v);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?P=v)(?P<t> [!=]= 0\\) \\{)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{g}--;\n{i}{g}{t}"
+    }
+  ],
+  "children": {
+    "all": "global_masked_step_tested"
+  }
+}

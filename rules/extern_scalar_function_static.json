@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "extern_scalar_function_static",
+  "description": "A scalar global that only this function's statements store, declared as a function-scope `static` of the same name (it hides the file's `extern`). IDO -O2's uopt puts an extern's address in a saved register when a loop uses it several times (`lui $s1; addiu $s1; sh $t, 0($s1)`); a function-scope static is a register candidate, stored as `lui $at, %hi(G); sh $v1, %lo(G)($at)` each time, with its value kept in the temporary the next test reads. The same static at file scope changes nothing. Taken only where the target stores the global through `$at`, and where the C stores it at least twice. Case: libultra's VI manager thread (IDO 5.3 -O2 -mips2, 99 instructions) with its static retrace counter: 2070 -> 774 alone, and 2146 -> 0 on otherwise exact C.",
+  "families": [
+    "extern_scalar_function_static"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)^(?P<lead>[ \\t]+)(?!(?:return|goto|case|else|static|extern)\\b)(?P<first>(?:register[ \\t]+|volatile[ \\t]+)?(?:struct[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@(?:[ \\t]*=[^;{}\\n]*|\\[[^\\]\\n]*\\])?;)(?P<rest>[^{}]*?^[ \\t]*(?P<g>(?:D_|g[A-Z]|s[A-Z]|__)\\w*)[ \\t]*=[^=;{}][^;{}]*;)(?=[\\s\\S]*?^[ \\t]*(?P=g)[ \\t]*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}static u16 {g};\n{lead}{first}{rest}"
+    },
+    {
+      "match": "(?<=\\{\\n)^(?P<lead>[ \\t]+)(?!(?:return|goto|case|else|static|extern)\\b)(?P<first>(?:register[ \\t]+|volatile[ \\t]+)?(?:struct[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@(?:[ \\t]*=[^;{}\\n]*|\\[[^\\]\\n]*\\])?;)(?P<rest>[^{}]*?^[ \\t]*(?P<g>(?:D_|g[A-Z]|s[A-Z]|__)\\w*)[ \\t]*=[^=;{}][^;{}]*;)(?=[\\s\\S]*?^[ \\t]*(?P=g)[ \\t]*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}static s16 {g};\n{lead}{first}{rest}"
+    },
+    {
+      "match": "(?<=\\{\\n)^(?P<lead>[ \\t]+)(?!(?:return|goto|case|else|static|extern)\\b)(?P<first>(?:register[ \\t]+|volatile[ \\t]+)?(?:struct[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@(?:[ \\t]*=[^;{}\\n]*|\\[[^\\]\\n]*\\])?;)(?P<rest>[^{}]*?^[ \\t]*(?P<g>(?:D_|g[A-Z]|s[A-Z]|__)\\w*)[ \\t]*=[^=;{}][^;{}]*;)(?=[\\s\\S]*?^[ \\t]*(?P=g)[ \\t]*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}static u8 {g};\n{lead}{first}{rest}"
+    },
+    {
+      "match": "(?<=\\{\\n)^(?P<lead>[ \\t]+)(?!(?:return|goto|case|else|static|extern)\\b)(?P<first>(?:register[ \\t]+|volatile[ \\t]+)?(?:struct[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@(?:[ \\t]*=[^;{}\\n]*|\\[[^\\]\\n]*\\])?;)(?P<rest>[^{}]*?^[ \\t]*(?P<g>(?:D_|g[A-Z]|s[A-Z]|__)\\w*)[ \\t]*=[^=;{}][^;{}]*;)(?=[\\s\\S]*?^[ \\t]*(?P=g)[ \\t]*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}static s32 {g};\n{lead}{first}{rest}"
+    }
+  ],
+  "children": {
+    "all": "extern_scalar_function_static"
+  }
+}
