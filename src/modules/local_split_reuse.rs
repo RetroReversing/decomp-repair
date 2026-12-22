@@ -396,6 +396,15 @@ fn split_children(source: &[char], part: &View, name: &[char], declared: &Declar
             if other != whole && exp {
                 continue;
             }
+            // A definition inside an arm that a join still reads (an `s * 2` in the `then` arm and in the `else`, read
+            // after both) must keep its name: renamed, the join reads an older value on that path. It is the arm's last
+            // word, so with the arm's definitions left out, a later use nothing else covers is one it reaches.
+            if other != whole && following.is_empty() {
+                let rest: Vec<Def> = defs.iter().copied().filter(|d| !(other.0 < d.0 && d.0 < other.1)).collect();
+                if exposed(clean, &blocks, &rest, local, other.1, hi)? {
+                    continue;
+                }
+            }
             let mut span = vec![second.0];
             span.extend(uses(clean, local, second.1, stop));
             if !read_before_in_loop(clean, &loops, local, second.0) && !comes_round(&loops, second.0, &span[1..], &defs) {
@@ -658,5 +667,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "typedef int s32;\n";
+
+    fn splits(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs(HEADER)).unwrap_or_default().into_iter().filter(|(k, _)| k == FAMILY_SPLIT).map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn keeps_an_arm_definition_the_join_reads() {
+        let src = "void f(s32 a) {\n    s32 v;\n    if (a == -1) {\n        v = a * 6;\n        g(v);\n        v = a * 2;\n        h();\n    } else {\n        v = a * 2;\n    }\n    g(v);\n}\n";
+        let out = splits(src);
+        assert!(out.iter().any(|t| t.contains("= a * 6;") && !t.contains("    v = a * 6;")), "{out:?}");
+        assert!(out.iter().all(|t| t.contains("        v = a * 2;\n        h();")), "{out:?}");
     }
 }

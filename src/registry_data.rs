@@ -1,7 +1,7 @@
 //! GENERATED from the last Python commit (tag `python-final`) by a one-time extraction of `registry.declared()` and of
 //! propose.py's module list; the script is not part of this repository. Do not edit by hand.
 //!
-//! `TABLE`: every repair module that the Python registry declared (1,211 of them), with what its `REPAIR` dict said and the
+//! `TABLE`: every repair module that the Python registry declared (1,211 of them; a module that later takes `REPAIR_META` to need more than its Python signature did leaves the table), with what its `REPAIR` dict said and the
 //! signature of its `variants` (name, kind, default as the wire format writes it) so a caller can build the call without
 //! reading Python. The Rust-only modules carry `REPAIR_META` in their own files and are not repeated here.
 //! `PROPOSE_MODULES`: the `*_repairs` modules `propose.modules()` listed (372), with their `FAMILY` and `variants` signature.
@@ -1218,7 +1218,6 @@ pub static TABLE: &[Row] = &[
     Row { module: "switch_table_density", families: &["switch_table_density"], needs: &["source", "name", "asm"], order: 1500, lanes: &["draft", "beam", "local"], archs: &["mips"], directives: false, sdk: false, params: &[P("source", Pos, None), P("name", Pos, None), P("asm", Pos, None)] },
     Row { module: "dead_stack_clear_array", families: &["dead_stack_clear_array", "dead_stack_clear_block"], needs: &["source", "name", "asm"], order: 1600, lanes: &["draft", "beam", "local"], archs: &[], directives: false, sdk: false, params: &[P("source", Pos, None), P("name", Pos, None), P("asm", Pos, Some("u:"))] },
     Row { module: "word_symbol_loop_bases", families: &["word_symbol_loop_bases", "word_symbol_loop_bases_plain"], needs: &["source", "name"], order: 1650, lanes: &["draft", "beam", "local"], archs: &[], directives: false, sdk: false, params: &[P("source", Pos, None), P("name", Pos, None)] },
-    Row { module: "unused_parameter_insert", families: &["unused_parameter_insert"], needs: &["source", "name", "header"], order: 2000, lanes: &["draft", "beam", "local"], archs: &[], directives: false, sdk: false, params: &[P("source", Pos, None), P("name", Pos, None), P("header", Pos, Some("u:"))] },
     Row { module: "clean_rewrite", families: &["clean_rewrite_structure", "clean_rewrite_scaffold", "clean_rewrite"], needs: &["source", "name", "header"], order: 5000, lanes: &["draft", "beam", "local"], archs: &[], directives: false, sdk: false, params: &[P("source", Pos, None), P("name", Pos, None), P("header", Pos, Some("u:"))] },
 ];
 
