@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "byte_array_extern_word_scalar",
+  "description": "extern u8 X[]; read as *(u32 *) X (a name search or m2c left the word an unsized byte array) where the target loads or stores it straight through %lo(X): the word declared as a scalar, extern u32 X;, and named plainly. IDO -O1 builds an array's address first (lui; addiu; lw 0), and a cast &X too; it folds only the scalar's own name.",
+  "families": [
+    "byte_array_extern_word_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern\\s+(?:u8|s8|char|unsigned\\s+char)\\s+(?P<v>@IDENT@)\\s*\\[\\s*\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^[ls]w \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}extern u32 {v};"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?:u32|unsigned\\s+int)\\s*\\*\\s*\\)\\s*(?P<v>@IDENT@)\\b(?!\\s*[\\[(.]|\\s*->)",
+      "where": [
+        {
+          "asm_matches": "^[ls]w \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*(?P<v>@IDENT@)\\b(?!\\s*[\\[(.]|\\s*->|\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))",
+      "where": [
+        {
+          "asm_matches": "^[ls]w \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(s32) {v}"
+    }
+  ],
+  "children": {
+    "all": "byte_array_extern_word_scalar"
+  }
+}
