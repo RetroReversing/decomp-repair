@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "unrolled_pair_loop_for",
+  "description": "A counted loop IDO's uopt unrolled twice, kept in the draft as the target shows it (`i = 0; if (n > 0) { if (n & 1) { i = 1; BODY if (i == n) return; e += K; } do { i += 2; BODY e += K; BODY e += K; } while (i != n); }`), written as the one loop it was: `for (i = 0; i < n; i++) { BODY e += K; }`. IDO -O2 makes the odd first pass and the pair itself; from the unrolled C it schedules and allocates each copy apart, so no spelling of the copies is exact. The two copies in the pair must be the same text and the odd pass must open with the same test; the loop must end the function (the `return` is then the loop's end). Case: newtetris/func_800A5F00, 127 instructions, IDO 5.3 -O2 -mips2: 2965 -> 2605 by itself, then 0 with the loop's cached pointer written as member updates and the two setup loads swapped (repeated_block_order_swap).",
+  "families": [
+    "unrolled_pair_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=n)\\s*&\\s*1\\s*\\)\\s*\\{\\s*(?P=i)\\s*=\\s*1\\s*;\\s*(?P<test>if\\s*\\([^{};]*\\)\\s*\\{)[\\s\\S]*?\\}\\s*if\\s*\\(\\s*(?P=i)\\s*==\\s*(?P=n)\\s*\\)\\s*(?:return\\s*;|\\{\\s*return\\s*;\\s*\\})\\s*(?P<step>@IDENT@\\s*\\+=\\s*[^;{}]+;)\\s*\\}\\s*do\\s*\\{\\s*(?P=i)\\s*\\+=\\s*2\\s*;\\s*(?P<body>(?P=test)[\\s\\S]*?\\})\\s*(?P=step)\\s*(?P=body)\\s*(?P=step)\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*!=\\s*(?P=n)\\s*\\)\\s*;\\s*\\}(?![\\s}]*[^\\s}])",
+      "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    {body}\n{lead}    {step}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "unrolled_pair_loop_for"
+  }
+}
