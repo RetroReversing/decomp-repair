@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "countdown_copy_postdec_while",
+  "description": "m2c's rotated count-down over a copy of the count (`v = n - 1; if (v != -1) { do { ..; v -= 1; .. } while (v != -1); }`, the -1 sometimes staged in a local `L = -1;`), written as the loop it came from, `while (n-- != 0) { .. }`. GCC 2.7.2 counts the post-decrement in the count's own register (`addiu $a2, $a2, -1; li $v0, -1; beq $a2, $v0`); the copy is a second pseudo and takes another register ($v1). Only when neither the copy nor the count is read in the body or after the loop. guarded_countdown_postdec_while is the sibling whose draft tests `--n`; countdown_flag_do_while the one whose test is a flag. Case: a 38-instruction N64 libc memset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 50 -> 30 alone and 20 -> 0 as its last edit.",
+  "families": [
+    "countdown_copy_postdec_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<n>(?!(?P=v)\\b)@IDENT@)\\s*-\\s*1\\s*;\\s*(?:(?P<lit>(?!(?:(?P=v)|(?P=n))\\b)@IDENT@)\\s*=\\s*-1\\s*;\\s*)?if\\s*\\(\\s*(?P=v)\\s*!=\\s*-1\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n?(?P<b1>(?:(?!\\b(?:continue|break|goto|return|(?P=v)|(?P=n))\\b)[^{}])*?)[ \\t]*(?P=v)\\s*(?:-=\\s*1|--)\\s*;[ \\t]*\\n?(?P<b2>(?:(?!\\b(?:continue|break|goto|return|(?P=v)|(?P=n))\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*!=\\s*(?:-1|(?P=lit))\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)(?=(?:(?!\\b(?:(?P=v)|(?P=n))\\b)[\\s\\S])*(?![\\s\\S]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}while ({n}-- != 0) {\n{b1}{b2}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "countdown_copy_postdec_while"
+  }
+}

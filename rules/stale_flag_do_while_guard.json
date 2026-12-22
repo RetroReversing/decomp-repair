@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "stale_flag_do_while_guard",
+  "description": "A do-while guarded by m2c's flag of the loop's own test computed earlier (`f = n < K; ... if (f == 0) { do { .. } while (n >= K); }`), the guard written as that test (`if (n >= K) {`). m2c keeps the `sltiu` GCC computed into a branch's delay slot as a variable assigned on every path, which takes a register of its own across the earlier loop ($t1 where the target reuses $v0); the source tested the value itself and GCC's loop rotation made the guard. Only when the nearest assignment of the flag above the guard is that comparison and nothing between them names the flag or the counter; the flag's assignments are left in place (dead, GCC drops them). Case: a 38-instruction N64 libc memset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 50 -> 20 alone and 30 -> 0 as its last edit.",
+  "families": [
+    "stale_flag_do_while_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<a1>[ \\t]*(?P<f>@IDENT@)\\s*=\\s*\\(?\\s*(?P<a>(?!(?P=f)\\b)@IDENT@)\\s*<\\s*(?P<k>\\w+)\\s*\\)?\\s*;)(?P<mid>(?:(?!\\b(?:(?P=f)|(?P=a))\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)if\\s*(?:\\(\\s*(?P=f)\\s*==\\s*0\\s*\\)|\\(\\s*!\\s*(?P=f)\\s*\\))\\s*(?P<loop>\\{\\s*do\\s*\\{[^{}]*\\}\\s*while\\s*\\(\\s*(?P=a)\\s*>=\\s*(?P=k)\\s*\\)\\s*;)",
+      "replace": "{a1}{mid}{lead}if ({a} >= {k}) {loop}"
+    }
+  ],
+  "children": {
+    "all": "stale_flag_do_while_guard"
+  }
+}
