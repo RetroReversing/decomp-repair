@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "positive_guard_nonzero_countdown_while",
+  "description": "A count-down search written `while (n > 0 && C) { n--; }`, as the guarded loop it was: `if (n > 0) { while (n != 0 && C) { n--; } }`. GCC 2.7.2 rotates a `while` and copies its exit test to the bottom, so the plain form tests `bgtz` at both ends; the target guards the loop with `blez` and tests `bnez` at the bottom (after `move n, i`), which only a `> 0` guard over a `!= 0` loop gives. Case: a 343-instruction N64 level-of-detail selector (KMC GCC 2.7.2 -O2 -mips3 -G0), 200 -> 0 alone as the last edit; no other family's child improved on it (1391 judged).",
+  "families": [
+    "positive_guard_nonzero_countdown_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    },
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*&&\\s*(?P<c>[^{};]+?)\\s*\\)\\s*\\{\\s*(?:(?P=n)\\s*--|--\\s*(?P=n)|(?P=n)\\s*-=\\s*1)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({n} > 0) {\n{lead}    while ({n} != 0 && {c:strip}) {\n{lead}        {n}--;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "positive_guard_nonzero_countdown_while"
+  }
+}
