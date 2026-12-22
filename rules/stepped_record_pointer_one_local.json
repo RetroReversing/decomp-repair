@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "stepped_record_pointer_one_local",
+  "description": "A record pointer that m2c splits in three: loaded into one local, stepped into a second for the store back, and loaded again inside a later read, `a = X; ..; b = a + 8; if (v == F(a, 8)) { X = b; .. F(b, 4) .. } .. m = F(X, 2);` (X a field), written as the one local it was: `b = X; ..; if (v == F(b, 8)) { b = b + 8; X = b; .. F(b, 4) .. } .. b = X; m = F(b, 2);`. IDO -O2 then steps the pointer in its own register, in front of the test, and reloads it there (`addiu $a2, $a2, 8; bnel ..; lw $a2, 8($s0)`); with two locals the reload takes a new temporary and every later one moves round. The first local may not be read again. Case: a 152-instruction N64 keyframe step (IDO 5.3 -O2 -mips2), 110 -> 45 with the loops, sums and switch written, then 0 with halfword_shift_mask_word_local, temp_store_past_local_updates, disjoint_local_merge and loop_index_inline.",
+  "families": [
+    "stepped_record_pointer_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<x>[^;{}\\n=]+?);[ \\t]*\\n(?P<gap>(?:[ \\t]*@IDENT@\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<b>@IDENT@)\\s*=\\s*\\(?(?:\\(void \\*\\)\\s*)?\\(?(?P=a)\\s*\\+\\s*(?P<n>\\w+)\\)?\\)?;[ \\t]*\\n(?P<gap2>(?:[ \\t]*@IDENT@\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n)?)(?P<if>[ \\t]*if\\s*\\([^;{}\\n]*?)\\b(?P=a)\\b(?P<post>[^;{}\\n]*\\)\\s*\\{[ \\t]*\\n)(?P<in>[ \\t]*)(?P=x)\\s*=\\s*(?P=b);(?P<body>(?:(?!\\b(?P=a)\\b)[\\s\\S])*?^(?P=lead)\\}[ \\t]*\\n(?:[ \\t]*@IDENT@\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n)?)(?P<l3>[ \\t]*)(?P<m>@IDENT@\\s*=\\s*[^;{}\\n=]*?)(?P=x)(?P<tail>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{lead}{b} = {x};\n{gap}{gap2}{if}{b}{post}{in}{b} = (void *) ((s8 *) {b} + {n});\n{in}{x} = {b};{body}{l3}{b} = {x};\n{l3}{m}{b}{tail}"
+    }
+  ],
+  "children": {
+    "all": "stepped_record_pointer_one_local"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "masked_neighbour_sums_two_cursors",
+  "description": "m2c's running sums of neighbouring floats, each one deeper in a test of a mask's next bit, `m = E; q = p + 4; if (m & 2) { F(p, 0) += F(p, 4); if (m & 4) { F(p, 4) = F(p, 4) + F(q, 4); if (m & 8) { F(q, 4) = F(q, 4) + F(q + 4, 4); } } }` (F a float field, `M2C_FIELD(..)` or a cast), written with two cursors that step together, `q = p + 1; if (m & 2) { *p += *q; p++; q++; if (m & 4) { *p += *q; p++; q++; if (m & 8) { *p += *q; } } }`. The target adds 4 to each register before the next test, and the draft steps its `f32 *` by the byte count, so it reads the wrong floats too. The mask, a halfword local only tested here, becomes a word so that disjoint_local_merge can give it an earlier loop's mask. Neither cursor may be read again before it is set. Case: a 152-instruction N64 keyframe step (IDO 5.3 -O2 -mips2), m2c's draft 7070 -> 5670 after ido_countdown_remainder_unrolled_for, and 2005 -> 520 with the loops already typed.",
+  "families": [
+    "masked_neighbour_sums_two_cursors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?:s16|s32)\\s+(?P<m>@IDENT@);(?P<mid>(?:(?!\\b(?P=m)\\b)[\\s\\S])*?)(?P<lead>[ \\t]*)(?P<load>(?P=m)\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*@IDENT@\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<q>@IDENT@)\\s*=\\s*\\(?(?:\\((?:u8|void|f32) \\*\\)\\s*)?\\(*(?:\\((?:s8|u8|s32) ?\\*?\\)\\s*)?(?P<p>@IDENT@)\\)?\\s*\\+\\s*[14]\\)?;[ \\t]*\\n[ \\t]*if\\s*\\((?P=m)\\s*&\\s*(?P<b1>\\w+)\\)\\s*\\{\\s*(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=p)\\b[^;{}=]*?\\b0\\)+\\s*(?:\\+=|=[^;{}=]*?(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=p)\\b[^;{}=]*?\\b0\\)+\\s*\\+)\\s*(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=p)\\b[^;{}=]*?\\b4\\)+\\s*;\\s*if\\s*\\((?P=m)\\s*&\\s*(?P<b2>\\w+)\\)\\s*\\{\\s*(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=p)\\b[^;{}=]*?\\b4\\)+\\s*(?:\\+=|=[^;{}=]*?(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=p)\\b[^;{}=]*?\\b4\\)+\\s*\\+)\\s*(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=q)\\b[^;{}=]*?\\b4\\)+\\s*;\\s*if\\s*\\((?P=m)\\s*&\\s*(?P<b3>\\w+)\\)\\s*\\{\\s*(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=q)\\b[^;{}=]*?\\b4\\)+\\s*(?:\\+=|=[^;{}=]*?(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=q)\\b[^;{}=]*?\\b4\\)+\\s*\\+)\\s*(?:M2C_FIELD|\\(?\\*\\(f32 \\*\\))\\([^;{}=]*?\\b(?P=q) \\+ 4\\b[^;{}=]*?\\b4\\)+\\s*;\\s*\\}\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=q)|(?P=p))\\b\\s*(?:[^\\s=]|==))",
+      "replace": "{dl}s32 {m};{mid}{lead}{load}{lead}{q} = (void *) ((f32 *) {p} + 1);\n{lead}if ({m} & {b1}) {\n{lead}    *(f32 *) {p} += *(f32 *) {q};\n{lead}    {p} = (void *) ((f32 *) {p} + 1);\n{lead}    {q} = (void *) ((f32 *) {q} + 1);\n{lead}    if ({m} & {b2}) {\n{lead}        *(f32 *) {p} += *(f32 *) {q};\n{lead}        {p} = (void *) ((f32 *) {p} + 1);\n{lead}        {q} = (void *) ((f32 *) {q} + 1);\n{lead}        if ({m} & {b3}) {\n{lead}            *(f32 *) {p} += *(f32 *) {q};\n{lead}        }\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "masked_neighbour_sums_two_cursors"
+  }
+}
