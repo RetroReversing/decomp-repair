@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_conversion_shared_variable",
+  "description": "An integer expression converted inline in a float compare, `if ((f32) (dx * dx + dy * dy) < r)`, where a later statement of the function assigns the same expression to a float local (`dist = dx * dx + dy * dy;` in a second loop): the first is that local too, `dist = dx * dx + dy * dy; if (dist < r)`. One variable for both loops is one global pseudo whose conflicts reach both, so the second loop's other float values (a radius, the sub.s temporary) take the next registers, as the target's do ($f4/$f2 instead of $f2/$f0). Case: a 269-instruction N64 sound-zone updater with two distance loops (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 35 -> 0 as the last edit.",
+  "families": [
+    "float_conversion_shared_variable"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<decl>\\bf32 (?P<v>@IDENT@);)(?P<mid>(?s:.*?))\\n(?P<i>[ \\t]*)if \\(\\(f32\\) \\((?P<e>[^;{}\\n]+)\\) < (?P<rest>(?s:.*?)\\n[ \\t]*(?P=v) = (?P=e);)",
+      "replace": "{decl}{mid}\n{i}{v} = {e};\n{i}if ({v} < {rest}"
+    }
+  ],
+  "children": {
+    "all": "float_conversion_shared_variable"
+  }
+}

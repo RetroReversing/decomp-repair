@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "call_member_argument_before_flag_store",
+  "description": "A one-argument call that reads a table record's member, right after a constant store to another record's member (`slot[i].active = 1; f(tab[z].sound);`), staged in a block-local read before the store: `{ s32 arg = tab[z].sound; slot[i].active = 1; f(arg); }`. In the target the member's load is scheduled before the store, which then fills the call's delay slot (`lhu $a0; ...; jal; sb`); written inline the store comes first and the load fills the slot. A function-scope local shared by two such calls is worse than one each, so each call gets a block of its own. Case: a 269-instruction N64 sound-zone updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), two calls: 335 -> 185 with one, 35 with both.",
+  "families": [
+    "call_member_argument_before_flag_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<store>@IDENT@\\[[^\\]\\n]+\\]\\.@IDENT@ = (?:0x[0-9A-Fa-f]+|\\d+);)\\n(?P=i)(?P<f>@IDENT@)\\((?P<arg>(?P<tab>@IDENT@)\\[[^\\]\\n]+\\]\\.@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal \\S+\\ns[bhw] \\$\\w+, "
+        }
+      ],
+      "replace": "{i}{\n{i}    s32 arg = {arg};\n\n{i}    {store}\n{i}    {f}(arg);\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "call_member_argument_before_flag_store"
+  }
+}
