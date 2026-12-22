@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "second_cursor_offset_from_first",
+  "description": "A second cursor m2c started a few bytes into the same symbol as a first (`u = D; .. v = (f32 *)((s8 *)D + 8);`), written as an offset from the first (`v = u + 2;`), the same address. It is what lockstep_pointer_fold reads: with the fold two cursors walking one record table become one. Case: an N64 racing game's two-plane cull loop (KMC GCC 2.7.2 -O2 -g): 940 -> 60 after loop_returns_joined_result, then lockstep_pointer_fold 0, only with this child first.",
+  "families": [
+    "second_cursor_offset_from_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ 4\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ 8\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 2;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ (?:0xC|12)\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 3;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ (?:0x10|16)\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 4;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ 4\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ 8\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 2;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ (?:0xC|12)\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 3;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = \\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=sym) \\+ (?:0x10|16)\\);",
+      "replace": "{lead}{u} = {sym};{mid}\n{l2}{v} = {u} + 4;"
+    }
+  ],
+  "children": {
+    "all": "second_cursor_offset_from_first"
+  }
+}
