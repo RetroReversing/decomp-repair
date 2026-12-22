@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_ternary_bound_goto_loop_for",
+  "description": "m2c's goto loop for `for (v = c ? 0 : K1; c ? v < K2 : v < K3; v++)`: the start as `-(c == 0) & K1`, a label and an `if (c != 0)` whose two arms each test their own bound, the body behind a label in one arm. Written back as the `for` with a ternary start and a ternary of the two compares, the arms' shared address line kept at the top of the body (KMC GCC 2.7.2 -O2: jump.c does not copy a test that holds a jump, so the target enters at the test; a player-slot setup loop, draft 5321 -> 4241, the source's own spelling 1605 -> 1315).",
+  "families": [
+    "m2c_ternary_bound_goto_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*-\\(\\s*(?P<c>@IDENT@)\\s*==\\s*0\\s*\\)\\s*&\\s*(?P<k1>\\w+)\\s*;[ \\t]*\\n(?P<loop>@IDENT@)\\s*:\\s*if\\s*\\(\\s*(?P=c)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<pre>@IDENT@\\s*=\\s*[^;{}]+;)\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k2>\\w+)\\s*\\)\\s*\\{\\s*goto\\s+(?P<blk>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=pre)\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k3>\\w+)\\s*\\)\\s*\\{\\s*(?P=blk)\\s*:\\s*(?P<body>[^{}]*?)(?P=v)\\s*\\+=\\s*1\\s*;\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}",
+      "replace": "{lead}for ({v} = ({c} == 0) ? {k1} : 0; ({c} != 0) ? ({v} < {k2}) : ({v} < {k3}); {v} += 1) {\n{lead}    {pre}\n{lead}    {body:strip}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*-\\(\\s*(?P<c>@IDENT@)\\s*==\\s*0\\s*\\)\\s*&\\s*(?P<k1>\\w+)\\s*;[ \\t]*\\n(?P<loop>@IDENT@)\\s*:\\s*if\\s*\\(\\s*(?P=c)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P<pre>@IDENT@\\s*=\\s*[^;{}]+;)\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k3>\\w+)\\s*\\)\\s*\\{\\s*(?P<blk>@IDENT@)\\s*:\\s*(?P<body>[^{}]*?)(?P=v)\\s*\\+=\\s*1\\s*;\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=pre)\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k2>\\w+)\\s*\\)\\s*\\{\\s*goto\\s+(?P=blk)\\s*;\\s*\\}\\s*\\}",
+      "replace": "{lead}for ({v} = ({c} == 0) ? {k1} : 0; ({c} != 0) ? ({v} < {k2}) : ({v} < {k3}); {v} += 1) {\n{lead}    {pre}\n{lead}    {body:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ternary_bound_goto_loop_for"
+  }
+}
