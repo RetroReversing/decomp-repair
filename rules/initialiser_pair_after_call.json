@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "initialiser_pair_after_call",
+  "description": "The last two of a run of constant initialisers written after the call that follows them (`x = 0; y = K; f(..);` as `f(..); x = 0; y = K;`): in KMC GCC 2.7.2's backward scheduler the later statements have the higher LUIDs, so one lands in the call's delay slot instead of the argument. An N64 menu routine: 120 -> 0 (each sunk alone 270 and 120).",
+  "families": [
+    "initialiser_pair_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<x>\\n[\\t ]*\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)(?P<y>\\n[\\t ]*\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)(?P<call>\\n[\\t ]*[A-Za-z_]\\w*\\([^\\n;{}]*\\);)",
+      "replace": "{call}{x}{y}"
+    }
+  ],
+  "children": {
+    "all": "initialiser_pair_after_call",
+    "each": {
+      "family": "initialiser_pair_after_call",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "chained_call_value_split",
+  "description": "A chain whose value calls a function, `a->p = b->q = f() % 16;`, written as `b->q = f() % 16; a->p = b->q;`: the call runs once and the target reads the inner member back (`lh` after `sh`), where a chain keeps the value in its register. `chained_assignment_split` declines a value with a call. A 850-instruction N64 game-state update (SN GCC 2.7.2): 225 -> 0.",
+  "families": [
+    "chained_call_value_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>\\n[\\t ]*)(?P<a>[A-Za-z_*][\\w.>\\[\\]-]*) = (?P<b>[A-Za-z_*][\\w.>\\[\\]-]*) = (?P<v>[A-Za-z_]\\w*\\([^;={}]*\\)[^;={}(]*);",
+      "replace": "{lead}{b} = {v};{lead}{a} = {b};"
+    }
+  ],
+  "children": {
+    "all": "chained_call_value_split",
+    "each": {
+      "family": "chained_call_value_split",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
