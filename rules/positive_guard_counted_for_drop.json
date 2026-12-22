@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "positive_guard_counted_for_drop",
+  "description": "A counted `for` from 0 inside a guard that only tests its bound positive, `if (n > 0) { for (i = 0; i < n; i++) { .. } }` (m2c writes the loop's copied entry test as its own `if`), written as the loop alone. GCC already copies a `for`'s exit test in front of the loop, so the guard is a second `blez` on the same value (and a `nop` in its slot): the target has one. The loop's first test reads the same bound with `i` at 0, so the two are the same program. Case: an N64 racing game's save-slot menu list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions), 350 -> 0 with every other edit in place.",
+  "families": [
+    "positive_guard_counted_for_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]+)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\s*\\+\\+\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\n(?P=in)\\})[\\s\\S])*?\\n)(?P=in)\\}[ \\t]*\\n(?P=lead)\\}",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "positive_guard_counted_for_drop"
+  }
+}
