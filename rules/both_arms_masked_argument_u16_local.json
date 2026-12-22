@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "both_arms_masked_argument_u16_local",
+  "description": "A sum masked with 0xFFFF and passed as the same argument by the call in each arm of an if/else, computed once into a `u16` local before the `if`: `if (w == 0) { r = Read(q, c, (E) & 0xFFFF, p); } else { r = Write(q, c, (E) & 0xFFFF, p, 0); }` as `u16 halfword_index = E; if (w == 0) { r = Read(q, c, halfword_index, p); } ...`. The target computes and masks it once above the branch; written in both arms IDO -O2 computes it in each. The arms' masks must be of the same text. Case: libultra's file read/write on a controller pak in an N64 game (220 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 1943 -> 1380, the largest step.",
+  "families": [
+    "both_arms_masked_argument_u16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}]+)\\) \\{\\n(?P<a>[^;{}]*, )\\((?P<e>[^;{}]+)\\) & 0xFFFF(?P<t>, [^;{}]*;\\s*\\} else \\{\\n)(?P<b>[^;{}]*, )\\((?P=e)\\) & 0xFFFF(?P<u>, [^;{}]*;\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0xFFFF$"
+        }
+      ],
+      "replace": "{i}{\n{i}    u16 halfword_index = {e};\n\n{i}if ({c}) {\n{a}halfword_index{t}{b}halfword_index{u}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "both_arms_masked_argument_u16_local"
+  }
+}

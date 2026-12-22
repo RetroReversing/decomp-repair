@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "frame_byte_local_after_word_locals",
+  "description": "The locals of a function whose frame holds a record, an array, a halfword and a byte (`Rec x; u8 blk[N]; u8 sp3B; u16 sp48; s32 r, a, b; char *p;`, as m2c or a draft lists them) in the order of their homes: the result first, above the record, then the record, the array, the halfword, the three word locals and the byte last. IDO -O2 gives every scalar a home in declaration order, those in registers too, so the hole between the halfword and the byte (0x48 and 0x3B) is three words of register locals. Case: libultra's file read/write on a controller pak in an N64 game (220 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 25 -> 0, the last step.",
+  "families": [
+    "frame_byte_local_after_word_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<f>[ \\t]*@IDENT@ @IDENT@;\\n[ \\t]*u8 @IDENT@\\[\\w+\\];\\n)(?P<b>[ \\t]*u8 sp(?P<n>[0-9A-F]+);\\n)(?P<h>[ \\t]*(?:u16|@IDENT@|union \\{[^\\n]*\\}) sp[0-9A-F]+;\\n)(?P<r>[ \\t]*s32 @IDENT@;\\n)(?P<w>[ \\t]*s32 @IDENT@;\\n[ \\t]*s32 @IDENT@;\\n)(?P<p>[ \\t]*@IDENT@ \\*@IDENT@;\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n}$"
+        }
+      ],
+      "replace": "{r}{f}{h}{w}{p}{b}"
+    }
+  ],
+  "children": {
+    "all": "frame_byte_local_after_word_locals"
+  }
+}
