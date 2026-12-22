@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_colour_channels_u8",
+  "description": "A packed colour word whose channels are floats scaled by 255.0: m2c shows `(((s32) ((f64) r * temp_fs2) & 0xFF) << 0x18) | ..` with the constant hoisted from the data (`temp_fs2 = D_...;`) and takes IDO's float-to-unsigned sequence (`cfc1; ctc1; cvt.w.d; andi 0x78; .. 0x41E00000`) for a signed cast. The source had `u8` locals set from the products before the list's packets, each channel masked again by the macro's `_SHIFTL`, and the alpha's sum a float local of its own. The locals go above the first cursor step (or the first packet block) before the word, and the constant is written `255.0`: a pool symbol is read again across calls. A list that scales by another constant is judged worse, not wrong silently. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 30981 -> 26121 from the draft's side, and 29648 -> 13486 right after stack_run_array; with the reads as members (out_colour_record_named_members) it is exact.",
+  "families": [
+    "m2c_scaled_colour_channels_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mid>(?:temp_\\w+ = @IDENT@ \\+ 8;|\\{ u8 \\*__pkt = )(?:(?!\\b(?:do|for|while|if)\\b)[^\\0])*? = (?:\\(s32\\) \\()?)(?:\\(s32\\) )*\\(+?\\(\\(\\(s32\\) \\(\\(f64\\) (?P<r>[^;{}\\n&|]+?) \\* (?:temp_\\w+|255\\.0)\\) & 0xFF(?: & 0xFF)?\\) << (?:0x18|24)\\) \\| \\(\\(\\(s32\\) \\(\\(f64\\) (?P<g>[^;{}\\n&|]+?) \\* (?:temp_\\w+|255\\.0)\\) & 0xFF(?: & 0xFF)?\\) << (?:0x10|16)\\) \\| \\(\\(\\(s32\\) \\(\\(f64\\) (?P<b>[^;{}\\n&|]+?) \\* (?:temp_\\w+|255\\.0)\\) & 0xFF(?: & 0xFF)?\\) << 8\\) \\| \\(\\(s32\\) \\(\\(f64\\) (?P<al>[^;{}\\n&|]+) \\* (?:temp_\\w+|255\\.0)\\) & 0xFF\\)\\)(?P<end>\\)?;(?: \\})?)",
+      "replace": "{lead}{\n{lead}f32 alpha = {al};\n{lead}u8 red = (f64) {r} * 255.0;\n{lead}u8 green = (f64) {g} * 255.0;\n{lead}u8 blue = (f64) {b} * 255.0;\n{lead}{mid}(((u32) red & 0xFF) << 24) | (((u32) green & 0xFF) << 16) | (((u32) blue & 0xFF) << 8) | ((u32) (u8) ((f64) alpha * 255.0) & 0xFF){end}\n{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = D_\\w+;[ \\t]*\\n(?=[^\\0]* \\* (?P=t)\\) & 0xFF\\) << (?:0x18|24)\\))",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_colour_channels_u8"
+  }
+}

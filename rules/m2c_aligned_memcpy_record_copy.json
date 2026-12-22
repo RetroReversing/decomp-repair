@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_aligned_memcpy_record_copy",
-  "description": "m2c's `M2C_MEMCPY_ALIGNED(d, s, N);` (IDO's three-word copy loop with `$at`) as the record assignment it was, through a block-scoped record of N bytes; m2c gives the name no definition, so the draft calls an unknown function. The first site also undoes the pointer swap before it, `t = A; A = s; B = t; M2C_MEMCPY_ALIGNED(t, s, N);`, as `B = A; A = s; *B = *A;`: the target keeps both globals' addresses in registers and copies through the values it has just stored. N must be a multiple of four. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 9336 -> 6406.",
+  "description": "m2c's `M2C_MEMCPY_ALIGNED(d, s, N);` (IDO's three-word copy loop with `$at`) as the record assignment it was, through a block-scoped record of N bytes; m2c gives the name no definition, so the draft calls an unknown function. The first site also undoes the pointer swap before it, `t = A; A = s; B = t; M2C_MEMCPY_ALIGNED(t, s, N);`, as `B = A; A = s; *B = *A;`: the target keeps both globals' addresses in registers and copies through the values it has just stored. N must be a multiple of four. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 9336 -> 6406. An offset on the source (`M2C_MEMCPY_ALIGNED(&spA8, arg2 + 0x4C, 0x40);`) is m2c's in bytes, whatever the parameter's type: added to an `s32 *` it copied from four times as far, so it is written on a `u8 *` cast (a 413-instruction N64 billboard drawer, ido-5.3 -O2 -mips2).",
   "families": [
     "m2c_aligned_memcpy_record_copy"
   ],
@@ -23,6 +23,10 @@
         }
       ],
       "replace": "{lead}{b} = {a};\n{lead}{a} = {s};\n{lead}{ struct m2c_copy { s32 w[{n} / 4]; }; *(struct m2c_copy *) {b} = *(struct m2c_copy *) {a}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\(\\s*(?P<d>[^;{}(),\\n]+?)\\s*,\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<n>0[xX][0-9A-Fa-f]*[048cC]|\\d*[048])\\s*\\)\\s*;",
+      "replace": "{lead}{ struct m2c_copy { s32 w[{n} / 4]; }; *(struct m2c_copy *) ({d}) = *(struct m2c_copy *) ((u8 *) {s} + {k}); }"
     },
     {
       "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\(\\s*(?P<d>[^;{}(),\\n]+?)\\s*,\\s*(?P<s>[^;{}(),\\n]+?)\\s*,\\s*(?P<n>0[xX][0-9A-Fa-f]*[048cC]|\\d*[048])\\s*\\)\\s*;",

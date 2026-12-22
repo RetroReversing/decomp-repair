@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "out_colour_record_named_members",
+  "description": "A frame array of three floats that only a call fills and whose elements are each read once afterwards (`f32 spE8[3]; .. f(x, spE8); .. spE8[0] .. spE8[1] .. spE8[2]`, stack_run_array's reading of m2c's `f32 spE8`), as a colour record of four floats read by named members, `f(x, &spE8); .. spE8.r .. spE8.g .. spE8.b`. The fourth is the alpha m2c never sees read; its word is in the frame. IDO -O2 orders a product's load and the list cursor's steps around the reads differently for an array element than for a member. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one edit 5003 -> 33, then ido_sp_declaration_order 33 -> 0.",
+  "families": [
+    "out_colour_record_named_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<n>sp[0-9A-F]+)\\[3\\];(?=(?:(?!\\b(?P=n)\\b)[^\\0])*?\\b@IDENT@\\([^;{}\\n]*\\b(?P=n)[,)](?:(?:(?!\\b(?P=n)\\b)[^\\0])*?)(?P=n)\\[0\\](?:(?:(?!\\b(?P=n)\\b)[^\\0])*?)(?P=n)\\[1\\](?:(?:(?!\\b(?P=n)\\b)[^\\0])*?)(?P=n)\\[2\\](?![^\\0]*\\b(?P=n)\\b))",
+      "replace": "{lead}FloatColour {n};"
+    },
+    {
+      "match": "(?P<f>\\b@IDENT@\\((?:[^;{}\\n]*, )?)(?P<n>sp[0-9A-F]+)(?P<r>(?:,[^;{}\\n]*)?\\);)(?P<m1>(?:(?!\\b(?P=n)\\b)[^\\0])*?)(?P=n)\\[0\\](?P<m2>(?:(?!\\b(?P=n)\\b)[^\\0])*?)(?P=n)\\[1\\](?P<m3>(?:(?!\\b(?P=n)\\b)[^\\0])*?)(?P=n)\\[2\\](?![^\\0]*\\b(?P=n)\\b)",
+      "replace": "{f}&{n}{r}{m1}{n}.r{m2}{n}.g{m3}{n}.b"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bFloatColour\\s*;",
+    "text": "typedef struct { f32 r; f32 g; f32 b; f32 a; } FloatColour;\n"
+  },
+  "children": {
+    "all": "out_colour_record_named_members",
+    "require_all_sites": true
+  }
+}

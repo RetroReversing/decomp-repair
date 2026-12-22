@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_row_element_temp_subscript",
+  "description": "A pointer temporary that m2c makes of a record and a scaled index, read once or twice at one offset (`temp_s3 = var_s2 + (sp11C * 4); .. M2C_FIELD(temp_s3, s32 *, 0x20) .. M2C_FIELD(temp_s3, s32 *, 0x20)`), written as an array member's subscript at each read, `((s32 *) (var_s2 + 0x20))[sp11C]`. IDO -O2 makes the shared sum itself and keeps the scaled index in a register of its own (`sll $t7, $v1, 2; move $v1, $t7; .. addu $s3, $s2, $v1`), which the temporary does not give. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 20816 -> 19706; with every other edit of the match made, 6216 without this one and 1608 with it (order and register rows left).",
+  "families": [
+    "m2c_row_element_temp_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<b>(?:var|temp|arg)\\w+) \\+ \\((?P<i>\\w+) \\* 4\\);[ \\t]*\\n(?P<m>(?:(?!\\b(?P=t)\\b)[^\\0])*?)M2C_FIELD\\((?P=t), (?P<u1>[su]32) \\*, (?P<k1>0x[0-9A-F]+|\\d+)\\)(?P<n>(?:(?!\\b(?P=t)\\b)[^\\0])*?)M2C_FIELD\\((?P=t), (?P<u2>[su]32) \\*, (?P<k2>0x[0-9A-F]+|\\d+)\\)(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{m}(({u1} *) ({b} + {k1}))[{i}]{n}(({u2} *) ({b} + {k2}))[{i}]",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<b>(?:var|temp|arg)\\w+) \\+ \\((?P<i>\\w+) \\* 4\\);[ \\t]*\\n(?P<m>(?:(?!\\b(?P=t)\\b)[^\\0])*?)M2C_FIELD\\((?P=t), (?P<u1>[su]32) \\*, (?P<k1>0x[0-9A-F]+|\\d+)\\)(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{m}(({u1} *) ({b} + {k1}))[{i}]",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_row_element_temp_subscript"
+  }
+}
