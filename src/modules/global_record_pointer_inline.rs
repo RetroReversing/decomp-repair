@@ -53,7 +53,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let sets = finditer(&set, clean, part.opening + 1, part.end);
         let Some(first) = sets.first() else { continue };
         let written = re(&format!(
-            r"(?<![\w.>]){l}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{l}\b|(?<!&)&\s*{l}\b|(?<![\w.>]){l}\s*\["
+            r"(?<![\w.>]){l}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{l}\b|(?&)\s*{l}\b|(?<![\w.>]){l}\s*\["
         ));
         if sets.len() != 1 || finditer(&written, clean, part.opening + 1, part.end).len() != 1 {
             continue;

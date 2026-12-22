@@ -64,7 +64,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         .iter()
         .map(|(_, _, n, set)| {
             let n: String = n.iter().collect();
-            !set && !re(&format!(r"(?<![&\w])&\s*{n}\b(?!\s*(?:\[|\.|->))")).find_all(body).is_empty()
+            !set && !re(&format!(r"(?&)\s*{n}\b(?!\s*(?:\[|\.|->))")).find_all(body).is_empty()
         })
         .collect();
     let others: Vec<usize> = (0..found.len()).filter(|&i| !addressed[i]).collect();

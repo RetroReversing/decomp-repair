@@ -121,7 +121,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(typed) = finditer(&signature, &part.clean, start.saturating_sub(1), part.opening).first().cloned() else { return vec![] };
     // the copy is the parameter's only read, and the local is set only there and never has its address taken
     if finditer(&word(&parameter), &part.clean, part.opening, part.end).len() != 1
-        || re(&format!(r"(?<![\w.>]){local}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{local}\b|(?<!&)&\s*{local}\b"))
+        || re(&format!(r"(?<![\w.>]){local}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{local}\b|(?&)\s*{local}\b"))
             .find_all(slice(&part.clean, statement_end, part.end))
             .len()
             > 0
