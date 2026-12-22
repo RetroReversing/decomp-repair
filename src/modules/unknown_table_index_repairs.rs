@@ -1,6 +1,6 @@
 //! unknown_table_index_repairs.py: a table of unknown type indexed by bytes (`*(t + &D)`, `t = i * 2`) as the array it is.
-//! `None` (keep the Python): a `%lo` access to the symbol through `lwc1`/`ldc1` (its `f32`/`f64` has no `SIZE` entry, so
-//! the Python raises `KeyError`). Temporaries are dropped in sorted order (the Python walks a set); they only differ when
+//! A symbol the target loads as a float (`lwc1`/`ldc1`) is `f32`/`f64` here too: with no entry for them the module
+//! answered `ni`, and the old Python's `KeyError` stopped every other family on the source. Temporaries are dropped in sorted order (the Python walks a set); they only differ when
 //! one temporary's index expression names another.
 use super::csource::{blank, find, strip};
 use super::integer_repair_support::IDENT;
@@ -13,7 +13,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "unknown_table_index";
 
 fn size(t: &str) -> Option<usize> {
-    match t { "s32" | "u32" => Some(4), "s16" | "u16" => Some(2), "s8" | "u8" => Some(1), _ => None }
+    match t { "f64" => Some(8), "f32" | "s32" | "u32" => Some(4), "s16" | "u16" => Some(2), "s8" | "u8" => Some(1), _ => None }
 }
 
 /// `_drop_unread(text, name, used)`; `None` where the Python raises.
@@ -128,5 +128,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&source, &fname, &asm).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_float_loaded_symbol_is_answered_not_refused() {
+        let source = cs("extern M2C_UNK D;\nf32 f(s32 a) {\n    s32 t;\n    t = a * 2;\n    return *(&D + t);\n}\n");
+        let asm = cs("lui $at, %hi(D)\nlwc1 $f2, %lo(D)($at)\n");
+        assert_eq!(variants(&source, &cs("f"), &asm), Some(vec![]));
+        let source = cs("extern M2C_UNK D;\nf32 f(s32 a) {\n    s32 t;\n    t = a * 4;\n    return *(&D + t);\n}\n");
+        let made = variants(&source, &cs("f"), &asm).unwrap();
+        assert!(made[0].1.iter().collect::<String>().contains("return ((f32 *) &D)[a];"));
     }
 }
