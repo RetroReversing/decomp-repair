@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tested_status_return",
+  "description": "A call's status stored and tested, `v = f(..); ..; if (v == 0) { WORK } .. return 0;`, where the target's `bnez $v0` on the status goes straight to the epilogue with $v0 untouched (its delay slot writes no $v0): the function returns the failing status, so the test is the guard `if (v != 0) { return v; } { WORK }`. m2c (and searches from its draft) returned a constant there instead. Case: an N64 controller-pak file delete that returns osPfsFileState's then osPfsDeleteFile's status (KMC GCC 2.7.2 -G0 -mips3 -O2): the saved best's 525 needed this child on both status tests; with spill_slot_copy_collapse it gives 165 (190 with untouched_slot_passthrough's argument), then fence_open 0.",
+  "families": [
+    "tested_status_return",
+    "tested_status_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<v>@IDENT@)\\s*=\\s*(?:\\(\\s*\\w+\\s*\\)\\s*)?(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\s*\\([^;{}]*\\)\\s*;[^{}]*?)(?P<gap>(?:\\bdo\\s*\\{\\s*)?)\\bif\\s*\\(\\s*(?:\\(\\s*(?P=v)\\s*\\)|(?P=v))\\s*==\\s*0\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^bnez \\$v0, (?P<exit>\\.?\\w+)\\n(?![a-z0-9.]+ \\$v0,)[^\\n]+\\n[\\s\\S]*?^(?P=exit):\\nlw \\$ra, "
+        }
+      ],
+      "replace": "{head}{gap}if ({v} != 0) {\n        return {v};\n    } {"
+    }
+  ],
+  "children": {
+    "all": "tested_status_return",
+    "each": {
+      "family": "tested_status_return_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
