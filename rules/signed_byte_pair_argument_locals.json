@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "signed_byte_pair_argument_locals",
+  "description": "Two signed byte fields read for a call, `v = (s8) X; w = (s32) v; t = Y; w = (s32) t; f((s32) v, (s32) t);`, where both go through one frame word `w` that nothing else reads and v is a `register` of the function: written as a word local for each, `v_word = X; w = Y; f(v_word, w);`. IDO -O1 stores each byte to its own home and passes it from the temporary that loaded it (`lb $t4; sw $t4, 0x44($sp); or $a0, $t4, $zero; ... lb $t5; sw $t5, 0x40($sp); or $a1, $t5, $zero`). Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), worse alone (3393), 665 -> 555 after nested_countdown_goto_for.",
+  "families": [
+    "signed_byte_pair_argument_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<w>@IDENT@);(?P<mid>[\\s\\S]*?)\\b(?P<v>@IDENT@) = \\(s8\\) (?P<x>\\(\\*\\(s8 \\*\\)[^;=]+);\\s*(?P=w) = \\(s32\\) (?P=v);(?P<ws>\\s*)(?P<t>@IDENT@) = (?P<y>\\(\\*\\(s8 \\*\\)[^;=]+);\\s*(?P=w) = \\(s32\\) (?P=t);\\s*(?P<f>@IDENT@)\\(\\(s32\\) (?P=v), \\(s32\\) (?P=t)\\);(?![\\s\\S]*\\b(?:(?P=w)|(?P=t)|(?P=v))\\b)",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<a>\\$\\w+), 0x[0-9A-F]+\\(\\$\\w+\\)\\nnop\\nsw (?P=a), 0x[0-9A-F]+\\(\\$sp\\)\\n[\\s\\S]{0,30}?or \\$a0, (?P=a), \\$zero\\nlb (?P<b>\\$\\w+), 0x[0-9A-F]+\\(\\$\\w+\\)\\nnop\\nsw (?P=b), 0x[0-9A-F]+\\(\\$sp\\)\\njal {f}\\nor \\$a1, (?P=b), \\$zero$"
+        }
+      ],
+      "replace": "{lead}s32 {w}_first;\n{lead}s32 {w};{mid}{w}_first = {x};{ws}{w} = {y};{ws}{f}({w}_first, {w});"
+    }
+  ],
+  "children": {
+    "all": "signed_byte_pair_argument_locals"
+  }
+}

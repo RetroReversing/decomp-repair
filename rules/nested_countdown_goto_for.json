@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "nested_countdown_goto_for",
+  "description": "m2c's pair of nested countdowns, the inner one a `goto` loop, `a = N; do { b = M; L: BODY t = b - 1; if (t > 0) { goto L; } REST u = a - 1; a = u; } while ((t = u) > 0);`, written as the two loops they came from, `for (a = N; a > 0; a--) { for (b = M; b > 0; b--) { BODY } REST }`. Both counters live in the frame, and the target steps the inner one there too (`addiu $t9, $t7, -1; bgtz $t9; sw $t9, 0x4C($sp)`), which the draft lost with its `b = t;`; the guard asks for that store. Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 3236 -> 2955 alone, 975 -> 665 in the chain of rules.",
+  "families": [
+    "nested_countdown_goto_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bgtz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<n>[1-9]\\d*);\\s*do \\{\\s*(?P<b>@IDENT@) = (?P<m>[1-9]\\d*);\\s*(?P<l>@IDENT@):[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|do|while|(?P=l))\\b)[\\s\\S])*?)^[ \\t]*(?P<t>@IDENT@) = (?P=b) - 1;\\s*(?:(?P=t) = (?P=t);\\s*|(?P=b) = (?P=t);\\s*)?if \\((?P=t) > 0\\) \\{\\s*goto (?P=l);\\s*\\}[ \\t]*\\n(?P<rest>[^{}]*?)^[ \\t]*(?P<u>@IDENT@) = (?P=a) - 1;\\s*(?P=a) = (?P=u);\\s*\\} while \\((?:\\((?P=t) = (?P=u)\\)|(?P=u)) > 0\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<x>\\$\\w+), \\$\\w+, -0x1\\nbgtz (?P=x), \\S+\\nsw (?P=x), 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}for ({a} = {n}; {a} > 0; {a}--) {\n{lead}    for ({b} = {m}; {b} > 0; {b}--) {\n{body}{lead}    }\n{rest}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_countdown_goto_for"
+  }
+}

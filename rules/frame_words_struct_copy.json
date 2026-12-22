@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "frame_words_struct_copy",
+  "description": "m2c's three-word copy of a global record into the frame, `(*(s32 *)((s8 *)&v + 0)) = G0; ... + 8)) = ..; ... + 4)) = ..;` with `s32 v;` standing for the record's first word, written as the record copy it came from, `v = *(struct v_words *)&G;`, with `struct v_words { s32 w[3]; } v;`. IDO moves a record through $at (`lui; addiu %lo; lw $at, 0(r); addiu d, $sp, N; sw $at, 0(d)`), which no word-by-word spelling gives, and the one-word local is also too small for its frame home. Takes the words in any order, and the form where one of them goes through a temporary. Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), two copies in the arms of one switch, 3236 -> 1892 alone, 2099 -> 0 as the last step.",
+  "families": [
+    "frame_words_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<v>@IDENT@);(?=[\\s\\S]*\\(\\(s8 \\*\\)&(?P=v) \\+ 8\\)\\) = )(?![\\s\\S]*\\(\\(s8 \\*\\)&(?P=v) \\+ (?!0\\)|4\\)|8\\)))",
+      "where": [
+        {
+          "asm_matches": "^lw \\$at, 0x8\\((?P<r>\\$\\w+)\\)\\nlw \\$\\w+, 0x4\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}struct {v}_words { s32 w[3]; } {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@) \\+ (?P<n>[48])\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P<v>@IDENT@) \\+ (?P<a>[048])\\)\\) = (?:\\(s32\\) )?(?:\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=g) \\+ (?P=a)\\)\\)|(?P=g));\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=v) \\+ (?!(?P=a)|(?P=n))(?P<b>[048])\\)\\) = (?:\\(s32\\) )?(?:\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=g) \\+ (?P=b)\\)\\)|(?P=g));\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=v) \\+ (?P=n)\\)\\) = (?P=t);",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nlw \\$at, 0x0\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{v} = *(struct {v}_words *)&{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P<v>@IDENT@) \\+ (?P<a>[048])\\)\\) = (?:\\(s32\\) )?(?:\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&)?(?P<g>@IDENT@)(?: \\+ (?P=a)\\)\\))?;\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=v) \\+ (?!(?P=a))(?P<b>[048])\\)\\) = (?:\\(s32\\) )?(?:\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=g) \\+ (?P=b)\\)\\)|(?P=g));\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=v) \\+ (?!(?P=a)|(?P=b))(?P<c>[048])\\)\\) = (?:\\(s32\\) )?(?:\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=g) \\+ (?P=c)\\)\\)|(?P=g));",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nlw \\$at, 0x0\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{v} = *(struct {v}_words *)&{g};"
+    }
+  ],
+  "children": {
+    "all": "frame_words_struct_copy"
+  }
+}
