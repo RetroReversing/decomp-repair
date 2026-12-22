@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_fixed_matrix_words_punned",
+  "description": "A 16.16 fixed-point matrix's two packed words read back as floats (libultra's guMtxL2F loop), written by a search with a `volatile s32` first word, as the SDK has it: two `u32` words built integer half first, the source pointers stepped inside the second, each word read back through `*(s32 *) &word` into an s32 of its own. IDO -O2 then reloads the first word from its home and forwards the second. Its frame ends at the deepest local that has a home, so the two words are declared third and fourth (homes 4 and 0 of a 0x10 frame). Every edit alone is worse or no better; 1072 -> 0 on a matrix conversion (IDO 5.3 -O2 -mips2).",
+  "families": [
+    "ido_fixed_matrix_words_punned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<d>\\{\\s*[^;{},()]*(?:=[^;{},]*)?;[ \\t]*\\n[^;{},()]*(?:=[^;{},]*)?;[ \\t]*\\n)(?P<a>[\\s\\S]*?)^[ \\t]*volatile[ \\t]+(?:s32|u32|int)[ \\t]+(?P<x>@IDENT@);[ \\t]*\\n[ \\t]*(?:s32|u32|int)[ \\t]+(?P<y>@IDENT@);[ \\t]*\\n(?P<b>[\\s\\S]*?)^(?P<l>[ \\t]*)(?P=x)\\s*=\\s*\\(\\s*\\(?\\s*\\*\\s*(?P<hi>@IDENT@)\\s*>>\\s*(?:16|0x10)\\s*\\)?\\s*&\\s*0x(?:ffff|FFFF)\\s*\\)\\s*\\|\\s*\\(\\s*\\*\\s*(?P<lo>@IDENT@)\\s*&\\s*0x(?:ffff|FFFF)0000\\s*\\)\\s*;\\s*(?P=y)\\s*=\\s*\\(\\s*\\*\\s*(?P=hi)\\s*&\\s*0x(?:ffff|FFFF)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\*\\s*(?P=lo)\\s*<<\\s*(?:16|0x10)\\s*\\)\\s*&\\s*0x(?:ffff|FFFF)0000\\s*\\)\\s*;\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P=x)\\s*(?P<k>[*/][^;{}]*);\\s*\\*\\s*(?P<q>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P=y)\\s*(?P<j>[*/][^;{}]*);(?P<c>[^{}]*?)^[ \\t]*(?P=lo)\\+\\+;[ \\t]*\\n[ \\t]*(?P=hi)\\+\\+;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x10$"
+        },
+        {
+          "asm_matches": "^sw (?P<t>\\$\\w+), 0x4\\(\\$sp\\)\\n[\\s\\S]{0,200}?^lw \\$\\w+, 0x4\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}    u32 {x};\n    u32 {y};\n    s32 {x}_fixed;\n    s32 {y}_fixed;\n{a}{b}{l}{x} = (*{lo} & 0xFFFF0000) | ((*{hi} >> 16) & 0xFFFF);\n{l}{y} = ((*{lo}++ << 16) & 0xFFFF0000) | (*{hi}++ & 0xFFFF);\n{l}{x}_fixed = *(s32 *) &{x};\n{l}{y}_fixed = *(s32 *) &{y};\n{l}*{p} = (f32) {x}_fixed {k};\n{l}*{q} = (f32) {y}_fixed {j};{c}"
+    },
+    {
+      "match": "(?P<d>\\{\\s*[^;{},()]*(?:=[^;{},]*)?;[ \\t]*\\n[^;{},()]*(?:=[^;{},]*)?;[ \\t]*\\n)(?P<a>[\\s\\S]*?)^[ \\t]*volatile[ \\t]+(?:s32|u32|int)[ \\t]+(?P<x>@IDENT@);[ \\t]*\\n[ \\t]*(?:s32|u32|int)[ \\t]+(?P<y>@IDENT@);[ \\t]*\\n(?P<b>[\\s\\S]*?)^(?P<l>[ \\t]*)(?P=x)\\s*=\\s*\\(\\s*\\(?\\s*\\*\\s*(?P<hi>@IDENT@)\\s*>>\\s*(?:16|0x10)\\s*\\)?\\s*&\\s*0x(?:ffff|FFFF)\\s*\\)\\s*\\|\\s*\\(\\s*\\*\\s*(?P<lo>@IDENT@)\\s*&\\s*0x(?:ffff|FFFF)0000\\s*\\)\\s*;\\s*(?P=y)\\s*=\\s*\\(\\s*\\*\\s*(?P=hi)\\s*&\\s*0x(?:ffff|FFFF)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\*\\s*(?P=lo)\\s*<<\\s*(?:16|0x10)\\s*\\)\\s*&\\s*0x(?:ffff|FFFF)0000\\s*\\)\\s*;\\s*\\*\\s*(?P<q>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P=y)\\s*(?P<j>[*/][^;{}]*);\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P=x)\\s*(?P<k>[*/][^;{}]*);(?P<c>[^{}]*?)^[ \\t]*(?P=lo)\\+\\+;[ \\t]*\\n[ \\t]*(?P=hi)\\+\\+;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x10$"
+        },
+        {
+          "asm_matches": "^sw (?P<t>\\$\\w+), 0x4\\(\\$sp\\)\\n[\\s\\S]{0,200}?^lw \\$\\w+, 0x4\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}    u32 {x};\n    u32 {y};\n    s32 {x}_fixed;\n    s32 {y}_fixed;\n{a}{b}{l}{x} = (*{lo} & 0xFFFF0000) | ((*{hi} >> 16) & 0xFFFF);\n{l}{y} = ((*{lo}++ << 16) & 0xFFFF0000) | (*{hi}++ & 0xFFFF);\n{l}{x}_fixed = *(s32 *) &{x};\n{l}{y}_fixed = *(s32 *) &{y};\n{l}*{p} = (f32) {x}_fixed {k};\n{l}*{q} = (f32) {y}_fixed {j};{c}"
+    }
+  ],
+  "children": {
+    "all": "ido_fixed_matrix_words_punned"
+  }
+}
