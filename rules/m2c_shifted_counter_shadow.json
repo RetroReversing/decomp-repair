@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_shifted_counter_shadow",
+  "families": [
+    "m2c_shifted_counter_shadow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "m2c's shadow of a narrow loop counter, a word kept as the counter shifted up, `v = 0 << 0x10; .. (v >> 0x10) .. c = t; v = c << 0x10;`, read as the counter it stands for: each `(v >> 0x10)` (or `= v >> 0x10;`) becomes `(s16) c`, which is the same value whatever c's type. GCC 2.7.2 extends an `s16` counter for each use with `sll 16; sra 16`, and m2c names the shifted word as a variable of its own beside the counter it already declared; read through, the shadow is a second pseudo the loop carries (an extra register, the extension's `sll` moved to the back edge). Once nothing reads it its stores are dead and flow.c deletes them, so they stay (deleting them would need a count of the shadow's other uses). Taken only when the shadow is set from the counter, `v = c << 0x10;`, below the read, from another variable (`v = v << 0x10;` is the shadow's own step, not the counter). Case: an N64 scene-reset routine (125 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2) with two `s16` counted loops: the m2c draft 3258 -> 2008, from which the library's explicit_loop_backedge and arm_head_widen reach 485, and, with the loops' tables typed as records, goto_backward_loop and arm_invariant_sink reach 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[(=][ \\t]*)(?P<v>@IDENT@)[ \\t]*>>[ \\t]*0x10(?P<close>[ \\t]*[);])(?=[\\s\\S]*?^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?!(?P=v)\\b)(?P<c>@IDENT@)[ \\t]*<<[ \\t]*0x10[ \\t]*;)",
+      "replace": "{open}(s16) {c}{close}"
+    }
+  ],
+  "children": {
+    "all": "m2c_shifted_counter_shadow"
+  }
+}
