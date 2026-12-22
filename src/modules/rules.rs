@@ -1,6 +1,7 @@
 //! rules.py: declarative repair rules (a repair written as JSON). Ported: the matching engine (`apply`: gate, sites, `where`
 //! guards, templates, the prepended prototype, the child list), `_asm_has`, `_fail_on_repeated_group` and `_expand`.
-//! Added since: `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
+//! Added since: `{"never_read_after": group}`, a local not read again before it is assigned (`never_read_after`), and
+//! `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
 //! Added since: `"row_table": {"table", "row", "element"?}` on a body site, one read of a flat table at `row * K`: the
 //! table's `extern T NAME[];` becomes `NAME[][K]` when every mention of it is such a read (`row_declaration`).
 //! Also: a site's `"drop_unused": [group]` removes a folded local's declaration once nothing else names it,
@@ -13,7 +14,7 @@
 //! WRAPPERS build the real `Rule` from the same fields. A pattern pyre cannot compile hands the call back (`None`).
 use super::csource::{blank, find, hidden, Hidden};
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{finditer, re, slice, Edit};
+use super::pattern_repairs::{finditer, re, re_m, slice, Edit};
 use super::wave3_m_util::strip;
 use super::{cs, escape};
 use crate::pyre::{Regex, MULTILINE};
@@ -144,6 +145,8 @@ pub struct Guard {
     pub unnamed: Option<String>,
     /// `never_written_through`: `group` names a pointer whose pointee the body cannot change.
     pub kept: bool,
+    /// `never_read_after`: the local `group` names is not read after the site before it is assigned again.
+    pub unread: bool,
 }
 
 /// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
@@ -385,6 +388,71 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
+/// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
+/// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
+/// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
+pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    if name.is_empty() || from > end || opening > from {
+        return false;
+    }
+    // the site must not be inside a loop: the next pass would read what this one left
+    let mut blocks: Vec<bool> = vec![];
+    for at in opening..from {
+        match clean[at] {
+            '{' => {
+                let head: String = clean[opening..at].iter().rev().take_while(|&&c| c != '{' && c != '}').collect::<Vec<_>>().into_iter().rev().collect();
+                blocks.push(re(r"(?:\bdo\s*|\b(?:for|while)\s*\(.*\)\s*)$").search(&cs(head.trim_end()), 0).is_some());
+            }
+            '}' => {
+                blocks.pop();
+            }
+            _ => {}
+        }
+    }
+    let rest = &clean[from..end];
+    if blocks.contains(&true) || re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+        return false;
+    }
+    let n: String = escape(name).iter().collect();
+    let token = super::rx(&[&cs(&format!(r"[{{}}]|\b(?:case|default)\b|(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let (mut depth, mut assigned): (i64, Option<i64>) = (0, None);
+    for m in finditer(&token, rest, 0, rest.len()) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        match rest[a] {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if assigned.is_some_and(|d| d > depth) {
+                    assigned = None;
+                }
+            }
+            _ if rest[a..b] != *name => {
+                if assigned == Some(depth) {
+                    assigned = None;
+                }
+            }
+            _ => {
+                let after = strip(&rest[b..rest.len().min(b + 8)]);
+                let store = after.first() == Some(&'=') && after.get(1) != Some(&'=');
+                let starts = matches!(strip(&rest[..a]).last(), Some(';' | '{' | '}'));
+                if store && starts {
+                    let value = rest[b..].split(|&c| c == ';').next().unwrap_or(&[]);
+                    if assigned.is_none() {
+                        if super::rx(&[&cs(&format!(r"(?<![\w.]){n}(?!\w)"))], 0).search(value, 0).is_some() {
+                            return false;
+                        }
+                        assigned = Some(depth);
+                    }
+                } else if assigned.is_none() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// `never_written_through`: what a `const` on the pointer parameter `name` needs, read from the blanked body. The name is
 /// never part of what is assigned, stepped or address-taken (stepping the pointer itself is fine), and its value never
 /// leaves through another name, a call or a `return`: only its pointee is read (`*p`, `p[i]`, `p->m`, `M2C_FIELD(p`) or
@@ -568,7 +636,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
-                if g.kept {
+                if g.unread {
+                    never_read_after(&part.clean, part.opening, part.end, end, value)
+                } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
                 } else if g.equals_any {
                     g.others.iter().any(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) == value)
@@ -732,10 +802,11 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                             let kind: String = text(p[0]).iter().collect();
                             if kind == "asm_matches" {
                                 let asm = Some(text(p[1]).iter().collect());
-                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None, kept: false };
+                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None, kept: false, unread: false };
                             }
                             Guard {
                                 kept: false,
+                                unread: false,
                                 unnamed: None,
                                 asm: None,
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",

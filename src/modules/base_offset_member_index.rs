@@ -317,7 +317,7 @@ pub(super) fn base_is_bytes(function: &str, base: &str, cast: &Option<String>) -
 fn analyse(function: &str, expr: &str, element: &str, extra: u64) -> Option<(String, u64, String)> {
     let size = element_size(element)?;
     if size < 2 {
-        return None;
+        return analyse_bytes(function, expr, extra);
     }
     let mut found = vec![];
     leaves(expr, None, &mut found)?;
@@ -338,6 +338,58 @@ fn analyse(function: &str, expr: &str, element: &str, extra: u64) -> Option<(Str
         }
     }
     if offset % size != 0 || offset > 0x10_0000 {
+        return None;
+    }
+    Some((base?, offset, index?))
+}
+
+/// An integer value: a load read as an integer, or a declared integer parameter or local.
+fn integer_value(function: &str, leaf: &str) -> bool {
+    let whole = |kind: &str| element_size(kind).is_some() && !kind.contains('*') && !matches!(squeeze(kind).as_str(), "f32" | "float");
+    let leaf = unwrap_parens(leaf);
+    if leaf.chars().all(word) {
+        return declared(function, leaf).is_some_and(|kind| whole(&kind));
+    }
+    if let Some(rest) = leaf.strip_prefix('*') {
+        return leading_cast(rest).is_some_and(|(kind, _)| kind.strip_suffix('*').is_some_and(|t| whole(t.trim())));
+    }
+    if let Some(rest) = leaf.strip_prefix("M2C_FIELD(").and_then(|r| r.strip_suffix(')')) {
+        let parts = split_at_each(rest, &top_level(rest, ','));
+        return parts.len() == 3 && squeeze(parts[1]).strip_suffix('*').is_some_and(|t| whole(t.trim()));
+    }
+    false
+}
+
+/// Byte elements have no scale to tell the index by: the base is the one byte *pointer*, the index the one other operand,
+/// an integer. The member array adds the index to the base's register, where byte arithmetic adds the base to the index's.
+fn analyse_bytes(function: &str, expr: &str, extra: u64) -> Option<(String, u64, String)> {
+    let mut found = vec![];
+    leaves(expr, None, &mut found)?;
+    let (mut base, mut index, mut offset) = (None, None, extra);
+    for (leaf, cast) in found {
+        if let Some(value) = number(unwrap_parens(&leaf)) {
+            offset = offset.checked_add(value)?;
+            continue;
+        }
+        if !operand(&leaf) {
+            return None;
+        }
+        let pointer = match &cast {
+            Some(kind) => kind.ends_with('*') && byte_addressed(kind),
+            None => declared(function, unwrap_parens(&leaf)).is_some_and(|kind| kind.ends_with('*') && byte_addressed(&kind)),
+        };
+        let slot = if pointer {
+            &mut base
+        } else if cast.is_none() && integer_value(function, &leaf) {
+            &mut index
+        } else {
+            return None;
+        };
+        if slot.replace(unwrap_parens(&leaf).to_string()).is_some() {
+            return None;
+        }
+    }
+    if offset == 0 || offset > 0x10_0000 {
         return None;
     }
     Some((base?, offset, index?))
@@ -623,5 +675,14 @@ mod tests {
         assert!(children("s32 f(s32 b) {\n    return *(s32 *)(b + 4 + (g() * 4));\n}\n").is_empty());
         // A product is not a dereference.
         assert!(children("s32 f(s32 b, s32 i) {\n    return i * (b + 4);\n}\n").is_empty());
+    }
+
+    #[test]
+    fn byte_elements_take_the_byte_pointer_as_the_base() {
+        let out = children("void f(u8 *m) {\n    *(s8 *)(m + 0xDA7 + *(s8 *)(m + 0xD39)) ^= 1;\n}\n");
+        assert!(out[0].contains("((struct __table_DA7_s8 *)(m))->a[*(s8 *)(m + 0xD39)] ^= 1;"), "{out:?}");
+        // Two pointers, or a plain integer base: nothing tells which is which.
+        assert!(children("s8 f(u8 *a, u8 *b) {\n    return *(s8 *)(a + 4 + b);\n}\n").is_empty());
+        assert!(children("s8 f(s32 a, s32 i) {\n    return *(s8 *)(a + 4 + i);\n}\n").is_empty());
     }
 }

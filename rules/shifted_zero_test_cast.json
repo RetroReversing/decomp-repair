@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "shifted_zero_test_cast",
+  "description": "m2c's test of a narrow parameter through a word temporary holding its shift, `t = a << 0x10; .. if (t == 0)`, written as the cast test, `if ((s16) a == 0)` (`<< 0x18` as `(s8)`), the shift's assignment dropped. Taken only when the temporary is not read again before its next assignment. The shift then stays beside the branch instead of where the temporary was set. Case: a KMC GCC 2.7.2 -O2 racing game's variant setup: 305 -> 210, the step the library then finishes from.",
+  "families": ["shifted_zero_test_cast"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[^}])*?)(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>|<=|>=)[ \\t]*0[ \\t]*\\)",
+      "where": [
+        { "declared_type": { "group": "t", "kind": "integer" } },
+        { "never_read_after": "t" }
+      ],
+      "replace": "{mid}{lead}if ((s16) {p} {op} 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*<<[ \\t]*(?:0x18|24)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[^}])*?)(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>|<=|>=)[ \\t]*0[ \\t]*\\)",
+      "where": [
+        { "declared_type": { "group": "t", "kind": "integer" } },
+        { "never_read_after": "t" }
+      ],
+      "replace": "{mid}{lead}if ((s8) {p} {op} 0)"
+    }
+  ],
+  "children": { "all": "shifted_zero_test_cast" }
+}

@@ -368,6 +368,41 @@ fn dedupe(list: Variants) -> Variants {
 
 /// `variants(source, name, header='')`: `(family, new_source)` pairs.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Result<Variants, TooDeep> {
+    let mut result = lifetime_variants(source, name, header)?;
+    result.extend(plain_shift_merges(source, name, header)?);
+    Ok(dedupe(result))
+}
+
+/// A merged-away local whose last mention is an in-place shift or scale used as a value, `(v <<= k)`: the two lifetimes
+/// only come apart cleanly with it written plain, `(v << k)`, so both edits are offered as one child.
+fn plain_shift_merges(source: &[char], name: &[char], header: &[char]) -> Result<Variants, TooDeep> {
+    let Some(part) = view(source, name) else { return Ok(vec![]) };
+    let loops = loop_ranges(&part);
+    let step = re(r"\(\s*([A-Za-z_]\w*)\s*(<<|\*)=(?=\s*[^;()=]+\))");
+    let mut out: Variants = vec![];
+    for m in finditer(&step, &part.clean, part.opening, part.end).iter().take(3) {
+        let (at, stop) = (m[0].unwrap(), m[1].unwrap());
+        let variable = group(&part.clean, m, 1).to_vec();
+        let word = re(&format!(r"(?<![\w.>])\b{}\b", esc(&variable)));
+        if in_ranges(&loops, at) || word.search(&part.clean[..part.end], stop).is_some() {
+            continue;
+        }
+        let mut plain = source.to_vec();
+        plain.remove(stop - 1);
+        // the merge is this local's when it is renamed away, or takes over another's mentions
+        let before = word.find_all(&part.clean[part.opening..part.end]).len();
+        out.extend(lifetime_variants(&plain, name, header)?.into_iter().filter(|(family, child)| {
+            *family == "merge_integer_lifetimes"
+                && view(child, name).is_some_and(|p| {
+                    let after = word.find_all(&p.clean[p.opening..p.end]).len();
+                    after == 0 || after > before
+                })
+        }));
+    }
+    Ok(out)
+}
+
+fn lifetime_variants(source: &[char], name: &[char], header: &[char]) -> Result<Variants, TooDeep> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let clean = &part.clean;
     let loops = loop_ranges(&part);
@@ -504,5 +539,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(p) => b(jump_crosses(&p, int(a[2]).max(0) as usize, int(a[3]).max(0) as usize)),
         }),
         _ => Some("ni".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_final_in_place_shift_is_written_plain_with_the_merge() {
+        let source = cs("void f(s32 *o) {\n    s32 a;\n    s32 b;\n    a = o[0];\n    o[1] = (a <<= 16);\n    b = o[2];\n    o[3] = b;\n}\n");
+        let out = variants(&source, &cs("f"), &[]).ok().unwrap();
+        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>().contains("(a << 16);\n    a = o[2];")), "{}", out.len());
     }
 }
