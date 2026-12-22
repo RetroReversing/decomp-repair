@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "goto_loop_else_return_do_while",
-  "description": "m2c's `goto` loop whose test ladder ends in a `return` (`if (T != K) { loop: ..; if (c) { ..; i += 1; if (T == K) { goto out; } goto loop; } else { f(); return i; } } out:`) written as the `do { ..; if (c) { .. } else { f(); return i; } i += 1; } while (T != K);` it came from. IDO lays the code in source order: the `goto` form puts the leaving arm after the loop's test, the game has it before the step. Case: an N64 menu cursor routine (ido-5.3 -O1 -mips1, 210 instructions), 755 -> 5 alone and 0 with preincrement_offset_record_index.",
+  "description": "m2c's `goto` loop whose test ladder ends in a `return` (`if (T != K) { loop: ..; if (c) { ..; i += 1; if (T == K) { goto out; } goto loop; } else { f(); return i; } } out:`) written as the `do { ..; if (c) { .. } else { f(); return i; } i += 1; } while (T != K);` it came from. IDO lays the code in source order: the `goto` form puts the leaving arm after the loop's test, the game has it before the step. Case: an N64 menu cursor routine (ido-5.3 -O1 -mips1, 210 instructions), 755 -> 5 alone and 0 with preincrement_offset_record_index. Second site: the same loop whose exit is a `return` of its own (`if (c) { ..; i -= 1; if (i < 0) { return e; } goto loop; } f(); return i; } return;`, the search's `do { } while (0)` around the exit allowed): the exit test becomes the `while (i >= 0)` and `return e;` stands once, after the guard. Case: that routine's 193-instruction backward twin, 580 -> 20, and 0 with char_cast_row_subscript_base_first.",
   "families": [
     "goto_loop_else_return_do_while"
   ],
@@ -13,6 +13,18 @@
     {
       "match": "^(?P<guard>[ \\t]*if[ \\t]*\\([^;{}\\n]+\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|switch|case|(?P=loop))\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<then>(?:(?!\\b(?:goto|break|continue|switch|case)\\b)[\\s\\S])*?)^[ \\t]*(?:do[ \\t]*\\{[ \\t]*)?(?P<step>[^;{}\\n]+;)(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\)[ \\t]*;)?[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<test>[^;{}\\n]+?)[ \\t]*==[ \\t]*(?P<end>@IDENT@|0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<out>@IDENT@)[ \\t]*;\\s*\\}\\s*goto[ \\t]+(?P=loop)[ \\t]*;\\s*\\}\\s*else[ \\t]*\\{[ \\t]*\\n(?P<leave>(?:(?!\\b(?:goto|break|continue|switch|case)\\b|\\})[\\s\\S])*?\\breturn\\b[^;{}]*;)\\s*\\}(?P<close>\\s*\\}\\s*)^(?P=out)[ \\t]*:[ \\t]*(?:\\n|(?=\\S))(?![\\s\\S]*\\b(?:(?P=loop)|(?P=out))\\b)",
       "replace": "{guard}{ind}do {\n{body}{ind}if ({cond}) {\n{then}{ind}} else {\n{leave}\n{ind}}\n{ind}{step}\n{ind}} while ({test} != {end});{close}"
+    },
+    {
+      "match": "^(?P<guard>[ \\t]*if[ \\t]*\\([^;{}\\n]+\\)\\s*\\{\\s*?\\n)[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|switch|case|(?P=loop))\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<then>(?:(?!\\b(?:goto|break|continue|switch|case)\\b)[\\s\\S])*?)^[ \\t]*(?P<step>[^;{}\\n]+;)[ \\t]*\\n\\s*(?:do\\s*\\{\\s*)?if[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*<[ \\t]*(?P<end>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)\\s*\\{\\s*return[ \\t]+(?P<ret>[^;{}\\n]+?)[ \\t]*;\\s*\\}(?:\\s*\\}\\s*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?\\s*goto[ \\t]+(?P=loop)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<leave>(?:(?!\\b(?:goto|break|continue|switch|case)\\b|[{}])[\\s\\S])*?\\breturn\\b[^;{}]*;)(?P<close>\\s*\\}\\s*)return(?:[ \\t]+(?P=ret))?[ \\t]*;(?![\\s\\S]*\\b(?P=loop)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{guard}{ind}do {\n{body}{ind}if ({cond}) {\n{then}{ind}} else {\n{leave}\n{ind}}\n{ind}{step}\n{ind}} while ({i} >= {end});{close}return {ret};"
     }
   ],
   "children": {

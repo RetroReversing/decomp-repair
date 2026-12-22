@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "char_cast_row_subscript_base_first",
+  "description": "A record field reached by a byte offset off a scaled subscript, `((char *) (&p[i * 0x38])) + 0x24`, with the row counted from the first element's address, `((char *) (&(&p[0])[i * 0x38])) + 0x24` (the same address whatever `p` points to). IDO -O1 puts the product first in the sum when the subscripted base is a plain `register` pointer (`addu $t5, $t4, $s0`) and the base first when it is an expression, as it does for the record element the game had (`p[i].flags`). Every site in one child. Case: an N64 menu cursor routine (ido-5.3 -O1 -mips1, 193 instructions): 580 -> 560 alone, 20 -> 0 after goto_loop_else_return_do_while.",
+  "families": [
+    "char_cast_row_subscript_base_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "(?P<cast>\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)&[ \\t]*(?P<b>@IDENT@)[ \\t]*\\[[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\](?P<off>[ \\t]*\\)[ \\t]*\\)?[ \\t]*\\+[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{cast}&(&{b}[0])[{i} * {k}]{off}"
+    }
+  ],
+  "children": {
+    "all": "char_cast_row_subscript_base_first"
+  }
+}
