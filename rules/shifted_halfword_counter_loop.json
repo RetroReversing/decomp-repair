@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "shifted_halfword_counter_loop",
+  "description": "A halfword loop counter that m2c carries in the high half of a word (`v = 0 << 0x10; do { f(T[v >> 0x10]); v = (v + 1); t = v; v = v << 0x10; } while (t < N);`, which as written adds 1 to the shifted value), written as the `s16` counter it was: `s16 v; ... v = 0; do { f(T[v]); t = v + 1; v = t; } while (t < N);`. GCC 2.7.2 then keeps the counter in a saved register and re-extends it with `sll; sra` at the loop's head (the `sll` in the back branch's delay slot); the counter as a word keeps the shift in the register. The retype and the loop are one child: the loop alone with a word counter is worse (180 -> 630). Case: an N64 racing game's scene reset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 180 -> 0.",
+  "families": [
+    "shifted_halfword_counter_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<di>[ \\t]*)(?:s32|int|u32) (?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\n)(?P<li>[ \\t]*)(?P=v) = (?P<k>[0-9]+) << 0x10;[ \\t]*\\n(?P<dl>[ \\t]*)do \\{(?P<pre>[^{};]*?)\\[(?P=v) >> 0x10\\](?P<post>[^{};]*;)[ \\t]*\\n(?P<sl>[ \\t]*)(?P=v) = \\(?(?P=v) \\+ 1\\)?;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?P=v);[ \\t]*\\n[ \\t]*(?P=v) = (?P=v) << 0x10;[ \\t]*\\n(?P<cl>[ \\t]*)\\} while \\((?P=t) < (?P<n>[^;{}]+)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 16$"
+        }
+      ],
+      "replace": "{di}s16 {v};{mid}{li}{v} = {k};\n{dl}do {{pre}[{v}]{post}\n{sl}{t} = {v} + 1;\n{sl}{v} = {t};\n{cl}} while ({t} < {n});"
+    }
+  ],
+  "children": {
+    "all": "shifted_halfword_counter_loop"
+  }
+}
