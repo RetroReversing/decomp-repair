@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_one_compare_integer_literal",
+  "description": "A float compared with `1.0f`, compared with the integer `1` instead (`x < 1`): the value is the same, but IDO -O2 keeps the constant of a comparison with `1` apart from the `1.0f` stored or passed elsewhere, so the target hoists 1.0f into two float registers. Taken only where the target loads 0x3F800000 into two different registers. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, two comparisons in one `&&`: 365 -> 0; `(f32) 1.0` compiles the same, `1.0` is a double comparison.",
+  "families": [
+    "float_one_compare_integer_literal",
+    "float_one_compare_integer_literal_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<op><=?|>=?)\\s*1\\.0[fF](?!\\w)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3F800000 >> 16\\)\\nmtc1 \\$at, (?P<a>\\$\\w+)$[\\s\\S]*?^lui \\$at, \\(0x3F800000 >> 16\\)\\nmtc1 \\$at, (?!(?P=a)$)\\$\\w+$"
+        }
+      ],
+      "replace": "{op} 1"
+    }
+  ],
+  "children": {
+    "all": "float_one_compare_integer_literal",
+    "each": {
+      "family": "float_one_compare_integer_literal_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

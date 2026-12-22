@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "step_before_guard_block_after",
+  "description": "A counter or cursor stepped right before an `if` with no `else` that neither reads it nor leaves (`p++; if (!(flags & K)) { .. }`), stepped after the block instead: `if (..) { .. } p++;`. Both step on every path, but IDO -O2 joins the paths by putting the `addiu` in the slot of the branch that skips the block only when the step is written after it; written first, the step is scheduled among the loads of the test. Taken only where the target has a register stepped by itself in the slot of a conditional branch. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, with 19 packets in the block: 180 -> 0.",
+  "families": [
+    "step_before_guard_block_after"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<step>(?P<g>@IDENT@)\\s*(?:\\+\\+|--|[-+]=\\s*\\w+)\\s*;)[ \\t]*\\n(?!(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\b(?:(?P=g)|return|break|continue|goto)\\b)(?P<block>(?P=lead)if\\s*@PARENS@\\s*\\{@BODY@\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^b(?:nez|eqz|ne|eq) [^\\n]*\\naddiu (?P<r>\\$\\w+), (?P=r), "
+        }
+      ],
+      "replace": "{block}\n{lead}{step}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "step_before_guard_block_after",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}

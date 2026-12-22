@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "countdown_store_steps_to_header",
+  "description": "A count-down loop that ends in a store taking two steps itself, with a third pointer's step after it (`for (i = N; i != 0; i--) { ..; A[k++] = *p++; q++; }`), with the steps in the header: `for (i = N; i != 0; i--, p++, q++, k++) { ..; A[k] = *p; }`. The value and the order are the same, but IDO -O2 then takes the steps after the store in header order, all in the loop's tail block. A body with a `continue`, or that names a stepped variable again after the store, is left alone. counted_for_cursor_step_to_header takes one counted-up loop's step. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, the loop over its lights: 40 -> 0.",
+  "families": [
+    "countdown_store_steps_to_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<init>[^;{}]*);(?P<test>[^;{}]*);[ \\t]*(?P<c>@IDENT@)[ \\t]*--[ \\t]*\\)[ \\t]*\\{(?P<body>(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?)\\n(?P<ind>[ \\t]+)(?P<a>[\\w.>-]+)\\[(?P<k>@IDENT@)\\+\\+\\][ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)\\+\\+[ \\t]*;[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)[ \\t]*\\+\\+[ \\t]*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "c",
+              "k",
+              "q"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "c",
+              "q"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init};{test}; {c}--, {p}++, {q}++, {k}++) {{body}\n{ind}{a}[{k}] = *{p};\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "countdown_store_steps_to_header",
+      "when_sites_over": 0,
+      "max": 3
+    }
+  }
+}

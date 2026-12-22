@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "record_copy_named_destination",
+  "description": "A record copied through a pointer that was set to the destination's own address (`P = &a->b; .. *P = a->c;`), copied to the named member: `a->b = a->c;`. IDO -O2 then keeps the address computed for the member and the pointer's value as two registers (`addiu $a2, $v0, K; or $a0, $a2, $zero`), and the copy loop's cursor starts from the first. Only for a destination spelled with `->`, and a pointer not set again before the copy. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, a 64-byte matrix: 482 -> 0.",
+  "families": [
+    "record_copy_named_destination"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<x>@IDENT@[\\w.]*->[\\w.>\\[\\]-]+)\\s*;)(?P<mid>(?:(?!\\b(?P=p) =[^=])[\\s\\S])*?)(?P<sp>^[ \\t]*)\\*\\s*(?P=p)\\s*=(?!=)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<d>\\$\\w+), \\$\\w+, (?:0x)?[0-9A-Fa-f]+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?or \\$\\w+, (?P=d), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{mid}{sp}{x} ="
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "record_copy_named_destination",
+      "when_sites_over": 0,
+      "max": 3
+    }
+  }
+}
