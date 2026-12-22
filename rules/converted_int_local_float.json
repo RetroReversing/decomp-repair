@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "converted_int_local_float",
+  "description": "An integer local that is only assigned integer values (one per arm of an `if`/`else`: `if (c) { v = p->a; } else { v = p->b; }`) and read once, converted, `(f32) v`, declared `f32` with the cast dropped: the conversion then happens where the value is set. KMC GCC 2.7.2 converts in each arm and cross-jumping merges the two `mtc1; cvt.s.w` tails, so the target converts right after the join (`lh $v0; mtc1 $v0, $ft1; nop; cvt.s.w $ft1, $ft1`) before the rest of the float expression; with the int local the conversion is scheduled with the multiply, after the other operand's arithmetic, and no spelling of the expression moves it. A value read from an integer of at most 32 bits rounds the same either way. Case: a 251-instruction N64 racing game's checkpoint handler (KMC GCC 2.7.2 -O2 -mips3): alone 899 -> 569; with the other four steps 345 -> 0.",
+  "families": [
+    "converted_int_local_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int|s16|s8|u16|u8)(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?P<mid>(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S]|(?<![\\w.>])(?P=v) = (?!=))*?)\\(f32\\) ?(?P=v)\\b(?![\\s\\S]*(?<![\\w.>])(?P=v)\\b)",
+      "replace": "{lead}f32{sp}{v};{mid}{v}"
+    }
+  ],
+  "children": {
+    "all": "converted_int_local_float"
+  }
+}
