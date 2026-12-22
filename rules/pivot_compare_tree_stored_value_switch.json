@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "pivot_compare_tree_stored_value_switch",
+  "description": "m2c's balanced compare tree for a four-case switch whose arms only choose one value: `if (x != P) { [g = x < Q;] v = A; if (g) { if (x != L) {} else goto lab; } else if (x != H) { v = B; if (x != M) {} else goto lab; } else { v = C; goto lab; } } else { v = D; lab: *s = v; }`, written back as `switch (x)` with cases P, H, L, M setting v and jumping to the shared store, default skipping it. GCC tests the pivot first, then `sltiu x, Q`, loading each arm's constant in a delay slot; the nested ifs add a value to the tree and place the arms differently. Case: a 57-instruction N64 spinner setup (KMC GCC 2.7.2 -O2 -g), 370 -> 0.",
+  "families": [
+    "pivot_compare_tree_stored_value_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*(?P<p>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*(?P<g>@IDENT@)\\s*=\\s*\\(?\\s*(?P=x)\\s*<\\s*(?P<q>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)?\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*if\\s*\\(\\s*(?P=g)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<l>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P<lab>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<h>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<m>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<c>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<d>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*(?P=lab)\\s*:\\s*(?P<store>[^;{}\\n]+?)\\s*=\\s*(?P=v)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "h",
+              "l",
+              "m"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "h",
+            "from": [
+              "l",
+              "m"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "l",
+            "from": [
+              "m"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}switch ({x}) {\n{ind}case {p}:\n{ind}    {v} = {d};\n{ind}    goto {lab};\n{ind}case {h}:\n{ind}    {v} = {c};\n{ind}    goto {lab};\n{ind}case {l}:\n{ind}    {v} = {a};\n{ind}    goto {lab};\n{ind}case {m}:\n{ind}    {v} = {b};\n{ind}    goto {lab};\n{ind}default:\n{ind}    goto {lab}_skip;\n{ind}}\n{ind}{lab}:\n{ind}{store} = {v};\n{ind}{lab}_skip: ;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*(?P<p>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*<\\s*(?P<q>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<l>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P<lab>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<h>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<m>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<c>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<d>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*;\\s*(?P=lab)\\s*:\\s*(?P<store>[^;{}\\n]+?)\\s*=\\s*(?P=v)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "h",
+              "l",
+              "m"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "h",
+            "from": [
+              "l",
+              "m"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "l",
+            "from": [
+              "m"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}switch ({x}) {\n{ind}case {p}:\n{ind}    {v} = {d};\n{ind}    goto {lab};\n{ind}case {h}:\n{ind}    {v} = {c};\n{ind}    goto {lab};\n{ind}case {l}:\n{ind}    {v} = {a};\n{ind}    goto {lab};\n{ind}case {m}:\n{ind}    {v} = {b};\n{ind}    goto {lab};\n{ind}default:\n{ind}    goto {lab}_skip;\n{ind}}\n{ind}{lab}:\n{ind}{store} = {v};\n{ind}{lab}_skip: ;"
+    }
+  ],
+  "children": {
+    "all": "pivot_compare_tree_stored_value_switch"
+  }
+}
