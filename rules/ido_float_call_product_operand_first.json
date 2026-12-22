@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "ido_float_call_product_operand_first",
+  "description": "A float store of a call's result times an operand read from memory, `x = (f32) (f(a) * p->k);` (m2c's spelling, or without the cast), written with the memory operand first: `x = p->k * f(a);`. With the call first, IDO 7.1 -g3 -O1 -mips1 copies the result into a saved float register (`mov.s $f20, $f0`), saves `$f20`/`$f21` in the prologue and grows the frame by 8; written the other way round it loads the operand after the call and multiplies `$f0` straight away (`mul.s $ft4, $fv0, $ft3`), as the target does. Offered only when the target multiplies the named call's `$fv0` within a few instructions of the `jal`. A 2019-instruction N64 menu setup with four `sin`/`cos` products: 3255 -> 1210 for the four sites together (the frame and every stack slot after it move).",
+  "families": [
+    "ido_float_call_product_operand_first",
+    "ido_float_call_product_operand_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "jal"
+          ]
+        },
+        {
+          "op": [
+            "mul.s"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<lhs>[^;\\n={}()]+?(?:\\([^()\\n;{}]*\\))?)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\([ \\t]*(?P<call>(?P<fn>@IDENT@)[ \\t]*\\([^;\\n{}]*\\))[ \\t]*\\*[ \\t]*(?P<e>@IDENT@(?:[ \\t]*\\([^()\\n;{}]*\\))?(?:[ \\t]*(?:\\.|->)[ \\t]*@IDENT@)?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal {fn}$[\\s\\S]{0,160}?^mul\\.s \\$\\w+, \\$fv0, "
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = {e:strip} * {call:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<lhs>[^;\\n={}()]+?(?:\\([^()\\n;{}]*\\))?)[ \\t]*=[ \\t]*(?P<call>(?P<fn>@IDENT@)[ \\t]*\\([^;\\n{}]*\\))[ \\t]*\\*[ \\t]*(?P<e>@IDENT@(?:[ \\t]*\\([^()\\n;{}]*\\))?(?:[ \\t]*(?:\\.|->)[ \\t]*@IDENT@)?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal {fn}$[\\s\\S]{0,160}?^mul\\.s \\$\\w+, \\$fv0, "
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = {e:strip} * {call:strip};"
+    }
+  ],
+  "children": {
+    "all": "ido_float_call_product_operand_first",
+    "each": {
+      "family": "ido_float_call_product_operand_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
