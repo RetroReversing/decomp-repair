@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "branch_literal_local_before_if",
+  "description": "A float literal read only inside an `if` arm (`if (c) { p->f = -p->g * 100.0f; }`) where the target builds the constant before the branch (`lui $at; mtc1 $at, $fN; bc1f`): the literal held in a local set just before the `if` (`k = 100.0f; if (c) { ... * k; }`). A literal in the arm is expanded in the arm's own block, after the branch; a local set before the `if` is a pseudo of the block that ends with the branch, and the scheduler fills the compare's hazard slot with its load. KMC GCC 2.7.2 (a car-physics routine of an N64 racing game: 415 -> 55 from the final source with the literal back in the arm; 0 needed the constant in a float local of the other arm, which a rule cannot choose).",
+  "families": [
+    "branch_literal_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]+)\\)[ \\t]*\\{(?P<a1>[^{}]*?)(?<![\\w.])(?P<k>(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF])(?![\\w.])(?P<a2>[^{}]*)\\}",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, [^\\n]+\\n(?:ori \\$at, \\$at, [^\\n]+\\n)?mtc1 \\$at, \\$\\w+\\nbc1[ft]l? "
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}{ty} {v}_k;{mid}{il}{v}_k = {k};\n{il}if ({c:strip}) {{a1}{v}_k{a2}}"
+    }
+  ],
+  "children": {
+    "all": "branch_literal_local_before_if"
+  }
+}

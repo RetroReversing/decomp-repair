@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guard_field_local_sink_past_return_arm",
+  "description": "A local read from a field (`r = p->f;`) just before a returning guard that tests it (`if (s < r) { return; }`) and read once more in the next `if`, whose arm returns (`if (c) { .. if (r < x) {..} return; }`): the field read directly in the guard and in that arm, and the local assigned after the arm (`if (s < p->f) return; if (c) { .. if (p->f < x) .. return; } r = p->f;`). The guard's load is then set once, so GCC 2.7.2's first scheduler (sched.c, a single-set pseudo's load launched as soon as it is ready) no longer schedules it ahead of the other operand's load, and the local lives only where it is used. KMC GCC 2.7.2 (a car-physics routine of an N64 racing game: 80 -> 0, the last step).",
+  "families": [
+    "guard_field_local_sink_past_return_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>M2C_FIELD[ \\t]*\\([^()]*\\)|[^;=\\n]*->[^;=\\n]*)[ \\t]*;[ \\t]*\\n(?P<g>[ \\t]*if[ \\t]*\\()(?P<g1>[^{};\\n]*?)(?<![\\w.>])(?P=v)\\b(?P<g2>[^{};\\n]*\\)[ \\t]*\\{\\s*return[ \\t]*;\\s*\\})[ \\t]*\\n(?P<il>[ \\t]*if[ \\t]*\\([^{};\\n]*\\)[ \\t]*\\{)(?P<a1>(?:(?!(?<![\\w.>])(?P=v)\\b)[^{}])*?)(?<![\\w.>])(?P=v)\\b(?P<a2>(?:(?!(?<![\\w.>])(?P=v)\\b)[^{}])*?\\{(?:(?!(?<![\\w.>])(?P=v)\\b)[^{}])*\\}(?:(?!(?<![\\w.>])(?P=v)\\b)[^{}])*?return[ \\t]*;\\s*\\})[ \\t]*\\n",
+      "replace": "{g}{g1}{f}{g2}\n{il}{a1}{f}{a2}\n{l}{v} = {f};\n"
+    }
+  ],
+  "children": {
+    "all": "guard_field_local_sink_past_return_arm"
+  }
+}

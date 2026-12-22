@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "branch_field_read_local_before_if",
+  "description": "A float field read in a statement after an `if` (`if (c) { .. } ...; x = a * p->f;`) that the target loads right before that `if`'s branch (`lwc1 $fN, K($a0); bc1tl`): the read held in a local set just before the `if` (`h = p->f; if (c) { .. } ... x = a * h;`). The target's load sits in the block that ends with the branch, so the source read it there; sched cannot move a load across a branch. KMC GCC 2.7.2 (a car-physics routine of an N64 racing game: 1165 -> 0 from the final source with the read moved back into the product).",
+  "families": [
+    "branch_field_read_local_before_if",
+    "branch_field_read_local_before_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]+)\\)[ \\t]*\\{(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)(?P<gap>[^{}]*?)^(?P<sl>[ \\t]*)(?P<lhs>@IDENT@[ \\t]*[-+*/]?=)(?P<pre>[^;{}\\n]*?)(?P<field>M2C_FIELD[ \\t]*\\([^(),]+,[ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)[ \\t]*\\))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "(?i)^lwc1 \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:nop\\n)?bc1[ft]l? "
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}{ty} {v}_h;{mid}{il}{v}_h = {field};\n{il}if ({c:strip}) {{arm}}{gap}{sl}{lhs}{pre}{v}_h{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]+)\\)[ \\t]*\\{(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)(?P<gap>[^{}]*?)^(?P<sl>[ \\t]*)(?P<lhs>@IDENT@[ \\t]*[-+*/]?=)(?P<pre>[^;{}\\n]*?M2C_FIELD[ \\t]*\\([^()]*\\)[^;{}\\n]*?)(?P<field>M2C_FIELD[ \\t]*\\([^(),]+,[ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)[ \\t]*\\))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "(?i)^lwc1 \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:nop\\n)?bc1[ft]l? "
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}{ty} {v}_h;{mid}{il}{v}_h = {field};\n{il}if ({c:strip}) {{arm}}{gap}{sl}{lhs}{pre}{v}_h{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]+)\\)[ \\t]*\\{(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)(?P<gap>[^{}]*?)^(?P<sl>[ \\t]*)(?P<lhs>@IDENT@[ \\t]*[-+*/]?=)(?P<pre>[^;{}\\n]*?M2C_FIELD[ \\t]*\\([^()]*\\)[^;{}\\n]*?M2C_FIELD[ \\t]*\\([^()]*\\)[^;{}\\n]*?)(?P<field>M2C_FIELD[ \\t]*\\([^(),]+,[ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)[ \\t]*\\))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "(?i)^lwc1 \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:nop\\n)?bc1[ft]l? "
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}{ty} {v}_h;{mid}{il}{v}_h = {field};\n{il}if ({c:strip}) {{arm}}{gap}{sl}{lhs}{pre}{v}_h{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]+)\\)[ \\t]*\\{(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)(?P<gap>[^{}]*?)^(?P<sl>[ \\t]*)(?P<lhs>@IDENT@[ \\t]*[-+*/]?=)(?P<pre>[^;{}\\n]*?M2C_FIELD[ \\t]*\\([^()]*\\)[^;{}\\n]*?M2C_FIELD[ \\t]*\\([^()]*\\)[^;{}\\n]*?M2C_FIELD[ \\t]*\\([^()]*\\)[^;{}\\n]*?)(?P<field>M2C_FIELD[ \\t]*\\([^(),]+,[ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)[ \\t]*\\))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "(?i)^lwc1 \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:nop\\n)?bc1[ft]l? "
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}{ty} {v}_h;{mid}{il}{v}_h = {field};\n{il}if ({c:strip}) {{arm}}{gap}{sl}{lhs}{pre}{v}_h{post}"
+    }
+  ],
+  "children": {
+    "all": "branch_field_read_local_before_if",
+    "each": {
+      "family": "branch_field_read_local_before_if_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
