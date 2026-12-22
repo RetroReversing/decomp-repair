@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_block_step_for",
+  "description": "m2c's goto form of a counted loop whose step sits behind a label of its own, `i = 0; if (n > 0) { loop_6: BODY goto block_23; } block_23: i += 1; if (i >= n) { goto block_24; } goto loop_6; } block_24:`, written as the `for (i = 0; i < n; i++) { BODY } }` it came from, the three labels dropped. The guard is the loop's own first test. The body may return, but holds no `continue`, no other jump to a block and no write of the counter. Case: the directory loop of libultra's controller pak file search (ido-5.3 -O2 -mips2 -G 0), 674 -> 619 after m2c_directory_entry_name_scans.",
+  "families": [
+    "guarded_goto_block_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+) > 0\\) \\{\\n(?P<l>loop_\\d+):\\n(?P<body>(?:(?!\\b(?:(?P=l)|continue)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b|^block_|\\bgoto block_\\d+;\\n(?![ \\t]*\\}\\nblock_))[^\\0])*?)[ \\t]*goto (?P<s>block_\\d+);\\n(?P<c>[ \\t]*\\}\\n)(?P=s):\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P<end>[ \\t]*\\}\\n)(?P=x):\\n(?![^\\0]*\\b(?:(?P=l)|(?P=s)|(?P=x))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{c}{end}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_block_step_for"
+  }
+}
