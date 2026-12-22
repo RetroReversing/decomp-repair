@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "element_member_argument_pointer",
+  "description": "A record element's member read inside a call's arguments, `f(a, g->e[n].c);`, when the function points a register local at an element of the same table further down (`p = &g->e[m];`): the call reads through that pointer too, `p = &g->e[n]; f(a, p->c);`. The element's address then takes the pointer's saved register (`addu $s4, $t4, $t8; lbu $a1, 0x2($s4)`), and every temporary after the call keeps its place in IDO's rotation. Not taken when the pointer is read before it is set again. Case: a 195-instruction N64 piece-placing routine (IDO 5.3 -O1 -mips1), 195 -> 20.",
+  "families": [
+    "element_member_argument_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<lead>[;{}]\\s*)(?=[^;{}]*;[\\s\\S]*?\\b(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<h>@IDENT@(?:->@IDENT@)?)\\s*\\[)(?=(?:(?!(?<![\\w.>])(?P=p)\\b)[\\s\\S])*?\\b(?P=p)\\s*=\\s*&)(?P<f>@IDENT@)\\((?P<args>(?:[^;{}()]+,)?\\s*)(?P<g>(?P=h))\\[(?P<n>[^;{}\\[\\]=()]+)\\]\\s*\\.\\s*(?P<m>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<a>\\$s\\d), \\$\\w+, \\$\\w+\\nl(?:bu?|hu?|w) \\$a\\d, 0x[0-9A-F]+\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{lead}{p} = &{g}[{n}];\n    {f}({args}{p}->{m});"
+    }
+  ],
+  "children": {
+    "all": "element_member_argument_pointer"
+  }
+}
