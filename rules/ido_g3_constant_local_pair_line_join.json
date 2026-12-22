@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "ido_g3_constant_local_pair_line_join",
+  "description": "Two constant assignments to two integer locals, one to a line (`hi = 2;` then `lo = 1;`), joined onto one source line (`hi = 2; lo = 1;`). Under IDO -g3 as1 schedules only within a source line: with both on one line the constants are loaded in statement order and stored second-first (`li $t8, 2; li $t9, 1; sw $t9, lo; sw $t8, hi`), which the guard asks the target for; on two lines each `li` stays with its own `sw`, and swapping the statements only swaps the constants' registers. The setter-style arm of a sound-slot update loop (ido-5.3 -g3 -O1 -mips1): 20 -> 0. The locals' version of record_member_store_line_pairs.",
+  "families": [
+    "ido_g3_constant_local_pair_line_join",
+    "ido_g3_constant_local_pair_line_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<s2>(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;)[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r1>\\$\\w+), \\$zero, [^\\n]+\\naddiu (?P<r2>\\$\\w+), \\$zero, [^\\n]+\\nsw (?P=r2), [^\\n]+\\nsw (?P=r1), [^\\n]+$"
+        }
+      ],
+      "replace": "{lead}{s1} {s2}"
+    }
+  ],
+  "children": {
+    "all": "ido_g3_constant_local_pair_line_join",
+    "each": {
+      "family": "ido_g3_constant_local_pair_line_join_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
