@@ -12,7 +12,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "symbol_low_half_offset";
 const LIMIT: usize = 6;
 const NUMBER: &str = r"(?P<k>-?\s*(?:0[xX][0-9A-Fa-f]+|\d+))";
-const SYMBOL: &str = r"(?P<symbol>D_(?P<address>[0-9A-Fa-f]{8}))";
+const SYMBOL: &str = r"(?P<symbol>[A-Za-z_]\w*)";
 
 fn int0_chars(t: &[char]) -> Option<i128> {
     let clean: Vec<char> = t.iter().copied().filter(|&c| !py_isspace(c)).collect();
@@ -50,6 +50,51 @@ fn seen_raw(asm: &[char], symbol: &[char], offset: i128) -> Option<bool> {
     Some(false)
 }
 
+/// A global the user renamed carries no address: the listing proves the offset when the register that holds
+/// `%hi(symbol)` serves a `%lo(symbol)` access and later a raw `K($r)` one, without being written in between.
+fn held_raw(asm: &[char], symbol: &[char], offset: i128) -> bool {
+    let sym: String = symbol.iter().collect();
+    let asm: String = asm.iter().collect();
+    let comments = re(r"/\*.*?\*/");
+    let mut held: Vec<(String, bool)> = Vec::new();
+    for line in asm.lines() {
+        let line: Vec<char> = line.chars().collect();
+        let line: String = super::csource::sub(&comments, &line, &cs(" ")).iter().collect();
+        let mut words = line.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty());
+        let Some(op) = words.next() else { continue };
+        let operands: Vec<&str> = words.collect();
+        let access = matches!(op, "lb" | "lbu" | "lh" | "lhu" | "lw" | "lwc1" | "ldc1" | "sb" | "sh" | "sw" | "swc1" | "sdc1");
+        let rest = operands.get(1..).map(|r| r.join("")).unwrap_or_default();
+        if access {
+            if let Some(open) = rest.rfind('(') {
+                let base = rest[open + 1..].trim_end_matches(')');
+                let value = &rest[..open];
+                if let Some(entry) = held.iter_mut().find(|h| h.0 == base) {
+                    if value == format!("%lo({sym})") {
+                        entry.1 = true;
+                    } else if entry.1 {
+                        let chars: Vec<char> = value.chars().collect();
+                        if int0_chars(&chars).is_some_and(|v| (v & 0xFFFF) == (offset & 0xFFFF)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if op.starts_with('s') {
+                continue;
+            }
+        }
+        // anything else that names a register first writes it
+        if let Some(first) = operands.first() {
+            held.retain(|h| h.0 != *first);
+            if op == "lui" && operands.get(1) == Some(&format!("%hi({sym})").as_str()) {
+                held.push((first.to_string(), false));
+            }
+        }
+    }
+    false
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
     let field_re = re(&format!(r"(?<!\w)M2C_FIELD\(\s*&\s*{SYMBOL}\s*,[^,;()]*\*\s*,\s*{NUMBER}\s*\)"));
@@ -59,13 +104,17 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
         for hit in finditer(pattern, &part.clean, part.opening, part.end) {
             let k_text = gn(&part.clean, &hit, pattern, "k");
             let offset = int0_chars(&k_text)?;
-            let addr_str: String = gn(&part.clean, &hit, pattern, "address").into_iter().collect();
-            let address = u32::from_str_radix(&addr_str, 16).ok()?;
-            if !is_low_half(offset, address) {
-                continue;
-            }
             let symbol = gn(&part.clean, &hit, pattern, "symbol");
-            if !asm.is_empty() && !seen_raw(asm, &symbol, offset)? {
+            let spelled: String = symbol.iter().collect();
+            let address = spelled
+                .strip_prefix("D_")
+                .filter(|a| a.len() == 8)
+                .and_then(|a| u32::from_str_radix(a, 16).ok());
+            let proven = match address {
+                Some(address) => is_low_half(offset, address) && (asm.is_empty() || seen_raw(asm, &symbol, offset)?),
+                None => offset != 0 && held_raw(asm, &symbol, offset),
+            };
+            if !proven {
                 continue;
             }
             let (ks, ke) = gspan(&hit, pattern, "k").unwrap();
@@ -98,5 +147,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod renamed_tests {
+    use super::*;
+
+    #[test]
+    fn a_renamed_global_is_proven_by_the_register_holding_its_hi() {
+        let source = cs("void f(void) {\n    M2C_FIELD(&gState, s32 *, 0x6114) = 1;\n}\n");
+        let asm = cs("lui $a3, %hi(gState)\nlw $v1, %lo(gState)($a3)\nsw $v1, 0x6114($a3)\n");
+        let out = variants(&source, &cs("f"), &asm).unwrap();
+        assert!(out[0].1.iter().collect::<String>().contains("M2C_FIELD(&gState, s32 *, 0) = 1;"));
+        let rewritten = cs("lui $a3, %hi(gState)\nlw $v1, %lo(gState)($a3)\naddiu $a3, $a3, 4\nsw $v1, 0x6114($a3)\n");
+        assert!(variants(&source, &cs("f"), &rewritten).unwrap().is_empty());
     }
 }
