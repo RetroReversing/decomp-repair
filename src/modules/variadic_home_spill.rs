@@ -38,8 +38,34 @@ fn spilled_from(asm: &[char]) -> Result<Option<usize>, ()> {
         if offset != Some(4 * reg as u128) { break; }
         regs.push(reg);
     }
-    if regs.is_empty() || regs != (regs[0]..4).collect::<Vec<_>>() || regs[0] > 1 { return Ok(None); }
+    if regs.is_empty() || regs != (regs[0]..4).collect::<Vec<_>>() { return Ok(None); }
     Ok(Some(regs[0]))
+}
+
+/// The frame's size when the whole target is the spills, a frame opened and closed again, and the return: a body
+/// compiled out, whose only trace is its local buffer.
+fn frame_only(asm: &[char]) -> Option<u128> {
+    let comment = re(r"/\*.*?\*/");
+    let mut frame = None;
+    let mut closed = false;
+    for raw in splitlines(asm) {
+        let cleaned = sub(&comment, &[], raw, 0);
+        let line = txt(strip(&cleaned));
+        let words: Vec<&str> = line.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
+        let number = |w: &str| w.strip_prefix("0x").map_or_else(|| w.parse().ok(), |h| u128::from_str_radix(h, 16).ok());
+        match words.as_slice() {
+            [] | ["glabel" | "endlabel" | "nonmatching", ..] | ["nop"] | ["jr", "$ra"] => {}
+            ["sw", "$a0" | "$a1" | "$a2" | "$a3", _] if frame.is_none() => {}
+            ["addiu", "$sp", "$sp", n] => match (n.strip_prefix('-'), frame) {
+                (Some(n), None) => frame = number(n),
+                (None, Some(f)) if number(n) == Some(f) => closed = true,
+                _ => return None,
+            },
+            [first, ..] if first.starts_with('.') || first.ends_with(':') => {}
+            _ => return None,
+        }
+    }
+    frame.filter(|_| closed)
 }
 
 /// `_named(param, index)`.
@@ -94,7 +120,10 @@ fn join_params(pieces: &[Text]) -> Text {
 fn rewrite(source: &[char], clean: &[char], part: &View, name: &[char], count: usize) -> Option<Text> {
     let (left, right, params) = params_of(clean, part.opening)?;
     let dots = cs("...");
-    if params.iter().any(|p| find_text(p, &dots, 0).is_some()) { return None; }
+    let had = params.len();
+    let params: Vec<Text> = params.into_iter().filter(|p| find_text(p, &dots, 0).is_none()).collect();
+    // A tail that already names the target's count is done.
+    if params.len() < had && params.len() == count { return None; }
     let body = slice(&part.clean, part.opening, part.end);
     for p in params.iter().skip(count) {
         if let Some(hit) = re(&format!(r"{IDENT}\s*$")).search(p, 0) {
@@ -111,7 +140,9 @@ fn rewrite(source: &[char], clean: &[char], part: &View, name: &[char], count: u
         if words.iter().any(|w| NOT_A_DECLARATION.iter().any(|n| w.as_slice() == cs(n).as_slice())) || strip(ty).is_empty() { continue; }
         let (ls, le) = (hit[6].unwrap(), hit[7].unwrap());
         let old = split_params(&clean[ls..le]);
-        if old.iter().any(|p| find_text(p, &dots, 0).is_some()) { continue; }
+        let had = old.len();
+        let old: Vec<Text> = old.into_iter().filter(|p| find_text(p, &dots, 0).is_none()).collect();
+        if old.len() < had && old.len() == count { continue; }
         let pieces = if !old.is_empty() { list_params(&old, count) } else { named.clone() };
         edits.push((ls, le, join_params(&pieces)));
     }
@@ -127,6 +158,23 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
     let mut counts = vec![first + 1];
     if first >= 1 { counts.push(first); }
     let mut out: Vec<(Text, Text)> = vec![];
+    // A compiled-out body: the frame is one unread buffer, and any stores into it were the prologue's own.
+    if let Some(size) = frame_only(asm) {
+        let close = clean[..clean.len().min(part.end + 1)].iter().rposition(|&c| c == '}');
+        if let Some(close) = close.filter(|&c| c > part.opening) {
+            let body = cs(&format!("\n    char buffer[0x{size:X}];\n"));
+            let emptied = edit(source, &[(part.opening + 1, close, body)]);
+            let clean = blank(&emptied);
+            if let Some(part) = view(&emptied, name) {
+                for &count in &counts {
+                    if let Some(text) = rewrite(&emptied, &clean, &part, name, count) {
+                        let pair = (cs(FAMILY), text);
+                        if !out.contains(&pair) { out.push(pair); }
+                    }
+                }
+            }
+        }
+    }
     for count in counts {
         if let Some(text) = rewrite(source, &clean, &part, name, count) {
             let pair = (cs(FAMILY), text);
@@ -144,5 +192,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_run_from_a2_recounts_the_tail_and_gives_an_empty_body_its_buffer() {
+        let asm = "sw $a2, 0x8($sp)\nsw $a3, 0xC($sp)\naddiu $sp, $sp, -0x128\naddiu $sp, $sp, 0x128\njr $ra\nnop\n";
+        let src = "void f(s32 a, s32 b, s32 c, s32 d, ...) {\n    s32 sp8[74];\n    sp8[0] = d;\n}\n";
+        let out = super::variants(&crate::modules::cs(src), &crate::modules::cs("f"), &crate::modules::cs(asm)).unwrap();
+        let want = "void f(s32 a, s32 b, s32 c, ...) {\n    char buffer[0x128];\n}";
+        assert!(out[0].1.iter().collect::<String>().contains(want));
     }
 }
