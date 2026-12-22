@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "cursor_while_tail_step_for",
+  "description": "A top-tested walk whose cursor is set earlier (not on the line before, so counter_while_tail_step_for leaves it) and stepped as the body's last statement, `p = list; end = p + n; while (p < end) { ...; p++; }`, written as `for (; p < end; p++) { ... }`. The two are the same program when the body has no `continue` (a `continue` would skip the while's step but run the for's), so a body with one is left alone, as is a step inside a braceless `if`. GCC 2.7.2 under -g lays them out differently: with the step in the `for` header the guarded skip over the recursive call is a `beql` whose slot holds the step, and the call's `bnez` takes the step into its own slot, where the `while` keeps a `beq` and a `nop`. Case: a 88-instruction N64 cell search with two such walks (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 800 -> 400 with either walk, 0 with both.",
+  "families": [
+    "cursor_while_tail_step_for",
+    "cursor_while_tail_step_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while\\s*\\((?P<v>@IDENT@)\\s*(?P<op><=|<|!=)\\s*(?P<end>@IDENT@)\\)\\s*\\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?[;}][ \\t]*\\n)[ \\t]+(?P<step>(?:\\+\\+(?P=v)|(?P=v)\\s*\\+\\+|(?P=v)\\s*\\+=\\s*1))\\s*;[ \\t]*\\n(?P=lead)\\}",
+      "replace": "{lead}for (; {v} {op} {end}; {step}) {{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "cursor_while_tail_step_for",
+    "each": {
+      "family": "cursor_while_tail_step_for_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
