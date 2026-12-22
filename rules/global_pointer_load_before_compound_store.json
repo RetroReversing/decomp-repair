@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "global_pointer_load_before_compound_store",
+  "description": "A compound update through a pointer followed by a read through a global pointer, `*p += step; node = *(void **)((s8 *)G + 0x10);`, where the target loads G between the update's read and its store (`lw $v1, 0($s0); lui $a0; lw $a0, %lo(G)($a0); addu; sw $v1, 0($s0); lw $a0, 0x10($a0)`): G was read into the same local first, `node = G; *p += step; node = *(void **)((s8 *)node + 0x10);`. Needs the KMC -g profile's unreordered statements to show; the matched twin in the same game is written this way. Case: an N64 propeller drawer (95 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 135 -> 0 as the only edit.",
+  "families": [
+    "global_pointer_load_before_compound_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<upd>\\*[^;{}\\n=]+[-+|&^]=[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)\\s*=\\s*\\*\\((?P<ty>[^()\\n]*\\*)\\)\\s*\\(\\((?P<cast>[^()\\n]*\\*)\\)\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<k>\\w+)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)\\(\\$\\w+\\)\\naddu [^\\n]*\\nsw "
+        }
+      ],
+      "replace": "{lead}{x} = {g};\n{lead}{upd}\n{lead}{x} = *({ty}) (({cast}) {x} + {k});"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_load_before_compound_store"
+  }
+}
