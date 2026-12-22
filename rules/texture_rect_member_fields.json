@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "texture_rect_member_fields",
+  "description": "A texture or fill rectangle's packed corner words (gSPTextureRectangle: opcode | x << 12 | y) that a search left in its own order, `(0xE4000000 | Y) | (X << 6) << ((0, 6))`, with the corner read through raw casts, `*((s16 *) (p + 2)) + p[0x15]`: written in the SDK macro's order, x before y with one shift by 12, every read a record's member, `((struct { s16 v; } *) (p + 2))->v`, and the comma pin on a packet pointer, `((0, (T *) (g + 0)))->v`, dropped in the same child. IDO -O1 evaluates a sum of two raw reads in another order than a sum of two member reads (halfwords first here, where the target loads x, w, y, h). The bytes are read as u8 only where the target loads a byte at that offset. Only together: from 615, the opcode word alone 95 (its order without the members 960, the members without its order 615), the second word alone 625, the pin alone 645, all three 0. Case: a 145-instruction N64 sprite draw routine (ido-5.3 -O1 -mips1).",
+  "families": [
+    "texture_rect_member_fields"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "lui"
+          ],
+          "argc": 2,
+          "arg1": "(0xE4000000 >> 16)"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "=\\s*\\(*(?P<k>0xE[45]000000)\\s*\\|\\s*\\(+\\(?\\*\\(?\\(s16 \\*\\)\\s*(?P<y>\\(\\(\\(char \\*\\)\\s*\\(\\(\\(s8 \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)\\)\\s*\\+\\s*0x0\\)|\\(@IDENT@\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@\\b)\\)?\\)?\\s*\\+\\s*(?P<hp>@IDENT@)\\[(?P<h>(?:0x[0-9A-Fa-f]+|\\d+))\\]\\)*\\s*(?P<adj>(?:[-+]\\s*(?:0x[0-9A-Fa-f]+|\\d+))?)\\)\\s*<<\\s*2\\)\\s*&\\s*0xFFF\\)+\\s*\\|\\s*\\(+\\(?\\*\\(?\\(s16 \\*\\)\\s*(?P<x>\\(\\(\\(char \\*\\)\\s*\\(\\(\\(s8 \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)\\)\\s*\\+\\s*0x0\\)|\\(@IDENT@\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@\\b)\\)?\\)?\\s*\\+\\s*(?P<wp>@IDENT@)\\[(?P<w>(?:0x[0-9A-Fa-f]+|\\d+))\\]\\)\\s*<<\\s*2\\)\\s*&\\s*0xFFF\\)\\s*(?:<<\\s*6\\)\\s*<<\\s*(?:\\(\\(0,\\s*6\\)\\)|6)|<<\\s*(?:12|0xC))\\)*\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, {w}\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, {h}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "= ({k} | ((((((struct { s16 v; } *) {x})->v + ((struct { u8 v; } *) ({wp} + {w}))->v) << 2) & 0xFFF) << 12)) | (((((struct { s16 v; } *) {y})->v + ((struct { u8 v; } *) ({hp} + {h}))->v {adj}) << 2) & 0xFFF);"
+    },
+    {
+      "match": "=\\s*\\(+\\(?\\*\\(?\\(s16 \\*\\)\\s*(?P<x>\\(\\(\\(char \\*\\)\\s*\\(\\(\\(s8 \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)\\)\\s*\\+\\s*0x0\\)|\\(@IDENT@\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@\\b)\\)?\\)?\\)?\\s*<<\\s*2\\)\\s*&\\s*0xFFF\\)\\s*<<\\s*(?:12|0xC)\\)\\s*\\|\\s*\\(+\\(?\\*\\(?\\(s16 \\*\\)\\s*(?P<y>\\(\\(\\(char \\*\\)\\s*\\(\\(\\(s8 \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)\\)\\s*\\+\\s*0x0\\)|\\(@IDENT@\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@\\b)\\)?\\)?\\)?\\s*<<\\s*2\\)\\s*&\\s*0xFFF\\)\\s*;",
+      "replace": "= (((((struct { s16 v; } *) {x})->v << 2) & 0xFFF) << 12) | ((((struct { s16 v; } *) {y})->v << 2) & 0xFFF);"
+    },
+    {
+      "match": "\\(\\(0,\\s*(?P<p>\\(@IDENT@ \\*\\)\\s*\\(\\(\\([su]8 \\*\\)\\s*@IDENT@\\)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\))\\)\\)(?=->)",
+      "replace": "({p})"
+    }
+  ],
+  "children": {
+    "all": "texture_rect_member_fields"
+  }
+}
