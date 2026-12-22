@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "record_copy_block_pointer_in_place",
+  "description": "The pointer m2c keeps for one record copy, `t = F(p, T **, 0xC); { .. *(struct m2c_copy *) ((u8 *) t + 0x80) = ..; }`, read in the copy itself. The target loads the pointer into a caller-saved temporary of the copy loop; as a local it takes a register before the loop's own and every `$tN` of the copy and after it moves. Only where the copy names the pointer once and nothing reads it later. Case: a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules; this step 2155 -> 1902 (and 423 -> 25 at the end of a chain without it).",
+  "families": [
+    "record_copy_block_pointer_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>M2C_FIELD\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*\\w+[ \\t]*\\*\\*?[ \\t]*,[ \\t]*(?:0x[0-9A-F]+|\\d+)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<a>[ \\t]*\\{[ \\t]*struct m2c_copy \\{(?:(?!\\b(?P=t)\\b)[^\\n])*?\\(u8 \\*\\)[ \\t]*)(?P=t)\\b(?![^\\n]*\\b(?P=t)\\b)(?P<b>[^\\n]*)(?!\\n(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b(?![ \\t]*=[^=]))",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{a}{e}{b}"
+    }
+  ],
+  "children": {
+    "all": "record_copy_block_pointer_in_place"
+  }
+}

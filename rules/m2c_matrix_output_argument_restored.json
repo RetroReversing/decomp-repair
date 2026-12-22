@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_output_argument_restored",
+  "description": "A callee whose own C only names its first parameter but hands $a1 on (a dispatcher that builds one of several matrices into it), which m2c therefore calls with one argument, `f(p);`. The next call shows the buffer: `if (c) { f(p); } else { f(p); g(&out, &m, &s); }` builds straight into `out` in one arm and into `s`, then multiplied, in the other: `f(p, &out)` and `f(p, &s)`; and `f(p); h(q, &t); g(&out, &s, &t);` builds `s`: `f(p, &s)`. The callee's one-pointer prototype becomes `f()`. Taken only where the target sets $a1 to a frame address or a saved register at a `jal f`. Every such call in one child. Case: a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules; this step 4268 -> 2155, five calls.",
+  "families": [
+    "m2c_matrix_output_argument_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?P<f>@IDENT@)\\((?P<p>@IDENT@))\\);(?P<m>\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=f)\\((?P=p))\\);(?P<t>\\s*@IDENT@\\((?P<r>&@IDENT@),[ \\t]*&?@IDENT@,[ \\t]*(?P<s>&@IDENT@)\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+)\\n(?:.*\\n)?jal {f}|jal {f}\\n(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+))$"
+        }
+      ],
+      "replace": "{a}, {r});{m}, {s});{t}"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*(?P<f>@IDENT@)\\((?P<p>@IDENT@))\\);(?P<m>(?:\\s*@IDENT@ = [^;{}]+;)?\\s*@IDENT@\\(@IDENT@,[ \\t]*(?P<t>&@IDENT@)\\);\\s*@IDENT@\\((?P<r>&@IDENT@),[ \\t]*(?P<s>&@IDENT@),[ \\t]*(?P=t)\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+)\\n(?:.*\\n)?jal {f}|jal {f}\\n(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+))$"
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "r",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{a}, {s});{m}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?void[ \\t]+(?P<f>@IDENT@))\\([ \\t]*(?:void|s32|u8)[ \\t]*\\*[ \\t]*(?:@IDENT@)?[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^(?:(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+)\\n(?:.*\\n)?jal {f}|jal {f}\\n(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+))$"
+        }
+      ],
+      "replace": "{h}();"
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_output_argument_restored"
+  }
+}
