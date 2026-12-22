@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "slot_default_store_arms",
+  "description": "m2c's `if (c) { v = K; } dst = v;` (often with no value for `v` on the other path: the draft lost it), with nothing after the store reading `v`, where the target's non-likely branch holds the other value in its delay slot and the fallthrough overwrites it before the store (`bne $v1, $v0, L; addiu $v0, $zero, D; addiu $v0, $zero, K; L: sb $v0, ...`): the slot runs on both paths, so D is the value on the taken path. Written as the store in each arm, `if (c) { dst = K; } else { dst = D; }`, with D read from the target ({asm:d}); jump2 cross-jumps the two stores back into one. Setting the local instead (`v = D; if (c) { v = K; }` or an `else { v = D; }`) is worse than the uninitialised draft (915 against 548): the local's register changes the select, so the stores go into the arms in the same child. A select whose default the draft kept (`v = D; if (c) { v = K; }`) is taken too and rewritten the same way, which is equivalent. K is matched in the listing as written or with `0x` before it, so a decimal K above 9 is not taken. A signed byte field then wants `constant_store_unsigned` for K above 0x7F. Case: an N64 racing game's actor-state refresh (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 137 instructions): 548 -> 300 with this rule, -> 0 with constant_store_unsigned.",
+  "families": [
+    "slot_default_store_arms",
+    "slot_default_store_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "beq",
+        "bnez",
+        "beqz",
+        "bgez",
+        "bgtz",
+        "blez",
+        "bltz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^\\n]*)\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?![ \\t]*else\\b)[ \\t]*(?P<dst>[^;={}\\n]+?)\\s*=(?!=)\\s*(?P=v)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?i)^b(?:eq|ne|eqz|nez|gez|gtz|lez|ltz) [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, (?P<d>-?0x[0-9a-f]+|-?[0-9]+)\\naddiu (?P=r), \\$zero, (?:{k}|0x{k})\\n(?:\\.?\\w+:\\n)?s[bhw] (?P=r), "
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {dst:strip} = {k};\n{lead}} else {\n{lead}    {dst:strip} = {asm:d};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "slot_default_store_arms",
+    "each": {
+      "family": "slot_default_store_arms_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
