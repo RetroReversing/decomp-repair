@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "stored_relocated_pointer_reread",
+  "description": "A relocated pointer summed in a local and then stored, `v = (T *)(*(u32 *)(p + k) + (u32)p + 0x10); *(T **)(p + k) = v;`, written as the store first and the local read back from it, `*(T **)(p + k) = ..; v = *(T **)(p + k);`. IDO -O2 forwards the stored value, so no load is added, but the sum's middle step is then a temporary (`addu $t8, $t7, $a0; addiu $v0, $t8, 0x10`) where a sum written straight into the local builds in its register (`addu $v0, ..; addiu $v0, $v0, 0x10`), which turns every later temporary round. The second site keeps the declaration of a local that was initialised with the sum. Case: newtetris/func_800AA980, IDO 5.3 -O2 -mips2, 99 instructions, two pointers: 345 -> 0 (175 with one of them), the last step after pointer_null_test_word_reread.",
+  "families": [
+    "stored_relocated_pointer_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<x>\\([^;{}\\n]*\\+[^;{}\\n]*\\))\\s*;[ \\t]*\\n[ \\t]*(?P<m>\\*\\(@IDENT@ \\*\\*\\)\\((?:(?!\\b(?P=v)\\b)[^()\\n])+\\))\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<t>\\$t\\w), [^\\n]+\\naddiu (?P<v>\\$[av]\\w), (?P=t), \\w+\\n[\\s\\S]*?^sw (?P=v), \\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{m} = {x};\n{lead}{v} = {m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@IDENT@[ ]*\\*[ ]*)(?P<v>@IDENT@)\\s*=\\s*(?P<x>\\([^;{}\\n]*\\+[^;{}\\n]*\\))\\s*;[ \\t]*\\n[ \\t]*(?P<m>\\*\\(@IDENT@ \\*\\*\\)\\((?:(?!\\b(?P=v)\\b)[^()\\n])+\\))\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<t>\\$t\\w), [^\\n]+\\naddiu (?P<v>\\$[av]\\w), (?P=t), \\w+\\n[\\s\\S]*?^sw (?P=v), \\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{ty}{v};\n{lead}{m} = {x};\n{lead}{v} = {m};"
+    }
+  ],
+  "children": {
+    "all": "stored_relocated_pointer_reread"
+  }
+}
