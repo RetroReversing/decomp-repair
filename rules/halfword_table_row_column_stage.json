@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "halfword_table_row_column_stage",
+  "description": "A halfword read from a two-level table, m2c's `v = M2C_FIELD(T + row * K, s16 *, col * 2);`, where the target keeps T's address whole (`lui; addiu $r, $r, %lo(T)`), adds the scaled column to it and then the row's offset (`sll col, 1; addu col, col, $r; addu col, col, row`): staged in a block, `s32 row_offset = row * K; s16 *table = (s16 *) T; s16 *column = table + col; v = *(s16 *) ((u8 *) column + row_offset);`. GCC 2.7.2 folds a constant table address into the load's `%lo` whenever it is the outer term (`T[row][col]`, `(&T[col])[row * 40]` and the flat index all give `lh %lo(T)($r)`), and emits the scaled column before the address unless the table is a pointer local set first; with the row offset computed first, the first scheduler's insn order gives the target's (row, `la`, column, sums). Case: an N64 racing game's nearest-path-point search, two reads (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 2570 -> 1545 alone, 630 with `float_zero_origin_locals`, then exact with `product_inline` (the second read's column re-read after the join) and the library's loop steps.",
+  "families": [
+    "halfword_table_row_column_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*(?P<sym>@IDENT@)[ \\t]*\\+[ \\t]*(?P<row>[^;{}]+?)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*,[ \\t]*(?P<t>s16|u16)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<col>[^;{},]+?)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "lhs",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 row_offset = {row:strip} * {k};\n{lead}    {t} *table = ({t} *) {sym};\n{lead}    {t} *column = table + {col:strip};\n{lead}    {lhs} = *({t} *) ((u8 *) column + row_offset);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "halfword_table_row_column_stage",
+    "each": {
+      "family": "halfword_table_row_column_stage",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
