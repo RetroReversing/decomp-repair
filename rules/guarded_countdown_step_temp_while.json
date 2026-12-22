@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "guarded_countdown_step_temp_while",
+  "description": "m2c's guarded count-down with the old value held in a step temporary, `i = n - 1; if ((s32) n > 0) { do { t = i; i -= 1; BODY } while (t > 0); }`, written as the loop it came from, `while ((s32) n-- > 0) { BODY }` (m2c's cast kept, so the old value is compared exactly as before; none of n, i or t read in the body or after the loop). GCC 2.7.2 copies the while's test above the loop and keeps the counter in one register, testing a copy each time (`move $v0, $a2; blez $v0` before the loop, `move $v1, $a2; addiu $a2, $a2, -1; ...; bgtz $v1` in it); m2c's three locals give the guard its own register instead. guarded_loop_while_collapse is the sibling with `i = n - 1` inside the guard and `while (i-- > 0)`. Case: a 20-instruction N64 list adjuster (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 115 -> 0 with this edit alone.",
+  "families": [
+    "guarded_countdown_step_temp_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<n>@IDENT@)\\s*-\\s*1\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<cast>(?:\\(\\s*(?:s32|int|signed\\s+int)\\s*\\)\\s*)?)(?P=n)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P=i)\\s*;[ \\t]*\\n[ \\t]*(?P=i)\\s*(?:-=\\s*1|--|=\\s*(?P=i)\\s*-\\s*1)\\s*;[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|break|goto|return|(?P=i)|(?P=t)|(?P=n))\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=t)\\s*>\\s*0\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=i)|(?P=t)|(?P=n))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "i",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}while ({cast}{n}-- > 0) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_countdown_step_temp_while"
+  }
+}
