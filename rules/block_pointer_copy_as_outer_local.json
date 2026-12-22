@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "block_pointer_copy_as_outer_local",
+  "description": "void *x; G = f(..); x = G; g(G, ..); } p = G; with x never read: x was the outer pointer p, set in the block too and passed to the call. IDO -O1 stores p between the load and the jal and copies its register to $a0.",
+  "families": [
+    "block_pointer_copy_as_outer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)void\\s*\\*\\s*(?P<x>@IDENT@)\\s*;\\s*(?P<set>(?P<g>@IDENT@)\\s*=\\s*@IDENT@\\s*\\([^;{}]*\\)\\s*;)\\s*(?P=x)\\s*=\\s*(?P=g)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=g)\\s*(?P<rest>,[^;{}]*\\)\\s*;)\\s*}\\s*(?P<q>@IDENT@)\\s*=\\s*(?P=g)\\s*;",
+      "replace": "{lead}{set}\n{lead}{q} = {g};\n{lead}{f}({q} {rest}\n}\n{lead}{q} = {g};"
+    }
+  ],
+  "children": {
+    "all": "block_pointer_copy_as_outer_local"
+  }
+}

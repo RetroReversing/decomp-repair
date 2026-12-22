@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "ido_int64_split_scaled_quotient",
+  "description": "m2c's halves of a 64-bit call result, optionally added to signed words with sltu carries, passed to __ll_mul(hi, lo, 0, K) and __ull_div(.., 0, D) and stored: the C is one expression on the call's u64, (call() + (s32) a + (s32) b + c) * K / D (OS_CYCLES_TO_NSEC). IDO -O1 numbers the pair's temporaries and its unnamed stack homes itself.",
+  "families": [
+    "ido_int64_split_scaled_quotient",
+    "ido_int64_split_scaled_quotient_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "jal"
+          ],
+          "argc": 1,
+          "arg0": "__ll_mul"
+        }
+      ]
+    },
+    {
+      "asm_has": [
+        {
+          "op": [
+            "jal"
+          ],
+          "argc": 1,
+          "arg0": "__ull_div"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<hi>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*;\\s*(?P<lo>@IDENT@)\\s*=\\s*(?:\\(\\s*(?:u32|unsigned\\s+int|unsigned\\s+long)\\s*\\)\\s*)?(?P=hi)\\s*;\\s*(?:do\\s*{\\s*)?(?P<p>@IDENT@)\\s*=\\s*__ll_mul\\s*\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*,\\s*(?:0[uUlL]*|0x0+|0\\.0f?)\\s*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*;\\s*(?:}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?P<dst>[^;={}]+?)\\s*=\\s*(?:\\(\\s*(?:u32|unsigned\\s+int|unsigned\\s+long)\\s*\\)\\s*)?__ull_div\\s*\\(\\s*(?P=p)\\s*,\\s*[^;,]*?\\b(?P=p)\\b[^;,]*?\\s*,\\s*(?:0[uUlL]*|0x0+|0\\.0f?)\\s*,\\s*(?P<d>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*;",
+      "replace": "{lead}{dst:strip} = {call:strip} * {k} / {d};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*;\\s*(?P<lo>@IDENT@)\\s*=\\s*(?:\\(\\s*(?:u32|unsigned\\s+int|unsigned\\s+long)\\s*\\)\\s*)?(?P=r)\\s*;\\s*(?P<hi>@IDENT@)\\s*=\\s*(?P=r)\\s*;\\s*(?P=lo)\\s*\\+=\\s*(?P<a>[^;={}]+?)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<c>[^;{}]+?)\\s*;\\s*(?:do\\s*{\\s*)?(?P<p>@IDENT@)\\s*=\\s*__ll_mul\\s*\\(\\s*(?=[^;]*?\\(\\s*s32\\s*\\)\\s*(?P=a)\\s*>>\\s*(?:0x1F|31))[^;]*?\\s*,\\s*\\(\\s*\\(\\s*(?P=lo)\\s*\\+\\s*(?P<b>[^;,{}]+?)\\s*\\)\\s*\\+\\s*(?P=v)\\s*\\)\\s*,\\s*(?:0[uUlL]*|0x0+|0\\.0f?)\\s*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*;\\s*(?:}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?(?P<dst>[^;={}]+?)\\s*=\\s*(?:\\(\\s*(?:u32|unsigned\\s+int|unsigned\\s+long)\\s*\\)\\s*)?__ull_div\\s*\\(\\s*(?P=p)\\s*,\\s*[^;,]*?\\b(?P=p)\\b[^;,]*?\\s*,\\s*(?:0[uUlL]*|0x0+|0\\.0f?)\\s*,\\s*(?P<d>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*;",
+      "replace": "{lead}{dst:strip} = ({call:strip} + (s32) {a:strip} + (s32) {b:strip} + {c:strip}) * {k} / {d};"
+    }
+  ],
+  "children": {
+    "all": "ido_int64_split_scaled_quotient",
+    "each": {
+      "family": "ido_int64_split_scaled_quotient_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
