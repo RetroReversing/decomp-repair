@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "tail_guard_literal_early_return",
-  "description": "A function that ends in m2c's `if (C) { BODY; return X; } return K;` (K a literal, BODY ending in its own `return` at the guard's indentation) written as the guard return the source had: `if (!C) { return K; } { BODY; return X; }` (`!=` and `==` flip, any other test is negated as `!(C)`). The two are the same program, but GCC 2.7.2 lays them out differently: with the work as the `if`'s arm the guard is `beqz` to the shared `return K` with the work's first insn below it; as an early return it is `bnel` over a `j` to the epilogue, the work's first insn in the likely slot (`bnel $a2, $zero, L; addiu $a2, $a2, -1; j end; move $v0, $zero`). Case: an N64 racing game's strncmp (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 25 instructions): 880 -> 0 in one step from the plain m2c shape with the loop's counter already the parameter.",
+  "description": "A function that ends in m2c's `if (C) { BODY; return X; } return K;` (K a literal, BODY ending in its own `return` at the guard's indentation) written as the guard return the source had: `if (!C) { return K; } { BODY; return X; }` (`!=` and `==` flip, any other test is negated as `!(C)`). The two are the same program, but GCC 2.7.2 lays them out differently: with the work as the `if`'s arm the guard is `beqz` to the shared `return K` with the work's first insn below it; as an early return it is `bnel` over a `j` to the epilogue, the work's first insn in the likely slot (`bnel $a2, $zero, L; addiu $a2, $a2, -1; j end; move $v0, $zero`). Case: an N64 racing game's strncmp (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 25 instructions): 880 -> 0 in one step from the plain m2c shape with the loop's counter already the parameter. The last two sites take the same guard one level down, as the end of a top-level `if`'s block with `return K;` after it (`if (p) { x = ..; if (!(t < 0.0f)) { ...; return t; } } return 0.0f;`), K then also a float literal, and keep the outer `if` (`!(C)` is written `C`). Case: an N64 racing game's edge-crossing fraction (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 90 instructions), m2c's draft 395 -> 100, then 0 with const_init_sink_to_branch.",
   "families": [
     "tail_guard_literal_early_return",
     "tail_guard_literal_early_return_one"
@@ -22,6 +22,14 @@
     {
       "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}]+?)\\)[ \\t]*\\{(?P<body>[\\s\\S]+?\\n(?P=lead)[ \\t]+return\\b[^;{}]*;)[ \\t]*\\n(?P=lead)\\}\\s*return[ \\t]+(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=\\s*\\}\\s*\\Z)",
       "replace": "{lead}if (!({cond:strip})) {\n{lead}    return {k};\n{lead}}\n{lead}{{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<open>(?P<olead>[ \\t]*)(?:\\}[ \\t]*else[ \\t]+)?if[ \\t]*\\([^\\n]*\\)[ \\t]*\\{[ \\t]*)(?P<pre>[^{}]*?\\n)(?P<lead>[ \\t]*)if[ \\t]*\\(!\\((?P<cond>[^;{}]+?)\\)\\)[ \\t]*\\{(?P<body>[\\s\\S]+?\\n(?P=lead)[ \\t]+return\\b[^;{}]*;)[ \\t]*\\n(?P=lead)\\}(?P<close>[ \\t]*\\n(?P=olead)\\}\\s*return[ \\t]+(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+(?:\\.\\d*)?[fF]?))[ \\t]*;)(?=\\s*\\}\\s*\\Z)",
+      "replace": "{open}{pre}{lead}if ({cond:strip}) {\n{lead}    return {k};\n{lead}}\n{lead}{{body}\n{lead}}{close}"
+    },
+    {
+      "match": "^(?P<open>(?P<olead>[ \\t]*)(?:\\}[ \\t]*else[ \\t]+)?if[ \\t]*\\([^\\n]*\\)[ \\t]*\\{[ \\t]*)(?P<pre>[^{}]*?\\n)(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>(?!!\\()[^;{}]+?)\\)[ \\t]*\\{(?P<body>[\\s\\S]+?\\n(?P=lead)[ \\t]+return\\b[^;{}]*;)[ \\t]*\\n(?P=lead)\\}(?P<close>[ \\t]*\\n(?P=olead)\\}\\s*return[ \\t]+(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+(?:\\.\\d*)?[fF]?))[ \\t]*;)(?=\\s*\\}\\s*\\Z)",
+      "replace": "{open}{pre}{lead}if (!({cond:strip})) {\n{lead}    return {k};\n{lead}}\n{lead}{{body}\n{lead}}{close}"
     }
   ],
   "children": {
