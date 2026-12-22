@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "zeroed_offset_beside_counter_product",
+  "description": "A byte offset zeroed before a counted loop and stepped by the record size at its tail (`off = 0; for (; i < N; i++) { *(T *)(SYM + off) ...; off += K; }`) is the counter times the stride, set at the top of each pass: `for (i = 0; i < N; i++) { off = i * K; ... }`, the step dropped. GCC 2.7.2's loop.c then makes the offset a giv and writes its zeroing after the loop's hoisted constants, where the hand-written step zeroes it before them. Only when off is not read after the loop before being assigned again. Case: a 113-instruction N64 per-slot copy (KMC GCC 2.7.2 -O2 -g): 70 -> 0 with both loops in one child.",
+  "families": [
+    "zeroed_offset_beside_counter_product",
+    "zeroed_offset_beside_counter_product_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<off>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*for\\s*\\(\\s*;\\s*(?P=i)\\s*<\\s*(?P<lim>\\w+)\\s*;\\s*(?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?\\n)[ \\t]*(?P=off)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n(?P<close>[ \\t]*\\})(?=(?:(?!\\b(?P=off)\\b)[\\s\\S])*(?:\\b(?P=off)\\b\\s*=[^=]|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {lim}; {i}++) {\n{lead}    {off} = {i} * {k};\n{body}{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<off>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<lim>\\w+)\\s*;\\s*(?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?\\n)[ \\t]*(?P=off)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n(?P<close>[ \\t]*\\})(?=(?:(?!\\b(?P=off)\\b)[\\s\\S])*(?:\\b(?P=off)\\b\\s*=[^=]|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {lim}; {i}++) {\n{lead}    {off} = {i} * {k};\n{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "zeroed_offset_beside_counter_product",
+    "each": {
+      "family": "zeroed_offset_beside_counter_product_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
