@@ -238,7 +238,29 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
             out.push((BOTH.to_string(), b));
         }
     }
+    // the guarded block ends in its own copy of the final `return v;` (m2c's duplicated return node): the same program
+    // without it has the shapes above (a 45-instruction N64 state step, 105 -> 0)
+    if let Some(without) = without_duplicate_return(source, name) {
+        for (family, text) in variants(&without, name, _header)? {
+            if !out.iter().any(|(_, t)| t == &text) {
+                out.push((family, text));
+            }
+        }
+    }
     Some(out)
+}
+
+/// `source` without the `return v;` that ends the block just before the function's own `return v;`.
+fn without_duplicate_return(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let tail = re(r"(return\s+([A-Za-z_]\w*)\s*;)\s*\}\s*return\s+([A-Za-z_]\w*)\s*;\s*\}\s*$");
+    let m = tail.search(slice(&part.clean, 0, part.end), part.opening)?;
+    if part.clean[m[4]?..m[5]?] != part.clean[m[6]?..m[7]?] {
+        return None;
+    }
+    let mut text = source[..m[2]?].to_vec();
+    text.extend_from_slice(&source[m[3]?..]);
+    Some(text)
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
