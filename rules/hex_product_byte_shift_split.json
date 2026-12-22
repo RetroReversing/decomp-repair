@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "hex_product_byte_shift_split",
+  "description": "A local assigned a product by a constant whose low byte is zero (`off = slot * 0x2300;`), written as the smaller product shifted by eight (`off = (slot * 0x23) << 8;`). Same value. KMC gcc 2.7.2 expands the single product into its shift-and-add chain and then copies the result into the local, so the address reads after it use a temporary and the local gets a `move` of its own; with the explicit shift the chain's last insn writes the local itself, and when the `x * 0x23` part is shared with a later use (a loop's hoisted slot offset) it stays in its own register (`subu $a3, $v0, $fp; sll $a0, $a3, 8`). The guard asks for that shift by eight into another register. Case: a 288-instruction N64 save-slot loader (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 505 -> 355 on the way to 0.",
+  "families": [
+    "hex_product_byte_shift_split",
+    "hex_product_byte_shift_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*0x(?P<k>[0-9A-Fa-f]*[1-9A-Fa-f])00[Uu]?[ \\t]*\\)?[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<p>\\$\\w+), \\$\\w+, \\$\\w+\\nsll (?!(?P=p),)\\$\\w+, (?P=p), 8$"
+        }
+      ],
+      "replace": "{lead}{d} = ({x} * 0x{k}) << 8;"
+    }
+  ],
+  "children": {
+    "all": "hex_product_byte_shift_split",
+    "each": {
+      "family": "hex_product_byte_shift_split_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
