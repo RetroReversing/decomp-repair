@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "scaled_index_word_row_member",
-  "description": "A word of a table inside a global record, spelled by m2c as `((i * 4) + D)` plus a constant (an M2C_FIELD offset or a member of a view at the summed address), as the padded member array it is, `((struct { char pad[K]; s32 m[1]; } *) D)->m[i]`: SN GCC 2.7.2 then loads the base before the index and adds them index first. Every such word in one child, since one site alone is flat or half the gain.",
+  "description": "A word of a table inside a global record, spelled by m2c as `((i * 4) + D)` plus a constant (an M2C_FIELD offset or a member of a view at the summed address), as the padded member array it is, `((struct { char pad[K]; s32 m[1]; } *) D)->m[i]`: SN GCC 2.7.2 then loads the base before the index and adds them index first. Every such word in one child, since one site alone is flat or half the gain. Also an element indexed in the offset of a field of one pointer, `M2C_FIELD(p, T *, K + i * 4)` (or `i * 4 + K`; halfwords with `* 2`), as `((struct { char pad[K]; T m[1]; } *) p)->m[i]`, and a word of a row, `M2C_FIELD(p, s32 *, K + i * R + j * 4)`, as `((struct { s32 m[1]; } *) ((char *) p + K + i * R))->m[j]`: GCC 2.7.2 lets loop.c hoist a scalar global's load past a store only when the store's MEM is in-struct (a member or element of a record), and reduces a row's address to one pointer only from the member view. A KMC GCC 2.7.2 (-O2) N64 record initialiser over a parameter, two counted loops, from every cursor indexed by its counter: 1005 -> 0 (the raw indexed offsets keep the global's `lw` in the loop; plain array casts 300).",
   "families": [
     "scaled_index_word_row_member",
     "scaled_index_word_row_member_one"
@@ -46,6 +46,28 @@
         }
       ],
       "replace": "((struct { char pad[0x{k}]; s32 m[1]; } *) {base})->m[{idx}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?P<type>s32|u32|f32)\\s*\\*\\s*,\\s*(?:(?P<k>0x[0-9A-F]*[048C])\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\*\\s*4|(?P<idx2>@IDENT@)\\s*\\*\\s*4\\s*\\+\\s*(?P<k2>0x[0-9A-F]*[048C]))\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|sw|lwc1|swc1) \\$\\w+, {k}{k2}\\("
+        }
+      ],
+      "replace": "((struct { char pad[{k}{k2}]; {type} m[1]; } *) {base})->m[{idx}{idx2}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?P<type>s16|u16)\\s*\\*\\s*,\\s*(?:(?P<k>0x[0-9A-F]*[02468ACE])\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\*\\s*2|(?P<idx2>@IDENT@)\\s*\\*\\s*2\\s*\\+\\s*(?P<k2>0x[0-9A-F]*[02468ACE]))\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:lh|lhu|sh) \\$\\w+, {k}{k2}\\("
+        }
+      ],
+      "replace": "((struct { char pad[{k}{k2}]; {type} m[1]; } *) {base})->m[{idx}{idx2}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?P<type>s32|u32|f32)\\s*\\*\\s*,\\s*(?:(?P<k>0x[0-9A-F]+|[1-9][0-9]*)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<r>0x[0-9A-F]+|[1-9][0-9]*)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\*\\s*4|(?P<i2>@IDENT@)\\s*\\*\\s*(?P<r2>0x[0-9A-F]+|[1-9][0-9]*)\\s*\\+\\s*(?P<j2>@IDENT@)\\s*\\*\\s*4\\s*\\+\\s*(?P<k2>0x[0-9A-F]+|[1-9][0-9]*))\\s*\\)",
+      "replace": "((struct { {type} m[1]; } *) ((char *) {base} + {k}{k2} + {i}{i2} * {r}{r2}))->m[{j}{j2}]"
     }
   ],
   "children": {
