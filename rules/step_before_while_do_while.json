@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "step_before_while_do_while",
+  "description": "A step written once before a loop that repeats only it, `v++; while (C) { v++; }` (or `v += K` / `v -= K` / `v--`, optionally with one assignment that does not name v between them, such as `c = *p;`), written as the `do { v++; } while (C);` it came from; the assignment goes in front of the `do`. Same program. GCC 2.7.2 rolls a `while`'s leading exit test to the loop's bottom (stmt.c expand_end_loop) and jump.c copies it in front of the loop, so the `while` form compiles the test twice and the step once more; the `do` form is one block with the test at the bottom, whose continue edge reorg turns into a branch-likely with the step in its delay slot (`bnel $v1, $v0, L; addiu $a1, $a1, 1`) and whose exit falls through. Case: a 101-instruction N64 recursive pattern matcher (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): `str++; c = *pat; while (*str == c && *str != pat[1]) { str++; }` 895 -> 0.",
+  "families": [
+    "step_before_while_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)(?P<op>\\+\\+|--|[ \\t]*[+-]=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?P=v)\\b)@IDENT@[ \\t]*=[ \\t]*(?:(?!\\b(?P=v)\\b)[^;{}\\n])+;[ \\t]*\\n)?)[ \\t]*while[ \\t]*\\((?P<cond>[^{};]+)\\)\\s*\\{\\s*(?P=v)(?P=op)[ \\t]*;\\s*\\}",
+      "replace": "{mid}{lead}do {\n{lead}    {v}{op};\n{lead}} while ({cond:strip});"
+    }
+  ],
+  "children": {
+    "all": "step_before_while_do_while"
+  }
+}
