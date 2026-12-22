@@ -121,9 +121,10 @@ fn record_member(source: &[char], clean: &[char], span: (usize, usize), members:
     for e in ext.find_all(clean) {
         let symbol = grp(clean, &e, 2);
         let kind = st(&grp(clean, &e, 1));
-        for (base, offset, _) in members {
+        for (base, offset, op) in members {
             let base_name = st(base);
-            if *base == symbol || offset % 4 != 0 || address(&base_name).is_some_and(|a| Some(a + offset) != address(&st(&symbol))) {
+            // a word: a byte stored at the offset is another member, not this one read off the record
+            if !["lw", "sw", "lwc1", "swc1"].contains(&st(op).as_str()) || *base == symbol || offset % 4 != 0 || address(&base_name).is_some_and(|a| Some(a + offset) != address(&st(&symbol))) {
                 continue;
             }
             let declaration = rx(&[&cs(r"^[ \t]*extern\b[^;()]*\b"), base, &cs(r"\b[^;()]*;[ \t]*\n")], MULTILINE);
