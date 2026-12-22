@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "branch_slot_load_extern_volatile",
+  "description": "An extern scalar whose load opens the fall-through of a conditional branch whose delay slot the target leaves empty (`bgtz $v0, L; nop; lui $at, %hi(G); lwc1 $fv0, %lo(G)($at); addiu $v0, $zero, 9`), while ours moves a later one-word insn of that block (the `li`) into the slot. GCC 2.7.2's reorg.c (`fill_slots_from_thread`) skips the two-word `lui; lwc1` and takes the insn after it, unless the skipped load is volatile: then nothing past it may move and the slot stays a `nop`. So the game declared the global `volatile` (a timer another thread or an interrupt advances). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 160 -> 0 on a 33-instruction N64 countdown check (`gTimeMark = gGameTime;` after `gPlayMode = 9;`); a `*(volatile f32 *)&G` cast instead builds the address in a register (255).",
+  "families": [
+    "branch_slot_load_extern_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>f32|f64|float|double|s32|u32|int|s16|u16|s8|u8)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^b(?:eq|ne|gtz|lez|ltz|gez|c1t|c1f|nez|eqz) [^\\n]*\\nnop\\n(?:lui \\$\\w+, %hi\\({g}\\)\\n)?l(?:w|h|hu|b|bu|wc1|dc1|d) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?!nop$)"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "branch_slot_load_extern_volatile",
+      "max": 8
+    }
+  }
+}
