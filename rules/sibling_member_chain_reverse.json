@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "sibling_member_chain_reverse",
+  "description": "A chained assignment to two or three members of one record, `p->r = p->g = p->b = v;`, written in the other order, `p->b = p->g = p->r = v;`. A chain stores its last target first, so the order decides which member's store comes first (and which value the chain keeps in a register). m2c and a search leave either order. The members are taken to have one type (a colour's channels). Case: an N64 racing game's menu title fader (248 insns, ido-5.3 -g3 -O1 -mips1): `gMenuTitleBlocks[0].b = .g = .r = byte` stored 0x20 first where the target stores 0x22 first; reversed, 20 -> 0 (after call_arg_li_zero_float's two steps, 420 -> 20).",
+  "families": [
+    "sibling_member_chain_reverse",
+    "sibling_member_chain_reverse_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@(?:\\[[^\\]\\n]*\\])?)(?P<op>\\.|->)(?P<m1>@IDENT@)[ \\t]*=[ \\t]*(?P=b)(?P=op)(?P<m2>@IDENT@)[ \\t]*=[ \\t]*(?P=b)(?P=op)(?P<m3>@IDENT@)[ \\t]*=[ \\t]*(?P<v>[^;=\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m3",
+            "from": [
+              "m1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b}{op}{m3} = {b}{op}{m2} = {b}{op}{m1} = {v:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@(?:\\[[^\\]\\n]*\\])?)(?P<op>\\.|->)(?P<m1>@IDENT@)[ \\t]*=[ \\t]*(?P=b)(?P=op)(?P<m2>@IDENT@)[ \\t]*=[ \\t]*(?P<v>[^;=\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m2",
+            "from": [
+              "m1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b}{op}{m2} = {b}{op}{m1} = {v:strip};"
+    }
+  ],
+  "children": {
+    "all": "sibling_member_chain_reverse",
+    "each": {
+      "family": "sibling_member_chain_reverse_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
