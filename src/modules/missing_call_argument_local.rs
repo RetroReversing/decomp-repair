@@ -140,20 +140,38 @@ fn count_of(regs: &Regs) -> usize {
 }
 
 /// `setups(asm)`: for each `jal` in order, the last instruction that wrote each argument register since the previous call.
+const STORES: [&str; 12] = ["sb", "sh", "sw", "swl", "swr", "sd", "sdl", "sdr", "swc1", "sdc1", "sc", "scd"];
+
+/// A higher argument register read into a lower one (`sll $a1, $a3, 16`) only staged that value (`addu $a3, $a0` in
+/// the prologue parked it): it is not an argument of the call, so it no longer counts.
+fn staged_through(written: &mut Regs, dest: &str, args: &[char]) {
+    for source in args.split(|&c| c == ',').skip(1) {
+        let source = strip(source);
+        let Some(register) = source.strip_prefix(&['$']).map(txt) else { continue };
+        if ARGREG.contains(&register.as_str()) && ARGREG.contains(&dest) && register.as_str() > dest {
+            written.retain(|(name, _)| *name != register);
+        }
+    }
+}
+
 fn setups(asm: &[char]) -> Vec<(Text, Regs)> {
     let dest_re = re(r"\$(\w+)");
     let mut found: Vec<(Text, Regs)> = vec![];
     let mut written: Regs = vec![];
     let mut pending: Option<Text> = None;
+    // what the registers held at the last conditional branch: its target resumes from there after the other arm's `j`
+    let mut branched: Regs = vec![];
+    let mut resume = false;
     let put = |w: &mut Regs, k: String, v: Setup| match w.iter_mut().find(|(n, _)| *n == k) {
         Some(e) => e.1 = v,
         None => w.push((k, v)),
     };
     for (op, args) in instructions(asm) {
         let dest = dest_re.match_at(&args, 0).map(|m| txt(&args[m[2].unwrap()..m[3].unwrap()]));
-        let writes = dest.as_ref().filter(|d| ARGREG.contains(&d.as_str()) && !(op.starts_with('s') || op.starts_with('b') || op.starts_with('j')));
+        let writes = dest.as_ref().filter(|d| ARGREG.contains(&d.as_str()) && !(STORES.contains(&op.as_str()) || op.starts_with('b') || op.starts_with('j')));
         if let Some(p) = pending.take() {
             if let Some(d) = writes {
+                staged_through(&mut written, d, &args);
                 put(&mut written, d.clone(), (op.clone(), args.clone()));
             }
             found.push((p, std::mem::take(&mut written)));
@@ -165,7 +183,17 @@ fn setups(asm: &[char]) -> Vec<(Text, Regs)> {
             continue;
         }
         if let Some(d) = writes {
+            staged_through(&mut written, d, &args);
             put(&mut written, d.clone(), (op.clone(), args.clone()));
+        }
+        if std::mem::take(&mut resume) {
+            // this was the delay slot of an unconditional jump
+            written = branched.clone();
+        }
+        if op == "j" || op == "b" {
+            resume = !branched.is_empty();
+        } else if op.starts_with('b') && op != "break" {
+            branched = written.clone();
         }
     }
     found
@@ -656,5 +684,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod setup_tests {
+    use super::*;
+
+    #[test]
+    fn shifts_count_a_branch_keeps_the_state_and_a_scratch_copy_does_not_count() {
+        let listing = "addu $a3, $a0, $zero\nsll $a2, $a2, 16\nsra $a2, $v0, 16\nbnez $a2, .L1\naddu $v1, $a0, $zero\njal func_1\nnop\nj .L2\nnop\naddu $a0, $v1, $zero\nsll $a1, $a3, 16\njal func_2\nsra $a1, $a1, 16\n";
+        let found = setups(&cs(listing));
+        let second: Vec<&str> = found[1].1.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(second.contains(&"a2") && second.contains(&"a1") && second.contains(&"a0") && !second.contains(&"a3"), "{second:?}");
     }
 }
