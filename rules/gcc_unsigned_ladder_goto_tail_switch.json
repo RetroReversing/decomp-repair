@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "gcc_unsigned_ladder_goto_tail_switch",
+  "description": "m2c's ladder for a three-case switch on an unsigned selector, as GCC 2.x lays out its tree (`beq` 1, `beqz`, `beq` 2): `if (k != 1) { if (k != 0) { if (k != 2) { return 0.0f; } x = L2; y = M2; goto join; } r = R0; y = M0; *d0 = L0; *d1 = y; return r; } x = L1; y = M1; join: r = 0.0f; *d0 = x; *d1 = y; return r;`, written back as `switch ((u32) k)` with each case's whole tail, case 0 loading `x` first (the order the target loads it) and the default returning through `x`. The same program: every read is a plain load with no store between them. Take debug_closing_brace_return_join after it under -g. Case: a 29-instruction N64 lookup of a float pair by mode (KMC GCC 2.7.2 -O2 -g), 970 -> 150, then 0.",
+  "families": [
+    "gcc_unsigned_ladder_goto_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<k>@IDENT@) != 1\\) \\{\\s*if \\((?P=k) != 0\\) \\{\\s*if \\((?P=k) != 2\\) \\{\\s*return (?P<z>0\\.0f|0\\.0);\\s*\\}\\s*(?P<x>@IDENT@) = (?P<a2>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*(?P<y>@IDENT@) = (?P<b2>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*(?P<r>@IDENT@) = (?P<ret0>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*(?P=y) = (?P<b0>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, 0\\)) = (?:\\(f32\\) )?(?P<a0>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*(?:\\{\\s*)?(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, 4\\)) = (?P=y);\\s*return (?P=r);\\s*(?:\\}\\s*)?\\}\\s*(?P=x) = (?P<a1>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*(?P=y) = (?P<b1>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\));\\s*(?P=l):\\s*(?P=r) = (?P<z1>0\\.0f|0\\.0);\\s*(?P=d0) = (?P=x);\\s*(?P=d1) = (?P=y);\\s*return (?P=r);",
+      "replace": "{i}switch ((u32) {k}) {\n{i}case 0:\n{i}    {x} = {a0};\n{i}    {r} = {ret0};\n{i}    {y} = {b0};\n{i}    {d0} = {x};\n{i}    {d1} = {y};\n{i}    return {r};\n{i}case 1:\n{i}    {x} = {a1};\n{i}    {y} = {b1};\n{i}    {r} = {z1};\n{i}    {d0} = {x};\n{i}    {d1} = {y};\n{i}    return {r};\n{i}case 2:\n{i}    {x} = {a2};\n{i}    {y} = {b2};\n{i}    {r} = {z1};\n{i}    {d0} = {x};\n{i}    {d1} = {y};\n{i}    return {r};\n{i}default:\n{i}    {x} = {z};\n{i}    return {x};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "gcc_unsigned_ladder_goto_tail_switch"
+  }
+}

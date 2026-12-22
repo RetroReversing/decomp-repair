@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "debug_closing_brace_return_join",
+  "description": "A `-g` body's last `return` with the function's closing brace on the same line. cc1 writes a line note for the closing brace's own line before the epilogue, so a label that ends there lands before the assembler's VR4300 hazard `nop` (after an `mtc1` or a load) instead of after it: one `j` aims one instruction early. Without -g the two layouts compile alike. Case: a 29-instruction N64 float leaf (KMC GCC 2.7.2 -O2 -g), 150 -> 0.",
+  "families": [
+    "debug_closing_brace_return_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<r>\\breturn\\b[^;{}\\n]*;)[ \\t]*\\n\\}",
+      "replace": "{r} }"
+    },
+    {
+      "match": "(?P<r>\\breturn\\b[^;{}\\n]*;)[ \\t]*\\n[ \\t]+\\}[ \\t]*\\n\\}",
+      "replace": "{r} } }"
+    }
+  ],
+  "children": {
+    "all": "debug_closing_brace_return_join"
+  }
+}
