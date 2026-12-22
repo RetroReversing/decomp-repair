@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unaligned_field_reads",
-  "description": "m2c's `M2C_UNALIGNED32(M2C_FIELD(p, M2C_UNK *, K))` (a macro it never defines, so the draft calls a function) for `lwl $t, K(p); lwr $t, K+3(p)`: a read of a packed record's member, `M2C_FIELD(p, __unaligned f32 *, K)` where it is multiplied by a float or subtracted from one (the target moves the word with `mtc1`) and `__unaligned s32 *` elsewhere. The read's counterpart of unaligned_float_store; the app refuses the `#pragma pack` the game probably had, and `__unaligned` on a record's member does nothing: it goes on what the pointer points to. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared), a flag word and four floats: 21150 -> 11030.",
+  "description": "m2c's `M2C_UNALIGNED32(M2C_FIELD(p, M2C_UNK *, K))` (a macro it never defines, so the draft calls a function) for `lwl $t, K(p); lwr $t, K+3(p)`: a read of a packed record's member, `M2C_FIELD(p, __unaligned f32 *, K)` where it is multiplied by a float or subtracted from one (the target moves the word with `mtc1`) and `__unaligned s32 *` elsewhere. The read's counterpart of unaligned_float_store; the app refuses the `#pragma pack` the game probably had, and `__unaligned` on a record's member does nothing: it goes on what the pointer points to. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared), a flag word and four floats: 21150 -> 11030. A last site takes the read at the cursor itself, `M2C_UNALIGNED32(*p)`. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), a flag test in a loop over packed records: 16950 -> 10118.",
   "families": [
     "m2c_unaligned_field_reads"
   ],
@@ -47,6 +47,10 @@
         }
       ],
       "replace": "M2C_FIELD({x}, __unaligned s32 *, {k})"
+    },
+    {
+      "match": "M2C_UNALIGNED32\\(\\*(?P<p>@IDENT@)\\)",
+      "replace": "(*(__unaligned s32 *) {p})"
     }
   ],
   "children": {

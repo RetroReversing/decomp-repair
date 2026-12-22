@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_four_word_copy_record_assign",
+  "description": "m2c's four-word copy through two cursors stepped in the middle, `t = *s; s += 0x10; *(s32 *)d = t; d += 0x10; F(d, -0xC) = F(s, -0xC); F(d, -8) = ..; F(d, -4) = ..;`, as the record assignment it was, `*(FourWords *) d = *(FourWords *) s;`, with the steps after it. IDO copies a record of four words with `lw $at; sw $at` and as1 fills in the steps. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), a vertex copy: 8498 -> 8443 alone, 6348 -> 5708 -> 5148 once its list element is read in place and the cursors step in the `for` header.",
+  "families": [
+    "m2c_four_word_copy_record_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\*(?P<s>@IDENT@);\\n(?P<ss>[ \\t]*(?P=s) (?:\\+= (?:0x10|16)|= \\([^;{}\\n]*?\\) \\(\\(s8 \\*\\) (?P=s) \\+ (?:0x10|16)\\));\\n)[ \\t]*\\*\\(s32 \\*\\) ?(?P<d>@IDENT@) = (?P=t);\\n(?P<ds>[ \\t]*(?P=d) (?:\\+= (?:0x10|16)|= \\([^;{}\\n]*?\\) \\(\\(s8 \\*\\) (?P=d) \\+ (?:0x10|16)\\));\\n)[ \\t]*M2C_FIELD\\((?P=d), s32 \\*, -0xC\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), s32 \\*, -0xC\\);\\n[ \\t]*M2C_FIELD\\((?P=d), s32 \\*, -(?:0x)?8\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), s32 \\*, -(?:0x)?8\\);\\n[ \\t]*M2C_FIELD\\((?P=d), s32 \\*, -(?:0x)?4\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), s32 \\*, -(?:0x)?4\\);\\n",
+      "replace": "{l}*(FourWords *) {d} = *(FourWords *) {s};\n{ss}{ds}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_word_copy_record_assign"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bFourWords;",
+    "text": "typedef struct { s32 w[4]; } FourWords;\n"
+  }
+}

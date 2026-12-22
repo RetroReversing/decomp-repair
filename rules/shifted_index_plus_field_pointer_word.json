@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "shifted_index_plus_field_pointer_word",
+  "description": "m2c adds a scaled index to a base it reads as an unknown pointer, `(x << 6) + M2C_FIELD(p, M2C_UNK **, 0x28)`: C scales the index again by the pointer's element (`sll 8` where the target has `sll 6`). The shift is already the element's size, so the base is read as a word, `M2C_FIELD(p, s32 *, 0x28)`, in both operand orders. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), offsets turned into addresses: 9543 -> 8498 from m2c's draft.",
+  "families": [
+    "shifted_index_plus_field_pointer_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<e>[^;{}\\n]*?) << (?P<k>\\d+)\\) \\+ M2C_FIELD\\((?P<p>@IDENT@), (?:M2C_UNK|void|u8|s8) \\*\\*, (?P<o>\\w+)\\)",
+      "replace": "({e} << {k}) + M2C_FIELD({p}, s32 *, {o})"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>@IDENT@), (?:M2C_UNK|void|u8|s8) \\*\\*, (?P<o>\\w+)\\) \\+ \\((?P<e>[^;{}\\n]*?) << (?P<k>\\d+)\\)",
+      "replace": "M2C_FIELD({p}, s32 *, {o}) + ({e} << {k})"
+    }
+  ],
+  "children": {
+    "all": "shifted_index_plus_field_pointer_word"
+  }
+}

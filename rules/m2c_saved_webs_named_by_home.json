@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_webs_named_by_home",
+  "description": "m2c splits one variable into webs, `var_t1`, `var_t1_2`, .. `var_t1_9`, each copied to the slot the target saves its register in around a call, `sp54 = var_t1_2;`. When every reload of that register (`lw $t1, 0x54($sp)`) is from one slot, the webs are one local whose home is that slot: all of them are named `sp54`, the copies are dropped and m2c's own declaration of the slot is the only one left. A register reloaded from two slots is two variables and is left alone. uopt gives one variable one register and one home, so the separate webs take other registers and a frame word each. m2c_spill_home_names does it for the unnumbered `var_a1`..`var_a3`. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), nine count-down counters, a running size and a flag: 5183 -> 3506 after rounded_cursor_copy_in_place and list_element_local_reread.",
+  "families": [
+    "m2c_saved_webs_named_by_home"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*[A-Za-z_]\\w*[ \\t]*\\**[ \\t]*var_(?P<r>[atv]\\d)(?:_\\d+)?;[ \\t]*\\n(?=[^\\0]*\\bsp[0-9A-F]+ = (?:var_(?P=r)(?:_\\d+)?|0);)",
+      "where": [
+        {
+          "asm_matches": "^lw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlw \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlw \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = var_(?P<r>[atv]\\d)(?:_\\d+)?;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^sw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlw \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlw \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*var_(?P<r>[atv]\\d)(?:_\\d+)? = (?P<s>sp[0-9A-F]+);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^lw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlw \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlw \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\bvar_(?P<r>[atv]\\d)(?:_\\d+)?\\b",
+      "where": [
+        {
+          "asm_matches": "^lw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlw \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlw \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": "sp{asm:home}"
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_webs_named_by_home"
+  }
+}
