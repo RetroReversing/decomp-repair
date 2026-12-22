@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "if_zero_one_case_switch",
+  "description": "`if (p->f == 0) { S }` with no `else`, written as the one-case `switch (p->f) { case 0: S break; }` it was. IDO -O1 (ugen) keeps the register that held the tested record's pointer into an `if` arm, but forgets every register at a `case` label, so the target reloads the pointer from its frame home at the arm's first store (`bnez $t3, skip; nop; lw $t8, 0x2C($sp); sb $zero, 0x629($t8)`) where the `if` stores through the register the test loaded it into. No spelling of the test moves that reload (`if (!p->f)`, an empty `else`: unchanged); a switch whose other uses of the same field are switches is how the game wrote it. Case: an N64 menu state function (ido-7.1 -g3 -O1 -mips1, 479 instructions), 415 -> 0 in one step; the library's families reached 145 only with an unfaithful duplicated store (member_store_replay, store_run_order). The inverse of one_case_switch_if (which writes m2c's one-case switch back as an `if`); only a member test against 0 with a brace-free body and no `else`.",
+  "families": [
+    "if_zero_one_case_switch",
+    "if_zero_one_case_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>@IDENT@\\s*->\\s*@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>[^{}]*?\\n)(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case 0:\n{body}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "if_zero_one_case_switch",
+    "each": {
+      "family": "if_zero_one_case_switch_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
