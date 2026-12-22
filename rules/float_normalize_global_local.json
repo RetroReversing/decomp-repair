@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "float_normalize_global_local",
+  "description": "m2c's 2D normalize with one operand read from a global (`len = sqrtf((x * x) + (G * G)); if (!(len < eps)) { x2 = x / len; y = G / len; } else { y = 1.0f; x2 = 0.0f; }`), where the target keeps the global's value in a saved float register across the call and divides both values in place: the global read once into the result local before the call (`y = G;`, the call reading `y`), the test written the natural way round (`if (len < eps) { fallback } else { divide }`), both divisions in place (`x = x / len; y = y / len;`, the fallback stored to `x`) and m2c's split result local copied after the `if` (`x2 = x;`). Only together: the global's local alone 1292 -> 945, with the test flipped 250 (and no merge offered from there), in place without the flip 705; all of it 0. Offered only when the input is not named again after the block, so the in-place division keeps the program. A KMC GCC 2.7.2 N64 heading-matrix setter (-G0 -mips3 -mgp32 -mfp32 -O2): 1292 -> 0 in one child.",
+  "families": [
+    "float_normalize_global_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<len>@IDENT@)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)\\([ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\*[ \\t]*(?P=a)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*\\*[ \\t]*(?P=g)[ \\t]*\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*!\\([ \\t]*(?P=len)[ \\t]*<[ \\t]*(?P<eps>[^;{}()\\n]+?)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<a2>@IDENT@)[ \\t]*=[ \\t]*(?P=a)[ \\t]*/[ \\t]*(?P=len)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*/[ \\t]*(?P=len)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<kb>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=a2)[ \\t]*=[ \\t]*(?P<ka>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?![\\s\\S]*\\b(?P=a)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "a",
+              "len"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a",
+              "a2",
+              "g",
+              "len"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a2",
+            "from": [
+              "a",
+              "g",
+              "len"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {g};\n{lead}{len} = {fn}(({a} * {a}) + ({b} * {b}));\n{lead}if ({len} < {eps:strip}) {\n{in}{b} = {kb:strip};\n{in}{a} = {ka:strip};\n{lead}} else {\n{in}{a} = {a} / {len};\n{in}{b} = {b} / {len};\n{lead}}\n{lead}{a2} = {a};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<len>@IDENT@)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)\\([ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\*[ \\t]*(?P=a)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*\\*[ \\t]*(?P=g)[ \\t]*\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*!\\([ \\t]*(?P=len)[ \\t]*<[ \\t]*(?P<eps>[^;{}()\\n]+?)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<a2>@IDENT@)[ \\t]*=[ \\t]*(?P=a)[ \\t]*/[ \\t]*(?P=len)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*/[ \\t]*(?P=len)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=a2)[ \\t]*=[ \\t]*(?P<ka>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<kb>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?![\\s\\S]*\\b(?P=a)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "a",
+              "len"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a",
+              "a2",
+              "g",
+              "len"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a2",
+            "from": [
+              "a",
+              "g",
+              "len"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {g};\n{lead}{len} = {fn}(({a} * {a}) + ({b} * {b}));\n{lead}if ({len} < {eps:strip}) {\n{in}{a} = {ka:strip};\n{in}{b} = {kb:strip};\n{lead}} else {\n{in}{a} = {a} / {len};\n{in}{b} = {b} / {len};\n{lead}}\n{lead}{a2} = {a};\n"
+    }
+  ],
+  "children": {
+    "all": "float_normalize_global_local"
+  }
+}
