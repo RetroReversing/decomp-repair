@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_reread_nonzero_test_empty_then",
+  "description": "A value tested for not being zero and then compared, `if (E) { if (E == K) { WORK } }` or m2c's `if (E && E == K) { WORK }`, written with the empty arm, `if (E == 0) { } else if (E == K) { WORK }`. The label between the arms ends IDO -O1's basic block, so the target reads E's local from the stack and shifts and masks it again for the compare (`beqz $t7, L; nop; lw $t8, 0x9C($sp); sra; andi; bne`), where the plain nesting compares the register the first test left; the site is taken only when the target has that reload before the same constant. E is evaluated as often as before, and there is no `else` for the zero case to miss. ido_byte_change_guard_empty_then and ido_nested_guards_empty_else_if are the same effect on other guards. Case: a pak status's error nibble in a 7749-instruction N64 name-entry and controller-pak screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), 11290 -> 3570: every register after it in the block shifted round.",
+  "families": [
+    "ido_reread_nonzero_test_empty_then",
+    "ido_reread_nonzero_test_empty_then_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<e>@PARENS@)[ \\t]*&&[ \\t]*(?:\\((?P=e)[ \\t]*==[ \\t]*(?P<k1>\\w+)\\)|(?P=e)[ \\t]*==[ \\t]*(?P<k2>\\w+))[ \\t]*\\)[ \\t]*\\{(?P<b>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), [^\\n]+\\nnop\\nl[wbh]u? \\$\\w+, [^\\n]*\\(\\$sp\\)\\n[^\\0]{0,60}?\\$zero, (?:0x)?{k1}{k2}\\n"
+        }
+      ],
+      "replace": "{lead}if ({e} == 0) {\n{lead}} else if ({e} == {k1}{k2}) {{b}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<e>@PARENS@)[ \\t]*\\{(?=\\s*if[ \\t]*\\((?P=e)[ \\t]*==[ \\t]*(?P<k>\\w+)[ \\t]*\\))(?P<b>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), [^\\n]+\\nnop\\nl[wbh]u? \\$\\w+, [^\\n]*\\(\\$sp\\)\\n[^\\0]{0,60}?\\$zero, (?:0x)?{k}\\n"
+        }
+      ],
+      "replace": "{lead}if ({e} == 0) {\n{lead}} else {{b}}"
+    }
+  ],
+  "children": {
+    "all": "ido_reread_nonzero_test_empty_then",
+    "each": {
+      "family": "ido_reread_nonzero_test_empty_then_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

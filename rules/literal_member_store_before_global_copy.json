@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "literal_member_store_before_global_copy",
+  "description": "A global copied to another, `P[0] = Q[0];`, above a literal stored to a member of a third global, `T[8].flags = 8;`, written in the other order. IDO -O1 keeps the statements' order, so the target's `addiu $t, $t, %lo(T)` before `lui %hi(Q)` and `lui %hi(P)` says which came first; the site is taken only when the target has that order. Different globals and a plain literal: the same program. adjacent_store_swap takes only locals' stores. Case: two of the eight error panels of a 7749-instruction N64 name-entry and controller-pak screen (ido-5.3 -O1 -mips1 -G 0 -non_shared): 13182 -> 11502 with both.",
+  "families": [
+    "literal_member_store_before_global_copy",
+    "literal_member_store_before_global_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<copy>(?P<p>@IDENT@)(?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P<q>@IDENT@)(?:\\[\\w+\\])?[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<store>(?P<t>@IDENT@)(?:\\[\\w+\\])?\\.[\\w.]+[ \\t]*=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p",
+              "q"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)\\n[^\\0]{0,200}?lui \\$\\w+, %hi\\({q}\\)\\n[^\\0]{0,140}?lui \\$\\w+, %hi\\({p}\\)"
+        }
+      ],
+      "replace": "{lead}{store}\n{lead}{copy}"
+    }
+  ],
+  "children": {
+    "all": "literal_member_store_before_global_copy",
+    "each": {
+      "family": "literal_member_store_before_global_copy_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

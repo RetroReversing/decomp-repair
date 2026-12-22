@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "for_header_repeated_counter_init",
+  "description": "A loop's counter set to a literal, one or two other locals set, and the counter set to the same literal again by the loop's header, `m = 0; done = 0; for (m = 0; ...)`, with the header's part left out, `m = 0; done = 0; for (; ...)`. The second store changes nothing, but IDO -O1 keeps every written store, so it costs an extra `sw $zero` (or `sb`/`sh`) before the loop. The lines between must be plain assignments that do not name the counter. literal_init_into_for_header moves the other local into the header and leaves the repeated store. Case: a 7749-instruction N64 name-entry and controller-pak screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), 440 -> 0 for two counters and 200 -> 0 for a counter and two coordinates.",
+  "families": [
+    "for_header_repeated_counter_init",
+    "for_header_repeated_counter_init_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n(?P<mid>[ \\t]*(?!(?P=v)\\b)\\w+[ \\t]*=(?!=)(?![^;\\n]*\\b(?P=v)\\b)[^;{}()\\n]*;[ \\t]*\\n)(?P<f>[ \\t]*for[ \\t]*\\()[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "replace": "{lead}{v} = {k};\n{mid}{f};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n(?P<mid>[ \\t]*(?!(?P=v)\\b)\\w+[ \\t]*=(?!=)(?![^;\\n]*\\b(?P=v)\\b)[^;{}()\\n]*;[ \\t]*\\n[ \\t]*(?!(?P=v)\\b)\\w+[ \\t]*=(?!=)(?![^;\\n]*\\b(?P=v)\\b)[^;{}()\\n]*;[ \\t]*\\n)(?P<f>[ \\t]*for[ \\t]*\\()[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "replace": "{lead}{v} = {k};\n{mid}{f};"
+    }
+  ],
+  "children": {
+    "all": "for_header_repeated_counter_init",
+    "each": {
+      "family": "for_header_repeated_counter_init_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
