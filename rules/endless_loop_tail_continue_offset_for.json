@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "endless_loop_tail_continue_offset_for",
+  "description": "An endless loop whose whole pass is one `if` ending in the steps and a `continue`, followed by `break;`, with a byte offset stepped beside the counter: `i = 0; off = 0; for (;;) { if (C) { BODY i += 1; off += K; if (i < N) { continue; } } break; }`, written `for (i = 0; i < N; i++) { off = i * K; if (!(C)) { break; } BODY }`. The same program when the body has no jump and writes neither, and `off` is not read after the loop. It is what goto_backward_loop leaves of m2c's goto loop whose test fails out of the loop: GCC 2.7.2 then makes the offset a giv of its own, so its `move $a0, $zero` comes after the constants loop.c hoists. Either half alone scores worse (the `for` with a stepped offset 205 from 60). Case: a 91-instruction N64 controller probe (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 60 -> 0.",
+  "families": [
+    "endless_loop_tail_continue_offset_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<p>(?!(?P=i)\\b)@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*for\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*if\\s*\\((?P<c>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?:(?P=i)|(?P=p)) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?:(?P=i)|(?P=p))\\b)[\\s\\S])*?)[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\s*\\+=\\s*(?P<s>0x[0-9A-Fa-f]+|[1-9]\\d*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\s*\\)\\s*\\{\\s*continue\\s*;\\s*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*break\\s*;[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {k}; {i}++) {\n{lead}    {p} = {i} * {s};\n{lead}    if (!({c})) {\n{lead}        break;\n{lead}    }\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "endless_loop_tail_continue_offset_for"
+  }
+}
