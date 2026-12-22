@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "repeated_clamp_tests_first_field",
+  "description": "Two neighbouring clamps to zero, `if (p->r < 0.0) { p->r = 0.0f; } if (p->g < 0.0) { p->g = 0.0f; }`, where the target tests the first field again before it clears the second: a copied line whose test was never changed, `if (p->r < 0.0) { p->r = 0.0f; } if (p->r < 0.0) { p->g = 0.0f; }`. The target shows it as a reload of the place just stored (`swc1 $fa0, 0x0($a0); lwc1 $ft2, 0x0($a0)`), a compare that a branch-likely's slot repeats, and then the store to the other offset; m2c and every agent wrote the field that made sense. The assembly guard asks for exactly that reload and second store, so correct clamps are left alone. Seen as `bc1fl` with the compare in its slot against ours with the next field's `lwc1` (1777 -> 1027).",
+  "families": [
+    "repeated_clamp_tests_first_field",
+    "repeated_clamp_tests_first_field_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<one>(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<t>[^;{}\\n]*?)\\s*(?P<op>[<>])\\s*(?P<k>[^;{}\\n<>=]+?)\\s*\\)\\s*\\{\\s*(?P<p>[^;{}=\\n]+?)\\s*=\\s*(?P<v>0\\.0f?)\\s*;\\s*\\}\\s*?\\n)(?P=lead)if\\s*\\(\\s*(?P<u>[^;{}\\n]*?)\\s*(?P=op)\\s*(?P=k)\\s*\\)\\s*\\{(?P<set>\\s*(?P<q>[^;{}=\\n]+?)\\s*=\\s*(?P=v)\\s*;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "u",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^swc1 (?P<z>\\$f\\w+), (?P<o>0x[0-9A-Fa-f]+\\(\\$\\w+\\))\\nlwc1 (?P<x>\\$f\\w+), (?P=o)\\n(?:cvt\\.d\\.s (?P<y>\\$f\\w+), (?P=x)\\n)?c\\.lt\\.[sd] [^\\n]+\\n(?:[.\\w]+:\\n)?(?:nop\\n)?bc1[ft]l? [^\\n]+\\n[^\\n]+\\nswc1 (?P=z), (?!(?P=o)$)0x[0-9A-Fa-f]+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{one}{lead}if ({t} {op} {k}) {{set}"
+    }
+  ],
+  "children": {
+    "all": "repeated_clamp_tests_first_field",
+    "each": {
+      "family": "repeated_clamp_tests_first_field_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "unset_path_scalar_one_local",
+  "description": "m2c's frame name for a local that only one path sets, `if (c) { x = p[0]; w = 0; } i = w;` with `w` named nowhere else, written as the one local it is: `if (c) { x = p[0]; i = 0; }`, and `w`'s declaration dropped. The source left `i` unset on the other path, so IDO -O2 keeps it in its home up to the join (`sw $zero, 0x1C($sp)` in the arm, `lw $v0, 0x1C($sp)` after it); the second name takes one more word of the frame. Together with the declaration order that gives `i` its home this was the last step of a colour conversion (4 -> 2 -> 0).",
+  "families": [
+    "unset_path_scalar_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register\\s+)?@INTEGER@\\s+(?P<w>@IDENT@)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=w)\\b)[\\s\\S])*?)\\b(?P=w)(?P<k>\\s*=\\s*-?\\w+\\s*;\\s*\\})\\s*?\\n[ \\t]*(?P<i>@IDENT@)\\s*=\\s*(?P=w)\\s*;(?![\\s\\S]*?\\b(?P=w)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, (?P<s>0x[0-9A-Fa-f]+\\(\\$sp\\))$[\\s\\S]*?^lw \\$\\w+, (?P=s)$"
+        }
+      ],
+      "replace": "{mid}{i}{k}"
+    }
+  ],
+  "children": {
+    "all": "unset_path_scalar_one_local"
+  }
+}
