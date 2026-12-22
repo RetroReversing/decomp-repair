@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "record_array_store_readback_volatile",
+  "description": "An extern array (of records or of plain elements) that the target stores to through a register and reads straight back from the same place, then stores the read value into the array's own symbol (`sb $a3, 0x1($v1); lbu $v0, 0x1($v1); lui $at, %hi(G); addu $at, $at, $a0; sb $v0, %lo(G)($at)`), declared `volatile`. That is a chained assignment `G[i].a = G[i].b = K;` on volatile memory: GCC 2.7.2 hands the outer store the inner lvalue, which cse forwards (one `sb` of the constant to each place) unless the memory is volatile, so with a plain declaration the reload disappears. A volatile cast on the inner lvalue alone (`*(volatile u8 *) &G[i].b`, or the whole array cast) is not the same code: it changes how loop.c reduces the addresses (1200 and 1520 where the declaration gives 0). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, a 284-instruction N64 controller thread whose two loops reset a table of two-byte records: 1955 -> 0 from the plain declaration.",
+  "families": [
+    "record_array_store_readback_volatile",
+    "record_array_store_readback_volatile_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb",
+        "lhu",
+        "lh",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>(?!volatile\\b)(?!const\\b)(?:struct[ \\t]+)?@IDENT@)[ \\t]+(?P<g>@IDENT@)[ \\t]*(?P<dim>\\[[^\\]\\n]*\\])[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?P<w>b|h|w) \\$\\w+, (?P<o>-?(?:0x)?[0-9A-Fa-f]+)\\((?P<r>\\$\\w+)\\)\\nl(?P=w)u? (?P<v>\\$\\w+), (?P=o)\\((?P=r)\\)\\nlui \\$at, %hi\\({g}(?: \\+ 0x[0-9A-Fa-f]+)?\\)\\naddu \\$at, \\$at, \\$\\w+\\ns(?P=w) (?P=v), %lo\\({g}(?: \\+ 0x[0-9A-Fa-f]+)?\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g}{dim};"
+    }
+  ],
+  "children": {
+    "all": "record_array_store_readback_volatile",
+    "each": {
+      "family": "record_array_store_readback_volatile_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
