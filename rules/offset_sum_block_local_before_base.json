@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "offset_sum_block_local_before_base",
+  "description": "A size computed into a function-wide local and added to a base with a constant, `v = a - b; D = base + (v + 0x400);`, in both arms of a branch: each written as a block-local sum, `{ s32 v_sum = a - b + 0x400; D = base + v_sum; }`. The target has `subu v1; addiu v1, 0x400; addu v1, base, v1` (base first, in the difference's register); the m2c form lets fold reassociate to `(base + 0x400) + v`, and `v += 0x400; D = base + v;` takes another register or the other operand order. One arm alone is much worse (15 -> 710 and 725) because cross-jumping then no longer merges the tails; both together 15 -> 0. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 92-instruction N64 course-data setter.",
+  "families": [
+    "offset_sum_block_local_before_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}\\n]+);[ \\t]*\\n(?P=i)(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<p1>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\);(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<j>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e2>[^;{}\\n]+);[ \\t]*\\n(?P=j)(?P<g2>@IDENT@)[ \\t]*=[ \\t]*(?P<p2>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}{\n{i}    s32 {v}_sum = {e1} + {k};\n{i}    {g1} = {p1} + {v}_sum;\n{i}}{mid}{j}{\n{j}    s32 {v}_sum = {e2} + {k2};\n{j}    {g2} = {p2} + {v}_sum;\n{j}}"
+    }
+  ],
+  "children": {
+    "all": "offset_sum_block_local_before_base"
+  }
+}
