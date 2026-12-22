@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_field_byte_cursor_pair",
-  "description": "Two byte stores through a cursor at offsets 0 and 1 followed by `p = p + 1 + 1;` (m2c's spelling), written as the source had them: `*p++ = x; *p++ = y;`. SN GCC 2.7.2 keeps the two steps (`sb; addiu; sb; ... addiu` in the branch slot); the m2c form stores at 1(p) and steps by 2. Only when the target has the stepped form, `sb; addiu r, r, 1; sb 0(r)`. A player-select setup's digit/space writer, 2028 -> 1628 alone, 600 -> 200 after sign_bit_clamp_if.",
+  "description": "Two byte stores through a cursor at offsets 0 and 1 followed by `p = p + 1 + 1;` (m2c's spelling), written as the source had them: `*p++ = x; *p++ = y;`. SN GCC 2.7.2 keeps the two steps (`sb; addiu; sb; ... addiu` in the branch slot); the m2c form stores at 1(p) and steps by 2. Only when the target has the stepped form, `sb; addiu r, r, 1; sb 0(r)`. A player-select setup's digit/space writer, 2028 -> 1628 alone, 600 -> 200 after sign_bit_clamp_if. The second site takes the two stores apart, with statements between them that never name the cursor, and of either byte type (`M2C_FIELD(p, s8 *, 0) = hi; t = lo; ... M2C_FIELD(p, u8 *, 1) = t; p = p + 1 + 1;`), and the target's second store at most one instruction after the cursor's step (`addiu r, r, 1; addiu q, q, 1; sb 0(r)`); it writes each step after its store as `p = (T *) p + 1;`, so a `void *` cursor compiles too. Case: an N64 racing game's text encoder writing each character as two bytes of a halfword table entry (KMC GCC 2.7.2 -O2, 80 instructions): 1002 -> 597 alone, 397 with halfword_scaled_word_read's byte-read site.",
   "families": [
     "m2c_field_byte_cursor_pair"
   ],
@@ -13,6 +13,15 @@
       "where": [
         {
           "asm_matches": "^sb \\$\\w+, (?:0x0|0)?\\((?P<r>\\$\\w+)\\)\\naddiu (?P=r), (?P=r), (?:0x1|1)\\nsb \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\s*\\(\\s*(?P<p>@IDENT@)\\s*,\\s*(?P<ta>u8|s8|char)\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+);(?P<mid>(?:(?!\\b(?P=p)\\b)[^{}])*?)M2C_FIELD\\s*\\(\\s*(?P=p)\\s*,\\s*(?P<tb>u8|s8|char)\\s*\\*\\s*,\\s*1\\s*\\)\\s*=\\s*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);(?P<ws>\\s*)(?P=p)\\s*(?:=\\s*(?P=p)\\s*\\+\\s*1\\s*\\+\\s*1|=\\s*(?P=p)\\s*\\+\\s*2|\\+=\\s*2)\\s*;",
+      "replace": "{lead}*({ta} *) {p} = {x:strip};\n{lead}{p} = ({ta} *) {p} + 1;{mid}*({tb} *) {p} = {y:strip};{ws}{p} = ({tb} *) {p} + 1;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), (?:0x1|1)\\n(?:[a-z.]+ [^\\n]+\\n)?sb \\$\\w+, (?:0x0|0)?\\((?P=r)\\)$"
         }
       ]
     }
