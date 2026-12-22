@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "neighbour_cast_stores_target_order",
+  "description": "Two neighbouring stores m2c wrote through casts at constant offsets, `(*(T *)((s8 *)p + A)) = x; (*(U *)((s8 *)q + B)) = y;`, written in the other order when the target stores offset B before offset A. adjacent_cast_store_swap takes two stores through one base only; here the bases differ (a record row and a state record). Under KMC GCC 2.7.2 -O2 the stores keep the written order: 645 -> 500 on a 49-instruction racer variant setter after arm_row_base_hoisted_block.",
+  "families": [
+    "neighbour_cast_stores_target_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<s1>\\(\\*\\((?P<t1>[^()\\n]*)\\)\\([^\\n;]*?[ \\t]*\\+[ \\t]*(?P<k1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\)[ \\t]*=[^\\n;]*;)\\n(?P<l2>[ \\t]*)(?P<s2>\\(\\*\\((?P<t2>[^()\\n]*)\\)\\([^\\n;]*?[ \\t]*\\+[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\)[ \\t]*=[^\\n;]*;)[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^s[bhw] \\$\\w+, {k2}\\(\\$\\w+\\)$[\\s\\S]*?^s[bhw] \\$\\w+, {k1}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{l1}{s2}\n{l2}{s1}"
+    }
+  ],
+  "children": {
+    "all": "neighbour_cast_stores_target_order",
+    "each": {
+      "family": "neighbour_cast_stores_target_order",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
