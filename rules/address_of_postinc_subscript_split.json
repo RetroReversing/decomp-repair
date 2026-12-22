@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "address_of_postinc_subscript_split",
+  "description": "A record's address taken at a global count that the same statement steps, `p = &T[G++];` (also `p = T + G++;`), written as the two statements the game had: `p = &T[G];` then `G++;`. With the step inside the subscript KMC GCC 2.7.2 reads a short count unsigned and extends it (`lhu; sll 16; sra 16`) and keeps the old value in a register of its own; written apart, the count is read once with `lh`, the address is built from it and `addiu 1; sh` stores the step from the same register, as the target has it. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 321-instruction N64 bounding-zone merge opening a new zone (`z = &gZones[gZoneCount++];`): 2003 -> 1140.",
+  "families": [
+    "address_of_postinc_subscript_split",
+    "address_of_postinc_subscript_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*&\\s*(?P<t>@IDENT@)\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = &{t}[{g}];\n{lead}{g}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*\\+\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t} + {g};\n{lead}{g}++;"
+    }
+  ],
+  "children": {
+    "all": "address_of_postinc_subscript_split",
+    "each": {
+      "family": "address_of_postinc_subscript_split_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
