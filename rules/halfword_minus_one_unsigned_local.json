@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "halfword_minus_one_unsigned_local",
+  "description": "A `s16` local set to -1 (`s16 tag; tag = -1;`, or `s16 tag = -1;`) whose store the target builds with `ori $v0, $zero, 0xFFFF; sh $v0, K($sp)` where ours has `addiu $v0, $zero, -1`: the local was a `u16`. GCC 2.7.2 keeps a halfword constant zero-extended for an unsigned short (no trunc_int_for_mode yet), so -1 becomes 65535 and needs `ori`. Its read passed to a call keeps the signed load (`lh $a2, K($sp)`) through the callee's `s16` parameter, written as `(s16) tag` at the call so an unprototyped callee gets the same value (an `u16` read alone gives `lhu`). The address handed to another call is left as it is. Case: KMC GCC 2.7.2 -O2, a 154-instruction N64 initialiser that passes a name lookup's result to an allocator in a loop: with the flags argument in the call (outer_loop_argument_into_inner_call) 255 -> 55 (the type alone, or the cast alone, changes nothing), then 0 with default_into_else.",
+  "families": [
+    "halfword_minus_one_unsigned_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s16(?P<gap>[ \\t]+)(?P<v>@IDENT@)(?P<mid>[ \\t]*;[\\s\\S]*?^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?:-[ \\t]*1|0[xX][fF][fF][fF][fF])[ \\t]*;[\\s\\S]*?[(,][ \\t]*)(?P=v)(?P<after>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ori \\$\\w+, \\$zero, 0[xX][fF][fF][fF][fF]$"
+        }
+      ],
+      "replace": "{lead}u16{gap}{v}{mid}(s16) {v}{after}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16(?P<gap>[ \\t]+)(?P<v>@IDENT@)(?P<mid>[ \\t]*=[ \\t]*(?:-[ \\t]*1|0[xX][fF][fF][fF][fF])[ \\t]*;[\\s\\S]*?[(,][ \\t]*)(?P=v)(?P<after>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ori \\$\\w+, \\$zero, 0[xX][fF][fF][fF][fF]$"
+        }
+      ],
+      "replace": "{lead}u16{gap}{v}{mid}(s16) {v}{after}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "halfword_minus_one_unsigned_local",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}

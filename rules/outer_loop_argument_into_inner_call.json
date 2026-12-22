@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "outer_loop_argument_into_inner_call",
+  "description": "A local computed in a loop body only to be passed to a call inside a nested loop (`flags = ((1 << i) | 0x2200) & 0xFFFF; for (j = 0; j < 24; j++) { .. g = f(n, 0, tag, &buf, flags); .. }`), written in the call itself, the assignment dropped: `f(n, 0, tag, &buf, ((1 << i) | 0x2200) & 0xFFFF)`. GCC 2.7.2's loop.c still moves the invariant expression out of the inner loop (the target computes it once and spills it), but it counts the inner loop's insns before moving it, and maybe_eliminate_biv puts the new end value of an eliminated counter in the preheader only while that count is at most its threshold (`where = threshold >= insn_count ? loop_start : p`). With the expression in the loop the count is over it, so the end pointer (`addiu $v1, $s6, 0x60`) is computed at the compare inside the loop, as in the target, and the register that held it in the preheader is left for another value (no extra spill, the frame 8 bytes smaller). Not offered when the local is read anywhere else, or when its value calls a function. Case: KMC GCC 2.7.2 -O2, a 154-instruction N64 initialiser over 24 slots per group: 2404 -> 255 alone, then 55 with halfword_minus_one_unsigned_local and 0 with default_into_else.",
+  "families": [
+    "outer_loop_argument_into_inner_call"
+  ],
+  "archs": [],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>(?:(?!\\w\\()[^;{}=\\n])+?)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\bfor\\b(?:(?!\\b(?P=v)\\b)[^{])*?\\{(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\w[ \\t]*\\((?:(?!\\b(?P=v)\\b)[^;])*?[(,][ \\t]*)(?P=v)(?P<after>[ \\t]*[,)])(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{expr:strip}{after}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "outer_loop_argument_into_inner_call",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}
