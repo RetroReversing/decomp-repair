@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "m2c_block_move_struct_copy",
+  "description": "m2c's reading of GCC's block move (movstrsi) of a record: two cursors set to the destination and the source, a `do` loop copying four words and stepping both by 0x10 until the source reaches its base + END, then up to three tail words, written back as the record assignment it was. When the destination is a local array m2c sized by guess (`u8 sp[256];`), that array is retyped as a record of END plus the tail's bytes, so the frame takes the record's size (`addiu $sp, $sp, -0x198` where m2c's buffer gave -0x100); otherwise both sides are cast to a block-scoped record. GCC 2.7.2 (KMC, N64): a 28-instruction function copying a 0x198-byte global record into a local, 2367 from the m2c draft, 250 with this rule's child, 0 with m2c_slot_hoisted_increment_do_while after it. The assembly guard asks for the `addiu END` and the stepped `bne` of the loop.",
+  "families": [
+    "m2c_block_move_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "bne"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?:@INTEGER@|M2C_UNK\\w*)[ \\t]+(?P<buf>@IDENT@)\\[[^\\]\\n]+\\][ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P=buf)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<off>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{dlead}struct {buf}_block { s32 w[({end} + {off} + 4) / 4]; } {buf};{mid}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n{lead}"
+    },
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?:@INTEGER@|M2C_UNK\\w*)[ \\t]+(?P<buf>@IDENT@)\\[[^\\]\\n]+\\][ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P=buf)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<off>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{dlead}struct {buf}_block { s32 w[({end} + {off} + 4) / 4]; } {buf};{mid}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n{lead}"
+    },
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?:@INTEGER@|M2C_UNK\\w*)[ \\t]+(?P<buf>@IDENT@)\\[[^\\]\\n]+\\][ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P=buf)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<off>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{dlead}struct {buf}_block { s32 w[({end} + {off} + 4) / 4]; } {buf};{mid}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n{lead}"
+    },
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?:@INTEGER@|M2C_UNK\\w*)[ \\t]+(?P<buf>@IDENT@)\\[[^\\]\\n]+\\][ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P=buf)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{dlead}struct {buf}_block { s32 w[({end}) / 4]; } {buf};{mid}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<off>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[({end} + {off} + 4) / 4]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<off>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[({end} + {off} + 4) / 4]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<off>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[({end} + {off} + 4) / 4]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*[ \\t]*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0x)?[0-9A-Fa-f]+\\s*\\)\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*(?P<base>[^;{}]+?)\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)?\\s*\\)\\s*;\\s*",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[({end}) / 4]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "m2c_block_move_struct_copy"
+  }
+}
