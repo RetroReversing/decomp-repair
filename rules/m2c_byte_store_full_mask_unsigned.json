@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_store_full_mask_unsigned",
+  "description": "m2c's store of a byte constant above 0x7F through a signed pointer, `M2C_FIELD(p, s8 *, 9) = 0xFF;`, stored through an unsigned one, `M2C_FIELD(p, u8 *, 9) = 0xFF;`. IDO reduces the constant to the member's type first, so the signed store loads -1 (`addiu $t6, $zero, -1`) where the target loads 0xFF. Taken only where the target loads that very constant and stores the register with `sb` at that offset. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), four stores, 9140 -> 8560.",
+  "families": [
+    "m2c_byte_store_full_mask_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\((?P<a>[^;=\\n]+), s8 \\*, (?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?P<v>0x(?:[89A-Fa-f][0-9A-Fa-f]));",
+      "where": [
+        {
+          "asm_matches": "(?i)^addiu (?P<r>\\$\\w+), \\$zero, {v}\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sb (?P=r), (?:0x)?{k}\\("
+        }
+      ],
+      "replace": "M2C_FIELD({a}, u8 *, {k}) = {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_store_full_mask_unsigned"
+  }
+}

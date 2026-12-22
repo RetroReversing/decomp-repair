@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_signed_byte_read_as_word",
+  "description": "m2c's byte read through a pointer it took for a word's, `(s8) *(s32 *)(n + p) >> 4`, read as the signed byte it is, `*(s8 *)(n + p) >> 4`. The word read is another program on a big-endian machine (the low byte, and an unaligned load). Taken only where the target loads a signed byte at offset 0 and shifts that register right arithmetically. big_endian_narrow_read_type takes reads assigned to a narrow local without a cast. Case: a 1009-instruction N64 sample loader that byte-swaps and widens one sound per call (ido-5.3 -O1 -mips1 -G 0 -non_shared), 12122 -> 11832 (two sites).",
+  "families": [
+    "m2c_signed_byte_read_as_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\(s8\\)[ \\t]*\\*[ \\t]*\\([ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?=\\()",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sra \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "*(s8 *)"
+    }
+  ],
+  "children": {
+    "all": "m2c_signed_byte_read_as_word"
+  }
+}
