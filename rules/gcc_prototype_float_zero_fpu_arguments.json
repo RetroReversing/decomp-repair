@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "gcc_prototype_float_zero_fpu_arguments",
+  "description": "Two float 0.0f arguments that m2c wrote as integer `0, 0` to a callee it left unprototyped (`s32 f();` ... `f(p, 0, 0)`): GCC 2.7.2 builds them through the FPU (`mtc1 $zero, $f0; nop; mfc1 $a1, $f0` and `addu $a2, $a1, $zero` in the jal's slot), where integer zeros are `addu $a1, $zero, $zero`. The declaration becomes `s32 f(void *, f32, f32);` and the call passes `0.0f, 0.0f`, both or nothing. The callee may itself be defined with integer parameters (an 8-byte pair initialiser was): the caller declared its own prototype. ido_prototype_float_zero_register_argument is IDO's `addiu $a1, $zero, 0` form; float_argument_prototype does not follow the zero through mfc1. One N64 pool reset (KMC GCC 2.7.2 -g, 50 instructions): 505 -> 0 from m2c's draft.",
+  "families": [
+    "gcc_prototype_float_zero_fpu_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "mfc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|M2C_UNK)[ \\t*]+(?P<fn>@IDENT@)[ \\t]*)\\([ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$\\n(?:nop\\n)?mfc1 \\$a1, \\$\\1$[\\s\\S]{0,200}[\\s\\S]{0,200}?^jal {fn}\\naddu \\$a2, \\$a1, \\$zero$"
+        }
+      ],
+      "replace": "{head}(void *, f32, f32);"
+    },
+    {
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<first>[^;\\n{}(),]+),[ \\t]*0,[ \\t]*0\\)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$\\n(?:nop\\n)?mfc1 \\$a1, \\$\\1$[\\s\\S]{0,200}[\\s\\S]{0,200}?^jal {fn}\\naddu \\$a2, \\$a1, \\$zero$"
+        }
+      ],
+      "replace": "{fn}({first}, 0.0f, 0.0f)"
+    }
+  ],
+  "children": {
+    "all": "gcc_prototype_float_zero_fpu_arguments",
+    "require_all_sites": true
+  }
+}
