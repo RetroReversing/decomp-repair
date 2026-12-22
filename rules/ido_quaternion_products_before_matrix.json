@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_quaternion_products_before_matrix",
+  "description": "A quaternion (or axis and angle) turned into a rotation matrix: four squares, then `m[0] = ww + xx - yy - zz;` and the doubled products (`xy = 2.0 * x * y;`, double arithmetic kept as f32) each computed just above the matrix store that first reads it. The ten products are computed in one block before the first store, in the order `yy zz xw yw yz xz ww xx xy zw`. IDO's uopt gives each shared product its frame temporary in statement order from the top of the frame down and colours registers from the same block, while ugen still computes each one where it is first needed, so the target's code looks interleaved but its homes (0x84, 0x80, 0x7C ... descending) give the statement order. Case: ido-5.3 -O2 -mips2, a 108-instruction N64 rotation about an axis: 7311 -> 0 in one step (the block in reading order is 2544).",
+  "families": [
+    "ido_quaternion_products_before_matrix"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?P<na>@IDENT@)\\s*=\\s*(?P<w>@IDENT@)\\s*\\*\\s*(?P=w)\\s*;[ \\t]*\\n)(?P<b>[ \\t]*(?P<nb>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P=x)\\s*;[ \\t]*\\n)(?P<c>[ \\t]*(?P<nc>@IDENT@)\\s*=\\s*(?P<y>@IDENT@)\\s*\\*\\s*(?P=y)\\s*;[ \\t]*\\n)(?P<d>[ \\t]*(?P<nd>@IDENT@)\\s*=\\s*(?P<z>@IDENT@)\\s*\\*\\s*(?P=z)\\s*;[ \\t]*\\n)(?![^{}]*\\b(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*(?:[-+*/]=|=(?!=)|\\+\\+|--))(?P<m0>[^;{}=]*[\\])]\\s*=[(\\s]*(?P=na)\\s*\\+\\s*(?P=nb)[)\\s]*-\\s*(?P=nc)[)\\s]*-\\s*(?P=nd)\\s*;[ \\t]*\\n)(?P<p>[ \\t]*@IDENT@\\s*=\\s*2\\.0\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*;[ \\t]*\\n)(?P<q>[ \\t]*@IDENT@\\s*=\\s*2\\.0\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*;[ \\t]*\\n)(?P<m1>[^{}]*?;[ \\t]*\\n)(?P<r>[ \\t]*@IDENT@\\s*=\\s*2\\.0\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*;[ \\t]*\\n)(?P<s>[ \\t]*@IDENT@\\s*=\\s*2\\.0\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*;[ \\t]*\\n)(?P<m2>[^{}]*?;[ \\t]*\\n)(?P<t>[ \\t]*@IDENT@\\s*=\\s*2\\.0\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*;[ \\t]*\\n)(?P<u>[ \\t]*@IDENT@\\s*=\\s*2\\.0\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*\\*\\s*(?:(?P=w)|(?P=x)|(?P=y)|(?P=z))\\s*;[ \\t]*\\n)",
+      "replace": "{c}{d}{u}{s}{t}{r}{a}{b}{p}{q}{m0}{m1}{m2}"
+    }
+  ],
+  "children": {
+    "all": "ido_quaternion_products_before_matrix"
+  }
+}
