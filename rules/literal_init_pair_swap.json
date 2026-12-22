@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "literal_init_pair_swap",
+  "description": "Two locals set to literals just before a loop, with one plain copy between them (`acc = 0; pos = G; i = 0;`), written the other way round (`i = 0; pos = G; acc = 0;`). GCC 2.7.2 (KMC) numbers the pseudos in written order and the loop's first block then sets them in that order, so which literal the target sets first (`move $a1, $zero` before the copy's load) is the source's order; adjacent_init_swap only exchanges two neighbouring literals, and the copy between them hides the pair from it. The copy must not read or set either local. Case: cal-speed/func_800A1718, a 101-instruction N64 password check (KMC GCC 2.7.2 -G0 -mips3 -O2), the last 10 -> 0 after the checksum loop's counter took the first loop's counter.",
+  "families": [
+    "literal_init_pair_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<ka>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<mid>[ \\t]*(?P<m>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;[ \\t]*\\n)[ \\t]*(?P<c>@IDENT@)\\s*=\\s*(?P<kc>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;(?=\\s*(?:if|for|while|do)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "c",
+              "m",
+              "src"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "m",
+              "src"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = {kc};\n{mid}{lead}{a} = {ka};"
+    }
+  ],
+  "children": {
+    "all": "literal_init_pair_swap"
+  }
+}
