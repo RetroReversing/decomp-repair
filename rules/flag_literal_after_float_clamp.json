@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "flag_literal_after_float_clamp",
+  "description": "A literal flag set between a float update and its clamp (`v -= 2.0f; changed = 1; if (v < 0.0f) { v = 0.0f; }`, m2c's `t = v - 2.0f; v = t; changed = 1; if (t < 0.0f) ..` too), where the target sets the flag in the clamp's `bc1f` delay slot and our float registers come out exchanged (`sub.s $f2, $f2, $f0` for `sub.s $f0, $f0, $f2`): the flag set after the clamp, `if (v < 0.0f) { v = 0.0f; } changed = 1;`. Only when the test and the clamp's body do not name the flag and nothing follows the `if` as an `else`. KMC GCC 2.7.2 -O2: reorg still fills the slot from the join, and with the set no longer between the subtraction and the compare the float values are allocated as the target has them. Case: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), two clamps: 70 -> 0 (together; each alone 35).",
+  "families": [
+    "flag_literal_after_float_clamp",
+    "flag_literal_after_float_clamp_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1f",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\s*=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<c>(?:(?!\\b(?P=f)\\b)[^{};])+)\\)\\s*\\{(?P<body>(?:(?!\\b(?P=f)\\b)[^{}])*)\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({c:strip}) {{body}}\n{lead}{f} = {k};"
+    }
+  ],
+  "children": {
+    "all": "flag_literal_after_float_clamp",
+    "each": {
+      "family": "flag_literal_after_float_clamp_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "held_byte_pointer_member_reads",
+  "description": "A scalar global held through a pointer local (block_held_pointer's `T *held_G = &G;`, read and written as `(*held_G)`) whose value the target reads again after a store through an indexed pointer (`lb $v0, 0($a0); .. sh $v1, 2($v0); lbu $a0, 0($a0)`), where ours keeps the first read (`andi $a0, $v0, 0xff`): the pointer is to a one-member record and its uses are the member, `struct { T v; } *held_G = (void *) &G; .. held_G->v`. KMC GCC 2.7.2's CSE keeps a remembered load across a store whose address is a sum (an array element) unless the load itself is marked in-struct (cse.c `invalidate_memory`, expr.c sets MEM_IN_STRUCT_P for a member or a summed address, never for `*p`), so only the member read is reloaded; the record also drops the dead sign-extension pseudos that each kept a frame word (0x58 -> 0x30). Case: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a selection byte stepped in three blocks: 3083 -> 1853.",
+  "families": [
+    "held_byte_pointer_member_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)\\s*\\*\\s*(?P<p>held_@IDENT@)\\s*=\\s*&\\s*(?P<g>@IDENT@)\\s*;",
+      "replace": "{lead}struct { {ty} v; } *{p} = (void *) &{g};",
+      "required": true
+    },
+    {
+      "match": "\\(\\s*\\*\\s*(?P<p>held_@IDENT@)\\s*\\)",
+      "replace": "{p}->v",
+      "required": true
+    },
+    {
+      "match": "(?P<pre>[=(,\\[!]\\s*)\\*\\s*(?P<p>held_@IDENT@)\\b",
+      "replace": "{pre}{p}->v"
+    }
+  ],
+  "children": {
+    "all": "held_byte_pointer_member_reads"
+  }
+}
