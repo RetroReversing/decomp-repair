@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "field_increment_temp_postinc_eq",
+  "description": "A field incremented through a temporary local and immediately compared for equality/inequality (`t = lv + 1; lv = t; if (other == t)`), written as the in-place post-increment followed by reading the field on the left (`lv++; t = lv; if (lv == other)`). Under IDO 7.1 -O2, holding `lv + 1` in `t` lets uopt load `lv` directly into `$a0` and increment in place (`addiu $a0, $a0, 1`), rotating the registers of the entire following block and flipping `bne`'s operand order; writing `lv++; t = lv; if (lv == other)` keeps `lv`'s pre-increment load in `$t8`, emits `addiu $a0, $t8, 1`, and orders `bne $t1, $a0` while keeping `t` defined for any later uses in the following branches. Matches both struct-member (`p->f`) and `M2C_FIELD(...)` lvalues. Case: an N64 enemy waypoint-follow function (`func_802E256C` / `updateEnemyPathFollow`, 191 insns, ido-7.1 -O2 -mips2), 55 -> 0.",
+  "families": [
+    "field_increment_temp_postinc_eq"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<lv>(?:M2C_FIELD\\([^;{}]+?\\)|[A-Za-z_][\\w.>\\[\\]-]*?))\\s*\\+\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P=lv)\\s*=\\s*(?P=var)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<rhs>[^;{}]+?)\\s*(?P<op>==|!=)\\s*(?P=var)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "lv",
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lv}++;\n{lead}{var} = {lv};\n{lead}if ({lv} {op} {rhs:strip})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<lv>(?:M2C_FIELD\\([^;{}]+?\\)|[A-Za-z_][\\w.>\\[\\]-]*?))\\s*\\+\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P=lv)\\s*=\\s*(?P=var)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op>==|!=)\\s*(?P<rhs>[^;{}]+?)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "lv",
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lv}++;\n{lead}{var} = {lv};\n{lead}if ({lv} {op} {rhs:strip})"
+    }
+  ],
+  "children": {
+    "all": "field_increment_temp_postinc_eq",
+    "each": {
+      "family": "field_increment_temp_postinc_eq",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
