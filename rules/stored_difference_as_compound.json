@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "stored_difference_as_compound",
+  "description": "`v = G - n; G = v;` (and `+`) written `G -= n; v = G;`: GCC then computes the result in the loaded value's register and copies it to v's (`lw $v0; subu $v0, $v0, $a0; move $a1, $v0; sw $a1`), where the two-statement spelling computes straight into v's register. v must be declared s32, u32 or int in the function, so no truncation moves. 105 -> 0 on an 18-instruction N64 heap allocator (KMC GCC 2.7.2 -O2) after m2c_address_of_loaded_global.",
+  "families": [
+    "stored_difference_as_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<decl>^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=v)\\s*=\\s*(?P<g>@IDENT@(?:\\[\\s*\\d+\\s*\\])?)\\s*(?P<op>[-+])\\s*(?P<n>@IDENT@)\\s*;\\s*?\\n[ \\t]*(?P=g)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "v",
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{decl}{lead}{g} {op}= {n};\n{lead}{v} = {g};"
+    }
+  ],
+  "children": {
+    "all": "stored_difference_as_compound"
+  }
+}
