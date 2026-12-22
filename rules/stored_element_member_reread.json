@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "stored_element_member_reread",
+  "description": "A record member stored into a constant element of a local array before a loop (`v[2] = D[i].dirX; v[3] = D[i].dirZ;`) and read again later (`dx * D[i].dirX + dz * D[i].dirZ`), written as the element: `v[0] * v[2] + v[1] * v[3]`. m2c drafts the later read from the table because the stored copy and the load hold one value, but the original read the local: KMC GCC 2.7.2 keeps the stored values in float registers across the loop (`mov.s $ft3, $fv1` in the preheader) where the table read reloads `lui; addu; lwc1` in the loop. Not offered when the member or the element is written between the store and the read, the member is written later in the function, or a goto lies between. Case: a 107-instruction N64 track-side test (KMC GCC 2.7.2 -G0 -mips3 -O2): 1085 -> 0 with the pair site.",
+  "families": [
+    "stored_element_member_reread",
+    "stored_element_member_reread_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<s1>[ \\t]*(?P<a>@IDENT@)\\s*\\[\\s*(?P<k1>\\d+)\\s*\\]\\s*=\\s*(?P<e1>@IDENT@\\s*(?:\\[[^\\[\\]\\n;=]+\\]\\s*|)(?:\\.|->)\\s*@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=a)\\s*\\[\\s*(?P<k2>\\d+)\\s*\\]\\s*=\\s*(?P<e2>@IDENT@\\s*(?:\\[[^\\[\\]\\n;=]+\\]\\s*|)(?:\\.|->)\\s*@IDENT@)\\s*;)(?P<m1>(?:(?!(?P=e1) ?(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b(?P=a) ?\\[ ?(?P=k1) ?\\] ?=(?!=)|\\bgoto\\b)[\\s\\S])*?)(?<![\\w.>&])(?P=e1)(?!\\w|\\s*(?:\\+\\+|--|\\[|\\.|->|(?:[-+*/%&|^]|<<|>>)?=(?!=)))(?P<m2>(?:(?!(?P=e2) ?(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b(?P=a) ?\\[ ?(?P=k2) ?\\] ?=(?!=)|\\bgoto\\b)[\\s\\S])*?)(?<![\\w.>&])(?P=e2)(?!\\w|\\s*(?:\\+\\+|--|\\[|\\.|->|(?:[-+*/%&|^]|<<|>>)?=(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=e1)\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))(?![\\s\\S]*?(?<![\\w.>])(?P=e2)\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "replace": "{s1}{m1}{a}[{k1}]{m2}{a}[{k2}]"
+    },
+    {
+      "match": "^(?P<s1>[ \\t]*(?P<a>@IDENT@)\\s*\\[\\s*(?P<k1>\\d+)\\s*\\]\\s*=\\s*(?P<e1>@IDENT@\\s*(?:\\[[^\\[\\]\\n;=]+\\]\\s*|)(?:\\.|->)\\s*@IDENT@)\\s*;)(?P<m1>(?:(?!(?P=e1) ?(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b(?P=a) ?\\[ ?(?P=k1) ?\\] ?=(?!=)|\\bgoto\\b)[\\s\\S])*?)(?<![\\w.>&])(?P=e1)(?!\\w|\\s*(?:\\+\\+|--|\\[|\\.|->|(?:[-+*/%&|^]|<<|>>)?=(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=e1)\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "replace": "{s1}{m1}{a}[{k1}]"
+    }
+  ],
+  "children": {
+    "all": "stored_element_member_reread",
+    "each": {
+      "family": "stored_element_member_reread_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
