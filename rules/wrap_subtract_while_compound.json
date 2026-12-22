@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "wrap_subtract_while_compound",
+  "description": "m2c's endless loop for wrapping an unsigned frame into a length (`v = init; for (;;) { X = v; t = Y; if (v < t) break; v = X + 1 - t; }`) written as the source had it: `X = init; while (X >= Y) { X -= Y - 1; }`, X a u32 access and Y a narrow load. GCC duplicates the test at the entry and cross-jumps the two store-and-compare tails, so the body reloads Y's base pointer and computes `X + 1 - count` with the count the test loaded; no spelling of the endless loop reloads it (600, or 100 with the subtraction split in two). Constant stores between `v = init` and the loop stay ahead of the first store to X, as they ran. v and t must not be named after the loop. Case: hydro-thunder/func_801B6410, an N64 object constructor (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2 -g), 600 -> 0.",
+  "families": [
+    "wrap_subtract_while_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<init>@IDENT@(?:\\s*[+\\-]\\s*(?:0x[0-9A-Fa-f]+|\\d+))?)\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*\\*[^;{}=\\n]+=\\s*-?\\d+;[ \\t]*\\n)?(?:[ \\t]*\\*[^;{}=\\n]+=\\s*-?\\d+;[ \\t]*\\n)?(?:[ \\t]*\\*[^;{}=\\n]+=\\s*-?\\d+;[ \\t]*\\n)?)[ \\t]*(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{[ \\t]*\\n[ \\t]*(?P<x>\\*\\s*\\(\\s*u32\\s*\\*\\s*\\)[^;=\\n]+?|M2C_FIELD\\([^;=\\n]+?,\\s*u32\\s*\\*,[^;=\\n]+?\\))\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<y>\\*\\s*\\([^;=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P=t)\\s*\\)\\s*\\{\\s*break\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*\\(?\\s*(?P=x)\\s*\\+\\s*1\\s*\\)?\\s*-\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=t)|(?P=v))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{mid}{lead}{x} = {init:strip};\n{lead}while ({x} >= {y:strip}) {\n{lead}    {x} -= {y:strip} - 1;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "wrap_subtract_while_compound"
+  }
+}
