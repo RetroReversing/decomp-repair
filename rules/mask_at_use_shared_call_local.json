@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "mask_at_use_shared_call_local",
-  "description": "Two edits that swap a pair of saved registers only together: a mask m2c takes early into a local and subtracts after a guard (`d = a; d &= 1; if (..) {..} a -= d;`), taken right before the subtraction (`d = a & 1; a -= d;`), and an earlier `return f(expr);` computed into the local the function's last `return f(p)` passes (`p = expr; return f(p);`), which the source used for both. The first shortens the mask's life and the second gives the pointer local more references, so the pointer is allocated first and takes the lower saved register. Each alone 30 -> 45, together 0, on an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2). A captured text holding a string literal is left alone: the engine blanks literals.",
+  "description": "Two edits that swap a pair of saved registers only together: a mask m2c takes early into a local and subtracts after a guard (`d = a; d &= 1; if (..) {..} a -= d;`), taken right before the subtraction (`d = a & 1; a -= d;`), and an earlier `return f(expr);` computed into the local the function's last `return f(p)` passes (`p = expr; return f(p);`), which the source used for both. The first shortens the mask's life and the second gives the pointer local more references, so the pointer is allocated first and takes the lower saved register. Each alone 30 -> 45, together 0, on an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2). A captured text holding a string literal is left alone: the engine blanks literals. m2c's other spellings of the pair, from the same callback in another N64 game (97 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2): the early `return f(expr);` whose argument holds calls or casts with commas (`return f((M2C_FIELD(p, s32 *, 0x10) + a) - M2C_FIELD(p, u32 *, 8));`), and the mask with its step copied to the end of both arms of the `if`/`else` before the join (`d = a & 1; a -= d;`, or `t = a - d;`), written once after it. There each alone was worse (85 -> 235, 85 -> 170), together 0.",
   "families": [
     "mask_at_use_shared_call_local"
   ],
@@ -25,8 +25,37 @@
       "replace": ";\n{lead}{local} = {expr};\n{lead}return {f}({local});"
     },
     {
+      "match": ";[ \\t]*\\n(?P<lead>[ \\t]*)return\\s+(?P<f>@IDENT@)\\s*\\(\\s*(?P<expr>(?![^()]*\\))[^;{}]+?)\\s*\\)\\s*;(?=[\\s\\S]*?\\n[ \\t]*(?P<local>@IDENT@)\\s*=\\s*[^;{}=]+;[\\s\\S]*?\\breturn\\s+(?P=f)\\s*\\(\\s*(?P=local)\\s*\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "f",
+              "expr"
+            ]
+          }
+        }
+      ],
+      "replace": ";\n{lead}{local} = {expr};\n{lead}return {f}({local});"
+    },
+    {
       "match": "^(?P<lead>[ \\t]*)(?P<bit>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=bit)\\s*&=\\s*(?P<mask>\\w+)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=bit)|(?P=a))\\b|[-()\\[{,=?:+<>&|!*]  |\\b(?:return|case)  )[\\s\\S])*?)(?P<step>[ \\t]*(?P=a)\\s*-=\\s*(?P=bit)\\s*;)",
       "replace": "{mid}{lead}{bit} = {a} & {mask};\n{step}"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!^(?P=il)\\})[\\s\\S])*?)^[ \\t]+(?P<bit>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*&[ \\t]*(?P<mask>\\w+)[ \\t]*;[ \\t]*\\n[ \\t]+(?P<step>(?P=v)[ \\t]*-=[ \\t]*(?P=bit)|@IDENT@[ \\t]*=[ \\t]*(?P=v)[ \\t]*-[ \\t]*(?P=bit))[ \\t]*;[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>(?:(?!^(?P=il)\\})[\\s\\S])*?)^[ \\t]+(?P=bit)[ \\t]*=[ \\t]*(?P=v)[ \\t]*&[ \\t]*(?P=mask)[ \\t]*;[ \\t]*\\n[ \\t]+(?P=step)[ \\t]*;[ \\t]*\\n(?P=il)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "bit",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{il}if ({c}) {\n{a}{il}} else {\n{b}{il}}\n{il}{bit} = {v} & {mask};\n{il}{step};"
     }
   ],
   "children": {
