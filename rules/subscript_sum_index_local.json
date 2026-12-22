@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "subscript_sum_index_local",
+  "description": "A subscript of an integer variable plus a small constant, `p[i + 1]`, given an `s32` index local in a block around its statement: `{ s32 sub_i; sub_i = i + 1; ... p[sub_i] ...; }`. GCC 2.7.2's pointer_int_sum (c-typeck.c, \"apply distributive law and multiply that constant term separately\") turns `p + (i + k)` into `p + i * size + k * size` whenever the index is a PLUS_EXPR with a constant, so cse folds the row into an `addiu r, r, k * size` off an address it already has; a variable index is no PLUS_EXPR, and the target's `addiu r, r, k` followed by the scaling of r stays. Taken only where the target has that increment followed by a shift or a multiply of its result, and where the index is declared an integer; a statement that declares something is left alone (its block would end the declaration's scope). Case: an N64 racing game's bilinear speed-table lookup of 176 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): after call_element_pair_pointer, `el = &table[row + 1][col];` (the next row of an `s16 table[][12]`) 500 -> 0.",
+  "families": [
+    "subscript_sum_index_local",
+    "subscript_sum_index_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:@INTEGER@|f32|f64|void|struct|union|enum|const|static|register|extern|typedef)\\b)(?P<pre>[^;{}\\n]*?@IDENT@(?:\\[[^\\[\\];]+\\])?)\\[(?P<i>@IDENT@)\\s*\\+\\s*(?P<k>[1-9])\\](?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{k}\\n(?:sll \\$\\w+, (?P=r), \\d+|mult (?P=r), \\$\\w+|mult \\$\\w+, (?P=r))$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}s32 sub_i;\n{lead}sub_i = {i} + {k};\n{lead}{pre}[sub_i]{post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "subscript_sum_index_local",
+    "each": {
+      "family": "subscript_sum_index_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
