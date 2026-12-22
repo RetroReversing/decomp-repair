@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "counter_high_half_return",
+  "description": "A word m2c steps by 0x10000 beside a counted loop's counter and returns shifted down, `a = 0; for (i = 0; i < n; i++) { ... return a >> 16; ... a += 0x10000; }`, written as the counter it is, `return (s16) i;`. GCC 2.7.2's loop.c strength-reduces the narrowing of a counter returned from a loop (`(s16) i` is `(i << 16) >> 16`) into a giv stepped by 0x10000 (`lui $v0, 1; addu $a2, $a2, $v0` at the loop's end, `sra $v0, $a2, 16` at each return); m2c names that giv and the source's counter stays a second variable. The accumulator's own statements may stay: once the returns read the counter they are dead. Offered only when the accumulator is set to 0 on the line before the `for`, the counter starts at 0 and steps by one, neither is written anywhere else in the loop, and the step is the last statement of the loop's body. One site per number of returns (1 to 3). Case: a KMC GCC 2.7.2 (-O2) N64 node-chain lookup over a record table, 53 instructions: no change alone from the saved 845 (620 with the record reads untyped), and with the table typed as records and the inner loop's key read again (single_use_inline) 1065 -> 0.",
+  "families": [
+    "counter_high_half_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<init>^[ \\t]*(?P<a>@IDENT@)\\s*=\\s*0\\s*;\\n)(?P<head>(?P<sp>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[^;{}]*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)\\s*\\{)(?P<m1>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)return (?P=a) >> (?:16|0x10);(?P<m2>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)(?P<tail>\\n(?P=sp)[ \\t]+(?P=a)\\s*\\+=\\s*(?:0x10000|65536)\\s*;\\n(?P=sp)\\})",
+      "replace": "{init}{head}{m1}return (s16) {i};{m2}{tail}"
+    },
+    {
+      "match": "(?P<init>^[ \\t]*(?P<a>@IDENT@)\\s*=\\s*0\\s*;\\n)(?P<head>(?P<sp>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[^;{}]*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)\\s*\\{)(?P<m1>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)return (?P=a) >> (?:16|0x10);(?P<m2>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)return (?P=a) >> (?:16|0x10);(?P<m3>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)(?P<tail>\\n(?P=sp)[ \\t]+(?P=a)\\s*\\+=\\s*(?:0x10000|65536)\\s*;\\n(?P=sp)\\})",
+      "replace": "{init}{head}{m1}return (s16) {i};{m2}return (s16) {i};{m3}{tail}"
+    },
+    {
+      "match": "(?P<init>^[ \\t]*(?P<a>@IDENT@)\\s*=\\s*0\\s*;\\n)(?P<head>(?P<sp>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[^;{}]*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)\\s*\\{)(?P<m1>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)return (?P=a) >> (?:16|0x10);(?P<m2>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)return (?P=a) >> (?:16|0x10);(?P<m3>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)return (?P=a) >> (?:16|0x10);(?P<m4>(?:(?!\\b(?P=a) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=a)\\+\\+|\\b(?P=a)--|\\+\\+(?P=a)\\b|--(?P=a)\\b|\\b(?P=i) (?:=|\\+=|-=|\\*=|/=|%=|\\|=|&=|\\^=|<<=|>>=) |\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b|return (?P=a) >>)[\\s\\S])*?)(?P<tail>\\n(?P=sp)[ \\t]+(?P=a)\\s*\\+=\\s*(?:0x10000|65536)\\s*;\\n(?P=sp)\\})",
+      "replace": "{init}{head}{m1}return (s16) {i};{m2}return (s16) {i};{m3}return (s16) {i};{m4}{tail}"
+    }
+  ],
+  "children": {
+    "all": "counter_high_half_return"
+  }
+}
