@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "preloop_float_div_inline",
+  "families": [
+    "preloop_float_div_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Inline a pre-loop float local initialized to `(f32)(expr / N)` back into its use inside the following `for`, `while`, or `do` loop. Under IDO -O2 (5.3 and 7.1), m2c lifts loop-invariant float-converted quotients out of a loop into a pre-loop local because IDO hoisted them into `$fs0`; keeping the assignment before the loop forces IDO to schedule the division before the loop's other preheader invariants and induction setup, whereas inlining it back into the loop body lets IDO's LICM hoist them together. Case: `func_802B63A4` / `drawGaugeSlotValue` (176 insns, N64 Aero Fighters Assault, `ido-5.3 -O2`), 833 -> 13 (then 0).",
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<rhs>\\(f32\\)\\s*\\([^;\\n{}]+?/\\s*\\d+\\s*\\))\\s*;\\s*\\n(?P<loop_open>[ \\t]*(?:for|while)\\s*\\([^)\\n]+\\)\\s*\\{)(?P<body_pre>[^{}]*?)\\b(?P=var)\\b",
+      "replace": "{loop_open}{body_pre}{rhs}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<rhs>\\(f32\\)\\s*\\([^;\\n{}]+?/\\s*\\d+\\s*\\))\\s*;\\s*\\n(?P<loop_open>[ \\t]*(?:@IDENT@\\s*=\\s*[^;\\n]+;\\s*\\n[ \\t]*)?do\\s*\\{)(?P<body_pre>[^{}]*?)\\b(?P=var)\\b",
+      "replace": "{loop_open}{body_pre}{rhs}"
+    }
+  ],
+  "children": {
+    "all": "preloop_float_div_inline"
+  }
+}
