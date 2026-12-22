@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "byte_sum_index_shift",
+  "description": "A global table's element address written as a byte sum with the element size spelled as a product, `*(u16 *)((i * 2) + (u8 *)T)` (or `(u8 *)T + (i * 2)`), with the scale written as a shift: `(i << 1)`. Same value; under SN GCC 2.7.2 the product and the shift give the index and the table's address each other's registers (`lui $v0; addiu $v0` and `sll $v1` where the target has them the other way round), and only the shift gives the target's. Taken only when the target shifts a register by the same count in place. halfword_member_scale_shift does this for a member; this is a plain index on a cast symbol. Case: a 23-instruction N64 racing game's sound-command ring-buffer push (sn-n64-272-0004 -G8 -mips2 -O2), 35 -> 0; its matched twin, a message-queue push, was written with `<< 2`.",
+  "families": [
+    "byte_sum_index_shift",
+    "byte_sum_index_shift_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?:0x)?2\\s*\\)(?P<plus>\\s*\\+\\s*)\\((?P<cast>(?:u8|s8|char|unsigned char) \\*)\\)\\s*(?P<sym>@IDENT@)(?![\\w\\[(.]|->)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), (?:0x)?1$"
+        }
+      ],
+      "replace": "({e} << 1){plus}({cast}){sym}"
+    },
+    {
+      "match": "\\((?P<cast>(?:u8|s8|char|unsigned char) \\*)\\)\\s*(?P<sym>@IDENT@)(?P<plus>\\s*\\+\\s*)\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?:0x)?2\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), (?:0x)?1$"
+        }
+      ],
+      "replace": "({cast}){sym}{plus}({e} << 1)"
+    },
+    {
+      "match": "\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?:0x)?4\\s*\\)(?P<plus>\\s*\\+\\s*)\\((?P<cast>(?:u8|s8|char|unsigned char) \\*)\\)\\s*(?P<sym>@IDENT@)(?![\\w\\[(.]|->)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), (?:0x)?2$"
+        }
+      ],
+      "replace": "({e} << 2){plus}({cast}){sym}"
+    },
+    {
+      "match": "\\((?P<cast>(?:u8|s8|char|unsigned char) \\*)\\)\\s*(?P<sym>@IDENT@)(?P<plus>\\s*\\+\\s*)\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?:0x)?4\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), (?:0x)?2$"
+        }
+      ],
+      "replace": "({cast}){sym}{plus}({e} << 2)"
+    },
+    {
+      "match": "\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?:0x)?8\\s*\\)(?P<plus>\\s*\\+\\s*)\\((?P<cast>(?:u8|s8|char|unsigned char) \\*)\\)\\s*(?P<sym>@IDENT@)(?![\\w\\[(.]|->)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), (?:0x)?3$"
+        }
+      ],
+      "replace": "({e} << 3){plus}({cast}){sym}"
+    },
+    {
+      "match": "\\((?P<cast>(?:u8|s8|char|unsigned char) \\*)\\)\\s*(?P<sym>@IDENT@)(?P<plus>\\s*\\+\\s*)\\(\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?:0x)?8\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), (?:0x)?3$"
+        }
+      ],
+      "replace": "({cast}){sym}{plus}({e} << 3)"
+    }
+  ],
+  "children": {
+    "all": "byte_sum_index_shift",
+    "each": {
+      "family": "byte_sum_index_shift_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
