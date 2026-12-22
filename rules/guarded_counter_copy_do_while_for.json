@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "guarded_counter_copy_do_while_for",
+  "description": "A guarded counted loop, `i = 0; if (N > 0) { do { .. } while (i < N); }`, in two spellings the saved bests of m2c drafts keep: the counter stepped through a temporary and read back (`t = i + 1; i = t; t = i; } while (t < N);`), and a body skipped by a goto to a label on the step (`if (c == 0) goto L; { body } { L: i = i + 1; }`). Both are `for (i = 0; i < N; i++) { .. }`, the skip an `if (c != 0) { body }`; the temporary's declaration goes with its last use. guarded_do_mid_step_for takes neither (a step through a copy, a goto in the body). Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared): 20473 alone (worse), 5691 -> 3867 after its conversions and its switch.",
+  "families": [
+    "guarded_counter_copy_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>[^;{}\\n]+?) > 0\\)\\s*\\{\\s*do\\s*\\{(?P<b>@BODY@)\\b(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=i) = (?P=t);\\s*(?P=t) = (?P=i);\\s*\\}\\s*while \\((?P=t) < (?P=n)\\);\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++)\n{lead}{{b}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>[^;{}\\n]+?) > 0\\)\\s*\\{\\s*do\\s*\\{(?P<h>[^{}]*?)if \\((?P<c>[^;{}\\n]+?) == 0\\) goto (?P<l>@IDENT@);\\s*\\{(?P<b>@BODY@)\\}\\s*\\{\\s*(?P=l):\\s*(?P=i) = (?P=i) \\+ 1;\\s*\\}\\s*\\}\\s*while \\((?P=i) < (?P=n)\\);\\s*\\}",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++)\n{lead}{{h}if ({c} != 0)\n{lead}  {{b}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_counter_copy_do_while_for"
+  }
+}

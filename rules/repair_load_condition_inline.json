@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "repair_load_condition_inline",
+  "description": "A repair's own staged load, `__repair_load_K = E; if ((u32) (__repair_load_K) >= x)`, read once by the condition after it, written back in the condition and its declaration dropped: once the rest of the function has the target's shape the extra local only costs IDO -O1 a frame home and a store. m2c's scalars that nothing names any more go in the same child: the frame is rounded to 8 bytes, so dropping one 4-byte home alone changes the slots and not the frame, and scores worse. Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared): 204 -> 0 as the last edit, where the load alone gives 226 and the unread scalar alone 426.",
+  "families": [
+    "repair_load_condition_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>__repair_load_\\w+) = (?P<e>[^;{}\\n]+);\\n(?P<a>[ \\t]*if \\([^;{}\\n]*?)\\(?\\b(?P=v)\\b\\)?(?P<b>[^;{}\\n]*\\))(?![\\s\\S]*\\b(?P=v)\\b)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{a}({e}){b}"
+    },
+    {
+      "match": "^[ \\t]*[su]32 (?P<u>(?:unset|temp|var)_\\w+);\\n(?![\\s\\S]*\\b(?P=u)\\b)(?=[\\s\\S]*^[ \\t]*__repair_load_\\w+ = )",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "repair_load_condition_inline"
+  }
+}

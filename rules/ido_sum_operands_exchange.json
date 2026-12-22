@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "ido_sum_operands_exchange",
+  "description": "Two sums whose operands IDO -O1 evaluates in the other order than the target, though m2c wrote them in the order of the target's `addu`: the same sum written the other way round where the target loads the first operand first. A sum of two words each read through a pointer field of its own frame local, `p->synth->samples + v->voice->offset` in m2c's cast spelling, whose loads IDO -O1 emits second operand first: written the other way round where the target loads the first operand's local first (`lw a, P($sp); lw b, V($sp); lw c, k1(a); lw d, k2(b); .. addu c, d`). And a byte pair of one array, `v = (a[i + 1] << 8) + a[i];`, written `v = a[i] + (a[i + 1] << 8);` where the target computes and loads the high byte first. Every such sum in one child, and one child a sum. One order for one shape: the guards read each operand's load from the target. Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared), three pointer sums and one byte pair, 2223 -> 1710 in one child; as the last edit the pointer sums alone are 126 -> 0 and the byte pair alone 1130 -> 0.",
+  "families": [
+    "ido_sum_operands_exchange",
+    "ido_sum_operands_exchange_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<x>\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)\\(\\*\\(s32 \\*\\*\\)\\(\\(s8 \\*\\)sp(?P<a>[0-9A-F]+) \\+ (?P<ak>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) \\+ (?P<ao>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)) \\+ (?P<y>\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)\\(\\*\\(s32 \\*\\*\\)\\(\\(s8 \\*\\)sp(?P<b>[0-9A-F]+) \\+ (?P<bk>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) \\+ (?P<bo>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<p>\\$\\w+), 0x{a}\\(\\$sp\\)\\nlw (?P<q>\\$\\w+), 0x{b}\\(\\$sp\\)\\nlw (?P<c>\\$\\w+), {ak}\\((?P=p)\\)\\nlw (?P<d>\\$\\w+), (?:0x)?{bk}\\((?P=q)\\)\\nlw (?P<e>\\$\\w+), {ao}\\((?P=c)\\)\\nlw (?P<f>\\$\\w+), {bo}\\((?P=d)\\)\\n(?:[^\\n]+\\n)?addu \\$\\w+, (?P=e), (?P=f)$"
+        }
+      ],
+      "replace": "{y} + {x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\((?P<r>[^\\n=]*?\\[)(?P<i>[^\\[\\]\\n]+)(?P<e>\\][^\\n=;]*?) << 8\\) \\+ (?P=r)(?P<j>[^\\[\\]\\n]+)(?P=e);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<h>\\$\\w+), [^\\n]+\\n(?:addu [^\\n]+\\n|nop\\n)?lbu (?P<l>\\$\\w+), [^\\n]+\\n(?:nop\\n)?sll (?P<s>\\$\\w+), (?P=h), 8\\n(?:nop\\n)?addu \\$\\w+, (?P=s), (?P=l)$"
+        }
+      ],
+      "replace": "{lead}{v} = {r}{j}{e} + ({r}{i}{e} << 8);"
+    }
+  ],
+  "children": {
+    "all": "ido_sum_operands_exchange",
+    "each": {
+      "family": "ido_sum_operands_exchange_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
