@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "unsigned_distance_ternary",
+  "description": "A two-arm distance m2c can only write behind a constant test (`if (0) { v = C - x; } else { v = x + -C; } if (v < K)`), as the ABS macro on an unsigned difference inside the comparison: `if (((x + -C) >= 0 ? (x + -C) : (C - x)) < K)`. The test is always true for an unsigned value, so IDO -O1 drops the compare but keeps both arms: `addu; b; move $s0` and then an arm nothing reaches (`lui; ori; subu $s0`). `if (0)` and `if (1)` drop the dead arm. The value's local stays declared and unread: at -O1 its home is part of the target's frame. A frames-to-clock text drawer (ido-5.3 -O1 -mips1): 870 -> 0; an if/else on the same unsigned test instead of the ternary gives 720. Not offered when the local is read again after the comparison.",
+  "families": [
+    "unsigned_distance_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 158,
+  "gate": [
+    {
+      "asm_has": [
+        "b"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*0\\s*\\)\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*\\(?\\s*(?P<pos>0[xX][0-9A-Fa-f]+[uU]?|\\d+[uU]?)\\s*-\\s*(?P<x>@IDENT@)\\s*\\)?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*\\(?\\s*(?P=x)\\s*(?P<sign>[+-])\\s*(?P<neg>0[xX][0-9A-Fa-f]+[uU]?|\\d+[uU]?)\\s*\\)?\\s*;\\s*\\}[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op><=?|>=?)\\s*(?P<rhs>[^;{}()&|?]+?)\\s*\\)(?![\\s\\S]*(?<![\\w.>])(?P=var)(?!\\w))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^b [^\\n]+\\n(?:move|or) (?P<r>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n[^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?subu (?P=r), \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}if ((({x} {sign} {neg}) >= 0 ? ({x} {sign} {neg}) : ({pos} - {x})) {op} {rhs:strip})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*\\(?\\s*(?P<x>@IDENT@)\\s*(?P<sign>[+-])\\s*(?P<neg>0[xX][0-9A-Fa-f]+[uU]?|\\d+[uU]?)\\s*\\)?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*\\(?\\s*(?P<pos>0[xX][0-9A-Fa-f]+[uU]?|\\d+[uU]?)\\s*-\\s*(?P=x)\\s*\\)?\\s*;\\s*\\}[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op><=?|>=?)\\s*(?P<rhs>[^;{}()&|?]+?)\\s*\\)(?![\\s\\S]*(?<![\\w.>])(?P=var)(?!\\w))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^b [^\\n]+\\n(?:move|or) (?P<r>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n[^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?subu (?P=r), \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}if ((({x} {sign} {neg}) >= 0 ? ({x} {sign} {neg}) : ({pos} - {x})) {op} {rhs:strip})"
+    }
+  ],
+  "children": {
+    "all": "unsigned_distance_ternary"
+  }
+}
