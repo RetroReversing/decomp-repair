@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "code_address_second_name",
+  "description": "A code address (`func_xxxxxxxx`) passed again in a later statement, where the target builds it afresh there (a second `lui %hi(func_x)`) instead of keeping it in a saved register across the calls between: the later use was another linker symbol at the same address (a segment's start beside its text start, as `osInvalICache(_codeSegmentTextStart, ...)` then `osPiStartDma(..., _codeSegmentStart, ...)`), so cse could not share the two. The later use written as `D_xxxxxxxx`, which the judge resolves to the same address, with `extern char D_xxxxxxxx[];` added. The data counterpart for `D_` names is `address_second_name`. A KMC GCC 2.7.2 N64 boot thread (-G0 -mips3 -mgp32 -mfp32 -O2): 1246 -> 566, with the other two segment-symbol pairs renamed 0.",
+  "families": [
+    "code_address_second_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<keep>(?:&[ \\t]*)?func_(?P<addr>[0-9A-Fa-f]{8})\\b[^;{}]*;[\\s\\S]*?[(,][ \\t]*(?:\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*)?)(?:&[ \\t]*)?func_(?P=addr)\\b(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\(func_(?P<a>{addr})\\)$[\\s\\S]*^lui \\$\\w+, %hi\\(func_{addr}\\)$"
+        }
+      ],
+      "replace": "{keep}D_{addr}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:a}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern char D_{asm:a}[];\n"
+  },
+  "children": {
+    "all": "code_address_second_name"
+  }
+}
