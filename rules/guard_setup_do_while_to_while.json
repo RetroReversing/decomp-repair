@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "guard_setup_do_while_to_while",
+  "description": "A guard with the same test as the do-while it holds, with the loop's setup between them (`if (*out >= D[i].f0) { t = (T *) &G; q = t->a; do { ... } while (*out >= D[i].f0); }`), written as the plain `while` it was with the setup at the top of its body. GCC 2.7.2 copies a while loop's exit test in front of the loop (jump.c duplicate_loop_exit_test) and gives the copy fresh pseudos, which the target shows as a `move $v0, $t0` of an index before the bottom test's load; loop.c then hoists the setup's symbol addresses after the copied test, not before the guard. Only setups free of calls and `++`/`--` are taken, since they run again on every pass. Case: an N64 racing game's track-slot walk (94 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 430 -> 160 from the clean rewrite whose loops test a local the body stores (`if (v >= X) { p = &G; do { v = ...; *out = v; } while (v >= X); }`), 355 -> 145 from the form that tests `*out`; the second loop carries it (the first alone changes nothing), and the setup left before the `while` scores 850.",
+  "families": [
+    "guard_setup_do_while_to_while",
+    "guard_setup_do_while_to_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<test>[^{};\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<setup>(?![^{}]*?(?:\\+\\+|--|\\b(?!do\\b)[A-Za-z_]\\w*\\s*\\())[^{}]*?;[ \\t]*\\n)[ \\t]*do\\s*\\{(?P<body>[^{}]*)\\}\\s*while\\s*\\((?P=test)\\)\\s*;[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}while ({test}) {\n{setup}{lead}    {body:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guard_setup_do_while_to_while",
+    "each": {
+      "family": "guard_setup_do_while_to_while_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
