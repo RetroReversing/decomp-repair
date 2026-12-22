@@ -210,6 +210,56 @@ fn rstrip_nl_space(t: &[char]) -> &[char] {
     &t[..e]
 }
 
+/// The constants of each run of `li $sN, K` in the target: loop.c hoists the arms' constants in their source order.
+fn hoisted_runs(asm: &[char]) -> Vec<Vec<i128>> {
+    let load = re(r"^(?:li\s+\$s[0-8]\s*,|addiu\s+\$s[0-8]\s*,\s*\$zero\s*,)\s*(-?(?:0[xX][0-9A-Fa-f]+|\d+))$");
+    let mut runs: Vec<Vec<i128>> = vec![vec![]];
+    for line in asm.split(|&c| c == '\n') {
+        let start = line.windows(2).rposition(|w| w == ['*', '/']).map_or(0, |i| i + 2);
+        let line = strip(&line[start..]);
+        let value = load.search(line, 0).and_then(|m| {
+            let text: String = group(line, &m, 1).iter().collect();
+            let (sign, text) = text.strip_prefix('-').map_or((1, text.as_str()), |r| (-1, r));
+            let v = text.strip_prefix("0x").map_or_else(|| text.parse::<i128>().ok(), |h| i128::from_str_radix(h, 16).ok());
+            v.map(|v| sign * v)
+        });
+        match value {
+            Some(v) => runs.last_mut().unwrap().push(v),
+            None if !runs.last().unwrap().is_empty() => runs.push(vec![]),
+            None => {}
+        }
+    }
+    runs.retain(|r| r.len() >= 2);
+    runs
+}
+
+/// Arm orders read from the target, for arms that are each `LV = K; break;` on one lvalue with distinct constants:
+/// the hoisted ones in the run's order, the others (zero needs no hoist) first, then last.
+fn hoisted_orders(texts: &[Text], runs: &[Vec<i128>]) -> Vec<Vec<usize>> {
+    let arm = re(r"^\s*(?:case[^:]*:\s*)+([^=;{}]+?)\s*=\s*(-?(?:0[xX][0-9A-Fa-f]+|\d+))\s*;\s*break\s*;\s*$");
+    let mut stored: Vec<(Text, i128)> = vec![];
+    for t in texts {
+        let Some(m) = arm.search(t, 0) else { return vec![] };
+        let Ok(Some(value)) = int0(group(t, &m, 2)) else { return vec![] };
+        stored.push((group(t, &m, 1).to_vec(), value));
+    }
+    if stored.iter().any(|x| x.0 != stored[0].0) || stored.iter().map(|x| x.1).collect::<BTreeSet<_>>().len() != stored.len() {
+        return vec![];
+    }
+    let Some(run) = runs.iter().max_by_key(|r| stored.iter().filter(|x| r.contains(&x.1)).count()) else { return vec![] };
+    let mut placed: Vec<usize> = (0..stored.len()).filter(|&i| run.contains(&stored[i].1)).collect();
+    if placed.len() < 2 {
+        return vec![];
+    }
+    placed.sort_by_key(|&i| run.iter().position(|&v| v == stored[i].1));
+    let others: Vec<usize> = (0..stored.len()).filter(|i| !placed.contains(i)).collect();
+    let mut orders = vec![[others.clone(), placed.clone()].concat()];
+    if !others.is_empty() {
+        orders.push([placed, others].concat());
+    }
+    orders
+}
+
 fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text)>> {
     let Some(sp) = find(source, name) else { return Ok(vec![]) };
     let clean = blank(source);
@@ -234,10 +284,25 @@ fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text
         }
         let body_close = close(&clean, body_open, '{', '}').filter(|&e| e != 0).ok_or(())?;
         let Some(groups) = arms(&clean, body_open + 1, body_close - 1, &jumps)? else { continue };
-        if groups.is_empty() || groups.len() > 4 {
+        if groups.is_empty() {
             continue;
         }
         let texts: Vec<Text> = groups.iter().map(|g| { let mut t = rstrip_nl_space(&source[g.0..g.1]).to_vec(); t.push('\n'); t }).collect();
+        for order in hoisted_orders(&texts, &hoisted_runs(asm)) {
+            let first = source[..groups[0].0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            let stop = source[..(body_close - 1).min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            let mut text = source[..first].to_vec();
+            for &k in &order {
+                text.extend_from_slice(&texts[k]);
+            }
+            text.extend_from_slice(slice_from(source, stop));
+            if text != source && !result.iter().any(|(_, t)| *t == text) {
+                result.push((cs(FAMILY), text));
+            }
+        }
+        if groups.len() > 4 {
+            continue;
+        }
         let line0 = source[..groups[0].0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
         let indent: Text = source[line0..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
         let known: Vec<i128> = groups.iter().flat_map(|g| g.2.iter().flatten().copied()).collect();
@@ -332,4 +397,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[allow(dead_code)]
 fn unused(m: &[Option<usize>]) -> (usize, usize) {
     span(m, 0)
+}
+
+#[cfg(test)]
+mod hoisted_order_tests {
+    #[test]
+    fn seven_arms_take_the_order_of_the_hoisted_constants() {
+        let src = "void f(int *p) {\n    switch (*p) {\n    case 10: p[1] = 0; break;\n    case 20: p[1] = 2; break;\n    case 30: p[1] = 1; break;\n    case 40: p[1] = 3; break;\n    case 50: p[1] = 4; break;\n    }\n}\n";
+        let asm = "addiu $s5, $zero, 0x1\naddiu $s4, $zero, 0x2\naddiu $s3, $zero, 0x3\naddiu $s2, $zero, 0x4\n.L1:\n";
+        let out = super::variants(&super::cs(src), &super::cs("f"), &super::cs(asm)).unwrap();
+        let first: String = out[0].1.iter().collect();
+        let at = |s: &str| first.find(s).unwrap();
+        assert!(at("case 10") < at("case 30") && at("case 30") < at("case 20") && at("case 20") < at("case 40"));
+    }
 }
