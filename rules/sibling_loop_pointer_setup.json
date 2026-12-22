@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "sibling_loop_pointer_setup",
+  "description": "Two loops over one counter where the first sets two element pointers at the top of its body (`p = &A[i]; q = &B[i];`) and the second sets only the first (`p = &A[i];`), with `q` named nowhere after: the second loop sets `q` too, as a copy of the first loop's setup would (a store nothing reads, so the program is the same). In the target the first loop copies each strength-reduced pointer into a register of its own at the top of every pass (`addu $a2, $t2, $zero` and `addu $a3, $t3, $zero`); without the second assignment `q` ends in the first loop, cse2 makes the reduced register the class's canonical one (cse.c make_regs_eqv keeps the register that lives longer), the copy dies and `q`'s stores go through the induction register itself. With `q` also set in the second loop its life reaches past the first and the copy stays, as `p`'s does. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, a 173-instruction N64 racer-slot setup: 175 -> 60, then store_value_before_stores to 0. The loop dump shows `q`'s giv replaceable while `q` ends in the first loop; why the copy then goes is a reading of cse.c (a hypothesis), not traced.",
+  "families": [
+    "sibling_loop_pointer_setup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addu",
+            "or"
+          ],
+          "argc": 3,
+          "arg2": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<la>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<a>@IDENT@)\\[(?P<i>@IDENT@)\\][ \\t]*;[ \\t]*\\n(?P<lb>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<b>@IDENT@)\\[(?P=i)\\][ \\t]*;[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<lc>[ \\t]*)for[ \\t]*\\((?P<hdr>[^;{}\\n]*;[^;{}\\n]*;[^;{}\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<ld>[ \\t]*)(?P=p)[ \\t]*=[ \\t]*&[ \\t]*(?P=a)\\[(?P=i)\\][ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=q)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{la}{p} = &{a}[{i}];\n{lb}{q} = &{b}[{i}];\n{mid}{lc}for ({hdr}) {\n{ld}{p} = &{a}[{i}];\n{ld}{q} = &{b}[{i}];\n"
+    }
+  ],
+  "children": {
+    "all": "sibling_loop_pointer_setup"
+  }
+}

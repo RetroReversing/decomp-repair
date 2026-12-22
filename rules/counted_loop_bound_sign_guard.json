@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "counted_loop_bound_sign_guard",
+  "description": "A counted loop from zero over a bound read from memory, `for (i = 0; i < G; i++) { .. }` (no `continue` in it, the counter not written in it), or the guarded do-while counted_for_guarded_do writes for it, `i = 0; if (i < G) { do { .. } while (i < G); }`, written with the guard testing the bound's sign: `i = 0; if (G > 0) { do { ..; i++; } while (i < G); }`. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2` leaves an unused 8-byte stack slot in the frame for the `for` and for the `i < G` guard (a leaf with no saved registers then has `addiu $sp, $sp, -8`, one more slot per such loop), and none for `G > 0`; the instructions are otherwise the same (controlled: six one-loop leaves, an `s8` and an `s16` bound, `for` and `i < G` -8, `G > 0` no frame). Case: a 173-instruction N64 racer-slot setup whose frame was 0x18 against the target's 0x10: its third loop so written, 617 -> 615, then the volatile counter and statement order to 0. The guard is `blez`, so the target must have one.",
+  "families": [
+    "counted_loop_bound_sign_guard",
+    "counted_loop_bound_sign_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "bgtz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<b>[^;{}()<>=!&|?\\n]+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l3>[ \\t]*)do[ \\t]*\\{",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{l2}if ({b:strip} > 0) {\n{l3}do {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<b>[^;{}()<>=!&|?\\n]+?)[ \\t]*;[ \\t]*(?P=i)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\bcontinue\\b)(?!\\b(?P=i)[ \\t]?(?:=[^=]|\\+\\+|--|[-+*/%&|^]=))(?!(?:\\+\\+|--)(?P=i)\\b)[\\s\\S])*?)\\n(?P=lead)\\}(?=[ \\t]*$)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}if ({b:strip} > 0) {\n{lead}    do {\n{body}\n{lead}        {i}++;\n{lead}    } while ({i} < {b:strip});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_loop_bound_sign_guard",
+    "each": {
+      "family": "counted_loop_bound_sign_guard_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
