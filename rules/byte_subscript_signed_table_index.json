@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "byte_subscript_signed_table_index",
+  "description": "A byte pointer's element that scales a table's subscript, `T + (p[3] * 4)`, where the target loads that byte signed and shifts it (`lb $t0, 0x3($s0); lui $a2, %hi(T); sll $t2, $t0, 2`): the field is an `s8`, read as `((s8 *) p)[3]`. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): 8110 -> 7915.",
+  "families": [
+    "byte_subscript_signed_table_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<lead>\\b(?P<t>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*)(?P<p>@IDENT@)[ \\t]*\\[(?P<k>[0-9])\\](?P<end>[ \\t]*\\*[ \\t]*4[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<r>\\$\\w+), 0x{k}\\(\\$\\w+\\)\\nlui \\$\\w+, %hi\\({t}\\)\\nsll \\$\\w+, (?P=r), 2$"
+        }
+      ],
+      "replace": "{lead}((s8 *) {p})[{k}]{end}"
+    }
+  ],
+  "children": {
+    "all": "byte_subscript_signed_table_index"
+  }
+}

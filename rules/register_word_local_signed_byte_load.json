@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "register_word_local_signed_byte_load",
+  "description": "A `register s32 v;` that is set from a byte global, `v = G;`, where the target loads the global signed straight into a saved register (`lb $s1, %lo(G)`): the local was a `register s8`. IDO -O1 then sign-extends every other value put in it (`sll 24; sra 24; or`), a call's result for one, and the local's home is one byte. m2c types the local as a word. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): 8425 -> 8908 alone, 8375 with register_word_local_signed_byte_sum.",
+  "families": [
+    "register_word_local_signed_byte_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*register[ \\t]+)(?:s32|int)(?P<gap>[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?\\b(?P=v)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lb \\$s\\d, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}s8{gap}{mid}"
+    }
+  ],
+  "children": {
+    "all": "register_word_local_signed_byte_load"
+  }
+}

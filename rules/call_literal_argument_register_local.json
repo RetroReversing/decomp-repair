@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_literal_argument_register_local",
+  "description": "The literal that follows a local set just before a call, `x = E; draw(a, font, x, 0xB4, ...);`, where the target sets a saved register to it before the call and copies that into the argument (`addiu $s5, $zero, 0xB4`, `or $a3, $s5, $zero`): a `register` local, one the function sets to another literal further down, was set to it first. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): 5170 -> 4855.",
+  "families": [
+    "call_literal_argument_register_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<decl>^[ \\t]*register[ \\t]+[su](?:32|16|8)[ \\t]+(?P<y>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?)(?P<ind>^[ \\t]*)(?P<x_set>(?P<x>@IDENT@)[ \\t]*=[^;{}]*;\\s*)(?P<call>@IDENT@\\([^;{}]+?,[ \\t]*(?P=x)[ \\t]*,[ \\t]*)(?P<k>0x[0-9A-Fa-f]+)(?P<rest>[ \\t]*,[^;{}]*;)(?=[\\s\\S]*?\\b(?P=y)[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<s>\\$s\\d), \\$zero, {k}\\n[\\s\\S]*?\\nor \\$a[0-3], (?P=s), \\$zero$"
+        }
+      ],
+      "replace": "{decl}{mid}{ind}{x_set:strip}\n{ind}{y} = {k};\n{ind}{call}{y}{rest}"
+    }
+  ],
+  "children": {
+    "all": "call_literal_argument_register_local"
+  }
+}

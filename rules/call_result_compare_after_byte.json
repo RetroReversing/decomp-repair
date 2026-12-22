@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_result_compare_after_byte",
+  "description": "A call's result compared with a byte read through a cast, `f(x) != ((s8 *) p)[3]`, written with the byte first, `((s8 *) p)[3] != f(x)`, where the target branches on `$v0` itself (`jal f; ..; lb $t2, 0x3($s0); nop; beq $v0, $t2`). IDO -O1 stores the result of a call written first to the frame and loads it back when the other side is a cast subscript, one word of frame and one temporary more, which moves every later temporary. Case: a 315-instruction N64 panel drawer (IDO 5.3 -O1 -mips1): the first of seven rules, 8630 -> 8425.",
+  "families": [
+    "call_result_compare_after_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)\\((?P<x>[^;{}()&|]*)\\)[ \\t]*(?P<op>[!=]=)[ \\t]*(?P<e>\\(\\([ \\t]*s8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*\\)[ \\t]*\\[(?P<k>[0-9])\\])",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\nlb (?P<t>\\$\\w+), 0x{k}\\(\\$\\w+\\)\\nnop\\nb(?:eq|ne) \\$v0, (?P=t), \\S+$"
+        }
+      ],
+      "replace": "{e} {op} {f}({x})"
+    }
+  ],
+  "children": {
+    "all": "call_result_compare_after_byte"
+  }
+}
