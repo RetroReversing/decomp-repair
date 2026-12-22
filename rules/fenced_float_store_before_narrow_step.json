@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "fenced_float_store_before_narrow_step",
+  "description": "A float local fenced into the frame (`(void)&f;`, a search's or m2c's) whose value is stored to a field right after a narrow read-modify-write of another field of the same record (`F(p, s16 *, 0x442) = (s16) ((u16) F(p, s16 *, 0x442) - 1); F(p, f32 *, 0x6B4) = (f32) (f + 1.0f);`), rewritten with the fence dropped and the float store first. The target reloads the narrow field (`lhu`) after the float constant's `lui; mtc1` and stores it before the float (`sh` then `swc1`, sched2's order), so following the target's store order (store_target_order) keeps the narrow store first, and then cse reuses the guard's `lh` as a register copy (`move $v1, $v0`) with an 8-byte frame. Written first, the float store is a memory write between the guard's read and the step's, which ends cse's equivalence, so the field is read again as in the target. Each alone is no better (fence dropped 500 -> 820, stores swapped 500 -> 500), together 500 -> 0 on a 19-instruction N64 gear-down step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), whose matched gear-up twin has this order.",
+  "families": [
+    "fenced_float_store_before_narrow_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*\\(void\\)\\s*&\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<mid>[^}]*?)(?P<ind>[ \\t]*)(?P<narrow>M2C_FIELD\\([^;{}]*?(?:s16|u16|s8|u8)\\s*\\*[^;{}]*\\)\\s*=(?!=)[^;{}]*;)(?P<gap>[ \\t]*\\n)(?P<ind2>[ \\t]*)(?P<fstore>(?:M2C_FIELD\\([^;{}]*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=(?!=)[^;{}]*\\b(?P=v)\\b[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:lhu|lh|lbu|lb) (?P<r>\\$\\w+), .*\\n[\\s\\S]*?(?:sh|sb) (?P=r), .*\\n[\\s\\S]*?swc1 "
+        }
+      ],
+      "replace": "{mid}{ind}{fstore:strip}{gap}{ind2}{narrow:strip}"
+    }
+  ],
+  "children": {
+    "all": "fenced_float_store_before_narrow_step"
+  }
+}
