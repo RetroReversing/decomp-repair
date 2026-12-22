@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_float_mul_cast_rhs_stage",
+  "description": "Stage a `(f32)`-cast operand of a float product (`lhs = factor * (f32)expr;` or `lhs = (f32)expr * factor;`) into a block-local `f32` (`{ f32 __rhs = expr; lhs = factor * __rhs; }`) when the target assembly has `cvt.s.d`/`cvt.s.w` and `mul.s`. Under IDO 5.3/7.1 `-O2`, computing the `(f32)` conversion inline inside the multiply allocates the conversion result into a round-robin temp (`$f6`) and rotates/commutes the `mul.s` operands (`mul.s $f10, $f6, $f8`), whereas staging it in a block-local `f32` allocates `cvt.s.d` to `$f0` and emits `mul.s $f8, $f6, $f0`. Found while matching `aero-fighters-assaul/applyEntityProps` (`0x8021B240`, 156 insns): 20 -> 0 under `ido-5.3 -O2 -mips2` (and 730 -> 715 under `ido-7.1 -O2 -mips2`).",
+  "families": [
+    "ido_float_mul_cast_rhs_stage",
+    "ido_float_mul_cast_rhs_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d",
+        "cvt.s.w"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?P<lhs>[^;{}\n=]+?)\\s*=\\s*(?P<factor>[^;{}\n=]+?)\\s*\\*\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<rhs>[^;{}\n]+?)\\s*;",
+      "replace": "{indent}{ f32 __rhs = {rhs:strip}; {lhs:strip} = {factor:strip} * __rhs; }"
+    },
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?P<lhs>[^;{}\n=]+?)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<cast_expr>[^;{}\n*]+?)\\s*\\*\\s*(?P<factor>[^;{}\n=]+?)\\s*;",
+      "replace": "{indent}{ f32 __lhs = {cast_expr:strip}; {lhs:strip} = __lhs * {factor:strip}; }"
+    }
+  ],
+  "children": {
+    "all": "ido_float_mul_cast_rhs_stage",
+    "each": {
+      "family": "ido_float_mul_cast_rhs_stage_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
