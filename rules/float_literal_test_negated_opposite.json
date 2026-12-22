@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "float_literal_test_negated_opposite",
+  "description": "A float test against a literal, `if (y < 0.0f)`, written as the negated opposite test, `if (!(y >= 0.0f))`, when the target compares with `c.le.s`/`c.lt.s` and then branches over the arm with `bc1t`. KMC GCC 2.7.2 emits a float test the way it is written (observation; it cannot turn a float comparison round through a `!` because of NaN), so `y < 0.0f` gives `c.lt.s y, zero; bc1f` and only the negated opposite gives the target's `c.le.s zero, y; bc1t`. The assembly guard reads the whole listing, not the site, so each site is also offered alone and the judge picks. Case: an N64 game's 312-instruction collision step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a transformed vector's y tested below zero: 1362 -> 962 alone, 565 -> 165 as a chain step.",
+  "families": [
+    "float_literal_test_negated_opposite",
+    "float_literal_test_negated_opposite_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s",
+        "c.le.d",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\(\\s*(?P<a>[A-Za-z_][\\w.\\[\\]>-]*)\\s*<(?![<=])\\s*(?P<b>-?\\d+\\.\\d*[fF]?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.le\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1t "
+        }
+      ],
+      "replace": "if (!({a} >= {b}))"
+    },
+    {
+      "match": "\\bif \\(\\s*(?P<a>[A-Za-z_][\\w.\\[\\]>-]*)\\s*>(?![>=])\\s*(?P<b>-?\\d+\\.\\d*[fF]?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.le\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1t "
+        }
+      ],
+      "replace": "if (!({a} <= {b}))"
+    },
+    {
+      "match": "\\bif \\(\\s*(?P<a>[A-Za-z_][\\w.\\[\\]>-]*)\\s*<=\\s*(?P<b>-?\\d+\\.\\d*[fF]?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.lt\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1t "
+        }
+      ],
+      "replace": "if (!({a} > {b}))"
+    },
+    {
+      "match": "\\bif \\(\\s*(?P<a>[A-Za-z_][\\w.\\[\\]>-]*)\\s*>=\\s*(?P<b>-?\\d+\\.\\d*[fF]?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.lt\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1t "
+        }
+      ],
+      "replace": "if (!({a} < {b}))"
+    }
+  ],
+  "children": {
+    "all": "float_literal_test_negated_opposite",
+    "each": {
+      "family": "float_literal_test_negated_opposite_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
