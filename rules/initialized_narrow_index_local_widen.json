@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "initialized_narrow_index_local_widen",
+  "description": "A block-scoped narrow local declared with its value and then used as an array index (`s8 c = T[i][j]; ... A[c].x ...`), written as a word local holding that value: `s32 c = (s8) (T[i][j]);`. The value is the same, but GCC keeps an int local in the loaded register and scales it straight from the `lb` (`sll $v0, $v1, 1` for a 12-byte stride, `sll $v1, $v1, 3` for 8), where a narrow local is sign-extended again at each scaled use (`sll 24; sra 21`). narrow_widening only widens declarations without a value (`s8 v;`), so a hand-written or cleaned-up loop body never got this child. Only a local with no later write, increment or address taken is changed. KMC GCC 2.7.2 -O2 N64 sprite-group loop (CAL SPEED-like racer): 832 -> 400, and 432 -> 0 as the last edit of the match.",
+  "families": [
+    "initialized_narrow_index_local_widen"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "lb",
+        "lbu",
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<ty>s8|u8|s16|u16)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;{}\\n]+?)[ \\t]*;(?=[\\s\\S]*?\\[[ \\t]*(?P=v)[ \\t]*\\])(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=[^=])(?![\\s\\S]*(?:\\+\\+|--)[ \\t]*(?P=v)\\b)(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*&[ \\t]*(?P=v)\\b)",
+      "replace": "{lead}s32 {v} = ({ty}) ({init:strip});"
+    }
+  ],
+  "children": {
+    "all": "initialized_narrow_index_local_widen"
+  }
+}
