@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "saved_argument_store_first",
+  "description": "A record filled at a function's end from two parameters and constants, `p->a = K; p->b = arg0; p->c = L; .. ; p->z = arg2; return 0;`, as m2c lists the stores in the target's order, written with the parameters' stores where the target loads them: `p->b = arg0; p->a = K; p->z = arg2; p->c = L; ..`. IDO -O2 numbers the temporaries in source order (`lw $t4, 0x58($sp); addiu $t5, $zero, K; .. lw $t6, 0x60($sp)`) and as1 moves the stores afterwards, so the store order in the listing is not the source's. The target's `lw` of the parameter right before the constant is checked. Case: a 134-instruction libultra Game Boy pak initialisation (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3226 -> 2496 alone, 770 -> 0 after byte_buffer_fill_cursors_to_index and timer_wide_arguments; with the parameter-first swap missing 645, with the last store left at the end 580.",
+  "families": [
+    "saved_argument_store_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<c1>[ \\t]*(?P<l1>[^;={}\\n]+?) = (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n)(?P<q>[ \\t]*[^;={}\\n]+? = arg[0-3];\\n)(?P<rest>(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)?(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)?(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)?(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)?(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)?(?:[ \\t]*[^;={}\\n]+? = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n)?)(?P<z>[ \\t]*[^;={}\\n]+? = arg[0-3];\\n)(?P<r>[ \\t]*return\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$t\\d, 0x[0-9A-F]+\\(\\$sp\\)\\naddiu \\$t\\d, \\$zero, {k}$"
+        }
+      ],
+      "replace": "{q}{c1}{z}{rest}{r}"
+    }
+  ],
+  "children": {
+    "all": "saved_argument_store_first"
+  }
+}

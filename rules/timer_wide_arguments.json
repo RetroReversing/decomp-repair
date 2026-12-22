@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "timer_wide_arguments",
+  "description": "libultra's `osSetTimer(OSTimer *, OSTime countdown, OSTime interval, OSMesgQueue *, OSMesg)` drafted without its 64-bit parameters: the countdown's halves as `0.0f` and a word after a stray second argument and the interval's as two zeros, `osSetTimer(&T, 0, 0.0f, K, 0, 0, &Q, M)`, or m2c's own five words, `osSetTimer(&T, 0, 0, &Q, M)`, which lose K altogether (it is read from the target's `lui $a3, (K >> 16)`). Written with the two u64 parameters, `osSetTimer(&T, K, 0, &Q, M)`, the prototype with it. An o32 u64 skips $a1, sits in $a2/$a3 and its zero halves are `addiu $t2, $zero, 0`. Case: a 134-instruction libultra Game Boy pak initialisation (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3226 -> 2441 alone, 800 -> 0 as the last step.",
+  "families": [
+    "timer_wide_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*(?:extern )?(?:void|s32|int|M2C_UNK|\\?) osSetTimer\\((?P<a>[^,;()]+), s32, f32, s32, s32, s32, (?P<q>[^,;()]+), (?P<m>[^,;()]+)\\);",
+      "replace": "s32 osSetTimer({a}, u64, u64, {q}, {m});"
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*(?:extern )?(?:void|s32|int|M2C_UNK|\\?) osSetTimer\\((?P<a>[^,;()]+), s32, s32, (?P<q>[^,;()]+), (?P<m>[^,;()]+)\\);",
+      "replace": "s32 osSetTimer({a}, u64, u64, {q}, {m});"
+    },
+    {
+      "match": "\\bosSetTimer\\((?P<a>[^,;(){}\\n]+), [^,;(){}\\n]+, (?:0\\.0f|0), (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)), 0, 0, (?P<q>[^,;(){}\\n]+), (?P<m>[^,;(){}\\n]+)\\)",
+      "replace": "osSetTimer({a}, {k}, 0, {q}, {m})"
+    },
+    {
+      "match": "\\bosSetTimer\\((?P<a>[^,;(){}\\n]+), 0, 0, (?P<q>[^,;(){}\\n]+), (?P<m>[^,;(){}\\n]+)\\)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a3, \\((?P<k>0x[0-9A-F]+) >> 16\\)$"
+        }
+      ],
+      "replace": "osSetTimer({a}, {asm:k}, 0, {q}, {m})"
+    }
+  ],
+  "children": {
+    "all": "timer_wide_arguments"
+  }
+}
