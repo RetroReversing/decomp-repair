@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "sentinel_scan_else_step_for_break",
+  "description": "A walk over records up to a sentinel that acts on the first record with a flag, drafted without its way out: `i = 0; if (A, REST) { do { if (T) { ARM } else { i = i + 1; } } while (A + i * K, REST); }` never ends once T holds, since only the else steps the counter. The target leaves after ARM (an unconditional `b` over the step), so it is `for (i = 0; A + i * K, REST; i++) { if (T) { ARM break; } }`. Taken only when the guard ends as the loop's test does, the target has a `b` with a store in its slot, and ARM is left whole. Every such walk in one child. Case: a 774-instruction N64 stage loader (ido-5.3 -O1 -mips1) with three of them: 17220 -> 15700 alone, 1645 -> 0 as the last step.",
+  "families": [
+    "sentinel_scan_else_step_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P=lead)if \\([^;{}\\n]*?(?P<rest>,[^;{}\\n]*[!=]=[^;{}\\n]*)\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<ind>[ \\t]*)if \\((?P<t>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<arm>(?:(?!\\b(?:continue|break|return|goto|else)\\b)[\\s\\S])*?\\n)(?P=ind)\\} else \\{\\s*(?P=i) = (?P=i) \\+ 1;\\s*\\}\\s*\\} while \\((?P<a>[^;{}\\n]*\\b(?P=i) \\* (?:0[xX][0-9A-Fa-f]+|\\d+)\\)?)(?P=rest)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^b \\S+\\ns[bhw] \\$\\w+, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {a}{rest}; {i}++) {\n{ind}if ({t}) {\n{arm}{ind}    break;\n{ind}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_scan_else_step_for_break"
+  }
+}

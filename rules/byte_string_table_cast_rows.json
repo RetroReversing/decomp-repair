@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "byte_string_table_cast_rows",
+  "description": "A character of a string picked from a global table of strings, m2c's `*(u8 *)(*(s32 *)(T + (i * 4)) + j)` with its first character `*(u8 *)*(s32 *)(T + (i * 4))`, written as the table it is, `((u8 **) T)[i][j]` and `((u8 **) T)[i][0]`; and a guarded label block that copies such a string up to its end mark as the `for` it came from. pointer_table_subscript takes a doubled `*` on `&T`, not the integer read in between. IDO -O1 adds the index to the loaded pointer in the target's operand order. Case: a 774-instruction N64 stage loader (ido-5.3 -O1 -mips1), a file name copied up to its dot: 17220 -> 16830 alone, 120 -> 0 as the last step.",
+  "families": [
+    "byte_string_table_cast_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@) = 0;[ \\t]*\\n(?P=lead)if \\(\\*\\(u8 \\*\\)\\*\\(s32 \\*\\)\\((?P<t>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\) != (?P<e>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P<l>@IDENT@):\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<d>[^;={}\\n]+?) = \\*\\(u8 \\*\\)\\(\\*\\(s32 \\*\\)\\((?P=t) \\+ \\((?P=i) \\* 4\\)\\) \\+ (?P=j)\\);\\s*(?P=j) = (?P=j) \\+ 1;\\s*\\}\\s*if \\(\\*\\(u8 \\*\\)\\(\\*\\(s32 \\*\\)\\((?P=t) \\+ \\((?P=i) \\* 4\\)\\) \\+ (?P=j)\\) != (?P=e)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({j} = 0; ((u8 **) {t})[{i}][{j}] != {e}; {j}++) {\n{ind}{d} = ((u8 **) {t})[{i}][{j}];\n{lead}}"
+    },
+    {
+      "match": "\\*\\s*\\(u8 \\*\\)\\s*\\(\\s*\\*\\s*\\(s32 \\*\\)\\s*\\((?P<t>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\) \\+ (?P<j>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((u8 **) {t})[{i}][{j}]"
+    },
+    {
+      "match": "\\*\\s*\\(u8 \\*\\)\\s*\\*\\s*\\(s32 \\*\\)\\s*\\((?P<t>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((u8 **) {t})[{i}][0]"
+    }
+  ],
+  "children": {
+    "all": "byte_string_table_cast_rows"
+  }
+}

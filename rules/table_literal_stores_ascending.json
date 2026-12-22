@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "table_literal_stores_ascending",
+  "description": "Three literals stored to a word table from its third element down to its first, `(*(s32 *)((s8 *)T + 0x8)) = a; (*(s32 *)((s8 *)T + 0x4)) = b; T[0] = c;`, a search's order that happened to pair the registers under other symbols, written upwards as the target stores them (`sw 0x0; sw 0x4; sw 0x8`, the table's address built for each). IDO -O1 keeps the written order. neighbour_cast_stores_target_order swaps two casts and takes no plain first element. Follows neighbour_symbol_store_base_offset. Case: a 774-instruction N64 stage loader (ido-5.3 -O1 -mips1): 2635 -> 2455, the other rows being a store m2c had lost and symbols past a table's start.",
+  "families": [
+    "table_literal_stores_ascending"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s3>\\(\\*\\((?:s32|int) \\*\\)\\(\\((?:s8|u8|char) \\*\\)(?P<t>@IDENT@) \\+ 0x8\\)\\) = (?:0[xX][0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<s2>\\(\\*\\((?:s32|int) \\*\\)\\(\\((?:s8|u8|char) \\*\\)(?P=t) \\+ 0x4\\)\\) = (?:0[xX][0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<s1>(?P=t)\\[0\\] = (?:0[xX][0-9A-Fa-f]+|\\d+);)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({t}\\)\\n(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?sw \\$\\w+, 0x0\\((?P=r)\\)\\n(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?sw \\$\\w+, 0x4\\(\\$\\w+\\)\\n(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?(?:(?!sw|jal|b).*\\n)?sw \\$\\w+, 0x8\\(\\$\\w+\\)\\n"
+        }
+      ],
+      "replace": "{lead}{s1}\n{lead}{s2}\n{lead}{s3}"
+    }
+  ],
+  "children": {
+    "all": "table_literal_stores_ascending"
+  }
+}

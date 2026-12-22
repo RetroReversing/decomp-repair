@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_word_pointer_row_byte_base",
+  "description": "A record row counted in bytes from a pointer field that a search typed as a word pointer, `*(T *)((s8 *)(F(p, s32 **, 0x124) + i * 0x38) + 0x24)`: C steps an `s32 *` by four bytes a unit, so the row lands four times too far (`sll 3; subu; sll 3; sll 2`) where the target scales once. The field is read as `s8 **`. In the same child, a pair of words reached by a byte sum from an integer, `F(q, s32 *, 8) + i * 8` or a word parameter `argN + i * 8`, is written as a word pointer stepped by two, `F(q, s32 **, 8) + i * 2` and `(s32 *)argN + i * 2`, where the target scales in two shifts (`sll 1; sll 2`: IDO -O1 keeps the source's product and the pointer's scale apart). F is any field macro of the shape (expression, pointer type, offset), M2C_FIELD among them. Each half alone is worse on a 774-instruction N64 stage loader (ido-5.3 -O1 -mips1): 17220 -> 18355 and 17850, both 10430.",
+  "families": [
+    "m2c_word_pointer_row_byte_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\b(?P<m>@IDENT@)\\((?P<b>@IDENT@)(?P<c1>\\s*,\\s*)s32[ \\t]*\\*[ \\t]*\\*(?P<c2>\\s*,\\s*)(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<plus>\\s*\\+\\s*\\(?\\s*)(?P<i>@IDENT@)(?P<x>\\s*\\*\\s*)(?P<k>0x38|56)\\b",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<q>\\$\\w+), 3\\n(?:lw .*\\n)?subu (?P=r), (?P=r), (?P=q)\\n(?:.*\\n)?sll (?P=r), (?P=r), 3$"
+        }
+      ],
+      "replace": "{m}({b}{c1}s8 **{c2}{o}){plus}{i}{x}{k}"
+    },
+    {
+      "match": "\\b(?P<m>@IDENT@)\\((?P<b>@IDENT@)(?P<c1>\\s*,\\s*)s32[ \\t]*\\*[ \\t]*\\*(?P<c2>\\s*,\\s*)(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<plus>\\s*\\+\\s*\\(?\\s*)(?P<i>@IDENT@)(?P<x>\\s*\\*\\s*)(?P<k>0x24|36)\\b",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<q>\\$\\w+), 3\\n(?:lw .*\\n)?addu (?P=r), (?P=r), (?P=q)\\n(?:.*\\n)?sll (?P=r), (?P=r), 2$"
+        }
+      ],
+      "replace": "{m}({b}{c1}s8 **{c2}{o}){plus}{i}{x}{k}"
+    },
+    {
+      "match": "\\b(?P<m>@IDENT@)\\((?P<b>@IDENT@)(?P<c1>\\s*,\\s*)s32[ \\t]*\\*(?P<c2>\\s*,\\s*)(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<plus>\\s*\\+\\s*\\(?\\s*)(?P<i>@IDENT@)(?P<x>\\s*\\*\\s*)8\\b",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 1\\nsll \\$\\w+, (?P=r), 2$"
+        }
+      ],
+      "replace": "{m}({b}{c1}s32 **{c2}{o}){plus}{i}{x}2"
+    },
+    {
+      "match": "(?<![\\w)] )(?<![\\w)])(?P<b>arg\\d)(?P<plus>\\s*\\+\\s*\\(?\\s*)(?P<i>@IDENT@)(?P<x>\\s*\\*\\s*)8\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 1\\nsll \\$\\w+, (?P=r), 2$"
+        }
+      ],
+      "replace": "(s32 *){b}{plus}{i}{x}2"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_pointer_row_byte_base"
+  }
+}

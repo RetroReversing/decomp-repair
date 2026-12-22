@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "neighbour_symbol_store_base_offset",
+  "description": "A word store to a symbol a draft invented at 4, 8 or 0xC past a table, `D_800A0004[0] = v;`, where the target builds the table's own address and stores at the offset (`addiu $r, $r, %lo(D_800A0000); sw $v, 0x4($r)`): written off the table, `(*(s32 *)((s8 *)D_800A0000 + 0x4)) = v;`. IDO -O1 folds an offset into the symbol only when the symbol is the store's own; the target's address and constant are built in another order and registers. store_sibling_symbol_read is its read twin for GCC's scheduler. Every such store in one child, since one alone moves the temporaries of the others. The order of the statements is left as written.",
+  "families": [
+    "neighbour_symbol_store_base_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?<![\\w*&.>] )(?<![\\w*&.>])D_(?P<p>[0-9A-Fa-f]{7})4(?:\\[0\\])?(?P<eq>\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_{p}0\\)\\n(?:(?!sw|jal).*\\n)?(?:(?!sw|jal).*\\n)?(?:sw .*\\n)?(?:(?!sw|jal).*\\n)?sw \\$\\w+, 0x4\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(*(s32 *)((s8 *)D_{p}0 + 0x4)){eq}"
+    },
+    {
+      "match": "(?<![\\w*&.>] )(?<![\\w*&.>])D_(?P<p>[0-9A-Fa-f]{7})8(?:\\[0\\])?(?P<eq>\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_{p}0\\)\\n(?:(?!sw|jal).*\\n)?(?:(?!sw|jal).*\\n)?(?:sw .*\\n)?(?:(?!sw|jal).*\\n)?sw \\$\\w+, 0x8\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(*(s32 *)((s8 *)D_{p}0 + 0x8)){eq}"
+    },
+    {
+      "match": "(?<![\\w*&.>] )(?<![\\w*&.>])D_(?P<p>[0-9A-Fa-f]{7})[Cc](?:\\[0\\])?(?P<eq>\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_{p}0\\)\\n(?:(?!sw|jal).*\\n)?(?:(?!sw|jal).*\\n)?(?:sw .*\\n)?(?:(?!sw|jal).*\\n)?sw \\$\\w+, 0xC\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(*(s32 *)((s8 *)D_{p}0 + 0xC)){eq}"
+    }
+  ],
+  "children": {
+    "all": "neighbour_symbol_store_base_offset"
+  }
+}

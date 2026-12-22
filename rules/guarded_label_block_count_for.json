@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_label_block_count_for",
+  "description": "A counted loop a search left as a guarded label block with a byte counter, `i = 0; if ((s32) N > 0) { loop: { BODY i = i + 1; } if ((i & 0xFF) < (s32) N) { goto loop; } }`, written as the `for (i = 0; i < N; i++) { BODY }` it came from. guarded_goto_count_for takes m2c's own exit (`if (i >= n) { goto end; } goto loop;`), not a braced block with the test after it. The guard and the test may spell the bound differently (`*p` and the field macro at 0). A body with a `break` or `continue` is left alone. Every such loop in one child. Case: a 774-instruction N64 stage loader (ido-5.3 -O1 -mips1), two loops: 2420 -> 0 as the last step.",
+  "families": [
+    "guarded_label_block_count_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P=lead)if \\((?:\\(s32\\)\\s*)?(?P<n>[^;{}\\n]+?) > 0\\) \\{\\s*(?P<l>@IDENT@):\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|break)\\b)[\\s\\S])*?\\n)[ \\t]*(?P=i) = (?P=i) \\+ 1;\\s*\\}\\s*if \\(\\((?P=i) & 0xFF\\) < (?:\\(s32\\)\\s*)?(?P<b>[^;{}\\n]+)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {b}; {i}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_label_block_count_for"
+  }
+}
