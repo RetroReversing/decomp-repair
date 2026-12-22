@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "goto_table_walk_index_for",
+  "description": "m2c's goto form of a counted loop over a global pointer table that walks a pointer beside the counter and reads the slot first, `i = 0; if (n > 0) { p = &G; loop: t = *p; ..; i += 1; p += 1; if (i >= n) { goto end; } goto loop; } end:` (a label the body jumps to may sit before the steps), written as the indexed `for (i = 0; i < n; i++) { t = (&G)[i]; .. }` it came from. GCC 2.7.2 copies the `for`'s entry test and makes the table's cursor itself as a giv set after the entry branch (`blez $v0; ..; lui $s5; addiu $s5`), where m2c's pointer is set before it; the pointer walk written as a `for` misses (340). Taken only when the body reads neither the pointer nor the counter and neither is read after the loop. Case: an N64 racing game's search of a table of counted name lists (KMC GCC 2.7.2 -G0 -mips3 -O2, 51 instructions), 466 -> 418 on m2c's form, 101 -> 0 after guarded_goto_count_for writes its inner loop.",
+  "families": [
+    "goto_table_walk_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<amp>&?)\\s*(?P<g>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;(?P<body>(?:(?!\\b(?:continue|break|(?P=loop)|(?P=p)|(?P=i))\\b)[\\s\\S])*?)\\n[ \\t]*(?P<ol>@IDENT@)[ \\t]*:[ \\t]*\\n[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<end>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=end)[ \\t]*:)(?![\\s\\S]*\\b(?:(?P=loop)|(?P=p)|(?P=i))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{in}{t} = ({amp}{g})[{i}];{body}\n{in}{ol}:;\n{lead}}\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<amp>&?)\\s*(?P<g>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;(?P<body>(?:(?!\\b(?:continue|break|(?P=loop)|(?P=p)|(?P=i))\\b)[\\s\\S])*?)\\n[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<end>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=end)[ \\t]*:)(?![\\s\\S]*\\b(?:(?P=loop)|(?P=p)|(?P=i))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{in}{t} = ({amp}{g})[{i}];{body}\n{lead}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "goto_table_walk_index_for"
+  }
+}
