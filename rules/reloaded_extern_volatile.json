@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "reloaded_extern_volatile",
-  "description": "An extern scalar the target loads twice in a row (`lui $at, %hi(G); lwc1 $fv1, %lo(G)($at); lui $at, %hi(G); lwc1 $ft1, %lo(G)($at)`, no store or label between) declared `volatile`: no optimising pass reloads a plain global it has just loaded, so the source read it twice and the game's declaration was volatile (a timer an interrupt updates). Written `dt = G - last; last = G;` with a plain `extern f32 G;`, cse makes one load. KMC GCC 2.7.2 -O2, a 127-instruction frame-time update: 1992 -> 1447 alone; with loop_float_product_hoist and the library's store_run_move and byte_pointer_record_view, 0.",
+  "description": "An extern scalar the target loads twice in a row (`lui $at, %hi(G); lwc1 $fv1, %lo(G)($at); lui $at, %hi(G); lwc1 $ft1, %lo(G)($at)`, no store or label between, or with up to two other globals' loads between: `lw G; lw H; lw G; lw H`) declared `volatile`: no optimising pass reloads a plain global it has just loaded, so the source read it twice and the game's declaration was volatile (a timer an interrupt updates). Written `dt = G - last; last = G;` with a plain `extern f32 G;`, cse makes one load. KMC GCC 2.7.2 -O2, a 127-instruction frame-time update: 1992 -> 1447 alone; with loop_float_product_hoist and the library's store_run_move and byte_pointer_record_view, 0. Two globals read twice each with their loads interleaved (`A->x = G; A->y = H; A->z = G; A->w = H;`, the target `lw G; lw H; lw G; lw H` before the four stores): KMC GCC 2.7.2 -O2, a 139-instruction N64 scheduler thread loop, both declared volatile 1565 -> 1160 (G alone 1400, H alone 1820).",
   "families": [
     "reloaded_extern_volatile",
     "reloaded_extern_volatile_one"
@@ -16,7 +16,7 @@
       "match": "^(?P<lead>extern[ \\t]+)(?P<type>f32|f64|float|double|s32|u32|int|s16|u16|s8|u8)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
       "where": [
         {
-          "asm_matches": "^(?:lui \\$\\w+, %hi\\({g}\\)\\n)?(?P<op>l(?:w|h|hu|b|bu|wc1|dc1|d)) \\$\\w+, %(?:lo|gp_rel)\\({g}\\)\\(\\$\\w+\\)\\n(?:lui \\$\\w+, %hi\\({g}\\)\\n)?(?P=op) \\$\\w+, %(?:lo|gp_rel)\\({g}\\)\\(\\$\\w+\\)$"
+          "asm_matches": "^(?:lui \\$\\w+, %hi\\({g}\\)\\n)?(?P<op>l(?:w|h|hu|b|bu|wc1|dc1|d)) \\$\\w+, %(?:lo|gp_rel)\\({g}\\)\\(\\$\\w+\\)\\n(?:(?:lui \\$\\w+, %hi\\((?!{g}\\))\\w+\\)\\n)?l(?:w|h|hu|b|bu|wc1|dc1|d) \\$\\w+, %(?:lo|gp_rel)\\((?!{g}\\))\\w+\\)\\(\\$\\w+\\)\\n)?(?:(?:lui \\$\\w+, %hi\\((?!{g}\\))\\w+\\)\\n)?l(?:w|h|hu|b|bu|wc1|dc1|d) \\$\\w+, %(?:lo|gp_rel)\\((?!{g}\\))\\w+\\)\\(\\$\\w+\\)\\n)?(?:lui \\$\\w+, %hi\\({g}\\)\\n)?(?P=op) \\$\\w+, %(?:lo|gp_rel)\\({g}\\)\\(\\$\\w+\\)$"
         }
       ],
       "replace": "{lead}volatile {type} {g};"
