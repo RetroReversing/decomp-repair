@@ -111,6 +111,25 @@ pub struct Guard {
     pub group: String,
     pub others: Vec<String>,
     pub asm: Option<String>,
+    /// `unnamed_in_body`, beside `asm_matches`: the first match whose group of this name the body never names.
+    pub unnamed: Option<String>,
+}
+
+/// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
+pub const ASM_CAPTURE: &str = r"\{asm:([A-Za-z_]\w*)\}";
+
+/// `text` with each `{asm:name}` written out; a name nothing captured stays as it is.
+fn fill_captures(text: &[char], captured: &[(String, Text)]) -> Text {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(ASM_CAPTURE), text, 0, text.len()) {
+        let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let Some((_, value)) = captured.iter().find(|(n, _)| *n == name) else { continue };
+        out.extend_from_slice(&text[at..m[0].unwrap()]);
+        out.extend_from_slice(value);
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&text[at..]);
+    out
 }
 
 /// The `{group}` slots of an `asm_matches` pattern. A name starts with a letter, so a count (`a{2}`) is never one.
@@ -309,6 +328,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let template_re = re(r"\{(\w+)(?::(strip))?\}");
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
     let parameters = signature_span(&part);
+    // what the first edit's `asm_matches` captured, for the prepended line
+    let mut first_captured: Vec<(usize, Vec<(String, Text)>)> = vec![];
     for (pattern, site) in &compiled {
         let spans: Vec<(usize, usize)> = match site.place {
             Place::Body => vec![(part.opening, part.end)],
@@ -322,12 +343,29 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if taken.iter().any(|&(a, b)| a <= start && start < b) {
                 continue;
             }
+            let mut captured: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
                 if let Some(wanted) = &g.asm {
                     let filled = fill_asm_slots(&cs(wanted), |n| {
                         strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
                     });
-                    return Regex::new(&filled, MULTILINE).is_ok_and(|p| p.search(&code, 0).is_some());
+                    let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
+                    let body = slice(&code_text, part.opening, part.end);
+                    let found_match = p.find_all(&code).into_iter().find(|m| {
+                        g.unnamed.as_ref().is_none_or(|wanted| {
+                            group_text(&code, m, &p.names, wanted).is_some_and(|value| {
+                                let word = format!(r"(?<![\w.>]){}\b", escape(value).iter().collect::<String>());
+                                !value.is_empty() && super::rx(&[&cs(&word)], 0).search(body, 0).is_none()
+                            })
+                        })
+                    });
+                    let Some(m) = found_match else { return false };
+                    for name in p.names.keys() {
+                        if let Some(value) = group_text(&code, &m, &p.names, name) {
+                            captured.push((name.clone(), value.to_vec()));
+                        }
+                    }
+                    return true;
                 }
                 let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
                 if g.equals_any {
@@ -342,12 +380,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if !holds {
                 continue;
             }
+            let template = fill_captures(&site.template, &captured);
             let mut out: Text = vec![];
             let mut at = 0;
             let mut written: Vec<(usize, usize)> = vec![];
-            for t in finditer(&template_re, &site.template, 0, site.template.len()) {
-                out.extend_from_slice(&site.template[at..t[0].unwrap()]);
-                let gname: String = site.template[t[2].unwrap()..t[3].unwrap()].iter().collect();
+            for t in finditer(&template_re, &template, 0, template.len()) {
+                out.extend_from_slice(&template[at..t[0].unwrap()]);
+                let gname: String = template[t[2].unwrap()..t[3].unwrap()].iter().collect();
                 if let Some((mut a, mut b)) = pattern.names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
                     if t[4].is_some() {
                         let text = &code_text[a..b];
@@ -360,7 +399,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 at = t[1].unwrap();
             }
-            out.extend_from_slice(&site.template[at..]);
+            out.extend_from_slice(&template[at..]);
             // The pattern saw a literal as spaces, so it may have matched one where it meant whitespace (`f\(\s*,`), cut one
             // in half, or taken two different ones for a repeated group. A literal no group carries would be dropped
             // without the rule knowing: no edit there.
@@ -373,6 +412,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 continue;
             }
             found.push((start, hit[1].unwrap(), out));
+            first_captured.push((start, captured));
             taken.push((start, hit[1].unwrap()));
         }
     }
@@ -381,12 +421,16 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         return Some(vec![]);
     }
     let mut proto: Vec<Edit> = vec![];
-    if let Some((p, text)) = &prepend {
+    if let Some((_, text)) = &prepend {
+        first_captured.sort_by_key(|c| c.0);
+        let captured = first_captured.first().map(|c| c.1.as_slice()).unwrap_or_default();
+        let (raw, _) = rule.prepend.as_ref().unwrap();
+        let Ok(p) = Regex::new(&fill_captures(raw, captured), MULTILINE) else { return Some(vec![]) };
         let mut hay = source.to_vec();
         hay.push('\n');
         hay.extend_from_slice(header);
         if p.search(&hay, 0).is_none() {
-            proto.push((top, top, (*text).clone()));
+            proto.push((top, top, fill_captures(text, captured)));
         }
     }
     let family = |t: &Text| t.iter().collect::<String>();
@@ -447,9 +491,10 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                             let kind: String = text(p[0]).iter().collect();
                             if kind == "asm_matches" {
                                 let asm = Some(text(p[1]).iter().collect());
-                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm };
+                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None };
                             }
                             Guard {
+                                unnamed: None,
                                 asm: None,
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",
                                 differs: text(p[0]).iter().collect::<String>() == "group_differs",

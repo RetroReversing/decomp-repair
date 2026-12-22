@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "inserted_volatile_read_lbu",
+  "description": "A discarded volatile read of a global no statement names, inserted from the target: it builds the address (`addiu r, r, %lo(G)`) and loads through it into the same register (`lbu r, 0x0(r)`), a value nothing reads, and the C has no trace of `G`. Written `(void)*(volatile unsigned char *)&G;` before each top-level statement of the body, one child per position, with `extern u8 G;` where `G` is not declared. KMC GCC 2.7.2 N64 menu handlers: 480 -> 0, 460 -> 0 and 445 -> 0.",
+  "families": [
+    "inserted_volatile_read_lbu"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>(?:    )?)(?=(?:if|for|while|switch|do)\\b|(?!(?:return|else|goto|case|default|break|continue|extern|static|const|volatile|register|typedef|struct|union|unsigned|signed)\\b)(?![A-Za-z_]\\w*[ \\t]+\\**[ \\t]*[A-Za-z_])[A-Za-z_*({])",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\((?P<g>\\w+)\\)\\n(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?(?:(?!s[bhwd] (?P=r), )(?!(?:addiu|addu|move|or) \\$\\w+, (?P=r)\\b)[^\\n]*\\n)?lbu (?P=r), 0x0\\((?P=r)\\)$",
+          "unnamed_in_body": "g"
+        }
+      ],
+      "replace": "{lead}(void)*(volatile unsigned char *)&{asm:g};\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "inserted_volatile_read_lbu",
+    "each": {
+      "family": "inserted_volatile_read_lbu",
+      "when_sites_over": 1,
+      "max": 15
+    }
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:g}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern u8 {asm:g};\n"
+  }
+}

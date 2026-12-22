@@ -253,6 +253,13 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     for guard in guards {
         out.extend(guard_problems(guard, &compiled)?);
     }
+    for m in crate::modules::pattern_repairs::re(rules::ASM_CAPTURE).find_all(&template) {
+        let name: String = template[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let captured = guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))));
+        if !captured {
+            out.push(format!("\"replace\" names {{asm:{name}}}, which no \"asm_matches\" of the site captures"));
+        }
+    }
     Some(out)
 }
 
@@ -305,6 +312,15 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches"]) {
         return Some(asm_matches_problems(guard.get("asm_matches").unwrap(), compiled));
+    }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches", "unnamed_in_body"]) {
+        let pattern = guard.get("asm_matches").unwrap();
+        let mut out = asm_matches_problems(pattern, compiled);
+        let group = guard.get("unnamed_in_body").and_then(Json::as_str).unwrap_or("");
+        if group.is_empty() || !pattern.as_str().is_some_and(|p| p.contains(&format!("(?P<{group}>"))) {
+            out.push("\"unnamed_in_body\" names a (?P<name>...) group of its \"asm_matches\" pattern".into());
+        }
+        return Some(out);
     }
     Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches", guard.repr())])
 }
@@ -493,7 +509,8 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .iter()
                 .map(|g| {
                     if let Some(pattern) = g.get("asm_matches").and_then(Json::as_str) {
-                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()) };
+                        let unnamed = g.get("unnamed_in_body").and_then(Json::as_str).map(str::to_string);
+                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()), unnamed };
                     }
                     let equals_any = g.get("group_equals_any").is_some();
                     let differs = g.get("group_differs").is_some();
@@ -508,6 +525,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                             _ => texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
                         },
                         asm: None,
+                        unnamed: None,
                     }
                 })
                 .collect(),
