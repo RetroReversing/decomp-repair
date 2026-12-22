@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "defaulted_argument_call_arms",
+  "description": "m2c's one call after a conditionally overwritten argument, `v = a; if (c) { v = K; } f(x, v, y);` (v read nowhere else after), written as a call in each arm, `if (c) { f(x, K, y); } else { f(x, a, y); }`: GCC cross-jumps the two calls, so each path loads the shared arguments itself and the argument register is only written where the value differs. Case: a SN GCC 2.8.1 -O2 name lookup (and a second function of the same file): 500 -> 0 from the exact source with m2c's spelling of the call.",
+  "families": [
+    "defaulted_argument_call_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:@IDENT@|-?(?:0x[0-9A-Fa-f]+|\\d+)));[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k>(?:@IDENT@|-?(?:0x[0-9A-Fa-f]+|\\d+)));[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<call>(?:@IDENT@ = )?@IDENT@)\\((?P<pre>(?:(?:[^;(){}]|@PARENS@)*?, )?)(?P=v)(?P<post>(?:, [^;{}]*?)?)\\);(?![\\s\\S]*?\\b(?P=v)\\b)",
+      "replace": "{lead}if ({cond}) {\n{lead}    {call}({pre}{k}{post});\n{lead}} else {\n{lead}    {call}({pre}{a}{post});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "defaulted_argument_call_arms"
+  }
+}
