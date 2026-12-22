@@ -55,7 +55,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let k = to_string(group(&after_chars, &om, 2));
             // the pointer has to be set where the hoisted copy is taken, and stay as it is from there on
             let changes = re(&format!(
-                r"(?<![\w.>]){ptr}\s*(?:(?:[-+*/%|&^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{ptr}(?![\w\[.]|\s*->)"
+                r"(?<![\w.>]){ptr}\s*(?:(?:[-+*/%|&^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{ptr}(?![\w\[.]|\s*->)"
             ));
             if changes.search(&after_chars, 0).is_some() {
                 continue;
