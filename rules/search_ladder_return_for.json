@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "search_ladder_return_for",
+  "description": "The clean-structure form of m2c's counted search that returns the index it finds, `i = 0; if (n > 0) { for (;;) { if (C) { return i; } else { i += 1; if (i >= n) { goto end; } continue; } break; } } end:`, written as the `for (i = 0; i < n; i++) { if (C) { return i; } }` it came from, the label kept (plain statements before the test, such as a search's staged base pointer, stay in the body). The `for`'s copied entry test gives GCC 2.7.2 (KMC) the 8-byte frame of the target by itself, so a search's unread frame pad (`u8 __repair_frame[N];`, added to make m2c's form reach that frame) is dropped in the same child: with the pad the loop is 8 bytes too large (2), the pad alone is search_frame_pad_drop's but from the ladder it does nothing (375). The second site is the same ladder after late_constant_local, its guard against a local set to 0 just after the counter (`i = 0; z = 0; if (n > z)`), `z` read nowhere else: the copy goes with the ladder and its declaration is left unread. Taken only on a signed compare (`slt`) and a found arm that ends in `return` with no other `goto`, `break` or `continue`. Case: an N64 racing game's search of a table of 0x38-byte records by one halfword column (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 25 instructions), 75 -> 0 on the typed ladder; the library's best from it was late_constant_local's 2 with no way on.",
+  "families": [
+    "search_ladder_return_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?:^[ \\t]*u8[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?=(?:(?!\\b__repair_frame\\b)[\\s\\S])*$))?(?P<decls>(?:(?!\\b(?:__repair_frame|for|goto)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{\\s*for\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{[ \\t]*\\n(?P<pre>(?:(?!\\b(?:continue|break|goto|return|if|else|for|while|do|switch)\\b)[^{}])*?)[ \\t]*if\\s*\\((?P<cond>[^\\n{}]*)\\)\\s*\\{\\s*(?P<hit>(?:(?!\\b(?:continue|break|goto)\\b)[^{}])*?\\breturn\\b[^;{}]*;)\\s*\\}\\s*else\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*continue\\s*;\\s*\\}\\s*break\\s*;\\s*\\}\\s*\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=out)[ \\t]*:)",
+      "where": [
+        {
+          "asm_matches": "^slt \\$\\w+, \\$\\w+, \\$\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{decls}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{pre}{lead}    if ({cond:strip}) {\n{lead}        {hit:strip}\n{lead}    }\n{lead}}\n{tail}"
+    },
+    {
+      "match": "(?:^[ \\t]*u8[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?=(?:(?!\\b__repair_frame\\b)[\\s\\S])*$))?(?P<decls>(?:(?!\\b(?:__repair_frame|for|goto)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<z>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*(?P=z)\\s*\\)\\s*\\{\\s*for\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{[ \\t]*\\n(?P<pre>(?:(?!\\b(?:continue|break|goto|return|if|else|for|while|do|switch)\\b)[^{}])*?)[ \\t]*if\\s*\\((?P<cond>[^\\n{}]*)\\)\\s*\\{\\s*(?P<hit>(?:(?!\\b(?:continue|break|goto)\\b)[^{}])*?\\breturn\\b[^;{}]*;)\\s*\\}\\s*else\\s*\\{\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*continue\\s*;\\s*\\}\\s*break\\s*;\\s*\\}\\s*\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=out)[ \\t]*:)(?![\\s\\S]*\\b(?P=z)\\b)",
+      "where": [
+        {
+          "asm_matches": "^slt \\$\\w+, \\$\\w+, \\$\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{decls}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{pre}{lead}    if ({cond:strip}) {\n{lead}        {hit:strip}\n{lead}    }\n{lead}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "search_ladder_return_for"
+  }
+}
