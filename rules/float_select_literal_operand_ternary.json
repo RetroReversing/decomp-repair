@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "float_select_literal_operand_ternary",
+  "description": "m2c's float operand chosen from two literals, `v = K1; [one statement that does not name v;] if (C) { v = K2; } x = e / v;` (or `* v`), with `v` read nowhere after, written as the source had it: the choice in the operand itself, `x = e / ((C) ? K2 : K1);`, the statement between kept before it and `v`'s declaration dropped. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) then converts the dividend before the test (`mtc1 $v0; cvt.s.w` ahead of `lui $at, 0x4248; mtc1 $at, $f0; beqz`), as the target has it; with the local it loads K1 first and converts the dividend after the join. C must have no side effects (no `++`, `--`, assignment or call). An N64 audio manager's frame-size computation, `fsize = (f32) outputRate / (osTvType != 0 ? 60.0f : 50.0f);`: 1115 -> 60 (the remaining 60 was a store order).",
+  "families": [
+    "float_select_literal_operand_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s",
+        "mul.s",
+        "div.d",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;[ \\t]*\\n(?P<mid>(?P=lead)(?![^;\\n]*\\b(?P=v)\\b)[^;{}\\n]+;[ \\t]*\\n)(?P=lead)if\\s*\\((?P<c>(?![^\\n]*?(?:\\+\\+|--))(?:[^;{}\\n=()]|[!=<>]=)+?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k2>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)(?P<x>[^;{}=\\n]+?)\\s*=\\s*(?P<e>[^;{}=\\n]+?)\\s*(?P<op>[*/])\\s*(?P=v)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{mid}{lead}{x:strip} = {e:strip} {op} (({c:strip}) ? {k2} : {k1});",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>(?![^\\n]*?(?:\\+\\+|--))(?:[^;{}\\n=()]|[!=<>]=)+?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k2>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)(?P<x>[^;{}=\\n]+?)\\s*=\\s*(?P<e>[^;{}=\\n]+?)\\s*(?P<op>[*/])\\s*(?P=v)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{x:strip} = {e:strip} {op} (({c:strip}) ? {k2} : {k1});",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_select_literal_operand_ternary"
+  }
+}
