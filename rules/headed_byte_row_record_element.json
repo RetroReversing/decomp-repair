@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "headed_byte_row_record_element",
+  "description": "A row of a table that starts at a constant offset behind a global base, reached by byte arithmetic, `p = (G + (i * 0x18)) + 0xF0C;` and `*(u32 *)((s8 *)(G + (((i * 3) << 3))) + 0xF18)` (or `(i * 0x18) + G`), written as the row's element of a record, `((struct { u8 pad[0xF0C]; u8 e[1][0x18]; } *) G)->e[i]`, every site in one child. IDO -O1 adds the byte sum's scaled index first and the base second, or shifts it into another temporary (`sll $t1, $t4, 3; addu $t0, $t1, $t7`); the element scales in one register and adds the base first (`sll $t4, $t4, 3; addu $t1, $t7, $t4`), as the target does, and two offsets from one row still share the sum. Taken only where the target adds the loaded global as the first operand. headed_table_record_element is the ten-column word table. Case: a 927-instruction N64 score-table update (IDO 5.3 -O1 -mips1 -G 0) with three such tables, twelve sites, 3962 -> 3292.",
+  "families": [
+    "headed_byte_row_record_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>[us](?:8|16|32)|f32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[us]8\\s*\\*\\s*\\)\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*\\(+\\s*(?P<i>@IDENT@)\\s*\\*\\s*3\\s*\\)\\s*<<\\s*3\\s*\\)+\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "replace": "*({t} *) ((struct { u8 pad[{k}]; u8 e[1][0x18]; } *) {g})->e[{i}]",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)[\\s\\S]{0,200}?\\naddu \\$\\w+, (?P=r), "
+        }
+      ]
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>[us](?:8|16|32)|f32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[us]8\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\+\\s*(?P<g>@IDENT@)\\s*\\)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "replace": "*({t} *) ((struct { u8 pad[{k}]; u8 e[1][{n}]; } *) {g})->e[{i}]",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)[\\s\\S]{0,200}?\\naddu \\$\\w+, (?P=r), "
+        }
+      ]
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>[us](?:8|16|32)|f32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[us]8\\s*\\*\\s*\\)\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "replace": "*({t} *) ((struct { u8 pad[{k}]; u8 e[1][{n}]; } *) {g})->e[{i}]",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)[\\s\\S]{0,200}?\\naddu \\$\\w+, (?P=r), "
+        }
+      ]
+    },
+    {
+      "match": "(?<==) ?\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)(?=\\s*;)",
+      "replace": " ((struct { u8 pad[{k}]; u8 e[1][{n}]; } *) {g})->e[{i}]",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)[\\s\\S]{0,200}?\\naddu \\$\\w+, (?P=r), "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "headed_byte_row_record_element"
+  }
+}
