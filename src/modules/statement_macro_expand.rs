@@ -1,4 +1,6 @@
 //! statement_macro_expand.py: a function-like `#define` used inside the function, written out where it is used.
+//! Added since: an object-like `#define OFF (expr)` of the source is written out too. While the body says `OFF`, no record
+//! repair sees the subscript it stands for.
 use super::csource::{find, strip};
 use super::pattern_repairs::{close_paren, find_text, finditer, group, re, re_m, slice};
 use super::{cs, escape};
@@ -58,6 +60,56 @@ fn macros(source: &[char], upto: usize) -> Vec<Macro> {
         }
     }
     found
+}
+
+/// The source's object-like macros whose replacement is an expression: balanced brackets, no braces, semicolons or `#`.
+fn objects(source: &[char], upto: usize) -> Vec<Macro> {
+    let define = re_m(&format!(r"^[ \t]*#[ \t]*define[ \t]+({ID})(?![\w(])[ \t]+([^\n\\]+?)[ \t]*$"));
+    let comment = re(r"/\*.*?\*/|//.*");
+    let mut found: Vec<Macro> = vec![];
+    for hit in finditer(&define, source, 0, upto) {
+        let body = strip(&super::csource::sub(&comment, group(source, &hit, 2), &[])).to_vec();
+        let depth = body.iter().try_fold(0i32, |depth, &c| {
+            let depth = depth + i32::from(c == '(' || c == '[') - i32::from(c == ')' || c == ']');
+            (depth >= 0 && !"{};#=\"".contains(c)).then_some(depth)
+        });
+        if body.is_empty() || depth != Some(0) {
+            continue;
+        }
+        let m = Macro { name: group(source, &hit, 1).to_vec(), params: vec![], body, define: slice(source, hit[0].unwrap(), hit[1].unwrap()).to_vec() };
+        match found.iter_mut().find(|f| f.name == m.name) {
+            Some(slot) => *slot = m,
+            None => found.push(m),
+        }
+    }
+    found
+}
+
+/// Each object-like macro of `defs` written out in `text`, parenthesised unless it is one word or already is.
+fn expand_objects(text: &[char], defs: &[Macro]) -> Text {
+    let word = re(&format!(r"(?<![\w.])(?<!->)({ID})\b"));
+    let mut out = text.to_vec();
+    for _ in 0..MAX_DEPTH {
+        let next = super::csource::sub_with(&word, &out, |t, m| {
+            let w = group(t, m, 1);
+            match defs.iter().find(|d| d.name == w) {
+                Some(d) => {
+                    let whole = d.body.first() == Some(&'(') && close_paren(&d.body, 0) == Some(d.body.len());
+                    if whole || d.body.iter().all(|c| c.is_alphanumeric() || *c == '_') {
+                        d.body.clone()
+                    } else {
+                        [&['('][..], &d.body, &[')']].concat()
+                    }
+                }
+                None => w.to_vec(),
+            }
+        });
+        if next == out {
+            break;
+        }
+        out = next;
+    }
+    out
 }
 
 /// `_arguments(text, at)`: the arguments of the call whose `(` is at `at` and the position after its `)`.
@@ -122,14 +174,15 @@ fn expand(text: &[char], defs: &[Macro], depth: usize) -> Option<Text> {
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
     let defs = macros(source, sp.0);
-    if defs.is_empty() {
-        return vec![];
-    }
+    let constants = objects(source, sp.0);
     let text = slice(source, sp.0, sp.1);
-    if !defs.iter().any(|m| re(&format!(r"(?<![\w.>]){}\s*\(", escape(&m.name).iter().collect::<String>())).search(text, 0).is_some()) {
+    let used = |m: &Macro, call: &str| re(&format!(r"(?<![\w.>]){}{call}", escape(&m.name).iter().collect::<String>())).search(text, 0).is_some();
+    let calls = defs.iter().any(|m| used(m, r"\s*\("));
+    if !calls && !constants.iter().any(|m| used(m, r"\b")) {
         return vec![];
     }
-    let Some(expanded) = expand(text, &defs, 0) else { return vec![] };
+    let expanded = if calls { expand(text, &defs, 0) } else { Some(text.to_vec()) };
+    let Some(expanded) = expanded.map(|t| expand_objects(&t, &constants)) else { return vec![] };
     if expanded == text {
         return vec![];
     }
@@ -143,6 +196,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             child = without;
         }
     }
+    for m in &constants {
+        let without = replace_first_empty(&child, &m.define);
+        if re(&format!(r"(?<![\w.>]){}\b", escape(&m.name).iter().collect::<String>())).search(&without, 0).is_none() {
+            child = without;
+        }
+    }
     vec![(FAMILY.to_string(), child)]
 }
 
@@ -151,5 +210,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "statement_macro_expand.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_object_like_define_is_written_out_with_the_macro_that_takes_it() {
+        let src = "#define FLT(sym, o) (*(f32 *)((sym) + (o)))\n#define OFF ((s32)arg0 * 0x30)\nvoid f(u8 arg0) {\n    FLT(D_1, OFF) = 0.0f;\n}\n";
+        let out: String = variants(&cs(src), &cs("f")).remove(0).1.into_iter().collect();
+        assert!(out.contains("(*(f32 *)((D_1) + (((s32)arg0 * 0x30)))) = 0.0f;") && !out.contains("define"), "{out}");
     }
 }

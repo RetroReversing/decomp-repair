@@ -149,6 +149,46 @@ fn top_tested_ranges(part: &View) -> Vec<(usize, usize, usize)> {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let mut out = merges(source, name);
+    out.extend(suffix_pairs_together(source, name).map(|child| (FAMILY.to_string(), child)));
+    out
+}
+
+/// Every m2c `X_N` merged into its `X` at once, each merge one `merges` offers on the text the earlier ones made (so
+/// with its liveness checks). `None` unless two or more apply: each alone can leave the score where it was, or worse,
+/// where the pair is exact (two goto loops' counters and their previous-index locals, KMC GCC 2.7.2).
+fn suffix_pairs_together(source: &[char], name: &[char]) -> Option<Text> {
+    let locals = |text: &[char]| -> Vec<Text> {
+        view(text, name).map(|part| locals_for(&part).iter().map(|d| d.name(&part).to_vec()).collect()).unwrap_or_default()
+    };
+    let mentions = |text: &[char], name: &[char]| re(&format!(r"(?<![\w.>]){}\b", esc(name))).find_all(text).len();
+    let suffixed = re(r"(\w+?)_\d+\Z");
+    let (mut text, mut merged) = (source.to_vec(), 0);
+    while merged < 8 {
+        let before = locals(&text);
+        // two names to merge at all: most functions stop here without trying a single merge
+        let pairs: Vec<&Text> = before.iter().filter(|n| suffixed.match_at(n, 0).is_some_and(|m| before.iter().any(|b| b.as_slice() == group(n, &m, 1)))).collect();
+        if pairs.len() + merged < 2 || pairs.is_empty() {
+            break;
+        }
+        let next = merges(&text, name).into_iter().filter(|(family, _)| family == FAMILY).map(|(_, child)| child).find(|child| {
+            let after = locals(child);
+            let gone: Vec<&Text> = before.iter().filter(|n| !after.contains(n)).collect();
+            gone.len() == 1 && pairs.contains(&gone[0]) && {
+                // into its own `X`, which then holds both lives' mentions (all but the dropped declaration)
+                let m = suffixed.match_at(gone[0], 0).unwrap();
+                let base = group(gone[0], &m, 1);
+                mentions(child, base) + 1 == mentions(&text, base) + mentions(&text, gone[0])
+            }
+        });
+        let Some(next) = next else { break };
+        text = next;
+        merged += 1;
+    }
+    (merged >= 2).then_some(text)
+}
+
+fn merges(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let mut decls = locals_for(&part);
     decls.extend(long_locals(&part));
@@ -315,6 +355,16 @@ mod tests {
         let fresh = cs("void f(s32 n, s32 d, s32 y) {\n    s32 acc;\n    s32 i;\n    s32 span;\n\n    acc = n << 8;\n    i = 0;\n    while (i < n) {\n        acc = d;\n        out(acc, i);\n        span = y + 16;\n        out(span, 0);\n        i += 16;\n    }\n}\n");
         let kids = variants(&fresh, &cs("f"));
         assert!(kids.iter().any(|(_, t)| t.iter().collect::<String>().contains("acc = y + 16")), "{kids:?}");
+    }
+
+    #[test]
+    fn every_suffixed_pair_is_also_merged_in_one_child() {
+        let source = cs("void f(void) {\n    s32 a;\n    s32 b;\n    s32 a_2;\n    s32 b_2;\n\n    a = 1;\n    b = 2;\n    use(a, b);\n    a_2 = 3;\n    b_2 = 4;\n    use(a_2, b_2);\n}\n");
+        let children = variants(&source, &cs("f"));
+        assert!(children.iter().any(|(_, t)| {
+            let t: String = t.iter().collect();
+            !t.contains("a_2") && !t.contains("b_2") && t.contains("use(a, b);\n    a = 3;")
+        }), "{children:?}");
     }
 
     #[test]
