@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_two_label_shared_step_while",
+  "families": [
+    "goto_two_label_shared_step_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's walk over variable-size blocks: `v = NULL; if (s < end) { loop: ..; if (c1) { ..; n = X; goto step; } if (c2) { ..; v = r; if (i != m) { goto size; } } else { size: n = Y; step: ..; v = NULL; if (s < end) { goto loop; } } } return v;` becomes `while (s < end) { ..; if (c1) { ..; n = X; } else { if (c2) { ..; if (i == m) { return r; } } n = Y; } ..; } return NULL;`. Case: an N64 pool-block search (KMC GCC 2.7.2 -O2 -g), 588 -> 219 with the buffer and split steps.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = NULL;\\n[ \\t]*if \\((?P<s>@IDENT@) < (?P<end>@IDENT@)\\) \\{\\n[ \\t]*(?P<loop>@IDENT@):\\n(?P<a>[^{}]*?)if \\((?P<c1>[^;{}]+)\\) \\{\\n(?P<b>(?:(?!\\bgoto\\b)[^{}])*?)(?P<v2>@IDENT@) = (?P<x>[^;{}]+);\\n[ \\t]*goto (?P<l12>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P<c2>[^{}]+)\\) \\{(?P<d>[\\s\\S]*?)\\b(?P=v) = (?P<r>[^;{}]+);\\n[ \\t]*if \\((?P<n>@IDENT@) != (?P<m>@IDENT@)\\) \\{\\n[ \\t]*goto (?P<l11>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=l11):\\n[ \\t]*(?P=v2) = (?P<y>[^;{}]+);\\n(?P=l12):\\n(?P<step>(?:(?!\\bif\\b)[^{}])*?)[ \\t]*(?P=v) = NULL;\\n[ \\t]*if \\((?P=s) < (?P=end)\\) \\{\\n[ \\t]*goto (?P=loop);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*return (?P=v);",
+      "replace": "{lead}while ({s} < {end}) {\n{a}if ({c1}) {\n{b}{v2} = {x};\n{lead}    } else {\n{lead}    if ({c2}) {{d}\n{lead}        if ({n} == {m}) {\n{lead}            return {r};\n{lead}        }\n{lead}    }\n{lead}    {v2} = {y};\n{lead}    }\n{step}{lead}}\n{lead}return NULL;"
+    }
+  ],
+  "children": {
+    "all": "goto_two_label_shared_step_while"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "aligned_step_split",
+  "families": [
+    "aligned_step_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A cursor stepped and aligned in one statement, `p = (p + n + 0x1F) & ~0x1F;`, written as the two the target shows, `p += n; p = (p + 0x1F) & ~0x1F;`: the sum lands in the cursor's own register and the rounding in a scratch one. Gated on that triple in the target. Case: an N64 pool-block walk (KMC GCC 2.7.2 -O2 -g), 10 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@) = \\((?P=x) \\+ (?P<y>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) & (?P<m>~0x[0-9A-Fa-f]+|~\\d+|-\\d+);",
+      "where": [
+        {
+          "asm_matches": "addu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\n(?:\\.L[0-9A-Fa-f]+:\\n)?addiu (?P<t>\\$\\w+), (?P=r), 0x[0-9A-F]+\\nand (?P=r), (?P=t), \\$\\w+"
+        }
+      ],
+      "replace": "{ind}{x} += {y};\n{ind}{x} = ({x} + {k}) & {m};"
+    }
+  ],
+  "children": {
+    "all": "aligned_step_split"
+  }
+}

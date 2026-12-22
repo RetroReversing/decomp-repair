@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "loop_head_cursor_copy_for_last_read",
+  "families": [
+    "loop_head_cursor_copy_for_last_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A block pointer copied from the walking cursor at the loop's head and used for the last header read: `while (p < end) { __typeof__(p) p_blk = p; ..; n = (M2C_FIELD(p_blk, u16 *, 2) * 4) + 0x20; }`. The target copies the cursor to a temporary in the first branch's delay slot and reads that size through the copy. Gated on that copy and read in the target. Case: an N64 pool-block search (KMC GCC 2.7.2 -O2 -g), 205 -> 0 as the last step.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\((?P<cur>@IDENT@) < (?P<end>@IDENT@)\\) \\{\\n(?P<mid>(?:(?!\\b(?P=cur)(?:_blk\\b| [-+]?=))[\\s\\S])*?)M2C_FIELD\\((?P=cur), (?P<ty>[^,()]+), (?P<off>\\d+)\\)(?P<post>(?: \\* \\d+)?\\) \\+ (?:0x[0-9A-Fa-f]+|\\d+);)",
+      "where": [
+        {
+          "asm_matches": "addu (?P<b>\\$t\\d), \\$s\\d, \\$zero\\n[\\s\\S]*?lhu \\$\\w+, 0x{off}\\((?P=b)\\)"
+        }
+      ],
+      "replace": "{lead}while ({cur} < {end}) {\n{lead}    __typeof__({cur}) {cur}_blk = {cur};\n{mid}M2C_FIELD({cur}_blk, {ty}, {off}){post}"
+    }
+  ],
+  "children": {
+    "all": "loop_head_cursor_copy_for_last_read"
+  }
+}

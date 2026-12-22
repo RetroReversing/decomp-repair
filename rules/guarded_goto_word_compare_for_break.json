@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_word_compare_for_break",
+  "families": [
+    "guarded_goto_word_compare_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's word-by-word comparison with two char cursors, `if (n > 0) { a = q; b = p; loop: if (*(s32 *)b == *(s32 *)a) { a += 4; i += 1; b += 4; if (i < n) { goto loop; } } }`, written as `for (i = 0; i < n; i++) { if (((s32 *) p)[i] != ((s32 *) q)[i]) { break; } }`. The cursors are not named afterwards. Case: an N64 pool-block search (KMC GCC 2.7.2 -O2 -g), 14 rows with the other steps.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<p1>@IDENT@) = (?P<b1>@IDENT@);\\n[ \\t]*(?P<p0>@IDENT@) = (?P<b0>@IDENT@);\\n(?P<loop>@IDENT@):\\n[ \\t]*if \\(\\*\\(s32 \\*\\)(?P=p0) == \\*\\(s32 \\*\\)(?P=p1)\\) \\{\\n[ \\t]*(?P=p1) \\+= 4;\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;\\n[ \\t]*(?P=p0) \\+= 4;\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\n[ \\t]*goto (?P=loop);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=p0)|(?P=p1))\\b)",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if (((s32 *) {b0})[{i}] != ((s32 *) {b1})[{i}]) {\n{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "\\((?P<i>@IDENT@) = 0, \\(\\((?P<a>\\(s32\\) M2C_FIELD\\([^;{}]+?\\)) < (?P<n>@IDENT@)\\) == 0\\)\\)(?=[\\s\\S]*?\\b(?P=i) \\+= 1;)",
+      "replace": "({a} >= {n})"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_word_compare_for_break"
+  }
+}
