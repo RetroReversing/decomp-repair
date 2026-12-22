@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_countdown_steps_for",
-  "description": "m2c's guarded count-down whose body ends stepping other locals, `if (n != 0) { do { ..; p += K; x += dx; y += dy; } while (--n != 0); }`, written as the loop it came from, `for (; n != 0; n--, p += K, x += dx, y += dy) { .. }` (up to the last three steps, locals only, moved into the header after the counter's; the body has no nested block, `break` or `continue`). IDO -O1 loads every stack variable for its step in the order the steps are written and hands out temporaries in rotation, so the counter's step first gives the target's registers, and the counter's halfword is read before the pointer. Measured on one N64 cone-vertex loop (127 insns, ido-5.3 -O1 -mips1 -G 0): this for 345 -> 250 (every register and order row), `n--;` first in the do-while's body 1185. The counted-up sibling is counted_do_while_step_for; a guard with nothing but the counter's step is ido_countdown_for_lines.",
+  "description": "m2c's guarded count-down whose body ends stepping other locals, `if (n != 0) { do { ..; p += K; x += dx; y += dy; } while (--n != 0); }`, written as the loop it came from, `for (; n != 0; n--, p += K, x += dx, y += dy) { .. }` (up to the last three steps, locals only, moved into the header after the counter's; the body has no nested block, `break` or `continue`). IDO -O1 loads every stack variable for its step in the order the steps are written and hands out temporaries in rotation, so the counter's step first gives the target's registers, and the counter's halfword is read before the pointer. Measured on one N64 cone-vertex loop (127 insns, ido-5.3 -O1 -mips1 -G 0): this for 345 -> 250 (every register and order row), `n--;` first in the do-while's body 1185. The counted-up sibling is counted_do_while_step_for; a guard with nothing but the counter's step is ido_countdown_for_lines. The last site is m2c's form of the same loop around a call at IDO -O2: the counter kept in the frame over the call shows as `spXX = n;` at the body's top, which nothing reads, and the steps come pointer first (`spXX = n; f(p, x); p += K; n -= 1;`); as statements the parameter's reload lands one instruction early (60). newtetris/func_800ABAB8 (171 instructions, IDO 5.3 -O2 -mips2): 60 -> 0 alone as the last step by hand.",
   "families": [
     "guarded_countdown_steps_for"
   ],
@@ -45,6 +45,21 @@
         }
       ],
       "replace": "for (; {n} != 0; {n}--, {a:strip}) {{body}\n}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n[ \\t]*(?P<sp>sp[0-9A-F]+)\\s*=\\s*(?P=n)\\s*;[ \\t]*\\n(?P<body>(?:(?!\\b(?:(?P=n)|(?P=sp)|break|continue)\\b)[^{}])*;[ \\t]*\\n)[ \\t]*(?P<a>(?!(?P=n)\\b)@IDENT@\\s*(?:\\+\\+|--|[-+]=\\s*[^;{}=]+?))\\s*;\\s*(?P=n)\\s*(?:--|-=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=sp)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sw (?P<n>\\$[av]\\d), \\w+\\(\\$sp\\)\\njal [^\\n]+\\n[^\\n]+\\nlw (?P=n), \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}for (; {n} != 0; {n}--, {a:strip}) {\n{body}{lead}}"
     }
   ],
   "children": {

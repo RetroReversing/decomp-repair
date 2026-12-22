@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "field_update_before_sibling_store",
-  "description": "A record field updated from itself (`F(p, 0x10) = base + F(p, 0x10) * K`) written after the store of a plain local to a sibling field, `F(p, 0) = v; F(p, 0x10) = E;`, where the target's loads for E come before that store: the update was the first statement, `F(p, 0x10) = E; F(p, 0) = v;`, and as1 moved its store into the block's branch slot. The hand-tuned form `t = E; F(p, 0) = v; F(p, 0x10) = t;` is the same two statements with the sum named, which costs its temporary register: written the same way, the local gone from them. IDO -O2; one N64 display-list relocation loop (ido-5.3 -O2 -mips2): m2c's draft 470 -> 155, the hand-tuned near-match 50 -> 25, and the order of each sum's operands (allocation_lever) then reaches 0. E must read the field it updates, must not read the sibling and must make no call; the stored value is a plain local.",
+  "description": "A record field updated from itself (`F(p, 0x10) = base + F(p, 0x10) * K`) written after the store of a plain local to a sibling field, `F(p, 0) = v; F(p, 0x10) = E;`, where the target's loads for E come before that store: the update was the first statement, `F(p, 0x10) = E; F(p, 0) = v;`, and as1 moved its store into the block's branch slot. The hand-tuned form `t = E; F(p, 0) = v; F(p, 0x10) = t;` is the same two statements with the sum named, which costs its temporary register: written the same way, the local gone from them. IDO -O2; one N64 display-list relocation loop (ido-5.3 -O2 -mips2): m2c's draft 470 -> 155, the hand-tuned near-match 50 -> 25, and the order of each sum's operands (allocation_lever) then reaches 0. E must read the field it updates, must not read the sibling and must make no call; the stored value is a plain local. The third site takes two sibling fields that are each stepped by a local, `F(p, 4) = F(p, 4) + base; F(p, 0) = F(p, 0) + base;`: m2c lists them in the order of the target's stores, which as1 turned round, so they are written in the order of its loads. newtetris/func_800ABAB8 (171 instructions, IDO 5.3 -O2 -mips2): 519 -> 39 with the other loops rolled.",
   "families": [
     "field_update_before_sibling_store",
     "field_update_before_sibling_store_one"
@@ -54,6 +54,23 @@
         }
       ],
       "replace": "{lead}{lhs} = {e:strip};\n{lead}{first}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*[su]32 \\*\\s*,\\s*(?P<a>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\([su]32\\)\\s*)?\\(\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*[su]32 \\*\\s*,\\s*(?P=a)\\s*\\)\\s*\\+\\s*@IDENT@\\s*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P<second>M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*[su]32 \\*\\s*,\\s*(?P<b>(?:0x)?[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*(?:\\([su]32\\)\\s*)?\\(\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*[su]32 \\*\\s*,\\s*(?P=b)\\s*\\)\\s*\\+\\s*@IDENT@\\s*\\)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, (?:0x)?{b}\\((?P<base>\\$\\w+)\\)\\nlw \\$\\w+, (?:0x)?{a}\\((?P=base)\\)\\n[^.]{1,200}?\\nsw \\$\\w+, (?:0x)?{a}\\((?P=base)\\)\\nsw \\$\\w+, (?:0x)?{b}\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{lead}{second}\n{lead}{first}"
     }
   ],
   "children": {
