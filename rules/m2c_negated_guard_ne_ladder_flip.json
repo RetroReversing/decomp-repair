@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "m2c_negated_guard_ne_ladder_flip",
+  "description": "m2c's `if (!(C)) { t = x; if (t != K) { ..A.. } else { ..B.. } tail } else { ..D.. }`, the arms of an `if (C) {..} else if (x == K) {..} else ..` chain it recovered upside down at both levels: both tests written the other way round in one child, `if (C) { D } else { t = x; if (t == K) { B } else { A } tail }`. Each flip alone moves the arms' blocks and is worse; the source's order needs both. Case: a 172-instruction N64 gear-ratio selector (KMC GCC 2.7.2 -G0 -mips3 -O2), 1135 -> 2115 or 2175 with one flip, 35 with both (then 0 with the arm stores inlined).",
+  "families": [
+    "m2c_negated_guard_ne_ladder_flip"
+  ],
+  "archs": [],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*(?P<c>@PARENS@)\\s*\\)\\s*\\{(?P<pre>[^{}]*?)\\bif\\s*\\(\\s*(?P<t>@IDENT@)\\s*!=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{(?P<x>@BODY@)\\}\\s*else\\s*\\{(?P<y>@BODY@)\\}(?P<post>[^{}]*)\\}\\s*else\\s*\\{(?P<z>@BODY@)\\}",
+      "replace": "{lead}if {c:strip} {{z}} else {{pre}if ({t} == {k}) {{y}} else {{x}}{post}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_negated_guard_ne_ladder_flip"
+  }
+}

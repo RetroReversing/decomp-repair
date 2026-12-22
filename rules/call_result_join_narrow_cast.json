@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "call_result_join_narrow_cast",
+  "description": "m2c's `v = f(...) << 0x10;` for a call whose halfword result is sign-extended across a join: the target shifts left in the arm (`jal f; ..; sll $v0, $v0, 16`, often in a `j`'s slot) and the shared tail shifts back (`sra $v0, $v0, 16`), which m2c drops, so its C keeps a shifted word. The source narrowed the result: `v = (s16) f(...);` (as m2c writes it in the arm that falls into the tail). `call_result_narrow_cast` covers the extension right after the call. Case: a 172-instruction N64 gear-ratio selector (KMC GCC 2.7.2 -G0 -mips3 -O2): all sites alone 5427 -> 8782 (one site 4947); after the arm flips and the call-first order 545 -> 35, and in a chain 615 -> 0 combined with `store_tail_into_arms`.",
+  "families": [
+    "call_result_join_narrow_cast",
+    "call_result_join_narrow_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*(?P<a>@PARENS@)\\s*<<\\s*(?:0x10|16)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^\\n]*\\n[^\\n]*\\n[^\\n]*\\n|[^\\n]*\\n)sll \\$v0, \\$v0, 16$"
+        }
+      ],
+      "replace": "{lead}{v} = (s16) {f}{a:strip};"
+    }
+  ],
+  "children": {
+    "all": "call_result_join_narrow_cast",
+    "each": {
+      "family": "call_result_join_narrow_cast_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

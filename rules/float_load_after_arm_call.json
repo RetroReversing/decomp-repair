@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_load_after_arm_call",
+  "description": "A float read m2c wrote just before a call's statement, `f = *(f32 *)(p + K); v = g(..);`, where the target makes the call first and loads the float after it (`jal g; <slot>; [lw base;] lwc1`): the source read it after the call, `v = g(..); f = ...;`. Read before, the value lives across the call in a callee-saved float register (an extra `sdc1 $f20` and a larger frame); the target keeps it in a caller-saved one. Not taken when the call's arguments read `f`. Case: a 172-instruction N64 gear-ratio selector whose arms each call one table lookup and scale it by a float field (KMC GCC 2.7.2 -G0 -mips3 -O2): 6387 -> 1035 with all three arms swapped, then 0 with the stores in the arms.",
+  "families": [
+    "float_load_after_arm_call",
+    "float_load_after_arm_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\s*=\\s*(?P<load>[^;{}=\\n]*\\S)\\s*;\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*\\b(?P=f)\\b)(?P<call>(?:\\(\\s*@IDENT@\\s*\\)\\s*)?(?P<fn>@IDENT@)\\s*@PARENS@(?:\\s*<<\\s*\\w+)?)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {fn}\\n[^\\n]*\\n(?:lw [^\\n]*\\n)?lwc1 \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}{v} = {call};\n{lead}{f} = {load};"
+    }
+  ],
+  "children": {
+    "all": "float_load_after_arm_call",
+    "each": {
+      "family": "float_load_after_arm_call_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
