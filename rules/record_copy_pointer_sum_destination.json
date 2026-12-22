@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "record_copy_pointer_sum_destination",
+  "families": [
+    "record_copy_pointer_sum_destination"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*\\[\\s*(?P<idx>@IDENT@)\\s*\\]\\s*\\.\\s*(?P<field>@IDENT@)(?P<rest>\\s*=\\s*(?P<src>@IDENT@)\\s*\\[\\s*(?P=idx)\\s*\\]\\s*\\.\\s*@IDENT@\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src",
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}({dst} + {idx})->{field}{rest}"
+    }
+  ],
+  "children": {
+    "all": "record_copy_pointer_sum_destination"
+  }
+}
