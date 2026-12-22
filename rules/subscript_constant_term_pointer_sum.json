@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "subscript_constant_term_pointer_sum",
+  "description": "A pointer subscripted by an index plus a literal, `p[i + 2]`, written as the pointer sum `*(p + i + 2)`. GCC 2.7.2's pointer_int_sum (c-common.c) moves a subscript's constant term onto the pointer first, so `p[i + 2]` is `(p + 2) + i` and its `addu` has the index first (`addu $v0, $v0, $v1`, the index in `$v0`), while `*(p + i + 2)` adds the index to the pointer itself and folds the literal into the access's offset, with the pointer first (`addu $v1, $v1, $v0; sb $zero, 2($v1)`). Every site in one child, and one per site. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's name-entry keyboard handler, 300 instructions, the last 45 -> 0 (nine register rows, every name-buffer access).",
+  "families": [
+    "subscript_constant_term_pointer_sum",
+    "subscript_constant_term_pointer_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\])])(?P<p>@IDENT@)[ \\t]*\\[[ \\t]*(?P<i>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\](?![ \\t]*(?:\\+\\+|--|\\.|->|\\[))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "*({p} + {i} + {k})"
+    }
+  ],
+  "children": {
+    "all": "subscript_constant_term_pointer_sum",
+    "each": {
+      "family": "subscript_constant_term_pointer_sum_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
