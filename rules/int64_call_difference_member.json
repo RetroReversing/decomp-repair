@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "int64_call_difference_member",
+  "description": "A 64-bit accumulate of a call's result less a saved start, *(s64 *)(p + 0x60) += now() - *(s64 *)(p + 0x58) (also with the result or the address in a local), with the start read as a record member: IDO -O1 spills the call's $v0/$v1 pair before a cast read and keeps it before a member read.",
+  "families": [
+    "int64_call_difference_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    },
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>(?:unsigned\\s+)?long\\s+long|[su]64|OSTime)\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=t)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\((?P<x>[^;{}]+?)\\)\\s*;\\s*(?P=v)\\s*=\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*;\\s*\\*\\s*(?P=p)\\s*\\+=\\s*(?P=v)\\s*-\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "replace": "{mid}{lead}*({t} *)({x}) += {call} - ((struct { char pad[{k}]; {t} v; } *){b})->v;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:unsigned\\s+)?long\\s+long|[su]64|OSTime)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\((?P<x>[^;{}]+?)\\)\\s*;\\s*\\*\\s*(?P=p)\\s*\\+=\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*-\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "replace": "{lead}*({t} *)({x}) += {call} - ((struct { char pad[{k}]; {t} v; } *){b})->v;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>(?:unsigned\\s+)?long\\s+long|[su]64|OSTime)\\s*\\*\\s*\\)\\s*\\((?P<x>[^;{}]+?)\\)\\s*\\+=\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*-\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "replace": "{lead}*({t} *)({x}) += {call} - ((struct { char pad[{k}]; {t} v; } *){b})->v;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>[^;{}]+?),\\s*(?P<t>(?:unsigned\\s+)?long\\s+long|[su]64|OSTime)\\s*\\*\\s*,\\s*(?P<o>\\w+)\\s*\\)\\s*\\+=\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*-\\s*M2C_FIELD\\(\\s*(?P<b>@IDENT@)\\s*,\\s*(?P=t)\\s*\\*\\s*,\\s*(?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)\\s*;",
+      "replace": "{lead}M2C_FIELD({x}, {t} *, {o}) += {call} - ((struct { char pad[{k}]; {t} v; } *){b})->v;"
+    }
+  ],
+  "children": {
+    "all": "int64_call_difference_member"
+  }
+}
