@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "tested_parameter_spill_copy_drop",
+  "description": "m2c's word local for a parameter's spill slot (`sp34 = arg2;`), set once and only compared twice with a number afterwards, dropped for the parameter itself. The target stores the parameter's register to that slot (`sw $s0, 0x34($sp)`) because the register is given to another variable: uopt's own spill of the parameter, so a local of its own adds a frame word. Case: libultra's file read/write on a controller pak in an N64 game (220 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 37 -> 25, then frame_byte_local_after_word_locals 25 -> 0.",
+  "families": [
+    "tested_parameter_spill_copy_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 sp(?P<n>[0-9A-F]+);\\n(?P<d>[\\s\\S]*?)^[ \\t]*sp(?P=n) = (?P<p>arg[0-9]);\\n(?P<a>[\\s\\S]*?)\\bsp(?P=n)(?P<t> == [0-9]\\b[\\s\\S]*?)\\bsp(?P=n)(?= == [0-9]\\b)(?![\\s\\S]*\\bsp(?P=n)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$s\\d, 0x{n}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}{a}{p}{t}{p}"
+    }
+  ],
+  "children": {
+    "all": "tested_parameter_spill_copy_drop"
+  }
+}

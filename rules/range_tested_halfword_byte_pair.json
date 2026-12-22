@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "id": "range_tested_halfword_byte_pair",
+  "description": "A frame halfword the target also reads one byte at a time, written as the union of a `u16` and its two bytes. m2c and drafts from it have no name for the low byte: they read the high byte as `(u8)h` (which is the low one), give the low byte a member of its own behind the halfword, and take it from an unset word (`unksp49`, a member nothing stores) where an index is built. The shape is libultra's page number (bank byte, page byte): `(h < first) || ((u8)h >= banks) || (l <= 0) || (l >= 0x80)`, then a copy `sp48 = x.h` whose bytes choose the bank and the block (`lbu 0x48($sp)`, `lbu 0x49($sp)`, `sll 3`). The target's byte and halfword reads of one frame address decide. Case: libultra's file read/write on a controller pak in an N64 game (220 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 1380 -> 312 after both_arms_masked_argument_u16_local; both earlier sources were a wrong program here.",
+  "families": [
+    "range_tested_halfword_byte_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<i>[ \\t]*)u16 (?P<h>@IDENT@);\\n[ \\t]*u8 (?P<l>@IDENT@);\\n",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x(?P<k>\\w+)\\(\\$sp\\)\\nlhu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}union { struct { u8 hi; u8 lo; } b; u16 h; } {h};\n"
+    },
+    {
+      "match": "\\(s32\\) ?(?P<x>@IDENT@)\\.(?P<h>@IDENT@) < (?P<a>[^|;{}]+)\\|\\| \\(\\(s32\\) ?\\(u8\\) ?(?P=x)\\.(?P=h) >= (?P<b>[^|;{}]+)\\|\\| \\(\\(s32\\) ?(?P=x)\\.(?P<l>@IDENT@) <= 0\\) \\|\\| \\(\\(s32\\) ?(?P=x)\\.(?P=l) >= ",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x(?P<k>\\w+)\\(\\$sp\\)\\nlhu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "(s32){x}.{h}.h < {a}|| ((s32){x}.{h}.b.hi >= {b}|| ((s32){x}.{h}.b.lo <= 0) || ((s32){x}.{h}.b.lo >= "
+    },
+    {
+      "match": "\\((?P<x>@IDENT@)\\.(?P<h>@IDENT@) == 1\\)(?= \\{\\s*return\\b)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x(?P<k>\\w+)\\(\\$sp\\)\\nlhu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "({x}.{h}.h == 1)"
+    },
+    {
+      "match": "\\bsp(?P<n>[0-9A-F]+) = (?P<x>@IDENT@)\\.(?P<h>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x(?P<k>\\w+)\\(\\$sp\\)\\nlhu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{n}.h = {x}.{h}.h;"
+    },
+    {
+      "match": "\\bsp(?P<n>[0-9A-F]+) = (?P<x>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{n}.h = {x};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)u16 sp(?P<n>[0-9A-F]+);",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}union { struct { u8 hi; u8 lo; } b; u16 h; } sp{n};"
+    },
+    {
+      "match": "\\(u8\\) ?sp(?P<n>[0-9A-F]+)\\b",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x{n}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{n}.b.hi"
+    },
+    {
+      "match": "\\((?:@IDENT@\\.@IDENT@|unksp[0-9A-F]+) \\* 8\\)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, 0x(?P<h>\\w*[02468ACE])\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x\\w*[13579BDF]\\(\\$sp\\)\\n[\\s\\S]{0,90}?sll \\$\\w+, (?P=r), 3$"
+        }
+      ],
+      "replace": "(sp{asm:h}.b.lo * 8)"
+    }
+  ],
+  "children": {
+    "all": "range_tested_halfword_byte_pair"
+  }
+}

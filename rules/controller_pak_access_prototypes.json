@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "controller_pak_access_prototypes",
+  "description": "libultra's controller pak helpers that m2c declares with `()`, given their real prototypes: `__osContRamRead(void *, s32, u16, u8 *)`, `__osContRamWrite(void *, s32, u16, u8 *, s32)` and `__osPfsSelectBank(void *, u8)`, and the `& 0xFFFF` m2c wrote for the halfword address taken out of the calls. Under the `u16` parameter IDO masks into a temporary and copies it to the argument (`andi $t3, $a2, 0xFFFF; move $a2, $t3`), and under the `u8` one it keeps a byte read in a temporary (`lbu $t9; ...; move $a1, $t9`); with `()` both go straight into the argument register. Case: libultra's file read/write on a controller pak in an N64 game (220 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 312 -> 37.",
+  "families": [
+    "controller_pak_access_prototypes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<e>(?:extern )?s32 )__osContRamRead\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^jal __osContRamRead$"
+        }
+      ],
+      "replace": "{e}__osContRamRead(void *, s32, u16, u8 *);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>(?:extern )?s32 )__osContRamWrite\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^jal __osContRamWrite$"
+        }
+      ],
+      "replace": "{e}__osContRamWrite(void *, s32, u16, u8 *, s32);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>(?:extern )?s32 )__osPfsSelectBank\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^jal __osPfsSelectBank$"
+        }
+      ],
+      "replace": "{e}__osPfsSelectBank(void *, u8);"
+    },
+    {
+      "match": "\\b(?P<p>__osContRam(?:Read|Write)\\([^;]*, )\\((?P<e>[^;]*)\\) & 0xFFFF(?=, )",
+      "replace": "{p}{e}"
+    }
+  ],
+  "children": {
+    "all": "controller_pak_access_prototypes"
+  }
+}
