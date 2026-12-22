@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "goto_tail_staged_value_inline",
+  "description": "m2c's shared tail reached by a `goto` from an earlier arm that staged one operand of the tail's call (`v = a; v <<= 0xA; goto L; } ... if (c) { ..; v = a; v <<= 8; L: f(x, w | v); return; }`), written in the jumping arm as its own copy of the tail with the staged value inline: `f(x, w | (a << 0xA)); return;`. The labelled arm is kept as it is. KMC GCC 2.7.2 keeps the staged register when the tail is shared and only jump2 cross-jumps the copies after allocation, so the copy alone is worse (220 -> 310) and the copy with the operand inline is exact. The staged source and step are a plain name or number and the tail reads the staged name once, so evaluation order is unchanged. Case: a 74-instruction N64 racing game's slot-tree flag setter (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 220 -> 0.",
+  "families": [
+    "goto_tail_staged_value_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<src>@IDENT@|-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=v) (?P<op><<|>>|[-+|&^*])= (?P<k>@IDENT@|-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*goto (?P<l>@IDENT@);(?P<mid>[\\s\\S]*?\\n[ \\t]*(?P=l):[ \\t]*\\n[ \\t]*)(?P<pre>[^{}:;\\n]*?)\\b(?P=v)\\b(?P<post>(?:(?!\\b(?P=v)\\b)[^{}:;\\n])*;)(?P<ret>[ \\t]*\\n[ \\t]*return;)",
+      "replace": "{lead}{pre}({src} {op} {k}){post}\n{lead}return;{mid}{pre}{v}{post}{ret}"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_staged_value_inline"
+  }
+}
