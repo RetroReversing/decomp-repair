@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "unaligned_halfword_read",
+  "description": "A halfword m2c reads as two bytes of one pointer, `(p[0] << 8) | p[1]`, as the unaligned halfword load it was: IDO's __unaligned pointer (or a packed record) makes as1's ulh, whose lb and sll go through $at, which no byte spelling can name.",
+  "families": [
+    "unaligned_halfword_read",
+    "unaligned_halfword_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "lb",
+            "lbu"
+          ],
+          "arg0": "$at"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*u8\\s*\\*\\s*,\\s*(?P<lo>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\|\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=base)\\s*,\\s*(?P<sign>[su])8\\s*\\*\\s*,\\s*(?P<hi>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*<<\\s*8\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?i:lbu? \\$at, (?:0x)?{hi}\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, (?:0x)?{lo}\\((?P=b)\\)\\nsll \\$at, \\$at, (?:0x)?8\\nor )"
+        }
+      ],
+      "replace": "(*(__unaligned {sign}16 *)((s8 *){base} + {hi}))"
+    },
+    {
+      "match": "\\(\\s*M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?P<sign>[su])8\\s*\\*\\s*,\\s*(?P<hi>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*<<\\s*8\\s*\\)\\s*\\|\\s*M2C_FIELD\\(\\s*(?P=base)\\s*,\\s*u8\\s*\\*\\s*,\\s*(?P<lo>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?i:lbu? \\$at, (?:0x)?{hi}\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, (?:0x)?{lo}\\((?P=b)\\)\\nsll \\$at, \\$at, (?:0x)?8\\nor )"
+        }
+      ],
+      "replace": "(*(__unaligned {sign}16 *)((s8 *){base} + {hi}))"
+    },
+    {
+      "match": "\\(\\s*\\*\\s*\\(?\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\)?\\s*\\+\\s*(?P<lo>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\)?\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\*\\s*\\(?\\s*\\(\\s*(?P<sign>[su])8\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=base)\\s*\\)?\\s*\\+\\s*(?P<hi>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\)?\\s*\\)\\s*<<\\s*8\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?i:lbu? \\$at, (?:0x)?{hi}\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, (?:0x)?{lo}\\((?P=b)\\)\\nsll \\$at, \\$at, (?:0x)?8\\nor )"
+        }
+      ],
+      "replace": "(*(__unaligned {sign}16 *)((s8 *){base} + {hi}))"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*\\*\\s*\\(?\\s*\\(\\s*(?P<sign>[su])8\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\)?\\s*\\+\\s*(?P<hi>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\)?\\s*\\)\\s*<<\\s*8\\s*\\)\\s*\\|\\s*\\(\\s*\\*\\s*\\(?\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*\\(?\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=base)\\s*\\)?\\s*\\+\\s*(?P<lo>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\)?\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?i:lbu? \\$at, (?:0x)?{hi}\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, (?:0x)?{lo}\\((?P=b)\\)\\nsll \\$at, \\$at, (?:0x)?8\\nor )"
+        }
+      ],
+      "replace": "(*(__unaligned {sign}16 *)((s8 *){base} + {hi}))"
+    }
+  ],
+  "children": {
+    "all": "unaligned_halfword_read",
+    "each": {
+      "family": "unaligned_halfword_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
