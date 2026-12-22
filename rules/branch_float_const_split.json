@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "branch_float_const_split",
+  "description": "A loop-outer float constant local (`f32 one = 1.0f;`) used twice in each arm of an `if`/`else` inside the loop, split into two branch-scoped float locals (`f32 one_a = 1.0f; f32 one_b = 1.0f;`) at the top of each arm. Under IDO 7.1 NCC (`-O2`), a single outer float local reused across both arms is hoisted by uopt after all other loop-invariant float products (shifting temporary register allocation), whereas two branch-scoped locals (matching the inlined expansion of two helper calls taking `1.0f`) hoist in lexical order between the two parameter groups and share one register. Case: N64 `aero-fighters-assaul` `setSlotColors` (`0x8029F11C`, 76 insns, `ido-7.1-ncc -O2`), 930 -> 0.",
+  "families": [
+    "branch_float_const_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 106,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<val>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n(?P<pre>[^}]*?[ \\t]*if[ \\t]*\\([^;{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<then1>[^}]*?)\\b(?P=var)\\b(?P<then2>[^}]*?)\\b(?P=var)\\b(?P<then3>[^}]*?\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n)(?P<else1>[^}]*?)\\b(?P=var)\\b(?P<else2>[^}]*?)\\b(?P=var)\\b(?P<else3>[^}]*?\\})",
+      "replace": "{pre}{lead}        {ty} {var}_a = {val:strip};\n{lead}        {ty} {var}_b = {val:strip};\n{then1}{var}_a{then2}{var}_b{then3}{lead}        {ty} {var}_a = {val:strip};\n{lead}        {ty} {var}_b = {val:strip};\n{else1}{var}_a{else2}{var}_b{else3}"
+    }
+  ],
+  "children": {
+    "all": "branch_float_const_split"
+  }
+}
