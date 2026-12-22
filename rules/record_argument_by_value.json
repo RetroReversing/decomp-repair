@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "record_argument_by_value",
-  "description": "A record copied to a frame buffer whose first four words are then the call's arguments (`*sp = G; f(sp->f0, sp->f4, sp->f8, sp->fC);`, or a record local and its members), written as the record passed by value, `f(G);`: the buffer is the outgoing argument area. The target copies to `$sp` itself (`or $t3, $sp, $zero`), then loads `$a3`..`$a0` from 0xC..0x0($sp) right before the `jal`. The callee's four-word prototype becomes `f()` and the buffer goes; alone, the call edit keeps the buffer and the frame stays too large. Case: a 202-instruction N64 boot thread passing three 0x50-byte video modes (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 2092 -> 210 (the calls and prototype alone 839).",
+  "description": "A record copied to a frame buffer whose first four words are then the call's arguments (`*sp = G; f(sp->f0, sp->f4, sp->f8, sp->fC);`, or a record local and its members), written as the record passed by value, `f(G);`: the buffer is the outgoing argument area. The target copies to `$sp` itself (`or $t3, $sp, $zero`), then loads `$a3`..`$a0` from 0xC..0x0($sp) right before the `jal`. The callee's four-word prototype becomes `f()` and the buffer goes; alone, the call edit keeps the buffer and the frame stays too large. Case: a 202-instruction N64 boot thread passing three 0x50-byte video modes (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 2092 -> 210 (the calls and prototype alone 839). m2c's own draft of it, `M2C_MEMCPY_ALIGNED(sp, &G, 0x50); f(subroutine_arg0, subroutine_arg1, subroutine_arg2, subroutine_arg3);` with those four locals never set, becomes `f(*(struct { s32 w[0x50 / 4]; } *) &G);`, and `u8 sp[256]` goes with the four locals. Case: a 183-instruction N64 video-mode switch (same profile): the draft 6436 -> 300, then 0 with unknown_symbol_offsets; a saved best in the record-local form 2280 -> 0 with this rule alone.",
   "families": [
     "record_argument_by_value"
   ],
@@ -46,6 +46,24 @@
     },
     {
       "match": "^[ \\t]*@IDENT@\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=\\s*[^;{}]+;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\.)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\s*\\(\\s*sp\\s*,\\s*&\\s*(?P<g>@IDENT@)\\s*,\\s*(?P<n>0x[0-9A-Fa-f]*[048Cc])\\s*\\)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*subroutine_arg0\\s*,\\s*subroutine_arg1\\s*,\\s*subroutine_arg2\\s*,\\s*subroutine_arg3\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}(*(struct { s32 w[{n} / 4]; } *) &{g});"
+    },
+    {
+      "match": "^[ \\t]*u8[ \\t]+sp\\[\\w+\\];[ \\t]*\\n[ \\t]*@IDENT@[ \\t]+subroutine_arg0;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]+subroutine_arg1;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]+subroutine_arg2;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]+subroutine_arg3;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*M2C_MEMCPY_ALIGNED\\(sp,[^;{}]*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*subroutine_arg0\\s*,)",
       "where": [
         {
           "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
