@@ -1,0 +1,92 @@
+//! Rust-only repair: the statements around a one-statement `if`/`else` written whole in each arm.
+//!
+//! The compiler cross-jumps the common rest, and the test stays ahead of the first statement. An N64 palette load on SN
+//! GCC 2.7.2: 8545 -> 737.
+use super::integer_repair_support::view;
+use super::pattern_repairs::{re, re_m};
+use super::{cs, RustRepairMeta};
+
+type Text = Vec<char>;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "surrounding_run_into_arms",
+    families: &["surrounding_run_into_arms"],
+    needs: &["source", "name"],
+    order: 213,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "surrounding_run_into_arms";
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let end = part.end.min(part.clean.len());
+    let body = &part.clean[part.opening..end];
+    let text = |a: usize, b: usize| source[part.opening + a..part.opening + b].iter().collect::<String>();
+    let shape = re_m(r"^([ \t]*)if \([^\n]*\) \{\n([ \t]+[^\n{}]+;\n)\1\} else \{\n([ \t]+[^\n{}]+;\n)\1\}\n");
+    let mut out: Vec<(Text, Text)> = vec![];
+    for m in shape.find_all(body).iter().take(4) {
+        let indent = text(m[2].unwrap(), m[3].unwrap());
+        let plain = |line: &str| {
+            line.strip_prefix(&indent).is_some_and(|l| !l.starts_with([' ', '\t', '}']) && !l.contains('{') && l.ends_with(';') && !l.starts_with("return") && !l.starts_with("break"))
+        };
+        // starts of the plain statements above, nearest first
+        let mut above = vec![];
+        let mut at = m[0].unwrap();
+        while at > 1 && above.len() < 8 {
+            let start = body[..at - 1].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+            if !plain(&text(start, at - 1)) {
+                break;
+            }
+            above.push(start);
+            at = start;
+        }
+        let mut below = vec![m[1].unwrap()];
+        let mut at = m[1].unwrap();
+        while below.len() < 3 {
+            let Some(stop) = body[at..].iter().position(|&c| c == '\n').map(|p| at + p) else { break };
+            if !plain(&text(at, stop)) {
+                break;
+            }
+            at = stop + 1;
+            below.push(at);
+        }
+        let deeper = |block: String| block.lines().map(|l| format!("    {l}\n")).collect::<String>();
+        for &start in above.iter().rev() {
+            for &stop in &below {
+                let before = deeper(text(start, m[0].unwrap()));
+                let after = deeper(text(m[1].unwrap(), stop));
+                let first = text(m[0].unwrap(), m[4].unwrap());
+                let otherwise = text(m[5].unwrap(), m[6].unwrap());
+                let block = format!("{first}{before}{}{after}{otherwise}{before}{}{after}{indent}}}\n", text(m[4].unwrap(), m[5].unwrap()), text(m[6].unwrap(), m[7].unwrap()));
+                let mut child = source.to_vec();
+                child.splice(part.opening + start..part.opening + stop, block.chars());
+                out.push((cs(FAMILY), child));
+            }
+        }
+    }
+    out.truncate(32);
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "surrounding_run_into_arms.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_run_goes_into_both_arms() {
+        let out = variants(&cs("void f(void) {\n    a();\n    if (x) {\n        b(1);\n    } else {\n        b(2);\n    }\n    c();\n}\n"), &cs("f"));
+        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(void) {\n    if (x) {\n        a();\n        b(1);\n        c();\n    } else {\n        a();\n        b(2);\n        c();\n    }\n}\n"), "{}", out.len());
+    }
+}
