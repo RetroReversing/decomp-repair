@@ -1,0 +1,32 @@
+{
+ "schema": 1,
+ "id": "goto_name_table_two_cursor_for",
+ "description": "m2c's goto search of a zero-terminated global record table walked by two cursors, `if (G != 0) { p = &G; q = &G; loop: p += K; if (f(x, *(s32 *)p) == 0) { return q; } q += K; if (*(s32 *)p == 0) { goto end; } goto loop; } end:`, written as `for (i = 0; G[i].word != 0; i++) { if (f(x, G[i].word) == 0) { return &G[i]; } }` with G declared `extern` as an array of K-byte records. m2c moves the delay-slot step of the first cursor above the load, so its form reads the next record's word (not the same program as the target); the indexed loop restores the order. A scalar extern or a cast leaves the address shared with the guard. Case: a 30-instruction N64 name-table lookup (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 360 -> 0.",
+ "families": [
+  "goto_name_table_two_cursor_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 99,
+ "sites": [
+  {
+   "in": "declarations",
+   "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:s32|u32)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+   "where": [
+    {
+     "asm_matches": "^addiu \\$s\\d, \\$s\\d, %lo\\({g}\\)$[\\s\\S]*?^addiu \\$s\\d, \\$s\\d, (?P<k>0x[0-9A-Fa-f]+|\\d+)$"
+    }
+   ],
+   "replace": "{lead}typedef union { s32 __repair_word; u8 __repair_size[{asm:k}]; } Repair_record_{g};\n{lead}extern Repair_record_{g} {g}[];"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<g>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*=\\s*&(?P=g)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*&(?P=g)\\s*;\\s*(?P<loop>@IDENT@)\\s*:\\s*(?P=p)\\s*\\+=\\s*(?P<k>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P<f>@IDENT@)\\s*\\((?P<a>[^;(){}]*),\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\)\\s*==\\s*0\\s*\\)\\s*\\{\\s*return\\s+(?P=q)\\s*;\\s*\\}\\s*(?P=q)\\s*\\+=\\s*(?P=k)\\s*;\\s*if\\s*\\(\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P=p)\\s*==\\s*0\\s*\\)\\s*\\{\\s*goto\\s+(?P<end>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=end)[ \\t]*:",
+   "replace": "{lead}{\n{lead}    s32 __repair_i;\n{lead}    for (__repair_i = 0; {g}[__repair_i].__repair_word != 0; __repair_i++) {\n{lead}        if ({f}({a}, {g}[__repair_i].__repair_word) == 0) {\n{lead}            return (void *)&{g}[__repair_i];\n{lead}        }\n{lead}    }\n{lead}}"
+  }
+ ],
+ "children": {
+  "all": "goto_name_table_two_cursor_for",
+  "require_all_sites": true
+ }
+}
