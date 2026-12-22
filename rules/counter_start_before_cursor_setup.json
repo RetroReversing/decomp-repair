@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "counter_start_before_cursor_setup",
+  "description": "A `for (i = 0;` preceded by cursor setups (`v = BASE + 12; a = BASE + 15;`), with the counter's start moved above the first of them (`i = 0; v = BASE + 12; ..; for (;`): the target clears the counter before the loop's other pointers are formed. KMC GCC 2.7.2 -g, a 79-instruction N64 4x3 matrix multiply: 60 -> 0.",
+  "families": [
+    "counter_start_before_cursor_setup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<run>(?P<ind>[ \\t]*)@IDENT@ = @IDENT@ \\+ [0-9]+;\\n[^{}()]*?)^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = (?P<k>[0-9]+);",
+      "replace": "{ind}{i} = {k};\n{run}{lead}for (;"
+    }
+  ],
+  "children": {
+    "all": "counter_start_before_cursor_setup"
+  }
+}
