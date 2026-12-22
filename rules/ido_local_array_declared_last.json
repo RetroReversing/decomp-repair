@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_local_array_declared_last",
+  "description": "A local array of words or floats declared above scalar locals, moved below every scalar that follows it (IDO, MIPS). IDO gives each declared local, `register` ones and those it keeps in a register too, a frame home in declaration order from the top of the frame down, so a scalar declared after the array holds a slot under it and the array's `addiu $sN, $sp, K` is too high by those slots. m2c and the searches add scalars at the end of the declarations. `ido_scalar_decls_above_local_array` moves exactly three plain scalars, and only past a second array; this takes any run of them, `register` and pointers included, after a lone array. Case: a 42-instruction N64 scene-node walk (ido-5.3 -O2 -mips2 -G 0), 3 -> 2, then 0 with `ido_passed_word_array_matrix_size`.",
+  "families": [
+    "ido_local_array_declared_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 167,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu"
+          ],
+          "argc": 3,
+          "arg1": "$sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<arr>[ \\t]*(?:(?:MtxF?|Mtx_t)[ \\t]+@IDENT@|(?:f32|float|s32|u32|int)[ \\t]+@IDENT@[ \\t]*\\[[^\\]\\n;]+\\])[ \\t]*;[ \\t]*\\n)(?![^={}()\\[\\],:+-]*\\b(?:return|goto|break|continue|extern|static|typedef)\\b)(?P<rest>[ \\t]*[A-Za-z_][^={}()\\[\\],:+-]*;[ \\t]*\\n)",
+      "replace": "{rest}{arr}"
+    }
+  ],
+  "children": {
+    "all": "ido_local_array_declared_last"
+  }
+}
