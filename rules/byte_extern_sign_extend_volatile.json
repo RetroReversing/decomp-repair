@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_extern_sign_extend_volatile",
-  "description": "An extern byte array the target reads with `lbu` and then sign-extends by hand (`lbu $a0, %lo(G)($a0)` ... `sll $a0, $a0, 24; sra $a0, $a0, 24`) where ours reads it with one `lb`, declared `volatile`. combine folds the byte load into a following sign extension (`(s8) G[i]`, a `char` read, a `u8` cast to `s8`: every spelling gives `lb`) unless the memory is volatile, which combine never merges: the QImode load stays a zero-extending `lbu` and the extension stays two shifts. So the game's declaration was `volatile` (controller-pad bytes, here). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, an 88-instruction N64 analog-stick scaler: 2955 -> 405 alone; with reread_cast_pair_volatile, 0.",
+  "description": "An extern byte array the target reads with `lbu` and then sign-extends by hand (`lbu $a0, %lo(G)($a0)` ... `sll $a0, $a0, 24; sra $a0, $a0, 24`) where ours reads it with one `lb`, declared `volatile`. combine folds the byte load into a following sign extension (`(s8) G[i]`, a `char` read, a `u8` cast to `s8`: every spelling gives `lb`) unless the memory is volatile, which combine never merges: the QImode load stays a zero-extending `lbu` and the extension stays two shifts. So the game's declaration was `volatile` (controller-pad bytes, here). The same holds for a halfword: a scalar or array `s16`/`u16` extern that the target loads with `lhu` and extends with `sll 16; sra 16` (a `(s16)` read of a `u16`, or a plain `s16` compared or copied to an `int`) where ours has one `lh`, read again at each test of a loop bound, is declared `volatile` too (the second site). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, a 173-instruction N64 racer-slot setup whose two loops are bounded by the racer count: 2662 -> 1547 alone, then extern_step_volatile_readback, branch_slot_load_extern_volatile and statement order to 0. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, an 88-instruction N64 analog-stick scaler: 2955 -> 405 alone; with reread_cast_pair_volatile, 0.",
   "families": [
     "byte_extern_sign_extend_volatile",
     "byte_extern_sign_extend_volatile_one"
@@ -13,7 +13,8 @@
   "gate": [
     {
       "asm_has": [
-        "lbu"
+        "lbu",
+        "lhu"
       ]
     }
   ],
@@ -24,6 +25,16 @@
       "where": [
         {
           "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^sll (?P=r), (?P=r), 24$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g}{dim};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>s16|u16|short|signed short|unsigned short)[ \\t]+(?P<g>@IDENT@)[ \\t]*(?P<dim>(?:\\[[^\\]\\n]*\\])?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^sll (?P<s>\\$\\w+), (?P=r), 16\\n[\\s\\S]*?^sra \\$\\w+, (?P=s), 16$"
         }
       ],
       "replace": "{lead}volatile {type} {g}{dim};"
