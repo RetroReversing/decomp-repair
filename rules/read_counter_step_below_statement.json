@@ -1,0 +1,43 @@
+{
+ "schema": 1,
+ "id": "read_counter_step_below_statement",
+ "description": "A counter stepped in front of the one assignment that reads it, `j++; *p = E(j);`, written with the step below and the read spelled ahead: `*p = E((j + 1)); j++;`. m2c writes the step where the target's `addiu` sits, between two loads of one statement, but the statement itself read `a[(j + 1) & 7]`. GCC 2.7.2 -g then allocates the loop's registers as the target does. Case: a 45-instruction N64 row rotator (KMC GCC 2.7.2 -O2 -g), 255 -> 0 after stepped_row_cursor_from_array_pointer.",
+ "families": [
+  "read_counter_step_below_statement",
+  "read_counter_step_below_statement_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 98,
+ "sites": [
+  {
+   "match": "^(?P<ind>[ \\t]*)(?P<j>@IDENT@)(?:\\+\\+|\\s*\\+=\\s*1);[ \\t]*\\n(?P<ind2>[ \\t]*)(?P<pre>\\*?[ \\t]*(?P<lv>@IDENT@)\\s*=(?!=)(?:(?!\\b(?P=j)\\b|\\+\\+|--)[^;{}\\n=])*?)\\b(?P=j)\\b(?P<post>(?:(?!\\b(?P=j)\\b|\\+\\+|--)[^;{}\\n=])*;)",
+   "where": [
+    {
+     "group_differs": {
+      "group": "lv",
+      "from": [
+       "j"
+      ]
+     }
+    },
+    {
+     "declared_type": {
+      "group": "j",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{ind}{pre}({j} + 1){post}\n{ind}{j}++;"
+  }
+ ],
+ "children": {
+  "all": "read_counter_step_below_statement",
+  "each": {
+   "family": "read_counter_step_below_statement_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
