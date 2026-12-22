@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "guarded_top_step_do_while_for",
+  "description": "m2c's guarded counted loop whose counter is stepped at the top of a `do`/`while` and read nowhere in the body, `i = 0; if (n != 0) { do { i++; ...; } while (i < n); }` (also the `i += 2; i--;` a search leaves), written `for (i = 0; i < n; i++) { ... }`, with a byte buffer passed to a call also made 8 bytes smaller in the combined child (a stale spill slot then fills the frame, as in call_buffer_stale_slot_trim). The loop alone and the buffer alone each score worse than the two together. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 117-instruction N64 spark emitter: 2 -> 0 (loop alone 28, buffer alone 26).",
+  "families": [
+    "guarded_top_step_do_while_for",
+    "guarded_top_step_do_while_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n\\s*if \\((?P<n>@IDENT@) (?:!= 0|> 0)\\) \\{\\s*do \\{[ \\t]*\\n\\s*(?:(?P=v) \\+= 2;\\s*(?P=v)--;|(?P=v) \\+= 1;|(?P=v)\\+\\+;)[ \\t]*\\n(?P<body>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\n[ \\t]*\\} while \\((?P=v) < (?P=n)\\);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$\\w+, \\$\\w+, \\$\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:unsigned[ \\t]+)?char|u8|s8)[ \\t]+(?P<name>@IDENT@)[ \\t]*\\[[ \\t]*(?P<n>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]|[1-9][0-9]+)[ \\t]*\\][ \\t]*;(?=[\\s\\S]*?[(,][ \\t]*(?P=name)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$sp, 0x10$"
+        }
+      ],
+      "replace": "{lead}{ty} {name}[{n} - 8];"
+    }
+  ],
+  "children": {
+    "all": "guarded_top_step_do_while_for",
+    "each": {
+      "family": "guarded_top_step_do_while_for_one",
+      "when_sites_over": 1,
+      "max": 2
+    }
+  }
+}
