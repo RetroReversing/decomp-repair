@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "end_pointer_skip_cursor_for",
+  "description": "m2c's guarded do/while that fills a buffer through a cursor up to an end pointer while a second cursor over the source steps only in the arm that used a byte, `if (n != 0) { d = dst; end = (void *) (n + (s32) dst); s = src; do { c = *s; if (c != 0) { ..; *d = v; s++; } else { *d = 0; } d++; } while ((s32) d < (s32) end); }`, written as the indexed loop with two counters it came from, `j = 0; for (i = 0; i < n; i++) { .. src[j] .. dst[i] = v; j++; .. }`. GCC 2.7.2's strength reduction makes both cursors and the end pointer itself, after it has hoisted the loop's constants, so a comparison constant is loaded before the cursors are set (`li $t0,0x20; move $a0,$s1; addu $a2,$s0,$a0; move $a1,$s2`), which pointers written in the source cannot do. Case: a 49-instruction N64 text-to-glyph encoder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 60 -> 0 from the permuter's best with its inner goto search loop left as it was.",
+  "families": [
+    "end_pointer_skip_cursor_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<dst>@IDENT@)\\s*;\\s*(?P<end>@IDENT@)\\s*=\\s*(?:\\(\\s*\\w+\\s*\\*\\s*\\)\\s*)?(?:\\(\\s*\\(?\\s*(?P=n)\\s*\\)?\\s*\\+\\s*\\(\\s*[su]32\\s*\\)\\s*(?P=dst)\\s*\\)|&\\s*(?P=dst)\\s*\\[\\s*(?P=n)\\s*\\]|\\(?\\s*(?P=dst)\\s*\\+\\s*(?P=n)\\s*\\)?)\\s*;\\s*(?P<s>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;\\s*do\\s*\\{(?P<a>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[\\s\\S])*?)\\*\\s*(?P=s)\\b(?P<b>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[\\s\\S])*?)\\*\\s*(?P=s)\\b(?P<c>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[\\s\\S])*?)\\*\\s*(?P=d)\\s*=(?P<v1>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[^;{}])*?);\\s*(?P=s)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*else\\s*\\{\\s*\\*\\s*(?P=d)\\s*=(?P<v2>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[^;{}])*?);\\s*\\}\\s*(?P=d)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?(?P=d)\\s*<\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 repair_i;\n{lead}    s32 repair_j;\n{lead}    repair_j = 0;\n{lead}    for (repair_i = 0; repair_i < {n}; repair_i++) {{a}{src}[repair_j]{b}{src}[repair_j]{c}{dst}[repair_i] ={v1};\n{lead}            repair_j++;\n{lead}        } else {\n{lead}            {dst}[repair_i] ={v2};\n{lead}        }\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<dst>@IDENT@)\\s*;\\s*(?P<end>@IDENT@)\\s*=\\s*(?:\\(\\s*\\w+\\s*\\*\\s*\\)\\s*)?(?:\\(\\s*\\(?\\s*(?P=n)\\s*\\)?\\s*\\+\\s*\\(\\s*[su]32\\s*\\)\\s*(?P=dst)\\s*\\)|&\\s*(?P=dst)\\s*\\[\\s*(?P=n)\\s*\\]|\\(?\\s*(?P=dst)\\s*\\+\\s*(?P=n)\\s*\\)?)\\s*;\\s*(?P<s>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;\\s*do\\s*\\{(?P<a>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[\\s\\S])*?)\\*\\s*(?P=s)\\b(?P<b>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[\\s\\S])*?)\\*\\s*(?P=d)\\s*=(?P<v1>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[^;{}])*?);\\s*(?P=s)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*else\\s*\\{\\s*\\*\\s*(?P=d)\\s*=(?P<v2>(?:(?!\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)[^;{}])*?);\\s*\\}\\s*(?P=d)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?(?P=d)\\s*<\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=d)|(?P=s)|(?P=end))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 repair_i;\n{lead}    s32 repair_j;\n{lead}    repair_j = 0;\n{lead}    for (repair_i = 0; repair_i < {n}; repair_i++) {{a}{src}[repair_j]{b}{dst}[repair_i] ={v1};\n{lead}            repair_j++;\n{lead}        } else {\n{lead}            {dst}[repair_i] ={v2};\n{lead}        }\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "end_pointer_skip_cursor_for"
+  }
+}
