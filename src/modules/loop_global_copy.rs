@@ -52,7 +52,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let indent = st(&clean[line..start]);
         for global in &scalars {
             let word = re(&format!(r"(?<![\w.>&]){global}\b"));
-            let written = re(&format!(r"(?<![\w.>*]){global}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|&\s*{global}\b"));
+            let written = re(&format!(r"(?<![\w.>*]){global}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)|(?&)\s*{global}\b"));
             let loop_text = slice(clean, start, end);
             let uses = finditer(&word, loop_text, 0, loop_text.len());
             if uses.is_empty() || written.search(loop_text, 0).is_some() {
