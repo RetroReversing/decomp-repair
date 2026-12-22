@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "void_address_fence_strip",
+  "description": "A search's `(void)&v;` statement (it makes the local address-taken, so GCC keeps `v` in memory order around calls) dropped, and with it the assignment that follows (`v = E;`, no call in E) moved below the call statement after it: `(void)&v; v = E; G = f(..);` -> `G = f(..); v = E;`. Each alone is worse; the move is assignment_at_use's, which keeps the fence. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), a 74-instruction N64 sound-voice starter whose table load `temp_a0 = *(s32 *)(... + D)` the target reads after the call: the move alone 1535 -> 1560, the strip alone 1637, both 1145 (then 0 by later steps).",
+  "families": [
+    "void_address_fence_strip",
+    "void_address_fence_strip_one"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*\\(void\\)\\s*&\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<asg>[ \\t]*(?P=v)\\s*=(?!=)(?![^;{}]*[A-Za-z0-9_]\\s*\\()[^;{}]+;)[ \\t]*\\n(?P<call>[ \\t]*[^;{}\\n]*?@IDENT@\\s*\\([^;{}\\n]*\\)\\s*;)",
+      "replace": "{call}\n{asg}"
+    },
+    {
+      "match": "^[ \\t]*\\(void\\)\\s*&\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "void_address_fence_strip",
+    "each": {
+      "family": "void_address_fence_strip_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
