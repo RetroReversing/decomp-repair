@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "narrow_call_argument_read_before_store",
+  "description": "A literal stored to a global just before a call whose one argument is a narrowing cast of a member or element read (`G = 1; f((u8) p->v);`, m2c's `f((s32) (u8) ..)` too), where the target reads the argument first and the store fills the call's delay slot (`lbu $a0, 0($a0); li $v0, 1; lui $at, %hi(G); jal f; sb $v0, %lo(G)($at)`) and ours stores first: the argument read into a local of the cast's type before the store, `{ u8 arg = p->v; G = 1; f(arg); }`. KMC GCC 2.7.2's first scheduler moves a store to a plain global above a member read it cannot alias; through the local the read is a separate statement ahead of it. Case: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 675 -> 70.",
+  "families": [
+    "narrow_call_argument_read_before_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\(\\s*(?P<ty>u8|s8|u16|s16)\\s*\\)\\s*(?P<e>[^;{}(),]*(?:->|\\[)[^;{}(),]*)\\)\\s*;",
+      "replace": "{lead}{\n{lead}    {ty} arg = {e:strip};\n\n{lead}    {g} = {k};\n{lead}    {callee}(arg);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "narrow_call_argument_read_before_store"
+  }
+}

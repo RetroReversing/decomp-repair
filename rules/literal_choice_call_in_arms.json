@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "literal_choice_call_in_arms",
+  "description": "m2c's choice of a call argument between two literals, `v = A; if (C) { v = B; } f(.., v, ..);` with v read nowhere after, written as the call in each arm: `if (C) { f(.., B, ..); } else { f(.., A, ..); }`. KMC GCC 2.7.2 -O2 cross-jumps the two calls into one `jal` after `li $a0, A` in the test's delay slot and `li $a0, B`, the target's code; with the local, CSE (which follows jumps and skips blocks at -O2) shares the compare's constant with the argument and with later compares across the calls (`beql $v0, $a0`, a constant 1 kept in `$s0` over three calls, one more saved register). Case: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), three such calls: 1488 -> 310 (one at a time no better).",
+  "families": [
+    "literal_choice_call_in_arms",
+    "literal_choice_call_in_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P=v)(?P<tail>(?:,[^;{}]*)?)\\)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{b}{tail});\n{lead}} else {\n{lead}    {callee}({head}{a}{tail});\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "literal_choice_call_in_arms",
+    "each": {
+      "family": "literal_choice_call_in_arms_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
