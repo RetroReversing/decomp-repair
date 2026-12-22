@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "late_word_field_entry_local",
+  "description": "A field of a word read once at entry, extracted late (`t = p->w; lo = t & 0xF; ... if (((t >> 4) & 0xF) != c)`), held in a local set at entry beside the low field (`lo = t & 0xF; t_f4 = (t >> 4) & 0xF; ... if (t_f4 != c)`). m2c writes a field where it is read, so the word lives to that use and the field is computed there; the original took the fields together (`srl $v1, $v1, 4` beside `andi $s1, $v1, 0xF` at entry, the field in a saved register). With late_word_zero_field_entry_local for a field tested for zero in the same statement. Case: an N64 racing game's timer-digit actor update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 189 instructions): from the match with both fields late 1376, this field alone at entry 745, both 0.",
+  "families": [
+    "late_word_field_entry_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<di>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?P=t)[ \\t]*&[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?[ \\t]*;[ \\t]*\\n(?:(?!\\b(?P=t)\\b(?: =|=)[^=])[\\s\\S])*?(?<!!)\\(\\((?P=t)[ \\t]*>>[ \\t]*(?P<k>\\d+)\\)[ \\t]*&[ \\t]*(?P<m>(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\)(?![ \\t]*==[ \\t]*0[ \\t]*;))",
+      "replace": "{di}{ty} {t};\n{di}s32 {t}_f{k};\n"
+    },
+    {
+      "match": "^(?P<ai>[ \\t]*)(?P<lo>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*&[ \\t]*(?P<m0>(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b(?: =|=)[^=])[\\s\\S])*?)(?<!!)\\(\\((?P=t)[ \\t]*>>[ \\t]*(?P<k>\\d+)\\)[ \\t]*&[ \\t]*(?P<m>(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\)(?![ \\t]*==[ \\t]*0[ \\t]*;)",
+      "replace": "{ai}{lo} = {t} & {m0};\n{ai}{t}_f{k} = ({t} >> {k}) & {m};\n{mid}{t}_f{k}"
+    }
+  ],
+  "children": {
+    "all": "late_word_field_entry_local"
+  }
+}

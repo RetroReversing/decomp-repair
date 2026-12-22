@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "else_default_override_store_leaves",
+  "description": "m2c's three-way choice of a value stored once, with the default and its override in the else arm (`if (c1) { v = A; } else { v = B; if (c2) { v = C; } } *p = v;`, v read nowhere else), written as the store in each leaf (`if (c1) { *p = (T) (A); } else if (c2) { *p = (T) (C); } else { *p = (T) (B); }`) and the local dropped. As one local the value is a global pseudo that global.c keeps out of $v0 (the `li 1` of the second test is live across it), so it lands in $v1; with a store per leaf each constant is block-local in $v0 and jump2 cross-jumps the three identical `sh` back into the target's one, B's `addiu` in the `bne` slot. default_override_nested_leaves takes the override nested in the then arm (`v = A; if (c1) { v = B; if (c2) ..`), override_store_split one level, goto_join_store_into_arms a goto join: none takes this if/else. B is evaluated after c2 now, so it may not hold a call or a parenthesis. Case: an N64 racing game's timer-digit actor update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 189 instructions): 20 -> 0, the last step from m2c's draft.",
+  "families": [
+    "else_default_override_store_leaves"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<di>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<i1>[ \\t]*)if[ \\t]*\\((?P<c1>(?:(?!\\b(?P=v)\\b)[^{};\\n])+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=()\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c2>(?:(?!\\b(?P=v)\\b)[^{};\\n])+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<c>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<lhs>(?:(?!\\b(?P=v)\\b|\\+\\+|--)[^;{}=\\n])+?)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{pre}{i1}if ({c1:strip}) {\n{i1}    {lhs:strip} = ({ty:strip}) ({a:strip});\n{i1}} else if ({c2:strip}) {\n{i1}    {lhs:strip} = ({ty:strip}) ({c:strip});\n{i1}} else {\n{i1}    {lhs:strip} = ({ty:strip}) ({b:strip});\n{i1}}\n"
+    }
+  ],
+  "children": {
+    "all": "else_default_override_store_leaves"
+  }
+}

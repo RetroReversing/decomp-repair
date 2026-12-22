@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_tail_body_guard_return",
+  "description": "m2c's whole-body test with a shared failure return at the end (`if (c) { ...; if (k) { goto L; } ...; return 1; } L: return E;`), written as the guard clause the game had, `if (!(c)) { return E; }`, with the body after it (in a block of its own, so its declarations stay at a block's start) and the `goto` as the same `return E;`. KMC GCC 2.7.2's jump.c cross-jumps the two copies of `return E` into the later one: with the guard first the body's copy stays in place (`bne $s1, $v0, L; ...; jal f; j end`) and the guard's tests branch into it, as the target has them; with m2c's copy at the end, the end copy falls into the epilogue and the body's `goto` jumps there. goto_shared_tail writes the `goto` as the return but keeps the final copy, which is where the target differs. Case: an N64 racing game's timer-digit actor update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 189 instructions): from m2c's draft with the other steps taken, 1520 -> 0; from the draft itself it is the first step (2720 -> 1205) of a prove_chain run that reaches 0 with late_word_field_entry_local, late_word_zero_field_entry_local, arm_private_rename and else_default_override_store_leaves.",
+  "families": [
+    "goto_tail_body_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b1>(?:(?!^(?P=ind)\\}|\\bgoto\\b)[\\s\\S])*?)(?P<gi>[ \\t]*)goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;(?P<b2>(?:(?!^(?P=ind)\\}|\\bgoto (?P=lab)\\b)[\\s\\S])*?)^(?P=ind)\\}[ \\t]*\\n[ \\t]*(?P=lab)[ \\t]*:[ \\t]*\\n[ \\t]*return[ \\t]+(?P<e>[^;{}]+);(?P<tail>\\s*(?:\\}\\s*)?)\\Z",
+      "replace": "{ind}if (!({c:strip})) {\n{ind}    return {e:strip};\n{ind}}\n{ind}{\n{b1}{gi}return {e:strip};{b2}{ind}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_body_guard_return"
+  }
+}
