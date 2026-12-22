@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_return_block_into_guard",
+  "description": "m2c's guard that only jumps (`if (c) { goto L; }`) to a labelled run that ends in `return` at the end of a later block, written with the run inside the guard's arm and `goto L;` where the run was (`if (c) { L: ...; return v; } ... goto L;`). KMC GCC 2.7.2 lays blocks out in source order, so the run then sits right after the guard's branch, which jumps over it (`beq` to the later code), as the target has it; with m2c's layout the run sits at the end and every block between moves. The run may hold one nested block. Case: a 179-instruction N64 controller-pak save loader (`gcc-2.7.2-kmc -G0 -mips3 -O2`): 2460 -> 985 alone, 220 with shared_tail_call_else_arm, 0 with loop_exit_literal_pair_local after them.",
+  "families": [
+    "goto_return_block_into_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<lind>[ \\t]*)(?P=lab):[ \\t]*\\n(?P<blk>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?return[^;{}]*;)(?P<end>\\s*\\})",
+      "replace": "{ind}if ({c}) {\n{lab}:\n{blk}\n{ind}}\n{mid}{lind}goto {lab};{end}"
+    }
+  ],
+  "children": {
+    "all": "goto_return_block_into_guard"
+  }
+}

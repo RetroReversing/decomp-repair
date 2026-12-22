@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "loop_exit_literal_pair_local",
+  "description": "A nonzero literal stored to a name right after a `do { } while` loop and stored again, to another name, further on (`do { .. } while (c); G1 = 1; .. G2 = 1;`), written through one `s32` local set just before the loop (`held_lit = 1; do { .. } while (c); G1 = held_lit; .. G2 = held_lit;`). Under KMC GCC 2.7.2 the user local is set in the preheader and keeps one saved register for both stores (`li $s0, 1` before the loop's label, `sb $s0` twice), as the target has it; with literals the constant is loaded after the loop, and holding only the first store in a local leaves the second its own `li` (205). Case: a 179-instruction N64 controller-pak save loader (`gcc-2.7.2-kmc -G0 -mips3 -O2`): 220 -> 0, exact judge.",
+  "families": [
+    "loop_exit_literal_pair_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)(?P<decl>(?!return\\b|goto\\b)(?:(?:unsigned|signed|const|volatile|register|struct)[ \\t]+)?@IDENT@[ \\t*]+@IDENT@(?:\\[[^\\]\\n]*\\])?[ \\t]*;)[ \\t]*\\n(?P<pre>[\\s\\S]*?)^(?P<ind>[ \\t]*)(?P<loop>do[ \\t]*\\{[^{}]*\\}[ \\t]*while[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<gap>[ \\t]*\\n[ \\t]*)(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX]0*[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*))[ \\t]*;(?P<mid>[\\s\\S]*?)(?P<g2>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g2",
+            "from": [
+              "g1"
+            ]
+          }
+        }
+      ],
+      "replace": "{dind}{decl}\n{dind}s32 held_lit;\n{pre}{ind}held_lit = {k};\n{ind}{loop}{gap}{g1} = held_lit;{mid}{g2} = held_lit;"
+    }
+  ],
+  "children": {
+    "all": "loop_exit_literal_pair_local"
+  }
+}
