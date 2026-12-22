@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "float_select_scale_arms",
+  "description": "m2c's form of a field scaled by one of two float literals, `t = E; v = K1; F = t; if (C) { v = K2; } F = (f32) (t * v);` (the two first statements in either order, `t` and `v` read nowhere after), written as the source had it: `F = E; if (C) { F *= K2; } else { F *= K1; }`. KMC GCC 2.7.2 -O2 then loads K1 after the compare into the register the compare's literal used and stores F in the branch's delay slot; the select local takes a register of its own and the compare comes after K1's load (a 176-instruction N64 car-physics setter, 415 -> 120 alone, 0 with guarded_store_chain_else and counted_for_cursor_step_to_header). A `do { ... } while (0);` fence a search left around the run (opened before `t`, closed after later plain statements) is dropped with it, as is the bare `{ ... }` block scaffold_strip leaves of one.",
+  "families": [
+    "float_select_scale_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;[ \\t]*\\n[ \\t]*(?P<f>[^;{}=\\n]+?)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k2>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;\\s*\\}[ \\t]*\\n(?P=lead)(?P=f)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*(?P=t)\\s*\\*\\s*(?P=v)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f} = {e:strip};\n{lead}if ({c}) {\n{lead}    {f} *= {k2};\n{lead}} else {\n{lead}    {f} *= {k1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<f>[^;{}=\\n]+?)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k2>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;\\s*\\}[ \\t]*\\n(?P=lead)(?P=f)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*(?P=t)\\s*\\*\\s*(?P=v)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f} = {e:strip};\n{lead}if ({c}) {\n{lead}    {f} *= {k2};\n{lead}} else {\n{lead}    {f} *= {k1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do\\s*)?\\{[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;[ \\t]*\\n[ \\t]*(?P<f>[^;{}=\\n]+?)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k2>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;\\s*\\}[ \\t]*\\n(?P=lead)(?P=f)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*(?P=t)\\s*\\*\\s*(?P=v)\\s*\\)\\s*;(?P<tail>[^{}]*?;)[ \\t]*\\}(?:[ \\t]*while\\s*\\(\\s*0\\s*\\)\\s*;)?(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f} = {e:strip};\n{lead}if ({c}) {\n{lead}    {f} *= {k2};\n{lead}} else {\n{lead}    {f} *= {k1};\n{lead}}{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_select_scale_arms",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

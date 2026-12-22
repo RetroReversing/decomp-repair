@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "guarded_store_chain_else",
+  "description": "A field stored under a guard from a value the next statement stores to another field of the same base and width, `if (C) { B = (T) X; } A = X;` (B and A M2C_FIELD stores of one width, X a field or variable read), written as the source had it: `if (C) { A = B = X; } else { A = X; }`. KMC GCC 2.7.2 -O2 loads X once in the guarded arm and stores B, then cross-jumps the arms' common `sh A` store, so the target reads `lhu X; j; sh B` / `lhu X` / `sh A`; written as two statements X is loaded again after B's store, and a plain `if` lays out no jump (a 176-instruction N64 car-physics setter, 415 -> 315 alone, 0 with float_select_scale_arms and counted_for_cursor_step_to_header; the two stores as separate statements in the arm: 500). The chain is faithful because both fields have X's width class.",
+  "families": [
+    "guarded_store_chain_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<b>M2C_FIELD\\((?P<base>@IDENT@),\\s*[su](?P<w>8|16|32)\\s*\\*,\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\))\\s*=\\s*(?:\\(\\s*[su](?P=w)\\s*\\)\\s*)?(?P<x>M2C_FIELD\\(@IDENT@,\\s*\\w+\\s*\\*,\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)(?P<a>M2C_FIELD\\((?P=base),\\s*[su](?P=w)\\s*\\*,\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\))\\s*=\\s*(?P=x)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    {a} = {b} = {x};\n{lead}} else {\n{lead}    {a} = {x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_store_chain_else",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
