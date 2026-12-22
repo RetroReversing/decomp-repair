@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "compare_flag_and_stage",
+  "description": "A comparison anded with a flag local in one statement, `t = (A == B) & f;`, written as the comparison stored first and the flag anded in place, `t = (A == B); t &= f;` (any of == != < <= > >=; A and B plain operands or one call each, t an integer other than f). Same value. KMC GCC 2.7.2 -O2 expands the one-statement form as a branch over the flag (`bne; move $v0, $zero; andi $v0, $s1, 1`), since it knows the flag is 0 or 1; staged, the comparison is a store-flag (`xor; sltiu`) and the `and` reads the flag's register as the target has it (`and $v1, $v1, $s1`). A fresh local for the comparison does the same; reusing t needs no declaration. Case: a 102-instruction N64 track-segment sum (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 731 -> 126 alone, 0 with guarded_member_counter_while's zero-start while.",
+  "families": [
+    "compare_flag_and_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*(?P<cmp>(?:@IDENT@\\s*\\([^;{}()\\n]*\\)|[^;{}()\\n=!<>&|]+?)\\s*(?:==|!=|<=|>=|<|>)\\s*(?:@IDENT@\\s*\\([^;{}()\\n]*\\)|[^;{}()\\n=!<>&|]+?))\\s*\\)\\s*&\\s*(?P<f>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{t} = ({cmp:strip});\n{lead}{t} &= {f};"
+    }
+  ],
+  "children": {
+    "all": "compare_flag_and_stage"
+  }
+}
