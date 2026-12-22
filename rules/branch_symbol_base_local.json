@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "branch_symbol_base_local",
+  "description": "A symbol whose address the target builds (`lui $s0, %hi(SYM); addiu $s0, $s0, %lo(SYM)`) just before a conditional branch, read first on the first line of that `if`'s body: the address held in a local set before the `if`, `{ __typeof__(SYM + 0) SYM_base = SYM; if (c) { p = &SYM_base[i]; ... } }`. GCC 2.x: a symbol's address read in the body is loaded where it is used, after the branch, and CSE's path through the `if` does not reach back past the earlier block's loop label; a user variable set before the `if` keeps its own pseudo, set in the block before the branch, as the target has it. Case: an N64 racing game's two-player record setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions): 420 -> 0 as the last step; either use in the body through the local gave 0.",
+  "families": [
+    "branch_symbol_base_local",
+    "branch_symbol_base_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if\\s*\\([^\\n{};]*\\)\\s*\\{)(?P<s1>[ \\t]*\\n[^\\n]*?(?:&|[+=] ?|[ (](?=@IDENT@\\[)))(?P<sym>@IDENT@)(?P<rest>(?=\\s*[\\[;])(?:[^{]|\\{(?!\\n))*?\\n(?P=lead)\\})(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P=r), (?P=r), %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?b(?:eq|ne|lez|gtz|ltz|gez)[zl]* "
+        }
+      ],
+      "replace": "{lead}{ __typeof__({sym} + 0) {sym}_base = {sym};\n{lead}{head}{s1}{sym}_base{rest} }"
+    }
+  ],
+  "children": {
+    "all": "branch_symbol_base_local",
+    "each": {
+      "family": "branch_symbol_base_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
