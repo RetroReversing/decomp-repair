@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "parallel_word_slot_switch",
+  "description": "m2c's slot switch over a table of 12-byte records read as parallel words, `t = i * 3; o = G; v = *(&X + t); .. G = v; S = o; .. v += *(&Y + t); G1 = v; G2 = v;`, where the target loads G before the table (`lw ..%lo(G)` then `lui ..%hi(X)`) after the whole `i * 12`. GCC 2.7.2's first scheduler (sched.c birthing_insn_p) launches a load early only when its register is set once, and ties go by insn order: the byte offset `t = i * 0xC` read through a record view (MEM_IN_STRUCT_P, so the sum's load stays above the scalar stores) puts the index chain first, a block-local sum keeps v set once, and the save store `S = o;` written before `G = v;` gives local-alloc the target's $a1/$a2/$a3 order. Each edit alone is no better (100, 100, 435), all three together exact. Case: a 33-instruction N64 load-slot activator (KMC gcc 2.7.2 -G0 -mips3 -O2), 100 -> 0.",
+  "families": [
+    "parallel_word_slot_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lt>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\*\\s*(?:0x3|3)\\s*;[ \\t]*\\n(?P<l0>[ \\t]*)(?P<o>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;[ \\t]*\\n(?P<lv>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*&(?P<x>@IDENT@)\\s*\\+\\s*(?P=t)\\s*\\)\\s*;[ \\t]*\\n(?P<m1>(?:(?!\\b(?:(?P=t)|(?P=o)|(?P=g))\\b)[^{}])*?)^(?P<l5>[ \\t]*)(?P=g)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n(?P<l6>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P=o)\\s*;[ \\t]*\\n(?P<m2>(?:(?!\\b(?:(?P=t)|(?P=v)|(?P=o))\\b)[^{}])*?)^(?P<l7>[ \\t]*)(?P=v)\\s*\\+=\\s*\\*\\s*\\(\\s*&(?P<y>@IDENT@)\\s*\\+\\s*(?P=t)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P<g1>@IDENT@)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n[ \\t]*(?P<g2>@IDENT@)\\s*=\\s*(?P=v)\\s*;(?![\\s\\S]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nlui \\$\\w+, %hi\\({x}\\)"
+        }
+      ],
+      "replace": "{lt}{t} = {a} * 0xC;\n{l0}{o} = {g};\n{lv}{v} = ((RepairWordView *) ((u8 *) &{x} + {t}))->w;\n{m1}{l6}{s} = {o};\n{l5}{g} = {v};\n{m2}{l7}{\n{l7}    s32 {v}_sum = {v} + ((RepairWordView *) ((u8 *) &{y} + {t}))->w;\n{l7}    {g1} = {v}_sum;\n{l7}    {g2} = {v}_sum;\n{l7}}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRepairWordView\\b",
+    "text": "typedef struct { s32 w; } RepairWordView;\n"
+  },
+  "children": {
+    "all": "parallel_word_slot_switch"
+  }
+}
