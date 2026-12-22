@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "store_step_postinc_fold",
+  "description": "A local stored and then stepped later in the same block (`T[i].x = k; ...; k++;`) written as the post-increment in the store (`T[i].x = k++;`), the statements between it and the step left as they are. GCC 2.7.2 (KMC) gives the post-increment's old value a register of its own (`move $a0, $a1` before the `sb`, the `addiu $a1, $a1, 1` in the loop branch's delay slot), which the separate step never makes; the store's own count and the loop counter's registers follow it. Taken only when the stored value is a plain integer local and nothing between the store and the step names it, and the store's address does not read it. Case: a 63-instruction N64 slot-table reset (KMC GCC 2.7.2 -G0 -mips3 -O2), 290 -> 145, then literal_init_into_for_header and narrow_parameter_copy_store to 0.",
+  "families": [
+    "store_step_postinc_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?=[ \\t]*[^;{}\\n]*[^=!<>+\\-*/%&|^]=[ \\t]*(?P<v>@IDENT@)[ \\t]*;)(?P<lead>[ \\t]*)(?P<dst>(?:(?!\\b(?P=v)\\b)[^;{}=\\n])+?)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^{}])*?)^[ \\t]*(?:(?P=v)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=v)|(?P=v)[ \\t]*\\+=[ \\t]*1)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {v}++;\n{mid}"
+    }
+  ],
+  "children": {
+    "all": "store_step_postinc_fold"
+  }
+}

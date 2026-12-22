@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "narrow_parameter_copy_store",
+  "description": "A wide integer parameter tested through a narrow cast as the body's first statement and stored by the arm it guards (`if ((u16) arg0 < 0x10) { G = arg0;`): the source kept a narrow copy taken before the test (`u16 arg0_narrow = arg0;` with the declarations) and the arm stores the copy. GCC 2.7.2 (KMC) gives the copy a pseudo of its own, so the target copies the argument register first (`addu $v0, $a0, $zero`) and the test's `andi` overwrites `$a0`; a cast in the store, a copy inside the arm, or a copy of the parameter's own width are folded and give `andi $v0, $a0` instead. The m2c spelling of the test (`(u32) (arg0 & 0xFFFF) < K`) is read too. Only the copy's width does it, so the parameter must already be wide. Case: a 63-instruction N64 slot-table reset (KMC GCC 2.7.2 -G0 -mips3 -O2), 120 -> 0.",
+  "families": [
+    "narrow_parameter_copy_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addu",
+            "or",
+            "move"
+          ],
+          "argc": 3,
+          "arg1": "$a0",
+          "arg2": "$zero"
+        },
+        {
+          "op": [
+            "move"
+          ],
+          "argc": 2,
+          "arg1": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<decl>(?!(?:return|goto|else|case|break|continue)\\b)[^;{}()=\\n]*[ \\t*]@IDENT@(?:\\[[^\\]\\n]*\\])?(?:[ \\t]*=[^;{}\\n]+)?;)[ \\t]*\\n(?P<gap>\\n?)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<ty>u16|s16|u8|s8|unsigned short|short|unsigned char|signed char)[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)(?P<rest>[^;{}\\n]*?)(?P<open>\\)[ \\t]*\\{)(?P<ws>\\s*)(?P<dst>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{dl}{decl}\n{dl}{ty} {p}_narrow = {p};\n{gap}{lead}if (({ty}) {p}{rest}{open}{ws}{dst} = {p}_narrow;"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<decl>(?!(?:return|goto|else|case|break|continue)\\b)[^;{}()=\\n]*[ \\t*]@IDENT@(?:\\[[^\\]\\n]*\\])?(?:[ \\t]*=[^;{}\\n]+)?;)[ \\t]*\\n(?P<gap>\\n?)(?P<lead>[ \\t]*)if[ \\t]*\\((?P<pre>[ \\t]*(?:\\([ \\t]*(?:u32|s32|unsigned|int)[ \\t]*\\)[ \\t]*)?)\\([ \\t]*(?P<p>@IDENT@)[ \\t]*&[ \\t]*0[xX][fF]{4}[ \\t]*\\)(?P<rest>[^;{}\\n]*?)(?P<open>\\)[ \\t]*\\{)(?P<ws>\\s*)(?P<dst>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{dl}{decl}\n{dl}u16 {p}_narrow = {p};\n{gap}{lead}if ({pre}({p} & 0xFFFF){rest}{open}{ws}{dst} = {p}_narrow;"
+    }
+  ],
+  "children": {
+    "all": "narrow_parameter_copy_store"
+  }
+}

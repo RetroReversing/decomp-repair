@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "literal_init_into_for_header",
+  "description": "A local set to a literal just before a `for` loop that starts its counter at a literal (`k = 0; for (i = 0; ...)`) written into the loop's header after the counter (`for (i = 0, k = 0; ...)`). GCC 2.7.2 (KMC) numbers the pseudos in written order, and reorg then takes the first of the two `move $rN, $zero` at the join into the guard's delay slot and leaves the other at the label: the target's `move $a2, $zero` in the `beqz` slot is the counter, set first. Both values are literals, so the order changes no value. Case: a 63-instruction N64 slot-table reset (KMC GCC 2.7.2 -G0 -mips3 -O2), 145 -> 120 after store_step_postinc_fold.",
+  "families": [
+    "literal_init_into_for_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>@IDENT@)[ \\t]*=[ \\t]*(?P<kz>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P<flead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<iz>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{flead}for ({i} = {iz}, {k} = {kz};"
+    }
+  ],
+  "children": {
+    "all": "literal_init_into_for_header"
+  }
+}
