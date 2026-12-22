@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "end_pointer_cursor_indexed_for",
+  "description": "m2c's strength-reduced walk over fixed-size records through a byte cursor up to an end pointer, `end = (n * K) + p; do { ..p..; p += K; } while ((u32) p < end);` (or the same with a label and `goto`), written as the indexed loop it came from: `for (i = 0; i < (u32) n; i++) { ..(p + i * K).. }`, the cursor's uses spelled inline in the body. GCC's strength reduction makes the cursor and end pointer itself and keeps the loop's own entry test on n (a third beqz a hand-written pointer walk has not). A named cursor local inside the loop does not do it (1960). Case: a 35-instruction N64 linker over 0x14-byte nodes (KMC GCC 2.7.2), 510 -> 305, then assignment_at_use to 0.",
+  "families": [
+    "end_pointer_cursor_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<end>@IDENT@)\\s*=\\s*\\(\\s*(?P<n>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\+\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n\\s*(?:do\\b|@IDENT@\\s*:)\\s*\\{(?=[\\s\\S]*?\\n[ \\t]*(?P=v)\\s*\\+=\\s*(?P=k)\\s*;\\s*\\}[\\s}]*(?:while|if)\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=v)\\s*<\\s*(?P=end)\\s*\\))",
+      "replace": "{lead}{ u32 m2c_i; for (m2c_i = 0; m2c_i < (u32) {n}; m2c_i++) {"
+    },
+    {
+      "required": true,
+      "match": "\\n[ \\t]*(?P<v>@IDENT@)\\s*\\+=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*;(?P<close>\\s*\\}[ \\t]*(?:\\n[ \\t]*\\}[ \\t]*)?)\\s*(?:while\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=v)\\s*<\\s*@IDENT@\\s*\\)\\s*;|if\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=v)\\s*<\\s*@IDENT@\\s*\\)\\s*goto\\s+@IDENT@\\s*;)",
+      "replace": "{close}}"
+    },
+    {
+      "required": true,
+      "match": "\\b(?P<v>@IDENT@)\\b(?!\\s*\\+=)(?=(?:(?!\\bdo\\b|: ?\\{|\\bgoto\\b|\\bwhile\\b)[\\s\\S])*?\\n[ \\t]*(?P=v)\\s*\\+=\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*\\}[\\s}]*(?:while|if)\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=v)\\s*<)",
+      "replace": "((void *) ((s8 *) {v} + (m2c_i * {k})))"
+    }
+  ],
+  "children": {
+    "all": "end_pointer_cursor_indexed_for"
+  }
+}
