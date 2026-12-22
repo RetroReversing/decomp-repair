@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guarded_member_counter_while",
+  "description": "m2c's guarded do-while over a counter kept in memory (a record member or global), `p->n = 1; if (1 < B) { do { i = p->n; BODY; i = i + 1; p->n = i; } while (i < B); }` (the guard's value may be a local holding the start, and the do's test may read the member itself), written as the top-tested loop it came from, `p->n = 1; while (p->n < B) { i = p->n; BODY; i = i + 1; p->n = i; }`, the body untouched. The two are the same program: the guard is the while's first test (the member was just set to the guard's value) and the body ends by storing the tested value back. Taken only when the body ends `MEM = i;` and the do tests `i` (no `continue` in the body, which would skip that store), or when the do tests the member. GCC 2.7.2 copies a while's exit test above the loop itself (jump.c duplicate_loop_exit_test): the member is reloaded into the register the body reads its base from (`lw $a1, 0($a0)` before the step's `sh`) and the step works on a copy of the loaded counter (`move $v0, $v1` in the exit branch's slot), which no spelling of the guarded do-while gives (a do testing the member, or `p->n++`, stays where it was). Case: a 44-instruction N64 gear selector (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 335 -> 0 with this edit alone; the library's other children stop at 205.",
+  "families": [
+    "guarded_member_counter_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mem>@IDENT@[\\w.\\[\\]>-]*)\\s*=\\s*(?P<init>@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?:(?P=init)|(?P=mem))\\s*(?P<op><=|<|!=)\\s*(?P<bound>[^;{}\\n]+?)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?\\n[ \\t]*(?P=mem)\\s*=\\s*(?P<i>@IDENT@)\\s*;[ \\t]*\\n)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P=op)\\s*(?P=bound)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}{mem} = {init};\n{lead}while ({mem} {op} {bound:strip}) {\n{body}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mem>@IDENT@[\\w.\\[\\]>-]*)\\s*=\\s*(?P<init>@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?:(?P=init)|(?P=mem))\\s*(?P<op><=|<|!=)\\s*(?P<bound>[^;{}\\n]+?)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=mem)\\s*(?P=op)\\s*(?P=bound)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}{mem} = {init};\n{lead}while ({mem} {op} {bound:strip}) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_member_counter_while"
+  }
+}
