@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "else_value_store_default",
+  "description": "A store through a pointer made in both arms, a literal in the `then` arm and a local in the `else` arm (`if (c) { *p = 2.0f; } else { *p = t; }`, or m2c's `*p = c ? 2.0f : t;`), written as the store the game made first and the literal overwriting it under the test (`*p = t; if (c) { *p = 2.0f; }`), when the target's non-likely branch has a store in its delay slot. With the store in the `else` arm reorg can only steal it into an annulled slot (a store may trap, reorg.c `fill_slots_from_thread`), so the branch comes out `bc1fl`; written first it is an ordinary insn before the branch that `fill_simple_delay_slots` moves into a plain `bc1f`'s slot. Only the condition reading no memory through a pointer is taken, so the earlier store cannot change it. Case: an N64 racing game's speed ratio clamped to 2.0 (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 36 instructions): 210 -> 0 together with `double_literal_global` (the 2.0 compared is a constant-pool literal, so the store is not held behind its load); 280 alone, while the extern double is still read.",
+  "families": [
+    "else_value_store_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>(?:(?!->)[^{};*\\[\\]])+)\\)\\s*\\{\\s*(?P<lv>\\*\\s*@IDENT@|\\*\\s*\\(\\s*@IDENT@\\s*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<k>[-+]?(?:0[xX][0-9a-fA-F]+|\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][-+]?\\d+)?[fFuUlL]*)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lv)\\s*=\\s*(?P<v>@IDENT@)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|blez|bgtz|bltz|bgez|bc1f|bc1t) [^\\n]+\\n(?:sw|sh|sb|swc1|sdc1) \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}{lv} = {v};\n{lead}if ({c:strip}) {\n{lead}    {lv} = {k};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*\\s*@IDENT@|\\*\\s*\\(\\s*@IDENT@\\s*\\)|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*\\(?(?P<c>(?:(?!->)[^{};*\\[\\]?:])+?)\\)?\\s*\\?\\s*(?P<k>[-+]?(?:0[xX][0-9a-fA-F]+|\\d+\\.\\d*|\\.\\d+|\\d+)(?:[eE][-+]?\\d+)?[fFuUlL]*)\\s*:\\s*(?P<v>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|blez|bgtz|bltz|bgez|bc1f|bc1t) [^\\n]+\\n(?:sw|sh|sb|swc1|sdc1) \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}{lv} = {v};\n{lead}if ({c:strip}) {\n{lead}    {lv} = {k};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "else_value_store_default"
+  }
+}
