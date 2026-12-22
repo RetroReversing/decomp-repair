@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "unset_double_one_compare_ge",
+  "description": "m2c's `if (unset_f5 <= (f64) x)`: a float global or local compared with the double 1.0 under -mips1, whose two halves the target builds apart (`mtc1 $zero, $ftN` with other code before `lui $at, 0x3FF0; mtc1 $at, $ftNf`), so m2c loses the pair and names an unset odd register. Written `if ((f64) x >= 1.0)`: IDO gives the same `c.le.d`, but takes the constant's register first only when it is the second operand. unset_double_one_branch_slot is the pair split by a branch-likely (and keeps m2c's operand order), split_double_zero_unset the constant 0.0. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 85307 -> 85012, needed for 0.",
+  "families": [
+    "unset_double_one_compare_ge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "\\b(?P<u>unset_f(?:1?[1379]|5))\\b <= (?P<x>\\(f64\\) \\w+)(?=\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<r>\\$ft\\d)\\n(?:(?!jal |mtc1 )[\\s\\S])*?^lui \\$at, \\(0x3FF00000 >> 16\\)\\nmtc1 \\$at, (?P=r)f$"
+        }
+      ],
+      "replace": "{x} >= 1.0",
+      "drop_unused": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "unset_double_one_compare_ge"
+  }
+}

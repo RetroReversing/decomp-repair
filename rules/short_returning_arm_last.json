@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "short_returning_arm_last",
+  "description": "An if/else whose first arm is a negated bit test's early exit, `if (!(G & K)) { S; return; } else { B }`, written with the test as it stands and the exit last, `if (G & K) { B } else { S; return; }`. m2c puts the arm that returns first; IDO -O1 lays the arms out in written order (`beqz` to the exit after B), and the temporaries it hands out run on from the arm written first. else_if_arm_swap flips only a plain compare, one of the first few. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 19880 -> 4074.",
+  "families": [
+    "short_returning_arm_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!\\((?P<c>\\w+ & \\w+)\\)\\) \\{(?P<s>\\n(?:[ \\t]*\\w+ = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*\\w+ = -?\\w+;[ \\t]*\\n)?[ \\t]*return\\b[^;{}]*;[ \\t]*\\n[ \\t]*)\\}\\s*else \\{(?P<b>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^andi \\$t\\d, \\$t\\d, "
+        }
+      ],
+      "replace": "{lead}if ({c}) {{b}} else {{s}}"
+    }
+  ],
+  "children": {
+    "all": "short_returning_arm_last"
+  }
+}
