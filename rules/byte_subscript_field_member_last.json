@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "byte_subscript_field_member_last",
+  "description": "The address of a field inside a record of a record array that sits at an offset in a larger byte record, written as one flat byte subscript, `&A[i][K + E * S + F]`, or as m2c's byte sum, `(i * N) + (A + K) + E * S + F`, as the member it is, `&((struct { u8 pad[K]; struct { u8 b[S]; } e[1]; } *) A[i])->e[E].b[F]`. The same address. GCC 2.7.2 (KMC, -O2) folds a flat subscript's two constants into the symbol (`%lo(A + K + F)`) or adds the sum's in another order; the member adds the record's offset to the symbol (`%lo(A + K)`) and the field's offset last (`addiu $a1, $a1, F`, in a call's delay slot), as the target does. Taken only where the target has `A + K` as a symbol operand and ends a sum with an `addiu` of a constant to the same register. Every site in one child and one child per site. Case: a 154-instruction N64 menu builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) passing a save slot's name to sprintf: 545 -> 0 as the last step, and the saved byte-sum best's sprintf region exact (3101 -> 2221).",
+  "families": [
+    "byte_subscript_field_member_last",
+    "byte_subscript_field_member_last_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&[ \\t]*(?P<a>@IDENT@)\\[[ \\t]*(?P<i>@IDENT@)[ \\t]*\\]\\[[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<e>@IDENT@(?:\\[[^\\]\\n]*\\])?)[ \\t]*\\*[ \\t]*(?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<f>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), (?P=b), %lo\\({a} \\+ {k}\\)\\n[\\s\\S]*?\\naddu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\n(?:jal \\w+\\n)?addiu (?P=r), (?P=r), 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "&((struct { u8 pad[{k}]; struct { u8 b[{s}]; } e[1]; } *) {a}[{i}])->e[{e:strip}].b[{f}]"
+    },
+    {
+      "match": "\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<e>@IDENT@(?:\\[[^\\]\\n]*\\])?|\\([^;\\n]*?\\))[ \\t]*\\*[ \\t]*(?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<f>(?:0[xX][0-9A-Fa-f]+|\\d+))(?![\\w.\\[(])",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), (?P=b), %lo\\({a} \\+ {k}\\)\\n[\\s\\S]*?\\naddu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\n(?:jal \\w+\\n)?addiu (?P=r), (?P=r), 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "&((struct { u8 pad[{k}]; struct { u8 b[{s}]; } e[1]; } *) ({a} + {i} * {n}))->e[{e:strip}].b[{f}]"
+    }
+  ],
+  "children": {
+    "all": "byte_subscript_field_member_last",
+    "each": {
+      "family": "byte_subscript_field_member_last_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
