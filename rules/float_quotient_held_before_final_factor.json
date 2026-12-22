@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "float_quotient_held_before_final_factor",
+  "description": "m2c's two forms of one scaled amount in sibling arms, `g((s32) (((a * b) / K1) * K2), ..);` in one and `v = ((a * c) / K1) * K2; ..; g((s32) v, ..);` in the other, written as the source had them: the float local holds the quotient in both arms and the last factor is applied at the call, `v = (a * b) / K1; g((s32) (v * K2), ..);`. GCC 2.7.2 then divides into the divisor's register and multiplies into the factor's (`div.s $f2, $f0, $f2; mtc1 $at, $f0; mul.s $f0, $f2, $f0`), where the one-expression form keeps everything in the dividend's (`div.s $f0, $f0, $f2`). Both arms at once: the second alone changes nothing and the first alone is far worse. Exact for a 136-instruction N64 contact-sound routine under KMC 2.7.2 with -g (30 -> 0).",
+  "families": [
+    "float_quotient_held_before_final_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*(?:f32|float)[ \\t]+(?P<f>@IDENT@)[ \\t]*;)(?P<a>(?:(?!\\b(?P=f)\\b)[\\s\\S])*?)(?<=[;{} \\t\\n]\\n)(?P<l1>[ \\t]*)(?P<g>@IDENT@)\\(\\(s32\\) \\(\\(\\((?P<e1>[^;{}\\n]+?)\\) / (?P<k1>[0-9]+\\.[0-9]*f)\\) \\* (?P<k2>[0-9]+\\.[0-9]*f)\\)(?P<r1>[^;{}\\n]*)\\);(?P<m>(?:(?!\\b(?P=f)\\b)[\\s\\S])*?)(?<=[;{} \\t\\n]\\n)(?P<l2>[ \\t]*)(?P=f) = \\(\\((?P<e2>[^;{}\\n]+?)\\) / (?P=k1)\\) \\* (?P=k2);(?P<n>(?:(?!\\b(?P=f)\\b)[^{}])*?)(?P<h>@IDENT@)\\(\\(s32\\) (?P=f)(?P<r2>[,)][^;{}\\n]*;)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "replace": "{d}{a}{l1}{f} = ({e1}) / {k1};\n{l1}{g}((s32) ({f} * {k2}){r1});{m}{l2}{f} = ({e2}) / {k1};{n}{h}((s32) ({f} * {k2}){r2}"
+    }
+  ],
+  "children": {
+    "all": "float_quotient_held_before_final_factor"
+  }
+}
