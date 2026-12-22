@@ -211,7 +211,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -248,6 +248,12 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for"))
         .collect();
+    if let Some(drop) = site.get("drop_unused") {
+        let groups = drop.as_array().filter(|g| !g.is_empty() && g.iter().all(|g| group_known(g, &compiled)));
+        if groups.is_none() {
+            out.push("\"drop_unused\" lists groups of the pattern that name the locals the site folds away".into());
+        }
+    }
     if let Some(rows) = site.get("row_table") {
         let k = keys(rows);
         let known = |key: &str| rows.get(key).is_some_and(|g| group_known(g, &compiled));
@@ -316,7 +322,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["declared_type"]) {
         let spec = guard.get("declared_type").unwrap();
-        let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\" or \"int64\"} with a group the pattern has".to_string()]);
+        let bad = || Some(vec!["\"declared_type\" is {\"group\": g, \"kind\": \"integer\", \"int64\" or \"byte_array\"} with a group the pattern has".to_string()]);
         if !matches!(spec, Json::Object(_)) || keys(spec) != BTreeSet::from(["group", "kind"]) {
             return bad();
         }
@@ -324,7 +330,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         if !hashable(group) {
             return None;
         }
-        return if group_known(group, compiled) && matches!(spec.get("kind").and_then(Json::as_str), Some("integer" | "int64")) { Some(vec![]) } else { bad() };
+        return if group_known(group, compiled) && matches!(spec.get("kind").and_then(Json::as_str), Some("integer" | "int64" | "byte_array")) { Some(vec![]) } else { bad() };
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches"]) {
         return Some(asm_matches_problems(guard.get("asm_matches").unwrap(), compiled));
@@ -396,10 +402,13 @@ const PREPEND_SHAPE: &str = "\"prepend_unless_declared\" is {\"pattern\": regex,
 fn children_problems(children: Option<&Json>, families: &[&str]) -> Vec<String> {
     let shape = vec!["\"children\" is {\"all\": family, \"each\": {...}}".to_string()];
     let Some(children @ Json::Object(members)) = children else { return shape };
-    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "each"])) {
+    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "each", "require_all_sites"])) {
         return shape;
     }
     let mut out = vec![];
+    if children.get("require_all_sites").is_some_and(|v| !matches!(v, Json::Bool(_))) {
+        out.push("\"children.require_all_sites\" is true or false".into());
+    }
     let in_families = |v: Option<&Json>| v.and_then(Json::as_str).map_or(false, |s| families.contains(&s));
     if let Some(all) = children.get("all") {
         if !in_families(Some(all)) {
@@ -547,7 +556,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         group: spec.get("group").and_then(Json::as_str).unwrap_or("").to_string(),
                         // `declared_type` has no groups to compare with: a kind other than `integer` travels here
                         others: match spec.get("kind").and_then(Json::as_str) {
-                            Some("int64") => vec!["int64".to_string()],
+                            Some(kind @ ("int64" | "byte_array")) => vec![kind.to_string()],
                             _ => texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
                         },
                         asm: None,
@@ -561,6 +570,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 let name = |key: &str| rows.get(key).and_then(Json::as_str).map(str::to_string);
                 RowTable { table: name("table").unwrap_or_default(), row: name("row").unwrap_or_default(), element: name("element") }
             }),
+            drop_unused: texts(site.get("drop_unused").unwrap_or(&Json::Null)),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
@@ -613,6 +623,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             gate,
             sites: spec_sites,
             prepend,
+            require_all: matches!(children.get("require_all_sites"), Some(Json::Bool(true))),
             all_family: chars(children.get("all").and_then(Json::as_str).unwrap_or("")),
             each,
         },

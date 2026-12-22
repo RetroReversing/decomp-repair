@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "swapped_word_pair_doubleword",
+  "description": "Two adjacent word globals exchanged with two adjacent words of a record through two temporaries (`a = G0; b = G1; .. G0 = p->f; G1 = p->g; .. p->f = a; p->g = b;`), where the target loads G0 and G1 into an aligned even/odd register pair (`lui $t2, %hi(G0); lw $t2; lui $t3, %hi(G1); lw $t3`): one 64-bit value, the global declared `s64`, the temporary `s64` and the record's pair read and written as one doubleword (`((struct { s64 w; } *) &p->f)->w`, still a member access, which GCC 2.7.2's scheduler lets pass the scalar globals' loads and stores). A DImode quantity takes two registers and doubles its local-alloc priority (floor_log2(refs) * refs * size / life), which is what puts it in that pair; as two words, each half is ranked alone and lands elsewhere. `*(s64 *) &G0` for the global is no substitute (2027 where the declaration is 0), nor is `*(s64 *) &p->f` for the member (30). Case: a 97-instruction N64 render-state swap (gcc-2.7.2-kmc -O2 -G0 -mips3 -mgp32 -mfp32), 85 -> 0; the matched sibling that clears the same global writes it `*(s64 *) &G = 0`.",
+  "families": [
+    "swapped_word_pair_doubleword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)[su]32(?P<mid>[ \\t]+)(?P<g>@IDENT@)[ \\t]*;(?=[ \\t]*\\n[ \\t]*extern[ \\t]+[su]32[ \\t]+(?P<h>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:lui \\$v0, %hi\\({g}\\)\\nlw \\$v0, %lo\\({g}\\)\\(\\$v0\\)\\nlui \\$v1, %hi\\({h}\\)\\nlw \\$v1, %lo\\({h}\\)\\(\\$v1\\)|lui \\$a0, %hi\\({g}\\)\\nlw \\$a0, %lo\\({g}\\)\\(\\$a0\\)\\nlui \\$a1, %hi\\({h}\\)\\nlw \\$a1, %lo\\({h}\\)\\(\\$a1\\)|lui \\$a2, %hi\\({g}\\)\\nlw \\$a2, %lo\\({g}\\)\\(\\$a2\\)\\nlui \\$a3, %hi\\({h}\\)\\nlw \\$a3, %lo\\({h}\\)\\(\\$a3\\)|lui \\$t0, %hi\\({g}\\)\\nlw \\$t0, %lo\\({g}\\)\\(\\$t0\\)\\nlui \\$t1, %hi\\({h}\\)\\nlw \\$t1, %lo\\({h}\\)\\(\\$t1\\)|lui \\$t2, %hi\\({g}\\)\\nlw \\$t2, %lo\\({g}\\)\\(\\$t2\\)\\nlui \\$t3, %hi\\({h}\\)\\nlw \\$t3, %lo\\({h}\\)\\(\\$t3\\)|lui \\$t4, %hi\\({g}\\)\\nlw \\$t4, %lo\\({g}\\)\\(\\$t4\\)\\nlui \\$t5, %hi\\({h}\\)\\nlw \\$t5, %lo\\({h}\\)\\(\\$t5\\)|lui \\$t6, %hi\\({g}\\)\\nlw \\$t6, %lo\\({g}\\)\\(\\$t6\\)\\nlui \\$t7, %hi\\({h}\\)\\nlw \\$t7, %lo\\({h}\\)\\(\\$t7\\)|lui \\$s0, %hi\\({g}\\)\\nlw \\$s0, %lo\\({g}\\)\\(\\$s0\\)\\nlui \\$s1, %hi\\({h}\\)\\nlw \\$s1, %lo\\({h}\\)\\(\\$s1\\)|lui \\$s2, %hi\\({g}\\)\\nlw \\$s2, %lo\\({g}\\)\\(\\$s2\\)\\nlui \\$s3, %hi\\({h}\\)\\nlw \\$s3, %lo\\({h}\\)\\(\\$s3\\)|lui \\$s4, %hi\\({g}\\)\\nlw \\$s4, %lo\\({g}\\)\\(\\$s4\\)\\nlui \\$s5, %hi\\({h}\\)\\nlw \\$s5, %lo\\({h}\\)\\(\\$s5\\)|lui \\$s6, %hi\\({g}\\)\\nlw \\$s6, %lo\\({g}\\)\\(\\$s6\\)\\nlui \\$s7, %hi\\({h}\\)\\nlw \\$s7, %lo\\({h}\\)\\(\\$s7\\)|lui \\$t8, %hi\\({g}\\)\\nlw \\$t8, %lo\\({g}\\)\\(\\$t8\\)\\nlui \\$t9, %hi\\({h}\\)\\nlw \\$t9, %lo\\({h}\\)\\(\\$t9\\))$"
+        }
+      ],
+      "replace": "{lead}s64{mid}{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)[su]32(?P<sp>[ \\t]+)(?P<a>@IDENT@)[ \\t]*;(?=[\\s\\S]*?^[ \\t]*(?P=a)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<h>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:lui \\$v0, %hi\\({g}\\)\\nlw \\$v0, %lo\\({g}\\)\\(\\$v0\\)\\nlui \\$v1, %hi\\({h}\\)\\nlw \\$v1, %lo\\({h}\\)\\(\\$v1\\)|lui \\$a0, %hi\\({g}\\)\\nlw \\$a0, %lo\\({g}\\)\\(\\$a0\\)\\nlui \\$a1, %hi\\({h}\\)\\nlw \\$a1, %lo\\({h}\\)\\(\\$a1\\)|lui \\$a2, %hi\\({g}\\)\\nlw \\$a2, %lo\\({g}\\)\\(\\$a2\\)\\nlui \\$a3, %hi\\({h}\\)\\nlw \\$a3, %lo\\({h}\\)\\(\\$a3\\)|lui \\$t0, %hi\\({g}\\)\\nlw \\$t0, %lo\\({g}\\)\\(\\$t0\\)\\nlui \\$t1, %hi\\({h}\\)\\nlw \\$t1, %lo\\({h}\\)\\(\\$t1\\)|lui \\$t2, %hi\\({g}\\)\\nlw \\$t2, %lo\\({g}\\)\\(\\$t2\\)\\nlui \\$t3, %hi\\({h}\\)\\nlw \\$t3, %lo\\({h}\\)\\(\\$t3\\)|lui \\$t4, %hi\\({g}\\)\\nlw \\$t4, %lo\\({g}\\)\\(\\$t4\\)\\nlui \\$t5, %hi\\({h}\\)\\nlw \\$t5, %lo\\({h}\\)\\(\\$t5\\)|lui \\$t6, %hi\\({g}\\)\\nlw \\$t6, %lo\\({g}\\)\\(\\$t6\\)\\nlui \\$t7, %hi\\({h}\\)\\nlw \\$t7, %lo\\({h}\\)\\(\\$t7\\)|lui \\$s0, %hi\\({g}\\)\\nlw \\$s0, %lo\\({g}\\)\\(\\$s0\\)\\nlui \\$s1, %hi\\({h}\\)\\nlw \\$s1, %lo\\({h}\\)\\(\\$s1\\)|lui \\$s2, %hi\\({g}\\)\\nlw \\$s2, %lo\\({g}\\)\\(\\$s2\\)\\nlui \\$s3, %hi\\({h}\\)\\nlw \\$s3, %lo\\({h}\\)\\(\\$s3\\)|lui \\$s4, %hi\\({g}\\)\\nlw \\$s4, %lo\\({g}\\)\\(\\$s4\\)\\nlui \\$s5, %hi\\({h}\\)\\nlw \\$s5, %lo\\({h}\\)\\(\\$s5\\)|lui \\$s6, %hi\\({g}\\)\\nlw \\$s6, %lo\\({g}\\)\\(\\$s6\\)\\nlui \\$s7, %hi\\({h}\\)\\nlw \\$s7, %lo\\({h}\\)\\(\\$s7\\)|lui \\$t8, %hi\\({g}\\)\\nlw \\$t8, %lo\\({g}\\)\\(\\$t8\\)\\nlui \\$t9, %hi\\({h}\\)\\nlw \\$t9, %lo\\({h}\\)\\(\\$t9\\))$"
+        }
+      ],
+      "replace": "{lead}s64{sp}{a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<h>@IDENT@)[ \\t]*;(?P<m1>[\\s\\S]*?)^(?P<lead2>[ \\t]*)(?P=g)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*->[ \\t]*(?P<f>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=h)[ \\t]*=[ \\t]*(?P=p)[ \\t]*->[ \\t]*(?P<f2>@IDENT@)[ \\t]*;(?P<m2>[\\s\\S]*?)^(?P<lead3>[ \\t]*)(?P=p)[ \\t]*->[ \\t]*(?P=f)[ \\t]*=[ \\t]*(?P=a)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*->[ \\t]*(?P=f2)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^(?:lui \\$v0, %hi\\({g}\\)\\nlw \\$v0, %lo\\({g}\\)\\(\\$v0\\)\\nlui \\$v1, %hi\\({h}\\)\\nlw \\$v1, %lo\\({h}\\)\\(\\$v1\\)|lui \\$a0, %hi\\({g}\\)\\nlw \\$a0, %lo\\({g}\\)\\(\\$a0\\)\\nlui \\$a1, %hi\\({h}\\)\\nlw \\$a1, %lo\\({h}\\)\\(\\$a1\\)|lui \\$a2, %hi\\({g}\\)\\nlw \\$a2, %lo\\({g}\\)\\(\\$a2\\)\\nlui \\$a3, %hi\\({h}\\)\\nlw \\$a3, %lo\\({h}\\)\\(\\$a3\\)|lui \\$t0, %hi\\({g}\\)\\nlw \\$t0, %lo\\({g}\\)\\(\\$t0\\)\\nlui \\$t1, %hi\\({h}\\)\\nlw \\$t1, %lo\\({h}\\)\\(\\$t1\\)|lui \\$t2, %hi\\({g}\\)\\nlw \\$t2, %lo\\({g}\\)\\(\\$t2\\)\\nlui \\$t3, %hi\\({h}\\)\\nlw \\$t3, %lo\\({h}\\)\\(\\$t3\\)|lui \\$t4, %hi\\({g}\\)\\nlw \\$t4, %lo\\({g}\\)\\(\\$t4\\)\\nlui \\$t5, %hi\\({h}\\)\\nlw \\$t5, %lo\\({h}\\)\\(\\$t5\\)|lui \\$t6, %hi\\({g}\\)\\nlw \\$t6, %lo\\({g}\\)\\(\\$t6\\)\\nlui \\$t7, %hi\\({h}\\)\\nlw \\$t7, %lo\\({h}\\)\\(\\$t7\\)|lui \\$s0, %hi\\({g}\\)\\nlw \\$s0, %lo\\({g}\\)\\(\\$s0\\)\\nlui \\$s1, %hi\\({h}\\)\\nlw \\$s1, %lo\\({h}\\)\\(\\$s1\\)|lui \\$s2, %hi\\({g}\\)\\nlw \\$s2, %lo\\({g}\\)\\(\\$s2\\)\\nlui \\$s3, %hi\\({h}\\)\\nlw \\$s3, %lo\\({h}\\)\\(\\$s3\\)|lui \\$s4, %hi\\({g}\\)\\nlw \\$s4, %lo\\({g}\\)\\(\\$s4\\)\\nlui \\$s5, %hi\\({h}\\)\\nlw \\$s5, %lo\\({h}\\)\\(\\$s5\\)|lui \\$s6, %hi\\({g}\\)\\nlw \\$s6, %lo\\({g}\\)\\(\\$s6\\)\\nlui \\$s7, %hi\\({h}\\)\\nlw \\$s7, %lo\\({h}\\)\\(\\$s7\\)|lui \\$t8, %hi\\({g}\\)\\nlw \\$t8, %lo\\({g}\\)\\(\\$t8\\)\\nlui \\$t9, %hi\\({h}\\)\\nlw \\$t9, %lo\\({h}\\)\\(\\$t9\\))$"
+        }
+      ],
+      "replace": "{lead}{a} = {g};{m1}{lead2}{g} = ((struct { s64 w; } *) &{p}->{f})->w;{m2}{lead3}((struct { s64 w; } *) &{p}->{f})->w = {a};"
+    }
+  ],
+  "children": {
+    "all": "swapped_word_pair_doubleword",
+    "require_all_sites": true
+  }
+}
