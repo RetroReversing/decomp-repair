@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "arm_duplicate_default_sink",
+  "families": [
+    "arm_duplicate_default_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a1>(?:(?!^(?P=il)\\})[\\s\\S])*?)^(?P=il)(?:    |\\t)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[^;{}=\\n]+);[ \\t]*\\n(?P<a2>(?:(?!\\b(?P=v)\\b)(?!^(?P=il)\\})[\\s\\S])*?)^(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b1>(?:(?!\\b(?P=v)\\b)(?!^(?P=il)\\})[\\s\\S])*?)^(?P=il)(?:    |\\t)(?P=v)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P<b2>(?:(?!\\b(?P=v)\\b)(?!^(?P=il)\\})[\\s\\S])*?)^(?P=il)\\}[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<i3>[ \\t]*)if[ \\t]*\\((?P<c2>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<i4>[ \\t]*)(?P=v)[ \\t]*=(?!=)",
+      "replace": "{il}if ({c:strip}) {\n{a1}{a2}{il}} else {\n{b1}{b2}{il}}\n{mid}{i3}{v} = {k:strip};\n{i3}if ({c2:strip}) {\n{i4}{v} ="
+    }
+  ],
+  "children": {
+    "all": "arm_duplicate_default_sink"
+  }
+}

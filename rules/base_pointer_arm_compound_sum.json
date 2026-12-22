@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "base_pointer_arm_compound_sum",
+  "families": [
+    "base_pointer_arm_compound_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<ty>f32|f64|float|double|@INTEGER@)[ \\t]*\\*[ \\t]*(?P<b>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<ib>[ \\t]*)(?P=b)[ \\t]*=[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<ia>[ \\t]*)\\([ \\t]*\\*[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*(?P<op1>[-+])=[ \\t]*(?P<e1>[^;{}\\n]+);[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)^(?P<ie>[ \\t]*)\\([ \\t]*\\*[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*(?P<op2>[-+])=[ \\t]*(?P<e2>[^;{}\\n]+);[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?![\\s\\S]*\\b(?P=b)\\b)",
+      "replace": "{dl}{ty} {g}_old;\n{dl}{ty} {g}_new;\n{pre}{ib}{g}_old = {g};\n{mid}{il}if ({c:strip}) {\n{a}{ia}{g}_new = {g}_old {op1} ({e1:strip});\n{il}} else {\n{bb}{ie}{g}_new = {g}_old {op2} ({e2:strip});\n{il}}\n{il}{g} = {g}_new;\n"
+    }
+  ],
+  "children": {
+    "all": "base_pointer_arm_compound_sum"
+  }
+}
