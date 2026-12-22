@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_record_parameter_plain",
-  "description": "A parameter an earlier search wrapped in a one-byte record (`struct_by_value_narrow_param`: `__repair_sbv_arg0 arg0`, read as `arg0.v`), written back as `u8 arg0` where the target reads the low byte of the stored word (`sw $a0, 0x68($sp); lbu $a1, 0x6B($sp)`). A record passed by value sits at the high end of its word, so the wrapper reads another byte (`lbu 0x68`) and is only right where the target does that. The records' unused typedefs stay. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): no change alone (1458), 8 -> 0 as the last step.",
+  "description": "A parameter an earlier search wrapped in a one-byte record (`struct_by_value_narrow_param`: `__repair_sbv_arg0 arg0`, read as `arg0.v`), written back as `u8 arg0` where the target reads the low byte of the stored word (`sw $a0, 0x68($sp); lbu $a1, 0x6B($sp)`). A record passed by value sits at the high end of its word, so the wrapper reads another byte (`lbu 0x68`) and is only right where the target does that. The records' unused typedefs stay. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): no change alone (1458), 8 -> 0 as the last step. Or where the target stores the argument register's low byte straight on (`sw $a0, 0x18($sp); ..; sb $a0, 0xB($sp)`), which a record never does. Case: a 35-instruction N64 libultra EEPROM packer (ido-5.3 -O2 -mips2), 425 -> 42, then member_store_declaration_order 0.",
   "families": [
     "byte_record_parameter_plain"
   ],
@@ -12,7 +12,8 @@
   "gate": [
     {
       "asm_has": [
-        "lbu"
+        "lbu",
+        "sb"
       ]
     }
   ],
@@ -32,6 +33,25 @@
       "where": [
         {
           "asm_matches": "^sw \\$a{n}, 0x(?P<h>[0-9A-Fa-f]*)(?:0\\(\\$sp\\)[\\s\\S]*?^lbu \\$\\w+, 0x(?P=h)3|4\\(\\$sp\\)[\\s\\S]*?^lbu \\$\\w+, 0x(?P=h)7|8\\(\\$sp\\)[\\s\\S]*?^lbu \\$\\w+, 0x(?P=h)[Bb]|[Cc]\\(\\$sp\\)[\\s\\S]*?^lbu \\$\\w+, 0x(?P=h)[Ff])\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b__repair_sbv_@IDENT@[ \\t]+(?P<v>arg(?P<n>[0-3]))\\b",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$[\\s\\S]*?^sb \\$a{n}, 0x\\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "u8 {v}"
+    },
+    {
+      "match": "\\b(?P<v>arg(?P<n>[0-3]))\\.v\\b",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$[\\s\\S]*?^sb \\$a{n}, 0x\\w+\\(\\$\\w+\\)$"
         }
       ],
       "replace": "{v}"

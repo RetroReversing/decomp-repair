@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "serial_packet_draft_record_copy",
+  "description": "m2c's draft of a serial command packet put behind four cleared channel bytes (libultra's EEPROM read and write packers and their kind): four byte locals `sp8 = 2; sp9 = 8; spA = 4; spB = arg0;`, the write form's `do { .. } while (var < &sp10)` data copy, `M2C_FIELD(&G, s8 *, 0) = 0;` and three more through the next symbol, and three M2C_UNALIGNED32 words, written as the source it came from: a twelve-byte record filled in, a byte cursor on G cleared over four channels in a counted loop (IDO -O2 unrolls it into `sb $zero, %lo(G)($at)` and three stores off the next byte), the record copied whole through the cursor (lwl/swl: byte aligned) and the terminator. The cursor is declared first, since the record's frame home follows it, and the narrow parameter is u8. Everything in one child, as the parts alone are far off. Cases: N64 libultra packers, ido-5.3 -O2 -mips2, 35 and 43 instructions, from the draft to 0 in one child.",
+  "families": [
+    "serial_packet_draft_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 655,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bs8[ \\t]+(?P<v>arg(?P<n>[0-3]))\\b",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$[\\s\\S]*?^sb \\$a{n}, 0x\\w+\\(\\$sp\\)$[\\s\\S]*?^swl \\$\\w+, -0xC\\((?P<r>\\$\\w+)\\)$"
+        }
+      ],
+      "replace": "u8 {v}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?![\\s\\S]*\\b(?:packet|channel)\\b)s8 (?P<d>@IDENT@);\\n(?P=lead)s8 (?P<c>@IDENT@);\\n(?P=lead)s8 (?P<b>@IDENT@);\\n(?P=lead)s8 (?P<a>@IDENT@);\\n(?P=lead)void \\*(?P<t>@IDENT@);\\n\\n(?P<pre>[^{}]*?)(?P=lead)(?P=a) = (?P<v0>\\w+);\\n(?P=lead)(?P=b) = (?P<v1>\\w+);\\n(?P=lead)(?P=c) = (?P<v2>\\w+);\\n(?P=lead)(?P=d) = (?P<v3>\\w+);\\n(?P=lead)M2C_FIELD\\(&(?P<g>@IDENT@), s8 \\*, 0\\) = 0;\\n(?P=lead)M2C_FIELD\\(&(?P<h>@IDENT@), s8 \\*, 2\\) = 0;\\n(?P=lead)M2C_FIELD\\(&(?P=h), s8 \\*, 1\\) = 0;\\n(?P=lead)M2C_FIELD\\(&(?P=h), s8 \\*, 0\\) = 0;\\n(?P=lead)(?P=t) = &(?P=h) \\+ 0xF;\\n(?P=lead)M2C_FIELD\\((?P=t), M2C_UNK \\*, -0xC\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=a), s32 \\*, 0\\)\\);\\n(?P=lead)M2C_FIELD\\((?P=t), M2C_UNK \\*, -8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=a), s32 \\*, 4\\)\\);\\n(?P=lead)M2C_FIELD\\(&(?P=h), s8 \\*, 0xF\\) = (?P<k>\\w+);\\n(?P=lead)M2C_FIELD\\((?P=t), M2C_UNK \\*, -4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=a), s32 \\*, 8\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)$[\\s\\S]*?^sb \\$zero, %lo\\({g}\\)\\(\\$at\\)$[\\s\\S]*?^addiu (?P<r>\\$\\w+), (?P=r), 0xF$[\\s\\S]*?^swl \\$\\w+, -0xC\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}u8 *packet = (u8 *) &{g};\n{lead}PacketBytes12 {a};\n{lead}s32 channel;\n\n{pre}{lead}{a}.b[0] = {v0};\n{lead}{a}.b[1] = {v1};\n{lead}{a}.b[2] = {v2};\n{lead}{a}.b[3] = {v3};\n{lead}for (channel = 0; channel < 4; channel++) {\n{lead}    *packet++ = 0;\n{lead}}\n{lead}*(PacketBytes12 *) packet = {a};\n{lead}packet += sizeof(PacketBytes12);\n{lead}packet[0] = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?![\\s\\S]*\\b(?:packet|channel)\\b)M2C_UNK (?P<e>@IDENT@);\\n(?P=lead)s8 (?P<d>@IDENT@);\\n(?P=lead)s8 (?P<c>@IDENT@);\\n(?P=lead)s8 (?P<b>@IDENT@);\\n(?P=lead)s8 (?P<a>@IDENT@);\\n(?P=lead)s8 \\*(?P<q>@IDENT@);\\n(?P=lead)u8 \\*(?P<s>@IDENT@);\\n(?P=lead)u8 (?P<x>@IDENT@);\\n(?P=lead)void \\*(?P<t>@IDENT@);\\n\\n(?P=lead)(?P=s) = (?P<src>arg[0-3]);\\n(?P<pre>[^{}]*?)(?P=lead)(?P=a) = (?P<v0>\\w+);\\n(?P=lead)(?P=b) = (?P<v1>\\w+);\\n(?P=lead)(?P=c) = (?P<v2>\\w+);\\n(?P=lead)(?P=d) = (?P<v3>\\w+);\\n(?P=lead)(?P=q) = &(?P=a);\\n(?P=lead)do \\{\\s*(?P=x) = \\*(?P=s);\\s*(?P=q) \\+= 1;\\s*(?P=s) \\+= 1;\\s*M2C_FIELD\\((?P=q), u8 \\*, 3\\) = (?P=x);\\s*\\} while \\(\\(u32\\) (?P=q) < \\(u32\\) &(?P=e)\\);\\n(?P=lead)M2C_FIELD\\(&(?P<g>@IDENT@), s8 \\*, 0\\) = 0;\\n(?P=lead)M2C_FIELD\\(&(?P<h>@IDENT@), s8 \\*, 2\\) = 0;\\n(?P=lead)M2C_FIELD\\(&(?P=h), s8 \\*, 1\\) = 0;\\n(?P=lead)M2C_FIELD\\(&(?P=h), s8 \\*, 0\\) = 0;\\n(?P=lead)(?P=t) = &(?P=h) \\+ 0xF;\\n(?P=lead)M2C_FIELD\\((?P=t), M2C_UNK \\*, -0xC\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=a), s32 \\*, 0\\)\\);\\n(?P=lead)M2C_FIELD\\((?P=t), M2C_UNK \\*, -8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=a), s32 \\*, 4\\)\\);\\n(?P=lead)M2C_FIELD\\(&(?P=h), s8 \\*, 0xF\\) = (?P<k>\\w+);\\n(?P=lead)M2C_FIELD\\((?P=t), M2C_UNK \\*, -4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=a), s32 \\*, 8\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)$[\\s\\S]*?^sb \\$zero, %lo\\({g}\\)\\(\\$at\\)$[\\s\\S]*?^addiu (?P<r>\\$\\w+), (?P=r), 0xF$[\\s\\S]*?^swl \\$\\w+, -0xC\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}u8 *packet = (u8 *) &{g};\n{lead}PacketBytes12 {a};\n{lead}s32 channel;\n\n{pre}{lead}{a}.b[0] = {v0};\n{lead}{a}.b[1] = {v1};\n{lead}{a}.b[2] = {v2};\n{lead}{a}.b[3] = {v3};\n{lead}for (channel = 0; channel < 8; channel++) {\n{lead}    {a}.b[channel + 4] = *{src}++;\n{lead}}\n{lead}for (channel = 0; channel < 4; channel++) {\n{lead}    *packet++ = 0;\n{lead}}\n{lead}*(PacketBytes12 *) packet = {a};\n{lead}packet += sizeof(PacketBytes12);\n{lead}packet[0] = {k};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*PacketBytes12\\s*;",
+    "text": "typedef struct { u8 b[12]; } PacketBytes12;\n"
+  },
+  "children": {
+    "all": "serial_packet_draft_record_copy"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "cleared_channels_cursor_loop",
+  "description": "Four zero bytes stored through two names of one buffer (`G[0] = 0; H[2] = 0; H[1] = 0; H[0] = 0;`, H being G's next byte) before a byte-aligned record copied at `H + 3` and a terminator stored to a third name, written as the cursor they came from: `u8 *packet = G;`, a loop that clears four bytes with `*packet++ = 0;` (IDO -O2 unrolls it into exactly those stores), the copy through the cursor and `packet[0] = K;` after it. The cursor is declared before the record, whose frame home follows it, and an unread pad that stood in for that home goes. Assignments a search had scheduled between the zero stores move above the loop. Case: a 35-instruction N64 libultra EEPROM packer, ido-5.3 -O2 -mips2: 4190 -> 425, then byte_record_parameter_plain 42 and member_store_declaration_order 0.",
+  "families": [
+    "cleared_channels_cursor_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 656,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?![\\s\\S]*\\b(?:packet|channel)\\b)(?:s32 (?P<pad>@IDENT@)\\[\\d+\\];(?![\\s\\S]*\\b(?P=pad)\\b)\\n[ \\t]*)?(?P<T>@IDENT@) (?P<v>@IDENT@);\\n(?P<pre>[^{}]*?)^[ \\t]*(?P<g>@IDENT@)\\[0\\] = 0;\\n(?P<m1>[^{}()]*?)^[ \\t]*(?P<h>@IDENT@)\\[2\\] = 0;\\n(?P<m2>[^{}()]*?)^[ \\t]*(?P=h)\\[1\\] = 0;\\n(?P<m3>[^{}()]*?)^[ \\t]*(?P=h)\\[0\\] = 0;\\n[ \\t]*\\*\\((?P=T) \\*\\)[ \\t]*\\((?P=h) \\+ 3\\) = (?P=v);\\n[ \\t]*(?P<e>@IDENT@)\\[0\\] = (?P<k>\\w+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "h",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({h}\\)$[\\s\\S]*?^sb \\$zero, %lo\\({g}\\)\\(\\$at\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), 0xF$[\\s\\S]*?^swl \\$\\w+, -0xC\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}u8 *packet = (u8 *) {g};\n{lead}{T} {v};\n{lead}s32 channel;\n{pre}{m1}{m2}{m3}{lead}for (channel = 0; channel < 4; channel++) {\n{lead}    *packet++ = 0;\n{lead}}\n{lead}*({T} *) packet = {v};\n{lead}packet += sizeof({T});\n{lead}packet[0] = {k};"
+    }
+  ],
+  "children": {
+    "all": "cleared_channels_cursor_loop"
+  }
+}
