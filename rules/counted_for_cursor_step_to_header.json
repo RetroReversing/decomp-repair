@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counted_for_cursor_step_to_header",
-  "description": "A pointer's constant step that ends the body of a counted `for`, `for (x = a; x < b; x++) { ..; p += 3; }`, written in the header after the counter's step: `for (x = a; x < b; x++, p += 3) { .. }`. IDO -O1 takes the header's steps' temporaries in another order than a last statement's: the target loads the pointer into the temporary after the ones the counter's step uses (`lw $t6; andi $t9; addiu $t7, $t6, 3`), the statement form one round earlier (`lw $t9; andi $t7; addiu $t6, $t9, 3`); `p += 3, x++` is the statement form's code. The inverse of for_header_steps_to_body. A `continue` of the loop itself would skip the step, so a body with one is left alone, except inside one nested `for` that owns it. Case: a 169-line N64 board window scan (ido-5.3 -O1 -mips1), 30 -> 5, then byte_compare_member_read 0. The fourth site takes a step that is not the body's last statement, when the statements after it are plain (no braces, no jump) and never name the pointer, and m2c's cast form of the step (`p = (s8 *)p + 0x5C;`): KMC GCC 2.7.2 -O2 then steps the counter before the cursor (`addiu $a2, $a2, 1; addiu $a1, $a1, 0x5C`), as the target does (a 176-instruction N64 car-physics setter: 20 -> 0 after float_select_scale_arms and guarded_store_chain_else, 415 -> 395 alone).",
+  "description": "A pointer's constant step that ends the body of a counted `for`, `for (x = a; x < b; x++) { ..; p += 3; }`, written in the header after the counter's step: `for (x = a; x < b; x++, p += 3) { .. }`. IDO -O1 takes the header's steps' temporaries in another order than a last statement's: the target loads the pointer into the temporary after the ones the counter's step uses (`lw $t6; andi $t9; addiu $t7, $t6, 3`), the statement form one round earlier (`lw $t9; andi $t7; addiu $t6, $t9, 3`); `p += 3, x++` is the statement form's code. The inverse of for_header_steps_to_body. A `continue` of the loop itself would skip the step, so a body with one is left alone, except inside one nested `for` that owns it. Case: a 169-line N64 board window scan (ido-5.3 -O1 -mips1), 30 -> 5, then byte_compare_member_read 0. The fourth site takes a step that is not the body's last statement, when the statements after it are plain (no braces, no jump) and never name the pointer, and m2c's cast form of the step (`p = (s8 *)p + 0x5C;`): KMC GCC 2.7.2 -O2 then steps the counter before the cursor (`addiu $a2, $a2, 1; addiu $a1, $a1, 0x5C`), as the target does (a 176-instruction N64 car-physics setter: 20 -> 0 after float_select_scale_arms and guarded_store_chain_else, 415 -> 395 alone). The fifth site takes the step out of the read itself: `for (; n != 0; n--) { ..; f(*p++); }`, the body's only mention of `p` in a flat body with nothing conditional, becomes `for (; n != 0; n--, p++) { ..; f(*p); }`: IDO -O2 then steps the counter before the pointer after the call (a 52-instruction N64 display-list builder, ido-5.3 -O2 -mips2: 100 -> 20, or 80 -> 0 after parameter_copy_drop).",
   "families": [
     "counted_for_cursor_step_to_header"
   ],
@@ -65,6 +65,20 @@
         }
       ],
       "replace": "{lead}for ({init};{test}; {c}++, {s}) {{body}{rest}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<head>[^;{}]*;[^;{}]*;[ \\t]*(?P<c>@IDENT@)[ \\t]*(?:\\+\\+|--))[ \\t]*\\)[ \\t]*\\{(?=[^{}]*?\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+\\+)(?P<body>(?:(?!\\b(?P=p)\\b|\\b(?:if|else|switch|while|do|for|continue|break|goto|return)\\b|&&|\\|\\|)[^{}?])*?\\*[ \\t]*(?P=p))[ \\t]*\\+\\+(?P<rest>(?:(?!\\b(?P=p)\\b|\\b(?:if|else|switch|while|do|for|continue|break|goto|return)\\b|&&|\\|\\|)[^{}?])*?;[ \\t]*\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({head}, {p}++) {{body}{rest}{lead}}"
     }
   ],
   "children": {

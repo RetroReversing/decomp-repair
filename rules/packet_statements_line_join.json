@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "packet_statements_line_join",
-  "description": "Two-word display-list packets, `g = gfx; gfx += 8; g->w0 = A; g->w1 = B;`, each joined onto one source line, as the SDK macro that wrote them expands (gDPSetScissor and the rest are one line of the game's file). as1 schedules by source line: with the packet on four lines the cursor's `lui` comes before the first word's, on one line the target's order (`lui %hi(OPERAND); lui %hi(gfx); lw gfx`) comes back. Every packet in one child. Case: a 486-instruction N64 display-list frame builder (ido-5.3 -O1 -mips1), the last two rows, 20 -> 0; the other fifteen packets compile the same either way.",
+  "description": "Two-word display-list packets, `g = gfx; gfx += 8; g->w0 = A; g->w1 = B;`, each joined onto one source line, as the SDK macro that wrote them expands (gDPSetScissor and the rest are one line of the game's file). as1 schedules by source line: with the packet on four lines the cursor's `lui` comes before the first word's, on one line the target's order (`lui %hi(OPERAND); lui %hi(gfx); lw gfx`) comes back. Every packet in one child. Case: a 486-instruction N64 display-list frame builder (ido-5.3 -O1 -mips1), the last two rows, 20 -> 0; the other fifteen packets compile the same either way. The subscript sites take a word pointer's packets (`g = gfx; g[0] = A; gfx = gfx + 2; g[1] = B;`, the step before the first word, between the words, or after a temporary that holds B, and in the first arm of an `if` below `gfx = param;`, where the packet is taken from the parameter) and write each in the macro's order, copy, step, words, on one line. Case: a 52-instruction N64 display-list builder (ido-5.3 -O2 -mips2), three packets, 380 -> 100 in one child (260, 320 and 380 for each alone), then counted_for_cursor_step_to_header and parameter_copy_drop to 0. The last site joins the same packet written on a two-word record, `Gfx *g = gfx++; g->w0 = A; g->w1 = B;` (that function from its SDK shape, 360 -> 0).",
   "families": [
     "packet_statements_line_join"
   ],
@@ -13,6 +13,94 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>(?P=g)[ \\t]*(?:\\+=[ \\t]*\\d+|=[ \\t]*(?:\\([^;\\n()]*\\)[ \\t]*)?(?:(?P=g)|(?P=x))[ \\t]*\\+[ \\t]*\\d+)[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<a>(?:\\(\\*\\([su]32[ \\t*]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*(?P=x)[ \\t]*\\+[ \\t]*0\\)\\)|M2C_FIELD\\([ \\t]*(?P=x)[ \\t]*,[ \\t]*[su]32[ \\t*]*\\*[ \\t]*,[ \\t]*0[ \\t]*\\))[ \\t]*=[^;\\n=][^;\\n]*;)[ \\t]*\\n[ \\t]*(?P<b>(?:\\(\\*\\([su]32[ \\t*]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*(?P=x)[ \\t]*\\+[ \\t]*4\\)\\)|M2C_FIELD\\([ \\t]*(?P=x)[ \\t]*,[ \\t]*[su]32[ \\t*]*\\*[ \\t]*,[ \\t]*4[ \\t]*\\))[ \\t]*=[^;\\n=][^;\\n]*;)",
       "replace": "{lead}{x} = {g}; {s} {a} {b}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*(?:\\+=[ \\t]*2|=[ \\t]*(?:(?P=g)|(?P=x))[ \\t]*\\+[ \\t]*2)[ \\t]*;[ \\t]*\\n[ \\t]*(?:(?P=x)\\[0\\]|\\*[ \\t]*(?P=x))[ \\t]*=[ \\t]*(?!=)(?P<w0>(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=x)\\[1\\][ \\t]*=[ \\t]*(?!=)(?P<w1>(?:(?!\\b(?P=x)\\b)[^;{}\\n])+?)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {g}; {g} += 2; {x}[0] = {w0:strip}; {x}[1] = {w1:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?:(?P=x)\\[0\\]|\\*[ \\t]*(?P=x))[ \\t]*=[ \\t]*(?!=)(?P<w0>(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*(?:\\+=[ \\t]*2|=[ \\t]*(?:(?P=g)|(?P=x))[ \\t]*\\+[ \\t]*2)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=x)\\[1\\][ \\t]*=[ \\t]*(?!=)(?P<w1>(?:(?!\\b(?P=x)\\b)[^;{}\\n])+?)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {g}; {g} += 2; {x}[0] = {w0:strip}; {x}[1] = {w1:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?:(?P=x)\\[0\\]|\\*[ \\t]*(?P=x))[ \\t]*=[ \\t]*(?!=)(?P<w0>(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<w1>(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*(?:\\+=[ \\t]*2|=[ \\t]*(?:(?P=g)|(?P=x))[ \\t]*\\+[ \\t]*2)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=x)\\[1\\][ \\t]*=[ \\t]*(?!=)(?P=t)[ \\t]*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "x",
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {g}; {g} += 2; {x}[0] = {w0:strip}; {x}[1] = {w1:strip};"
+    },
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<guard>if[ \\t]*\\((?:(?!\\b(?P=g)\\b)[^;{}\\n])+?\\)[ \\t]*\\{)[ \\t]*\\n(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?:(?P=x)\\[0\\]|\\*[ \\t]*(?P=x))[ \\t]*=[ \\t]*(?!=)(?P<w0>(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*(?:(?P=p)|(?P=x))[ \\t]*\\+[ \\t]*2[ \\t]*;[ \\t]*\\n[ \\t]*(?P=x)\\[1\\][ \\t]*=[ \\t]*(?!=)(?P<w1>(?:(?!\\b(?P=x)\\b)[^;{}\\n])+?)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "g",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{l0}{g} = {p};\n{l0}{guard}\n{lead}{x} = {g}; {g} += 2; {x}[0] = {w0:strip}; {x}[1] = {w1:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@[ \\t]*\\*[ \\t]*)?(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+\\+[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>(?P=x)->@IDENT@[ \\t]*=[ \\t]*(?!=)(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?;)[ \\t]*\\n[ \\t]*(?P<b>(?P=x)->@IDENT@[ \\t]*=[ \\t]*(?!=)(?:(?!\\b(?P=x)\\b)(?!\\b(?P=g)\\b)[^;{}\\n])+?;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d}{x} = {g}++; {a} {b}"
     }
   ],
   "children": {
