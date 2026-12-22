@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_scale_dividend_in_place",
-  "description": "A float scale m2c writes as one expression, `v = (s32) (((f32) G / 40.0f) * (f32) (s32) (((a * b) * g) + (f32) (n)));` (a signed byte global over a float literal, times the truncated sum of a three-factor float product and a converted integer), as the original's statements: the dividend in the quotient's own variable divided in place (`q = (f32) G; q /= 40.0f;`), the first product in a local and the last into a fresh one with the global first (`p = a * b; r = g * p;`), and the converted integer first in the sum (`(f32) (n) + r`). GCC 2.7.2's first scheduler boosts an insn whose destination pseudo is set once (sched.c `birthing_insn_p`): a quotient written in one expression is launched before the second factor's load, so 40.0f lives across it and loses `$f0`; divided in place the quotient is set twice, the load follows the division and the constant keeps `$f0`. `r = g * p` ties the last product to the global's register and the sum to the converted integer's (local-alloc ties an output to its first dying input). KMC 2.7.2, an N64 sound-speed scale, 115 -> 0; the in-place divide alone 50, the staged product alone 255.",
+  "description": "A float scale m2c writes as one expression, `v = (s32) (((f32) G / 40.0f) * (f32) (s32) (((a * b) * g) + (f32) (n)));` (a signed byte global over a float literal, times the truncated sum of a three-factor float product and a converted integer), as the original's statements: the dividend in the quotient's own variable divided in place (`q = (f32) G; q /= 40.0f;`), the first product in a local and the last into a fresh one with the global first (`p = a * b; r = g * p;`), and the converted integer first in the sum (`(f32) (n) + r`). GCC 2.7.2's first scheduler boosts an insn whose destination pseudo is set once (sched.c `birthing_insn_p`): a quotient written in one expression is launched before the second factor's load, so 40.0f lives across it and loses `$f0`; divided in place the quotient is set twice, the load follows the division and the constant keeps `$f0`. `r = g * p` ties the last product to the global's register and the sum to the converted integer's (local-alloc ties an output to its first dying input). KMC 2.7.2, an N64 sound-speed scale, 115 -> 0; the in-place divide alone 50, the staged product alone 255. The same scale in its short form, `v = ((f32) G / K) * y;`, is written the same way, `v = (f32) G; v /= K; v *= y;` (each step a statement: `v = (v / K) * y` with the conversion alone is not enough), together with a converted value at the head of a longer float chain staged in the chain's own variable first, `p = (((f32) (a & 0xFFFF) - 512.0f) * K) + 1.0f;` as `p = (f32) (a & 0xFFFF); p = ((p - 512.0f) * K) + 1.0f;`. Written into the user variable, the conversion and the quotient are that variable's sets (a pseudo global.c colours after local-alloc), so the 512.0f chain keeps `$f2` and the quotient takes `$f4`, as the target has them; as expressions the quotient is a block-local quantity local-alloc colours first. KMC 2.7.2, an N64 sound-effect pitch and volume setter: 55 -> 0 with both, the short scale alone 275, the staged conversion alone 55.",
   "families": [
     "float_scale_dividend_in_place"
   ],
@@ -34,6 +34,14 @@
     {
       "match": "^(?P<lead>[ \\t]*)return\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*(?P<num>(?:\\(\\s*(?:f32|float)\\s*\\)\\s*)?@IDENT@)\\s*/\\s*(?P<div>\\d+\\.\\d*f)\\s*\\)\\s*\\*\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*\\(?\\s*(?P<a>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\*\\s*(?P<b>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\)?\\s*\\*\\s*(?P<g>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\)\\s*\\+\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<n>\\([^;{}]+?\\))\\s*\\)\\s*\\)\\s*;",
       "replace": "{lead}{ f32 quotient; f32 product; f32 scaled; quotient = {num}; quotient /= {div}; product = {a} * {b}; scaled = {g} * product; return (s32) (quotient * (f32) (s32) ((f32) {n} + scaled)); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)\\(\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<g>@IDENT@)\\s*/\\s*(?P<div>\\d+\\.\\d*f)\\s*\\)\\s*\\*\\s*(?P<y>[^;{}\\n]+?)\\s*;",
+      "replace": "{lead}{v} = (f32) {g};\n{lead}{v} /= {div};\n{lead}{v} *= {y:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<open>\\(\\(+)\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<x>\\([^()]*\\)|@IDENT@)(?P<rest>\\s*[-+*/][^;{}\\n]*?)\\s*;",
+      "replace": "{lead}{v} = (f32) {x};\n{lead}{v} = {open}{v}{rest};"
     }
   ],
   "children": {
