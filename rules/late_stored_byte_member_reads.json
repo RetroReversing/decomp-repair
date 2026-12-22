@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "late_stored_byte_member_reads",
+  "description": "A byte member read into a wider integer local, used in the sums of its siblings and stored to a record's byte member last (`n = q->b; p->x = n * 2 + 3; ...; p->n = n;`): the store written first and the member read back in each sum. IDO -O2 then loads the byte into a temporary, masks a copy (`andi $v0, $t6, 0xFF`) and stores the loaded one last; the local gives no `andi` and an earlier numbered temporary in every row after it. Case: an N64 puzzle game's controller-pak init (124 insns, ido-5.3 -O2 -mips2): 435 -> 35, then store_pair_move 0.",
+  "families": [
+    "late_stored_byte_member_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@) = (?P<src>[^;{}=]+);[ \\t]*\\n(?=[^{}]*?\\n[ \\t]*(?P<ptr>@IDENT@)->(?P<mem>@IDENT@) = (?P=var);)(?P<a>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<b>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<c>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<d>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<e>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<z>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*\\n)[ \\t]*(?P=ptr)->(?P=mem) = (?P=var);[ \\t]*\\n(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]*?andi \\$\\w+, (?P=r), 0x[fF][fF]\\n[\\s\\S]*?sb (?P=r), "
+        }
+      ],
+      "replace": "{lead}{ptr}->{mem} = {src};\n{a}{ptr}->{mem}{b}{ptr}->{mem}{c}{ptr}->{mem}{d}{ptr}->{mem}{e}{ptr}->{mem}{z}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@) = (?P<src>[^;{}=]+);[ \\t]*\\n(?=[^{}]*?\\n[ \\t]*(?P<ptr>@IDENT@)->(?P<mem>@IDENT@) = (?P=var);)(?P<a>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<b>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<c>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<d>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<z>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*\\n)[ \\t]*(?P=ptr)->(?P=mem) = (?P=var);[ \\t]*\\n(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]*?andi \\$\\w+, (?P=r), 0x[fF][fF]\\n[\\s\\S]*?sb (?P=r), "
+        }
+      ],
+      "replace": "{lead}{ptr}->{mem} = {src};\n{a}{ptr}->{mem}{b}{ptr}->{mem}{c}{ptr}->{mem}{d}{ptr}->{mem}{z}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@) = (?P<src>[^;{}=]+);[ \\t]*\\n(?=[^{}]*?\\n[ \\t]*(?P<ptr>@IDENT@)->(?P<mem>@IDENT@) = (?P=var);)(?P<a>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<b>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<c>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<z>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*\\n)[ \\t]*(?P=ptr)->(?P=mem) = (?P=var);[ \\t]*\\n(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]*?andi \\$\\w+, (?P=r), 0x[fF][fF]\\n[\\s\\S]*?sb (?P=r), "
+        }
+      ],
+      "replace": "{lead}{ptr}->{mem} = {src};\n{a}{ptr}->{mem}{b}{ptr}->{mem}{c}{ptr}->{mem}{z}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@) = (?P<src>[^;{}=]+);[ \\t]*\\n(?=[^{}]*?\\n[ \\t]*(?P<ptr>@IDENT@)->(?P<mem>@IDENT@) = (?P=var);)(?P<a>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<b>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*)\\b(?P=var)\\b(?P<z>(?:(?!\\b(?P=var)\\b|\\b(?P=ptr) =[^=])[^{}])*\\n)[ \\t]*(?P=ptr)->(?P=mem) = (?P=var);[ \\t]*\\n(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]*?andi \\$\\w+, (?P=r), 0x[fF][fF]\\n[\\s\\S]*?sb (?P=r), "
+        }
+      ],
+      "replace": "{lead}{ptr}->{mem} = {src};\n{a}{ptr}->{mem}{b}{ptr}->{mem}{z}"
+    }
+  ],
+  "children": {
+    "all": "late_stored_byte_member_reads"
+  }
+}
