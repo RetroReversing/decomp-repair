@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "guarded_difference_countdown_while",
+  "description": "m2c's guarded count-down over a difference, `t = n - p; if (t != 0) { k = t - 1; do { BODY } while (k-- != 0); }` (k may be t itself), written as the loop it came from with its own unsigned counter, `{ unsigned int k; k = n - p; while (k-- > 0) { BODY } }`. Unsigned and `> 0` matter: `while (k-- != 0)` compares the decremented counter with -1, and a signed `> 0` gives blez/bgtz where the target has beqz/bnez. Both run the body n - p times with k from n - p - 1 down to 0. Case: a 50-instruction N64 sorted-insert (KMC GCC 2.7.2 -O2 -g), 280 -> 210 alone and 0 with full_index_guard_else_shift; from the saved best under -g, 515 -> 210 -> 0.",
+  "families": [
+    "guarded_difference_countdown_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<x>@IDENT@) - (?P<p>@IDENT@);\\s*if \\((?P=t)(?: != 0)?\\) \\{\\s*(?P=t) = (?P=t) - 1;\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b)[^{}])*?)[ \\t]*\\} while \\((?P=t)-- != 0\\);\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    unsigned int {t};\n\n{lead}    {t} = {x} - {p};\n{lead}    while ({t}-- > 0) {\n{b}{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<x>@IDENT@) - (?P<p>@IDENT@);\\s*if \\((?P=t)(?: != 0)?\\) \\{\\s*(?P<k>@IDENT@) = (?P=t) - 1;\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=t))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=k)-- != 0\\);\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=t)|(?P=k))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    unsigned int {k};\n\n{lead}    {k} = {x} - {p};\n{lead}    while ({k}-- > 0) {\n{b}{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_difference_countdown_while"
+  }
+}

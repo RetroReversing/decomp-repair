@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "full_index_guard_else_shift",
+  "description": "An insert's `if (i == n) { p = n; }` followed by the loop that moves n - p elements up, written as one if/else: `if (i != n) { SHIFT } else { p = n; }`. When i == n the count n - p is 0, so the program is the same; GCC 2.7.2 then has the guard's branch skip the shift with the assignment in its likely delay slot (`beql a1, a3; move t0, a3`) and a `j` over the other copy of the store's first instruction. SHIFT is m2c's guarded do-while over the difference or the block guarded_difference_countdown_while writes. Case: a 50-instruction N64 sorted-insert (KMC GCC 2.7.2 -O2 -g), 280 -> 210 alone, 210 -> 0 with the countdown rule, in either order.",
+  "families": [
+    "full_index_guard_else_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<i>@IDENT@) == (?P<n>@IDENT@)\\) \\{\\s*(?P<p>@IDENT@) = (?P=n);\\s*\\}[ \\t]*\\n(?P<rest>[ \\t]*(?P<t>@IDENT@) = (?P=n) - (?P=p);\\s*if \\((?P=t)(?: != 0)?\\) \\{\\s*(?P<k>@IDENT@) = (?P=t) - 1;\\s*do \\{[^{}]*\\} while \\((?P=k)-- != 0\\);\\s*\\})(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=t)|(?P=k))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({i} != {n}) {\n{rest}\n{lead}} else {\n{lead}    {p} = {n};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<i>@IDENT@) == (?P<n>@IDENT@)\\) \\{\\s*(?P<p>@IDENT@) = (?P=n);\\s*\\}[ \\t]*\\n(?P<rest>[ \\t]*\\{\\s*unsigned int (?P<k>@IDENT@);\\s*(?P=k) = (?P=n) - (?P=p);\\s*while \\((?P=k)-- > 0\\) \\{[^{}]*\\}\\s*\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({i} != {n}) {\n{rest}\n{lead}} else {\n{lead}    {p} = {n};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "full_index_guard_else_shift"
+  }
+}
