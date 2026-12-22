@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "addressed_global_read_volatile_cast",
+  "description": "A plain read of a scalar global, `X = G;`, where the target builds G's address and loads through it (`lui $v0, %hi(G); addiu $v0, $v0, %lo(G); lbu $a2, 0x0($v0)`) instead of `lui $v0, %hi(G); lbu $a2, %lo(G)($v0)`: GCC 2.7.2 folds `%lo` into the load of a plain global (and of one declared `volatile`), but keeps the address in a register for a read through a volatile cast. Written `X = *(volatile T *)&G;` with T from the load's width (lbu u8, lb s8, lhu u16, lh s16, lw s32); the casts also pin those reads in source order. KMC GCC 2.7.2 -O2, an 80-instruction N64 mode-switch handler: three such reads, 2275 -> 1595 together with callee_arity_trim (each alone worse), then store_run_move and interleaved_plain_load_extern_volatile to 0.",
+  "families": [
+    "addressed_global_read_volatile_cast",
+    "addressed_global_read_volatile_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb",
+        "lhu",
+        "lh",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[^=!<>+\\-*/%&|^]=[ \\t]*)(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlbu \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}*(volatile u8 *)&{g}{post}"
+    },
+    {
+      "match": "(?P<pre>[^=!<>+\\-*/%&|^]=[ \\t]*)(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlb \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}*(volatile s8 *)&{g}{post}"
+    },
+    {
+      "match": "(?P<pre>[^=!<>+\\-*/%&|^]=[ \\t]*)(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlhu \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}*(volatile u16 *)&{g}{post}"
+    },
+    {
+      "match": "(?P<pre>[^=!<>+\\-*/%&|^]=[ \\t]*)(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlh \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}*(volatile s16 *)&{g}{post}"
+    },
+    {
+      "match": "(?P<pre>[^=!<>+\\-*/%&|^]=[ \\t]*)(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlw \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{pre}*(volatile s32 *)&{g}{post}"
+    }
+  ],
+  "children": {
+    "all": "addressed_global_read_volatile_cast",
+    "each": {
+      "family": "addressed_global_read_volatile_cast_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
