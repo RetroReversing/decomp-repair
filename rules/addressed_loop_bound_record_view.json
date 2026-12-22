@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "addressed_loop_bound_record_view",
+  "description": "A `for` loop bounded by a scalar global whose address the function also takes (`p = (T *)(&G + K); for (i = 0; i < G; i++) { ... p[i] ... }`), where the target's entry test reads the bound through the register that then seeds the loop's pointer (`lui $v1, %hi(G); addiu $v1, $v1, %lo(G); lh $v0, 0x0($v1); blez ...; addiu $s7, $v1, K`) and the end test reads it absolutely: the bound read as the member of a one-member record, `((struct { __typeof__(G) n; } *) &G)->n`, with the pointer set at the top of the loop body. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2): a component reference through a constant address goes through memory_address, which forces the address into a register in the exit test; jump's duplicate_loop_exit_test gives the copied entry test its own pseudo for it, cse2 shares that register with the invariant `&G + K` that loop moved from the body into the preheader, and the copied test's dead compare (merged into the branch by combine) takes the last spill slot. Each edit alone is no better (705 and 705); together 705 -> 0 on a track-link builder. The plain bound as a record is loop_bound_record_read, which refuses an address-taken global; the second site covers that case when the pointer is already set in the body. The judge decides every child.",
+  "families": [
+    "addressed_loop_bound_record_view",
+    "addressed_loop_bound_record_view_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\\n]*&\\s*(?P<g>@IDENT@)\\b[^;{}\\n]*?)\\s*;[ \\t]*\\n(?P<flead>[ \\t]*)for\\s*\\(\\s*(?P<init>[^;{}]*?)\\s*;\\s*(?P<c>@IDENT@)\\s*(?P<op><=?|!=)\\s*(?P=g)\\s*;\\s*(?P<step>[^;{}()]*?)\\s*\\)\\s*\\{[ \\t]*\\n(?![\\s\\S]*?(?:(?<![\\w.>])(?P=ptr)\\s*(?:[-+*/%&|^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--)\\s*(?P=ptr)\\b))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "g",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{flead}for ({init}; {c} {op} ((struct { __typeof__({g}) n; } *) &{g})->n; {step}) {\n{flead}    {ptr} = {rhs};\n"
+    },
+    {
+      "match": "(?P<head>\\bfor\\s*\\(\\s*[^;{}]*;\\s*@IDENT@\\s*(?:<=?|!=)\\s*)(?P<g>@IDENT@)(?P<tail>\\s*;)(?=[\\s\\S]*?&\\s*(?P=g)\\b)",
+      "replace": "{head}((struct { __typeof__({g}) n; } *) &{g})->n{tail}"
+    }
+  ],
+  "children": {
+    "all": "addressed_loop_bound_record_view",
+    "each": {
+      "family": "addressed_loop_bound_record_view_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
