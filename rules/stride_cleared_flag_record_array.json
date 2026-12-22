@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "stride_cleared_flag_record_array",
+  "description": "A byte cleared in every record of a table, drafted by m2c as a `char D[]` symbol at a byte offset stepped beside a counter (`off = 0; i = 0; do { *(D + off) = 0; i += 1; off += K; } while (i < N);`), written as `D[i].m0 = 0;` with D declared `extern struct { char m0; char pad[K - 1]; } D[];`, K read from the target's `addiu` on the offset register. GCC then makes the offset itself, counter and offset in the target's registers; a cast of the char symbol at the site does not do it (485 against 30). One site also gives a following one-word cursor clear loop the first loop's counter, which is what the game's source did (a shared `i`). N64 racing game, KMC GCC 2.7.2 -O2 -g, 35 instructions: saved best 10 -> 0 (the record alone 30, library disjoint_local_merge finishes it).",
+  "families": [
+    "stride_cleared_flag_record_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<off>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*do\\s*\\{\\s*\\*\\s*\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P=off)\\s*\\)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P=off)\\s*\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n>[^;{}()]+?)\\s*\\)\\s*;(?P<mid>[^{}]*?)^[ \\t]*(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?:char|u8|s8)\\s*\\*\\s*\\)\\s*&\\s*(?P<g>@IDENT@)\\s*;\\s*do\\s*\\{\\s*\\*\\s*\\(\\s*(?P<t>s32|u32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*=\\s*0\\s*;\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P=p)\\s*\\+=\\s*4\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=j)\\s*(?P<test>==\\s*0|<\\s*1)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=off)|(?P=j)|(?P=i)|(?P=sym))\\b)",
+      "replace": "{l}{i} = 0;\n{l}do {\n{l}    {sym}[{i}].m0 = 0;\n{l}    {i} += 1;\n{l}} while ({i} < {n});{mid}{l}{i} = 0;\n{l}{p} = (char *)&{g};\n{l}do {\n{l}    *({t} *){p} = 0;\n{l}    {i} += 1;\n{l}    {p} += 4;\n{l}} while ({i} {test});"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<off>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*do\\s*\\{\\s*\\*\\s*\\(\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P=off)\\s*\\)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P=off)\\s*\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n>[^;{}()]+?)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=off)|(?P=sym))\\b)",
+      "replace": "{l}{i} = 0;\n{l}do {\n{l}    {sym}[{i}].m0 = 0;\n{l}    {i} += 1;\n{l}} while ({i} < {n});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern\\s+(?P<ty>char|u8|s8)\\s+(?P<sym>@IDENT@)\\s*\\[\\s*\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({sym}\\)\\naddu \\$at, \\$at, (?P<o>\\$\\w+)\\nsb \\$zero, %lo\\({sym}\\)\\(\\$at\\)[\\s\\S]{0,120}?\\naddiu (?P=o), (?P=o), (?P<k>0x[0-9A-Fa-f]+|[2-9]|\\d\\d+)$"
+        }
+      ],
+      "replace": "{lead}extern struct { {ty} m0; {ty} pad[{asm:k} - 1]; } {sym}[];"
+    }
+  ],
+  "children": {
+    "all": "stride_cleared_flag_record_array"
+  }
+}
