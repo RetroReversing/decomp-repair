@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "do_while_stepped_offset_product",
-  "description": "A byte offset zeroed beside its counter before a do/while and stepped by a constant once a pass (`i = 0; off = 0; do { .. off += K; .. i += 1; } while (..);`, also as two steps in a row, `off += 6; off += 6;`), written as the counter's product at the top of the body (`off = i * (K);`), the offset's own start and steps dropped. The same values at every read: the offset is not named after its step or after the loop, and the counter is stepped only once. GCC 2.7.2 then reduces the offset itself, so its start comes after the other reduced pointers' in the preheader (`move $a2,$zero; move $a1,$a0; move $v1,$zero`, where ours zeroed the offset before copying the pointer). The counter may also be zeroed before a one-line `if (..) {` guard that holds the offset's start and the loop, with a braced body and the steps in either order (N64 model-name walk, KMC GCC 2.7.2 -O2 -g: 74 -> 14, then counted_for_loop 0). Case: a 22-instruction N64 matrix copy from a constant table (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), 10 -> 0. An offset started as the counter's product just before the loop (`off = i * K; do { .. p + off .. off += K; i += 1; .. } while (..);`, the counter set anywhere, statements after its step) is read once and the read written as the product itself (`p + i * K`), its start, step and declaration dropped (a two-loop N64 path length sum, KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32: 5047 -> 4852 alone, and the library's chain from the saved best reaches 0 with it where it stalled at 510; the product at the top of the body took a worse path, 5207 and a stall at 460).",
+  "description": "A byte offset zeroed beside its counter before a do/while and stepped by a constant once a pass (`i = 0; off = 0; do { .. off += K; .. i += 1; } while (..);`, also as two steps in a row, `off += 6; off += 6;`), written as the counter's product at the top of the body (`off = i * (K);`), the offset's own start and steps dropped. The same values at every read: the offset is not named after its step or after the loop, and the counter is stepped only once. GCC 2.7.2 then reduces the offset itself, so its start comes after the other reduced pointers' in the preheader (`move $a2,$zero; move $a1,$a0; move $v1,$zero`, where ours zeroed the offset before copying the pointer). The counter may also be zeroed before a one-line `if (..) {` guard that holds the offset's start and the loop, with a braced body and the steps in either order (N64 model-name walk, KMC GCC 2.7.2 -O2 -g: 74 -> 14, then counted_for_loop 0). Case: a 22-instruction N64 matrix copy from a constant table (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), 10 -> 0. An offset started as the counter's product just before the loop (`off = i * K; do { .. p + off .. off += K; i += 1; .. } while (..);`, the counter set anywhere, statements after its step) is read once and the read written as the product itself (`p + i * K`), its start, step and declaration dropped (a two-loop N64 path length sum, KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32: 5047 -> 4852 alone, and the library's chain from the saved best reaches 0 with it where it stalled at 510; the product at the top of the body took a worse path, 5207 and a stall at 460). The offset may also be stepped once in each arm of an `if`/`else` that is the whole body before the counter's step (`i = 0; off = 0; do { if (A[off] == 5) { off += K; f(); } else { v = B[off]; if (v & M) { .. } off += K; } i++; } while (i < 2);`), both steps at the arms' own level, the first arm flat and nothing reading the offset after its step: written as `off = i * (K);` at the top. GCC 2.7.2 reduces that product, so the offset's zero comes after the loop's hoisted constants (`li $s4, 5; li $s3, 4; la $s2, ..; move $s0, $zero`), where m2c's stepped offset zeroes it before them (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32, a 199-instruction N64 menu update with a two-controller poll: 60 -> 0).",
   "families": [
     "do_while_stepped_offset_product"
   ],
@@ -102,6 +102,24 @@
         "off"
       ],
       "replace": "{do}{a}{pre}{i} * {k}{b}{c}{end}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)(?P<off>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{[ \\t]*\\n(?P<inner>[ \\t]+)(?P<head>if\\s*\\((?![^\\n]*(?:\\b(?P=off) =[^=]|\\b(?P=off) [-+*/%&|^]=|\\b(?P=off)\\+\\+|\\b(?P=off)--|\\+\\+(?P=off)\\b|--(?P=off)\\b|\\b(?P=i) =[^=]|\\b(?P=i) [-+*/%&|^]=|\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b))[^\\n]*\\)\\s*\\{[ \\t]*\\n)(?P<a1>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=off) =[^=]|\\b(?P=off) [-+*/%&|^]=|\\b(?P=off)\\+\\+|\\b(?P=off)--|\\+\\+(?P=off)\\b|--(?P=off)\\b|\\b(?P=i) =[^=]|\\b(?P=i) [-+*/%&|^]=|\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b)[^{}])*?)(?P<arm>[ \\t]+)(?P=off)\\s*\\+=\\s*(?P<k>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*;[ \\t]*\\n(?P<b1>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=off)\\b|\\b(?P=i) =[^=]|\\b(?P=i) [-+*/%&|^]=|\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b)[^{}])*?)(?P=inner)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<a2>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=off) =[^=]|\\b(?P=off) [-+*/%&|^]=|\\b(?P=off)\\+\\+|\\b(?P=off)--|\\+\\+(?P=off)\\b|--(?P=off)\\b|\\b(?P=i) =[^=]|\\b(?P=i) [-+*/%&|^]=|\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b)[\\s\\S])*?)(?P=arm)(?P=off)\\s*\\+=\\s*(?P=k)\\s*;[ \\t]*\\n(?P<b2>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=off)\\b|\\b(?P=i) =[^=]|\\b(?P=i) [-+*/%&|^]=|\\b(?P=i)\\+\\+|\\b(?P=i)--|\\+\\+(?P=i)\\b|--(?P=i)\\b)[\\s\\S])*?)(?P=inner)\\}[ \\t]*\\n(?P=inner)(?P<step>(?P=i)\\s*(?:\\+=\\s*1|\\+\\+))\\s*;[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\((?![^;{}\\n]*\\b(?P=off)\\b)(?P<cond>[^;{}\\n]*)\\)\\s*;(?![\\s\\S]*\\b(?P=off)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}do {\n{inner}{off} = {i} * ({k});\n{inner}{head}{a1}{b1}{inner}} else {\n{a2}{b2}{inner}}\n{inner}{step};\n{lead}} while ({cond});"
     }
   ],
   "children": {

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "table_row_block_local",
+  "description": "A member of a two-dimensional table's element read at a subscript that is itself a table read, `T[r][j].m[A[j] + 1]` (or `(T[r] + j)->m[A[j] + 1]`), written through the row held in a pointer of its own, declared in a block around the statement: `{ __typeof__(&T[r][0]) _row = T[r]; ... _row[j].m[A[j] + 1] ...; }`. The same element. Written out, GCC 2.7.2 expands the whole address as one sum and puts the table's symbol last (`addu $v0, $v0, $s0` for the row's and column's offsets, then `addu $v0, $v0, $s5` for the table), and the subscript's constant is folded into the hoisted table address (`%lo(T+4)`); with the row in a local it adds the row's offset to the table first, the column's offset to that (`addu $v0, $v0, $s5; addu $s0, $s0, $v0`) and keeps the constant in the load (`lw $a2, 4($v1)`). No spelling of the subscript moves it (five tried, all the same instructions). Case: a 199-instruction N64 menu update (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32) whose loop draws each row's option from a page table, `applyValueByMode(0xBC, y, T[page][j].v[sel[j] + 1])`: 75 -> 60, with do_while_stepped_offset_product the chain goes 475 -> 15 -> 0.",
+  "families": [
+    "table_row_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<pre>[^\\n;{}]*?)(?P<t>@IDENT@)\\[(?P<r>[^\\[\\]\\n;]+)\\]\\[(?P<j>@IDENT@)\\]\\.(?P<m>@IDENT@)\\[(?P<x>@IDENT@\\[@IDENT@\\][^\\[\\];\\n{}]*)\\](?P<post>[^\\n;{}]*;)[ \\t]*$",
+      "replace": "{ind}{\n{ind}    __typeof__(&{t}[{r}][0]) _row = {t}[{r}];\n{ind}    {pre}_row[{j}].{m}[{x}]{post}\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<pre>[^\\n;{}]*?)\\((?P<t>@IDENT@)\\[(?P<r>[^\\[\\]\\n;]+)\\] \\+ (?P<j>@IDENT@)\\)->(?P<m>@IDENT@)\\[(?P<x>@IDENT@\\[@IDENT@\\][^\\[\\];\\n{}]*)\\](?P<post>[^\\n;{}]*;)[ \\t]*$",
+      "replace": "{ind}{\n{ind}    __typeof__(&{t}[{r}][0]) _row = {t}[{r}];\n{ind}    {pre}_row[{j}].{m}[{x}]{post}\n{ind}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "table_row_block_local",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
