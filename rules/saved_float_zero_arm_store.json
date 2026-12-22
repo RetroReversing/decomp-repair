@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "saved_float_zero_arm_store",
+  "description": "An arm `if (flag) { v[k] = 0.0f; } else { ... }` after a call, where the target stores a saved float register zeroed before that call (`mtc1 $zero, $fs0` ahead of the call, `swc1 $fs0` in the arm) and ours stores `$zero` (`sw $zero`): the source held the zero in a float local of its own, set just before the last top-level `if` ahead of the arm, so it lives across the call in a callee-saved register. KMC GCC 2.7.2 writes a literal 0.0f store as `sw $zero` and gives a literal no register across a call; a user local set before the call keeps `$fs0`. Set at the declaration it scores 1320, after the call 215, one statement earlier 160; before that `if` it is exact. Case: an N64 racing game's car-against-car push (303 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 510 -> 0.",
+  "families": [
+    "saved_float_zero_arm_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "mtc1"
+          ],
+          "arg0": "$zero",
+          "arg1": "$fs0"
+        },
+        {
+          "op": [
+            "mtc1"
+          ],
+          "arg0": "$zero",
+          "arg1": "$fs1"
+        },
+        {
+          "op": [
+            "mtc1"
+          ],
+          "arg0": "$zero",
+          "arg1": "$fs2"
+        },
+        {
+          "op": [
+            "mtc1"
+          ],
+          "arg0": "$zero",
+          "arg1": "$fs3"
+        },
+        {
+          "op": [
+            "mtc1"
+          ],
+          "arg0": "$zero",
+          "arg1": "$fs4"
+        },
+        {
+          "op": [
+            "mtc1"
+          ],
+          "arg0": "$zero",
+          "arg1": "$fs5"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?![\\s\\S]*?\\bzero\\b)(?P<first>(?:f32|float)[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<mid>[\\s\\S]*?\\n)(?P=lead)(?P<ifl>if[ \\t]*\\((?:(?!\\n(?P=lead)if\\b)[\\s\\S])*?\\n(?P=lead)if[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*\\{\\s*@IDENT@\\[\\d+\\][ \\t]*=[ \\t]*)0\\.0f?(?P<rest>[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$fs\\d)$[\\s\\S]*?^jal [^\\n]*$[\\s\\S]*?^swc1 (?P=z), "
+        }
+      ],
+      "replace": "{lead}f32 zero;\n{lead}{first}{mid}{lead}zero = 0.0f;\n{lead}{ifl}zero{rest}"
+    }
+  ],
+  "children": {
+    "all": "saved_float_zero_arm_store"
+  }
+}
