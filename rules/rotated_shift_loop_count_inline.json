@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "rotated_shift_loop_count_inline",
+  "description": "m2c's rotated loop that shifts a value while anything is left, with the shift count cached in a local set before the label and again at the end of each pass, `if ((v >> (E)) != 0) { n = E; loop: v = v >> n; n = E; if ((v >> n) != 0) goto loop; }` (or the `do { .. } while ((v >> n) != 0);` that clean_rewrite makes of it), written as the loop the game had, with the count read where it is used: `while ((v >> (E)) != 0) { v = v >> (E); }`. GCC 2.7.2 copies the `while` test in front of the loop itself (loop.c's entry test), and with E read at each use (a `u16` global masked to 0xFFFF) the masked copy is made in the loop's branch delay slot (`bnez $v0, L; andi $v0, $a1, 0xffff`, plain branches); m2c's cached local is one pseudo live round the loop and gives branch-likely (`beql`/`bnel`) with the shift order rotated. Each half alone is worse: the count read in place in the goto loop 785 -> 1140, the `while` over the cached local 1240; together 0. Case: a 38-instruction N64 password checksum (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 770 -> 0 from the saved best, fences kept. Taken only when the cached local is not named after the loop.",
+  "families": [
+    "rotated_shift_loop_count_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "srlv",
+        "sllv",
+        "srav"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?P<op>>>|<<)\\s*\\((?P<e>[^;{}\\n]+)\\)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*\\(?\\s*(?P=e)\\s*\\)?\\s*;\\s*(?:(?P<loop>@IDENT@)\\s*:\\s*\\{?|do\\s*\\{\\s*\\{?)\\s*(?P=v)\\s*(?:=\\s*(?P=v)\\s*(?P=op)|(?P=op)=)\\s*(?P=t)\\s*;\\s*(?P=t)\\s*=\\s*\\(?\\s*(?P=e)\\s*\\)?\\s*;\\s*\\}?\\s*(?:if\\s*\\(\\s*\\(\\s*(?P=v)\\s*(?P=op)\\s*(?P=t)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\{?\\s*goto\\s+(?P=loop)\\s*;\\s*\\}?|\\}\\s*while\\s*\\(\\s*\\(\\s*(?P=v)\\s*(?P=op)\\s*(?P=t)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*;)\\s*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}while (({v} {op} ({e:strip})) != 0) {\n{ind}    {v} = {v} {op} ({e:strip});\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?P<op>>>|<<)\\s*(?P<e>@IDENT@)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=e)\\s*;\\s*(?:(?P<loop>@IDENT@)\\s*:\\s*\\{?|do\\s*\\{\\s*\\{?)\\s*(?P=v)\\s*(?:=\\s*(?P=v)\\s*(?P=op)|(?P=op)=)\\s*(?P=t)\\s*;\\s*(?P=t)\\s*=\\s*(?P=e)\\s*;\\s*\\}?\\s*(?:if\\s*\\(\\s*\\(\\s*(?P=v)\\s*(?P=op)\\s*(?P=t)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\{?\\s*goto\\s+(?P=loop)\\s*;\\s*\\}?|\\}\\s*while\\s*\\(\\s*\\(\\s*(?P=v)\\s*(?P=op)\\s*(?P=t)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*;)\\s*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "e",
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}while (({v} {op} {e}) != 0) {\n{ind}    {v} = {v} {op} {e};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "rotated_shift_loop_count_inline"
+  }
+}
