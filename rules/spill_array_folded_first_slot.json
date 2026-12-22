@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "spill_array_folded_first_slot",
+  "description": "m2c's float scratch array that lost its first slot: a vector scaled into three frame slots (`swc1` to 0x10, 0x14, 0x18) and added component by component, where m2c kept the first product in its register and folded it into the first add (`x = (f32) ((A * k) + x);`), and so indexed the other two slots from 0 (`sp14[1] = C * k; sp14[0] = B * k; ... y + sp14[0]; z + sp14[1]`). Written back as the source had it: `a[0] = A * k; a[1] = B * k; a[2] = C * k; x = x + a[0]; y + a[1]; z + a[2];` (a temporary m2c put between a product and its slot is kept). KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), a 121-instruction N64 car physics step with two such blocks: each block alone 310 -> 157 / 153, both 0.",
+  "families": [
+    "spill_array_folded_first_slot",
+    "spill_array_folded_first_slot_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[1\\]\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=a)\\[0\\]\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<x>[^;{}=\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<e0>[^;{}]+?)\\)\\s*\\+\\s*(?P<x2>[^;{}]+?)\\)\\s*;[ \\t]*\\n(?P<y1>[^;{}\\n]*?)(?P=a)\\[0\\](?P<y2>[^;{}\\n]*?);[ \\t]*\\n(?P<z1>[^;{}\\n]*?)(?P=a)\\[1\\](?P<z2>[^;{}\\n]*?);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a}[0] = {e0:strip};\n{lead}{a}[1] = {e1:strip};\n{lead}{a}[2] = {e2:strip};\n{lead}{x:strip} = (f32) ({x:strip} + {a}[0]);\n{y1}{a}[1]{y2};\n{z1}{a}[2]{z2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[0\\]\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<a1>@IDENT@)\\[1\\]\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<x>[^;{}=\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<e0>[^;{}]+?)\\)\\s*\\+\\s*(?P<x2>[^;{}]+?)\\)\\s*;[ \\t]*\\n(?P<y1>[^;{}\\n]*?)(?P=a)\\[0\\](?P<y2>[^;{}\\n]*?);[ \\t]*\\n(?P<z1>[^;{}\\n]*?)(?P=a)\\[1\\](?P<z2>[^;{}\\n]*?);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "a1",
+            "of": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a}[0] = {e0:strip};\n{lead}{a}[1] = {e1:strip};\n{lead}{a}[2] = {e2:strip};\n{lead}{x:strip} = (f32) ({x:strip} + {a}[0]);\n{y1}{a}[1]{y2};\n{z1}{a}[2]{z2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[0\\]\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=a)\\[1\\]\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P<x>[^;{}=\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<e0>[^;{}]+?)\\)\\s*\\+\\s*(?P<x2>[^;{}]+?)\\)\\s*;[ \\t]*\\n(?P<y1>[^;{}\\n]*?)(?P=a)\\[0\\](?P<y2>[^;{}\\n]*?);[ \\t]*\\n(?P<z1>[^;{}\\n]*?)(?P=a)\\[1\\](?P<z2>[^;{}\\n]*?);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a}[0] = {e0:strip};\n{lead}{a}[1] = {e1:strip};\n{lead}{t} = {e2:strip};\n{lead}{a}[2] = {t};\n{lead}{x:strip} = (f32) ({x:strip} + {a}[0]);\n{y1}{a}[1]{y2};\n{z1}{a}[2]{z2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<a>@IDENT@)\\[1\\]\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P=a)\\[0\\]\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<x>[^;{}=\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<e0>[^;{}]+?)\\)\\s*\\+\\s*(?P<x2>[^;{}]+?)\\)\\s*;[ \\t]*\\n(?P<y1>[^;{}\\n]*?)(?P=a)\\[0\\](?P<y2>[^;{}\\n]*?);[ \\t]*\\n(?P<z1>[^;{}\\n]*?)(?P=a)\\[1\\](?P<z2>[^;{}\\n]*?);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a}[0] = {e0:strip};\n{lead}{a}[1] = {e1:strip};\n{lead}{t} = {e2:strip};\n{lead}{a}[2] = {t};\n{lead}{x:strip} = (f32) ({x:strip} + {a}[0]);\n{y1}{a}[1]{y2};\n{z1}{a}[2]{z2};"
+    }
+  ],
+  "children": {
+    "all": "spill_array_folded_first_slot",
+    "each": {
+      "family": "spill_array_folded_first_slot_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
