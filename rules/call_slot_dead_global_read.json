@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "call_slot_dead_global_read",
+  "description": "A global the target loads just before a call into a register nothing reads (`lui $at, %hi(G); jal f; lwc1 $fv0, %lo(G)($at)`: a caller-saved, non-argument register the call clobbers), where ours has no load at all. GCC deletes a dead read of a plain global, so the game read it as a `volatile` (a timer another thread advances): the extern is `volatile` and a bare `G;` statement stands before the call. The site takes the global from an earlier `x = G;` read in the body (the same value stored, then read once more). Each half alone is no better (the volatile type 330 -> 300, the read alone 330); together one child. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 330 -> 0 on a 16-instruction N64 segment-timer reset (`if (p->seg >= 0) { p->seg = -1; p->t = gTime; } gTime; f(a, p);`).",
+  "families": [
+    "call_slot_dead_global_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>f32|f64|float|double|s32|u32|int|s16|u16|short|s8|u8|char)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^(?:lui \\$at, %hi\\({g}\\)\\njal \\S+\\nl(?:w|h|hu|b|bu|wc1) (?!\\$(?:a[0-3]|fa0|fa1|fa0f|fa1f)\\b)\\$\\w+, %lo\\({g}\\)\\(\\$at\\)|l(?:w|h|hu|b|bu|wc1) (?!\\$(?:a[0-3]|fa0|fa1|fa0f|fa1f)\\b)\\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\njal \\S+)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "match": "(?P<pre>[^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?(?P<g>@IDENT@)\\s*;[^\\n]*\\n(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?(?:(?![^;{}\\n]*=\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?@IDENT@\\s*;|[ \\t]*(?:\\(\\s*void\\s*\\)\\s*)?(?P=g)\\s*;)[^\\n]*\\n)?)(?P<lead>[ \\t]*)(?P<call>(?:@IDENT@\\s*=\\s*)?(?P<fn>@IDENT@)\\s*\\([^;{}]*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:lui \\$at, %hi\\({g}\\)\\njal {fn}\\nl(?:w|h|hu|b|bu|wc1) (?!\\$(?:a[0-3]|fa0|fa1|fa0f|fa1f)\\b)\\$\\w+, %lo\\({g}\\)\\(\\$at\\)|l(?:w|h|hu|b|bu|wc1) (?!\\$(?:a[0-3]|fa0|fa1|fa0f|fa1f)\\b)\\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\njal {fn})$"
+        }
+      ],
+      "replace": "{pre}{lead}{g};\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "call_slot_dead_global_read"
+  }
+}
