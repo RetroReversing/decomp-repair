@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "nested_min_clamp_store_arms",
+  "description": "A count clamped to a limit the m2c way, `v = G; if (L < G) { v = L; if (G < v) { v = G; } } dst = v;` (the outer test may read `v`; the inner `if` braced or not), with `v` not read after the store, written with the store in both arms of an `if`/`else` and the clamped value first copied into a fresh local: `{ s32 v_in = G; v = v_in; if (L < v_in) { v = L; if (v_in < v) v = v_in; dst = v; } else { dst = v; } }`. The `else` makes the then-arm end in a jump and a barrier: jump2 cross-jumps the two stores back into one `sh`, reorg pulls the else arm's copy into the outer branch's delay slot, and loop.c drops a preceding loop's moved `break` block after that barrier (the target's `j L; nop` and the block between the clamp and the store). The copy keeps the loaded value in a register of its own that the then-arm compares with (`lh $a0; lw $a1; slt; beqz; move $v1, $a0; move $v1, $a1`); without it cse makes `v` the load's register (45), and reusing an older variable for the copy makes the else store use that variable's register so the stores no longer cross-jump (680). Each edit alone: the arm stores 1347 -> 45, the copy alone no better; together 0. Case: an N64 racing game's save-slot menu list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions), 2211 -> 0 with the matched sibling's spelling for the rest.",
+  "families": [
+    "nested_min_clamp_store_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<l>@IDENT@)\\s*<\\s*(?:(?P=g)|(?P=v))\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=l)\\s*;\\s*if\\s*\\(\\s*(?P=g)\\s*<\\s*(?P=v)\\s*\\)\\s*(?:\\{\\s*(?P=v)\\s*=\\s*(?P=g)\\s*;\\s*\\}|(?P=v)\\s*=\\s*(?P=g)\\s*;)\\s*\\}[ \\t]*\\n(?![ \\t]*else\\b)[ \\t]*(?P<dst>[^;={}\\n]+?)\\s*=(?!=)\\s*(?P=v)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 {v}_in = {g};\n{lead}    {v} = {v}_in;\n{lead}    if ({l} < {v}_in) {\n{lead}        {v} = {l};\n{lead}        if ({v}_in < {v}) {v} = {v}_in;\n{lead}        {dst:strip} = {v};\n{lead}    } else {\n{lead}        {dst:strip} = {v};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_min_clamp_store_arms"
+  }
+}
