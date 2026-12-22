@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_split_stack_vec3_float_test",
+  "description": "A three-float stack vector that m2c split into its first element (`f32 sp10`, whose address is passed to the call that fills it) and a later element read back as an integer (`s32 sp18`), both then tested against a float zero: `f32 sp10[3];` with `sp10[0]` and `sp10[2]` (or `[1]` for the slot 4 bytes up). Typed `s32`, the later element is converted (`cvt.s.w`) and the frame loses the vector; retyping it alone scores worse (a 30-instruction N64 function, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g: 632 -> 0 in this one step). The target must load the later slot with lwc1.",
+  "families": [
+    "m2c_split_stack_vec3_float_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "s32 sp(?P<hi>[0-9A-F]*)8;(?P<gap>\\s*)f32 sp(?P=hi)0;(?P<mid>[^}]*?)&sp(?P=hi)0\\b(?P<call>[^}]*?)\\bsp(?P=hi)0(?P<first>\\s*(?:!=|==)\\s*0\\.0f\\)\\s*(?:\\|\\||&&)\\s*\\(\\s*)sp(?P=hi)8\\b",
+      "where": [
+        {
+          "asm_matches": "^lwc1 +\\$f[a-z0-9]+, 0x{hi}8\\(\\$sp\\)"
+        }
+      ],
+      "replace": "f32 sp{hi}0[3];{mid}sp{hi}0{call}sp{hi}0[0]{first}sp{hi}0[2]"
+    },
+    {
+      "match": "s32 sp(?P<hi>[0-9A-F]*)4;(?P<gap>\\s*)f32 sp(?P=hi)0;(?P<mid>[^}]*?)&sp(?P=hi)0\\b(?P<call>[^}]*?)\\bsp(?P=hi)0(?P<first>\\s*(?:!=|==)\\s*0\\.0f\\)\\s*(?:\\|\\||&&)\\s*\\(\\s*)sp(?P=hi)4\\b",
+      "where": [
+        {
+          "asm_matches": "^lwc1 +\\$f[a-z0-9]+, 0x{hi}4\\(\\$sp\\)"
+        }
+      ],
+      "replace": "f32 sp{hi}0[3];{mid}sp{hi}0{call}sp{hi}0[0]{first}sp{hi}0[1]"
+    }
+  ],
+  "children": {
+    "all": "m2c_split_stack_vec3_float_test"
+  }
+}
