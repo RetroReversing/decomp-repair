@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "relocated_field_store_then_read",
+  "description": "An offset field turned into a pointer in place, which m2c writes through the local (`v = (FIELD) + base + K; [n += 1;] FIELD = v;`), written as the store of the sum and the read back of the field (`FIELD = (FIELD) + base + K; [n += 1;] v = FIELD;`). Under IDO -O2 the value of the sum's store and the local are then two values, so the sum's `addu` takes a temporary of its own (`addu $t5, $t4, $a0; addiu $t1, $t5, 0x20`), where the local's assignment builds the whole sum in the local's register (`addu $t1, $t4, $a0; addiu $t1, $t1, 0x20`) and moves every later temporary round. The field must be a 32-bit one by its spelling (`s32`, `u32`, `void`), the sum must read it and hold no step or call, and the statement between may only set or step a local by a constant. Case: an N64 puzzle game's sprite-bank relocation loop (37 instructions, IDO 5.3 -O2 -mips2): 45 -> 0.",
+  "families": [
+    "relocated_field_store_then_read",
+    "relocated_field_store_then_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?![^;\\n]*(?:\\+\\+|--))(?![^;\\n]*\\b(?!M2C_FIELD\\()[A-Za-z_][A-Za-z0-9_]*\\()(?=[^;\\n]*[ \\t][-+][ \\t])(?P<e>[^;{}=?\\n]*?(?P<place>[^;{}=?\\s](?=[^;{}=?\\n]*(?:s32|u32|void))[^;{}=?\\n]*[)\\]A-Za-z0-9_])[^;{}=?\\n]*?)[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?P=v)\\b)(?P<step>@IDENT@)[ \\t]*\\+?=(?!=)[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n(?![^;\\n]*\\b(?P=step)\\b[^;\\n]*=))?)(?![^;\\n]*\\b(?P=v)\\b[^;\\n]*=)(?P<lead2>[ \\t]*)(?P=place)[ \\t]*=(?!=)[ \\t]*(?:\\((?:void|[su]32)[ \\t]*\\**\\)[ \\t]*)?(?P=v)[ \\t]*;",
+      "replace": "{lead}{place} = {e};\n{mid}{lead2}{v} = {place};"
+    }
+  ],
+  "children": {
+    "all": "relocated_field_store_then_read",
+    "each": {
+      "family": "relocated_field_store_then_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
