@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "constant_factor_product_join",
+  "description": "A product by two constants written apart, `8 * (x * 23)`, as one constant product, `x * (8 * 23)`. Same value. IDO -O1 expands each multiply into its own shift-and-add chain with its own temporaries, so the split one renames every later register (the instructions are the same); the target steps one register through the whole chain. The other way round is `staged_constant_product_split`. Case: a record table's byte offset in a 382-instruction N64 state handler (IDO 5.3 -O1 -mips1), 335 -> 0 as the last step.",
+  "families": [
+    "constant_factor_product_join",
+    "constant_factor_product_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<a>0x[0-9A-Fa-f]+|\\d+)\\s*\\*\\s*\\(\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P<b>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)",
+      "replace": "({x} * ({a} * {b}))"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P<b>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P<a>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "replace": "({x} * ({b} * {a}))"
+    }
+  ],
+  "children": {
+    "all": "constant_factor_product_join",
+    "each": {
+      "family": "constant_factor_product_join_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

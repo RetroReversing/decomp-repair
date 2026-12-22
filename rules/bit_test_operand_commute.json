@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "bit_test_operand_commute",
+  "description": "A test of one bit of a global word with its operands exchanged, `if ((1 << i) & G)` as `if (G & (1 << i))` and the reverse. IDO -O1 loads the operand written first first, so every later temporary changes. `or_operand_commute` takes only `|`, `bit_test_first_member` a pointer's word. Case: a 382-instruction N64 state handler (IDO 5.3 -O1 -mips1) with the mask tested twice, spelled once each way; the last 45 -> 0.",
+  "families": [
+    "bit_test_operand_commute",
+    "bit_test_operand_commute_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    },
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<m>\\(\\s*1[Uu]?\\s*<<\\s*@IDENT@\\s*\\))\\s*&\\s*(?P<g>@IDENT@)\\s*\\)",
+      "replace": "({g} & {m})"
+    },
+    {
+      "match": "\\(\\s*(?P<g>@IDENT@)\\s*&\\s*(?P<m>\\(\\s*1[Uu]?\\s*<<\\s*@IDENT@\\s*\\))\\s*\\)",
+      "replace": "({m} & {g})"
+    }
+  ],
+  "children": {
+    "all": "bit_test_operand_commute",
+    "each": {
+      "family": "bit_test_operand_commute_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
