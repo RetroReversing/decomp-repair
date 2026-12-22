@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "slot_pointer_swap_inline",
+  "description": "An exchange of two table entries that m2c wrote through a pointer to one slot (`t = &(&G)[k]; v = *t; (&G)[i] = v; *t = x;`), written with both entries indexed: `v = (&G)[k]; (&G)[i] = v; (&G)[k] = x;`. The slot pointer is a pseudo of its own that GCC 2.7.2 allocates before the table base and the moved value, so the base and the value change argument registers (`$a1`/`$a2` exchanged). The value's local stays, so a call that reads it is still valid. Taken only when the pointer is not read afterwards. Case: an N64 actor-pool free routine (KMC GCC 2.7.2 -G0 -mips3 -O2), 30 -> 0 after pointer_search_loop_index_for, with the one-parameter prototype its callers use.",
+  "families": [
+    "slot_pointer_swap_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*&\\s*\\(\\s*(?P<base>&?\\s*@IDENT@)\\s*\\)\\s*\\[\\s*(?P<k>@IDENT@)\\s*\\]\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=t)\\s*;\\s*\\(\\s*(?P=base)\\s*\\)\\s*\\[\\s*(?P<i>@IDENT@)\\s*\\]\\s*=\\s*(?P=v)\\s*;\\s*\\*\\s*(?P=t)\\s*=\\s*(?P<x>@IDENT@)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{v} = ({base})[{k}];\n{lead}({base})[{i}] = {v};\n{lead}({base})[{k}] = {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*&\\s*(?P<base>@IDENT@)\\s*\\[\\s*(?P<k>@IDENT@)\\s*\\]\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=t)\\s*;\\s*(?P=base)\\s*\\[\\s*(?P<i>@IDENT@)\\s*\\]\\s*=\\s*(?P=v)\\s*;\\s*\\*\\s*(?P=t)\\s*=\\s*(?P<x>@IDENT@)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{v} = {base}[{k}];\n{lead}{base}[{i}] = {v};\n{lead}{base}[{k}] = {x};"
+    }
+  ],
+  "children": {
+    "all": "slot_pointer_swap_inline"
+  }
+}
