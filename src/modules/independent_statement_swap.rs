@@ -143,6 +143,35 @@ fn memory_read(t: &[char]) -> bool {
     re(r"\*|->").search(t, 0).is_some()
 }
 
+fn member_re() -> Regex {
+    re(&format!(r"(?<![\w.>])(?P<base>{IDENT})\s*->\s*(?P<path>{IDENT}(?:\.{IDENT}|\[(?:0[xX][0-9a-fA-F]+|\d+)\])*)(?![\w.\[(]|\s*->)"))
+}
+
+/// Whether a store to `base->path` cannot be what `other` reads or writes: every memory access of `other` is a member of the
+/// same base on a path that parts from `path` (another member, or another constant element). Anything else may alias.
+fn apart(stored: &[char], other: &[char]) -> bool {
+    let members = member_re();
+    let parts = |t: &[char]| -> Vec<Text> { re(r"[A-Za-z_]\w*|\d\w*").find_all(t).iter().map(|m| t[m[0].unwrap()..m[1].unwrap()].to_vec()).collect() };
+    let Some(store) = members.match_at(stored, 0) else { return false };
+    if store[1] != Some(stored.len()) {
+        return false;
+    }
+    let base = group(stored, &store, 1);
+    let path = parts(group(stored, &store, 2));
+    let mut rest = vec![];
+    let mut at = 0;
+    for m in finditer(&members, other, 0, other.len()) {
+        if group(other, &m, 1) != base || parts(group(other, &m, 2)).iter().zip(&path).all(|(a, b)| a == b) {
+            return false;
+        }
+        rest.extend_from_slice(&other[at..m[0].unwrap()]);
+        rest.push('0');
+        at = m[1].unwrap();
+    }
+    rest.extend_from_slice(&other[at..]);
+    re(r"->|\[|(?:^|[=(,+\-*/%<>!&|^?:~]|\b(?:[su](?:8|16|32|64)|f32|f64|int|float)\s*\))\s*(?<![&|])[*&](?![&|=])").search(&rest, 0).is_none()
+}
+
 /// `independent(first, second)`: whether two simple statements may trade places; `None` where Python raises.
 pub fn independent(first: &[char], second: &[char]) -> Option<bool> {
     let first = sub_step(first);
@@ -177,13 +206,14 @@ pub fn independent(first: &[char], second: &[char]) -> Option<bool> {
     let (la, lb) = (left(&first).len(), left(&second).len());
     let right_a: &[char] = if la <= first.len() { &first[la..] } else { &[] };
     let right_b: &[char] = if lb <= second.len() { &second[lb..] } else { &[] };
-    if memory_a && !memory_b && memory_read(right_b) {
+    let (left_a, left_b) = (left(&first), left(&second));
+    if memory_a && !memory_b && memory_read(right_b) && !apart(&left_a, right_b) {
         return Some(false);
     }
-    if memory_b && !memory_a && memory_read(right_a) {
+    if memory_b && !memory_a && memory_read(right_a) && !apart(&left_b, right_a) {
         return Some(false);
     }
-    if memory_a && memory_b {
+    if memory_a && memory_b && !(apart(&left_a, &second) && apart(&left_b, &first)) {
         let bases_a = names(&left(&first));
         let bases_b = names(&left(&second));
         if memory_read(right_a) && names(right_a).iter().any(|n| bases_b.contains(n)) {
@@ -252,5 +282,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => Some("ni".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinct_members_of_one_record_do_not_alias() {
+        let yes = |a: &str, b: &str| independent(&cs(a), &cs(b)) == Some(true);
+        assert!(yes("car->pos.z = car->v58.z + car->v64.z;", "avg = (car->v70.z + car->v7C.z) * 0.5f;"));
+        assert!(yes("car->pos.z = car->v58.z;", "car->vel.z = car->v70.z;"));
+        assert!(yes("car->a[0] = 1;", "x = car->a[1];"));
+        assert!(!yes("car->pos.z = 1;", "x = car->pos.z;"));
+        assert!(!yes("car->pos = v;", "x = car->pos.z;"));
+        assert!(!yes("car->pos.z = 1;", "x = other->v70.z;"));
+        assert!(!yes("car->pos.z = 1;", "x = car->v70.z + *p;"));
+        assert!(!yes("car->pos.z = 1;", "x = car->v70.z + (f32) *p;"));
     }
 }

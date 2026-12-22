@@ -15,6 +15,11 @@ fn esc(t: &[char]) -> String {
     escape(t).iter().collect()
 }
 
+/// Whether `before` ends in a `case` or `default` label, after which a statement starts.
+fn after_label(before: &[char]) -> bool {
+    re(r"\b(?:case\b[^;{}?:]*|default\s*):$").search(before, 0).is_some()
+}
+
 fn rfind_before(t: &[char], ch: char, end: usize) -> isize {
     (0..end.min(t.len())).rev().find(|&i| t[i] == ch).map_or(-1, |i| i as isize)
 }
@@ -82,7 +87,7 @@ fn leaves(clean: &[char], arm: (usize, usize)) -> Option<Vec<(usize, usize)>> {
             let h0 = hit[0].unwrap();
             let before = rstrip(slice(clean, start, h0));
             if let Some(&c) = before.last() {
-                if !";{}".contains(c) {
+                if !";{}".contains(c) && !after_label(before) {
                     continue;
                 }
             }
@@ -110,8 +115,9 @@ fn chain_variants(source: &[char], part: &View) -> Vec<(String, Text)> {
     let mut out = vec![];
     for hit in finditer(&re(r"\bif\s*\("), clean, part.opening + 1, part.end) {
         let h0 = hit[0].unwrap();
-        match rstrip(slice(clean, 0, h0)).last() {
-            Some(c) if ";{}".contains(*c) => {}
+        let before = rstrip(slice(clean, 0, h0));
+        match before.last() {
+            Some(c) if ";{}".contains(*c) || after_label(before) => {}
             _ => continue,
         }
         let Some((end, arms)) = chain(clean, h0) else { continue };
@@ -201,7 +207,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let before = rstrip(slice(clean, 0, h0));
-        let ok_end = matches!(before.last(), Some(c) if ";{}".contains(*c));
+        let ok_end = matches!(before.last(), Some(c) if ";{}".contains(*c)) || after_label(before);
         let else_end_word = {
             let n = before.len();
             n >= 4 && &before[n - 4..] == &['e', 'l', 's', 'e'][..] && (n == 4 || !(before[n - 5].is_alphanumeric() || before[n - 5] == '_'))
@@ -248,5 +254,16 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_if_right_after_a_case_label_is_hoisted() {
+        let source = cs("void f(int k) {\n    switch (k) {\n    case 7:\n        if (k) {\n            a();\n            g++;\n        } else {\n            g++;\n        }\n        break;\n    }\n}\n");
+        assert!(!variants(&source, &cs("f")).is_empty());
     }
 }

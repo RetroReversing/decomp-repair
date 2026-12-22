@@ -327,6 +327,11 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
                 if !(assign_e <= rs && rs < stop) {
                     continue;
                 }
+                // a label between the two is another path to the read, which may carry another value
+                if re_m(r"^[ \t]*(?:case\b[^;{}\n]*|default[ \t]*|[A-Za-z_]\w*):(?!:)").search(slice(&clean, assign_e, rs), 0).is_some() {
+                    failed = true;
+                    break;
+                }
                 let mut new_text = written.clone();
                 for &(store_e, to_s, to_e, ref mem) in &store_hits {
                     if store_e <= rs && rs <= block_end(&clean, store_e, end) {
@@ -414,5 +419,16 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&res, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_under_a_label_another_path_jumps_to_is_not_read_back() {
+        let source = cs("void f(void *arg0) {\n    f32 var_fv0;\n    s32 var_v0;\n    if (g > 0.0f) {\n        var_fv0 = -4000.0f;\n        var_v0 = a > -4000.0f;\n        goto block_17;\n    }\n    if (g < 0.0f) {\n        var_fv0 = 4000.0f;\n        var_v0 = a < 4000.0f;\nblock_17:\n        if (var_v0) {\n            h = var_fv0;\n        }\n    }\n}\n");
+        assert!(variants(&source, &cs("f")).is_empty());
     }
 }
