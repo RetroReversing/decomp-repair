@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "difference_before_addend_less_one",
+  "description": "A last row written `((n + (a - b)) - 1)`, a plain local plus a difference of two others, less a constant, written with the difference first, `(((a - b) + n) - 1)`. IDO -O1 evaluates the deeper side first either way and only the `addu` operands and the rotation of the temporaries change (hypothesis from the output, IDO has no source), so one site leaves register rows as far as the next call or arm. Taken only where the target subtracts, loads the addend and adds it as the second operand before taking the constant away. Case: a 1836-instruction N64 scaled texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared), one tile-size word a search had turned round: 1600 -> 300.",
+  "families": [
+    "difference_before_addend_less_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\((?P<n>@IDENT@)\\s*\\+\\s*(?P<d>\\(@IDENT@\\s*-\\s*@IDENT@\\))\\)\\s*-\\s*(?P<k>(?:0x)?[1-9A-Fa-f])\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^subu (?P<x>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<y>\\$\\w+), (?P=x), \\$\\w+\\n(?:[^\\n]*\\n)?addiu \\$\\w+, (?P=y), -0x{k}$"
+        }
+      ],
+      "replace": "(({d} + {n}) - {k})"
+    }
+  ],
+  "children": {
+    "all": "difference_before_addend_less_one"
+  }
+}

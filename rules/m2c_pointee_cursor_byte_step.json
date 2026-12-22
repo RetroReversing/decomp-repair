@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_pointee_cursor_byte_step",
-  "description": "A display-list cursor held through a pointer to it, which m2c steps by the target's bytes: `sp = *arg0; *arg0 += 8;` with `s32 **arg0`, so C steps it by 32. Every such step is written on bytes, `*arg0 = (s32 *) ((s8 *) *arg0 + 8);`, which is right whatever the pointee's type (IDO writes the same code as for `+= 2`). Taken only where `sp`, the packet the step leaves behind, is a word pointer whose second word is stored right after, and the target loads the cursor, adds 8 and stores it back to the same place. m2c_typed_pointer_byte_step and word_pointer_byte_step_cast do it for a pointer local. All steps in one child. Case: a 1786-instruction N64 texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared) from its m2c draft: 41269 -> 28999.",
+  "description": "A display-list cursor held through a pointer to it, which m2c steps by the target's bytes: `sp = *arg0; *arg0 += 8;` with `s32 **arg0`, so C steps it by 32. Every such step is written on bytes, `*arg0 = (s32 *) ((s8 *) *arg0 + 8);`, which is right whatever the pointee's type (IDO writes the same code as for `+= 2`). Taken only where `sp`, the packet the step leaves behind, is a word pointer whose second word is stored right after, and the target loads the cursor, adds 8 and stores it back to the same place. m2c_typed_pointer_byte_step and word_pointer_byte_step_cast do it for a pointer local. All steps in one child. Case: a 1786-instruction N64 texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared) from its m2c draft: 41269 -> 28999. The packet may also be copied to its slot after the step (`t = *arg0; *arg0 += 8; sp30 = t; *sp30 = ..`) and its first store be spelled `*(t) = ..`, as a search leaves them: three steps the rule missed in a sibling drawer's saved best (1836 instructions), 450 -> 0 as the last step.",
   "families": [
     "m2c_pointee_cursor_byte_step"
   ],
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>\\*(?P<p>@IDENT@));[ \\t]*\\n(?P<mid>(?:[ \\t]*sp\\w+ = (?P=v);[ \\t]*\\n)?)[ \\t]*\\*(?P=p) \\+= 8;(?=[ \\t]*\\n[ \\t]*(?:\\*\\w+|M2C_FIELD\\(\\w+, s32 \\*, 0\\)) = )",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>\\*(?P<p>@IDENT@));[ \\t]*\\n(?P<mid>(?:[ \\t]*sp\\w+ = (?P=v);[ \\t]*\\n)?)[ \\t]*\\*(?P=p) \\+= 8;(?=[ \\t]*\\n(?:[ \\t]*sp\\w+ = (?P=v);[ \\t]*\\n)?[ \\t]*(?:\\*\\w+|\\*\\(\\w+\\)|M2C_FIELD\\(\\w+, s32 \\*, 0\\)) = )",
       "where": [
         {
           "asm_matches": "^lw (?P<r>\\$\\w+), 0x0\\((?P<a>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu (?P<s>\\$\\w+), (?P=r), 0x8\\n(?:[^\\n]*\\n)?sw (?P=s), 0x0\\((?P=a)\\)$"

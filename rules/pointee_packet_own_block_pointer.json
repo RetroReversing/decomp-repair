@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "pointee_packet_own_block_pointer",
+  "description": "Two-word display-list packets written through a cursor the function has a pointer to, `g = *arg0; *arg0 += 2; *g = W0; M2C_FIELD(g, s32 *, 4) = W1;`, each with a function-level pointer whose name no longer tells its place (m2c's `temp_t5`, `temp_t2_7`, one name reused by two packets, a copy `sp30 = temp_t5_3`), written in the block its macro opens with the pointer declared there: `{ s32 *packet = *arg0; *arg0 += 2; *packet = W0; M2C_FIELD(packet, s32 *, 4) = W1; }`. IDO -O1 gives each declared pointer a frame word, a function's own in declaration order and a block's downward in source order, so the blocks alone put every packet's word where the target has it, and the frame loses the copies' words. The outer declarations go with it, every packet in one child and so do unused ones, whose words the frame no longer has room for (a pointer used for anything else is then undeclared and does not compile). ido_packet_declared_scope does it for a cursor that is itself a local or a parameter. Case: a 1836-instruction N64 scaled texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 84 packets of its saved best: 8617 -> 6675 after the byte steps, shifts and switch, or 6415 -> 0 as the last step.",
+  "families": [
+    "pointee_packet_own_block_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "addiu",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*[su]32 \\*(?P<v>(?:temp_|sp)\\w+);[ \\t]*\\n(?:(?=[\\s\\S]*?^[ \\t]*(?P=v) = (?:\\*@IDENT@|temp_\\w+);)|(?![\\s\\S]*\\b(?P=v)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?:temp_|sp)\\w+) = \\*(?P<p>@IDENT@);[ \\t]*\\n(?:[ \\t]*(?P<s>(?:temp_|sp)\\w+) = (?P=v);[ \\t]*\\n)?[ \\t]*(?P<step>\\*(?P=p) (?:= \\(s32 \\*\\) \\(\\(s8 \\*\\) \\*(?P=p) \\+ 8\\)|\\+= 2));[ \\t]*\\n(?:[ \\t]*(?P<q>(?:temp_|sp)\\w+) = (?P=v);[ \\t]*\\n)?[ \\t]*(?:\\*(?:(?P=v)|(?P=s)|(?P=q))\\b|\\*\\((?:(?P=v)|(?P=s)|(?P=q))\\b\\)|M2C_FIELD\\((?:(?P=v)|(?P=s)|(?P=q))\\b, s32 \\*, 0\\)) = (?P<w0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?:(?P=v)|(?P=s)|(?P=q))\\b, (?P<t>[^;{}(),\\n]+), 4\\) = (?P<w1>[^;{}\\n]+);",
+      "replace": "{lead}{\n{lead}    s32 *packet = *{p};\n{lead}    {step};\n{lead}    *packet = {w0};\n{lead}    M2C_FIELD(packet, {t}, 4) = {w1};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "pointee_packet_own_block_pointer"
+  }
+}

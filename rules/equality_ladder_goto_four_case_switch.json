@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "equality_ladder_goto_four_case_switch",
+  "description": "A search's nested ladder over one integer, `if (v == 0) { a; goto J; } else { if (v == B) { b; goto J; } else { if (v == C) { c; goto J; } else { if (v != D) { return; } d; goto J; } } }`, every arm ending in a goto to the same join, written as the switch it came from, `switch (v) { case 0: a; goto J; .. default: return; }`, with the arms in the order the target lays them out (three orders: the tests' own, the middle two exchanged, the last two exchanged). IDO tests a switch's cases in one run (`beqz; beq; beq; beq; b default`) and puts the arms after it in source order; the ladder tests each value with `bne` in front of its arm and loads the value again for each. Straight-line arms only. nested_ne_four_case_switch takes m2c's `!=` ladder without gotos. Case: a 1836-instruction N64 scaled texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared) from its saved best, 11309 -> 8617 (the arms in the tests' order score 46 worse).",
+  "families": [
+    "equality_ladder_goto_four_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<a>0[xX]0|0)\\) \\{[ \\t]*\\n(?P<ab>[^{}]*?)[ \\t]*goto (?P<j>@IDENT@);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) == (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<bb>[^{}]*?)[ \\t]*goto (?P=j);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) == (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<cb>[^{}]*?)[ \\t]*goto (?P=j);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) != (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return;\\s*\\}[ \\t]*\\n(?P<db>[^{}]*?)[ \\t]*goto (?P=j);\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{c}\\nbeq (?P=s), \\$at, (?P<lc>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{d}\\nbeq (?P=s), \\$at, (?P<ld>\\S+)\\n(?:nop\\n)?b \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lc):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=ld):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    goto {j};\n{lead}case {c}:\n{cb}{lead}    goto {j};\n{lead}case {b}:\n{bb}{lead}    goto {j};\n{lead}case {d}:\n{db}{lead}    goto {j};\n{lead}default:\n{lead}    return;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<a>0[xX]0|0)\\) \\{[ \\t]*\\n(?P<ab>[^{}]*?)[ \\t]*goto (?P<j>@IDENT@);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) == (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<bb>[^{}]*?)[ \\t]*goto (?P=j);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) == (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<cb>[^{}]*?)[ \\t]*goto (?P=j);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) != (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return;\\s*\\}[ \\t]*\\n(?P<db>[^{}]*?)[ \\t]*goto (?P=j);\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{c}\\nbeq (?P=s), \\$at, (?P<lc>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{d}\\nbeq (?P=s), \\$at, (?P<ld>\\S+)\\n(?:nop\\n)?b \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=lc):[\\s\\S]*^(?P=ld):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    goto {j};\n{lead}case {b}:\n{bb}{lead}    goto {j};\n{lead}case {c}:\n{cb}{lead}    goto {j};\n{lead}case {d}:\n{db}{lead}    goto {j};\n{lead}default:\n{lead}    return;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<a>0[xX]0|0)\\) \\{[ \\t]*\\n(?P<ab>[^{}]*?)[ \\t]*goto (?P<j>@IDENT@);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) == (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<bb>[^{}]*?)[ \\t]*goto (?P=j);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) == (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<cb>[^{}]*?)[ \\t]*goto (?P=j);[ \\t]*\\n\\s*\\}\\s*else \\{\\s*if \\((?P=v) != (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return;\\s*\\}[ \\t]*\\n(?P<db>[^{}]*?)[ \\t]*goto (?P=j);\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), (?P<la>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{c}\\nbeq (?P=s), \\$at, (?P<lc>\\S+)\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{d}\\nbeq (?P=s), \\$at, (?P<ld>\\S+)\\n(?:nop\\n)?b \\S+\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=ld):[\\s\\S]*^(?P=lc):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    goto {j};\n{lead}case {b}:\n{bb}{lead}    goto {j};\n{lead}case {d}:\n{db}{lead}    goto {j};\n{lead}case {c}:\n{cb}{lead}    goto {j};\n{lead}default:\n{lead}    return;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "equality_ladder_goto_four_case_switch"
+  }
+}
