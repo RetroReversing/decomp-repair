@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "leaf_scratch_frame_array",
+  "description": "m2c's scratch stack array `u8 sp[N];` (any N, usually far larger than the frame) in a leaf whose prologue `addiu $sp, $sp, -F` is followed by no save of `$s0`..`$s8`, `$ra` or `$fp`, sized to the target's frame: `u8 sp[F];`. scratch_frame_array sizes it from the lowest saved register's slot and so never fires on a leaf that saves none; here the array is the frame's only object, and the frame is the array's size rounded up. Case: an N64 racing game's text encoder with a 0x48-byte buffer of character codes (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 80 instructions): the last two stack rows, 2 -> 0 after buffer_cursor_walk_counter; 1002 -> 1000 on the saved m2c draft.",
+  "families": [
+    "leaf_scratch_frame_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>u8|s8|char|M2C_UNK8)[ \\t]+sp[ \\t]*\\[[ \\t]*(?P<n>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<f>0x[0-9A-Fa-f]+|[0-9]+)$(?![\\s\\S]*^s[wd] \\$(?:s[0-8]|ra|fp), )"
+        }
+      ],
+      "replace": "{lead}{ty} sp[{asm:f}];"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "leaf_scratch_frame_array",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
