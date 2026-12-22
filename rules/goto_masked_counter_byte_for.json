@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "goto_masked_counter_byte_for",
+  "description": "m2c's counted loop over a byte counter, kept as a goto loop with two words: `w = 0; s = 0; if ((s32) LIM > 0) { L: .. f(.., w & 0xFF); .. s = (w + 1) & 0xFF; w = s; if (s >= (s32) LIM) { goto E; } goto L; } E:`, written as the loop it was, `for (s = 0; s < LIM; s++)` with `u8 s`. IDO -O2 keeps a byte counter in two registers, the stepped word and its masked copy (`addiu $s7, 1; andi $s0, $s7, 0xFF; or $s7, $s0, $zero`), and `w & 0xFF` as an argument is the counter itself passed as a byte. The byte is declared after the word locals beside it, where the frame has it. Case: libultra's controller pak checker in an N64 puzzle game (IDO 5.3 -O2 -mips2, 179 instructions), after unrolled_byte_pair_unit_scan_for: 5120 -> 2534.",
+  "families": [
+    "goto_masked_counter_byte_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)s32 (?P<s>@IDENT@);\\n(?P<mid>(?:[ \\t]*s32 @IDENT@;\\n)??)[ \\t]*s32 (?P<w>@IDENT@);\\n(?P<rest>(?:[\\w \\t;\\n]*\\n)?)(?=[ \\t]*(?:union|struct|u8|u16|u32|void|f32)\\b[\\s\\S]*?^[ \\t]*(?P=w) = 0;\\n[ \\t]*(?P=s) = 0;\\n[\\s\\S]*?(?P=s) = \\((?P=w) \\+ 1\\) & 0xFF;\\s*(?P=w) = (?P=s);)",
+      "replace": "{mid}{rest}{i}u8 {s};\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<w>@IDENT@) = 0;\\n[ \\t]*(?P<s>@IDENT@) = 0;\\n[ \\t]*if \\(\\(s32\\) (?P<lim>[^;{}]+?) > 0\\) \\{\\s*(?P<l>@IDENT@):\\n(?P<b1>[\\s\\S]*?)\\b(?P=w) & 0xFF\\b(?P<b2>[\\s\\S]*?)^[ \\t]*(?P=s) = \\((?P=w) \\+ 1\\) & 0xFF;\\s*(?P=w) = (?P=s);\\s*if \\((?P=s) >= \\(s32\\) (?P=lim)\\) \\{\\s*goto (?P<e>@IDENT@);\\s*\\}\\s*goto (?P=l);\\s*\\}\\s*(?P=e):",
+      "replace": "{i}for ({s} = 0; {s} < {lim}; {s}++) {\n{b1}{s}{b2}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "goto_masked_counter_byte_for"
+  }
+}
