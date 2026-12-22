@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_word_table_rows",
+  "description": "An unknown-size extern m2c declared `extern M2C_UNK D;` and reads as *(s32 *)((u8 *)&D + (i * 8)) or (i * 4), where the target indexes it as a word table (sll 3 or 2; lui %hi(D); addu; lw %lo(D)): the table the game declared, `extern s32 D[][2];` read as D[i][0], or `extern s32 D[];` read as D[i]. KMC GCC 2.7.2 keeps the cast form's symbol address in a saved register when a block reads it twice (lui/addiu $s0 and a larger frame); only an array-typed symbol gives lui; addu; lw %lo at every read (a menu drawer, 947 -> 22; a cast to s32 (*)[2] or a flat D[i * 2] does not). Every such table in one child.",
+  "families": [
+    "m2c_unknown_word_table_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK[ \\t]+(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 3\\nlui (?P<b>\\$\\w+), %hi\\({v}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({v}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}extern s32 {v}[][2];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK[ \\t]+(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 2\\nlui (?P<b>\\$\\w+), %hi\\({v}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({v}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}extern s32 {v}[];"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<v>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*8\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 3\\nlui (?P<b>\\$\\w+), %hi\\({v}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({v}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{v}[{i}][0]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<v>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 2\\nlui (?P<b>\\$\\w+), %hi\\({v}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({v}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{v}[{i}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<v>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 2\\nlui (?P<b>\\$\\w+), %hi\\({v}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({v}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{v}[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_word_table_rows"
+  }
+}

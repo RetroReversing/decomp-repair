@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "callee_s16_param_sra_narrow",
+  "description": "A callee prototype m2c gave an s32 parameter where the target sign-extends that argument register at the call (jal f; sra $aN, $x, 16 in the slot, or the sra just before the jal): the parameter is s16, as the callee's header declares it, and the caller's conversion is the prototype's. m2c and the searches spell it as a narrowed copy or (s32) (s16) x at each call, which cse and the loop pass handle differently from the prototype's own conversion (KMC GCC 2.7.2: a menu drawer with a centred-text helper, 765 -> 500, then reread_temporary_inline 0). The s16 counterpart of callee_u16_param_narrow's andi 0xffff.",
+  "families": [
+    "callee_s16_param_sra_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>)[ \\t]*)(?:s32|int|signed int)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nsra \\$a0, \\$\\w+, 16|sra \\$a0, \\$\\w+, 16\\njal {f}|sra \\$a0, \\$\\w+, 16\\n[a-z][^\\n]*\\njal {f})$"
+        }
+      ],
+      "replace": "{head}s16{post}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^,()]*,)[ \\t]*)(?:s32|int|signed int)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nsra \\$a1, \\$\\w+, 16|sra \\$a1, \\$\\w+, 16\\njal {f}|sra \\$a1, \\$\\w+, 16\\n[a-z][^\\n]*\\njal {f})$"
+        }
+      ],
+      "replace": "{head}s16{post}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^,()]*,[^,()]*,)[ \\t]*)(?:s32|int|signed int)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nsra \\$a2, \\$\\w+, 16|sra \\$a2, \\$\\w+, 16\\njal {f}|sra \\$a2, \\$\\w+, 16\\n[a-z][^\\n]*\\njal {f})$"
+        }
+      ],
+      "replace": "{head}s16{post}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^,()]*,[^,()]*,[^,()]*,)[ \\t]*)(?:s32|int|signed int)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nsra \\$a3, \\$\\w+, 16|sra \\$a3, \\$\\w+, 16\\njal {f}|sra \\$a3, \\$\\w+, 16\\n[a-z][^\\n]*\\njal {f})$"
+        }
+      ],
+      "replace": "{head}s16{post}"
+    }
+  ],
+  "children": {
+    "all": "callee_s16_param_sra_narrow"
+  }
+}
