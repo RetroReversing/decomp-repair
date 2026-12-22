@@ -149,12 +149,25 @@ fn rewrite(source: &[char], clean: &[char], part: &View, name: &[char], count: u
     Some(edit(source, &edits))
 }
 
+/// Whether `params` end in `...` and the ones before it, a wide value among them, fill the `first` registers.
+fn named_words_match(params: &[Text], first: usize) -> bool {
+    let dots = cs("...");
+    let named: Vec<&Text> = params.iter().filter(|p| find_text(p, &dots, 0).is_none()).collect();
+    let wide = re(WIDE);
+    let words: usize = named.iter().map(|p| if wide.search(p, 0).is_some() && !p.contains(&'*') { 2 } else { 1 }).sum();
+    named.len() < params.len() && words > named.len() && words == first
+}
+
 /// `variants(source, name, asm)`; `None` when the Python raises.
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Text, Text)>> {
     let first = spilled_from(asm).ok()?;
     let part = view(source, name);
     let (Some(first), Some(part)) = (first, part) else { return Some(vec![]) };
     let clean = blank(source);
+    // `(f64 fmt, ...)` already names two words: a tail after as many words as stay in registers is the target's own.
+    if params_of(&clean, part.opening).is_some_and(|(_, _, params)| named_words_match(&params, first)) {
+        return Some(vec![]);
+    }
     let mut counts = vec![first + 1];
     if first >= 1 { counts.push(first); }
     let mut out: Vec<(Text, Text)> = vec![];
