@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "loop_global_copy_inline",
+  "description": "A global copied into a local just before a `for` loop and read in it (`k = G; for (..) { .. p->x -= k; }`), read in the loop directly. GCC 2.7.2 hoists the read itself, after the loop's entry test, where the local's load is emitted before the test (`lw $a3, %lo(G)` after `beqz` and `move $t0, $v0` in the target, before them in ours). The loop has no call names the global nowhere else, and the local is read nowhere else unless an `else` arm sets it again. Case: a 52-instruction N64 effect-slot shift (KMC GCC 2.7.2 -O2): 120 -> 0.",
+  "families": [
+    "loop_global_copy_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<glob>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<head>(?P=ind)for[ \\t]*\\((?:(?!\\b(?P=var)\\b)[^(){}])*\\)\\s*\\{)(?P<p0>(?:(?!\\b(?:(?P=var)|(?P=glob))\\b|\\w\\()[\\s\\S])*?)(?<![\\w.>])(?<!\\+\\+)(?<!--)(?P=var)\\b(?!\\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--))(?P<tail>(?:(?!\\b(?:(?P=var)|(?P=glob))\\b|\\w\\()[\\s\\S])*?\\n(?P=ind)\\})(?=(?:(?!\\b(?P=var)\\b)[\\s\\S])*\\Z|\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=(?!=)(?:(?!\\b(?P=var)\\b)[^;])*;@BODY@\\}(?:(?!\\b(?P=var)\\b)[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "glob"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{p0}{glob}{tail}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<glob>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<head>(?P=ind)for[ \\t]*\\((?:(?!\\b(?P=var)\\b)[^(){}])*\\)\\s*\\{)(?P<p0>(?:(?!\\b(?:(?P=var)|(?P=glob))\\b|\\w\\()[\\s\\S])*?)(?<![\\w.>])(?<!\\+\\+)(?<!--)(?P=var)\\b(?!\\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--))(?P<p1>(?:(?!\\b(?:(?P=var)|(?P=glob))\\b|\\w\\()[\\s\\S])*?)(?<![\\w.>])(?<!\\+\\+)(?<!--)(?P=var)\\b(?!\\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--))(?P<tail>(?:(?!\\b(?:(?P=var)|(?P=glob))\\b|\\w\\()[\\s\\S])*?\\n(?P=ind)\\})(?=(?:(?!\\b(?P=var)\\b)[\\s\\S])*\\Z|\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=(?!=)(?:(?!\\b(?P=var)\\b)[^;])*;@BODY@\\}(?:(?!\\b(?P=var)\\b)[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "glob"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{p0}{glob}{p1}{glob}{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_global_copy_inline",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
