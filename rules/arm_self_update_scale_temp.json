@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "arm_self_update_scale_temp",
+  "description": "A float local recomputed from itself in both arms of an `if`/`else` and then scaled, `if (c) { v = v - K; } else { v = K - v; } v *= S;` (or `v = v * S;`, any of `+ - * /`), written with the arms' result in a local of its own: `if (c) { v_arm = v - K; } else { v_arm = K - v; } v = v_arm * S;`. One variable makes GCC 2.7.2 give the arms' results the long-lived value's saved float register (`sub.s $fs0, ..`); with the temporary the arms write a scratch register and only the product goes to `$fs0`, as the target has it (m2c's draft has the two variables; a hand rewrite merges them). KMC GCC 2.7.2 -G0 -mips3 -O2, a 431-instruction N64 car update's tilt factor: 15 -> 0 after arm_pointer_select_local (120 -> 105 alone).",
+  "families": [
+    "arm_self_update_scale_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<ty>f32|f64|float|double)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<il>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a1>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e1>[^;\\n]*\\b(?P=v)\\b[^;\\n]*);[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<a2>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e2>[^;\\n]*\\b(?P=v)\\b[^;\\n]*);[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?P=il)(?P=v)[ \\t]*(?P<op>[-+*/])=[ \\t]*(?P<k>[^;\\n]+);",
+      "replace": "{dl}{ty} {v};\n{dl}{ty} {v}_arm;\n{mid}{il}if ({cond}) {\n{a1}{v}_arm = {e1};\n{il}} else {\n{a2}{v}_arm = {e2};\n{il}}\n{il}{v} = {v}_arm {op} {k};"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<ty>f32|f64|float|double)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<il>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a1>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e1>[^;\\n]*\\b(?P=v)\\b[^;\\n]*);[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<a2>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e2>[^;\\n]*\\b(?P=v)\\b[^;\\n]*);[ \\t]*\\n(?P=il)\\}[ \\t]*\\n(?P=il)(?P=v)[ \\t]*=[ \\t]*(?P=v)[ \\t]*(?P<op>[-+*/])[ \\t]*(?P<k>[^;\\n]+);",
+      "replace": "{dl}{ty} {v};\n{dl}{ty} {v}_arm;\n{mid}{il}if ({cond}) {\n{a1}{v}_arm = {e1};\n{il}} else {\n{a2}{v}_arm = {e2};\n{il}}\n{il}{v} = {v}_arm {op} {k};"
+    }
+  ],
+  "children": {
+    "all": "arm_self_update_scale_temp"
+  }
+}
