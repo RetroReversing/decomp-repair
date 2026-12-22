@@ -96,12 +96,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // A store statement on its own line: the left side reaches memory, the operator is a plain `=`.
     let stmt = re_m(r"^([ \t]*)([^;=\n{}]*?(?:->|\[|\*|M2C_FIELD)[^;=\n{}]*?)[ \t]*=[ \t]*([^;=\n{}][^;\n{}]*);[ \t]*$");
     let decl_like = re(r"^\s*(?:register\s+|const\s+|static\s+|volatile\s+|unsigned\s+|signed\s+)*(?:[su](?:8|16|32|64)|f32|f64|float|double|int|short|char|long|void|[A-Z]\w*)\s+\**\s*[A-Za-z_]");
+    let assigns = re(r"(?<![=!<>])=(?!=)|<<=|>>=");
     let mut hits: Vec<(usize, usize, String, String, String)> = vec![];
     for m in finditer(&stmt, body, 0, body.len()) {
         let lhs = s(group(body, &m, 2));
         let rhs = s(group(body, &m, 3));
         let lc = cs(&lhs);
         if decl_like.search_from(&lc, 0, false).map(|c| c[0] == Some(0)).unwrap_or(false) {
+            continue;
+        }
+        // `p->x -= f` would become `p->x - = conv`, and `a = b = f` would be split in the middle
+        if lhs.trim_end().ends_with(['-', '+', '*', '/', '%', '&', '|', '^', '<', '>', '!']) || assigns.search(&cs(&rhs), 0).is_some() {
             continue;
         }
         // A float destination (`*(f32 *)p`, `M2C_FIELD(p, f64 *, 4)`) is no conversion.
@@ -160,6 +165,15 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compound_and_chained_assignments_are_left_alone() {
+        let src = "void f(f32 a, V *p) {\n    p->x -= a;\n    p->m *= a;\n    p->r = p->s = a;\n    p->y = a;\n    p->z = a == 1.0f;\n}\n";
+        for child in run(src) {
+            assert!(child.contains("    p->x -= a;\n    p->m *= a;\n    p->r = p->s = a;\n"), "{child}");
+        }
+        assert!(!run(src).is_empty());
+    }
 
     fn run(src: &str) -> Vec<String> {
         variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()

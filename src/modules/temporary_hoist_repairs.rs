@@ -1,6 +1,7 @@
 //! temporary_hoist_repairs.py: a sub-expression held in a temporary (declared, assigned before its statement, used in its
 //! place). Complete except where the expression reader raises beyond ParseError or an integer outgrows 128 bits
 //! (`variants` then returns `None`, the Python answers).
+use super::arm_flow_kit::matching;
 use super::csource::blank;
 use super::expression_terms::{bare, chain, exact_regrouping, key, names, parse, pure, render, sites, Info, Node, Raise, Shape, Site, Ty, Types};
 use super::pattern_repairs::re;
@@ -233,7 +234,15 @@ fn declaration_edit(source: &[char], all: &[Site], block: usize, tmp: &str, ty: 
     }
     if let Some(last) = last {
         let indent = line_indent(source, last.start).unwrap_or_else(|| "  ".into());
-        return (last.end + 1, last.end + 1, format!("\n{indent}{text};"));
+        let mut after = last.end + 1;
+        // a local of an unnamed record type ends its site at the record's `{`: go past the whole declaration
+        if source.get(last.end) == Some(&'{') {
+            let clean = blank(source);
+            if let Some(close) = matching(&clean, last.end) {
+                after = clean[close..].iter().position(|&c| c == ';').map_or(after, |at| close + at + 1);
+            }
+        }
+        return (after, after, format!("\n{indent}{text};"));
     }
     let first = all.iter().find(|s| s.block == block);
     let indent = first.and_then(|f| line_indent(source, f.start)).unwrap_or_else(|| "  ".into());
@@ -296,7 +305,10 @@ fn earliest(sh: &Shared, site: &Site, node: &Node, register_pure: bool) -> Optio
     let mut position: Option<Site> = None;
     for earlier in sh.all.iter().filter(|s| s.index < site.index).rev() {
         let other = sh.statements.get(&earlier.index);
-        let stop = earlier.block != site.block
+        // a statement that only names something is the tail of `struct { ... } sp18;`, still a declaration
+        let tail = earlier.kind == "expr" && other.is_some_and(|o| o.top.is_none() && !o.effects && !o.has_call);
+        let stop = tail
+            || earlier.block != site.block
             || !(earlier.kind == "expr" || earlier.kind == "if")
             || earlier.statement.is_none()
             || earlier.labeled
@@ -524,6 +536,16 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hoisted_local_stays_out_of_an_unnamed_record() {
+        let source = cs("void f(s32 *p) {\n    s32 a;\n    struct { u32 b0 : 8; u32 b1 : 8; } sp18;\n\n    a = p[1] + p[2];\n    g(a, p[1] + p[2]);\n}\n");
+        let got = variants(&source, &cs("f"), &cs(""), None).unwrap();
+        assert!(!got.is_empty());
+        for (_, text) in &got {
+            assert!(text.contains("struct { u32 b0 : 8; u32 b1 : 8; } sp18;"), "{text}");
+        }
+    }
     use crate::modules::cs;
 
     #[test]
