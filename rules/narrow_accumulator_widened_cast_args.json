@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "narrow_accumulator_widened_cast_args",
+  "description": "An s16 local that only accumulates (`y = K; .. y += f();`, `y += G;`) and is otherwise read only as a bare call argument, `g(x, y, z)`, declared s32 with each argument written `(s16)y`. Every read is the same 16 bits either way, so the child means the same. KMC GCC 2.7.2 keeps a narrow sum truncated and skips the sign extension of a narrow call result before the add; the target that adds `sra $v0, $v0, 16` into a saved register (`sll $v0, $v0, 16; ..; sra $v0, $v0, 16; addu $s2, $s2, $v0`) and extends the accumulator only at the call (`sll $a1, $s2, 16; sra $a1, $a1, 16`) summed in an int. Case: a 138-instruction N64 menu text drawer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2) whose callee is unprototyped, 350 -> 0 (with a matched (s16, s16, s32) prototype the plain s32 local is the same). Offered for one to four argument uses; not when the local is read any other way.",
+  "families": [
+    "narrow_accumulator_widened_cast_args"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s16(?P<sp>[ \\t]+)(?P<y>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=y)[ \\t]*\\+=)(?![\\s\\S]*?[^\\s(,;{}][ \\t]*\\b(?P=y)\\b)(?![\\s\\S]*?\\b(?P=y)[ \\t]*(?:[^\\s,)+=;]|\\+(?!=)|==))(?P<m1>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p1>[(,][ \\t]*)(?P=y)(?P<q1>[ \\t]*[,)])(?![\\s\\S]*?[(,][ \\t]*(?P=y)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 16\\n(?:addu|[a-z.]+ [^\\n]*\\naddu) (?P<s>\\$s\\d), (?P=s), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}s32{sp}{y};{m1}{p1}(s16){y}{q1}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16(?P<sp>[ \\t]+)(?P<y>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=y)[ \\t]*\\+=)(?![\\s\\S]*?[^\\s(,;{}][ \\t]*\\b(?P=y)\\b)(?![\\s\\S]*?\\b(?P=y)[ \\t]*(?:[^\\s,)+=;]|\\+(?!=)|==))(?P<m1>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p1>[(,][ \\t]*)(?P=y)(?P<q1>[ \\t]*[,)])(?P<m2>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p2>[(,][ \\t]*)(?P=y)(?P<q2>[ \\t]*[,)])(?![\\s\\S]*?[(,][ \\t]*(?P=y)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 16\\n(?:addu|[a-z.]+ [^\\n]*\\naddu) (?P<s>\\$s\\d), (?P=s), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}s32{sp}{y};{m1}{p1}(s16){y}{q1}{m2}{p2}(s16){y}{q2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16(?P<sp>[ \\t]+)(?P<y>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=y)[ \\t]*\\+=)(?![\\s\\S]*?[^\\s(,;{}][ \\t]*\\b(?P=y)\\b)(?![\\s\\S]*?\\b(?P=y)[ \\t]*(?:[^\\s,)+=;]|\\+(?!=)|==))(?P<m1>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p1>[(,][ \\t]*)(?P=y)(?P<q1>[ \\t]*[,)])(?P<m2>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p2>[(,][ \\t]*)(?P=y)(?P<q2>[ \\t]*[,)])(?P<m3>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p3>[(,][ \\t]*)(?P=y)(?P<q3>[ \\t]*[,)])(?![\\s\\S]*?[(,][ \\t]*(?P=y)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 16\\n(?:addu|[a-z.]+ [^\\n]*\\naddu) (?P<s>\\$s\\d), (?P=s), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}s32{sp}{y};{m1}{p1}(s16){y}{q1}{m2}{p2}(s16){y}{q2}{m3}{p3}(s16){y}{q3}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16(?P<sp>[ \\t]+)(?P<y>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=y)[ \\t]*\\+=)(?![\\s\\S]*?[^\\s(,;{}][ \\t]*\\b(?P=y)\\b)(?![\\s\\S]*?\\b(?P=y)[ \\t]*(?:[^\\s,)+=;]|\\+(?!=)|==))(?P<m1>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p1>[(,][ \\t]*)(?P=y)(?P<q1>[ \\t]*[,)])(?P<m2>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p2>[(,][ \\t]*)(?P=y)(?P<q2>[ \\t]*[,)])(?P<m3>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p3>[(,][ \\t]*)(?P=y)(?P<q3>[ \\t]*[,)])(?P<m4>(?:(?!\\b(?P=y)\\b)[\\s\\S]|\\b(?P=y)(?=[ ]?\\+?=[^=]))*?)(?P<p4>[(,][ \\t]*)(?P=y)(?P<q4>[ \\t]*[,)])(?![\\s\\S]*?[(,][ \\t]*(?P=y)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 16\\n(?:addu|[a-z.]+ [^\\n]*\\naddu) (?P<s>\\$s\\d), (?P=s), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}s32{sp}{y};{m1}{p1}(s16){y}{q1}{m2}{p2}(s16){y}{q2}{m3}{p3}(s16){y}{q3}{m4}{p4}(s16){y}{q4}"
+    }
+  ],
+  "children": {
+    "all": "narrow_accumulator_widened_cast_args"
+  }
+}
