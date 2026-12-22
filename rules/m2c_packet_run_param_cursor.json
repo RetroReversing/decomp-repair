@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_packet_run_param_cursor",
-  "description": "m2c's draft of a display-list builder that writes fixed two-word commands through its cursor parameter and returns it, one temporary per packet (`temp_a3 = temp_a0 + 8; M2C_FIELD(temp_a0, s32 *, 8) = 0xFC119623; M2C_FIELD(temp_a3, s32 *, 4) = 0xFF2FFFFF; ... return temp_t0 + 8;`, the two words of a packet named off different temporaries and in either order), written as the SDK macros it came from: one `{ u8 *__pkt = arg0; arg0 += 8; w0; w1; }` a packet, each on one source line, and `return arg0;`. IDO -O2 folds the draft's temporaries into offsets from the parameter; the packets keep the target's own `addiu rN, rM, 0x8` per command and the order as1 gives one line. The step is on the parameter itself: a local cursor copied from it scores 13530, and `arg0 = (void *) (__pkt + 8)` 12205. Only first words 0xC0000000 and up (the RDP and RSP opcodes) and only when the target steps a register by 8. Judge it under -O2: at -O1 every packet reads its homes. Case: a 100-instruction N64 texture-setup list of 19 commands (ido-5.3 -O2 -mips2), 14160 -> 0 in one child.",
+  "description": "m2c's draft of a display-list builder that writes fixed two-word commands through its cursor parameter and returns it, one temporary per packet (`temp_a3 = temp_a0 + 8; M2C_FIELD(temp_a0, s32 *, 8) = 0xFC119623; M2C_FIELD(temp_a3, s32 *, 4) = 0xFF2FFFFF; ... return temp_t0 + 8;`, the two words of a packet named off different temporaries and in either order), written as the SDK macros it came from: one `{ u8 *__pkt = arg0; arg0 += 8; w0; w1; }` a packet, each on one source line, and `return arg0;`. IDO -O2 folds the draft's temporaries into offsets from the parameter; the packets keep the target's own `addiu rN, rM, 0x8` per command and the order as1 gives one line. The step is on the parameter itself: a local cursor copied from it scores 13530, and `arg0 = (void *) (__pkt + 8)` 12205. Only first words 0xC0000000 and up (the RDP and RSP opcodes) and only when the target steps a register by 8. Judge it under -O2: at -O1 every packet reads its homes. Case: a 100-instruction N64 texture-setup list of 19 commands (ido-5.3 -O2 -mips2), 14160 -> 0 in one child. Two more places, first so that the later ones leave them alone: the three packets of a texture rectangle in a loop on a cursor local (`t = c + 8; ... 0xE1000000 ... 0xF1000000 ...; c = t2 + 8;`, stepped once for each packet on `c` itself), and a function's first two packets with the loop's cursor started behind them (`c = t + 8;` becomes `c = arg0;`, which parameter_copy_drop then folds). Case: a 138-instruction N64 text drawer (ido-5.3 -O2 -mips2), 3915 -> 2020 in one child.",
   "families": [
     "m2c_packet_run_param_cursor"
   ],
@@ -10,6 +10,24 @@
   ],
   "order": 181,
   "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>temp_\\w+) = (?P<c>(?!arg0\\b)@IDENT@) \\+ 8;\\s*(?=[^{}]*?\\b(?P<t>temp_\\w+) = (?P=u) \\+ 8;)(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=c)\\)?(?:, [su]32 \\*,| \\+) \\(?0\\){1,3} = (?P<a>(?:(?!\\b(?P=c)\\b)(?!\\b(?P=u)\\b)[^;{}\\n])+);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=c)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<b>(?:(?!\\b(?P=c)\\b)(?!\\b(?P=u)\\b)[^;{}\\n])+);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=c)\\)?(?:, [su]32 \\*,| \\+) \\(?8\\){1,3} = (?P<k>0x(?:E1|B[34])000000);\\s*(?:(?P=t) = (?P=u) \\+ 8;\\s*)?(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=u)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<d>(?:(?!\\b(?P=c)\\b)(?!\\b(?P=u)\\b)(?!\\b(?P=t)\\b)[^;{}\\n])+);\\s*(?:(?P=t) = (?P=u) \\+ 8;\\s*)?(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=u)\\)?(?:, [su]32 \\*,| \\+) \\(?8\\){1,3} = (?P<m>0x(?:F1|B[23])000000);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=t)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<e>(?:(?!\\b(?P=c)\\b)(?!\\b(?P=u)\\b)(?!\\b(?P=t)\\b)[^;{}\\n])+);\\s*(?P=c) = (?P=t) \\+ 8;(?![\\s\\S]*\\b(?:(?P=u)|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x8$"
+        }
+      ],
+      "replace": "{lead}{ u8 *__pkt = {c}; {c} += 8; *(s32 *) __pkt = {a:strip}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }\n{lead}{ u8 *__pkt = {c}; {c} += 8; *(s32 *) __pkt = {k}; *(s32 *) (__pkt + 4) = (s32) ({d:strip}); }\n{lead}{ u8 *__pkt = {c}; {c} += 8; *(s32 *) __pkt = {m}; *(s32 *) (__pkt + 4) = (s32) ({e:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*arg0\\)?(?:, [su]32 \\*,| \\+) \\(?0\\){1,3} = (?P<a>0x[C-Fc-f][0-9A-Fa-f]{7});\\s*(?P<t>temp_\\w+) = arg0 \\+ 8;\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*arg0\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<b>(?:(?!\\barg0\\b)(?!\\b(?P=t)\\b)[^;{}\\n])+);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P=t)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<d>(?:(?!\\barg0\\b)(?!\\b(?P=t)\\b)[^;{}\\n])+);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*arg0\\)?(?:, [su]32 \\*,| \\+) \\(?8\\){1,3} = (?P<k>0x[C-Fc-f][0-9A-Fa-f]{7});\\n(?P<mid>(?:(?!\\barg0\\b)(?!\\b(?P=t)\\b)[^{}])*?)^[ \\t]*(?P<v>@IDENT@) = (?P=t) \\+ 8;(?![\\s\\S]*\\b(?:arg0|(?P=t))\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x8$"
+        }
+      ],
+      "replace": "{lead}{ u8 *__pkt = arg0; arg0 += 8; *(s32 *) __pkt = {a}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }\n{lead}{ u8 *__pkt = arg0; arg0 += 8; *(s32 *) __pkt = {k}; *(s32 *) (__pkt + 4) = (s32) ({d:strip}); }\n{mid}{lead}{v} = arg0;"
+    },
     {
       "match": "^(?P<lead>[ \\t]*)(?:M2C_FIELD\\(|\\(\\*\\([ \\t]*[A-Za-z_]\\w*[ \\t]*\\*+[ \\t]*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P<x>temp_\\w+)\\)?[ \\t]*(?:,[ \\t]*[A-Za-z_]\\w*[ \\t]*\\*+[ \\t]*,|\\+)[ \\t]*\\(?[ \\t]*4\\){1,3}\\s*=\\s*(?P<b>(?:(?!\\barg0\\b)[^;{}\\n])+);\\s*(?:temp_\\w+ = (?:arg0|temp_\\w+) \\+ 8;\\s*)?(?:temp_\\w+ = (?:arg0|temp_\\w+) \\+ 8;\\s*)?(?:M2C_FIELD\\(|\\(\\*\\([ \\t]*[su]32[ \\t]*\\*[ \\t]*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)[ \\t]*(?P<p>arg0|temp_\\w+)\\)?[ \\t]*(?:,[ \\t]*[su]32[ \\t]*\\*[ \\t]*,|\\+)[ \\t]*\\(?[ \\t]*8\\){1,3}\\s*=\\s*(?P<a>0x[C-Fc-f][0-9A-Fa-f]{7});\\s*return (?P=x) \\+ 8;",
       "where": [
