@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "and_compare_return_nested",
+  "description": "A guard whose condition joins two comparisons of plain locals or constants with `&&` and whose body is one `return` (`if (v >= 0 && v >= n) { return v - n; }`), written as two nested ifs (`if (v >= 0) { if (v >= n) { return v - n; } }`). KMC GCC 2.7.2 (-O2) folds `&&`/`||` of two simple comparisons into a branchless `slt`/`srl`/`and` value (fold_truthop, BRANCH_COST 2), where the target tests them with two branches (`bltz; slt; beqz` with the result in the delay slot). Found matching a track-distance function of an N64 racing game (3260 -> 2590 at that step; on the exact source the `&&` spelling scores 1160).",
+  "families": [
+    "and_compare_return_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>@IDENT@\\s*(?:<=|>=|<|>|==|!=)\\s*(?:@IDENT@|-?(?:0x[0-9A-Fa-f]+|[0-9]+)))\\s*&&\\s*(?P<b>@IDENT@\\s*(?:<=|>=|<|>|==|!=)\\s*(?:@IDENT@|-?(?:0x[0-9A-Fa-f]+|[0-9]+)))\\s*\\)\\s*\\{\\s*\\n[ \\t]*return\\s+(?P<ret>[^;{}\\n]+?)\\s*;\\s*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({a:strip}) {\n{lead}    if ({b:strip}) {\n{lead}        return {ret:strip};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "and_compare_return_nested"
+  }
+}
