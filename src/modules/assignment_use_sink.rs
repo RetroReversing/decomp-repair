@@ -19,6 +19,9 @@ use super::pattern_repairs::{re, re_m, slice, slice_from, Edit};
 use super::wave3_m_util::{find_ch, grp, rfind_ch, strip};
 use super::{cs, escape, RustRepairMeta};
 
+/// A parenthesised type: a built-in or capitalised name, or any name with a star.
+const CAST: &str = r"\(\s*(?:(?:unsigned|signed|const|volatile|struct)\s+)*(?:(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|void|float|double|[A-Z]\w*)(?:\s*\*)*|[A-Za-z_]\w*(?:\s*\*)+)\s*\)";
+
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "assignment_use_sink",
     families: &["assignment_use_sink"],
@@ -103,10 +106,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 continue;
             }
             // no call, increment or assignment in the value, and every operand a plain local
-            if re(r"[\w)]\s*\(|\+\+|--|(?<![=!<>])=(?!=)").search(&cs(&value), 0).is_some() {
+            // a cast is neither a call (`(void *) ((n) + a)`) nor an operand
+            let uncast = super::csource::sub(&re(CAST), &cs(&value), &cs(" "));
+            if re(r"[\w)]\s*\(|\+\+|--|(?<![=!<>])=(?!=)").search(&uncast, 0).is_some() {
                 continue;
             }
-            let operands: Vec<String> = operand.find_all(&cs(&value)).iter().map(|m| st(grp(&cs(&value), m, 1).unwrap())).collect();
+            let operands: Vec<String> = operand.find_all(&uncast).iter().map(|m| st(grp(&uncast, m, 1).unwrap())).collect();
             if operands.iter().any(|o| o == &local || !plain_local(&head, &body, o)) {
                 continue;
             }

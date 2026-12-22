@@ -237,10 +237,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     out.push((cs(FAMILY), edit(source, &base_edits)));
 
     if let Some(extra) = home_alias_edits(body, body_base, last_fixed) {
-        let mut combined = base_edits;
+        let mut combined = base_edits.clone();
         combined.extend(extra);
         out.push((cs(FAMILY), edit(source, &combined)));
     }
+
+    // GCC's own `va_start`: it takes no address, so the last named parameter gets no home store of its own (KMC and SN
+    // 2.7.2 already spill from that register on). IDO has no such builtin and refuses the child.
+    let builtin = cs(&format!("__builtin_next_arg({last_fixed})"));
+    let with_builtin: Vec<Edit> = base_edits.iter().map(|(a, b, t)| (*a, *b, if *t == addr_repl { builtin.clone() } else { t.clone() })).collect();
+    out.push((cs(FAMILY), edit(source, &with_builtin)));
 
     out
 }
@@ -282,7 +288,8 @@ mod tests {
              }\n",
         );
         let res = variants(&src, &cs("func_80231D58"));
-        assert_eq!(res.len(), 2);
+        assert_eq!(res.len(), 3);
+        assert!(to_string(&res[2].1).contains("__builtin_next_arg(arg0)"));
         assert_eq!(to_string(&res[0].0), FAMILY);
         let v1 = to_string(&res[0].1);
         assert!(v1.contains("void func_80231D58(s32 arg0, ...)"));
@@ -307,7 +314,7 @@ mod tests {
              }\n",
         );
         let res = variants(&src, &cs("log_fmt"));
-        assert_eq!(res.len(), 1);
+        assert_eq!(res.len(), 2);
         let v1 = to_string(&res[0].1);
         assert!(v1.contains("void log_fmt(void *ctx, char *fmt, ...)"));
         assert!(v1.contains("ap = (u8 *)(&fmt + 1);"));
