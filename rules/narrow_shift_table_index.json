@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "narrow_shift_table_index",
-  "description": "A halfword table entry picked by a narrow index that m2c spells as shifts on the byte address, `*(u16 *)(((s32) (x << 0x10) >> 0xF) + (u8 *) &D)` (or its first form, `*(((s32) (x << 0x10) >> 0xF) + &D)`), written as the subscript it was: `((u16 *) &D)[(s16) x]`. The instructions are the same either way, but as one shift expression GCC computes the whole index before the address and before the statement ahead of it; as a subscript the second shift belongs to the address, after its `lui; addiu`. A constructor of an N64 puzzle game (SN GCC 2.7.2, -G0 -mips3 -O2): 60 -> 0.",
+  "description": "A halfword table entry picked by a narrow index that m2c spells as shifts on the byte address, `*(u16 *)(((s32) (x << 0x10) >> 0xF) + (u8 *) &D)` (or its first form, `*(((s32) (x << 0x10) >> 0xF) + &D)`), written as the subscript it was: `((u16 *) &D)[(s16) x]`. The instructions are the same either way, but as one shift expression GCC computes the whole index before the address and before the statement ahead of it; as a subscript the second shift belongs to the address, after its `lui; addiu`. A constructor of an N64 puzzle game (SN GCC 2.7.2, -G0 -mips3 -O2): 60 -> 0. A word table picked the same way, `*(((s32) (x << 0x10) >> 0xE) + &D)` with m2c's `extern M2C_UNK D;` (or `*(s32 *)(((s32) (x << 0x10) >> 0xE) + (u8 *) &D)`), is `((s32 *) &D)[(s16) x]`: the uncast form is m2c's byte offset added to a word pointer, which C scales by four again (the draft reads `sra 12` where the target has `sra 14`). A KMC GCC 2.7.2 (-G0 -mips3 -O2) N64 name formatter whose loop reads `D[(s16) arg1]`: the draft 510 -> 360 with this alone.",
   "families": [
     "narrow_shift_table_index"
   ],
@@ -13,7 +13,8 @@
     {
       "asm_has": [
         "lhu",
-        "lh"
+        "lh",
+        "lw"
       ]
     }
   ],
@@ -35,6 +36,27 @@
         }
       ],
       "replace": "(({t} *) &{d})[(s16) {x}]"
+    },
+    {
+      "match": "\\*\\((?P<t>u32|s32) \\*\\)\\s*\\(\\(\\(s32\\) \\((?P<x>@IDENT@) << 0x10\\) >> 0xE\\) \\+ \\((?:u8|s8|char) \\*\\)\\s*&(?P<d>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, (?:0xe|0xE|14)$"
+        }
+      ],
+      "replace": "(({t} *) &{d})[(s16) {x}]"
+    },
+    {
+      "match": "\\*\\(\\(\\(s32\\) \\((?P<x>@IDENT@) << 0x10\\) >> 0xE\\) \\+ &(?P<d>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, (?:0xe|0xE|14)$"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((s32 *) &{d})[(s16) {x}]"
     }
   ],
   "children": {
