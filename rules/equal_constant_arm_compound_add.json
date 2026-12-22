@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "equal_constant_arm_compound_add",
+  "description": "An arm guarded by `x == K` that sets `x` to K plus a value, `if (x == 0xB) { x = (cond) + 0xB; ...`, written as the compound add the source had, `x += (cond);` (the same value: x is K there). GCC 2.7.2 (KMC -O2) turned `(cond) + K` into a branch and a second constant (`bnel; li $s2, 0xC`), and the compound add into the target's `sltiu; addiu $s2, $v0, 0xB` with x's known value folded in. The added operand is one parenthesised primary or an identifier, so no operator of lower precedence than `+` is taken apart. One N64 actor-frame updater (KMC GCC 2.7.2 -O2): 250 -> 70 (then a re-read word split into a local of its own: 0).",
+  "families": [
+    "equal_constant_arm_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*==[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{\\s*)(?P=x)[ \\t]*=[ \\t]*(?P<e>\\([^;{}()]*(?:\\([^;{}()]*\\)[^;{}()]*)?(?:\\([^;{}()]*\\)[^;{}()]*)?(?:\\([^;{}()]*\\)[^;{}()]*)?\\)|@IDENT@)[ \\t]*\\+[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{x} += {e};"
+    },
+    {
+      "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*==[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{\\s*)(?P=x)[ \\t]*=[ \\t]*(?P=k)[ \\t]*\\+[ \\t]*(?P<e>\\([^;{}()]*(?:\\([^;{}()]*\\)[^;{}()]*)?(?:\\([^;{}()]*\\)[^;{}()]*)?(?:\\([^;{}()]*\\)[^;{}()]*)?\\)|@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{x} += {e};"
+    }
+  ],
+  "children": {
+    "all": "equal_constant_arm_compound_add"
+  }
+}
