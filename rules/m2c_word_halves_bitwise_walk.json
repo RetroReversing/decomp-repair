@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_word_halves_bitwise_walk",
+  "description": "Two pointers walked in one loop, 8 bytes a step, each side's 64-bit element handled as two words: `a = M2C_FIELD(src, s32 *, 0); b = M2C_FIELD(src, s32 *, 4); src += 8; M2C_FIELD(dst, s32 *, 0) &= a; M2C_FIELD(dst, s32 *, 4) &= b; dst += 8;` (also | and ^). It is one `*dst++ &= *src++;` over u64 pointers, which KMC GCC reads as both source words, then ands and stores the pair. m2c's `src += 8` on its M2C_UNK pointer also steps 32 bytes, so the draft is wrong as well as far off. A counter step between them goes after the store (before it, 20 instead of 0). The loop (goto or do-while) stays. The pointers must not be used after the loop body. Case: a 19-instruction N64 bit-set intersection (gcc-2.7.2-kmc -O2), m2c's draft 245 -> 0.",
+  "families": [
+    "m2c_word_halves_bitwise_walk"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "or",
+        "xor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<s>@IDENT@),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=s),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*;[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n)?)[ \\t]*(?P=s)[ \\t]*\\+=[ \\t]*[28][ \\t]*;[ \\t]*\\n(?P<post>(?:[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P<d>@IDENT@),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?\\(M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*(?P<op>[&|^])[ \\t]*(?P=a)\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?\\(M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*(?P=op)[ \\t]*(?P=b)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=d)[ \\t]*\\+=[ \\t]*8[ \\t]*;(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<p>\\$\\w+), (?P=p), (?:0x)?8$"
+        }
+      ],
+      "replace": "{lead}*{d}++ {op}= *{s}++;\n{pre}{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|void|[su]32)[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<s>@IDENT@),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=s),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*;[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n)?)[ \\t]*(?P=s)[ \\t]*\\+=[ \\t]*[28][ \\t]*;[ \\t]*\\n(?P<post>(?:[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P<d>@IDENT@),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?\\(M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*(?P<op>[&|^])[ \\t]*(?P=a)\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?\\(M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*(?P=op)[ \\t]*(?P=b)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=d)[ \\t]*\\+=[ \\t]*8[ \\t]*;(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b))",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v",
+            "of": [
+              "s",
+              "d"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}u64 *{v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*&(?P<g>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<s>@IDENT@),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=s),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*;[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n)?)[ \\t]*(?P=s)[ \\t]*\\+=[ \\t]*[28][ \\t]*;[ \\t]*\\n(?P<post>(?:[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P<d>@IDENT@),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?\\(M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*0\\)[ \\t]*(?P<op>[&|^])[ \\t]*(?P=a)\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*=[ \\t]*(?:\\([su]32\\)[ \\t]*)?\\(M2C_FIELD\\((?P=d),[ \\t]*[su]32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*(?P=op)[ \\t]*(?P=b)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=d)[ \\t]*\\+=[ \\t]*8[ \\t]*;(?![\\s\\S]*\\b(?:(?P=s)|(?P=d))\\b))",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v",
+            "of": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = (u64 *) &{g};"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_halves_bitwise_walk"
+  }
+}
