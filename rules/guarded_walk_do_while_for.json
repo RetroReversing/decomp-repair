@@ -1,0 +1,25 @@
+{
+ "schema": 1,
+ "id": "guarded_walk_do_while_for",
+ "description": "m2c's guarded do-while over a walking variable, `p = init; if (C) { do { ...; p += K; } while (C); }` with the guard the loop's own test and the step the body's last statement, written as the `for (p = init; C; p += K) { ... }` it came from, the body otherwise untouched. Typically a record pointer walked to the end of a table (`for (other = car + 1; other < table_end; other++)`). The two are the same program when the body has no `continue` (it would skip the do-while's step but run the for's), so a body with one is left alone, and an `if` with an `else` is not taken. GCC 2.7.2 -O2 makes the for's start part of the loop: jump.c copies the exit test above the body, and a body test that skips to the step becomes a `beql` that takes the step into its slot (`beql $v0, $zero, next; addiu $s3, $s3, 0x8B4`), where the guarded do-while's step is a separate block (`beqz`, one more instruction). Case: a 185-instruction N64 car-versus-car corner test (KMC GCC 2.7.2 -O2 -G0 -mips3), 360 -> 0 as the last step from m2c's draft; with the step left in the do-while the score stays 360.",
+ "families": [
+  "guarded_walk_do_while_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 98,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<init>[^;{}\\n]+?)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>[^;{}\\n]*\\b(?P=v)\\b[^;{}\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)do\\s*\\{(?P<body>\\n(?:(?!\\n(?P=in)\\}|\\bcontinue\\b)[\\s\\S])*?[;}][ \\t]*\\n)[ \\t]+(?P<step>(?:\\+\\+(?P=v)|(?P=v)\\s*\\+\\+|--(?P=v)|(?P=v)\\s*--|(?P=v)\\s*[-+]=\\s*[^;{}\\n]+?))\\s*;[ \\t]*\\n(?P=in)\\}\\s*while\\s*\\((?P=cond)\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+   "replace": "{lead}for ({v} = {init:strip}; {cond:strip}; {step:strip}) {{body}{lead}}"
+  }
+ ],
+ "children": {
+  "each": {
+   "family": "guarded_walk_do_while_for",
+   "when_sites_over": 0,
+   "max": 7
+  }
+ }
+}
