@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "ido_two_copies_null_guard",
+  "description": "IDO -O1: a parameter copied into two typed locals (libultra's `ALFilter *f = filter; ALEnvMixer *e = filter;`) and then tested once by itself, `if (arg0 == NULL) { return ...; }`, where the source tested both copies: `if (!f || !e)`. ugen forwards the parameter's register to both stores, so the target tests one register twice (`sw $t6; beqz $t6; sw $t6; bnez $t6`), and m2c shows one test. `!p` and not `p == NULL`: inside `||` this IDO materialises the comparison with `sltiu`. A site is taken only for the two copies directly above the test, both of the tested name, with a return in the arm. Case: an audio filter's parameter setter of an N64 game (101 instructions, ido-5.3 -O1 -mips1), 541 -> 359 alone; 0 with the tested callback object read in place (`tested_callback_object_reread`), the unused local dropped (`unused_scalar_local`) and the copies exchanged (`allocation_lever`).",
+  "families": [
+    "ido_two_copies_null_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<ca>\\([\\w \\t]+\\**[ \\t]*\\)\\s*)?(?!(?P=a)\\b)(?P<p>@IDENT@)\\s*;\\s*\\n[ \\t]*(?!(?:(?P=a)|(?P=p))\\b)(?P<b>@IDENT@)\\s*=\\s*(?P<cb>\\([\\w \\t]+\\**[ \\t]*\\)\\s*)?(?P=p)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=p)\\s*==\\s*(?:NULL|0)\\s*\\)(?P<rest>[ \\t]*\\n?[ \\t]*\\{?[ \\t\\n]*return\\b)",
+      "replace": "{lead}{a} = {ca}{p};\n{lead}{b} = {cb}{p};\n{lead}if (!{a} || !{b}){rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<ca>\\([\\w \\t]+\\**[ \\t]*\\)\\s*)?(?!(?P=a)\\b)(?P<p>@IDENT@)\\s*;\\s*\\n[ \\t]*(?!(?:(?P=a)|(?P=p))\\b)(?P<b>@IDENT@)\\s*=\\s*(?P<cb>\\([\\w \\t]+\\**[ \\t]*\\)\\s*)?(?P=p)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*(?P=p)\\s*\\)(?P<rest>[ \\t]*\\n?[ \\t]*\\{?[ \\t\\n]*return\\b)",
+      "replace": "{lead}{a} = {ca}{p};\n{lead}{b} = {cb}{p};\n{lead}if (!{a} || !{b}){rest}"
+    }
+  ],
+  "children": {
+    "all": "ido_two_copies_null_guard"
+  }
+}
