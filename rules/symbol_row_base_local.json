@@ -9,7 +9,7 @@
     "mips"
   ],
   "order": 97,
-  "description": "A row pointer built from a symbol and a scaled index, `p = (x * K) + SYM;`, with the symbol's address held in a local of its own: `{ __typeof__(SYM + 0) SYM_base = SYM; p = SYM_base + (x * K); }`. GCC 2.x sched.c (birthing_insn_p) launches an insn whose destination pseudo is set once as soon as its use is scheduled, so the expression's symbol load sits right before the `addu`; a user variable's set is scheduled by priority and lands before the product's shifts, where the target has it. Taken only when the target builds the symbol's address (`lui; addiu`) and does not add it in the next instruction. Case: an N64 racing game's per-player input mask setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 192 instructions): 120 -> 0 as the last step.",
+  "description": "A row pointer built from a symbol and a scaled index, `p = (x * K) + SYM;`, with the symbol's address held in a local of its own: `{ __typeof__(SYM + 0) SYM_base = SYM; p = SYM_base + (x * K); }`. GCC 2.x sched.c (birthing_insn_p) launches an insn whose destination pseudo is set once as soon as its use is scheduled, so the expression's symbol load sits right before the `addu`; a user variable's set is scheduled by priority and lands before the product's shifts, where the target has it. Taken only when the target builds the symbol's address (`lui; addiu`) and does not add it in the next instruction. Case: an N64 racing game's per-player input mask setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 192 instructions): 120 -> 0 as the last step. The same holds for a row whose base is a pointer member, `p = &b->m[x];` (the target loads the member with `lw` and starts the index's shifts right after it): `{ __typeof__(b->m + 0) m_base = b->m; p = (__typeof__(p)) (x * sizeof(m_base[0]) + (u32) m_base); }`, the index first in the sum as the target's `addu` has it. Case: an N64 racing game's string drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 225 instructions): 265 -> 0 as the last step.",
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*(?P<sym>@IDENT@)\\s*;",
@@ -28,6 +28,15 @@
         }
       ],
       "replace": "{lead}{ __typeof__({sym} + 0) {sym}_base = {sym}; {p} = {sym}_base + ({x} * {k}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<b>@IDENT@)\\s*->\\s*(?P<m>@IDENT@)\\s*\\[\\s*(?P<x>@IDENT@)\\s*\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\nsll \\$\\w+, \\$\\w+, \\d+\\n"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({b}->{m} + 0) {m}_base = {b}->{m}; {p} = (__typeof__({p})) ({x} * sizeof({m}_base[0]) + (u32) {m}_base); }"
     }
   ],
   "children": {
