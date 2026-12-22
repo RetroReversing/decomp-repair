@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "published_base_before_cursor_step",
+  "description": "A display-list cursor started at `base + K` and published to a global already stepped, `gfx = D + 8; G = gfx; pkt = D;`, where the target stores the unstepped base to the global and to the cursor's home and only then adds K (`sw $t1, %lo(G)($at); sw $t1, 0x34($sp); addiu $t2, $t1, 0x8`): the cursor is set to the base, published, copied into the first packet and stepped, `gfx = D; G = gfx; pkt = gfx; gfx += 8;`, as `G = gfx = D; gDP...(gfx++, ...)` expands. The search's published pointer was K too far. A copy of the base just before it that the next mention of its local overwrites unread goes in the same child: without the step in the target's order it only kept a register busy. One N64 display-list and camera setup (181 instructions, ido-5.3 -O1 -mips1 -G 0): 285 -> 285 alone (the copy dropped alone 855, the step alone 485), 0 with `pointer_pair_defined_record` and the homes in `spXX` order.",
+  "families": [
+    "published_base_before_cursor_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?:\\b(?P<w>@IDENT@)[ \\t]*=[ \\t]*D_[0-9A-F]{8}[ \\t]*;\\s*(?=(?:(?!\\b(?P=w)\\b)[\\s\\S])*\\b(?P=w)[ \\t]*=(?!=)(?![^;]*\\b(?P=w)\\b)))?\\b(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<d>D_[0-9A-F]{8})[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;(?P<s1>\\s*)(?P<g>D_[0-9A-F]{8})[ \\t]*=[ \\t]*(?P<c>\\([^();={}]*\\)[ \\t]*|)(?P=x)[ \\t]*;(?P<s2>\\s*)(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=d)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$at\\)$\\n^sw (?P=r), \\w+\\(\\$sp\\)$\\n^addiu \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{x} = {d};{s1}{g} = {c}{x};{s2}{y} = {x};{s2}{x} += {k};"
+    }
+  ],
+  "children": {
+    "all": "published_base_before_cursor_step"
+  }
+}
