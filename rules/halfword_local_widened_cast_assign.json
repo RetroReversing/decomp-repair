@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "halfword_local_widened_cast_assign",
+  "description": "A halfword local assigned once, written as an int local holding the halfword: `s16 v; ... v = E;` becomes `s32 v; ... v = (s16)(E);` (`u16` likewise). The halfword sibling of byte_local_widened_masked_assign. A narrow local set from a word read before a branch and used after it is loaded `lw` and extended at the set (`sll 16; sra 16`); the int local with the cast at its set lets combine narrow the read itself to `lh +2` (`lhu` for u16), as the target's single load shows. Only a local with that one assignment, no other write, no increment and no address taken is changed, and only when the target has the matching halfword load. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's slot setup, 171 instructions: a record's first part id saved before a mode test for a call after it, 700 -> 0 by itself.",
+  "families": [
+    "halfword_local_widened_cast_assign",
+    "halfword_local_widened_cast_assign_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]+)(?:s16|short|signed short) (?P<v>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<l2>[ \\t]+)(?P=v) = (?P<rhs>[^;\\n]+);$(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=[^=])(?![\\s\\S]*(?:\\+\\+|--)[ \\t]*(?P=v)\\b)(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*&[ \\t]*(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, "
+        }
+      ],
+      "replace": "{l1}s32 {v};\n{mid}{l2}{v} = (s16)({rhs});"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]+)(?:u16|unsigned short) (?P<v>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<l2>[ \\t]+)(?P=v) = (?P<rhs>[^;\\n]+);$(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=[^=])(?![\\s\\S]*(?:\\+\\+|--)[ \\t]*(?P=v)\\b)(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*&[ \\t]*(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, "
+        }
+      ],
+      "replace": "{l1}s32 {v};\n{mid}{l2}{v} = (u16)({rhs});"
+    }
+  ],
+  "children": {
+    "all": "halfword_local_widened_cast_assign",
+    "each": {
+      "family": "halfword_local_widened_cast_assign_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
