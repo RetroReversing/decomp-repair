@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "debug_statement_run_line_join",
+  "description": "A body's statements joined onto one source line, all but the last one before `return`, for legacy MIPS debug builds (`-g`). KMC GCC 2.7.2 with -g writes a `.LN:` label before the first instruction of every new source line, and the KMC assembler's VR4300 multiply workaround puts a `nop` before a `mul` that follows a label (or another `mul`), so which statements share a line is which `nop`s the code has. A target with `mul.s; sub.s; nop; mul.s` and no other extra `nop` wants every load and multiply on one line and the last expression on the next. Case: an N64 3D vector cross product (22 instructions), 100 -> 0 under `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`; without -g the two layouts compile to the same code. The function's profile must already have -g: this rule only lays the lines out.",
+  "families": [
+    "debug_statement_run_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": ";[ \\t]*\\n\\s*(?=(?![ \\t\\n])(?!return\\b)[^{}\\n]+;[ \\t]*\\n\\s*(?![ \\t\\n])(?!return\\b)[^{}\\n]+;)",
+      "replace": "; "
+    }
+  ],
+  "children": {
+    "all": "debug_statement_run_line_join"
+  }
+}
