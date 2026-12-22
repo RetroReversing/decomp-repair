@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "element_read_through_new_pointer",
+  "description": "An element read by its own address computation just before a pointer is set to that element, `v = T[E]; p = &T[E];`, written as the pointer first and the read through it, `p = &T[E]; v = *p;`. The target computes the address once and loads through the pointer's register (`addu $s7, $t1, $t2; lw $s6, 4($s7); addiu $s7, $s7, 4`). Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 263 -> 70 after headed_table_record_element, whose spelling it reads; 165 -> 0 as the last step.",
+  "families": [
+    "element_read_through_new_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\(\\((?P<t>s32|void) (?P<st>\\**)\\) (?P<e>(?P<b>\\(\\(@IDENT@ \\*\\) @IDENT@\\)->e\\[)[^\\];]+\\])\\);\\s*(?P<o>(?:\\{ register void \\*\\*(?P<q>@IDENT@); )?)(?P<p>@IDENT@) = \\(void \\*\\*\\) &(?P=e);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\nlw \\$\\w+, 0x4\\((?P=r)\\)\\n[\\s\\S]{0,40}?addiu (?P=r), (?P=r), 0x4$"
+        }
+      ],
+      "replace": "{lead}{o}{p} = (void **) &{e};\n{lead}{v} = ({t} {st}) *{p};"
+    }
+  ],
+  "children": {
+    "all": "element_read_through_new_pointer"
+  }
+}

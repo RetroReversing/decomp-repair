@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "word_pointer_byte_step_cast",
+  "description": "A `void **` local stepped by the target's byte count, `p += 0x18;`, which C scales by four, written as the byte step it is, `p = (void **) ((s8 *) p + 0x18);`. The target's `addiu r, r, 0x18` after an `addiu r, r, 0x4` on the same saved register proves the count is bytes. Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 3236 -> 3086 alone, 555 -> 405 in the chain of rules.",
+  "families": [
+    "word_pointer_byte_step_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) \\+= (?P<k>0x[1-9A-Fa-f][0-9A-Fa-f]*);(?<=;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), 0x4\\n[\\s\\S]{0,150}?addiu (?P=r), (?P=r), {k}$"
+        }
+      ],
+      "replace": "{lead}{p} = (void **) ((s8 *) {p} + {k});"
+    }
+  ],
+  "children": {
+    "all": "word_pointer_byte_step_cast"
+  }
+}

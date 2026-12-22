@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "halfword_pair_by_value_argument",
+  "description": "m2c's word read of a halfword local as a call's second argument, `s16 v; ... f(p, (*(s32 *)((s8 *)&v + 0)), n)` under a guessed `s32 f(void *, s32, ...)`, written as the record of two halfwords passed by value that it is: `f_pair v; ... f(p, v, n)` with the parameter typed. IDO passes a halfword-aligned record through its argument slot with unaligned moves (`lwl $t6, 0x70($sp); lwr $t6, 0x73($sp); swl $t6, 0x4($sp); swr $t6, 0x7($sp); lw $a1, 0x4($sp)`); a word read is one `lw`. The target's `swl 0x4($sp)` before the `jal` decides. Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 3236 -> 3092 alone, 935 -> 0 as the last step.",
+  "families": [
+    "halfword_pair_by_value_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern )?(?:s32|void) )(?P<f>@IDENT@)(?P<o>\\([^(),;]*, *)s32(?= *[,)])",
+      "where": [
+        {
+          "asm_matches": "^lwl (?P<r>\\$\\w+), 0x[0-9A-F]+\\(\\$sp\\)\\nlwr (?P=r), 0x[0-9A-F]+\\(\\$sp\\)\\n[\\s\\S]{0,90}?swl (?P=r), 0x4\\(\\$sp\\)\\nswr (?P=r), 0x7\\(\\$sp\\)\\n[\\s\\S]{0,170}?jal {f}$"
+        }
+      ],
+      "replace": "typedef struct { s16 x, y; } {f}_pair;\n{h}{f}{o}{f}_pair"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16 (?P<v>@IDENT@);(?=[\\s\\S]*?\\b(?P<f>@IDENT@)\\([^,;()]*, *\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P=v) \\+ 0\\)\\))(?![\\s\\S]*[^&\\w](?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^swl (?P<r>\\$\\w+), 0x4\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{f}_pair {v};"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)(?P<o>\\([^,;()]*, *)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&(?P<v>@IDENT@) \\+ 0\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lwl (?P<r>\\$\\w+), 0x[0-9A-F]+\\(\\$sp\\)\\nlwr (?P=r), 0x[0-9A-F]+\\(\\$sp\\)\\n[\\s\\S]{0,90}?swl (?P=r), 0x4\\(\\$sp\\)\\nswr (?P=r), 0x7\\(\\$sp\\)\\n[\\s\\S]{0,170}?jal {f}$"
+        }
+      ],
+      "replace": "{f}{o}{v}"
+    }
+  ],
+  "children": {
+    "all": "halfword_pair_by_value_argument"
+  }
+}

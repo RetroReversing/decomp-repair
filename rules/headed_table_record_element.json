@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "headed_table_record_element",
+  "description": "A 10-column table of words behind a one-word header, reached through a global base as byte sums, `*(T *)((s8 *)(G + ((c + r * 10) * 4)) + 4)` and `(G + ((c + r * 10) * 4)) + 4`, written as an element of the record it is, `((HeadedWords *) G)->e[c + r * 10]` with `typedef struct { s32 head; s32 *e[1]; } HeadedWords;`. IDO -O1 evaluates the byte sum's scaled index before the base and adds it first (`addu $t1, $t0, $s2; addu $t4, $t3, $t6`); the element loads the base in between and adds it first, as the target does. The index may be spelled `c + r * 10`, `c + ((r * 5) << 1)` or through a search's ten-byte row record; the target's `sll 2; addu; sll 1` proves the ten. Every site goes at once: one alone leaves the temporaries rotated (215 -> 95 and 140, both 0). Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 215 -> 0 as the last step.",
+  "families": [
+    "headed_table_record_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\*\\((?P<t>s32|void) (?P<st>\\**)\\*\\)\\(\\(s8 \\*\\)\\((?P<g>@IDENT@) \\+ \\(\\((?P<c>@IDENT@) \\+ (?P<r>@IDENT@) \\* (?:10|0xA)\\) \\* 4\\)\\) \\+ 4\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<n>\\$\\w+), 2\\naddu (?P=x), (?P=x), (?P=n)\\nsll (?P=x), (?P=x), 1\\nlui (?P<t>\\$\\w+), %hi\\({g}\\)\\nlw (?P=t), %lo\\({g}\\)\\((?P=t)\\)\\naddu (?P<i>\\$\\w+), \\$\\w+, (?P=x)\\nsll (?P<j>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=t), (?P=j)$"
+        }
+      ],
+      "replace": "(({t} {st}) ((HeadedWords *) {g})->e[{c} + {r} * 10])"
+    },
+    {
+      "match": "\\((?P<g>@IDENT@) \\+ \\(\\((?P<c>@IDENT@) \\+ (?P<r>@IDENT@) \\* (?:10|0xA)\\) \\* 4\\)\\) \\+ 4(?=;)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<n>\\$\\w+), 2\\naddu (?P=x), (?P=x), (?P=n)\\nsll (?P=x), (?P=x), 1\\nlui (?P<t>\\$\\w+), %hi\\({g}\\)\\nlw (?P=t), %lo\\({g}\\)\\((?P=t)\\)\\naddu (?P<i>\\$\\w+), \\$\\w+, (?P=x)\\nsll (?P<j>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=t), (?P=j)$"
+        }
+      ],
+      "replace": "(void **) &((HeadedWords *) {g})->e[{c} + {r} * 10]"
+    },
+    {
+      "match": "\\(\\*\\((?P<t>s32|void) (?P<st>\\**)\\*\\)\\(\\(s8 \\*\\)\\((?P<g>@IDENT@) \\+ \\(\\((?P<c>@IDENT@) \\+ \\(\\(\\((?P<r>@IDENT@) \\* 5\\) << 1\\)\\)\\) \\* 4\\)\\) \\+ 4\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<n>\\$\\w+), 2\\naddu (?P=x), (?P=x), (?P=n)\\nsll (?P=x), (?P=x), 1\\nlui (?P<t>\\$\\w+), %hi\\({g}\\)\\nlw (?P=t), %lo\\({g}\\)\\((?P=t)\\)\\naddu (?P<i>\\$\\w+), \\$\\w+, (?P=x)\\nsll (?P<j>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=t), (?P=j)$"
+        }
+      ],
+      "replace": "(({t} {st}) ((HeadedWords *) {g})->e[{c} + {r} * 10])"
+    },
+    {
+      "match": "\\((?P<g>@IDENT@) \\+ \\(\\((?P<c>@IDENT@) \\+ \\(\\(\\((?P<r>@IDENT@) \\* 5\\) << 1\\)\\)\\) \\* 4\\)\\) \\+ 4(?=;)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<n>\\$\\w+), 2\\naddu (?P=x), (?P=x), (?P=n)\\nsll (?P=x), (?P=x), 1\\nlui (?P<t>\\$\\w+), %hi\\({g}\\)\\nlw (?P=t), %lo\\({g}\\)\\((?P=t)\\)\\naddu (?P<i>\\$\\w+), \\$\\w+, (?P=x)\\nsll (?P<j>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=t), (?P=j)$"
+        }
+      ],
+      "replace": "(void **) &((HeadedWords *) {g})->e[{c} + {r} * 10]"
+    },
+    {
+      "match": "\\(\\*\\((?P<t>s32|void) (?P<st>\\**)\\*\\)\\(\\(s8 \\*\\)\\((?P<g>@IDENT@) \\+ \\(\\(\\(s32\\) ?&\\(\\(struct @IDENT@ \\*\\)\\((?P<c>@IDENT@)\\)\\)->a\\[(?P<r>@IDENT@)\\]\\) \\* 4\\)\\) \\+ 4\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<n>\\$\\w+), 2\\naddu (?P=x), (?P=x), (?P=n)\\nsll (?P=x), (?P=x), 1\\nlui (?P<t>\\$\\w+), %hi\\({g}\\)\\nlw (?P=t), %lo\\({g}\\)\\((?P=t)\\)\\naddu (?P<i>\\$\\w+), \\$\\w+, (?P=x)\\nsll (?P<j>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=t), (?P=j)$"
+        }
+      ],
+      "replace": "(({t} {st}) ((HeadedWords *) {g})->e[{c} + {r} * 10])"
+    },
+    {
+      "match": "\\((?P<g>@IDENT@) \\+ \\(\\(\\(s32\\) ?&\\(\\(struct @IDENT@ \\*\\)\\((?P<c>@IDENT@)\\)\\)->a\\[(?P<r>@IDENT@)\\]\\) \\* 4\\)\\) \\+ 4(?=;)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), (?P<n>\\$\\w+), 2\\naddu (?P=x), (?P=x), (?P=n)\\nsll (?P=x), (?P=x), 1\\nlui (?P<t>\\$\\w+), %hi\\({g}\\)\\nlw (?P=t), %lo\\({g}\\)\\((?P=t)\\)\\naddu (?P<i>\\$\\w+), \\$\\w+, (?P=x)\\nsll (?P<j>\\$\\w+), (?P=i), 2\\naddu \\$\\w+, (?P=t), (?P=j)$"
+        }
+      ],
+      "replace": "(void **) &((HeadedWords *) {g})->e[{c} + {r} * 10]"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bHeadedWords\\b",
+    "text": "typedef struct { s32 head; s32 *e[1]; } HeadedWords;\n"
+  },
+  "children": {
+    "all": "headed_table_record_element"
+  }
+}

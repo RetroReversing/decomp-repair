@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "frame_halfword_triple_record",
+  "description": "Three halfword locals at neighbouring frame homes, `s16 sp6C; s16 sp6A; s16 sp68;`, stored one after the other and passed by the first one's address (`f(&r, &sp68)`), written as the one record they are, `struct { s16 x, y, z; } sp68;`, with the first two stores on one source line. As scalars their homes start two bytes too high; and as1 orders by line, so a shared line gives the target's `addiu` for y before the one for x. Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 1622 -> 1612 in the chain of rules; as last steps the record alone is 4 -> 0 and the shared line 10 -> 0.",
+  "families": [
+    "frame_halfword_triple_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s16 (?P<c>sp[0-9A-F]+);\\s*s16 (?P<b>sp[0-9A-F]+);\\s*s16 (?P<a>sp[0-9A-F]+);(?P<mid>(?:(?!\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)[\\s\\S])*)\\b(?P=a) = (?P<x>[^;{}]+);\\s*(?P=b) = (?P<y>[^;{}]+);(?P<ws>\\s*)(?P=c) = (?=[^;{}]+;(?:(?!\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)[\\s\\S])*&(?P=a)\\b(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b))",
+      "where": [
+        {
+          "asm_matches": "^sh (?P<x>\\$\\w+), 0x(?P<h>[0-9A-F]+)\\(\\$sp\\)\\nsh (?P<y>\\$\\w+), 0x[0-9A-F]+\\(\\$sp\\)\\nsh \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)\\n[\\s\\S]{0,60}?addiu \\$a\\d, \\$sp, 0x(?P=h)$"
+        }
+      ],
+      "replace": "{lead}struct { s16 x, y, z; } {a};{mid}{a}.x = {x}; {a}.y = {y};{ws}{a}.z = "
+    }
+  ],
+  "children": {
+    "all": "frame_halfword_triple_record"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "guarded_sentinel_scan_for",
+  "description": "m2c's guarded scan of a table of records behind a header for a zero first byte, `p = G; i = 0; if (p[K] != 0) { p += K; if (i < N) { do { p += S; if (p[0] == 0) break; i += 1; } while (i < N); } }`, written as the loop it came from, `p = G + K; for (i = 0; p[0] != 0 && i < N; p += S, i++) {}`. The two steps share the header's line, the pointer's first: as1 then loads the next record's byte before the step (`lbu 0x12($s0); addiu $s0, 0x12; beqz; addiu $s1, 1`), while a step in the body or `i++, p += S` puts the counter's first (39 -> 19 by that alone). The read after the step may be spelled at offset 0 or, in a searched best, one byte below; the target's `lbu S(p)` before the step decides. Case: a 231-instruction N64 routine that registers a 4x4 square on a 10-column board (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 3236 -> 2966 alone, 270 -> 0 as the last step.",
+  "families": [
+    "guarded_sentinel_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P<i>@IDENT@) = 0;\\s*if \\(\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ (?P<k>[1-9]\\d*|0x[0-9A-Fa-f]+)\\)\\) != 0\\) \\{\\s*(?P=p) \\+= (?P=k);\\s*if \\((?P=i) < (?P<n>\\w+)\\) \\{\\s*do \\{\\s*(?P=p) \\+= (?P<s>0x[0-9A-Fa-f]+|\\d+);\\s*if \\(\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ (?:0|\\(-1\\))\\)\\) == 0\\) (?:break;|\\{\\s*break;\\s*\\})\\s*(?P=i) (?:\\+= 1|= (?P=i) \\+ 1);\\s*\\} while \\((?P=i) < (?P=n)\\);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<t>\\$\\w+), {s}\\((?P<r>\\$\\w+)\\)\\naddiu (?P=r), (?P=r), {s}\\nbeqz (?P=t), "
+        }
+      ],
+      "replace": "{lead}{p} = {g} + {k};\n{lead}for ({i} = 0; (*(u8 *)((s8 *){p} + 0)) != 0 && {i} < {n}; {p} += {s}, {i}++) {\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_sentinel_scan_for"
+  }
+}
