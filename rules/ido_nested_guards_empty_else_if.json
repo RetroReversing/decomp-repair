@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_nested_guards_empty_else_if",
+  "description": "Two guards around one if/else (`if (A) { if (B) { if (C) {..} else {..} } }`, or m2c's `if (A && B) { if (C) .. }`) written as the else-if chain with empty arms they were: `if (!(A)) { } else if (!(B)) { } else if (C) {..} else {..}`. Each empty arm puts a label before the next test, which ends IDO -O1's basic block, so the target recomputes the element address (`lbu i; lw base; sll; subu; sll; addu`) for every test where the nested spelling reuses the first one. A HUD shadow-text loop over 0x30-byte records (ido-5.3 -g3 -O1 -mips1): 1755 -> 0. Same lesson as ido_float_guard_empty_then, for integer guards.",
+  "families": [
+    "ido_nested_guards_empty_else_if",
+    "ido_nested_guards_empty_else_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^{};\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<il>(?P=lead)[ \\t]+)if\\s*\\((?P<b>[^{};\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<i2>(?P=il)[ \\t]+)(?P<inner>if\\s*\\((?:(?!^(?P=i2)\\}$)(?!^(?P=i2)[^ \\t}])[\\s\\S])*?^(?P=i2)\\})\\n(?P=il)\\}\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}if (!({a:strip})) {\n{lead}} else if (!({b:strip})) {\n{lead}} else {inner}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^&|{};\\n]+?)\\s*&&\\s*(?P<b>(?:(?!\\|\\|)[^{};\\n])+)\\)\\s*\\{[ \\t]*\\n(?P<i2>(?P=lead)[ \\t]+)(?P<inner>if\\s*\\((?:(?!^(?P=i2)\\}$)(?!^(?P=i2)[^ \\t}])[\\s\\S])*?^(?P=i2)\\})\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}if (!({a:strip})) {\n{lead}} else if (!({b:strip})) {\n{lead}} else {inner}"
+    }
+  ],
+  "children": {
+    "all": "ido_nested_guards_empty_else_if",
+    "each": {
+      "family": "ido_nested_guards_empty_else_if_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
