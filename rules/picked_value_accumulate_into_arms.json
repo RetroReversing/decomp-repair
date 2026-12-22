@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "picked_value_accumulate_into_arms",
+  "families": [
+    "picked_value_accumulate_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "A value each arm of an if/else chain picks, used once after the join to scale an accumulate (`if (a) { k = X; } else if (b) { k = Y; } else { k = Z; } d += k * h;`, or m2c's `d = (f32) (d + (k * h));`), written as the accumulate in each arm: `if (a) { d += (X) * h; } else if (b) { d += (Y) * h; } else { d += (Z) * h; }`. Same value; the local is named nowhere after and its declaration goes. GCC 2.7.2's jump2 cross-jumps the arms' identical tails (`lwc1 h; mul.s; lwc1 d; add.s; swc1`) back into the one tail the target has, but the products come out in the registers the arms' own temporaries give them, where one local set in three arms is a global pseudo with a register of its own. Case: an N64 racing game's car force update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 351 instructions): 625 -> 560, a step to 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>if\\s*@PARENS@\\s*\\{\\s*)(?P<k>@IDENT@)\\s*=\\s*(?P<x>[^;{}]+?)\\s*;(?P<h2>\\s*\\}\\s*else\\s+if\\s*@PARENS@\\s*\\{\\s*)(?P=k)\\s*=\\s*(?P<y>[^;{}]+?)\\s*;(?P<h3>\\s*\\}\\s*else\\s*\\{\\s*)(?P=k)\\s*=\\s*(?P<z>[^;{}]+?)\\s*;(?P<h4>\\s*\\})[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)\\s*\\+=\\s*(?P=k)\\s*\\*\\s*(?P<e>[\\w.\\->\\[\\]]+)\\s*;(?![\\s\\S]*\\b(?P=k)\\b)",
+      "replace": "{lead}{h1}{dst:strip} += ({x}) * {e};{h2}{dst:strip} += ({y}) * {e};{h3}{dst:strip} += ({z}) * {e};{h4}",
+      "drop_unused": [
+        "k"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>if\\s*@PARENS@\\s*\\{\\s*)(?P<k>@IDENT@)\\s*=\\s*(?P<x>[^;{}]+?)\\s*;(?P<h2>\\s*\\}\\s*else\\s+if\\s*@PARENS@\\s*\\{\\s*)(?P=k)\\s*=\\s*(?P<y>[^;{}]+?)\\s*;(?P<h3>\\s*\\}\\s*else\\s*\\{\\s*)(?P=k)\\s*=\\s*(?P<z>[^;{}]+?)\\s*;(?P<h4>\\s*\\})[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(?\\s*(?P=dst)\\s*\\+\\s*\\(\\s*(?P=k)\\s*\\*\\s*(?P<e>[\\w.\\->\\[\\]]+)\\s*\\)\\s*\\)?\\s*;(?![\\s\\S]*\\b(?P=k)\\b)",
+      "replace": "{lead}{h1}{dst:strip} += ({x}) * {e};{h2}{dst:strip} += ({y}) * {e};{h3}{dst:strip} += ({z}) * {e};{h4}",
+      "drop_unused": [
+        "k"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>if\\s*@PARENS@\\s*\\{\\s*)(?P<k>@IDENT@)\\s*=\\s*(?P<x>[^;{}]+?)\\s*;(?P<h3>\\s*\\}\\s*else\\s*\\{\\s*)(?P=k)\\s*=\\s*(?P<z>[^;{}]+?)\\s*;(?P<h4>\\s*\\})[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)\\s*\\+=\\s*(?P=k)\\s*\\*\\s*(?P<e>[\\w.\\->\\[\\]]+)\\s*;(?![\\s\\S]*\\b(?P=k)\\b)",
+      "replace": "{lead}{h1}{dst:strip} += ({x}) * {e};{h3}{dst:strip} += ({z}) * {e};{h4}",
+      "drop_unused": [
+        "k"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>if\\s*@PARENS@\\s*\\{\\s*)(?P<k>@IDENT@)\\s*=\\s*(?P<x>[^;{}]+?)\\s*;(?P<h3>\\s*\\}\\s*else\\s*\\{\\s*)(?P=k)\\s*=\\s*(?P<z>[^;{}]+?)\\s*;(?P<h4>\\s*\\})[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(?\\s*(?P=dst)\\s*\\+\\s*\\(\\s*(?P=k)\\s*\\*\\s*(?P<e>[\\w.\\->\\[\\]]+)\\s*\\)\\s*\\)?\\s*;(?![\\s\\S]*\\b(?P=k)\\b)",
+      "replace": "{lead}{h1}{dst:strip} += ({x}) * {e};{h3}{dst:strip} += ({z}) * {e};{h4}",
+      "drop_unused": [
+        "k"
+      ]
+    }
+  ],
+  "children": {
+    "all": "picked_value_accumulate_into_arms"
+  }
+}
