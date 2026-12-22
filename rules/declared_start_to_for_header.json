@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "declared_start_to_for_header",
+  "description": "A counter's start written on its declaration and an empty `for` header (`s32 i = 0; .. if (c) { for (; i < 16; i++) { .. } }`, as a search or m2c's early store leaves it), written in the header it belongs to, `s32 i; .. for (i = 0; i < 16; i++)`. Only when nothing names the counter or loops before that `for`, and after the outermost block holding it the counter is set again before any read or never named. IDO -O1 stores the start where it is written: in the target the `sw $zero` to the counter's home sits after the branch that guards the loop, not in the prologue. An initialised declaration also makes ido_sp_declaration_order decline the whole declaration block. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0).",
+  "families": [
+    "declared_start_to_for_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<i>@IDENT@)\\s*=\\s*(?P<k>-?\\w+)\\s*;(?P<m>(?:(?!\\b(?:(?P=i)|for|while|do|goto|switch|case|default)\\b)[\\s\\S])*?)\\bfor\\s*\\(\\s*;(?P<h>\\s*(?P=i)\\b[^{}]*?\\)\\s*\\{)(?P<b>[\\s\\S]*?\\n(?P=lead)\\})(?=(?:(?!\\b(?P=i)\\b)[\\s\\S])*(?:(?P=i)\\s*=(?!=)|(?![\\s\\S])))",
+      "replace": "{lead}{ty} {i};{m}for ({i} = {k};{h}{b}"
+    }
+  ],
+  "children": {
+    "all": "declared_start_to_for_header"
+  }
+}
