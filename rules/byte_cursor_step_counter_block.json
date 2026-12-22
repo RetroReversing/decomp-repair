@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "byte_cursor_step_counter_block",
+  "description": "A counted loop that steps a `void *` cursor by bytes (`V = (s8 *)V + S;`, m2c's spelling) right after its counter's `C += 1;`, with `C = 0;` above and `V` mentioned neither after the step nor after the loop, written with the cursor computed from the counter at the top of each pass: `{ void *V_at = V; do { void *V = (s8 *)V_at + C * S; BODY } while (C < N); }`. Takes the `do`/`while` form and m2c's labelled `goto` form. GCC 2.7.2's strength reduction then makes the stepped register itself (`addu $v1, $v0, $zero` copy of the base), where the source-stepped cursor allocates the counter and another cursor's registers the other way round. Case: an N64 racing game's sphere-against-two-planes cull (KMC GCC 2.7.2 -O2 -g, 67 instructions): with its guard written as an early return and the plane cursors folded, 540 -> 0.",
+  "families": [
+    "byte_cursor_step_counter_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;(?P<mid>[^{}]*?)\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<pre>[^{}]*?\\b(?P=c) \\+= 1;)\\n[ \\t]*(?P<v>@IDENT@) = \\((?:s8|u8|char) \\*\\)(?P=v) \\+ (?P<s>0x[0-9A-Fa-f]+|\\d+);(?![^{}]*\\b(?P=v)\\b)(?P<post>[^{}]*?)\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=c) < (?P<n>0x[0-9A-Fa-f]+|\\d+)\\);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{c} = 0;{mid}\n{lead}{\n{lead}    void *{v}_at = {v};\n{lead}    do {\n{lead}        void *{v} = (s8 *){v}_at + {c} * {s};\n{pre}{post}\n{lead}    } while ({c} < {n});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;(?P<mid>[^{}]*?)\\n[ \\t]*(?P<l>@IDENT@):[ \\t]*\\{[ \\t]*\\n(?P<pre>[^{}]*?\\b(?P=c) \\+= 1;)\\n[ \\t]*(?P<v>@IDENT@) = \\((?:s8|u8|char) \\*\\)(?P=v) \\+ (?P<s>0x[0-9A-Fa-f]+|\\d+);(?![^{}]*\\b(?P=v)\\b)(?P<post>[^{}]*?)\\n[ \\t]*\\}[ \\t]*if[ \\t]*\\((?P=c) < (?P<n>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*goto (?P=l);(?![\\s\\S]*\\b(?P=v)\\b)(?![\\s\\S]*goto (?P=l);)",
+      "replace": "{lead}{c} = 0;{mid}\n{lead}{\n{lead}    void *{v}_at = {v};\n{lead}    do {\n{lead}        void *{v} = (s8 *){v}_at + {c} * {s};\n{pre}{post}\n{lead}    } while ({c} < {n});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;(?P<mid>[^{}]*?)\\n[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<pre>[^{}]*?\\b(?P=c) \\+= 1;)\\n[ \\t]*(?P<v>@IDENT@) = \\((?:s8|u8|char) \\*\\)(?P=v) \\+ (?P<s>0x[0-9A-Fa-f]+|\\d+);(?![^{}]*\\b(?P=v)\\b)(?P<post>[^{}]*?)\\n[ \\t]*if[ \\t]*\\((?P=c) < (?P<n>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*goto (?P=l);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)(?![\\s\\S]*goto (?P=l);)",
+      "replace": "{lead}{c} = 0;{mid}\n{lead}{\n{lead}    void *{v}_at = {v};\n{lead}    do {\n{lead}        void *{v} = (s8 *){v}_at + {c} * {s};\n{pre}{post}\n{lead}    } while ({c} < {n});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "byte_cursor_step_counter_block"
+  }
+}
