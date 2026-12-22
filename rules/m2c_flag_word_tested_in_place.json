@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_word_tested_in_place",
+  "description": "A flag word m2c loads once into a temporary and tests in two `if`s in a row (`temp_v1 = M2C_FIELD(p, u16 *, 0); ... if (temp_v1 & 0x20) {..} if (temp_v1 & 0x40) {..}`), tested in place as `p->state & 0x20` and `p->state & 0x40`. IDO -O2 shares the load itself, in `$v1`, and reloads the field after the call in the second arm, where a declared temporary takes another register and loses the shared `andi` of the next test. Only where nothing later in the function assigns the field through the same spelling. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 5087 -> 4262.",
+  "families": [
+    "m2c_flag_word_tested_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>temp_\\w+)\\s*=\\s*(?P<e>M2C_FIELD\\(@IDENT@,\\s*[us](?:8|16|32) \\*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*;[ \\t]*\\n(?![^\\0]*(?P=e)\\s*=(?!=))(?P<a>(?:(?!\\b(?P=v)\\b)[^{}])*?if\\s*\\(\\s*)(?P=v)(?P<b>\\s*&\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{(?:(?!\\b(?P=v)\\b)[^{}])*?\\}\\s*if\\s*\\(\\s*)(?P=v)(?=\\s*&\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))(?![^\\0]*?&[^\\0]*?\\b(?P=v)\\b)",
+      "replace": "{a}{e}{b}{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_word_tested_in_place"
+  }
+}

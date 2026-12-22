@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_spill_home_names",
+  "description": "m2c's `var_a1`..`var_a3`, variables the target saves around a call, renamed after the slot the target saves them in (`sw $a1, 0x44($sp)` beside a jal: `sp44`), and m2c's unread `spXX` and `temp_` declarations dropped with the frame words they take. The slot is the variable's home, so the names carry the frame's layout, which ido_sp_declaration_order reads to declare every local in the target's order. Runs once m2c_spilled_argument_registers_drop has removed the copies. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 16 -> 14, then ido_sp_declaration_order 14 -> 0.",
+  "families": [
+    "m2c_spill_home_names"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*[A-Za-z_]\\w*[ \\t]*\\**[ \\t]*(?P<s>(?:sp[0-9A-F]+|temp_\\w+))[ \\t]*;[ \\t]*\\n(?![^\\0]*\\b(?P=s)\\b)",
+      "replace": ""
+    },
+    {
+      "match": "\\bvar_(?P<r>a[1-3])\\b",
+      "where": [
+        {
+          "asm_matches": "^sw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n(?:(?!jal)[^\\n]*\\n)?(?:(?!jal)[^\\n]*\\n)?jal "
+        }
+      ],
+      "replace": "sp{asm:home}"
+    },
+    {
+      "match": "\\bvar_(?P<r>a[1-3])\\b",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nsw \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{asm:home}"
+    }
+  ],
+  "children": {
+    "all": "m2c_spill_home_names"
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "id": "m2c_row_pointer_every_use_subscript",
+  "description": "A row pointer m2c gives a name, `p = b + (i * K);`, written at each of its two to eight uses as the subscript `((u8 (*)[K]) b)[i]`, and its declaration dropped. IDO -O2 keeps the shared address in a register either way, but as its own temporary: a declared pointer takes a word of the frame (so the spill slot moves, 0x24 -> 0x20) and its sum has the product first (`addu $a2, $t0, $a1` for `addu $a2, $a1, $t0`). Only a pointer set once, with a base and an index never assigned after it. One site for each number of uses. byte_row_product_subscript_base_first rewrites the sum and keeps the pointer. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 26 -> 21.",
+  "families": [
+    "m2c_row_pointer_every_use_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "^[ \\t]*[A-Za-z_]\\w*[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=p)\\b)[^\\0])*^[ \\t]*(?P=p)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;(?![^\\0]*\\b(?P=p)\\s*=(?!=)))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m2>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]{m2}((u8 (*)[{k}]) {b})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m2>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m3>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]{m2}((u8 (*)[{k}]) {b})[{i}]{m3}((u8 (*)[{k}]) {b})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m2>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m3>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m4>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]{m2}((u8 (*)[{k}]) {b})[{i}]{m3}((u8 (*)[{k}]) {b})[{i}]{m4}((u8 (*)[{k}]) {b})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m2>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m3>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m4>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m5>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]{m2}((u8 (*)[{k}]) {b})[{i}]{m3}((u8 (*)[{k}]) {b})[{i}]{m4}((u8 (*)[{k}]) {b})[{i}]{m5}((u8 (*)[{k}]) {b})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m2>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m3>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m4>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m5>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m6>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]{m2}((u8 (*)[{k}]) {b})[{i}]{m3}((u8 (*)[{k}]) {b})[{i}]{m4}((u8 (*)[{k}]) {b})[{i}]{m5}((u8 (*)[{k}]) {b})[{i}]{m6}((u8 (*)[{k}]) {b})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i))\\s*=(?!=))(?P<m0>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m1>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m2>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m3>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m4>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m5>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m6>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?P<m7>(?:(?!\\b(?P=p)\\b)[^\\0])*)\\b(?P=p)\\b(?![^\\0]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{m0}((u8 (*)[{k}]) {b})[{i}]{m1}((u8 (*)[{k}]) {b})[{i}]{m2}((u8 (*)[{k}]) {b})[{i}]{m3}((u8 (*)[{k}]) {b})[{i}]{m4}((u8 (*)[{k}]) {b})[{i}]{m5}((u8 (*)[{k}]) {b})[{i}]{m6}((u8 (*)[{k}]) {b})[{i}]{m7}((u8 (*)[{k}]) {b})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_row_pointer_every_use_subscript"
+  }
+}

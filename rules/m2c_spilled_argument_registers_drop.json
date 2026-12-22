@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_argument_registers_drop",
+  "description": "The caller-saved registers a call spills, as m2c writes them: `sp38 = var_a3; sp24 = var_a2; sp44 = var_a1; temp_v0 = f(x, var_a1, var_a2, var_a3); v = temp_v0;`. The slots are the compiler's saves and the extra arguments are only what $a1..$a3 still held, so the call is `v = f(x);`. The second site is the first such call, whose pointer reaches the variable through a temporary (`temp_a1 = E; ... sp44 = temp_a1; var_a1 = temp_a1; ... f(x, temp_a1)`): `var_a1 = E; ... f(x)`. The guard asks the target for the save itself, `sw $a1, 0x44($sp)` in a jal's delay slot, with the register and the offset of m2c's names. m2c_call_spill_slots is the float case. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 6406 -> 5087.",
+  "families": [
+    "m2c_spilled_argument_registers_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:sp[0-9A-F]+\\s*=\\s*\\w+_a[1-3]\\s*;\\s*)?(?:sp[0-9A-F]+\\s*=\\s*\\w+_a[1-3]\\s*;\\s*)?sp(?P<o>[0-9A-F]+)\\s*=\\s*\\w+_(?P<r>a[1-3])\\s*;\\s*(?P<t>temp_v0\\w*)\\s*=\\s*(?P<f>@IDENT@)\\((?P<x>[^;{}\\n]*?)(?:,\\s*\\w+_a[1-3])(?:,\\s*\\w+_a[1-3])?(?:,\\s*\\w+_a[1-3])?\\)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=t)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nsw \\${r}, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{v} = {f}({x});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_(?P<r>a[1-3]))\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;(?P<m>[ \\t]*\\n(?:(?!\\b(?P=t)\\b)[^{}])*?)^[ \\t]*sp(?P<o>[0-9A-F]+)\\s*=\\s*(?P=t)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=t)\\s*;(?P<n>(?:(?!\\b(?P=t)\\b)[^{}])*?\\b(?P<f>@IDENT@)\\((?:(?!\\b(?P=t)\\b)[^{};])*?),\\s*(?P=t)\\)(?![^\\0]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nsw \\${r}, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{v} = {e};{m}{lead}{n:strip})"
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_argument_registers_drop"
+  }
+}
