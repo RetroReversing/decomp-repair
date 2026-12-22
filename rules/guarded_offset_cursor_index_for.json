@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_offset_cursor_index_for",
+  "description": "m2c's guarded counted loop that reads one element through a byte offset stepped beside the counter, `n = 0; if (BOUND != 0) { off = 0; do { e = BASE + off; ...; n += 1; off += K; } while (n < (u32) BOUND); }`, written as the indexed `for` loop it came from: `for (n = 0; n < (u32) BOUND; n++) { e = BASE + n * K; ... }`. GCC 2.7.2's loop.c reduces `n * K` to the offset giv itself and duplicates the entry test, keeping the pointer loaded for the guard in one register through the body (`lui $v1; lw $v1` once before the loop and once at its foot), which the m2c form cannot say. A guard that reads the global through a local copy (`t = G; ... if (M2C_FIELD(t, ...) != 0)`) is taken too, the copy dropped. The body must not assign the counter or name the offset. Case: a 62-instruction N64 nearest-point search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 470 -> 216, then debug_product_operands_line_join (16) and address_only_unknown_array_to_scalar (0).",
+  "families": [
+    "guarded_offset_cursor_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<gi>[ \\t]*)if \\((?P<bound>[^\\n;{}]+?) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<bl>[ \\t]*)(?P<elem>@IDENT@) = (?P<base>[^\\n;]+?) \\+ (?P=o);[ \\t]*\\n(?P<body>(?:(?!\\b(?P=o)\\b|\\b(?P=c) (?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=o) \\+= (?P<k>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) < (?:\\(u32\\) )?(?P=bound)\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*$(?![\\s\\S]*\\b(?P=o) [^;\\n]*\\b(?P=o)\\b)",
+      "replace": "{mid}{gi}for ({c} = 0; {c} < (u32) {bound}; {c}++) {\n{bl}{elem} = {base} + {c} * {k};\n{body}{gi}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?P<pre>[^{}]*?)^(?P<ind>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<gi>[ \\t]*)if \\(M2C_FIELD\\((?P=t), (?P<tail>[^\\n;{}]+?) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<bl>[ \\t]*)(?P<elem>@IDENT@) = (?P<base>[^\\n;]+?) \\+ (?P=o);[ \\t]*\\n(?P<body>(?:(?!\\b(?P=o)\\b|\\b(?P=c) (?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=o) \\+= (?P<k>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) < (?:\\(u32\\) )?M2C_FIELD\\((?P=g), (?P=tail)\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*$(?![\\s\\S]*\\b(?P=o) [^;\\n]*\\b(?P=o)\\b)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{pre}{mid}{gi}for ({c} = 0; {c} < (u32) M2C_FIELD({g}, {tail}; {c}++) {\n{bl}{elem} = {base} + {c} * {k};\n{body}{gi}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_offset_cursor_index_for",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "address_only_unknown_array_to_scalar",
+  "description": "m2c's stack array of unknown words used only by its address, `M2C_UNK sp20[4]; ... f(a, &sp20, b);`, declared as the one word it is, `M2C_UNK sp20;`. m2c sizes such an array by the gap to the next stack slot it knows, which can be the saved registers, so the frame comes out too large (`addiu $sp, $sp, -0x58` for the target's `-0x50`, every save shifted). The callee writes through the pointer, so a callee that fills more than one word needs the array: the judge refuses that child when the frame or offsets differ. Case: a 62-instruction N64 nearest-point search whose callee stores one index through the pointer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 16 -> 0.",
+  "families": [
+    "address_only_unknown_array_to_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK[ \\t]+(?P<n>@IDENT@)[ \\t]*\\[[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;(?=[\\s\\S]*?&(?P=n)\\b)(?![\\s\\S]*?[^&\\w]\\s*\\b(?P=n)\\b)",
+      "replace": "{lead}M2C_UNK {n};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "address_only_unknown_array_to_scalar",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
