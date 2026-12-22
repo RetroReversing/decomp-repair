@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "paired_swap_interleave",
+  "description": "Two element swaps written one after the other (`t = A[j]; A[j] = A[i]; A[i] = t; u = B[j]; B[j] = B[i]; B[i] = u;`, an index array and its key array kept in step), written interleaved: both old values read first, then the four stores in pairs (`t = A[j]; u = B[j]; A[j] = A[i]; B[j] = B[i]; A[i] = t; B[i] = u;`). The same program while A and B are different arrays, which is what the two names say. With the swaps apart, GCC 2.7.2 reads `B[j]` after the stores to A, which may alias it, so it loads it again; interleaved, cse reuses the value the comparison just loaded (`sw $a2, 0($a3)` with no `lw`), and the target's store order `A[j], B[j], A[i], B[i]` comes out. A 79-instruction N64 exchange sort on a record of two word arrays (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 495 -> 0.",
+  "families": [
+    "paired_swap_interleave",
+    "paired_swap_interleave_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<aj>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=aj)[ \\t]*=[ \\t]*(?P<ai>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=ai)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?P<bj>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=bj)[ \\t]*=[ \\t]*(?P<bi>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=bi)[ \\t]*=[ \\t]*(?P=u)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "u",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "aj",
+            "from": [
+              "bj"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{t} = {aj:strip};\n{lead}{u} = {bj:strip};\n{lead}{aj:strip} = {ai:strip};\n{lead}{bj:strip} = {bi:strip};\n{lead}{ai:strip} = {t};\n{lead}{bi:strip} = {u};"
+    }
+  ],
+  "children": {
+    "all": "paired_swap_interleave",
+    "each": {
+      "family": "paired_swap_interleave_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
