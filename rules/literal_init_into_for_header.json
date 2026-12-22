@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "id": "literal_init_into_for_header",
-  "description": "A local set to a literal just before a `for` loop that starts its counter at a literal (`k = 0; for (i = 0; ...)`) written into the loop's header after the counter (`for (i = 0, k = 0; ...)`). GCC 2.7.2 (KMC) numbers the pseudos in written order, and reorg then takes the first of the two `move $rN, $zero` at the join into the guard's delay slot and leaves the other at the label: the target's `move $a2, $zero` in the `beqz` slot is the counter, set first. Both values are literals, so the order changes no value. Case: a 63-instruction N64 slot-table reset (KMC GCC 2.7.2 -G0 -mips3 -O2), 145 -> 120 after store_step_postinc_fold.",
+  "description": "A local set to a literal just before a `for` loop that starts its counter at a literal (`k = 0; for (i = 0; ...)`) written into the loop's header after the counter (`for (i = 0, k = 0; ...)`). GCC 2.7.2 (KMC) numbers the pseudos in written order, and reorg then takes the first of the two `move $rN, $zero` at the join into the guard's delay slot and leaves the other at the label: the target's `move $a2, $zero` in the `beqz` slot is the counter, set first. Both values are literals, so the order changes no value. Case: a 63-instruction N64 slot-table reset (KMC GCC 2.7.2 -G0 -mips3 -O2), 145 -> 120 after store_step_postinc_fold. A start that is an expression naming neither the counter nor the local (`x = cx - 54; for (i = 0; ...)` -> `for (i = 0, x = cx - 54; ...)`) is the same: the counter's `move $s0, $zero` then comes before the start's `addiu $s2, $zero, 0x6F` in the loop's setup, as in the target. Case: a KMC GCC 2.7.2 -O2 name-entry grid (421 instructions), 400 -> 340, and 60 -> 0 after step_reset_in_then_into_else.",
   "families": [
-    "literal_init_into_for_header"
+    "literal_init_into_for_header",
+    "literal_init_into_for_header_one"
   ],
   "archs": [
     "mips"
@@ -35,9 +36,40 @@
         }
       ],
       "replace": "{flead}for ({i} = {iz}, {k} = {kz};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^\\n]*\\n[ \\t]*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=)(?P<k>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<ke>(?:(?!\\b(?P=k)\\b|\\b(?P=i)\\b|\\+\\+|--)[^;{}\\n=])+?)[ \\t]*;[ \\t]*\\n(?P<flead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P<iz>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{flead}for ({i} = {iz}, {k} = {ke:strip};"
     }
   ],
   "children": {
-    "all": "literal_init_into_for_header"
+    "all": "literal_init_into_for_header",
+    "each": {
+      "family": "literal_init_into_for_header_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
   }
 }
