@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "for_and_assigned_test_break",
+  "description": "A `for` whose test also reads the next item, `for (i = 0; i < n && (c = getc()) != EOF; i++)` (Okumura's LZSS encoder, K&R style), written with the read as the body's first statement and a `break`: `for (i = 0; i < n; i++) { if ((c = getc()) == EOF) break; ... }`. The same program (a `continue` still steps, tests the bound and reads). IDO -g3 -O1 rotates the loop differently: with the read in the test it calls the reader in the loop's head and again at its foot, with the `break` once at the top and the bound tested at the bottom (`bnez $at`). Case: an N64 racing game's LZSS encoder (296 insns, ido-7.1 -g3 -O1 -mips1): both loops so written, 2650 -> 10, then postinc_store_mask_line_join's index pair 10 -> 0.",
+  "families": [
+    "for_and_assigned_test_break",
+    "for_and_assigned_test_break_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<init>[^;\\n]*);[ \\t]*(?P<cond>[^;\\n&|?]+?)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<asg>@IDENT@[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([^;\\n()]*\\))[ \\t]*\\)[ \\t]*!=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*;(?P<step>[^\\n{};]*)\\)[ \\t]*\\{",
+      "replace": "{lead}for ({init}; {cond:strip};{step}) {\n{lead}    if (({asg}) == {k}) {\n{lead}        break;\n{lead}    }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<init>[^;\\n]*);[ \\t]*(?P<cond>[^;\\n&|?]+?)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<asg>@IDENT@[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([^;\\n()]*\\))[ \\t]*\\)[ \\t]*!=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*;(?P<step>[^\\n{};]*)\\)[ \\t]*\\n(?P<blead>[ \\t]+)(?P<body>[^\\n{};]+;)[ \\t]*$",
+      "replace": "{lead}for ({init}; {cond:strip};{step}) {\n{blead}if (({asg}) == {k}) {\n{blead}    break;\n{blead}}\n{blead}{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "for_and_assigned_test_break",
+    "each": {
+      "family": "for_and_assigned_test_break_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "postinc_store_mask_line_join",
-  "description": "A ring buffer's store and its index wrap, `buf[r++] = c;` then `r &= N - 1;`, written on one source line (Okumura's LZSS decoder writes `text_buf[r++] = c;  r &= (N - 1);`); m2c's `buf[r] = c; r = (r + 1) & K;` becomes the same line. Under IDO -g3 the assembler schedules only within a source line, so the store moves into the loop's back-branch delay slot only when both share a line. Case: an N64 racing game's LZSS decoder (136 insns, ido-5.3 -g3 -O1 -mips1): 120 -> 0 from one statement per line, no other spelling moves the store.",
+  "description": "A ring buffer's store and its index wrap, `buf[r++] = c;` then `r &= N - 1;`, written on one source line (Okumura's LZSS decoder writes `text_buf[r++] = c;  r &= (N - 1);`); m2c's `buf[r] = c; r = (r + 1) & K;` becomes the same line. Under IDO -g3 the assembler schedules only within a source line, so the store moves into the loop's back-branch delay slot only when both share a line. Case: an N64 racing game's LZSS decoder (136 insns, ido-5.3 -g3 -O1 -mips1): 120 -> 0 from one statement per line, no other spelling moves the store. The encoder's pair of ring indices, `s = (s + 1) & K;` then `r = (r + 1) & K;`, is one line there too (`s = (s + 1) & (N - 1);  r = (r + 1) & (N - 1);`): the same game's LZSS encoder (296 insns, ido-7.1 -g3 -O1 -mips1) went 10 -> 0 with both of its pairs joined, after for_and_assigned_test_break.",
   "families": [
     "postinc_store_mask_line_join",
     "postinc_store_mask_line_join_one"
@@ -47,6 +47,20 @@
         }
       ],
       "replace": "{lead}{arr}[{idx}++] = {v}; {idx} &= {k:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=a)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*&[ \\t]*(?P<k>[^;\\n{}=]+);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=b)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*&[ \\t]*(?P<k2>[^;\\n{}=]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = ({a} + 1) & {k:strip};  {b} = ({b} + 1) & {k2:strip};"
     }
   ],
   "children": {
