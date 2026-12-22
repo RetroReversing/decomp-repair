@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "store_sibling_symbol_read",
+  "description": "A test that reads one global array right after a store to another (`D_A[i] = v; if (D_B[i].f != 0)`), where the target loads D_B right after the store (`swc1 ..%lo(D_A)($at); lui; addu; lb ..%lo(D_B)($at)`) and ours hoists the load above the stores: the read written at the same address off the stored array's symbol, `((__typeof__(&D_B[0]))((char *)D_A + (0xB - 0xA)))[i].f`. GCC 2.7.2's sched.c (memrefs_conflict_p, find_symbolic_term) calls two `(plus reg symbol)` addresses with different symbols distinct objects, so the load moves above the stores and its address product follows it; with one symbol the load depends on the store and stays below it, the float conversion the stores need then scheduled first, as in the target. The original's tables were one record. Volatile on both (1875) and other spellings of the table (a byte array, a 2D array, a struct array: 550 each) do not give it. Case: a 54-instruction N64 sound-slot setter (KMC GCC 2.7.2 -G0 -mips3 -O2): 550 -> 0.",
+  "families": [
+    "store_sibling_symbol_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sa>D_(?P<ha>[0-9A-Fa-f]{8}))\\s*\\[(?P<si>[^\\]\\n;]+)\\]\\s*=\\s*(?P<val>[^;{}]+?)\\s*;(?P<gap>[ \\t]*\\n[ \\t]*if\\s*\\(\\s*)(?P<sb>D_(?P<hb>[0-9A-Fa-f]{8}))\\s*\\[",
+      "where": [
+        {
+          "group_differs": {
+            "group": "sb",
+            "from": [
+              "sa"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^s(?:b|h|w|wc1|dc1) \\$\\w+, %lo\\({sa}\\)\\(\\$at\\)\\nlui \\$at, %hi\\({sb}\\)\\naddu \\$at, \\$at, \\$\\w+\\nl(?:b|bu|h|hu|w|wc1) \\$\\w+, %lo\\({sb}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{sa}[{si}] = {val};{gap}((__typeof__(&{sb}[0]))((char *){sa} + (0x{hb} - 0x{ha})))["
+    }
+  ],
+  "children": {
+    "all": "store_sibling_symbol_read"
+  }
+}
