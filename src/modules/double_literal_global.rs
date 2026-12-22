@@ -6,10 +6,13 @@
 //! a child of its own; the combination leaves out one whose `lui` names `S + 4`, which a linker may refuse as two
 //! addresses. A temporary reused for another value, `t = (f32) (E); s = t;` with the literal in `E`, is also offered
 //! folded to `s = (f32) (E);` (`reused_float_temp_store_inline`), since the literal and the fold are each worse alone.
+//! A local that only holds the global (`f64 t; t = D_X;`) is also offered gone, the literal at each of its reads: the
+//! declared local keeps an 8-byte frame home at -O2 (a 116-instruction N64 rotation matrix builder: frame 0x58 against
+//! 0x50, 10 -> 8, then exact; the literal written to `t` alone ties).
 //! Complete. `words` values are taken as `i128` (the callers pass non-negative ints; anything outside 0..2**64 has no literal).
 use super::csource::{blank, splitlines, strip};
 use super::float_literal_global::{py_repr, reads};
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, slice, slice_from, Edit};
 use super::wave3_m_util::{fullmatch, sub};
 use super::{cs, escape};
@@ -122,6 +125,36 @@ fn double_loads(symbol: &[char], asm: &[char]) -> bool {
     loads > 0
 }
 
+/// The child with `t` gone where `t = SYMBOL;` (the symbol's one read, at `read`) is all `t` is ever given: its
+/// declaration and that assignment dropped, `text` at every use.
+fn holder_dropped(source: &[char], part: &View, read: (usize, usize), text: &[char]) -> Option<Text> {
+    let region = slice(&part.clean, part.opening, part.end);
+    let at = |m: &Vec<Option<usize>>, i: usize| m[i].map(|p| part.opening + p);
+    let assign = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*=[ \t]*"));
+    let line_start = (0..read.0).rev().find(|&i| part.clean[i] == '\n').map_or(0, |i| i + 1);
+    let found = assign.match_at(&part.clean, line_start)?;
+    if found[1]? != read.0 || part.clean.get(read.1) != Some(&';') { return None; }
+    let holder = slice(&part.clean, found[2]?, found[3]?).to_vec();
+    let name = esc(&holder);
+    let declared = re_m(&format!(r"^[ \t]*(?:f64|double)[ \t]+{name}[ \t]*;[ \t]*\n"));
+    let declaration = declared.search(region, 0)?;
+    let (from, to) = (at(&declaration, 0)?, at(&declaration, 1)?);
+    let written = re(&format!(r"(?<![\w.>]){name}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{name}\b"));
+    if written.find_all(region).len() != 1 { return None; }
+    let mut end = read.1 + 1;
+    while part.clean.get(end).is_some_and(|c| *c == ' ' || *c == '\t' || *c == '\r') { end += 1; }
+    if part.clean.get(end) == Some(&'\n') { end += 1; }
+    let mut edits: Vec<Edit> = vec![(from, to, vec![]), (line_start, end, vec![])];
+    for m in re(&format!(r"(?<![\w.>]){name}\b")).find_all(region) {
+        let (start, stop) = (at(&m, 0)?, at(&m, 1)?);
+        if (from..to).contains(&start) || (line_start..end).contains(&start) { continue; }
+        if start < end { return None; }
+        edits.push((start, stop, text.to_vec()));
+    }
+    edits.sort_by_key(|e| e.0);
+    Some(edit(source, &edits))
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], words: &[(Text, i128)]) -> Vec<(String, Text)> {
     if words.is_empty() || asm.is_empty() { return vec![]; }
     let Some(part) = view(source, name) else { return vec![] };
@@ -129,6 +162,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     outside.push(' ');
     outside.extend(blank(slice_from(source, part.end)));
     let mut edits: Vec<(Vec<Edit>, Text, bool)> = vec![];
+    let mut dropped: Vec<(Text, Text)> = vec![];
     let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     sorted.truncate(SCAN);
@@ -142,6 +176,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         if uses > declarations { continue; }
         let text = cs(&text);
         let apart = lui_names_second(symbol, asm);
+        if spans.len() == 1 && dropped.len() < LIMIT {
+            if let Some(child) = holder_dropped(source, &part, spans[0], &text) { dropped.push((child, text.clone())); }
+        }
         edits.push((spans.iter().map(|&(s, e)| (s, e, text.clone())).collect::<Vec<Edit>>(), text, apart));
     }
     let mut all: Vec<(Text, Vec<&[char]>)> = edits.iter().take(LIMIT).map(|(one, text, _)| (edit(source, one), vec![text.as_slice()])).collect();
@@ -150,6 +187,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         let flat: Vec<Edit> = together.iter().flat_map(|(one, _, _)| one.iter().cloned()).collect();
         all.push((edit(source, &flat), together.iter().map(|(_, text, _)| text.as_slice()).collect()));
     }
+    all.extend(dropped.iter().map(|(child, text)| (child.clone(), vec![text.as_slice()])));
     let folds: Vec<Text> = all.iter().filter_map(|(child, literals)| folded(child, literals)).collect();
     let mut out: Vec<(String, Text)> = vec![];
     for t in all.into_iter().map(|(child, _)| child).chain(folds) {
@@ -191,6 +229,17 @@ mod tests {
         assert!(out[0].contains("temp = (f32) ((f64) a * 6.2831853); s = temp;"), "{}", out[0]);
         assert!(out[1].contains("r = (f32) (6.2831853 / (f64) s);"), "{}", out[1]);
         assert!(out[2].contains("s = (f32) ((f64) a * 6.2831853);"), "{}", out[2]);
+    }
+
+    #[test]
+    fn drops_the_local_that_only_holds_the_global() {
+        let src = "extern f64 D_800DDFA8;\nvoid f(f32 a) {\n    f64 t;\n    f32 r;\n    t = D_800DDFA8;\n    r = (f32) ((f64) a * t);\n    g(r, (f32) t);\n}\n";
+        let words = vec![(cs("D_800DDFA8"), 0x401921FB53C8D4F1i128)];
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(""), &cs(ASM), &words).iter().map(|(_, c)| txt(c)).collect();
+        let want = "extern f64 D_800DDFA8;\nvoid f(f32 a) {\n    f32 r;\n    r = (f32) ((f64) a * 6.2831853);\n    g(r, (f32) 6.2831853);\n}\n";
+        assert!(out.iter().any(|c| c == want), "{out:?}");
+        let twice = src.replace("    g(r,", "    t = 1.0;\n    g(r,");
+        assert!(variants(&cs(&twice), &cs("f"), &cs(""), &cs(ASM), &words).iter().all(|(_, c)| txt(c).contains("f64 t;")));
     }
 
     #[test]

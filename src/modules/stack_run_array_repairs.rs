@@ -1,6 +1,7 @@
 //! stack_run_array_repairs.py: a run of m2c's stack locals (one array whose first element's address escapes) declared as that
-//! array again. `ni` when two declarations share an offset and a type (Python's `sorted` then compares `re.Match` objects and
-//! raises) or an offset is wider than 128 bits.
+//! array again. An offset declared twice (`s32 sp30;` in the function and again in a block, as `arm_scratch_block_locals`
+//! writes it) is left out of every run: the uses are rewritten by name, which can't tell the two apart. `ni` when an offset
+//! is wider than 128 bits.
 use super::csource::{blank, find};
 use super::pattern_repairs::{close, finditer, re, re_m, slice, splice, Edit};
 use super::wave3_m_util::{grp, strip};
@@ -94,9 +95,8 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
                           indent: grp(&body, &m, 1).unwrap().to_vec(), off_text: grp(&body, &m, 3).unwrap().to_vec() });
     }
     if decls.len() < 2 { return Some(vec![]); }
-    let mut keys: Vec<(i128, &Text)> = decls.iter().map(|d| (d.off, &d.typ)).collect();
-    keys.sort();
-    if keys.windows(2).any(|w| w[0] == w[1]) { return None; }
+    let mut seen: BTreeSet<i128> = BTreeSet::new();
+    let twice: BTreeSet<i128> = decls.iter().map(|d| d.off).filter(|&off| !seen.insert(off)).collect();
     let mut escaped: BTreeSet<i128> = BTreeSet::new();
     for m in re(r"(?&)\s*sp([0-9A-Fa-f]+)\b").find_all(&body) { escaped.insert(hex(grp(&body, &m, 1).unwrap())?); }
     if !asm.is_empty() {
@@ -111,6 +111,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
     let mut all = runs(&decls, &escaped);
     let extra = out_param_runs(&body, &decls, &all)?;
     all.extend(extra);
+    all.retain(|(_, run)| !run.iter().any(|off| twice.contains(off)));
     let mut chosen_lists: Vec<Vec<(Text, Vec<i128>)>> = vec![];
     if all.len() > 1 {
         chosen_lists.push(all.clone());
@@ -175,5 +176,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_declared_in_two_scopes_leaves_the_other_runs() {
+        let src = "void f(void)\n{\n    s32 sp30;\n    s32 sp40;\n    s32 sp44;\n    {\n        s32 sp30;\n        g(&sp30);\n    }\n    g(&sp40);\n    sp44 = sp30;\n}\n";
+        let out = variants(&cs(src), &cs("f"), &cs("")).unwrap();
+        assert_eq!(out.len(), 1, "{}", out.len());
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("s32 sp40[2];") && text.contains("sp40[1] = sp30;") && !text.contains("sp30["), "{text}");
     }
 }
