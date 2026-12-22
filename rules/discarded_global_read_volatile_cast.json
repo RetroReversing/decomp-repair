@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "discarded_global_read_volatile_cast",
+  "description": "A discarded read of a scalar global, `(void)G;` or a bare `G;` (m2c's spelling of a dead load, often with G declared `volatile` in the draft), where the target builds G's address and loads through it (`lui $v1, %hi(G); addiu $v1, $v1, %lo(G); lhu $v1, 0x0($v1)`) instead of `lhu $v1, %lo(G)($v1)`: GCC 2.7.2 folds `%lo` into the load of a plain or `volatile`-declared global but keeps the address in a register for a read through a volatile cast. Written `*((volatile T *) (&G));` with T from the load's width (lbu u8, lb s8, lhu u16, lh s16, lw s32). The statement form of addressed_global_read_volatile_cast (which takes `X = G;`; its five sites leave no room for five more). Case: an N64 racing game's save-slot menu list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions), `(void)D;` with an `extern vu16 D;`: 310 -> 0 with every other edit in place; its matched sibling reads the same register this way.",
+  "families": [
+    "discarded_global_read_volatile_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb",
+        "lhu",
+        "lh",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\(\\s*void\\s*\\)[ \\t]*)?(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlbu \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*((volatile u8 *) (&{g})){post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\(\\s*void\\s*\\)[ \\t]*)?(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlb \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*((volatile s8 *) (&{g})){post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\(\\s*void\\s*\\)[ \\t]*)?(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlhu \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*((volatile u16 *) (&{g})){post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\(\\s*void\\s*\\)[ \\t]*)?(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlh \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*((volatile s16 *) (&{g})){post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\(\\s*void\\s*\\)[ \\t]*)?(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nlw \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*((volatile s32 *) (&{g})){post}"
+    }
+  ],
+  "children": {
+    "all": "discarded_global_read_volatile_cast"
+  }
+}

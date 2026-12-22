@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "leaf_frame_unused_pad",
+  "description": "A leaf whose target opens a frame (`addiu $sp, $sp, -F`) that nothing in it saves to or addresses (no `$s0`..`$s8`, `$ra` or `$fp` save, no `$sp`-relative access but the frame's own two `addiu`), while the draft has no local the compiler gives a stack home: the source had an unused local array. Written as `volatile s32 pad[1];` before the first declaration (KMC GCC 2.7.2 sizes the frame from it; a two-word pad gave the same 0x28 frame in the case). Case: an N64 racing game's save-slot menu list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions, a 0x28 frame): the last two stack rows, 2 -> 0; its matched sibling has the same pad (frame 0x10).",
+  "families": [
+    "leaf_frame_unused_pad"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{[ \\t]*\\n(?P<lead>[ \\t]+)(?P<first>(?:(?:unsigned|signed|register|const)[ \\t]+)?(?:s8|u8|s16|u16|s32|u32|f32|f64|int|char|short|long)[ \\t]+\\**[ \\t]*@IDENT@[ \\t]*(?:=[^;{}\\n]*)?;)(?![\\s\\S]*\\b(?:pad|sp)[ \\t]*\\[)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^jalr? )(?![\\s\\S]*^s[wd] \\$(?:s[0-8]|ra|fp), )(?![\\s\\S]*\\(\\$sp\\))[\\s\\S]*^addiu \\$sp, \\$sp, -(?:0x[0-9A-Fa-f]+|[0-9]+)$"
+        }
+      ],
+      "replace": "{\n{lead}volatile s32 pad[1];\n{lead}{first}"
+    }
+  ],
+  "children": {
+    "all": "leaf_frame_unused_pad"
+  }
+}
