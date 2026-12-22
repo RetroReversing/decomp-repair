@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "global_copy_guard_step",
+  "description": "m2c's (or a search's) copies around a guarded step of a global: `v = G; t = v - 1; if (v == 0) { for (;;) {} } v = t; G = v; return A[v];`, written as the source was: `if (G == 0) { for (;;) {} } G--; return A[G];`. The compound step on the global itself keeps the stepped value in the register that held the tested one, where the locals give it a second register or an extra `move` (KMC GCC 2.7.2 -O2 -g: an N64 load-step pop of 14 instructions, 105 -> 0 in one child; dropping the copies while keeping a local scored 200 and 270). `+ 1` is written `++`. Taken only when the guard's body is an empty endless loop and the step's value feeds one `return`.",
+  "families": [
+    "global_copy_guard_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?:\\b@INTEGER@[ \\t]+)?\\b(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;(?P<mid>(?:\\s*@INTEGER@\\s+@IDENT@\\s*;)?)\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=v)\\s*(?P<op>[-+])\\s*1\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*==\\s*0\\s*\\)\\s*(?P<loop>\\{\\s*(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{\\s*\\}\\s*\\})(?:\\s*(?P=v)\\s*=\\s*(?P=t)\\s*;\\s*(?P=g)\\s*=\\s*(?P=v)\\s*;|\\s*(?P=g)\\s*=\\s*(?P=t)\\s*;)\\s*return\\b(?P<pre>(?:(?!\\b(?:(?P=v)|(?P=t)|(?P=g))\\b)[^;{}])*)\\b(?:(?P=v)|(?P=t))\\b(?P<post>(?:(?!\\b(?:(?P=v)|(?P=t)|(?P=g))\\b)[^;{}])*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{mid} if ({g} == 0) {loop} {g}{op}{op}; return{pre}{g}{post};"
+    },
+    {
+      "match": "(?:\\b@INTEGER@[ \\t]+)?\\b(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;(?P<mid>(?:\\s*@INTEGER@\\s+@IDENT@\\s*;)?)\\s*if\\s*\\(\\s*(?P=v)\\s*==\\s*0\\s*\\)\\s*(?P<loop>\\{\\s*(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{\\s*\\}\\s*\\})\\s*(?P=v)\\s*(?:=\\s*\\(?\\s*(?P=v)\\s*)?(?P<op>[-+])(?:(?P=op)|=?\\s*1\\s*\\)?)\\s*;\\s*(?P=g)\\s*=\\s*(?P=v)\\s*;\\s*return\\b(?P<pre>(?:(?!\\b(?:(?P=v)|(?P=g))\\b)[^;{}])*)\\b(?P=v)\\b(?P<post>(?:(?!\\b(?:(?P=v)|(?P=g))\\b)[^;{}])*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{mid} if ({g} == 0) {loop} {g}{op}{op}; return{pre}{g}{post};"
+    }
+  ],
+  "children": {
+    "all": "global_copy_guard_step"
+  }
+}
