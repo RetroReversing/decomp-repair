@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "row_reciprocals_from_field_sums",
+  "description": "Three rows of a matrix normalised by their squared lengths, as m2c drafts it: every element through a temporary, the second row's sum in a local of its own, each `r = (f32) (1.0 / (f64) (sum));` where its division starts and the first store between two of them. Written as the three sums of the fields themselves, one `f32` each, then the three `r = (f32) (1.0 / (f64) r);`, then the store; the temporaries' declarations are dropped. IDO -O2 keeps such loads itself: the reloads after the first store and the unnamed spill slots (`swc1 $ft0, 0x20($sp); lwc1 $ft1, 0x20($sp)`) come from field reads, not from locals. Only when nothing later names a temporary and every local is an `f32`. A 128-instruction N64 orthogonal matrix inverse (ido-5.3 -O2 -mips2 -G 0): 15886 -> 2071 from the draft, then inferred_record_layout 900 and late_load_store_hoist 0; the temporaries alone 15971.",
+  "families": [
+    "row_reciprocals_from_field_sums"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?![^(){}=]*\\b(?:[su]\\d+|f64|int|short|char|void|struct|volatile)\\b)[ \\t]*f32 [^(){}=]*;\\n[ \\t]*\\n(?P<i>[ \\t]*)(?=@IDENT@ = )[ \\t]*(?P<x0>@IDENT@) = (?P<a>[^;{}=]+);\\n[ \\t]*(?P<y0>(?!(?:(?P=x0))\\b)@IDENT@) = (?P<b>[^;{}=]+);\\n[ \\t]*(?P<z0>(?!(?:(?P=x0)|(?P=y0))\\b)@IDENT@) = (?P<c>[^;{}=]+);\\n[ \\t]*(?P<x1>(?!(?:(?P=x0)|(?P=y0)|(?P=z0))\\b)@IDENT@) = (?P<d>[^;{}=]+);\\n[ \\t]*(?P<y1>(?!(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x1))\\b)@IDENT@) = (?P<e>[^;{}=]+);\\n[ \\t]*(?P<z1>(?!(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x1)|(?P=y1))\\b)@IDENT@) = (?P<f>[^;{}=]+);\\n[ \\t]*(?P<x2>(?!(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x1)|(?P=y1)|(?P=z1))\\b)@IDENT@) = (?P<g>[^;{}=]+);\\n(?:[ \\t]*@IDENT@ = (?P=x2);\\n)?[ \\t]*(?P<t>(?!(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x2))\\b)@IDENT@) = \\((?P=x1) \\* (?P=x1)\\) \\+ \\((?P=y1) \\* (?P=y1)\\) \\+ \\((?P=z1) \\* (?P=z1)\\);\\n[ \\t]*(?P<y2>(?!(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x2)|(?P=t))\\b)@IDENT@) = (?P<h>[^;{}=]+);\\n[ \\t]*(?P<z2>(?!(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x2)|(?P=y2)|(?P=t))\\b)@IDENT@) = (?P<k>[^;{}=]+);\\n[ \\t]*(?P<r0>(?!(?:(?P=t)|(?P=x0)|(?P=y0)|(?P=z0)|(?P=x2)|(?P=y2)|(?P=z2))\\b)@IDENT@) = (?:\\(f32\\) )?\\(1\\.0 / \\(f64\\) \\(\\((?P=x0) \\* (?P=x0)\\) \\+ \\((?P=y0) \\* (?P=y0)\\) \\+ \\((?P=z0) \\* (?P=z0)\\)\\)\\);\\n[ \\t]*(?P<r1>(?!(?:(?P=r0)|(?P=x0)|(?P=x2)|(?P=y2)|(?P=z2))\\b)@IDENT@) = (?:\\(f32\\) )?\\(1\\.0 / \\(f64\\) (?P=t)\\);\\n(?P<o>[^;{}=]+) = (?:\\(f32\\) )?\\((?P=x0) \\* (?P=r0)\\);\\n[ \\t]*(?P<r2>(?!(?:(?P=r0)|(?P=r1))\\b)@IDENT@) = (?:\\(f32\\) )?\\(1\\.0 / \\(f64\\) \\(\\((?P=x2) \\* (?P=x2)\\) \\+ \\((?P=y2) \\* (?P=y2)\\) \\+ \\((?P=z2) \\* (?P=z2)\\)\\)\\);\\n(?!(?:[^\\n]|\\n)*\\b(?:(?P=x0)|(?P=y0)|(?P=z0)|(?P=x1)|(?P=y1)|(?P=z1)|(?P=x2)|(?P=y2)|(?P=z2)|(?P=t))\\b)",
+      "replace": "{i}f32 {r0};\n{i}f32 {r1};\n{i}f32 {r2};\n\n{i}{r0} = ({a:strip} * {a:strip}) + ({b:strip} * {b:strip}) + ({c:strip} * {c:strip});\n{i}{r1} = ({d:strip} * {d:strip}) + ({e:strip} * {e:strip}) + ({f:strip} * {f:strip});\n{i}{r2} = ({g:strip} * {g:strip}) + ({h:strip} * {h:strip}) + ({k:strip} * {k:strip});\n{i}{r0} = (f32) (1.0 / (f64) {r0});\n{i}{r1} = (f32) (1.0 / (f64) {r1});\n{i}{r2} = (f32) (1.0 / (f64) {r2});\n{o} = (f32) ({a:strip} * {r0});\n"
+    }
+  ],
+  "children": {
+    "all": "row_reciprocals_from_field_sums"
+  }
+}
