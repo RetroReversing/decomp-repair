@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "nested_arm_triple_tail_sink",
-  "description": "The same one to eight statements ending all three arms of a nested choice, `if (A) { e = f(..); if (e != 0) { n = g(e); TAIL } else { n = g(p); TAIL } } else { n = g(p); TAIL }`, written once after it, whatever each copy's indentation. The target has the tail once and every arm branches to it (`b` with the value's store in its slot). The arms' first statements stay; the tail has no jump or block. arm_identical_tail_sink takes one assignment at the end of a plain two-armed `if`. Case: a 1614-instruction N64 results screen's level text (ido-5.3 -O1 -mips1 -G 0), a packet and a sprintf in the three arms: 5751 -> 0 as the last edit; in the chain the largest step, 11507 -> 6110.",
+  "description": "The same one to eight statements ending all three arms of a nested choice, `if (A) { e = f(..); if (e != 0) { n = g(e); TAIL } else { n = g(p); TAIL } } else { n = g(p); TAIL }`, written once after it, whatever each copy's indentation. The target has the tail once and every arm branches to it (`b` with the value's store in its slot). The arms' first statements stay; the tail has no jump or block. arm_identical_tail_sink takes one assignment at the end of a plain two-armed `if`. Case: a 1614-instruction N64 results screen's level text (ido-5.3 -O1 -mips1 -G 0), a packet and a sprintf in the three arms: 5751 -> 0 as the last edit.",
   "families": [
     "nested_arm_triple_tail_sink"
   ],
