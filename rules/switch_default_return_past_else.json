@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "switch_default_return_past_else",
+  "description": "m2c's `if (c) { switch (e) { ...; case K: default: return v; } } else { ...; return v; }` at the end of a function, written with no `default:` and the `return v;` once after the `if`. IDO -O1 sends a value no case names to the code after the `if`, not to the last case's own return, so only the dispatch's final `b` differs. The end of the `else` must be the end of the function and both returns the same value, so no path changes. Independent of the rest of the function: 10 points at every step. One recursive N64 path search (IDO 5.3 -O1 -mips1, 596 instructions, 805 -> 0 with ido_empty_poll_loop_byte_local, counted_row_base_first and byte_conjunct_member_reads).",
+  "families": [
+    "switch_default_return_past_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*case[ \\t]+[^:\\n{};]+:[ \\t]*\\n)[ \\t]*default[ \\t]*:[ \\t]*\\n(?P<r>[ \\t]*return[ \\t]+(?P<v>@IDENT@|-?\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<lead>[ \\t]+)\\}[ \\t]*else[ \\t]*\\{(?:(?!\\n(?P=lead)\\})[\\s\\S])*)\\n[ \\t]*return[ \\t]+(?P=v)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?=\\s*\\}?\\s*(?![\\s\\S]))",
+      "replace": "{c}{r}\n{lead}}\n{lead}return {v};"
+    }
+  ],
+  "children": {
+    "all": "switch_default_return_past_else"
+  }
+}
