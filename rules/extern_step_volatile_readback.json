@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "extern_step_volatile_readback",
+  "description": "A global stepped by one whose new value the target loads again right after storing it, the load dead (`sb $v0, %lo(G)($at); lui $v0, %hi(G); lbu $v0, %lo(G)($v0)`): the game declared the global volatile and wrote `--G;` (or `++G;`, `G--;`). GCC 2.7.2 reads a volatile back after a pre- or post-increment, whose value is the stored one, but not after `G -= 1;` or `G = G - 1;`, so both edits are needed and each alone is no better: the volatile declaration alone, or a volatile cast on the step, leaves the reload out (a cast also moves the address into a register). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 200 -> 0 on a 43-instruction load-slot loop.",
+  "families": [
+    "extern_step_volatile_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>u8|s8|u16|s16|u32|s32|int|unsigned char|signed char|char|short|unsigned short)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|b|hu|h|w) (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*-=[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|b|hu|h|w) (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}--{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*\\+=[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|b|hu|h|w) (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}++{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*-[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|b|hu|h|w) (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}--{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*\\+[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nl(?:bu|b|hu|h|w) (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}++{g};"
+    }
+  ],
+  "children": {
+    "all": "extern_step_volatile_readback"
+  }
+}
