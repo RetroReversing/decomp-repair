@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "converted_factor_into_dead_parameter",
+  "description": "A float-to-int conversion scaled inside a call's argument, was kept in the parameter read last before it, when nothing reads that parameter again: `f(a, (s32) E * K)` is `argN = (s32) E;` then `f(a, argN * K)`. The target converts into the saved register that held the parameter (`mfc1 $s0` where `$s0` was arg3) and multiplies from it, where the one-expression form converts into $v0. One N64 sound function (KMC GCC 2.7.2 -g): 75 -> 0. No loop or goto from that read to the end; the judge rejects a child that clobbers a value still read.",
+  "families": [
+    "converted_factor_into_dead_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<p>arg\\d+)\\b(?P<mid>(?:(?!\\b(?:arg[0-9]|for|while|do|goto)\\b)[\\s\\S])*?)^(?P<indent>[ \\t]*)(?P<head>@IDENT@[ \\t]*\\([^;{}\\n]*?)(?P<e>\\(s32\\)[ \\t]*@PARENS@)(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[^;{}\\n]*;)(?P<after>(?:(?!\\b(?:(?P=p)|for|while|do|goto)\\b)[\\s\\S])*)\\Z",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{mid}{indent}{p} = {e};\n{indent}{head}{p}{tail}{after}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "converted_factor_into_dead_parameter",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
