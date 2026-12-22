@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "do_while_stepped_offset_product",
+  "description": "A byte offset zeroed beside its counter before a do/while and stepped by a constant once a pass (`i = 0; off = 0; do { .. off += K; .. i += 1; } while (..);`, also as two steps in a row, `off += 6; off += 6;`), written as the counter's product at the top of the body (`off = i * (K);`), the offset's own start and steps dropped. The same values at every read: the offset is not named after its step or after the loop, and the counter is stepped only once. GCC 2.7.2 then reduces the offset itself, so its start comes after the other reduced pointers' in the preheader (`move $a2,$zero; move $a1,$a0; move $v1,$zero`, where ours zeroed the offset before copying the pointer). Case: a 22-instruction N64 matrix copy from a constant table (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), 10 -> 0.",
+  "families": [
+    "do_while_stepped_offset_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)(?P<off>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{[ \\t]*\\n(?![^{}]*\\b(?P=off)\\s*\\+=[^{}]*\\b(?P=off)\\s*\\+=)(?![^{}]*\\b(?:continue|goto)\\b)(?![^{}]*\\b(?P=off)\\s*(?:=(?!=)|\\+\\+|--|-=))(?![^{}]*\\b(?P=i)\\s*(?:=(?!=)|\\+\\+|\\+=|--|-=)[^{}]*\\b(?P=i)\\s*(?:=(?!=)|\\+\\+|\\+=|--|-=))(?P<inner>[ \\t]+)(?P<a>[^{}]*?;[ \\t]*\\n)(?P=inner)(?P=off)\\s*\\+=\\s*(?P<k>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*;[ \\t]*\\n(?![^{}]*\\b(?P=off)\\b)(?P<b>[^{}]*?)(?P=inner)(?P<step>(?P=i)\\s*(?:\\+=\\s*1|\\+\\+))\\s*;[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\((?P<cond>[^;{}\\n]*)\\)\\s*;(?![\\s\\S]*\\b(?P=off)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}do {\n{inner}{off} = {i} * ({k});\n{inner}{a}{b}{inner}{step};\n{lead}} while ({cond});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)(?P<off>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)do\\s*\\{[ \\t]*\\n(?![^{}]*\\b(?P=off)\\s*\\+=[^{}]*\\b(?P=off)\\s*\\+=[^{}]*\\b(?P=off)\\s*\\+=)(?![^{}]*\\b(?:continue|goto)\\b)(?![^{}]*\\b(?P=off)\\s*(?:=(?!=)|\\+\\+|--|-=))(?![^{}]*\\b(?P=i)\\s*(?:=(?!=)|\\+\\+|\\+=|--|-=)[^{}]*\\b(?P=i)\\s*(?:=(?!=)|\\+\\+|\\+=|--|-=))(?P<inner>[ \\t]+)(?P<a>[^{}]*?;[ \\t]*\\n)(?P=inner)(?P=off)\\s*\\+=\\s*(?P<k>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*;[ \\t]*\\n(?P=inner)(?P=off)\\s*\\+=\\s*(?P<k2>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*;[ \\t]*\\n(?![^{}]*\\b(?P=off)\\b)(?P<b>[^{}]*?)(?P=inner)(?P<step>(?P=i)\\s*(?:\\+=\\s*1|\\+\\+))\\s*;[ \\t]*\\n(?P=lead)\\}\\s*while\\s*\\((?P<cond>[^;{}\\n]*)\\)\\s*;(?![\\s\\S]*\\b(?P=off)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}do {\n{inner}{off} = {i} * ({k} + {k2});\n{inner}{a}{b}{inner}{step};\n{lead}} while ({cond});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "do_while_stepped_offset_product",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
