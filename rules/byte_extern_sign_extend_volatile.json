@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "byte_extern_sign_extend_volatile",
+  "description": "An extern byte array the target reads with `lbu` and then sign-extends by hand (`lbu $a0, %lo(G)($a0)` ... `sll $a0, $a0, 24; sra $a0, $a0, 24`) where ours reads it with one `lb`, declared `volatile`. combine folds the byte load into a following sign extension (`(s8) G[i]`, a `char` read, a `u8` cast to `s8`: every spelling gives `lb`) unless the memory is volatile, which combine never merges: the QImode load stays a zero-extending `lbu` and the extension stays two shifts. So the game's declaration was `volatile` (controller-pad bytes, here). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, an 88-instruction N64 analog-stick scaler: 2955 -> 405 alone; with reread_cast_pair_volatile, 0.",
+  "families": [
+    "byte_extern_sign_extend_volatile",
+    "byte_extern_sign_extend_volatile_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>char|s8|u8|signed char|unsigned char)[ \\t]+(?P<g>@IDENT@)[ \\t]*(?P<dim>\\[[^\\]\\n]*\\])[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^sll (?P=r), (?P=r), 24$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g}{dim};"
+    }
+  ],
+  "children": {
+    "all": "byte_extern_sign_extend_volatile",
+    "each": {
+      "family": "byte_extern_sign_extend_volatile_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

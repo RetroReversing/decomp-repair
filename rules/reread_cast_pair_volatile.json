@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "reread_cast_pair_volatile",
+  "description": "Two reads of one pointer through the same integer cast (`t = *(u16 *)p; t &= 0x20; if (t && (*(u16 *)p & 0x10))`, m2c's spelling of a flag word tested twice), where the target loads the word again after the first test's branch (`lhu $v0, 0x0($s1); andi $v0, $v0, 0x20; beql $v0, $zero, L; <slot>; lhu $v0, 0x0($s1)`) and ours tests one load twice: cse shares a plain read across the branch, so the game read it through a volatile lvalue (controller-pad state, here). Both casts are written `*(volatile u16 *)p`. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, an 88-instruction N64 analog-stick scaler: 2955 -> 2550 alone; with byte_extern_sign_extend_volatile, 0.",
+  "families": [
+    "reread_cast_pair_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<a>\\*[ \\t]*\\([ \\t]*)(?P<type>@INTEGER@)(?P<b>[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)\\b)(?P<mid>[^{}]*?)(?P<c>\\*[ \\t]*\\([ \\t]*)(?P=type)(?P<d>[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?P<op>lhu|lh|lbu|lb|lw) (?P<r>\\$\\w+), (?P<off>-?\\w+)\\((?P<base>\\$\\w+)\\)\\nandi (?P=r), (?P=r), \\w+\\nb\\w* (?P=r), [^\\n]+\\n[^\\n]+\\n(?P=op) \\$\\w+, (?P=off)\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{a}volatile {type}{b}{mid}{c}volatile {type}{d}"
+    }
+  ],
+  "children": {
+    "all": "reread_cast_pair_volatile"
+  }
+}
