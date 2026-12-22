@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "nested_guard_return_split_else",
+  "description": "m2c's `if (A) { if (B) { return R; } x = D; } else { x = E; }`, where the target tests A's result twice (KMC GCC 2.7.2 jump threading copies the second test and its delay slot: `beqz $a1, L; move $s2, $s3` before and after the inner guard, the comparison kept in a register), written as the early return and the if/else it was: `if (A && (B)) { return R; } if (A) { x = D; } else { x = E; }`. A is side-effect free (names, members, subscripts, comparisons and `&&` only, no `||`, assignment or call). Case: a 165-instruction N64 path length sum (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 215 -> 5 on the library's chain from the saved best, then pure_temp_inline 0.",
+  "families": [
+    "nested_guard_return_split_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>(?:[\\w \\t.\\[\\]<>&!]|[<>!=]=|->)+?)\\)\\s*\\{[ \\t]*\\n(?P<inner>[ \\t]+)if\\s*(?P<b>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*return(?P<r>[^;{}]*);[ \\t]*\\n(?P=inner)\\}[ \\t]*\\n(?P<then>(?:(?!\\breturn\\b|\\bgoto\\b|\\bbreak\\b|\\bcontinue\\b)[^{}])+?)(?P=lead)\\}\\s*else\\s*\\{(?P<else>[^{}]*)\\}",
+      "replace": "{lead}if ({a:strip} && {b}) {\n{inner}return{r};\n{lead}}\n{lead}if ({a:strip}) {\n{then}{lead}} else {{else}}"
+    }
+  ],
+  "children": {
+    "all": "nested_guard_return_split_else"
+  }
+}
