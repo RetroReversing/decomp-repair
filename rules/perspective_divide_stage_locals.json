@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "perspective_divide_stage_locals",
+  "description": "Stage the two compound numerators and shared denominator of a perspective divide (`denom = W; outX = (X) / denom; outY = (Y) / denom;`) into locals before both divisions (`{ f32 _proj_x = X; f32 _proj_y = Y; denom = W; outX = _proj_x / denom; outY = _proj_y / denom; }`). m2c hoists the shared denominator first and inlines the numerators into the division statements, preventing IDO/GCC from computing X, Y, W in order before emitting the back-to-back `div.s` instructions. Gated on two consecutive `div.s` instructions in the target assembly.",
+  "families": [
+    "perspective_divide_stage_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<denom>@IDENT@)\\s*=\\s*(?P<den_expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs_x>[^;=\\n{}]+?)\\s*=\\s*(?P<num_x>[^;\\n{}]*[+\\-*\\(][^;\\n{}]*)\\s*/\\s*(?P=denom)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs_y>[^;=\\n{}]+?)\\s*=\\s*(?P<num_y>[^;\\n{}]*[+\\-*\\(][^;\\n{}]*)\\s*/\\s*(?P=denom)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs_x",
+            "from": [
+              "lhs_y",
+              "denom"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lhs_y",
+            "from": [
+              "denom"
+            ]
+          }
+        },
+        {
+          "asm_matches": "div\\.s\\b.*\\ndiv\\.s\\b"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 _proj_x = {num_x:strip};\n{lead}    f32 _proj_y = {num_y:strip};\n{lead}    {denom} = {den_expr:strip};\n{lead}    {lhs_x:strip} = _proj_x / {denom};\n{lead}    {lhs_y:strip} = _proj_y / {denom};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "perspective_divide_stage_locals"
+  }
+}
