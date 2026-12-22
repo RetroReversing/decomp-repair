@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_slot_store_before_call",
-  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces). A second site takes a field store through a cast pointer sum (`*(s32 *)((u8 *)p + 0x1C) = 0;`, slot `sw $zero, 0x1C($s0)`) after a call, the call's fences (`{ { f(); } }`, `do { f(); } while (0);`, two deep at most) kept around it.",
+  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces). A second site takes a field store through a cast pointer sum (`*(s32 *)((u8 *)p + 0x1C) = 0;`, slot `sw $zero, 0x1C($s0)`) after a call, the call's fences (`{ { f(); } }`, `do { f(); } while (0);`, two deep at most) kept around it. A third site takes a byte subscript store of an earlier value (`r = f(3); p[0x43C] = t;`, slot `sb $v0, 0x43C($s2)`: the first call's `$v0` stored in the second call's slot) after a call whose result is assigned, the store's value and base not that result: `p[0x43C] = t; r = f(3);`.",
   "families": [
     "call_slot_store_before_call"
   ],
@@ -35,6 +35,31 @@
         }
       ],
       "replace": "{lead}{lhs} = {k};\n{lead}{open}{f}({args});{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=\\S)(?![^;\\n]*[ \\t]{2})(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\((?P<args>(?:[^;{}()\\\"'\\s][^;{}()\\\"'\\n]*)?)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lhs>(?P<b>@IDENT@)[ \\t]*\\[[ \\t]*(?P<off>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\])[ \\t]*=[ \\t]*(?P<k>-?[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^jal {f}\\nsb \\$\\w+, {off}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = {k};\n{lead}{r} = {f}({args});"
     }
   ],
   "children": {
