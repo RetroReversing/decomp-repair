@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "inline_global_loop_bound",
-  "description": "inline a hoisted global loop bound back into `for (i = 0; i < D_...; i++)`.  When GCC 2.7.2 compiles `for (i = 0; i < D_80085608; i++)`, it loads `D_80085608` into `$v0` for the entry `blez $v0` guard and copies `move $a1, $v0` for the loop bound. Hoisting `s32 n = D_80085608;` into a local eliminates that `move`, causing a 1-insn diff.",
+  "description": "inline a hoisted global loop bound back into `for (i = 0; i < D_...; i++)`.  When GCC 2.7.2 compiles `for (i = 0; i < D_80085608; i++)`, it loads `D_80085608` into `$v0` for the entry `blez $v0` guard and copies `move $a1, $v0` for the loop bound. Hoisting `s32 n = D_80085608;` into a local eliminates that `move`, causing a 1-insn diff. The cached read may carry m2c's cast (`n = (s16)D_800E2184;`: the cast goes into the test with the global, or a u16 global is read with `lhu` where the target has `lh`), the `for` may have no initialiser, and m2c's form of the same loop, `n = G; if (i < n) { .. do { .. } while (i < n); }`, gets the global in the guard and the test (the second site; KMC GCC 2.7.2, a 74-instruction N64 list-removal routine: the target's `addu $a2, $v1, $zero` in the guard's delay slot).",
   "families": [
     "inline_global_loop_bound"
   ],
@@ -11,8 +11,12 @@
   "order": 93,
   "sites": [
     {
-      "match": "(?:(?:s32|u32|int)\\s+)?(?P<var>@IDENT@)\\s*=\\s*(?P<glob>D_[0-9A-Fa-f]{8})\\s*;\\s*(?P<head>for\\s*\\([^;]+;\\s*@IDENT@\\s*<) (?P=var)(?P<tail>\\s*;)",
+      "match": "(?:(?:s32|u32|int)\\s+)?(?P<var>@IDENT@)\\s*=\\s*(?P<glob>(?:\\(\\s*(?:@INTEGER@)\\s*\\)\\s*)?D_[0-9A-Fa-f]{8})\\s*;\\s*(?P<head>for\\s*\\([^;]*;\\s*@IDENT@\\s*<) (?P=var)(?P<tail>\\s*;)",
       "replace": "{head} {glob}{tail}"
+    },
+    {
+      "match": "(?:(?:s32|u32|int)\\s+)?(?P<var>@IDENT@)\\s*=\\s*(?P<glob>(?:\\(\\s*(?:@INTEGER@)\\s*\\)\\s*)?D_[0-9A-Fa-f]{8})\\s*;[ \\t]*\\n(?P<guard>[ \\t]*if\\s*\\(\\s*(?P<i>@IDENT@)\\s*<)\\s*(?P=var)(?P<body>\\s*\\)\\s*\\{(?:(?!\\b(?P=var)\\b)[\\s\\S])*?\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<)\\s*(?P=var)(?P<tail>\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=var)\\b)",
+      "replace": "{guard} {glob}{body} {glob}{tail}"
     }
   ],
   "children": {
