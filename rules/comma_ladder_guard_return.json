@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "comma_ladder_guard_return",
+  "description": "m2c's `||` guard whose last operand sets the result in a comma, `if ((A) || (v = K, (B))) { ... return r; } return v;`, written as the guard clause with the body after it: `if (!(A) && (v = K, !(B))) { return v; } { ... }` (the same in every path: the trailing `return v;` stays for a body that falls out). The second site is goto_return_block_into_guard's: the inner guard that only jumps to a `return` run at the function's end gets that run in its arm. KMC GCC 2.7.2 then keeps the body's failure return between the guard and the success code (`bnez; ...; j end; move $v0, $zero`), and an outer test that fails jumps into it, as the target has. Each step alone leaves the score unchanged, so one child holds both. Case: a 28-instruction N64 sound-slot lookup (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 330 -> 0.",
+  "families": [
+    "comma_ladder_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<a>\\([^;{}?\\n]+?\\))[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?\\d+)[ \\t]*,[ \\t]*(?P<b>\\([^;{}?,\\n]+?\\))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{",
+      "replace": "{ind}if (!({a}) && ({v} = {k}, !({b}))) {\n{ind}    return {v};\n{ind}}\n{ind}{"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<lind>[ \\t]*)(?P=lab):[ \\t]*\\n(?P<blk>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?return[^;{}]*;)(?P<end>\\s*\\})",
+      "replace": "{ind}if ({c}) {\n{lab}:\n{blk}\n{ind}}\n{mid}{lind}goto {lab};{end}"
+    }
+  ],
+  "children": {
+    "all": "comma_ladder_guard_return"
+  }
+}
