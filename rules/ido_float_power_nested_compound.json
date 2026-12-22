@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "ido_float_power_nested_compound",
+  "description": "m2c's copies of a float raised to the eighth power by three squarings (`t1 = v * v; v = t1; t2 = v * t1; v = t2; t3 = v * t2;`, then `t3` read once or twice), written as the source had it, `v *= (v *= (v *= v));` with `v` read after it and the three temporaries' declarations dropped (IDO -O1 gives each unread local a frame home). IDO keeps each inner product in a saved float register across its store to `v`'s home; the target's three products stored to one stack slot guard it, since m2c loses the third store and so a later read of `v`. First step of 1520 -> 0 on a volume-ramp rate function (IDO 5.3 -O1 -mips1): 1520 -> 1121.",
+  "families": [
+    "ido_float_power_nested_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<la>^[ \\t]*)(?P<tya>f32|f64)[ \\t]+(?P<a>@IDENT@);[ \\t]*\\n(?P<m1>[^{}]*?)^[ \\t]*(?P=tya)[ \\t]+(?P<b>@IDENT@);[ \\t]*\\n(?P<m2>[^{}]*?)^[ \\t]*(?P=tya)[ \\t]+(?P<c>@IDENT@);[ \\t]*\\n(?P<m3>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<t1>(?:(?P=a)|(?P=b)|(?P=c)))\\s*=\\s*(?P<v>@IDENT@)\\s*\\*\\s*(?P=v)\\s*;\\s*(?P=v)\\s*=\\s*(?P=t1)\\s*;\\s*(?P<t2>(?:(?P=a)|(?P=b)|(?P=c)))\\s*=\\s*(?:(?P=v)\\s*\\*\\s*(?P=t1)|(?P=t1)\\s*\\*\\s*(?P=v))\\s*;\\s*(?P=v)\\s*=\\s*(?P=t2)\\s*;\\s*(?P<t3>(?:(?P=a)|(?P=b)|(?P=c)))\\s*=\\s*(?:(?P=v)\\s*\\*\\s*(?P=t2)|(?P=t2)\\s*\\*\\s*(?P=v))\\s*;(?P<r1>[^;{}]*?(?:;[^;{}]*?)?)\\b(?P=t3)\\b(?P<r2>[^;{}]*?(?:;[^;{}]*?)?)\\b(?P=t3)\\b(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "t1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t3",
+            "from": [
+              "t1",
+              "t2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^mul\\.[sd] (?P<x>\\$f\\w+), [^;]*?\\nswc1 (?P=x), (?P<k>0x\\w+)\\(\\$sp\\)[^;]*?\\nmul\\.[sd] (?P<y>\\$f\\w+), [^;]*?\\nswc1 (?P=y), (?P=k)\\(\\$sp\\)[^;]*?\\nmul\\.[sd] (?P<z>\\$f\\w+), [^;]*?\\nswc1 (?P=z), (?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{m1}{m2}{m3}{lead}{v} *= ({v} *= ({v} *= {v}));{r1}{v}{r2}{v}"
+    },
+    {
+      "match": "(?P<la>^[ \\t]*)(?P<tya>f32|f64)[ \\t]+(?P<a>@IDENT@);[ \\t]*\\n(?P<m1>[^{}]*?)^[ \\t]*(?P=tya)[ \\t]+(?P<b>@IDENT@);[ \\t]*\\n(?P<m2>[^{}]*?)^[ \\t]*(?P=tya)[ \\t]+(?P<c>@IDENT@);[ \\t]*\\n(?P<m3>[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<t1>(?:(?P=a)|(?P=b)|(?P=c)))\\s*=\\s*(?P<v>@IDENT@)\\s*\\*\\s*(?P=v)\\s*;\\s*(?P=v)\\s*=\\s*(?P=t1)\\s*;\\s*(?P<t2>(?:(?P=a)|(?P=b)|(?P=c)))\\s*=\\s*(?:(?P=v)\\s*\\*\\s*(?P=t1)|(?P=t1)\\s*\\*\\s*(?P=v))\\s*;\\s*(?P=v)\\s*=\\s*(?P=t2)\\s*;\\s*(?P<t3>(?:(?P=a)|(?P=b)|(?P=c)))\\s*=\\s*(?:(?P=v)\\s*\\*\\s*(?P=t2)|(?P=t2)\\s*\\*\\s*(?P=v))\\s*;(?P<r1>[^;{}]*?(?:;[^;{}]*?)?)\\b(?P=t3)\\b(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "t1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t3",
+            "from": [
+              "t1",
+              "t2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^mul\\.[sd] (?P<x>\\$f\\w+), [^;]*?\\nswc1 (?P=x), (?P<k>0x\\w+)\\(\\$sp\\)[^;]*?\\nmul\\.[sd] (?P<y>\\$f\\w+), [^;]*?\\nswc1 (?P=y), (?P=k)\\(\\$sp\\)[^;]*?\\nmul\\.[sd] (?P<z>\\$f\\w+), [^;]*?\\nswc1 (?P=z), (?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{m1}{m2}{m3}{lead}{v} *= ({v} *= ({v} *= {v}));{r1}{v}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_power_nested_compound"
+  }
+}
