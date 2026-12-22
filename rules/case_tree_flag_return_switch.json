@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "case_tree_flag_return_switch",
+  "description": "m2c's balanced compare tree for a four-case `switch` whose cases all return one constant and whose default returns another, read back through a result local, a comma condition and a `goto`: `if (v != P) { if (v < K) { x = R; if (v != A) { return F; } return x; } if ((v == B) || (x = F, (v == C))) { goto L; } return x; } L: x = R; return x;`, written back as `switch (v) { case P: case A: case B: case C: return R; default: return F; }`. The label must have no other `goto`. Case: a 23-instruction N64 character classifier (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 600 -> 0.",
+  "families": [
+    "case_tree_flag_return_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<p>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<r>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*return\\s+(?P<f>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}\\s*return\\s+(?P=x)\\s*;\\s*\\}\\s*if\\s*\\(\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=x)\\s*=\\s*(?P=f)\\s*,\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\)\\s*\\)\\s*\\{\\s*goto\\s+(?P<lbl>@IDENT@)\\s*;\\s*\\}\\s*return\\s+(?P=x)\\s*;\\s*\\}\\s*(?P=lbl)\\s*:\\s*(?P=x)\\s*=\\s*(?P=r)\\s*;\\s*return\\s+(?P=x)\\s*;(?![\\s\\S]*\\bgoto\\s+(?P=lbl)\\b)",
+      "replace": "{lead}switch ({v}) {\n{lead}case {p}:\n{lead}case {a}:\n{lead}case {b}:\n{lead}case {c}:\n{lead}    return {r};\n{lead}default:\n{lead}    return {f};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "case_tree_flag_return_switch"
+  }
+}
