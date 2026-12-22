@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "nested_call_result_guards_into_parameter",
+  "description": "A body of `s32 t; if (p != 0) { t = f(.., q); if (t != -1) { return g(..t..); } } return K;` where q is not used again: two guard returns with f's result written back into q (KMC GCC 2.7.2 -g; either half alone ties). Also where the last call was written `g(arg0, t, q, ..)` and the target passes its second parameter from a saved register: `g(arg0, arg1, q, ..)`. Case: an N64 part drawer, 190 -> 0.",
+  "families": [
+    "nested_call_result_guards_into_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\{)\\s*(?:@INTEGER@)\\s+(?P<t>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P<c>@IDENT@)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{\\s*(?P=t)\\s*=\\s*(?P<f>@IDENT@)\\s*\\((?P<fargs>(?:[^;{}]*,\\s*)?)(?P<q>@IDENT@)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<s>-?\\w+)\\s*\\)\\s*\\{\\s*return\\s+(?P<g>@IDENT@\\s*\\((?:(?!\\b(?P=q)\\b|\\b(?P=t)\\b)[^;{}])*?)\\b(?P=t)\\b(?P<g2>(?:(?!\\b(?P=q)\\b|\\b(?P=t)\\b)[^;{}])*)\\)\\s*;\\s*\\}\\s*return\\s+(?P<k>-?\\w+)\\s*;\\s*\\}\\s*return\\s+(?P=k)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "q",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}\n    if ({c} == 0) {\n        return {k};\n    }\n    {q} = {f}({fargs}{q});\n    if ({q} == {s}) {\n        return {k};\n    }\n    return {g}{q}{g2});\n}"
+    },
+    {
+      "match": "(?P<head>\\{)\\s*(?:@INTEGER@)\\s+(?P<t>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P<c>@IDENT@)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{\\s*(?P=t)\\s*=\\s*(?P<f>@IDENT@)\\s*\\((?P<fargs>(?:[^;{}]*,\\s*)?)(?P<q>@IDENT@)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<s>-?\\w+)\\s*\\)\\s*\\{\\s*return\\s+(?P<g>@IDENT@\\s*\\((?:(?!\\b(?P=q)\\b|\\b(?P=t)\\b)[^;{}])*?)\\b(?P=t)\\b(?P<g2>(?:(?!\\b(?P=q)\\b|\\b(?P=t)\\b)[^;{}])*)\\)\\s*;\\s*\\}\\s*\\}\\s*return\\s+(?P<k>-?\\w+)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "q",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}\n    if ({c} == 0) {\n        return {k};\n    }\n    {q} = {f}({fargs}{q});\n    if ({q} == {s}) {\n        return {k};\n    }\n    return {g}{q}{g2});\n}"
+    },
+    {
+      "match": "(?P<head>\\{)\\s*(?:@INTEGER@)\\s+(?P<t>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P<c>@IDENT@)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{\\s*(?P=t)\\s*=\\s*(?P<f>@IDENT@)\\s*\\((?P<fargs>(?:[^;{}]*,\\s*)?)(?P<q>@IDENT@)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<s>-?\\w+)\\s*\\)\\s*\\{\\s*return\\s+(?P<callee>@IDENT@)\\s*\\(\\s*arg0\\s*,\\s*(?P=t)\\s*,\\s*(?P=q)\\b(?P<rest>(?:(?!\\b(?P=q)\\b|\\barg1\\b|\\b(?P=t)\\b)[^;{}])*)\\)\\s*;\\s*\\}\\s*return\\s+(?P<k>-?\\w+)\\s*;\\s*\\}\\s*return\\s+(?P=k)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "q",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?:addu|move) \\$(?P<r>s[0-7]), \\$a1(?:, \\$zero)?\\n[\\s\\S]*\\n(?:addu|move) \\$a1, \\$(?P=r)(?:, \\$zero)?\\n(?:(?!jal )[^\\n]*\\n)?jal {callee}\\n"
+        }
+      ],
+      "replace": "{head}\n    if ({c} == 0) {\n        return {k};\n    }\n    {q} = {f}({fargs}{q});\n    if ({q} == {s}) {\n        return {k};\n    }\n    return {callee}(arg0, arg1, {q}{rest});\n}"
+    },
+    {
+      "match": "(?P<head>\\{)\\s*(?:@INTEGER@)\\s+(?P<t>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P<c>@IDENT@)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{\\s*(?P=t)\\s*=\\s*(?P<f>@IDENT@)\\s*\\((?P<fargs>(?:[^;{}]*,\\s*)?)(?P<q>@IDENT@)\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<s>-?\\w+)\\s*\\)\\s*\\{\\s*return\\s+(?P<callee>@IDENT@)\\s*\\(\\s*arg0\\s*,\\s*(?P=t)\\s*,\\s*(?P=q)\\b(?P<rest>(?:(?!\\b(?P=q)\\b|\\barg1\\b|\\b(?P=t)\\b)[^;{}])*)\\)\\s*;\\s*\\}\\s*\\}\\s*return\\s+(?P<k>-?\\w+)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "q",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?:addu|move) \\$(?P<r>s[0-7]), \\$a1(?:, \\$zero)?\\n[\\s\\S]*\\n(?:addu|move) \\$a1, \\$(?P=r)(?:, \\$zero)?\\n(?:(?!jal )[^\\n]*\\n)?jal {callee}\\n"
+        }
+      ],
+      "replace": "{head}\n    if ({c} == 0) {\n        return {k};\n    }\n    {q} = {f}({fargs}{q});\n    if ({q} == {s}) {\n        return {k};\n    }\n    return {callee}(arg0, arg1, {q}{rest});\n}"
+    }
+  ],
+  "children": {
+    "all": "nested_call_result_guards_into_parameter"
+  }
+}
