@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "halfword_shift_mask_word_local",
+  "description": "A halfword local loaded once from a halfword and then only shifted right in place, `s16 m; m = *(s16 *) p; .. m = (s16) (m >> 1);` (one or two shifts, no other write, step or address), declared as the word it was, the casts dropped: `s32 m; .. m = m >> 1;`. The value always fits a halfword, so the program is the same. m2c types the local from its `lh`; IDO then narrows after each shift (`sll 16; sra 16`) where the target has `sra $t, $m, 1; or $m, $t, $zero`. widen_signed_shift_locals refuses a write that reads the local itself. Case: a 152-instruction N64 keyframe step (IDO 5.3 -O2 -mips2), 3700 from 7070 after ido_countdown_remainder_unrolled_for, 5640 -> 2205 after the sums and the record pointer.",
+  "families": [
+    "halfword_shift_mask_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*)(?:s16|short) (?P<v>@IDENT@);(?P<h>(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*?)(?P<i>\\b(?P=v) = [^;\\n]*\\bs16 \\*[^;\\n]*;)(?P<g0>(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*?)\\b(?P=v) = \\(s16\\) ?\\((?P=v) >> (?P<k0>\\d+)\\);(?P<g1>(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*?)\\b(?P=v) = \\(s16\\) ?\\((?P=v) >> (?P<k1>\\d+)\\);(?=(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [\\s\\S]*^sra (?P<t>\\$\\w+), (?P=r), {k0}\\n[\\s\\S]{0,160}?^or (?P=r), (?P=t), \\$zero$"
+        }
+      ],
+      "replace": "{d}s32 {v};{h}{i}{g0}{v} = {v} >> {k0};{g1}{v} = {v} >> {k1};"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)(?:s16|short) (?P<v>@IDENT@);(?P<h>(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*?)(?P<i>\\b(?P=v) = [^;\\n]*\\bs16 \\*[^;\\n]*;)(?P<g0>(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*?)\\b(?P=v) = \\(s16\\) ?\\((?P=v) >> (?P<k0>\\d+)\\);(?=(?:(?!&(?P=v)\\b|\\+\\+(?P=v)\\b|--(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--| [-+*/%|&^]?=(?!=)| <<=| >>=))[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [\\s\\S]*^sra (?P<t>\\$\\w+), (?P=r), {k0}\\n[\\s\\S]{0,160}?^or (?P=r), (?P=t), \\$zero$"
+        }
+      ],
+      "replace": "{d}s32 {v};{h}{i}{g0}{v} = {v} >> {k0};"
+    }
+  ],
+  "children": {
+    "all": "halfword_shift_mask_word_local"
+  }
+}

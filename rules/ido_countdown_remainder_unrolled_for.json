@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_countdown_remainder_unrolled_for",
-  "description": "A count-down loop IDO's uopt unrolled four times, kept in the draft as the target shows it (`if (n != 0) { r = -(n & 3); if (r != 0) { e = n + r; do { BODY n--; p += K; } while (n != e); } if (n != 0) { do { n -= 4; BODY x4 p += 4 * K; } while (n != 0); } }`), written as the one loop it was, `for (; n != 0; n--) { BODY p += K; }`. IDO -O2 makes the remainder loop (`andi 0x3; negu`) and the four copies itself, and unrolls the written-out ones again, so no spelling of the copies is exact. Three sites: the copies in full (the four statements of the second loop must be the remainder loop's own with another offset), and m2c's form, whose remainder loop jumps into the second one with a `goto`, the body plain statements or (third site) holding one guarded update, `n -= 1; if (F(p, 0x10) != 0) { .. } p += K;`. Case: newtetris/func_800AA980, 99 instructions, IDO 5.3 -O2 -mips2: 11000 -> 2970 alone, and 0 with pointer_null_test_word_reread and stored_relocated_pointer_reread. Third site: newtetris/func_800ABAB8 (171 instructions, IDO 5.3 -O2 -mips2), m2c's draft 18474 -> 9777 with the plain loops, 3838 with the guarded one too. The second site also takes m2c's label written before the second loop's `do {` instead of inside it, and a fourth site the form whose guard block ends by reading the count again for the next loop (`.. } n = F(p, 0xC0); }`): that read goes after the loop, unguarded. Case: newtetris/func_800ACEA0 (160 instructions, IDO 5.3 -O2 -mips2), m2c's draft 17476 -> 1959.",
+  "description": "A count-down loop IDO's uopt unrolled four times, kept in the draft as the target shows it (`if (n != 0) { r = -(n & 3); if (r != 0) { e = n + r; do { BODY n--; p += K; } while (n != e); } if (n != 0) { do { n -= 4; BODY x4 p += 4 * K; } while (n != 0); } }`), written as the one loop it was, `for (; n != 0; n--) { BODY p += K; }`. IDO -O2 makes the remainder loop (`andi 0x3; negu`) and the four copies itself, and unrolls the written-out ones again, so no spelling of the copies is exact. Three sites: the copies in full (the four statements of the second loop must be the remainder loop's own with another offset), and m2c's form, whose remainder loop jumps into the second one with a `goto`, the body plain statements or (third site) holding one guarded update, `n -= 1; if (F(p, 0x10) != 0) { .. } p += K;`. Case: newtetris/func_800AA980, 99 instructions, IDO 5.3 -O2 -mips2: 11000 -> 2970 alone, and 0 with pointer_null_test_word_reread and stored_relocated_pointer_reread. Third site: newtetris/func_800ABAB8 (171 instructions, IDO 5.3 -O2 -mips2), m2c's draft 18474 -> 9777 with the plain loops, 3838 with the guarded one too. The second site also takes m2c's label written before the second loop's `do {` instead of inside it, and a fourth site the form whose guard block ends by reading the count again for the next loop (`.. } n = F(p, 0xC0); }`): that read goes after the loop, unguarded. Case: newtetris/func_800ACEA0 (160 instructions, IDO 5.3 -O2 -mips2), m2c's draft 17476 -> 1959. A fifth site takes a body that starts with an `if`/`else` (`if (m & 1) { *d = *s; s += 4; } else { *d = 0.0f; } n -= 1; d += 4; m = m >> 1;`), its steps after the test and the unrolled copy's own temporaries anywhere in it. Case: a 152-instruction N64 keyframe step (IDO 5.3 -O2 -mips2), m2c's draft 18582 -> 7070.",
   "families": [
     "ido_countdown_remainder_unrolled_for"
   ],
@@ -69,6 +69,21 @@
         }
       ],
       "replace": "{lead}for (; {n} != 0; {n}--) {\n{x}{y}{lead}}\n{lead}{n} = {again};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@)\\s*=\\s*-\\s*\\(\\s*(?P=n)\\s*&\\s*3\\s*\\)\\s*;\\s*(?P<e>@IDENT@)\\s*=\\s*(?:(?P=n)\\s*\\+\\s*(?P=r)|(?P=r)\\s*\\+\\s*(?P=n))\\s*;\\s*if\\s*\\(\\s*(?P=r)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<x>(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*\\{(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*\\}\\s*else\\s*\\{(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*\\}[ \\t]*\\n(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*?)[ \\t]*(?P=n)\\s*-=\\s*1\\s*;[ \\t]*\\n(?P<y>(?:(?!\\b(?:(?P=n)|(?P=e)|(?P=r))\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?:(?P=e)\\s*!=\\s*(?P=n)|(?P=n)\\s*!=\\s*(?P=e))\\s*\\)\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?:do\\s*\\{\\s*(?P=l)\\s*:|(?P=l)\\s*:\\s*do\\s*\\{)(?:(?!\\bdo\\b|\\bwhile\\b)[\\s\\S])*?\\b(?P=n)\\s*-=\\s*4\\s*;(?:(?!\\bdo\\b|\\bwhile\\b)[\\s\\S])*?\\}\\s*while\\s*\\(\\s*(?P=n)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0x3\\n(?:negu|neg) (?P=r), (?P=r)$"
+        }
+      ],
+      "replace": "{lead}for (; {n} != 0; {n}--) {\n{x}{y}{lead}}"
     }
   ],
   "children": {
