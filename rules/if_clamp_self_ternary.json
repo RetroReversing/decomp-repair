@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "if_clamp_self_ternary",
+  "description": "A single-arm float clamp written as an `if` statement (`if (x < K) { x = K; }` or `if (x < K) x = K;`, with `<`, `<=`, `>`, `>=` and no `else`), rewritten as a self-assigning ternary (`x = (x < K) ? K : x;`). Under IDO 7.1 NCC (`ido-7.1-ncc -O2`), the `if` form moves `x` into its destination register before the compare and folds the following arithmetic into a `bc1fl` delay slot, whereas the ternary introduces a return-value temporary (`bc1fl; mov.s $f14, $f0; b; mov.s $f12, $f2; mov.s $f14, $f0; b; mov.s $f12, $f14`) and shifts uopt float register priority so `x` takes `$f12` ahead of the derived ratio in `$f14`. Measured on N64 `aero-fighters-assaul/func_802B4C6C` (`ido-7.1-ncc -O2 -mips2 -G 0`): 1230 -> 0 with both clamp sites rewritten.",
+  "families": [
+    "if_clamp_self_ternary",
+    "if_clamp_self_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1fl",
+        "bc1tl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*(?P<op><=|>=|<|>)\\s*(?P<bound>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P<rhs>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "rhs",
+            "of": [
+              "bound"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = ({var} {op} {bound:strip}) ? {bound:strip} : {var};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*(?P<op><=|>=|<|>)\\s*(?P<bound>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*\\)\\s*(?P=var)\\s*=\\s*(?P<rhs>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)\\s*;(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "rhs",
+            "of": [
+              "bound"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = ({var} {op} {bound:strip}) ? {bound:strip} : {var};"
+    }
+  ],
+  "children": {
+    "all": "if_clamp_self_ternary",
+    "each": {
+      "family": "if_clamp_self_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
