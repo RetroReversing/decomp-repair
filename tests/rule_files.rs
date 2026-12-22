@@ -724,3 +724,18 @@ fn a_gate_on_a_mnemonic_with_a_digit_holds() {
     // an op the listing lacks still shuts the gate
     assert!(rule(r#"["swc1"]"#).apply(SOURCE, "f", asm, "").is_empty());
 }
+
+#[test]
+fn an_asm_capture_is_written_into_the_code_and_its_extern() {
+    let text = r#"{"schema": 1, "id": "touch", "families": ["touch"], "sites": [
+      {"match": "^(?P<lead>    )(?=g)", "where": [{"asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\((?P<s>\\w+)\\)\\nlhu (?P=r), 0x0\\((?P=r)\\)$", "unnamed_in_body": "s"}],
+       "replace": "{lead}(void)*(volatile u16 *)&{asm:s};\n{lead}"}], "children": {"all": "touch"},
+      "prepend_unless_declared": {"pattern": "\\b{asm:s}\\b", "text": "extern u16 {asm:s};\n"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "touch.json").unwrap();
+    let asm = "addiu $v0, $v0, %lo(D_1)\nlhu $v0, 0x0($v0)\naddiu $v1, $v1, %lo(D_2)\nlhu $v1, 0x0($v1)\n";
+    let got = rule.apply("void f(void) {\n    g();\n}\n", "f", asm, "");
+    assert_eq!(got[0].1, "extern u16 D_1;\nvoid f(void) {\n    (void)*(volatile u16 *)&D_1;\n    g();\n}\n");
+    // a symbol the body already names is passed over for the next
+    let got = rule.apply("void f(void) {\n    g(D_1);\n}\n", "f", asm, "u16 D_2;\n");
+    assert_eq!(got[0].1, "void f(void) {\n    (void)*(volatile u16 *)&D_2;\n    g(D_1);\n}\n");
+}
