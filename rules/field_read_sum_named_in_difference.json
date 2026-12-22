@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "field_read_sum_named_in_difference",
+  "description": "A difference whose subtrahend is a member read plus a constant, `x - (p->i + 1)`, with the sum named by an assignment inside the expression, `x - (sum = p->i + 1)`. GCC folds `x - (i + 1)` into `(x - i) - 1` (`addiu $v0, $v0, -1; subu`); the assignment is a node fold() does not split, so the target's `addiu $v0, $v0, 1; subu $v1, $v1, $v0` stays. named_sum_difference names only a plain local's sum. The statement is wrapped in a block on its own line for the declaration. Case: an N64 racing game's track sample update (69 instructions, gcc-2.7.2-kmc -O2 -g): 410 -> 30, and 0 with float_delta_far_read_first.",
+  "families": [
+    "field_read_sum_named_in_difference",
+    "field_read_sum_named_in_difference_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    },
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<pre>(?:M2C_FIELD\\(|@IDENT@)[^;{}=\\n]* = [^;{}\\n]*?) - \\((?P<read>M2C_FIELD\\([^;\\n]+?, s32 \\*, \\w+\\)|@IDENT@->[\\w.>-]*\\b) \\+ (?P<k>\\d+)\\)(?P<post>[^;{}\\n]*);",
+      "replace": "{ind}{ s32 named_term; {pre} - (named_term = {read} + {k}){post}; }"
+    }
+  ],
+  "children": {
+    "all": "field_read_sum_named_in_difference",
+    "each": {
+      "family": "field_read_sum_named_in_difference_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

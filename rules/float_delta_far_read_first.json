@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_delta_far_read_first",
+  "description": "A float difference whose first operand is read into a local before it (`low = a->h; d = (b->h - low) * k;`), with the other field read first into a block local: `{ f32 far = b->h; low = a->h; d = (far - low) * k; }`. The target loads b's pointer and height before a's (`lw $v0, 8; lw $v1, 4; lwc1 0($v0); lwc1 0($v1); sub.s`); read inline in the difference, KMC GCC 2.7.2 loads the local's field first. No line is added, so a -g line table keeps its shape. Case: an N64 racing game's track sample update (69 instructions, gcc-2.7.2-kmc -O2 -g): 410 -> 380, and 30 -> 0 with field_read_sum_named_in_difference.",
+  "families": [
+    "float_delta_far_read_first",
+    "float_delta_far_read_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<low>@IDENT@) = (?P<lread>(?:M2C_FIELD\\([^;\\n]+?, f32 \\*, \\w+\\)|@IDENT@->[\\w.>-]*\\b));\\n(?P<ind2>[ \\t]*)(?P<d>@IDENT@) = \\((?P<high>(?:M2C_FIELD\\([^;\\n]+?, f32 \\*, \\w+\\)|@IDENT@->[\\w.>-]*\\b)) - (?P=low)\\)(?P<rest> \\* [^;{}\\n]+);",
+      "replace": "{ind}{ f32 delta_far = {high}; {low} = {lread};\n{ind2}{d} = (delta_far - {low}){rest}; }"
+    }
+  ],
+  "children": {
+    "all": "float_delta_far_read_first",
+    "each": {
+      "family": "float_delta_far_read_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
