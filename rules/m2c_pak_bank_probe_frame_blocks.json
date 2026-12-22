@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_pak_bank_probe_frame_blocks",
+  "description": "m2c's draft of libultra's controller pak bank probe (the pak ID repair and its kin): each 32-byte block read into the frame is the scalars it could name (`u8 sp7D; u8 sp7C; u8 sp5C; M2C_UNK sp9C;`), the four page numbers a halfword each, a call's status a local for each call, and every loop a pointer walk or gotos. The draft does not compile (the end address is compared as an unknown type). Written as what it was: `u8 sp7C[0x20]; u8 sp5C[0x20]; u16 sp48[4];`, one status local, `for (i = 1; i < 0x20; i++) { sp7C[i] = ~sp7C[i]; }`, the compare with a `break`, `do { .. } while (bank < 0x3E);` round the banks, the page writes and the final compare (which IDO unrolls four times) as `for` loops, and the bank a word, not m2c's s8. The frame gives the declarations: one word above the blocks, three between them and the page numbers. All in one child, since half of it does not compile. Case: 212 instructions in an N64 puzzle game (ido-5.3 -O2 -mips2 -G 0), no score -> 675, then low_first_word_pair_u64_copy 140 and masked_halfword_store_before_byte 0.",
+  "families": [
+    "m2c_pak_bank_probe_frame_blocks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "not"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_UNK (?P<end>sp[0-9A-F]+);\\n[ \\t]*u8 (?P<a1>sp[0-9A-F]+);\\n[ \\t]*u8 (?P<a>sp[0-9A-F]+);\\n[ \\t]*u8 (?P<b>sp[0-9A-F]+);\\n[ \\t]*M2C_UNK (?P<wend>sp[0-9A-F]+);\\n[ \\t]*s16 sp[0-9A-F]+;\\n[ \\t]*s16 sp[0-9A-F]+;\\n[ \\t]*s16 sp[0-9A-F]+;\\n[ \\t]*u16 (?P<w>sp[0-9A-F]+);\\n[ \\t]*s32 temp_v0;\\n[^=(]*?(?P<f>^[ \\t]*s32 (?!temp)@IDENT@;\\n)[ \\t]*s(?:8|32) (?P<n>@IDENT@);\\n[^=(]*?;\\n(?=[ \\t]*\\n[\\s\\S]*?^[ \\t]*(?P=a) = (?P=n) \\| 0x80;[\\s\\S]*?< \\(u32\\) &(?P=end)\\);)",
+      "replace": "{i}s32 temp_v0;\n{i}u8 {a}[0x20];\n{i}u8 {b}[0x20];\n{f}{i}s32 {n};\n{i}s32 i;\n{i}u16 {w}[4];\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>temp_v0_\\d+) = (?P<call>[^;&]*|[^;&]* & 0xFF\\));\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<j>[ \\t]*)return (?P=v);",
+      "replace": "{i}temp_v0 = {call};\n{i}if (temp_v0 != 0) {\n{j}return temp_v0;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>temp_v0_\\d+) = (?P<call>@IDENT@\\([^;&]*, )&(?P<s>sp[0-9A-F]+)(?P<t>(?:, 0)?\\);)\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<j>[ \\t]*)return (?P=v);",
+      "replace": "{i}temp_v0 = {call}{s}{t}\n{i}if (temp_v0 != 0) {\n{j}return temp_v0;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>sp[0-9A-F]+)(?P<e> = @IDENT@ \\| 0x80;\\n)[ \\t]*(?P<p>@IDENT@) = &sp[0-9A-F]+;\\n[ \\t]*do \\{\\n[ \\t]*(?P<x>@IDENT@) = \\*(?P=p);\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*M2C_FIELD\\((?P=p), [su]8 \\*, -1\\) = (?:\\([su]8\\) )?~(?P=x);\\n[ \\t]*\\} while \\(\\(u32\\) (?P=p) < \\(u32\\) &sp[0-9A-F]+\\);",
+      "replace": "{i}{a}[0]{e}{i}for (i = 1; i < 0x20; i++) {\n{i}    {a}[i] = ~{a}[i];\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>temp_v0_\\d+) = (?P<call>@IDENT@\\([^;&]*, )&(?P<b>sp[0-9A-F]+)\\);\\n[ \\t]*(?P<p>@IDENT@) = &(?P=b);\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<j>[ \\t]*)return (?P=v);\\n[ \\t]*\\}\\n[ \\t]*(?P<q>@IDENT@) = &(?P<a>sp[0-9A-F]+);\\n(?P<l>loop_\\d+):\\n[ \\t]*if \\(\\*(?P=p) == \\*(?P=q)\\) \\{\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*(?P=q) \\+= 1;\\n[ \\t]*if \\(\\(u32\\) (?P=p) < \\(u32\\) &(?P=a)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=p) == &(?P=a)\\) \\{\\n",
+      "replace": "{i}temp_v0 = {call}{b});\n{i}if (temp_v0 != 0) {\n{j}return temp_v0;\n{i}}\n{i}for (i = 0; i < 0x20; i++) {\n{i}    if ({b}[i] != {a}[i]) {\n{i}        break;\n{i}    }\n{i}}\n{i}if (i != 0x20) {\n{i}    break;\n{i}}\n"
+    },
+    {
+      "match": "^(?P<l>loop_\\d+):\\n(?=[\\s\\S]*?^[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\nblock_\\d+:\\n)",
+      "replace": "do {\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>sp[0-9A-F]+) == 0x80\\) \\{\\n(?P<j>[ \\t]*)goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<y>block_\\d+);\\n(?P<k>[ \\t]*\\}\\n)(?P=x):\\n(?P<s>[ \\t]*(?P<n>@IDENT@) \\+= 1;\\n)[ \\t]*if \\((?P=n) >= (?P<m>\\w+)\\) \\{\\n[ \\t]*goto (?P=y);\\n[ \\t]*\\}\\n[ \\t]*goto loop_\\d+;\\n[ \\t]*\\}\\n(?P=y):\\n",
+      "replace": "{i}if ({a}[0] != 0x80) {\n{j}break;\n{i}}\n{k}{s}} while ({n} < {m});\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<w>sp[0-9A-F]+) = (?P<w0>\\w+);\\n[ \\t]*sp[0-9A-F]+ = (?P<w1>\\w+);\\n[ \\t]*sp[0-9A-F]+ = (?P<w2>\\w+);\\n[ \\t]*sp[0-9A-F]+ = (?P<w3>\\w+);\\n[ \\t]*(?P<p>@IDENT@) = &(?P=w);\\n(?P<l>loop_\\d+):\\n[ \\t]*(?P<v>temp_v0_\\d+) = (?P<f>[^;]*, )\\*(?P=p), (?P<n>@IDENT@)(?P<t>, 1\\);)\\n[ \\t]*(?P=p) \\+= 2;\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n[ \\t]*return (?P=v);\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(u32\\) (?P=p) >= \\(u32\\) &sp[0-9A-F]+\\) \\{\\n[ \\t]*temp_v0 = (?P<g>@IDENT@\\([^;&]*, )&(?P<a>sp[0-9A-F]+)\\);\\n[ \\t]*(?P<d>@IDENT@) = (?P=n);\\n[ \\t]*if \\(temp_v0 != 0\\) \\{\\n[ \\t]*return temp_v0;\\n[ \\t]*\\}\\n[ \\t]*(?P<c>@IDENT@) = &(?P=a);\\n(?P<l2>loop_\\d+):\\n[ \\t]*if \\(M2C_FIELD\\((?P=c), u8 \\*, 0\\) != M2C_FIELD\\((?P=d), u8 \\*, 0\\)\\) \\{\\n[ \\t]*(?P<no>return \\w+;)\\n[ \\t]*\\}\\n[ \\t]*if \\(M2C_FIELD\\((?P=c), u8 \\*, 1\\) != M2C_FIELD\\((?P=d), u8 \\*, 1\\)\\) \\{\\n[ \\t]*(?P=no)\\n[ \\t]*\\}\\n[ \\t]*if \\(M2C_FIELD\\((?P=c), u8 \\*, 2\\) != M2C_FIELD\\((?P=d), u8 \\*, 2\\)\\) \\{\\n[ \\t]*(?P=no)\\n[ \\t]*\\}\\n[ \\t]*(?P<x>@IDENT@) = M2C_FIELD\\((?P=c), u8 \\*, 3\\);\\n[ \\t]*(?P=c) \\+= 4;\\n[ \\t]*if \\((?P=x) != M2C_FIELD\\((?P=d), u8 \\*, 3\\)\\) \\{\\n[ \\t]*(?P=no)\\n[ \\t]*\\}\\n[ \\t]*(?P=d) \\+= 4;\\n[ \\t]*if \\((?P=c) == &sp[0-9A-F]+\\) \\{\\n[ \\t]*(?P<ok>return \\w+;)\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l2);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n",
+      "replace": "{i}{w}[0] = {w0};\n{i}{w}[1] = {w1};\n{i}{w}[2] = {w2};\n{i}{w}[3] = {w3};\n{i}for (i = 0; i < 4; i++) {\n{i}    temp_v0 = {f}{w}[i], {n}{t}\n{i}    if (temp_v0 != 0) {\n{i}        return temp_v0;\n{i}    }\n{i}}\n{i}temp_v0 = {g}{a});\n{i}if (temp_v0 != 0) {\n{i}    return temp_v0;\n{i}}\n{i}for (i = 0; i < 0x20; i++) {\n{i}    if ({a}[i] != {n}[i]) {\n{i}        {no}\n{i}    }\n{i}}\n{i}{ok}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_pak_bank_probe_frame_blocks",
+    "require_all_sites": true
+  }
+}
