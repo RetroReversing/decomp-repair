@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "chained_store_repeat_value",
-  "description": "A chained store `a = b = e;` of a plain expression (no call, assignment, increment or the variable itself) written as two statements that each compute it, `b = e; a = e;`. GCC 2.7.2 (SN, N64) then evaluates e once per store in source order: the second store's address is built after the first store, where the chain or `a = b;` hoists it (a game-phase dispatcher's scene table: 1320 -> 240; `a = b;` alone, chained_assignment_split's child, 845).",
+  "description": "A chained store `a = b = e;` of a plain expression (no call, assignment, increment or the variable itself) written as two statements that each compute it, `b = e; a = e;`. GCC 2.7.2 (SN, N64) then evaluates e once per store in source order: the second store's address is built after the first store, where the chain or `a = b;` hoists it (a game-phase dispatcher's scene table: 1320 -> 240; `a = b;` alone, chained_assignment_split's child, 845). A second site takes a chain of an integer literal into two lvalue expressions that are not plain names (a member, `->`, a cast or M2C_FIELD), `x = y = K;` as `y = K; x = K;`: IDO -O1 reads the chain's value back from the first target before the second store (`lw $t3, 0x1B0($t9)`), where two statements keep the literal in one temporary and copy it (`move $t3, $t6`). One N64 HUD setup routine (IDO 5.3 -g3 -O1 -mips1, 1413 instructions, two words of a record set to 0x80800B): 1730 -> 0 as the last step.",
   "families": [
     "chained_store_repeat_value",
     "chained_store_repeat_value_one"
@@ -24,6 +24,10 @@
         }
       ],
       "replace": "{lead}{b} = {e:strip};\n{lead}{a} = {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?=[^;\\n={}]*(?:\\(|->|\\.))(?P<x>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<y>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)[ \\t]*;",
+      "replace": "{lead}{y:strip} = {k};\n{lead}{x:strip} = {k};"
     }
   ],
   "children": {
