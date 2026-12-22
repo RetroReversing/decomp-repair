@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "debug_statement_before_if_join",
+  "description": "The last two statements before an `if` joined onto one source line, for legacy MIPS debug builds (`-g`). KMC GCC 2.7.2 with -g writes a `.LN:` label per source line and the KMC assembler puts a `nop` before a `mul` that follows a label, so a sum of squares written on its own line after the last difference gets one `nop` too many; debug_statement_run_line_join leaves that last statement apart. Case: an N64 2D distance (29 instructions), 200 -> 0 with const_pointer_parameter under `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`. The function's profile must already have -g.",
+  "families": [
+    "debug_statement_before_if_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": ";[ \\t]*\\n\\s*(?=(?![ \\t\\n])(?!return\\b)(?!if\\b)[^{}\\n]+;[ \\t]*\\n\\s*if\\b)",
+      "replace": "; "
+    }
+  ],
+  "children": {
+    "all": "debug_statement_before_if_join"
+  }
+}
