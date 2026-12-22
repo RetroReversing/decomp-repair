@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "indexed_store_counter_step_staged",
+  "description": "A global counter stepped after the store it indexes, `A[G] = v; G += 1;` (or `G++;`), where the target loads G once and computes G + 1 before the element's address (`lh $v0, %lo(G); addiu $v1, $v0, 1; sll $v0, $v0, 1; addu ..; sh $a0, 0($v0); sh $v1, %lo(G)`): written as a step staged in a local of G's width, `{ s16 G_step = G; G_step += 1; G = G_step; }` (the width from the target's store to G: sh s16, sw s32, sb s8). Written `G += 1` the add comes after the address (215), and `A[G++] = v` is further off (532). Case: an N64 racing game's save-slot menu list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions), the append in a five-entry scan: 215 -> 0 with every other edit in place; its matched sibling has the same step as `upd = G; upd += 1; G = upd;`.",
+  "families": [
+    "indexed_store_counter_step_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sw",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>@IDENT@[ \\t]*\\[[ \\t]*(?P<g>@IDENT@)[ \\t]*\\][ \\t]*=(?!=)[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}{\n{lead}    s16 {g}_step = {g};\n{lead}    {g}_step += 1;\n{lead}    {g} = {g}_step;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>@IDENT@[ \\t]*\\[[ \\t]*(?P<g>@IDENT@)[ \\t]*\\][ \\t]*=(?!=)[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}{\n{lead}    s32 {g}_step = {g};\n{lead}    {g}_step += 1;\n{lead}    {g} = {g}_step;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>@IDENT@[ \\t]*\\[[ \\t]*(?P<g>@IDENT@)[ \\t]*\\][ \\t]*=(?!=)[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}{\n{lead}    s8 {g}_step = {g};\n{lead}    {g}_step += 1;\n{lead}    {g} = {g}_step;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "indexed_store_counter_step_staged"
+  }
+}
