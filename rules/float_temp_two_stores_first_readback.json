@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "float_temp_two_stores_first_readback",
+  "description": "A float temporary computed from a record member and a literal, held over unrelated stores and then stored into two f32 members, `t = F(p, f32, 0xC) - K; ...; F(p, f32, 0x10) = t; F(q, f32, 0x28) = t;`, written where the game computes it: the first store takes the expression and the second reads the first back, `F(p, f32, 0x10) = F(p, f32, 0xC) - K; F(q, f32, 0x28) = F(p, f32, 0x10);`. With the temporary KMC GCC 2.7.2 -g loads the member before the bookkeeping stores; the target loads it after them. The statements in between must be plain assignments that neither call, branch, read `t`, spell the member read, nor assign its pointer. Case: an N64 sound-object update (138 insns, gcc-2.7.2-kmc -g), 120 -> 0.",
+  "families": [
+    "float_temp_two_stores_first_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@) = (?P<r>(?:FLD|M2C_FIELD)\\((?P<p>@IDENT@), f32(?: \\*)?, (?:0x[0-9A-Fa-f]+|[0-9]+)\\)) (?P<op>[-+*]) (?P<k>-?[0-9]+\\.[0-9]+f);(?P<mid>(?:(?!\\b(?P=t)\\b)(?!(?P=r))(?!\\b(?P=p) =)(?!\\b(?:if|while|for|switch|return|goto)\\b)(?:[^{}(]|FLD\\(|M2C_FIELD\\(|(?<![A-Za-z0-9_])\\())*?)(?P<a>(?:FLD|M2C_FIELD)\\(@IDENT@, f32(?: \\*)?, (?:0x[0-9A-Fa-f]+|[0-9]+)\\)) = (?P=t);(?P<gap>\\s*)(?P<b>(?:FLD|M2C_FIELD)\\(@IDENT@, f32(?: \\*)?, (?:0x[0-9A-Fa-f]+|[0-9]+)\\)) = (?P=t);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{mid}{a} = {r} {op} {k};{gap}{b} = {a};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_temp_two_stores_first_readback",
+      "max": 8
+    }
+  }
+}
