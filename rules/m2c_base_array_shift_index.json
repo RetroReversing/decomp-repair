@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_base_array_shift_index",
+  "description": "m2c's `extern M2C_UNK X;` read into a base local (`__base_X = X; *(s32 *)((i * 4) + (s8 *)__base_X) = v;`) for a table whose address the target builds in a register and adds to the scaled index (`lui $v1, %hi(X); addiu $v1, $v1, %lo(X); sll $v0, $v0, 2; addu $v0, $v0, $v1`) and never loads: X is an array (`extern M2C_UNK X[];`), and the store's address is written straight on it with the index shifted, `*(s32 *)((i << 2) + (s8 *)X) = v;`. The array type alone stops m2c's `lw` of X (200 -> 35); the base local inlined and the `<< 2` only pay off together (each alone stays 35, both 0). SN GCC 2.7.2 build 0004 `-G8 -mips2 -O2`, a 23-instruction N64 message-queue push (KMC GCC 2.7.2 folds the address into `sw %lo(X)($at)` whatever the spelling).",
+  "families": [
+    "m2c_base_array_shift_index",
+    "m2c_base_array_shift_index_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+M2C_UNK[ \\t]+)(?P<sym>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:l|s)(?:w|h|hu|b|bu|wc1|dc1|d) \\$\\w+, %lo\\({sym}\\))[\\s\\S]*^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{lead}{sym}[];"
+    },
+    {
+      "match": "^[ \\t]*(?P<base>__base_@IDENT@)\\s*=\\s*(?P<sym>@IDENT@)\\s*;[ \\t]*\\n(?P<pre>[^\\n]*?)\\(\\s*\\((?P<idx>[^()\\n]+?)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*\\(s8\\s*\\*\\)\\s*(?P=base)\\s*\\)(?![\\s\\S]*\\b(?P=base)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{pre}(({idx:strip} << 2) + (s8 *){sym})"
+    }
+  ],
+  "children": {
+    "all": "m2c_base_array_shift_index",
+    "each": {
+      "family": "m2c_base_array_shift_index_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
