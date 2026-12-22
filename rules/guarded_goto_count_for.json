@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_goto_count_for",
-  "description": "m2c's goto form of a counted loop whose body returns, `i = 0; if (n != 0) { loop: ..; t = i + 1; i = t; ..; if (t >= n) { goto end; } goto loop; } end:`, written as the `for (i = 0; i < n; i++) { .. }` it came from, the copy of the counter dropped with its declaration. The guard is the loop's own first test (`0 < n` of an unsigned bound), so the target must have an unsigned compare. IDO -O1 then stores the start in the entry branch's delay slot and tests the stepped value in its register. Case: a 28-instruction N64 byte compare (ido-7.1 -g3 -O1 -mips1).",
+  "description": "m2c's goto form of a counted loop whose body returns, `i = 0; if (n != 0) { loop: ..; t = i + 1; i = t; ..; if (t >= n) { goto end; } goto loop; } end:`, written as the `for (i = 0; i < n; i++) { .. }` it came from, the copy of the counter dropped with its declaration. The guard is the loop's own first test (`0 < n` of an unsigned bound), so the target must have an unsigned compare. IDO -O1 then stores the start in the entry branch's delay slot and tests the stepped value in its register. Case: a 28-instruction N64 byte compare (ido-7.1 -g3 -O1 -mips1). A signed form too: `i = 0; ..; if (n > 0) { loop: ..; i += 1; ..; if (i >= n) { goto end; } goto loop; } end:`, a few statements between the start and the guard and the step anywhere in the body (m2c moves it up to the call it precedes), written as `i = 0; ..; for (; i < n; i++) { .. }` with the step after the body: GCC 2.7.2 then puts it in the delay slot of the branch back after the call (`bnez $v0; addiu $s1, $s1, 1`). Taken only on a signed compare (`slt`), when nothing after the step reads the counter and the body has no other `goto`, `break` or `continue`. Case: an N64 racing game's search of a table of counted name lists (KMC GCC 2.7.2 -G0 -mips3 -O2, 51 instructions), 466 -> 101 on m2c's form, 0 with goto_table_walk_index_for.",
   "families": [
     "guarded_goto_count_for"
   ],
@@ -39,6 +39,21 @@
         }
       ],
       "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{lead}}\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=i)|goto)\\b)[\\s\\S])*?)(?P=lead)if\\s*\\(\\s*(?P<n>\\*?\\s*@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|break|goto|(?P=loop)|(?P=i))\\b)[\\s\\S])*?)[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<steps>(?:(?!\\b(?:continue|break|goto|(?P=loop)|(?P=i))\\b)[\\s\\S])*?)[ \\t]*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P=out)[ \\t]*:)(?![\\s\\S]*\\b(?P=loop)\\b)",
+      "where": [
+        {
+          "asm_matches": "^slt \\$\\w+, \\$\\w+, \\$\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{mid}{lead}for (; {i} < {n}; {i}++) {\n{body}{steps}{lead}}\n{tail}"
     }
   ],
   "children": {
