@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "global_record_element_store_pointer",
+  "description": "A store to a member of an element of an array inside a global record (`G.arr[i].m = v;`), written through a pointer local to the whole record set just before it: `{ __typeof__(G) *G_rec = &G; G_rec->arr[i].m = v; }`. GCC 2.x folds the member's constant offset into the symbol when the record is named directly (`lui $at, %hi(G+K); addu $at, $at, $v0; sh v, %lo(G+K)($at)`), but a pointer local keeps the record's address in a register: CSE relates it to a register already holding another member's address (`addiu $t0, $a2, -4`), loop.c hoists it after that register's other uses, and the store becomes `addu $v1, $v0, $t0; sh v, K($v1)` as the target has it. A pointer to the element instead (`element_member_store_pointer`) scored 450 where this scored 0. Taken only when the target adds two registers and stores at an offset from the sum. Case: an N64 racing game's track-slot reset (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 176 instructions): 800 -> 0 as the last step.",
+  "families": [
+    "global_record_element_store_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 163,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sym>@IDENT@)\\.(?P<arr>@IDENT@)\\[(?P<idx>[^\\[\\];\\n]+)\\]\\.(?P<m>@IDENT@)\\s*=\\s*(?P<value>[^;\\n=][^;\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\ns[bhw] \\$\\w+, 0x[0-9A-Fa-f]+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({sym}) *{sym}_rec = &{sym}; {sym}_rec->{arr}[{idx}].{m} = {value}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_record_element_store_pointer",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
