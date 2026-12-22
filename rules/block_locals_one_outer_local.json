@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "block_locals_one_outer_local",
+  "description": "A counter declared again in every block that uses it, `s32 n = 3;` in two to six sibling blocks, written as one local of the function's outer scope, `s32 n;` with `n = 3;` in each block. IDO -O1 gives every scoped declaration a frame home of its own, so the frame is too large by a word for each and the blocks count in different slots, where the target uses one slot throughout. The declaration goes after the function's first one; ido_sp_declaration_order puts it in its place among `spXX` homes. Case: a 927-instruction N64 score-table update (IDO 5.3 -O1 -mips1 -G 0) whose six insertion loops share one counter, 4200 -> 3905 once the switch's copy of its selector is gone (a step of a chain to 0).",
+  "families": [
+    "block_locals_one_outer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m2>[\\s\\S]*?)^(?P<i3>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m3>[\\s\\S]*?)^(?P<i4>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m4>[\\s\\S]*?)^(?P<i5>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m5>[\\s\\S]*?)^(?P<i6>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m6>[\\s\\S]*?)^(?P<i7>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m7>[\\s\\S]*?)^(?P<i8>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} {m2}{i3}{v} {m3}{i4}{v} {m4}{i5}{v} {m5}{i6}{v} {m6}{i7}{v} {m7}{i8}{v} "
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m2>[\\s\\S]*?)^(?P<i3>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m3>[\\s\\S]*?)^(?P<i4>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m4>[\\s\\S]*?)^(?P<i5>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m5>[\\s\\S]*?)^(?P<i6>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m6>[\\s\\S]*?)^(?P<i7>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} {m2}{i3}{v} {m3}{i4}{v} {m4}{i5}{v} {m5}{i6}{v} {m6}{i7}{v} "
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m2>[\\s\\S]*?)^(?P<i3>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m3>[\\s\\S]*?)^(?P<i4>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m4>[\\s\\S]*?)^(?P<i5>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m5>[\\s\\S]*?)^(?P<i6>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} {m2}{i3}{v} {m3}{i4}{v} {m4}{i5}{v} {m5}{i6}{v} "
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m2>[\\s\\S]*?)^(?P<i3>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m3>[\\s\\S]*?)^(?P<i4>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m4>[\\s\\S]*?)^(?P<i5>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} {m2}{i3}{v} {m3}{i4}{v} {m4}{i5}{v} "
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m2>[\\s\\S]*?)^(?P<i3>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m3>[\\s\\S]*?)^(?P<i4>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} {m2}{i3}{v} {m3}{i4}{v} "
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?P<m2>[\\s\\S]*?)^(?P<i3>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} {m2}{i3}{v} "
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)^(?P<i1>(?P=ind)[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*(?==)(?P<m1>[\\s\\S]*?)^(?P<i2>(?P=ind)[ \\t]+)(?P=ty)[ \\t]+(?P=v)[ \\t]*(?==)(?![\\s\\S]*\\b(?P=ty)[ \\t]+(?P=v)[ \\t]*[=;])",
+      "replace": "{top}{ind}{ty} {v};\n{m0}{i1}{v} {m1}{i2}{v} "
+    }
+  ],
+  "children": {
+    "all": "block_locals_one_outer_local"
+  }
+}
