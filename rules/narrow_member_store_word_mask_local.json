@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "narrow_member_store_word_mask_local",
+  "description": "A narrow (halfword) member assigned a masked word expression in one statement, `p->n = (E) & ~0xF;`, where the target ANDs the whole word with a mask built in a register (`addiu $v0, $zero, -0x10; and $v1, $v1, $v0; sh $v1, ...`) and ours narrows the AND to the store's width (`andi $v1, $v1, 0xFFF0`): the source computed the value in a word local first, `{ s32 masked = (E) & ~0xF; p->n = masked; }`. Assigned straight to the narrow member, the C front end shortens the AND to the member's mode and combine emits `andi` with the low bits only; through an `s32` local the AND stays word-wide and the truncation is the `sh` itself. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), an N64 audio manager's frame-size line (`info->frameSamples = 16 + (frameSize - samplesLeft + EXTRA_SAMPLES) & ~0xf;`): 1275 -> 915.",
+  "families": [
+    "narrow_member_store_word_mask_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;{}=\\n]*&[ \\t]*(?:~[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)|-[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)|\\([ \\t]*-[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, -(?:0x[0-9A-Fa-f]+|\\d+)$[\\s\\S]*?^and (?P<d>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)$[\\s\\S]*?^sh (?P=d), "
+        }
+      ],
+      "replace": "{lead}{ s32 masked = {rhs:strip}; {lhs} = masked; }"
+    }
+  ],
+  "children": {
+    "all": "narrow_member_store_word_mask_local"
+  }
+}
