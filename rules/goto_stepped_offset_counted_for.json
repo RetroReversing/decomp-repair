@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_stepped_offset_counted_for",
+  "description": "m2c's counted walk with a byte offset stepped beside the counter, `g = 0; i = 0; if (n != 0) { off = 0; for (;;) { ..; i += 1; off += K; if (i >= n) { g = 0; goto done; } } } else { done: r = V; } return r;`, written as `for (i = 0; i < n; i++) { off = i * K; .. } g = 0; return V;` (the second store of 0 is redundant on the path that skips the loop). GCC 2.x strength-reduces `i * K` into the stepped register with its own preheader, which the hand-stepped offset does not get. Case: an N64 wave-slot collector (KMC GCC 2.7.2 -O2 -g), 76 -> 0 after goto_entry_tested_walk_while.",
+  "families": [
+    "goto_stepped_offset_counted_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<pre>[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<n>@IDENT@)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\s*(?P<off>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|switch|case)\\b)[\\s\\S])*?)^[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*1[ \\t]*;\\s*(?P=off)[ \\t]*\\+=[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*if[ \\t]*\\((?P=i)[ \\t]*>=[ \\t]*(?:\\((?:u32|s32)\\)[ \\t]*)?(?P=n)[ \\t]*\\)[ \\t]*\\{\\s*(?P=g)[ \\t]*=[ \\t]*0[ \\t]*;\\s*goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;\\s*\\}\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=l)[ \\t]*:\\s*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<v>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=r)[ \\t]*;(?![\\s\\S]*\\b(?P=l)\\b)",
+      "replace": "{pre}{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {off} = {i} * {k};\n{body}{ind}}\n{ind}{g} = 0;\n{ind}return {v};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_stepped_offset_counted_for"
+  }
+}
