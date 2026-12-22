@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "unknown_symbol_scaled_halfword_read",
+  "description": "m2c's read of a halfword table of unknown type with the scaled index first, `*((E * 2) + &X)` with `extern M2C_UNK X;` (a word pointer, so the index is scaled again and the read is a word), written as the halfword read it is, `*(u16 *) ((u8 *) &X + (E * 2))` (`s16` when the target loads it with `lh`). Only when the target builds the table's address in a register (`addiu $sN, $sN, %lo(X)`, hoisted out of a loop) and reads it as `sll 1; addu; lhu 0x0(..)`: unknown_symbol_indexed_width covers `&X + (i * K)` read through `%lo(X)` itself and has no room for more sites. Case: an 85-instruction N64 record walk (gcc-2.7.2-kmc -O2 -G0 -mips3 -mgp32 -mfp32), 1290 -> 1140 from the saved best; with the call's argument passed unconverted 1090.",
+  "families": [
+    "unknown_symbol_scaled_halfword_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*(?P<e>[^;{}]+?)[ \\t]*\\*[ \\t]*(?P<k>2)[ \\t]*\\)[ \\t]*\\+[ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({x}\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 1$"
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u16 *) ((u8 *) &{x} + ({e} * {k}))"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*(?P<e>[^;{}]+?)[ \\t]*\\*[ \\t]*(?P<k>2)[ \\t]*\\)[ \\t]*\\+[ \\t]*&[ \\t]*(?P<x>@IDENT@)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({x}\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 1$"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{x} + ({e} * {k}))"
+    }
+  ],
+  "children": {
+    "all": "unknown_symbol_scaled_halfword_read"
+  }
+}
