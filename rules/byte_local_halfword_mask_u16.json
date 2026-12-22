@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_local_halfword_mask_u16",
-  "description": "m2c types a count read with lbu as `u8 n;` and then writes `w = n & 0xFFFF;` where the target masks it with `andi 0xFFFF`: the local was a `u16` (KMC GCC 2.7.2 folds a u8's 0xFFFF mask to `andi 0xFF`, so no spelling of the mask gives 0xFFFF until the local is a halfword). Retype the local `u16`; the mask stays.",
+  "description": "m2c types a count read with lbu as `u8 n;` and then writes `w = n & 0xFFFF;` where the target masks it with `andi 0xFFFF`: the local was a `u16` (KMC GCC 2.7.2 folds a u8's 0xFFFF mask to `andi 0xFF`, so no spelling of the mask gives 0xFFFF until the local is a halfword). Retype the local `u16`; the mask stays. A second site takes the plain spelling with no mask written: a `u8 n;` set from a byte read (`n = *p;`) and passed straight to a call (`f(p + 1, n, buf, 0);`) while the target masks it `andi 0xFFFF` (a run count handed to a table expander and then used as the loop bound). Case: an N64 game's 312-instruction collision step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1362 -> 1212 alone, 165 -> 15 in a chain with float_literal_test_negated_opposite, global_sum_argument_before_store and compound_value_first (0).",
   "families": [
     "byte_local_halfword_mask_u16"
   ],
@@ -12,6 +12,15 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)u8(?P<sp>[ \\t]+)(?P<v>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?\\b@IDENT@\\s*=\\s*\\(?\\s*(?P=v)\\s*&\\s*0[xX]0*[fF]{4}\\s*\\)?\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0xFFFF$"
+        }
+      ],
+      "replace": "{lead}u16{sp}{v};{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u8(?P<sp>[ \\t]+)(?P<v>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?\\b(?P=v)\\s*=\\s*\\*[^;\\n]+;[\\s\\S]*?\\b(?!if\\b|while\\b|for\\b|switch\\b|return\\b|sizeof\\b)@IDENT@\\s*\\([^;\\n]*?[(,]\\s*(?P=v)\\s*[,)])",
       "where": [
         {
           "asm_matches": "^andi \\$\\w+, \\$\\w+, 0xFFFF$"

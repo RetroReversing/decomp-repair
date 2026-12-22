@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "global_sum_argument_before_store",
+  "description": "A call argument summed from a word global and an index, `f(G + t[i] * 0x18, ..)`, right after a store that opens its block (`d = 5.0f;`), staged in a local declared at the block's top: `s32 f_arg = G + t[i] * 0x18; d = 5.0f; if (f(f_arg, ..))`. In the target the global's `lw` and the index's shifts are scheduled before the store and the outgoing stack arguments; written inline, the sum is expanded with the call and lands after them. Case: the triangle-test loop of an N64 game's 312-instruction collision step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a call with eight arguments: 1362 -> 565 alone, 797 -> 0 as the last edit.",
+  "families": [
+    "global_sum_argument_before_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\{[ \\t]*\\n(?P<is>[ \\t]*)(?P<store>@IDENT@(?:\\[[^\\]\\n]*\\])?[ \\t]*=[ \\t]*[^;\\n]+;)\\n(?P<ic>[ \\t]*)(?P<pre>(?:if \\(|@IDENT@ = )?)(?P<f>@IDENT@)\\((?P<g>@IDENT@) \\+ (?P<e>[^,;()\\n]+), (?P<rest>[^;\\n]*)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{\n{is}s32 {f}_arg = {g} + {e:strip};\n\n{is}{store}\n{ic}{pre}{f}({f}_arg, {rest}"
+    }
+  ],
+  "children": {
+    "all": "global_sum_argument_before_store"
+  }
+}
