@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "address_store_before_its_difference",
+  "description": "A size stored as the distance between two symbols, `F(p, 0x3C) = (s32) (D_end - (s32) &start);`, and the start's own address stored a few statements later, `F(p, 0x38) = &start;`: the address store moved above the size, as the N64 task's `ucode_boot = rspbootTextStart; ucode_boot_size = (int) rspbootTextEnd - (int) rspbootTextStart;` has it. Written first, the address is the register the subtraction reads (`lui $a1, %hi(start); ...; subu $v0, $v0, $a1; ...; sw $a1, 0x38(..)`); written after, GCC builds the end first and the start in the other register. The statements between must not set the start's address. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), an N64 audio manager's task fill: 100 -> 0.",
+  "families": [
+    "address_store_before_its_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<diff>[ \\t]*[^;\\n{}=]+=[^;\\n{}=]*-[ \\t]*(?:\\([ \\t]*(?:s32|u32|int|unsigned int|long)[ \\t]*\\)[ \\t]*)?&[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n)(?P<mid>[^{}]*?)(?P<addr>^[ \\t]*[^;\\n{}=]+=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?&[ \\t]*(?P=sym)[ \\t]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^subu \\$\\w+, \\$\\w+, (?P<r>\\$\\w+)$[\\s\\S]*?^sw (?P=r), "
+        }
+      ],
+      "replace": "{addr}{diff}{mid}"
+    }
+  ],
+  "children": {
+    "all": "address_store_before_its_difference"
+  }
+}

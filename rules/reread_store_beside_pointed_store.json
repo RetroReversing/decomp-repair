@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "reread_store_beside_pointed_store",
+  "description": "A word read through a pointer and stored (`F(p, 0x60) = *q;`), and a later store whose value reads it again (`F(p, 0x64) = ((cmdp - *q) >> 3) * 8;`, m2c's `(cmdp - list) * sizeof(Acmd)`), written several statements further down, or inside a search's `{ __typeof__(E + 0) callArg = E; S; dst = callArg; }` scope: the second store moved up to follow the first, the scope dissolved. The target reads the word, stores it and reads it again at once (`lw $v0, 0x0($v1); sw $v0, 0x60($s0); lw $v1, 0x0($v1)`): the store may alias the word, so GCC reloads it for a statement written right after the store, as the N64 audio manager's `t->list.t.data_ptr = ACMDList[cur]; t->list.t.data_size = (cmdp - ACMDList[cur]) * sizeof(Acmd);` does. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), an N64 audio manager's task fill: 1805 -> 630.",
+  "families": [
+    "reread_store_beside_pointed_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>(?P<lead>[ \\t]*)[^;\\n{}=]+=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?\\*[ \\t]*(?P<q>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<mid>[^{}]*?)^[ \\t]*\\{[ \\t]*\\n[ \\t]*__typeof__[^\\n]*?[ \\t](?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;\\n]*\\*[ \\t]*(?P=q)\\b[^;\\n]*);[ \\t]*\\n(?P<s1>[ \\t]*[^;\\n{}]*;)[ \\t]*\\n[ \\t]*(?P<dst>[^;\\n{}=]*?)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<v>\\$\\w+), (?:0x0|0)\\((?P<p>\\$\\w+)\\)$\\n^sw (?P=v), [^\\n]+$\\n^lw \\$\\w+, (?:0x0|0)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{a}{lead}{dst:strip} = {e:strip};\n{mid}{lead}{s1:strip}\n"
+    },
+    {
+      "match": "^(?P<a>(?P<lead>[ \\t]*)[^;\\n{}=]+=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?\\*[ \\t]*(?P<q>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<mid>[^{}]*?;[ \\t]*\\n)(?P<b>[ \\t]*[^;\\n{}=]+=[^;\\n=]*\\*[ \\t]*(?P=q)\\b[^;\\n]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<v>\\$\\w+), (?:0x0|0)\\((?P<p>\\$\\w+)\\)$\\n^sw (?P=v), [^\\n]+$\\n^lw \\$\\w+, (?:0x0|0)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{a}{b}{mid}"
+    }
+  ],
+  "children": {
+    "all": "reread_store_beside_pointed_store"
+  }
+}
