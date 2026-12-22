@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "masked_byte_local_signed",
+  "description": "A `u8` local that only ever holds a value masked to at most seven bits, `u8 b; ... b = w & 0xF;` (m2c's type for the `andi`), declared `s8`. The value is 0..0x7F either way, so the child means the same. KMC GCC 2.7.2 keeps the unsigned byte's zero extension (`andi $s2, $s3, 0xFF`) at the local's uses where the signed one is a plain copy (`addu $s3, $s2, $zero`), and every saved register after it moves. Taken only where every assignment of the local is such a mask (no `|`, `^` or `?:` in it) and its address is never taken. Case: an N64 racing game's actor flag/frame updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 88 instructions): the saved m2c draft 1550 -> 841 with the low nibble's local `s8`, then narrow_widening's `s32` for the other nibble 335, and the table declared `u8 T[][8]` read `T[a][b]` 0.",
+  "families": [
+    "masked_byte_local_signed",
+    "masked_byte_local_signed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*(?<![\\w.>])(?P=v) = [^;\\n|^?]*& ?0x[0-7]?[0-9A-Fa-f] ?;)(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:=(?!=)(?![^;\\n|^?]*& ?0x[0-7]?[0-9A-Fa-f] ?;)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?![\\s\\S]*(?:\\+\\+|--)(?P=v)\\b)(?![\\s\\S]*&(?P=v)\\b)",
+      "replace": "{lead}s8{sp}{v};"
+    }
+  ],
+  "children": {
+    "all": "masked_byte_local_signed",
+    "each": {
+      "family": "masked_byte_local_signed_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
