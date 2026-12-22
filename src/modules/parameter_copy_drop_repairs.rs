@@ -86,8 +86,8 @@ fn singles(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if lookup(&params, local).is_some() || local == param { continue; }
         let (l, p) = (g(local), g(param));
         let word = |n: &str| re(&format!(r"(?<![\w.>])(?<!->){n}\b"));
-        let outside: Text = [&body[..cs_], &body[ce..]].concat();
-        if word(&p).search(&outside, 0).is_some() { continue; }
+        // reads of the parameter before the copy see the value the copy takes; one after it would see the local's writes
+        if word(&p).search(&body[ce..], 0).is_some() || (jumps && word(&p).search(&body[..cs_], 0).is_some()) { continue; }
         if re(&format!(r"(?&)\s*{l}\b")).search(body, 0).is_some() || (jumps && assigned(body, &l, (cs_, ce))) { continue; }
         let mut declaration: Option<Vec<Option<usize>>> = None;
         let decl_re = re(&format!(r"\b({TYPE})\s+([^;(){{}}=\[\]]*?)\s*;"));
