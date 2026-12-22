@@ -11,7 +11,7 @@
   "order": 94,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+) > 0\\) \\{\\n(?P<l>loop_\\d+):\\n(?P<body>(?:(?!\\b(?:(?P=l)|continue)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b|^block_|\\bgoto block_\\d+;\\n(?![ \\t]*\\}\\nblock_))[^\\0])*?)[ \\t]*goto (?P<s>block_\\d+);\\n(?P<c>[ \\t]*\\}\\n)(?P=s):\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P<end>[ \\t]*\\}\\n)(?P=x):\\n(?![^\\0]*\\b(?:(?P=l)|(?P=s)|(?P=x))\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+) > 0\\) \\{\\n(?P<l>loop_\\d+):\\n(?P<body>(?:(?!\\b(?:(?P=l)|continue)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b|^block_|\\bgoto block_)[^\\0])*?)[ \\t]*goto (?P<s>block_\\d+);\\n(?P<c>[ \\t]*\\}\\n)(?P=s):\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P<end>[ \\t]*\\}\\n)(?P=x):\\n(?![^\\0]*\\b(?:(?P=l)|(?P=s)|(?P=x))\\b)",
       "where": [
         {
           "declared_type": {
