@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "id": "expanded_cast_word_triple_copy",
+  "description": "Three words of a record loaded into temporaries and stored to another record, spelled with m2c's accesses already expanded (`x = *(s32 *)((s8 *)p + 0x24); y = .. 0x28; z = .. 0x2C; *(s32 *)((s8 *)q + 0x114) = x; ..`), written as the 12-byte record copy the game made. `word_temp_block_copy` reads only `M2C_FIELD(p, s32 *, K)` and `*(s32 *)(p + K)`, not the `(s8 *)` cast the permuter's saved sources carry. GCC's block move loads the three words off the base it keeps (`lw $a2, 0x2C($v0)`), where separate reads reuse the base register for the last word: register rows only, 10 -> 0. Offsets are consecutive words that share their leading hex digits (nibbles 0/4/8 or 4/8/C); the temporaries are not named again after the stores. Case: hydro-thunder/func_801FF980, an 11-instruction N64 vector copy (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "expanded_cast_word_triple_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?<![A-Za-z0-9_])(?P<a>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<os>0x(?P<sh>[0-9A-Fa-f]*)0)(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?P=a)\\b)(?P<b>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)4(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?:(?P=a)|(?P=b))\\b)(?P<c>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)8(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<d>@IDENT@)\\s*\\+\\s*(?P<od>0x(?P<dh>[0-9A-Fa-f]*)0)(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=a)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)4(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=b)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)8(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=c)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "*(RuleExpandedTriple *) ((s8 *) {d} + {od}) = *(RuleExpandedTriple *) ((s8 *) {s} + {os});"
+    },
+    {
+      "match": "(?<![A-Za-z0-9_])(?P<a>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<os>0x(?P<sh>[0-9A-Fa-f]*)0)(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?P=a)\\b)(?P<b>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)4(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?:(?P=a)|(?P=b))\\b)(?P<c>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)8(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<d>@IDENT@)\\s*\\+\\s*(?P<od>0x(?P<dh>[0-9A-Fa-f]*)4)(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=a)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)8(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=b)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)[Cc](?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=c)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "*(RuleExpandedTriple *) ((s8 *) {d} + {od}) = *(RuleExpandedTriple *) ((s8 *) {s} + {os});"
+    },
+    {
+      "match": "(?<![A-Za-z0-9_])(?P<a>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<os>0x(?P<sh>[0-9A-Fa-f]*)4)(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?P=a)\\b)(?P<b>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)8(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?:(?P=a)|(?P=b))\\b)(?P<c>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)[Cc](?![0-9A-Fa-f])\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<d>@IDENT@)\\s*\\+\\s*(?P<od>0x(?P<dh>[0-9A-Fa-f]*)0)(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=a)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)4(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=b)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)8(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=c)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "*(RuleExpandedTriple *) ((s8 *) {d} + {od}) = *(RuleExpandedTriple *) ((s8 *) {s} + {os});"
+    },
+    {
+      "match": "(?<![A-Za-z0-9_])(?P<a>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<os>0x(?P<sh>[0-9A-Fa-f]*)4)(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?P=a)\\b)(?P<b>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)8(?![0-9A-Fa-f])\\s*\\)\\s*;\\s*(?!(?:(?P=a)|(?P=b))\\b)(?P<c>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*0x(?P=sh)[Cc](?![0-9A-Fa-f])\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<d>@IDENT@)\\s*\\+\\s*(?P<od>0x(?P<dh>[0-9A-Fa-f]*)4)(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=a)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)8(?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=b)\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*0x(?P=dh)[Cc](?![0-9A-Fa-f])\\s*\\)\\s*=\\s*(?P=c)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "*(RuleExpandedTriple *) ((s8 *) {d} + {od}) = *(RuleExpandedTriple *) ((s8 *) {s} + {os});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRuleExpandedTriple[ \\t]*;",
+    "text": "typedef struct { s32 w[3]; } RuleExpandedTriple;\n"
+  },
+  "children": {
+    "all": "expanded_cast_word_triple_copy"
+  }
+}
