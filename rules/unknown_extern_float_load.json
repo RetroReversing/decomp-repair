@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "unknown_extern_float_load",
+  "description": "m2c declares a word it can't type `extern M2C_UNK X;` (an int), so a table of floats read as `*(&X + i)` is converted (cvt.s.w) where the target loads it with lwc1 (or stores with swc1) through %lo(X): declare it `extern f32 X;`. Same size, so the word-scaled indexing is unchanged. Case: an 8-way atan2 helper's octant scale table in an N64 game (KMC GCC 2.7.2 -O2 -g, 62 instructions), 100 -> 0.",
+  "families": [
+    "unknown_extern_float_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern\\s+M2C_UNK\\s+(?P<v>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^[ls]wc1 \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}extern f32 {v};"
+    }
+  ],
+  "children": {
+    "all": "unknown_extern_float_load"
+  }
+}
