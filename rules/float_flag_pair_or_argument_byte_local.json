@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_flag_pair_or_argument_byte_local",
+  "description": "m2c's pair of float-comparison flags (`a = 1; if (C1) { a = 0; } b = 1; if (C2) { b = 0; }`) whose OR is passed to a call after other statements (an early-return `if` between them, `f(p, a | b)`): the original computed the OR into a `u8` local right after the flags, `c = a | b;`, so the `or` sits before the intervening branch (in its delay slot) and the flags keep their own registers (`or $a1, $a0, $v1`; as an `s32` local the second flag shares `$a1`). Each flag is untouched between the tests and the call. KMC GCC 2.7.2 -O2, an N64 racing game's 135-instruction fade update: 370 -> 0 after `float_flag_operand_before_first_flag` (1080 -> 575 alone). Observed on one function.",
+  "families": [
+    "float_flag_pair_or_argument_byte_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<d>@IDENT@)[ \\t]*;(?P<mid>[^{}]*?)^(?P<lead2>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\((?P<c1>[^;{}]+)\\)\\s*\\{\\s*(?P=x)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*(?P<y>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\((?P<c2>[^;{}]+)\\)\\s*\\{\\s*(?P=y)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}(?P<gap>(?:(?!\\b(?:(?P=x)|(?P=y))\\b)[\\s\\S])*?)(?P<call>\\b@IDENT@[ \\t]*\\([^;{}]*?,[ \\t]*)(?P=x)[ \\t]*\\|[ \\t]*(?P=y)(?P<after>[ \\t]*[,)])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}s32 {d};\n{lead}u8 {y}_or;{mid}{lead2}{x} = 1;\n{lead2}if ({c1:strip}) {\n{lead2}    {x} = 0;\n{lead2}}\n{lead2}{y} = 1;\n{lead2}if ({c2:strip}) {\n{lead2}    {y} = 0;\n{lead2}}\n{lead2}{y}_or = {x} | {y};{gap}{call}{y}_or{after}"
+    }
+  ],
+  "children": {
+    "all": "float_flag_pair_or_argument_byte_local"
+  }
+}
