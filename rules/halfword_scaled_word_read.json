@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "halfword_scaled_word_read",
-  "description": "A word read at a halfword-scaled index, `*(s32 *)((i * 2) + base)`, where the target reads a halfword there (`sll $r, $i, 1; addu $a, $r, $base; lhu $v, 0($a)`): m2c (or a later rewrite) typed the element a word, so ours loads `lw` and compares or extends the wrong width. It is the table's own `u16` (or `s16` for `lh`) element, as the function's other reads of the same table already say. Case: an N64 button-sequence checker (SN GCC 2.7.2 build 0006, 182 instructions) whose first compare of the input against the sequence was `*(s32 *)` while the second read was `*(u16 *)`: 200 -> 0 with every other edit in place. The third and fourth sites take m2c's uncast read, `*((x * 2) + D)`, which reads a byte when m2c typed the table `extern u8 D[];`, and an index that is itself a read (`*p`): `*(u16 *)((*p * 2) + D)`. Case: an N64 racing game's text encoder looking each character up in a halfword table (KMC GCC 2.7.2 -O2, 80 instructions): 1002 -> 802 alone, 397 with m2c_field_byte_cursor_pair's second site.",
+  "description": "A word read at a halfword-scaled index, `*(s32 *)((i * 2) + base)`, where the target reads a halfword there (`sll $r, $i, 1; addu $a, $r, $base; lhu $v, 0($a)`): m2c (or a later rewrite) typed the element a word, so ours loads `lw` and compares or extends the wrong width. It is the table's own `u16` (or `s16` for `lh`) element, as the function's other reads of the same table already say. Case: an N64 button-sequence checker (SN GCC 2.7.2 build 0006, 182 instructions) whose first compare of the input against the sequence was `*(s32 *)` while the second read was `*(u16 *)`: 200 -> 0 with every other edit in place. The third and fourth sites take m2c's uncast read, `*((x * 2) + D)`, which reads a byte when m2c typed the table `extern u8 D[];`, and an index that is itself a read (`*p`): `*(u16 *)((*p * 2) + D)`. Case: an N64 racing game's text encoder looking each character up in a halfword table (KMC GCC 2.7.2 -O2, 80 instructions): 1002 -> 802 alone, 397 with m2c_field_byte_cursor_pair's second site. The fifth and sixth sites take an index that is itself an expression (m2c's member read through a typed cast, `(((Rec *) p)->slot)`, or a read through a cursor, `(*(s16 *)((s8 *)(*pp) + 0))`), and allow the load in a call's delay slot (`sll; addu; jal f; lh $a1, 0($v0)`): the index is captured up to the nearest `* 2) + base)`. Case: an N64 racing game's sound-effect starter (KMC GCC 2.7.2 -O2, 150 instructions) passing a voice id from its halfword table to a call: 1260 -> 1060.",
   "families": [
     "halfword_scaled_word_read"
   ],
@@ -42,6 +42,24 @@
       "where": [
         {
           "asm_matches": "^sll (?P<s>\\$\\w+), \\$\\w+, 1\\naddu (?P<a>\\$\\w+), (?:(?P=s), \\$\\w+|\\$\\w+, (?P=s))\\nlh \\$\\w+, (?:0x0|0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "*(s16 *)(({i} * 2) + {b})"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\((?P<i>[^;]*?)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$\\w+), \\$\\w+, 1\\naddu (?P<a>\\$\\w+), (?:(?P=s), \\$\\w+|\\$\\w+, (?P=s))\\n(?:jal \\w+\\n)?lhu \\$\\w+, (?:0x0|0)?\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "*(u16 *)(({i} * 2) + {b})"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\((?P<i>[^;]*?)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$\\w+), \\$\\w+, 1\\naddu (?P<a>\\$\\w+), (?:(?P=s), \\$\\w+|\\$\\w+, (?P=s))\\n(?:jal \\w+\\n)?lh \\$\\w+, (?:0x0|0)?\\((?P=a)\\)$"
         }
       ],
       "replace": "*(s16 *)(({i} * 2) + {b})"
