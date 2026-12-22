@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "goto_message_loop_switch",
+  "description": "A thread's endless loop that m2c kept as gotos, `loop: HEAD v = *m; if ((*m) == A) { BODY goto loop; } if (v != B) { goto loop; } TAIL goto loop; }`, written as `while (1) { HEAD switch (*m) { case A: BODY break; case B: TAIL break; } }`. IDO -O1 keeps a switch's value in $s0, loaded once for both tests, with `beq` to each arm and a branch back to the top for any other value; m2c's `v` and its second read of `*m` move every temporary after it. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 17362 alone, 10747 -> 9423 in the chain.",
+  "families": [
+    "goto_message_loop_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>@IDENT@):[ \\t]*\\n(?P<head>[^;{}\\n]*;[ \\t]*\\n(?:[^;{}\\n]*;[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>\\*?@IDENT@);[ \\t]*\\n[ \\t]*if \\(\\(?(?:(?P=e)|(?P=v))\\)? == (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?P=l)\\b|\\b(?P=v)\\b|^(?P=lead)\\})[\\s\\S])*)[ \\t]*goto (?P=l);\\s*^(?P=lead)\\}\\s*if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*goto (?P=l);\\s*\\}[ \\t]*\\n(?P<t>[^;{}\\n]*;[ \\t]*\\n(?:[^;{}\\n]*;[ \\t]*\\n)?(?:[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*goto (?P=l);[ \\t]*\\n(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$at, \\$zero, (?:0x)?{a}\\n(?:l[hw]u? \\$\\w+, [^\\n]*\\n)?(?:nop\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:nop\\n)?addiu \\$at, \\$zero, (?:0x)?{c}\\nbeq (?P=r), \\$at, "
+        }
+      ],
+      "replace": "{lead}while (1) {\n{head}{lead}switch ({e}) {\n{lead}case {a}:\n{b}{lead}    break;\n{lead}case {c}:\n{t}{lead}    break;\n{lead}}\n{lead}}\n",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_message_loop_switch"
+  }
+}

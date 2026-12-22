@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_constant_sum_bytes",
+  "description": "m2c's pointer sums by a constant, which count bytes, `f(.., p + 0x10)` and `M2C_FIELD(p, s32 **, 0x18) + 0xE`, taken by the compiler as elements once the pointer has a halfword or word type (`addiu $a1, $t0, 0x20` where the target adds 0x10): the pointer cast to `u8 *` in the sum. Taken only as a call's argument and only where the target adds that very constant to a register that is not the stack pointer; every site in one child, since one record's fields are all wrong together. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 15938 alone, 16293 -> 14693 after m2c_frame_word_buffer_byte_fills.",
+  "families": [
+    "m2c_pointer_constant_sum_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=[(,])(?P<sp>[ \\t]*)(?P<p>@IDENT@) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$(?!sp|zero|at)\\w+, {k}$"
+        }
+      ],
+      "replace": "{sp}(u8 *) {p} + {k}"
+    },
+    {
+      "match": "(?<=[(,])(?P<sp>[ \\t]*)(?P<p>M2C_FIELD\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*@IDENT@[ \\t]*\\*\\*[ \\t]*,[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$(?!sp|zero|at)\\w+, {k}$"
+        }
+      ],
+      "replace": "{sp}(u8 *) {p} + {k}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_constant_sum_bytes"
+  }
+}

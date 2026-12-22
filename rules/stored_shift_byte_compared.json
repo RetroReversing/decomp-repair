@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "stored_shift_byte_compared",
+  "description": "A byte local set from a shifted word, `b = (u8) ((u32) E >> K);`, and the same shift written out again in the test below, `if (X != (((u32) E >> K) & 0xFF))`, as the test on the local, `if (X != b)`: the target masks the register it has just stored (`srl; sb; andi 0xFF; beq`) and does not shift twice, and the field's address is not needed again. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 17342 alone, 9423 -> 9145 in the chain.",
+  "families": [
+    "stored_shift_byte_compared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\(u8\\) \\((?P<e>[^;{}\\n]+ >> (?:0[xX][0-9A-Fa-f]+|\\d+))\\);(?P<mid>[ \\t]*\\n[ \\t]*if \\([^;{}\\n]+ [!=]= )\\(\\((?P=e)\\) & 0x[Ff][Ff]\\)(?=\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {e};{mid}{v}"
+    }
+  ],
+  "children": {
+    "all": "stored_shift_byte_compared"
+  }
+}

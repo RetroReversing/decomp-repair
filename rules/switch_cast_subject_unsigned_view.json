@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "switch_cast_subject_unsigned_view",
+  "description": "A switch on a halfword or byte lvalue cast to its unsigned type, `switch ((u16) v)`, written as an unsigned read of it, `switch (*(u16 *) &v)`; and m2c's `switch ((u16) M2C_FIELD(p, s16 *, 0))` as `switch (M2C_FIELD(p, u16 *, 0))`. The cast loads signed and masks (`lh; andi 0xFFFF; sltiu`) where the target loads unsigned (`lhu; sltiu`). Case of the field form: an N64 pak thread (ido-5.3 -O1 -mips1, 1780 instructions), 2780 -> 0.",
   "families": [
     "switch_cast_subject_unsigned_view",
     "switch_cast_subject_unsigned_view_one"
@@ -35,6 +36,15 @@
         }
       ],
       "replace": "{head}*({type} *)&{lv}{tail}"
+    },
+    {
+      "match": "(?P<head>\\bswitch\\s*\\(\\s*)\\(\\s*(?P<type>u16)\\s*\\)\\s*M2C_FIELD\\((?P<p>\\s*@IDENT@\\s*),\\s*s16\\s*\\*\\s*,(?P<k>\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*)\\)(?P<tail>\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)?sltiu \\$at, (?P=r), "
+        }
+      ],
+      "replace": "{head}M2C_FIELD({p}, {type} *,{k}){tail}"
     }
   ],
   "children": {

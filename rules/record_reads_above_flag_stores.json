@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "record_reads_above_flag_stores",
+  "description": "Three fields of one record read into locals with constant stores to globals written between them, `a = p->f8; G1 = 1; b = p->f4; G2 = 0; G3 = 0; c = p->fC;` (m2c's order, which follows as1's schedule), as the three reads in the order of the target's loads and then the stores. IDO -O1 gives temporaries out in written order, so every register after the run moves. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 11356 -> 10747 in the chain (worse alone, 17960).",
+  "families": [
+    "record_reads_above_flag_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<x>[ \\t]*@IDENT@ = \\(\\(@IDENT@ \\*\\)(?P<p>@IDENT@)\\)->@IDENT@;[ \\t]*\\n)(?P<g1>[ \\t]*(?P<ga>@IDENT@) = (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n)(?P<y>[ \\t]*@IDENT@ = \\(\\(@IDENT@ \\*\\)(?P=p)\\)->@IDENT@;[ \\t]*\\n)(?P<g2>[ \\t]*(?P<gb>@IDENT@) = (?:0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n)(?P<g3>[ \\t]*(?P<gc>@IDENT@) = (?:0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n)(?P<z>[ \\t]*@IDENT@ = \\(\\(@IDENT@ \\*\\)(?P=p)\\)->@IDENT@;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, 0x4\\((?P<p>\\$\\w+)\\)\\n(?:[^\\n]*\\n)(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw \\$\\w+, 0x8\\((?P=p)\\)\\n(?:[^\\n]*\\n)(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw \\$\\w+, 0xC\\((?P=p)\\)\\nsb \\$\\w+, %lo\\({ga}\\)"
+        }
+      ],
+      "replace": "{y}{x}{z}{g1}{g2}{g3}"
+    }
+  ],
+  "children": {
+    "all": "record_reads_above_flag_stores"
+  }
+}

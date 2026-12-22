@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "frame_slot_web_local_joined",
+  "description": "One frame word that a draft or a search has split into two locals, `sp5C` and m2c's `sp5C_b8` (the same offset in another block) or a search's `__repair_phase_sp5C`, written as the one local the frame has: the spare declaration dropped and its uses renamed. The offset in the name says they are one slot, and each spare is set before it is read; with a local too many every slot below it moves. repair_phase_local_rejoined takes a phase local that stages a difference. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 7512 -> 6989 in the chain (worse alone, 17818).",
+  "families": [
+    "frame_slot_web_local_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^[ \\t]*[su]32 sp(?P<o>[0-9A-F]+)_b\\d+;[ \\t]*\\n(?=[\\s\\S]*\\bsp(?P=o)\\b)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*[su]32 __repair_phase_(?P<o>sp[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*\\b(?P=o)\\b)",
+      "replace": ""
+    },
+    {
+      "match": "\\bsp(?P<o>[0-9A-F]+)_b\\d+\\b",
+      "replace": "sp{o}"
+    },
+    {
+      "match": "\\b__repair_phase_(?P<o>sp[0-9A-F]+)\\b",
+      "replace": "{o}"
+    }
+  ],
+  "children": {
+    "all": "frame_slot_web_local_joined"
+  }
+}

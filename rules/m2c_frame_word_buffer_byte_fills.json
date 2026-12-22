@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_word_buffer_byte_fills",
+  "description": "m2c's fills of a byte buffer in the frame, each kept as `i = 0; do { M2C_FIELD((sp + i), s8 *, 0x38) = V; t = i + 1; i = t; } while ((u = t) < 0x20);` through a stand-in `u8 sp[256]`, while the calls pass a word array `s32 sp38[8]`: the fills write other storage than the calls read, so the draft is a wrong program until all of it changes at once. Written as `for (i = 0; i < 0x20; i++) { sp38[i] = V; }` on one `u8 sp38[0x20]`, m2c's step copies and the stand-in dropped and a last byte set through `M2C_FIELD(sp38, s8 *, 0x1F)` a subscript. A step of the filled value between `i = 0` and the loop stays ahead of it. m2c_frame_byte_fields_named_arrays takes elements already in `for` loops. Case: an N64 puzzle game's controller, pak and Game Boy pak thread (ido-5.3 -O1 -mips1, 1780 instructions), from the saved best at 17538: 16293 alone.",
+  "families": [
+    "m2c_frame_word_buffer_byte_fills"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 sp(?P<o>[0-9A-F]+)\\[(?:0[xX][0-9A-Fa-f]+|\\d+)\\];(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ (?P<i>@IDENT@)\\), [us]8 \\*, 0x(?P=o)\\) = \\w+;\\s*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=i) = (?P=t);\\s*\\} while \\(\\(?(?:@IDENT@ = )?(?P=t)\\)? < (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);)",
+      "replace": "{lead}u8 sp{o}[{n}];"
+    },
+    {
+      "match": "^[ \\t]*u8 sp\\[(?:256|0x100)\\];[ \\t]*\\n(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ @IDENT@\\), [us]8 \\*,)(?![\\s\\S]*(?<!M2C_FIELD\\(\\()\\bsp\\b)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ (?:\\+=|-=|=) (?:0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n)?)[ \\t]*do \\{\\s*M2C_FIELD\\(\\(sp \\+ (?P=i)\\), [us]8 \\*, 0x(?P<o>[0-9A-F]+)\\) = (?P<v>\\w+);\\s*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=i) = (?P=t);\\s*\\} while \\((?:\\((?P<u>@IDENT@) = (?P=t)\\)|(?P=t)) < (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);",
+      "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    sp{o}[{i}] = {v};\n{lead}}",
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "M2C_FIELD\\(sp(?P<o>[0-9A-F]+), [us]8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?= = )(?=[\\s\\S]*?\\bsp(?P=o)\\b)",
+      "replace": "sp{o}[{k}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_word_buffer_byte_fills"
+  }
+}
