@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_bytes_two_fills_buffer",
+  "description": "m2c's draft of a stack buffer a function fills twice: the buffer as an unknown `M2C_UNK sp30`, its end as another, `M2C_UNK sp50`, its last byte as a word `s32 sp4F` that nothing sets, and each fill through a cursor up to `&sp50` (one byte a pass, then four unrolled). Written as the one buffer, `u8 sp30[0x50 - 0x30]` declared last, two index loops with one counter declared first, and the last byte read as `sp30[0x4F - 0x30]`. The draft reads an uninitialised word, so it is a wrong program until all of it changes at once. Case: a 134-instruction libultra Game Boy pak initialisation (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 7171 -> 2907 alone; 5026 -> 731 after timer_wide_arguments and saved_argument_store_first, then m2c_call_result_code_local and the library's field_width reach 0.",
+  "families": [
+    "m2c_frame_bytes_two_fills_buffer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 sp(?P<l>[0-9A-F]+);\\n[ \\t]*M2C_UNK sp(?P<e>[0-9A-F]+);\\n[ \\t]*M2C_UNK sp(?P<s>[0-9A-F]+);\\n[ \\t]*M2C_UNK \\*(?P<p>@IDENT@);\\n[ \\t]*M2C_UNK \\*(?P<q>@IDENT@);\\n(?P<d>(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?(?:[ \\t]*[^\\n;(]+;\\n)?)\\n(?P<g1>[\\s\\S]*?)[ \\t]*(?P=p) = &sp(?P=s);\\n[ \\t]*do \\{\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*M2C_FIELD\\((?P=p), [su]8 \\*, -1\\) = (?P<v>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n[ \\t]*\\} while \\(\\(u32\\) (?P=p) < \\(u32\\) &sp(?P=e)\\);\\n(?P<g2>[\\s\\S]*?)[ \\t]*(?P=q) = &sp(?P=s);\\n(?P<g3>[ \\t]*if \\()sp(?P=l)(?P<g4> [!=]= (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*return [^;\\n]+;\\n[ \\t]*\\}\\n)[ \\t]*do \\{\\n[ \\t]*(?P=q) \\+= 4;\\n[ \\t]*M2C_FIELD\\((?P=q), [su]8 \\*, -4\\) = (?P<w>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n[ \\t]*M2C_FIELD\\((?P=q), [su]8 \\*, -3\\) = (?P=w);\\n[ \\t]*M2C_FIELD\\((?P=q), [su]8 \\*, -2\\) = (?P=w);\\n[ \\t]*M2C_FIELD\\((?P=q), [su]8 \\*, -1\\) = (?P=w);\\n[ \\t]*\\} while \\((?P=q) != &sp(?P=e)\\);\\n(?P<g5>[\\s\\S]*?)\\bsp(?P=l)\\b(?![\\s\\S]*\\bsp(?:(?P=l)|(?P=e))\\b)",
+      "replace": "{lead}s32 i;\n{d}{lead}u8 sp{s}[0x{e} - 0x{s}];\n\n{g1}{lead}for (i = 0; i < 0x{e} - 0x{s}; i++) { sp{s}[i] = {v}; }\n{g2}{g3}sp{s}[0x{l} - 0x{s}]{g4}{lead}for (i = 0; i < 0x{e} - 0x{s}; i++) { sp{s}[i] = {w}; }\n{g5}sp{s}[0x{l} - 0x{s}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_bytes_two_fills_buffer"
+  }
+}

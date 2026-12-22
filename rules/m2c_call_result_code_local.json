@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_call_result_code_local",
+  "description": "m2c's web per call for one status local: `t = f(..); v = t; if (t == 2) { v = 4; } if (v != 0) { return v; }`, with new names for `t` and `v` at every call, and the retry form `t = f(..); v = t; if (t == 2) { t = f(..); v = t; } if (t != 0) { return v; }`. All written with one local, `r = f(..); if (r == 2) { r = 4; } if (r != 0) { return r; }`, and the webs' declarations dropped: IDO -O2 gives each declared scalar a frame word, so the frame is right only when every web goes at once (disjoint_local_merge stalls at 18). Case: a 134-instruction libultra Game Boy pak initialisation (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 731 -> 555 on the draft after timer_wide_arguments, saved_argument_store_first and m2c_frame_bytes_two_fills_buffer, then field_width 0; without it field_width stops at 29.",
+  "families": [
+    "m2c_call_result_code_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<t>temp_v0);\\n(?=[\\s\\S]*^[ \\t]*(?P=t) = [^;\\n]+;\\n[ \\t]*(?P<u>@IDENT@) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=u) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=u) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n)",
+      "replace": "{lead}s32 call_result;\n"
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<t>temp_v0_[0-9]+);\\n(?=[\\s\\S]*^[ \\t]*(?P=t) = [^;\\n]+;\\n[ \\t]*(?P<u>@IDENT@) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=u) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=u) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<u>var_v1\\w*);\\n(?=[\\s\\S]*^[ \\t]*(?P<t>@IDENT@) = [^;\\n]+;\\n[ \\t]*(?P=u) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=u) = (?:0[xX][0-9a-fA-F]+|[0-9]+);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=u) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<t>var_v0\\w*);\\n(?=[\\s\\S]*^[ \\t]*(?P=t) = [^;\\n]+;\\n[ \\t]*(?P<u>@IDENT@) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=t) = [^;\\n]+;\\n[ \\t]*(?P=u) = (?P=t);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=t) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<u>var_v1\\w*);\\n(?=[\\s\\S]*^[ \\t]*(?P<t>@IDENT@) = [^;\\n]+;\\n[ \\t]*(?P=u) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\n[ \\t]*(?P=t) = [^;\\n]+;\\n[ \\t]*(?P=u) = (?P=t);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=t) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<u>@IDENT@) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\n(?P<in>[ \\t]*)(?P=u) = (?P<v>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=u) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n",
+      "replace": "{lead}call_result = {c};\n{lead}if (call_result == {k}) {\n{in}call_result = {v};\n{lead}}\n{lead}if (call_result != 0) {\n{in}return call_result;\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<u>@IDENT@) = (?P=t);\\n[ \\t]*if \\((?P=t) == (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\n(?P<in>[ \\t]*)(?P=t) = (?P<c2>[^;\\n]+);\\n[ \\t]*(?P=u) = (?P=t);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=t) != 0\\) \\{\\n[ \\t]*return (?P=u);\\n",
+      "replace": "{lead}call_result = {c};\n{lead}if (call_result == {k}) {\n{in}call_result = {c2};\n{lead}}\n{lead}if (call_result != 0) {\n{in}return call_result;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_result_code_local"
+  }
+}

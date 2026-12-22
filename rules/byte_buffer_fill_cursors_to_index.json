@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "byte_buffer_fill_cursors_to_index",
+  "description": "A byte buffer filled through a cursor of its own, `p = buf; do { p++; *(p - 1) = K; } while (p < buf + N);`, and filled again four bytes a pass, `p = buf; do { p += 4; *(p - 4) = L; .. *(p - 1) = L; } while (p != buf + N);`, as the target shows them (`addiu $v0, $sp, 0x30; .. sltu; bnez; sb -1($v0)`), written as the index loops they were, `for (i = 0; i < N; i++) { buf[i] = K; }`, with one counter for both, declared first, and the buffer declared last. IDO -O2 makes the cursor and the end pointer itself, unrolls only one of the two, and gives every declared scalar a frame word, so the declarations are part of the rewrite; and the body stays on the `for` line, as as1 orders the four unrolled stores by line (on a line of its own they come out -3, -2, -1, -4: 40 instead of 0). Case: a 134-instruction libultra Game Boy pak initialisation (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3226 -> 1550; the second loop alone 2118, the first alone 4777. With timer_wide_arguments and saved_argument_store_first the chain reaches 0.",
+  "families": [
+    "byte_buffer_fill_cursors_to_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<b>@IDENT@)\\[(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\];[ \\t]*\\n(?P<d1>(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?)[ \\t]*(?:register )?u8 \\*(?P<p>@IDENT@);[ \\t]*\\n(?P<d2>(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?)(?P<g1>(?:(?!\\b(?:(?P=p)|i)\\b)[\\s\\S])*?)(?P=p) = (?P=b);\\s*\\n[ \\t]*do \\{\\s*(?P=p)(?:\\+\\+| \\+= 1);\\s*(?:\\*\\((?P=p) - 1\\)|(?P=p)\\[-1\\]) = (?P<v>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*\\}\\s*while \\((?:\\(u32\\) ?)?(?P=p) < (?:\\(u32\\) ?)?(?:\\((?P=b) \\+ (?P=n)\\)|(?P=b) \\+ (?P=n))\\);(?P<g2>(?:(?!\\b(?:(?P=p)|i)\\b)[\\s\\S])*?)(?P=p) = (?P=b);\\s*\\n[ \\t]*do \\{\\s*(?P=p) \\+= 4;\\s*(?:\\*\\((?P=p) - 4\\)|(?P=p)\\[-4\\]) = (?P<w>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*(?:\\*\\((?P=p) - 3\\)|(?P=p)\\[-3\\]) = (?P=w);\\s*(?:\\*\\((?P=p) - 2\\)|(?P=p)\\[-2\\]) = (?P=w);\\s*(?:\\*\\((?P=p) - 1\\)|(?P=p)\\[-1\\]) = (?P=w);\\s*\\}\\s*while \\((?P=p) != (?P=b) \\+ (?P=n)\\);(?![\\s\\S]*\\b(?:(?P=p)|i)\\b)",
+      "replace": "{lead}s32 i;\n{d1}{d2}{lead}u8 {b}[{n}];\n{g1}for (i = 0; i < {n}; i++) { {b}[i] = {v}; }{g2}for (i = 0; i < {n}; i++) { {b}[i] = {w}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<b>@IDENT@)\\[(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\];[ \\t]*\\n(?P<d1>(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?)[ \\t]*(?:register )?u8 \\*(?P<p>@IDENT@);[ \\t]*\\n(?P<d2>(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?)(?P<g1>(?:(?!\\b(?:(?P=p)|i)\\b)[\\s\\S])*?)(?P=p) = (?P=b);\\s*\\n[ \\t]*do \\{\\s*(?P=p) \\+= 4;\\s*(?:\\*\\((?P=p) - 4\\)|(?P=p)\\[-4\\]) = (?P<w>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*(?:\\*\\((?P=p) - 3\\)|(?P=p)\\[-3\\]) = (?P=w);\\s*(?:\\*\\((?P=p) - 2\\)|(?P=p)\\[-2\\]) = (?P=w);\\s*(?:\\*\\((?P=p) - 1\\)|(?P=p)\\[-1\\]) = (?P=w);\\s*\\}\\s*while \\((?P=p) != (?P=b) \\+ (?P=n)\\);(?![\\s\\S]*\\b(?:(?P=p)|i)\\b)",
+      "replace": "{lead}s32 i;\n{d1}{d2}{lead}u8 {b}[{n}];\n{g1}for (i = 0; i < {n}; i++) { {b}[i] = {w}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<b>@IDENT@)\\[(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\];[ \\t]*\\n(?P<d1>(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?)[ \\t]*(?:register )?u8 \\*(?P<p>@IDENT@);[ \\t]*\\n(?P<d2>(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?(?:[ \\t]*(?:register )?[su](?:8|16|32) @IDENT@;\\n)?)(?P<g1>(?:(?!\\b(?:(?P=p)|i)\\b)[\\s\\S])*?)(?P=p) = (?P=b);\\s*\\n[ \\t]*do \\{\\s*(?P=p)(?:\\+\\+| \\+= 1);\\s*(?:\\*\\((?P=p) - 1\\)|(?P=p)\\[-1\\]) = (?P<v>(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*\\}\\s*while \\((?:\\(u32\\) ?)?(?P=p) < (?:\\(u32\\) ?)?(?:\\((?P=b) \\+ (?P=n)\\)|(?P=b) \\+ (?P=n))\\);(?![\\s\\S]*\\b(?:(?P=p)|i)\\b)",
+      "replace": "{lead}s32 i;\n{d1}{d2}{lead}u8 {b}[{n}];\n{g1}for (i = 0; i < {n}; i++) { {b}[i] = {v}; }"
+    }
+  ],
+  "children": {
+    "all": "byte_buffer_fill_cursors_to_index"
+  }
+}
