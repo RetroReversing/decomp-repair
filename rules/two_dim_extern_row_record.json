@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "two_dim_extern_row_record",
+  "description": "A two-dimensional extern table of pointers read as `T[i][j]`, declared as the incomplete array of row records it was, `typedef struct { T v[N]; } T_Row; extern T_Row T[];`, and read as `T[i].v[j]`. KMC GCC 2.7.2 forms a two-dimensional array's address before it scales the indexes (the table's `la` lands in a third argument register and is hoisted to the top); the member of an element of a record array is scaled first and the symbol's address added afterwards (`sll; addu; sll; lui $a0; addiu $a0; addu $v0, $v0, $a0; lw 0($a1)`), which a cast to a record pointer or to a pointer to array does not give. One 29-instruction N64 routine (KMC GCC 2.7.2 -O2 -g) that hands a table entry to a vector copy: 415 -> 0.",
+  "families": [
+    "two_dim_extern_row_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?P<type>@IDENT@[ \\t]*\\*[ \\t\\*]*?)[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\[[ \\t]*\\][ \\t]*\\[(?P<n>[^\\[\\];]+)\\][ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{lead}typedef struct { {type:strip} v[{n:strip}]; } {sym}_Row;\n{lead}extern {sym}_Row {sym}[];"
+    },
+    {
+      "match": "\\b(?P<sym>@IDENT@)\\[(?P<i>[^\\[\\];{}]+)\\]\\[(?P<j>[^\\[\\];{}]+)\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "{sym}[{i}].v[{j}]"
+    }
+  ],
+  "children": {
+    "all": "two_dim_extern_row_record",
+    "require_all_sites": true
+  }
+}
