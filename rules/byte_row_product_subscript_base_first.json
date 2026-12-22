@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_row_product_subscript_base_first",
-  "description": "A record reached by a byte pointer plus a scaled index, `p + (i * K)` (m2c's form, `p` a u8 or void pointer, `K` the record size), written as the decayed row of a byte table, `((u8 (*)[K])p)[i]`: the same address. IDO -O1 adds a written sum in the order it evaluates it, the product first (`addu $a0, $t5, $t2`), and a subscript base first (`addu $a0, $t2, $t5`), as for the record the game had; `&((T *)p)[i]` and `(T *)p + i` stay product-first. Every site in one child, then each alone. Case: an N64 menu input handler (ido-5.3 -g3 -O1 -mips1, 880 instructions) passing the selected 0x6C-byte object to a draw call from two arms: 810 -> 35 with both sites, then 35 -> 0 with the byte member-array read (repair list 1797953068-e1fa). The index may also be a record member through a cast, `p + (((T *) q)->f * K)`: an N64 pak thread (ido-5.3 -O1 -mips1, 1780 instructions), 5240 -> 4895.",
+  "description": "A record reached by a byte pointer plus a scaled index, `p + (i * K)` (m2c's form, `p` a u8 or void pointer, `K` the record size), written as the decayed row of a byte table, `((u8 (*)[K])p)[i]`: the same address. IDO -O1 adds a written sum in the order it evaluates it, the product first (`addu $a0, $t5, $t2`), and a subscript base first (`addu $a0, $t2, $t5`), as for the record the game had; `&((T *)p)[i]` and `(T *)p + i` stay product-first. Every site in one child, then each alone. Case: an N64 menu input handler (ido-5.3 -g3 -O1 -mips1, 880 instructions) passing the selected 0x6C-byte object to a draw call from two arms: 810 -> 35 with both sites, then 35 -> 0 with the byte member-array read (repair list 1797953068-e1fa). The index may also be a record member through a cast, `p + (((T *) q)->f * K)`: an N64 pak thread (ido-5.3 -O1 -mips1, 1780 instructions), 5240 -> 4895. m2c also writes the sum product first, `(i * K) + G` (G a byte table): the same subscript, taken where the sum is a whole operand (after `=`, `(` or `,`, before `;`, `)` or `,`), so no neighbouring operator changes meaning. An N64 audio property setter (IDO 7.1 -O2 -mips2, 106 instructions) indexing 0x50-byte records, `temp_a2 = (earId * 0x50) + gTable;`: 615 -> 180, then switch_default_call_switch_value 0.",
   "families": [
     "byte_row_product_subscript_base_first",
     "byte_row_product_subscript_base_first_one"
@@ -31,6 +31,20 @@
         }
       ],
       "replace": "(((u8 (*)[{k}]){b})[{i}])"
+    },
+    {
+      "match": "(?P<pre>[=(,]\\s*)\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*(?P<b>@IDENT@)(?=\\s*[;),])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}(((u8 (*)[{k}]){b})[{i}])"
     }
   ],
   "children": {
