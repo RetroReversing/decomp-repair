@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "ido_zero_word_pair_u64_store",
+  "families": [
+    "ido_zero_word_pair_u64_store",
+    "ido_zero_word_pair_u64_store_one"
+  ],
+  "description": "Two adjacent words cleared through one pointer, `*((s32 *) (((s8 *) p) + 0x34)) = 0; *((s32 *) (((s8 *) p) + 0x30)) = 0;` (in either order, or as M2C_FIELD with the high offset first), where the target puts the zeros in registers (`addiu $t9, $zero, 0x0` twice, then `sw $t9, 0x34; sw $t8, 0x30`): one 64-bit store, `*((u64 *) (((s8 *) p) + 0x30)) = 0;`. IDO's 32-bit code builds a 64-bit zero in a register pair and stores the low word first; a 32-bit zero is stored from $zero. A record initialiser clearing eight words in a loop went 1065 -> 75 with the four pairs together.",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P<v>@IDENT@)\\) \\+ (?P<h>(?:0x[0-9A-Fa-f]*)?)4\\)\\) = 0;\\s*\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P=v)\\) \\+ (?P<k>(?P=h)0)\\)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}*((u64 *) (((s8 *) {v}) + {k})) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P<v>@IDENT@)\\) \\+ (?P<h>(?:0x[0-9A-Fa-f]*)?)[Cc]\\)\\) = 0;\\s*\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P=v)\\) \\+ (?P<k>(?P=h)8)\\)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}*((u64 *) (((s8 *) {v}) + {k})) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P<v>@IDENT@)\\) \\+ \\(-(?:0x)?4\\)\\)\\) = 0;\\s*\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P=v)\\) \\+ (?P<k>\\(-(?:0x)?8\\))\\)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}*((u64 *) (((s8 *) {v}) + {k})) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P<v>@IDENT@)\\) \\+ (?P<k>(?P<h>(?:0x[0-9A-Fa-f]*)?)0)\\)\\) = 0;\\s*\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P=v)\\) \\+ (?P=h)4\\)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}*((u64 *) (((s8 *) {v}) + {k})) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P<v>@IDENT@)\\) \\+ (?P<k>(?P<h>(?:0x[0-9A-Fa-f]*)?)8)\\)\\) = 0;\\s*\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P=v)\\) \\+ (?P=h)[Cc]\\)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}*((u64 *) (((s8 *) {v}) + {k})) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P<v>@IDENT@)\\) \\+ (?P<k>\\(-(?:0x)?8\\))\\)\\) = 0;\\s*\\*\\(\\((?:s32|u32) \\*\\) \\(\\(\\(s8 \\*\\) (?P=v)\\) \\+ \\(-(?:0x)?4\\)\\)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}*((u64 *) (((s8 *) {v}) + {k})) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<v>@IDENT@), (?:s32|u32) \\*, (?P<h>(?:0x[0-9A-Fa-f]*)?)4\\) = 0;\\s*M2C_FIELD\\((?P=v), (?:s32|u32) \\*, (?P<k>(?P=h)0)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({v}, u64 *, {k}) = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<v>@IDENT@), (?:s32|u32) \\*, (?P<h>(?:0x[0-9A-Fa-f]*)?)[Cc]\\) = 0;\\s*M2C_FIELD\\((?P=v), (?:s32|u32) \\*, (?P<k>(?P=h)8)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, 0x0|li (?P<q>\\$\\w+), 0x0)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({v}, u64 *, {k}) = 0;"
+    }
+  ],
+  "children": {
+    "all": "ido_zero_word_pair_u64_store",
+    "each": {
+      "family": "ido_zero_word_pair_u64_store_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
