@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_address_of_loaded_global",
+  "description": "m2c's `X = (s32) &G;` where the target loads G's value into a register (`lui $v1, %hi(G); lw $v1, %lo(G)($v1)`) and later stores that register to X (`sw $v1, %lo(X)($at)`): the source stored G's value, `X = G;`. m2c reads the `lui`/`lw` pair whose register a compare reused as the symbol's address. With the case tree written as a switch, 500 -> 0 on a CAL SPEED-style N64 menu (KMC GCC 2.7.2 -O2, func_800730A0); on m2c's draft alone it is worse (4025 -> 4590), so it pays off once the layout is right.",
+  "families": [
+    "m2c_address_of_loaded_global",
+    "m2c_address_of_loaded_global_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>(?:^|[;{}])[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*\\(\\s*(?:s32|u32|int|unsigned\\s+int)\\s*\\)\\s*&\\s*(?P<sym>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "sym"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({sym}\\)\\(\\$\\w+\\)$[\\s\\S]*?^sw (?P=r), %lo\\({lhs}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = {sym};"
+    }
+  ],
+  "children": {
+    "all": "m2c_address_of_loaded_global",
+    "each": {
+      "family": "m2c_address_of_loaded_global_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
