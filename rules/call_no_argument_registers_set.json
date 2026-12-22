@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_no_argument_registers_set",
-  "description": "A call m2c gave arguments because a branch's delay slot had left them in $a0/$a1 (the slot was filled from the loop head the branch goes back to), written with none: the target sets no argument register between that branch and the `jal`, nor in its slot. Beside call_arity_from_registers, which drops one argument and only when at least one register is set. Case: an N64 message-loop thread (SN GCC 2.7.2 -G0 -mips3 -O2), 165 -> 140, then single_use_inline 45 and explicit_loop_backedge 0.",
+  "description": "A call m2c gave arguments because a branch's delay slot had left them in $a0/$a1 (the slot was filled from the loop head the branch goes back to), written with none: the target sets no argument register between that branch and the `jal`, nor in its slot. Beside call_arity_from_registers, which drops one argument and only when at least one register is set. Case: an N64 message-loop thread (SN GCC 2.7.2 -G0 -mips3 -O2), 165 -> 140, then single_use_inline 45 and explicit_loop_backedge 0. Also a `jal` that heads a label no fall-through reaches (an unconditional jump and its slot just before the label) when no branch into that label sets an argument register in its slot: reorg took the $a0 copy into an earlier branch's slot from the other path and left the jal's slot a nop. Case: an N64 scene starter (KMC GCC 2.7.2 -G0 -mips3 -O2), `f(0, 0);` on an unprototyped callee that reads no argument, 200 -> 0.",
   "families": [
     "call_no_argument_registers_set",
     "call_no_argument_registers_set_one"
@@ -15,7 +15,7 @@
       "match": "^(?P<lead>[ \\t]*(?:(?P<res>[^;{}=()]+?)=[ \\t]*)?)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)[ \\t]*\\((?P<args>(?!\\s*\\))(?![^;{}]*\\barg\\d)[^;{}]+)\\)[ \\t]*;",
       "where": [
         {
-          "asm_matches": "^b\\w+ [^\\n]+\\n[^\\n]+(?:(?!\\$a[0-3]|:|\\n(?:b|j))[\\s\\S])*\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*$"
+          "asm_matches": "(?:^b\\w+ [^\\n]+\\n[^\\n]+(?:(?!\\$a[0-3]|:|\\n(?:b|j))[\\s\\S])*\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*$)|(?:\\A(?![\\s\\S]*^\\w+ (?:[^\\n]*, )?(?P<into>\\.?\\w+)\\n[^\\n]*\\$a[0-3][\\s\\S]*^(?P=into):\\njal {callee}\\n)[\\s\\S]*^(?:j|b|jr) [^\\n]+\\n[^\\n]+\\n\\.?\\w+:\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*$)"
         }
       ],
       "replace": "{lead}{callee}();"
