@@ -73,7 +73,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let mention = |v: &str| re(&format!(r"(?<![\w.>]){}(?!\w)", esc(v)));
         let uses: Vec<usize> = finditer(&mention(&local), clean, d_end, hi).iter().map(|m| m[0].unwrap()).collect();
         let Some(&first) = uses.first() else { continue };
-        if re(&format!(r"&\s*(?:{local}|{argument})(?!\w)")).search(&clean[lo..hi], 0).is_some() {
+        if re(&format!(r"(?&)\s*(?:{local}|{argument})(?!\w)")).search(&clean[lo..hi], 0).is_some() {
             continue;
         }
         // a label before the first mention could be reached after a later assignment
