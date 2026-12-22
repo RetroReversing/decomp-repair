@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "literal_run_three_bytes_first",
+  "description": "A decompressor's literal run, `n += *s++ + K; do { *d++ = *s++; } while (--n != 0);`, where the target copies three bytes one after another before the loop (`lbu 0(s); sb; lbu 1(s); sb; lbu 1(s); sb`, then the loop's own `lbu; addiu -1; .. bnez`): the format stores the length less three, and a search's source that lost the three copies is a wrong program no rewrite of the loop repairs. They are written back, on one line. Only where the target shows them right behind the length's `addiu n, n, K`. Case: a 224-instruction N64 decompressor of the public LZO1X kind (ido-5.3 -O1 -mips1 -G 0): 6751 -> 6376 alone, 3047 -> 2487 as the fourth step.",
+  "families": [
+    "literal_run_three_bytes_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*\\+=\\s*\\*\\s*(?P<s0>@IDENT@)\\s*\\+\\+\\s*\\+\\s*0[xX](?P<k>[0-9A-Fa-f]+)\\s*;(?P<mid>\\s*(?:\\}\\s*)?(?:@IDENT@\\s*:\\s*)?)do\\s*\\{\\s*\\*\\s*(?P<d>@IDENT@)\\s*\\+\\+\\s*=\\s*\\*\\s*(?P<s>@IDENT@)\\s*\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*--\\s*(?P=t)\\s*(?:!=|>)\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), (?P=t), 0x(?i:{k})\\n(?:\\.?\\w+:\\n)?lbu (?P<a>\\$\\w+), 0x0\\((?P<s>\\$\\w+)\\)\\naddiu (?P<d>\\$\\w+), (?P=d), 0x1\\nsb (?P=a), -0x1\\((?P=d)\\)\\nlbu (?P<b>\\$\\w+), 0x1\\((?P=s)\\)\\naddiu (?P=s), (?P=s), 0x1\\nsb (?P=b), 0x0\\((?P=d)\\)\\nlbu \\$\\w+, 0x1\\((?P=s)\\)$"
+        }
+      ],
+      "replace": "{lead}{t} += *{s0}++ + 0x{k};{mid}*{d}++ = *{s}++; *{d}++ = *{s}++; *{d}++ = *{s}++;\n{lead}do {\n{lead}    *{d}++ = *{s}++;\n{lead}} while (--{t} != 0);"
+    }
+  ],
+  "children": {
+    "all": "literal_run_three_bytes_first"
+  }
+}

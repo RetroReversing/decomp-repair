@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "indexed_match_copy_postinc",
+  "description": "A short byte copy written with subscripts and one step at the end (`d[0] = r[0]; d[1] = r[1]; r += 2; d += 2;`, or `*d++ = r[0]; *d++ = r[1]; *d++ = r[2]; s++;`), written as the copies it came from, `*d++ = *r++; *d++ = *r++;` (the last of a run that ends there is `*r`, without a step), with the byte that gave r's distance read as `r -= *s++ * K;` in its own statement. IDO -O1 keeps a step for each `++` (`addiu d, d, 1` twelve times in the target, `addiu d, d, 2` in ours), and as1 orders the pairs by source line, so the copies stay on one line: on separate lines the same C differs in the order of the steps. Case: a 224-instruction N64 decompressor of the public LZO1X kind (ido-5.3 -O1 -mips1 -G 0): 6751 -> 4961 as the first step; with the copies on separate lines the finished function scores 320 instead of 0. m2c_byte_copy_postinc is the loop's own `*d = *s; d++; s++;`.",
+  "families": [
+    "indexed_match_copy_postinc",
+    "indexed_match_copy_postinc_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*-=\\s*\\(?\\s*(?P<s>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*\\*\\s*(?P<k>\\d+)\\s*\\)?\\s*;\\s*\\*\\s*(?P<d>@IDENT@)\\s*\\+\\+\\s*=\\s*(?P=r)\\s*\\[\\s*0\\s*\\]\\s*;\\s*\\*\\s*(?P=d)\\s*\\+\\+\\s*=\\s*(?P=r)\\s*\\[\\s*1\\s*\\]\\s*;\\s*\\*\\s*(?P=d)\\s*\\+\\+\\s*=\\s*(?P=r)\\s*\\[\\s*2\\s*\\]\\s*;\\s*(?P=s)\\s*\\+\\+\\s*;",
+      "replace": "{lead}{r} -= *{s}++ * {k};\n{lead}*{d}++ = *{r}++; *{d}++ = *{r}++; *{d}++ = *{r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*=\\s*(?P<d>@IDENT@)\\s*-\\s*(?P<c>\\d+)\\s*-\\s*(?P<e>\\([^;{}()]*\\))\\s*-\\s*\\(\\s*(?P<s>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*\\*\\s*(?P<k>\\d+)\\s*\\)\\s*;\\s*(?P=s)\\s*\\+\\+\\s*;\\s*(?P=d)\\s*\\[\\s*0\\s*\\]\\s*=\\s*(?P=r)\\s*\\[\\s*0\\s*\\]\\s*;\\s*(?P=d)\\s*\\[\\s*1\\s*\\]\\s*=\\s*(?P=r)\\s*\\[\\s*1\\s*\\]\\s*;\\s*(?P=d)\\s*\\+=\\s*2\\s*;",
+      "replace": "{lead}{r} = {d} - {c};\n{lead}{r} -= {e};\n{lead}{r} -= *{s}++ * {k};\n{lead}*{d}++ = *{r}++; *{d}++ = *{r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*=\\s*(?P<r>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*;\\s*(?P=d)\\s*\\[\\s*1\\s*\\]\\s*=\\s*(?P=r)\\s*\\[\\s*1\\s*\\]\\s*;\\s*(?:(?P=r)\\s*\\+=\\s*2\\s*;\\s*(?P=d)\\s*\\+=\\s*2|(?P=d)\\s*\\+=\\s*2\\s*;\\s*(?P=r)\\s*\\+=\\s*2)\\s*;",
+      "replace": "{lead}*{d}++ = *{r}++; *{d}++ = *{r}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*-=\\s*\\(?\\s*(?P<s>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*\\*\\s*(?P<k>\\d+)\\s*\\)?\\s*;\\s*(?P=s)\\s*\\+\\+\\s*;",
+      "replace": "{lead}{r} -= *{s}++ * {k};"
+    }
+  ],
+  "children": {
+    "all": "indexed_match_copy_postinc",
+    "each": {
+      "family": "indexed_match_copy_postinc_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
