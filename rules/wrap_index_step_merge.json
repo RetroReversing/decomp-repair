@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "wrap_index_step_merge",
+  "description": "m2c's cyclic index step in a do-while search loop (`a = G; do { t = <invariant>; b = a + t; if (b < 0) { b = K; } a = b; a &= -(b < N); } while (!(mask >> a & 1));`, from a wrap-around `if (i >= N) i = 0;` that GCC writes branch-free as `slti; negu; and`) written as the source had it: one index variable stepped, wrapped and masked in place, with the loop-invariant step computed before the index's first load. m2c's second variable `b` is a pseudo of its own (an extra `move` back into the index after the `bltzl`), and the step left inside the loop is hoisted by loop.c after the index's load where the target computes it first. Each edit alone is no better (240 -> 120 and 120), together 0, so the rule offers both in one child. Taken only when the step does not read the index. Case: cal-speed/func_800ABB70, a 20-instruction N64 colour-index cycler (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 240 -> 0.",
+  "families": [
+    "wrap_index_step_merge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<init>[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<inv>(?:(?!\\b(?P=a)\\b)[^;{}=]|!=|==)+?)\\s*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\s*=\\s*(?:(?P=a)\\s*\\+\\s*(?P=t)|(?P=t)\\s*\\+\\s*(?P=a))\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=b)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=b)\\s*=\\s*(?P<k>[^;{}=]+?)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=a)\\s*=\\s*(?P=b)\\s*;[ \\t]*\\n[ \\t]*(?P=a)\\s*&=\\s*\\(?\\s*-\\s*\\(\\s*(?P=b)\\s*<\\s*(?P<n>[^;{}()=]+?)\\s*\\)\\s*\\)?\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{t} = {inv:strip};\n{lead}{a} = {init:strip};\n{lead}do {\n{ind}{a} = {a} + {t};\n{ind}if ({a} < 0) {\n{ind}    {a} = {k:strip};\n{ind}}\n{ind}{a} &= -({a} < {n:strip});"
+    }
+  ],
+  "children": {
+    "all": "wrap_index_step_merge"
+  }
+}
