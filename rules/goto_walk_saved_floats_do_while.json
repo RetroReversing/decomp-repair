@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_walk_saved_floats_do_while",
+  "description": "A list walk with a second, counted exit that m2c writes as a `goto` loop because two float locals' homes are loaded before it and stored after it: `if ((p != NULL) && (0xD9 != 0)) { ..; f = spB8; g = spBC; loop_13: ..; if (p != NULL) { if (y == 0) { spB8 = f; spBC = g; } else { goto loop_13; } } }`. The loads and stores are the register allocator's own (IDO -O2 keeps the locals in $f20/$f22 for the loop only), so they are not in the C, and the loop is `do { .. } while ((p != NULL) && (y != 0));`. The guard's literal is the counter's start value, tested in the target: IDO folds `y != 0` there and keeps `y & 0xFFFFFFFF`. The locals are declared where those homes are, which is their place among the frame's other locals. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), 1392 -> 547 together with double_literal_global's two literals (without them it scores worse).",
+  "families": [
+    "goto_walk_saved_floats_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*f32[ \\t]+(?P<s>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P<f>@IDENT@)\\s*=\\s*(?P=s)\\s*;\\s*(?P<g>@IDENT@)\\s*=\\s*(?P=t)\\s*;\\s*@IDENT@\\s*:)",
+      "replace": "{lead}f32 {g};\n{lead}f32 {f};"
+    },
+    {
+      "match": "^[ \\t]*register[ \\t]+f32[ \\t]+(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*register[ \\t]+f32[ \\t]+(?P<f>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P=f)\\s*=\\s*@IDENT@\\s*;\\s*(?P=g)\\s*=\\s*@IDENT@\\s*;\\s*@IDENT@\\s*:)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*NULL\\s*\\)\\s*&&\\s*\\(\\s*(?:0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*!=\\s*0\\s*\\)\\s*\\)\\s*\\{[ \\t]*\\n(?P<head>[^:{}]*?)(?P<in>[ \\t]*)(?P<f>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*;\\s*(?P<g>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<lab>@IDENT@):(?P<body>(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b|(?P=lab)\\b)[\\s\\S])*?\\n)[ \\t]*if\\s*\\(\\s*(?P=p)\\s*!=\\s*NULL\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<y>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P=s)\\s*=\\s*(?P=f)\\s*;\\s*(?P=t)\\s*=\\s*(?P=g)\\s*;\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=lab)|(?P=s)|(?P=t))\\b)",
+      "replace": "{lead}if (({p} != NULL) && ({y} & 0xFFFFFFFF)) {\n{head}{in}do {{body}{in}} while (({p} != NULL) && ({y} != 0));"
+    }
+  ],
+  "children": {
+    "all": "goto_walk_saved_floats_do_while"
+  }
+}
