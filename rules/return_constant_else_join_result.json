@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "return_constant_else_join_result",
+  "description": "A body whose guarded arm returns and whose other paths fall to one final `return K;` (`if (a) { pre; if (b) { ..; return f(); } } return 0.0f;`), written with each fall-through path as an `else` arm that assigns a result local returned once: `{ __typeof__(K) join_result; if (a) { pre; if (b) { ..; return f(); } else { join_result = K; } } else { join_result = K; } return join_result; }`. The guarded arm keeps its own return. Under KMC GCC 2.7.2 -g the instructions are the same; only where the join label sits relative to the hazard `nop` after `mtc1 $zero,$f0` changes, so the arm's `j` skips the `nop` as the target does. Result variables before an initialised local, `if (a != b)` alone and `else` on the outer test only do not. Case: a 45-instruction N64 range evaluator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 150 -> 0.",
+  "families": [
+    "return_constant_else_join_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "j",
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<c1>[^{};]+)\\)[ \\t]*\\{(?P<pre>[^{}]*?)\\n(?P<in>[ \\t]+)if[ \\t]*\\((?P<c2>[^{};]+)\\)[ \\t]*\\{(?P<body>[^{}]*?\\breturn\\b[^;{}]+;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P<k>-?[0-9]+(?:\\.[0-9]*)?[fF]?)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{l}{\n{l}    __typeof__({k}) join_result;\n{l}    if ({c1}) {{pre}\n{in}if ({c2}) {{body}\n{in}} else {\n{in}    join_result = {k};\n{in}}\n{l}    } else {\n{l}        join_result = {k};\n{l}    }\n{l}    return join_result;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<c1>[^{};]+)\\)[ \\t]*\\{(?P<body>[^{}]*?\\breturn\\b[^;{}]+;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P<k>-?[0-9]+(?:\\.[0-9]*)?[fF]?)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{l}{\n{l}    __typeof__({k}) join_result;\n{l}    if ({c1}) {{body}\n{l}    } else {\n{l}        join_result = {k};\n{l}    }\n{l}    return join_result;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "return_constant_else_join_result"
+  }
+}
