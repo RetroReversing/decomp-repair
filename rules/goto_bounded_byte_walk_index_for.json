@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "goto_bounded_byte_walk_index_for",
+  "description": "m2c's goto walk of a byte pointer up to an end pointer that stops early on a negative value, `p = s; end = p + N; loop_1: v = *p - K; if (v >= 0) { p += 1; BODY if ((s32) p < end) { goto loop_1; } }`, written as the counted loop it came from, `for (i = 0; i < N; i++) { v = s[i] - K; if (v < 0) { break; } BODY }`, with a block-local counter. GCC 2.7.2's loop pass makes the cursor and end pointer itself (the signed `slt` of the two) and hoists the body's invariant loads in front; a hand-written pointer loop compares with `sltu`. Case: a 25-instruction N64 text-width routine (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved m2c draft 1145 -> 0.",
+  "families": [
+    "goto_bounded_byte_walk_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "bltz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=p)|goto|return|if)\\b)[^{}:])*?)^[ \\t]*(?P<end>@IDENT@)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=p)\\s*\\+\\s*(?P<n>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\s*;[ \\t]*\\n[ \\t]*(?P<l>loop_\\w+)[ \\t]*:[ \\t]*;?[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)(?P<off>(?:[ \\t]*[-+&][ \\t]*\\w+)?)[ \\t]*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*>=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<b>(?:(?!\\b(?:(?P=p)|(?P=end)|goto|return|continue|break)\\b)[\\s\\S])*?)^[ \\t]*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=p)\\s*<\\s*(?P=end)\\s*\\)\\s*\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=p)|(?P=end)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "p",
+              "v",
+              "end"
+            ]
+          }
+        }
+      ],
+      "replace": "{mid}{lead}{ s32 {p}_i; for ({p}_i = 0; {p}_i < {n}; {p}_i++) {\n{lead}    {v} = {base}[{p}_i]{off};\n{lead}    if ({v} < 0) {\n{lead}        break;\n{lead}    }\n{b}{lead}} }"
+    }
+  ],
+  "children": {
+    "all": "goto_bounded_byte_walk_index_for"
+  }
+}
