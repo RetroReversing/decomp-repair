@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "embedded_assign_sum_hoist",
+  "description": "A value kept in a local by an assignment inside a sum, `x = (a * b + (d = p - q)) / r;`, written as the statement the source had before it, with the local first in the sum: `d = p - q;` then `x = (d + a * b) / r;`. IDO -O1 evaluates the embedded assignment where it sits, after the product, so the product's loads and conversions come first (`subu; mtc1; cvt.s.w` before the difference's `lh`); as its own statement the difference is computed (and stored) first and read back into the sum's first operand. Each alone is worse or no better; together they reorder the block to the target's. Case: an N64 racing game's spline-length table builder (ido-5.3 -O1 -mips1): 120 -> 0 at one of its two sites (the other, written `(d = p - q) + c * f / e`, stays as it is).",
+  "families": [
+    "embedded_assign_sum_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]+?)\\s*=\\s*\\((?P<x>[^;{}=\\n]+?)\\s*\\+\\s*\\((?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}()=\\n]+)\\)\\)(?P<rest>[^;{}=\\n]*);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {e:strip};\n{lead}{lhs:strip} = ({v} + {x:strip}){rest};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "embedded_assign_sum_hoist",
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_narrow_preincrement_subscript_split",
+  "description": "A store through a pre-incremented 16-bit (or 8-bit) counter, `T[++n] = v;`, written as the two statements the source had, `n++;` and `T[n] = v;` on lines of their own. IDO -O1 keeps a `++n` inside a subscript in a saved register (`lh $s0, n; addiu $s0, $s0, 1; sll; sra; ...; sh $s0, n` with `$s0` saved: 8 more bytes of frame) and stores the narrowed value, where the target steps a temporary, stores the unnarrowed sum (`addiu $t4, $t6, 1; sll $t9, $t4, 16; sra $t7, $t9, 16; ... sh $t4, n`) and indexes with the narrowed copy. `ido_preincrement_subscript_compound` (`T[n += 1]`) is the fix for a word counter but compiles like `++n` for a narrow one. Taken only where the target narrows a stepped temporary. Case: a 190-instruction N64 HUD arrow builder (ido-7.1 -g3 -O1 -mips1), two such stores to a halfword table in one loop: 1802 -> 651 with both split (one child), then `ido_void_tail_guard_return` and `relational_operand_mirror`: 0.",
+  "families": [
+    "ido_narrow_preincrement_subscript_split",
+    "ido_narrow_preincrement_subscript_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[\\s*\\+\\+\\s*(?P<v>@IDENT@)\\s*\\]\\s*=\\s*(?P<val>[^;{}\\n=]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "addiu \\$t\\d, \\$t\\d, (?:1|0x1)\\nsll \\$t\\d, \\$t\\d, (?:16|24|0x10|0x18)\\nsra \\$t\\d, \\$t\\d, (?:16|24|0x10|0x18)"
+        }
+      ],
+      "replace": "{lead}{v}++;\n{lead}{arr}[{v}] = {val:strip};"
+    }
+  ],
+  "children": {
+    "all": "ido_narrow_preincrement_subscript_split",
+    "each": {
+      "family": "ido_narrow_preincrement_subscript_split_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
