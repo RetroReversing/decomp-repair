@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "pointer_copy_store_before_derived_pair",
+  "description": "move a global's plain copy of a pointer local (`G = t;`) above two stores of `t + K` that straddle an unrelated `G2 = S + K;`, and put that store first (`*(A + K) = t + K1; G2 = S + K2; *(C + K) = t + K3; G = t;` -> `G = t; G2 = S + K2; *(A + K) = t + K1; *(C + K) = t + K3;`).  sched1 under KMC GCC 2.7.2 places the address loads of a store run by source order; neither move alone helps, together they take an N64 racing game's init routine from 120 to 0 (`gcc-2.7.2-kmc -G0 -mips3 -O2`).",
+  "families": [
+    "pointer_copy_store_before_derived_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<a>\\*\\([^()]*\\)\\((?P<ab>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?P<t>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*;)\\s*(?P<b>(?P<bg>@IDENT@)\\s*=\\s*(?P<bs>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*;)\\s*(?P<c>\\*\\([^()]*\\)\\((?P<cb>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?P<t2>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*;)\\s*(?P<d>(?P<g>@IDENT@)\\s*=\\s*(?P<t3>@IDENT@)\\s*;)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "t2",
+            "of": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "t3",
+            "of": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "t",
+              "ab",
+              "bg",
+              "bs",
+              "cb"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "bg",
+            "from": [
+              "t",
+              "ab",
+              "bs",
+              "cb"
+            ]
+          }
+        }
+      ],
+      "replace": "{d}\n    {b}\n    {a}\n    {c}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "pointer_copy_store_before_derived_pair",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
