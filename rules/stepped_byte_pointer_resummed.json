@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "id": "stepped_byte_pointer_resummed",
+ "description": "m2c's strength-reduced byte pointer beside a counter, `p = (i * K) + &D; do { t = (OFF) + p; ...; i += 1; p += K; } while (...)`, with p read once and dead after the loop, written as the sum the game formed each pass, `t = (u8 *)&D + (OFF) + i * K;` (the source was a 2D record array `D[row][i]`; GCC's own strength reduction recreates the stepped pointer and hoists the row offset). One N64 high-score insert loop (44 instructions, KMC GCC 2.7.2 -O2 -g): 620 -> 60, then embedded_assign_first_use -> 0.",
+ "families": [
+  "stepped_byte_pointer_resummed"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 98,
+ "sites": [
+  {
+   "match": "^(?P<decl>[ \\t]*(?:void|u8|s8|char)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<before>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)(?P<lead>[ \\t]*)(?P=p)\\s*=\\s*\\(\\s*(?P<cnt>@IDENT@)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*&\\s*(?P<sym>@IDENT@)\\s*;[ \\t]*\\n(?P<open>[ \\t]*do\\s*\\{[ \\t]*\\n)(?P<tl>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<off>@PARENS@)\\s*\\+\\s*(?P=p)\\s*;(?P<mid>(?:(?!\\b(?P=p)\\b|\\b(?P=cnt) (?:=[^=]|\\+=|-=|\\+\\+|--))[\\s\\S])*?\\b(?P=cnt)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)(?P<gap>(?:(?!\\b(?P=p)\\b|\\b(?P=cnt)\\b)[\\s\\S])*?\\n)[ \\t]*(?:(?P=p)\\s*\\+=\\s*(?P=k)\\s*;|(?P=p)\\s*=\\s*(?P=p)\\s*\\+\\s*(?P=k)\\s*;|\\{[ \\t]*s32[ \\t]+(?P<o>@IDENT@),[ \\t]*(?P<a>@IDENT@),[ \\t]*(?P<s>@IDENT@);[^\\n]*?\\b(?P=o)\\s*=\\s*(?P=p)\\s*;[^\\n]*?\\b(?P=a)\\s*=\\s*(?P=k)\\s*;\\s*(?P=s)\\s*=\\s*(?P=o)\\s*\\+\\s*(?P=a)\\s*;[^\\n]*?\\b(?P=p)\\s*=\\s*(?P=s)\\s*;[^\\n]*\\})[ \\t]*\\n(?P<close>[ \\t]*\\}\\s*while)(?![\\s\\S]*\\b(?P=p)\\b)",
+   "replace": "{before}{open}{tl}{t} = (u8 *)&{sym} + {off} + {cnt} * {k};{mid}{gap}{close}"
+  }
+ ],
+ "children": {
+  "all": "stepped_byte_pointer_resummed"
+ }
+}
