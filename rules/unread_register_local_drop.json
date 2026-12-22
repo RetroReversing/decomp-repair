@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "unread_register_local_drop",
+  "description": "A `register` local nothing in the function mentions (`register void *temp_t7;`, left when an earlier repair wrote its value into its reader), dropped. IDO -O1 still reserves a saved register's home for it, so the frame is eight bytes too large and `$ra` sits above the target's place. unread_stack_scalars_drop does the same for m2c's `spXX` stack scalars; this is a rule of its own because an unread register pad can also be what keeps a saved register free, so its child must not ride along with the stack scalars'. Case: a 573-instruction N64 room-set loader (ido-5.3 -O1 -mips1 -G 0), 28 -> 26 after split_block_copy_rejoin inlined the address temporary, then frame_record_pad_below 26 -> 0.",
+  "families": [
+    "unread_register_local_drop",
+    "unread_register_local_drop_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^[ \\t]*register\\s(?:register\\b|\\s)*(?:struct[ \\t]+)?[A-Za-z_]\\w*[ \\t]*\\**[ \\t]*(?P<v>[A-Za-z_]\\w*)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "unread_register_local_drop",
+    "each": {
+      "family": "unread_register_local_drop_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "frame_bytes_halfwords_record_pairs",
+  "description": "Two bytes and three halfwords that are neighbours in the frame (`s16 sp26; s16 sp22; s8 sp21; s8 sp20;`, with sp24 beside them or in a `do { } while (0)` fence) and are set one after another to constants, written as the one eight-byte record they are (`struct { s8 f0; s8 f1; s16 f2; s16 f4; s16 f6; } sp20;`) whose address the function passes on, two members to a source line. m2c names each member as a local, and IDO -O1 gives those homes downwards, so the record is only half filled. as1 schedules by source line: with the members paired (`r.f0 = a; r.f1 = b;` / `r.f2 = c; r.f4 = d;` / `r.f6 = e;`, an x, y pair to a line) the stores come out second-first in each pair, which the guard asks the target for (`sb 0x21; sb 0x20; sh 0x24; sh 0x22; sh 0x26`); one to a line leaves four rows (40). Case: a 573-instruction N64 room-set loader (ido-5.3 -O1 -mips1 -G 0), 73 -> 28, then unread_register_local_drop 26 and frame_record_pad_below 0. The site whose record starts at 8 mod 16 is the same shape, not measured.",
+  "families": [
+    "frame_bytes_halfwords_record_pairs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t6>[su]16) sp(?P<h>[0-9A-Fa-f]+)6;[ \\t]*\\n[ \\t]*(?:[su]16 sp(?P=h)4;[ \\t]*\\n[ \\t]*)?(?P<t2>[su]16) sp(?P=h)2;[ \\t]*\\n[ \\t]*(?P<t1>[su]8) sp(?P=h)1;[ \\t]*\\n[ \\t]*(?P<t0>[su]8) sp(?P=h)0;(?P<m>[\\s\\S]*?)^(?P<in>[ \\t]*)sp(?P=h)0 = (?P<k0>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*sp(?P=h)1 = (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*sp(?P=h)2 = (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*(?:do \\{\\s*)?(?:(?P<t4>[su]16) )?sp(?P=h)4 = (?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*sp(?P=h)6 = (?P<k6>(?:0[xX][0-9A-Fa-f]+|\\d+));(?:\\s*\\} while \\(0\\);)?",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, 0x{h}1\\(\\$sp\\)\nsb \\$\\w+, 0x{h}0\\(\\$sp\\)\nsh \\$\\w+, 0x{h}4\\(\\$sp\\)\nsh \\$\\w+, 0x{h}2\\(\\$sp\\)\nsh \\$\\w+, 0x{h}6\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { {t0} f0; {t1} f1; {t2} f2; {t6} f4; {t6} f6; } sp{h}0;{m}{in}sp{h}0.f0 = {k0}; sp{h}0.f1 = {k1};\n{in}sp{h}0.f2 = {k2}; sp{h}0.f4 = {k4};\n{in}sp{h}0.f6 = {k6};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t6>[su]16) sp(?P<h>[0-9A-Fa-f]+)[Ee];[ \\t]*\\n[ \\t]*(?:[su]16 sp(?P=h)[Cc];[ \\t]*\\n[ \\t]*)?(?P<t2>[su]16) sp(?P=h)[Aa];[ \\t]*\\n[ \\t]*(?P<t1>[su]8) sp(?P=h)9;[ \\t]*\\n[ \\t]*(?P<t0>[su]8) sp(?P=h)8;(?P<m>[\\s\\S]*?)^(?P<in>[ \\t]*)sp(?P=h)8 = (?P<k0>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*sp(?P=h)9 = (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*sp(?P=h)[Aa] = (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*(?:do \\{\\s*)?(?:(?P<t4>[su]16) )?sp(?P=h)[Cc] = (?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*sp(?P=h)[Ee] = (?P<k6>(?:0[xX][0-9A-Fa-f]+|\\d+));(?:\\s*\\} while \\(0\\);)?",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, 0x{h}9\\(\\$sp\\)\nsb \\$\\w+, 0x{h}8\\(\\$sp\\)\nsh \\$\\w+, 0x{h}C\\(\\$sp\\)\nsh \\$\\w+, 0x{h}A\\(\\$sp\\)\nsh \\$\\w+, 0x{h}E\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { {t0} f0; {t1} f1; {t2} f2; {t6} f4; {t6} f6; } sp{h}8;{m}{in}sp{h}8.f0 = {k0}; sp{h}8.f1 = {k1};\n{in}sp{h}8.f2 = {k2}; sp{h}8.f4 = {k4};\n{in}sp{h}8.f6 = {k6};"
+    }
+  ],
+  "children": {
+    "all": "frame_bytes_halfwords_record_pairs"
+  }
+}

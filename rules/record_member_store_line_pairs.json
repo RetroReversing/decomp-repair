@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "record_member_store_line_pairs",
+  "description": "Five constant stores to the members of one frame record, one to a line (`r.b0 = a; r.b1 = b; r.h2 = c; r.h4 = d; r.h6 = e;`), laid out two to a line: an x, y pair to each, the last alone. as1 schedules by source line, and with the members paired each pair's stores come out second-first, which the guard asks the target for (`sb 0x21; sb 0x20; sh 0x24; sh 0x22; sh 0x26`). Of the 32 layouts of the five statements and the call after them only this one is exact. frame_bytes_halfwords_record_pairs writes the same layout while it makes the record from m2c's scalars; this is the layout alone, for a source that has the record. Case: a 573-instruction N64 room-set loader (ido-5.3 -O1 -mips1 -G 0), 40 -> 0.",
+  "families": [
+    "record_member_store_line_pairs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s0>(?P<r>@IDENT@)\\.\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<s1>(?P=r)\\.\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<s2>(?P=r)\\.\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<s3>(?P=r)\\.\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<s4>(?P=r)\\.\\w+ = (?:0[xX][0-9A-Fa-f]+|\\d+);)(?![ \\t]*\\n[ \\t]*(?P=r)\\.)",
+      "where": [
+        {
+          "asm_matches": "^(?:sb \\$\\w+, 0x(?P<h>[0-9A-F]*)1\\(\\$sp\\)\\nsb \\$\\w+, 0x(?P=h)0\\(\\$sp\\)\\nsh \\$\\w+, 0x(?P=h)4\\(\\$sp\\)\\nsh \\$\\w+, 0x(?P=h)2\\(\\$sp\\)\\nsh \\$\\w+, 0x(?P=h)6\\(\\$sp\\)|sb \\$\\w+, 0x(?P<g>[0-9A-F]*)9\\(\\$sp\\)\\nsb \\$\\w+, 0x(?P=g)8\\(\\$sp\\)\\nsh \\$\\w+, 0x(?P=g)C\\(\\$sp\\)\\nsh \\$\\w+, 0x(?P=g)A\\(\\$sp\\)\\nsh \\$\\w+, 0x(?P=g)E\\(\\$sp\\))$"
+        }
+      ],
+      "replace": "{lead}{s0} {s1}\n{lead}{s2} {s3}\n{lead}{s4}"
+    }
+  ],
+  "children": {
+    "all": "record_member_store_line_pairs"
+  }
+}
