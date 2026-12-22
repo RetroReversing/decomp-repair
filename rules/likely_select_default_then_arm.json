@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "likely_select_default_then_arm",
-  "description": "m2c's `v = K1; if (C) { v = K2; }` where the target skips the store with a branch-likely that holds `K2` in its slot (`beql $v0, $zero, L` / `addiu $a1, $zero, K2`), written as `if (!(C)) { v = K1; } else { v = K2; }`. GCC 2.7.2's jump.c turns `x = b; if (c) x = a;` into store-flag arithmetic (`sltiu; negu; andi; ori`) when `reg_set_last` sees the constant default and its bits are a subset of the other constant's, or one of them is 0 (BRANCH_COST 2 on the R4000); with the default in the then arm a label follows the test's jump and the transform never applies, so reorg keeps the branch and fills its likely slot. The same pair written in the `&&` order stays a branch when the constants share no subset (0x5F/0x7A in sibling menu drawers). Case: cal-speed/drawCursorNumber (KMC GCC 2.7.2 -G0 -mips3 -O2), 600 -> 0 from the plain draft.",
+  "description": "m2c's `v = K1; if (C) { v = K2; }` where the target skips the store with a branch-likely that holds `K2` in its slot (`beql $v0, $zero, L` / `addiu $a1, $zero, K2`), written as `if (!(C)) { v = K1; } else { v = K2; }`. GCC 2.7.2's jump.c turns `x = b; if (c) x = a;` into store-flag arithmetic (`sltiu; negu; andi; ori`) when `reg_set_last` sees the constant default and its bits are a subset of the other constant's, or one of them is 0 (BRANCH_COST 2 on the R4000); with the default in the then arm a label follows the test's jump and the transform never applies, so reorg keeps the branch and fills its likely slot. The same pair written in the `&&` order stays a branch when the constants share no subset (0x5F/0x7A in sibling menu drawers). A search's `{ long long phantom = x; }` line in the arm (the store-flag transform's blocker, which leaves `bnez; nop` instead of the likely slot) is dropped in the same child, since dropping it alone is worse (300 -> 600). Case: cal-speed/drawCursorNumber (KMC GCC 2.7.2 -G0 -mips3 -O2), 600 -> 0 from the plain draft. From the saved best with the phantom line, 300 -> 0 in one child.",
   "families": [
     "likely_select_default_then_arm"
   ],
@@ -21,7 +21,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P=v)\\s*=\\s*(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?:[ \\t]*\\{\\s*long\\s+long\\s+@IDENT@\\s*=\\s*[^;{}\\n]*;\\s*\\}[ \\t]*\\n)?(?P<ind>[ \\t]+)(?P=v)\\s*=\\s*(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
       "where": [
         {
           "declared_type": {
