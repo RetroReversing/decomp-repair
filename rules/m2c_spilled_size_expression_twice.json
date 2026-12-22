@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_size_expression_twice",
+  "description": "m2c's `t = E; sp1C = t; o = f(t + R); .. p = sp1C + o;`, a rounded size kept over the allocation call in a frame slot, written as the expression at both places, `o = f((E) + R); .. p = (E) + o;`. IDO -O2 makes the common subexpression itself and spills it below the locals (`sw $t6, 0x1C($sp)` in the call's slot); a `size` local also takes a home, which moves every other local's, and turns the sum round (`addu $a0, $t7, $t6`). Case: newtetris/func_800ACEA0 (160 instructions, IDO 5.3 -O2 -mips2), 1959 -> 1954 alone, 13 -> 8 after the other two.",
+  "families": [
+    "m2c_spilled_size_expression_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<s>@IDENT@) = (?P=t);[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = (?P<f>@IDENT@)\\((?P=t) \\+ (?P<q>[^;{}\\n]+)\\);(?P<m>(?:(?!\\b(?:(?P=t)|(?P=s))\\b)[\\s\\S])*?)\\b(?P=s) \\+ (?P=o);(?![\\s\\S]*\\b(?:(?P=t)|(?P=s))\\b)",
+      "replace": "{lead}{o} = {f}(({e}) + {q});{m}({e}) + {o};"
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_size_expression_twice"
+  }
+}
