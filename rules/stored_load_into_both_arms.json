@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "stored_load_into_both_arms",
+  "description": "A value loaded, stored, then branched on (`c = *src; *dst = c; if (c == 0xFF) { .. } else { .. }`), written with the store at the head of both arms, each storing the load again (`c = *src; if (c == 0xFF) { *dst = *src; .. } else { *dst = *src; .. }`). cse gives both stores the byte the first load left in its own register, which now lives across the branch, so `c`'s zero-extension (`andi`) stays apart from it and takes another register; reorg finds the store at the head of both paths and puts it in the branch's delay slot, deleting the other copy. Storing `c` itself instead keeps the load folded into `c` (no `andi`) and is worse. Only a side-effect-free test (no assignment, `++`, `--` or call) is taken, so the store moves past nothing that reads or writes memory. An N64 string copy (two-byte strings after a 0xFF prefix), KMC GCC 2.7.2 -O2: 110 -> 0 (with the source pointer `const`).",
+  "families": [
+    "stored_load_into_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*@IDENT@|@IDENT@[ \\t]*\\[[ \\t]*(?:@IDENT@|\\d+|0[xX][0-9a-fA-F]+)[ \\t]*\\]|@IDENT@->@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<dst>\\*[ \\t]*@IDENT@|@IDENT@[ \\t]*\\[[ \\t]*(?:@IDENT@|\\d+|0[xX][0-9a-fA-F]+)[ \\t]*\\]|@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P=c)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<cond>(?:[=!<>]=|&&|\\|\\||[^;{}()\\n=+\\-]|[+\\-](?![+\\-=]))+)\\)[ \\t]*\\{[ \\t]*\\n(?=(?P<in1>(?P=lead)[ \\t]+)\\S)(?P<then>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?=(?P<in2>(?P=lead)[ \\t]+)\\S)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = {load:strip};\n{lead}if ({cond:strip}) {\n{in1}{dst:strip} = {load:strip};\n{then}{lead}} else {\n{in2}{dst:strip} = {load:strip};\n"
+    }
+  ],
+  "children": {
+    "all": "stored_load_into_both_arms",
+    "each": {
+      "family": "stored_load_into_both_arms",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
