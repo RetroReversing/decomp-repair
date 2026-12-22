@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "unrolled_field_clear_shared_counter_for",
+  "description": "m2c's draft of a byte table cleared four a pass, as IDO -O2 unrolled it and stepped its cursor in the middle: `v = 0; p = B; do { v += 4; F(p, K + 1) = 0; F(p, K + 2) = 0; F(p, K + 3) = 0; p += 4; F(p, K - 4) = 0; } while (v != N);`, written as the one loop it was, `for (i = 0; i < N; i++) { B->table[i] = 0; }`, with the counter a later counted loop uses: one local for both, as a second would take a frame home of its own and push the frame's records down (57 against 0). From the unrolled C IDO unrolls again. Only a function with a later `for` over a literal count is taken. Case: libultra's controller pak checker in an N64 puzzle game (IDO 5.3 -O2 -mips2, 179 instructions), after goto_masked_counter_byte_for: 2534 -> 350.",
+  "families": [
+    "unrolled_field_clear_shared_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;\\s*(?P<p>@IDENT@) = (?P<b>@IDENT@);\\s*do \\{\\s*(?P=v) \\+= 4;\\s*M2C_FIELD\\((?P=p), [us]8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\) = 0;\\s*M2C_FIELD\\((?P=p), [us]8 \\*, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\) = 0;\\s*M2C_FIELD\\((?P=p), [us]8 \\*, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\) = 0;\\s*(?P=p) \\+= 4;\\s*M2C_FIELD\\((?P=p), [us]8 \\*, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\) = 0;\\s*\\} while \\((?P=v) != (?P<n>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\);(?=[\\s\\S]*?\\bfor \\((?P<c>@IDENT@) = [^;{}]+; (?P=c) < (?:0[xX][0-9A-Fa-f]+|[0-9]+); )",
+      "replace": "{i}for ({c} = 0; {c} < {n}; {c}++) {\n{i}    M2C_FIELD({b} + {c}, u8 *, {k} - 1) = 0;\n{i}}"
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<v>@IDENT@);\\n(?=[\\s\\S]*?^[ \\t]*(?P=v) = 0;\\s*(?P<p>@IDENT@) = @IDENT@;\\s*do \\{\\s*(?P=v) \\+= 4;\\s*M2C_FIELD\\((?P=p), [us]8 \\*, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\) = 0;[\\s\\S]*?[\\s\\S]*?\\bfor \\((?P<c>@IDENT@) = [^;{}]+; (?P=c) < (?:0[xX][0-9A-Fa-f]+|[0-9]+); )",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*u8 \\*(?P<p>@IDENT@);\\n(?=[\\s\\S]*?^[ \\t]*(?P<v>@IDENT@) = 0;\\s*(?P=p) = @IDENT@;\\s*do \\{\\s*(?P=v) \\+= 4;\\s*M2C_FIELD\\((?P=p), [us]8 \\*, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\) = 0;[\\s\\S]*?\\bfor \\((?P<c>@IDENT@) = [^;{}]+; (?P=c) < (?:0[xX][0-9A-Fa-f]+|[0-9]+); )",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "unrolled_field_clear_shared_counter_for"
+  }
+}

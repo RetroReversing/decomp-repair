@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "delay_slot_masked_last_argument_u8",
+  "description": "A callee whose last word argument the target masks in the call's delay slot, `jal f; andi $a3, $s7, 0xFF`, declared with that parameter `u8`: `s32 f(void *, u16 *, s32, s32);` is `s32 f(void *, u16 *, s32, u8);`. Under the word prototype a `u8` local is passed by a plain move (`or $a3, $s0, $zero`). The other way to have the mask, `x & 0xFF` under the word prototype, came out 5 off. Case: the inode read of libultra's controller pak checker (IDO 5.3 -O2 -mips2, 179 instructions), after unrolled_field_clear_shared_counter_for: 350 -> 150.",
+  "families": [
+    "delay_slot_masked_last_argument_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s32|void|M2C_UNK)[ \\t]+)(?P<f>@IDENT@)\\((?P<a>[ \\t]*)(?:s32|M2C_UNK)(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nandi \\$a0, \\$\\w+, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{h}{f}({a}u8"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s32|void|M2C_UNK)[ \\t]+)(?P<f>@IDENT@)\\((?P<a>[^(),;]*,[ \\t]*)(?:s32|M2C_UNK)(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nandi \\$a1, \\$\\w+, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{h}{f}({a}u8"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s32|void|M2C_UNK)[ \\t]+)(?P<f>@IDENT@)\\((?P<a>[^(),;]*,[^(),;]*,[ \\t]*)(?:s32|M2C_UNK)(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nandi \\$a2, \\$\\w+, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{h}{f}({a}u8"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s32|void|M2C_UNK)[ \\t]+)(?P<f>@IDENT@)\\((?P<a>[^(),;]*,[^(),;]*,[^(),;]*,[ \\t]*)(?:s32|M2C_UNK)(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nandi \\$a3, \\$\\w+, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{h}{f}({a}u8"
+    }
+  ],
+  "children": {
+    "all": "delay_slot_masked_last_argument_u8"
+  }
+}

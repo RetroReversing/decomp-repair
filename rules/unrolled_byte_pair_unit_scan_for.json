@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "unrolled_byte_pair_unit_scan_for",
+  "description": "m2c's draft of a scan over a frame array of two-byte units (`union { struct { u8 bank, page; } b; u16 half; }`), which IDO -O2 unrolled twice: the odd unit first, `if ((N - from) & 1) { spH = (&spA[0])[from]; if (spH >= LIM && s != (u8) spH) { p = BASE + (unkspL / 4 + ((u8) spH % 8 << 5)); FIELD(p) = FIELD(p) | BIT; } i = from + 1; .. }`, then two units a pass through two cursors up to the address after the copy. Written as the one loop it was, `for (i = from; i < N; i++)`, with the copy a union assigned whole. The draft does not compile (the end address is compared as an unknown type) and is a wrong program: the array is typed s32, `(u8) spH` reads the low byte where the target's lbu is the high one, and the low byte is a word nothing sets. What the spelling has to be on IDO 5.3 -O2 -mips2, every other edit in place: named byte members and not `u8 byte[2]` (4950 -> 15), the member first in `!=` (15 -> 0), a word for the table index and not a pointer (355), the call result's local declared after the array the call fills (above it, 12). Case: libultra's controller pak checker, the inode page map set up in an N64 puzzle game (179 instructions), whose draft gave no score before: 5120 with this rule, then goto_masked_counter_byte_for 2534, unrolled_field_clear_shared_counter_for 350, delay_slot_masked_last_argument_u8 150, constant_store_unsigned 0.",
+  "families": [
+    "unrolled_byte_pair_unit_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)s32 (?P<a>sp[0-9A-F]+)\\[[^\\]\\n]+\\];\\n[ \\t]*s32 unksp[0-9A-F]+;\\n[ \\t]*M2C_UNK (?P<e>sp[0-9A-F]+);\\n[ \\t]*u16 (?P<h>sp[0-9A-F]+);\\n(?P<r>[ \\t]*s32 (?P<rn>@IDENT@);\\n)(?P<rest>[\\s\\S]*?)[ \\t]*u16 \\*(?P<c2>@IDENT@);\\n[ \\t]*u16 \\*(?P<c1>@IDENT@);\\n[ \\t]*u16 (?P<w>@IDENT@);\\n[ \\t]*void \\*(?P<p>@IDENT@);\\n[ \\t]*void \\*(?P<p2>@IDENT@);\\n[ \\t]*void \\*(?P<p3>@IDENT@);\\n(?=[\\s\\S]*?(?P=rn) = @IDENT@\\([^;{}]*&(?P=a)\\[0\\][^;{}]*\\);[\\s\\S]*?(?P=h) = \\(&(?P=a)\\[0\\]\\)\\[[\\s\\S]*?if \\(@IDENT@ != (?P<n>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)[\\s\\S]*?(?P=w) = \\*(?P=c2);[\\s\\S]*?while \\((?P=c2) != &(?P=e)\\);)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x(?P<k>\\w+)\\(\\$sp\\)\\nlbu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{rest}{i}s32 {p};\n{i}union { struct { u8 hi; u8 lo; } b; u16 half; } {h}, {a}[{n}];\n{r}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<from>@IDENT@);\\s*if\\s*\\(\\s*(?P=from)\\s*<\\s*(?P<n>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(\\s*(?P=n)\\s*-\\s*(?P=from)\\s*\\)\\s*&\\s*1\\s*\\)\\s*\\{\\s*(?P<h>sp[0-9A-F]+)\\s*=\\s*\\(\\s*&(?P<a>sp[0-9A-F]+)\\[0\\]\\s*\\)\\[\\s*(?P=from)\\s*\\];\\s*if\\s*\\(\\s*\\(\\s*\\(s32\\)\\s*(?P=h)\\s*>=\\s*(?P<lim>[^;{}&|]+)\\)\\s*&&\\s*\\(\\s*(?P<s>@IDENT@)\\s*!=\\s*\\(u8\\)\\s*(?P=h)\\s*\\)\\s*\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*\\(s32\\)\\s*(?P<lo>unksp[0-9A-F]+)\\s*(?P<x>[^;{}()]+)\\)\\s*\\+\\s*\\(\\s*\\(\\s*\\(s32\\)\\s*\\(u8\\)\\s*(?P=h)\\s*(?P<y>[^;{}()]+)\\)\\s*(?P<z>[^;{}()]+)\\)\\s*\\);\\s*M2C_FIELD\\(\\s*(?P=p),\\s*(?P<t>[us]8)\\s*\\*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*=\\s*\\(\\s*(?P=t)\\s*\\)\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=p),\\s*(?P=t)\\s*\\*,\\s*(?P=k)\\s*\\)\\s*\\|\\s*(?P<bit>[^;{}]+)\\);\\s*\\}\\s*(?P=v)\\s*=\\s*(?P=from)\\s*\\+\\s*1;\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s*(?P<l>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):\\s*(?P<c1>@IDENT@)\\s*=\\s*&\\(\\s*&(?P=a)\\[0\\]\\s*\\)\\[\\s*(?P=v)\\s*\\];\\s*(?P<c2>@IDENT@)\\s*=\\s*(?P=c1)\\s*\\+\\s*2;\\s*do\\s*\\{\\s*(?P=h)\\s*=\\s*\\*(?P=c1);\\s*if\\s*\\(\\s*[^;{}]*\\)\\s*\\{\\s*[^;{}]*;\\s*[^;{}]*;\\s*\\}\\s*(?P<w>@IDENT@)\\s*=\\s*\\*(?P=c2);\\s*(?P=c2)\\s*\\+=\\s*4;\\s*(?P=h)\\s*=\\s*(?P=w);\\s*if\\s*\\(\\s*[^;{}]*\\)\\s*\\{\\s*[^;{}]*;\\s*[^;{}]*;\\s*\\}\\s*(?P=c1)\\s*\\+=\\s*4;\\s*\\}\\s*while\\s*\\(\\s*(?P=c2)\\s*!=\\s*&sp[0-9A-F]+\\s*\\);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x(?P<k>\\w+)\\(\\$sp\\)\\nlbu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}for ({v} = {from}; {v} < {n}; {v}++) {\n{i}    {h} = {a}[{v}];\n{i}    if (((s32) {h}.half >= {lim:strip}) && ({h}.b.hi != {s})) {\n{i}        {p} = ((s32) {h}.b.lo {x:strip}) + (((s32) {h}.b.hi {y:strip}) {z:strip});\n{i}        M2C_FIELD({base} + {p}, {t} *, {k}) |= {bit:strip};\n{i}    }\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "unrolled_byte_pair_unit_scan_for"
+  }
+}
