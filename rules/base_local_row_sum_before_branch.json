@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "base_local_row_sum_before_branch",
+  "description": "A record base kept in a local whose only use is one row's address inside the next `if`, `b = (u8 *)G; k = E; if (c) { ... (b + k * M + OFF) ...`, written with the row's address computed in the local before the branch: `k = E; b = (u8 *)G + k * M; if (c) { ... (b + OFF) ...`. The target computes the row (`sll`/`addu` steps of `k * M` and the base's `addu` in the branch's delay slot) before the `bnez` of the test; the sum written inside the arm is computed after it (560 -> 140 on a 55-instruction KMC GCC 2.7.2 N64 per-racer palette copy). Offered only when the local is named nowhere after that read and E and the test do not name it.",
+  "families": [
+    "base_local_row_sum_before_branch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "beqz",
+        "bne",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)\\s*=\\s*(?P<init>\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@)\\s*;[ \\t]*\\n(?P<kl>(?P=lead)(?P<k>@IDENT@)\\s*=\\s*(?:(?!\\b(?P=b)\\b)[^;{}\\n])+;[ \\t]*\\n)(?P<ifl>(?P=lead)if\\s*\\((?:(?!\\b(?P=b)\\b)[^\\n{}])*\\)\\s*\\{[ \\t]*\\n)(?P<pre>(?:(?!\\b(?P=b)\\b)[^\\n])*?)\\(\\s*(?P=b)\\s*\\+\\s*(?P=k)\\s*\\*\\s*(?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\+(?![\\s\\S]*\\b(?P=b)\\b)",
+      "replace": "{kl}{lead}{b} = {init} + {k} * {m};\n{ifl}{pre}({b} +"
+    }
+  ],
+  "children": {
+    "all": "base_local_row_sum_before_branch"
+  }
+}
