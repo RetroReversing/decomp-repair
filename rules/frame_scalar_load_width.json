@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "frame_scalar_load_width",
+  "description": "m2c's frame scalars declared as words (`s32 sp65;`) where the target loads that very stack slot with a narrow load (`lbu $t6, 0x65($sp)`): declared `u8`, `u16`, `s8` or `s16`, as the load says. The slot is usually a member of a record a call fills through its address (`f(p, &sp60)`), so m2c only sees it read and gives it a word; a word can't even stand at an odd offset. As words the reads are `lw` and every later temporary moves; narrowed, addressed_frame_record can lay the record out as well (it declines a misaligned member). Only names that carry the slot (`spXX`) are taken, each by its own load in the listing. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, 12054 -> 10445 as the first step.",
+  "families": [
+    "frame_scalar_load_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+sp(?P<o>[0-9A-F]{2,3})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}u8 sp{o};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+sp(?P<o>[0-9A-F]{2,3})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}u16 sp{o};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+sp(?P<o>[0-9A-F]{2,3})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lb \\$\\w+, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}s8 sp{o};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+sp(?P<o>[0-9A-F]{2,3})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}s16 sp{o};"
+    }
+  ],
+  "children": {
+    "all": "frame_scalar_load_width"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "same_value_frame_pair_swap",
+  "description": "Two of m2c's frame locals set to the same value one after the other, `sp38 = E; sp34 = E;`, the other way round where the target stores the second one's slot first (`sw $t3, 0x34($sp); ..; sw $t1, 0x38($sp)`). The value is spelled alike in both, so no statement-swap family sees a difference to gain, and only the slots tell: the rows left are stack offsets. Every site in one child, then each alone (a function may have the pair both ways). Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, 4 -> 2 -> 0 as the last two steps.",
+  "families": [
+    "same_value_frame_pair_swap",
+    "same_value_frame_pair_swap_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)sp(?P<o1>[0-9A-F]{2,3}) = (?P<e>(?:(?!\\bsp(?P=o1)\\b)[^\\n])+);\\n[ \\t]*sp(?P<o2>(?!(?P=o1)\\b)[0-9A-F]{2,3}) = (?P=e);$",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{o2}\\(\\$sp\\)\\n(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?(?:(?![^\\n]*, 0x{o1}\\(\\$sp\\))[^\\n]*\\n)?sw \\$\\w+, 0x{o1}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}sp{o2} = {e};\n{lead}sp{o1} = {e};"
+    }
+  ],
+  "children": {
+    "all": "same_value_frame_pair_swap",
+    "each": {
+      "family": "same_value_frame_pair_swap_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

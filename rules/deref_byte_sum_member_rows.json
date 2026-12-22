@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "deref_byte_sum_member_rows",
-  "description": "The same record rows as m2c_field_byte_sum_member_rows in the drafts' other spelling, `(*(T *)((s8 *)(p + (i * K)) + O))` with p a byte pointer, written as rows of a member array of the structure p points to, `(*(T *)&((struct { char pad[O]; struct { u8 b[K]; } a[1]; } *) p)->a[i])`; i may be a name or a halved counter `((s32) n >> 1)`. The same address. IDO -O1 evaluates a byte sum's product first and adds it first (`addu $t, product, base`); a member array's subscript loads the base first (`addu $t, base, product`), and every later temporary moves. Every site in one child (half of them leave the temporaries rotated), then each alone. Case: a 1331-instruction N64 sound-sequence player (IDO 5.3 -O1 -mips1) whose sixteen 0x24-byte tracks are read at six offsets, 6170 -> 0. The other sums of the same draft are sites too: a byte of a row, `(p + (i * K) + j) + O`, a word array member, `(p + (n * 4)) + O`, and a row's address from a pointer field, `(T *) (F + (n * K))`. One inside another takes a second pass (2285 -> 900 -> 0 there).",
+  "description": "The same record rows as m2c_field_byte_sum_member_rows in the drafts' other spelling, `(*(T *)((s8 *)(p + (i * K)) + O))` with p a byte pointer, written as rows of a member array of the structure p points to, `(*(T *)&((struct { char pad[O]; struct { u8 b[K]; } a[1]; } *) p)->a[i])`; i may be a name or a halved counter `((s32) n >> 1)`. The same address. IDO -O1 evaluates a byte sum's product first and adds it first (`addu $t, product, base`); a member array's subscript loads the base first (`addu $t, base, product`), and every later temporary moves. Every site in one child (half of them leave the temporaries rotated), then each alone. Case: a 1331-instruction N64 sound-sequence player (IDO 5.3 -O1 -mips1) whose sixteen 0x24-byte tracks are read at six offsets, 6170 -> 0. The other sums of the same draft are sites too: a byte of a row, `(p + (i * K) + j) + O`, a word array member, `(p + (n * 4)) + O`, and a row's address from a pointer field, `(T *) (F + (n * K))`. One inside another takes a second pass (2285 -> 900 -> 0 there). The last site is the address of a row past a constant offset, `(F + (n * K) + O)` with F a pointer field's read, written as `(s32) &..a[n]` of a member array at O. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, with the rule's other sites 5139 -> 4428; the site alone 3213 -> 3123 near the end.",
   "families": [
     "deref_byte_sum_member_rows",
     "deref_byte_sum_member_rows_one"
@@ -53,6 +53,15 @@
         }
       ],
       "replace": "((struct { char pad[{o}]; {t} a[1]; } *) {b})->a[{i}]"
+    },
+    {
+      "match": "\\((?P<b>\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\)) \\+ \\((?P<i>@IDENT@|@PARENS@) \\* (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\+ (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "asm_matches": "^addu \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "((s32) &((struct { char pad[{o}]; struct { u8 b[{k}]; } a[1]; } *) {b})->a[{i}])"
     }
   ],
   "children": {

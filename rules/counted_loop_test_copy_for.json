@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "counted_loop_test_copy_for",
+  "description": "m2c's counted loop whose test goes through a copy of the counter, `v = 0; do { ..; v = v + 1; } while ((t = v) < N);` (or `for (v = 0; (t = v) < N; v++)`, or `for (v = 0; ; ) { ..; v++; if ((t = v) >= N) break; }`), written as the `for (v = 0; v < N; v++)` it came from. The copy is another local's name for the stepped register and is never read: t must be set again, or not named, after the loop. IDO -O1 gives the copy a store of its own (`sw $t8, 0x30($sp)`) and the target has only the counter's, in the branch's slot. loop_exit_test_copy_drop is the sibling for an outer loop that restarts the copied counter. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, six 16-sample loops, 8196 -> 6631.",
+  "families": [
+    "counted_loop_test_copy_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:continue|break|goto|(?P=v) =)\\b)[^{}])*?)[ \\t]*(?P=v) = (?P=v) \\+ 1;\\n[ \\t]*\\} while \\(\\((?P<t>@IDENT@) = (?P=v)\\) < (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{lead}}"
+    },
+    {
+      "match": "for \\((?P<v>@IDENT@) = 0; \\((?P<t>@IDENT@) = (?P=v)\\) < (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+)); (?P=v)\\+\\+\\)(?P<b>\\s*\\{[^{}]*\\})(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "for ({v} = 0; {v} < {n}; {v}++){b}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<v>@IDENT@) = 0; ; \\) \\{\\n(?P<b>(?:(?!\\b(?:continue|break|goto|(?P=v) =)\\b)[^{}])*?)[ \\t]*(?P=v)\\+\\+;\\n[ \\t]*if \\(\\((?P<t>@IDENT@) = (?P=v)\\) >= (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) break;\\n[ \\t]*\\}(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_loop_test_copy_for"
+  }
+}

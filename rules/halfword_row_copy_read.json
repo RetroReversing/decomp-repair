@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "halfword_row_copy_read",
+  "description": "m2c's halfword reads at a doubled index off a word that holds an address: `h[i] = *(s32 *)(p + ((a + b) * 2));` (a word read m2c typed after p) as `((s16 *) p)[(a + b)]`, only where the target copies halfwords (`lh` then `sh` of the same register), and `(*(s16 *)((s8 *)(p + ((a - b) * 2)) + (-2)))` as `((s16 *) p)[(a - b) - 1]`, only where the target reads at -2. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft whose loops copy a sample's loop start behind its end, 6241 -> 6033.",
+  "families": [
+    "halfword_row_copy_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "(?P<s>\\b(?P<q>@IDENT@)\\[[^\\[\\]\\n]+\\] = )\\*\\(s32 \\*\\)\\((?P<p>@IDENT@) \\+ \\((?P<i>@PARENS@) \\* 2\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:sll|addu) [^\\n]*\\n(?:addu [^\\n]*\\n)?sh (?P=r), 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{s}((s16 *) {p})[{i}];"
+    },
+    {
+      "match": "\\(\\*\\((?P<t>[su]16) \\*\\)\\(\\(s8 \\*\\)\\((?P<p>@IDENT@) \\+ \\((?P<i>@PARENS@) \\* 2\\)\\) \\+ \\(-2\\)\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu? \\$\\w+, -0x2\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(({t} *) {p})[{i} - 1]"
+    }
+  ],
+  "children": {
+    "all": "halfword_row_copy_read"
+  }
+}

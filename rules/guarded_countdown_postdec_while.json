@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_countdown_postdec_while",
-  "description": "m2c's guarded count-down, `if (n != 0) { do { BODY } while (--n != 0); }`, written as the loop it came from, `while (n--) { BODY }`, a cursor copy that ends the body stepped in its statement (`*d = *s; s++; d++;` as `*d++ = *s++;`). Only when the counter is not read in the body, and after the loop is set again before any read or never named (the while leaves -1 in it). IDO -O1 keeps the post-decrement's old value in $s0 and tests that (`move $s0, $t7; addiu $t3, $t7, -1; beqz $s0; sw $t3` before the loop, `move $s0, $t0; ...; bnez $s0` in it), so the function saves $s0; the do-while tests the decremented counter and saves nothing. `while (n-- != 0)` is another loop there (`sltu $s0, $zero, $t7`), so the bare test is written. ido_countdown_for_lines and guarded_countdown_steps_for are the siblings whose target has no copy; guarded_countdown_step_temp_while is the one whose draft names the old value. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0), 1645 -> 981 alone and 1250 -> 0 as the last edit.",
+  "description": "m2c's guarded count-down, `if (n != 0) { do { BODY } while (--n != 0); }`, written as the loop it came from, `while (n--) { BODY }`, a cursor copy that ends the body stepped in its statement (`*d = *s; s++; d++;` as `*d++ = *s++;`). Only when the counter is not read in the body, and after the loop is set again before any read or never named (the while leaves -1 in it). IDO -O1 keeps the post-decrement's old value in $s0 and tests that (`move $s0, $t7; addiu $t3, $t7, -1; beqz $s0; sw $t3` before the loop, `move $s0, $t0; ...; bnez $s0` in it), so the function saves $s0; the do-while tests the decremented counter and saves nothing. `while (n-- != 0)` is another loop there (`sltu $s0, $zero, $t7`), so the bare test is written. ido_countdown_for_lines and guarded_countdown_steps_for are the siblings whose target has no copy; guarded_countdown_step_temp_while is the one whose draft names the old value. Case: a 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0), 1645 -> 981 alone and 1250 -> 0 as the last edit. A third and fourth site take m2c's drafts that keep the decremented count and test it, `n = X - 1; p = q; if (X != 0) { loop_0: { *d = *s; d += 1; n -= 1; s += 1; } if (n != 0) { goto loop_0; } }` and the same with `do { } while (n != 0);`: m2c lost the old value the target tests (its loop runs once less than the game's), so they are taken only where the target copies the count to $s0 right before the decrement. A `n = X;` m2c kept before the decrement goes, and the count is set right before the loop. Case: a 843-instruction N64 sample-bank loader (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft, four such loops, 10445 -> 8583.",
   "families": [
     "guarded_countdown_postdec_while"
   ],
@@ -33,6 +33,36 @@
         }
       ],
       "replace": "{lead}while ({n}--) {\n{b}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<k>@IDENT@) = (?P<y>[\\w.]+);\\n(?P<m0>(?:(?!\\b(?P=k)\\b|(?P=y) =(?!=))[^{}])*?)[ \\t]*(?=(?P=k) = (?P=y) - 1;))?(?P<n>@IDENT@) = (?P<x>[\\w.]+) - 1;\\n(?P<mid2>(?:(?!\\b(?P=n)\\b)[^;{}\\n])*;\\n)?[ \\t]*if \\((?P=x) != 0\\) \\{\\s*(?P<l>loop_\\w+): \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*(?P=n) -= 1;[ \\t]*\\n(?P<c>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*\\} if \\((?P=n) != 0\\) \\{ goto (?P=l); \\}\\s*\\}(?!\\s*else\\b)(?=(?:(?!\\b(?P=n)\\b)[\\s\\S])*(?:(?P=n) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^or \\$s0, (?P<a>\\$\\w+), \\$zero\\naddiu \\$\\w+, (?P=a), -0x1$"
+        }
+      ],
+      "replace": "{m0}{mid2}{lead}{n} = {x};\n{lead}while ({n}--) {\n{b}{c}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<k>@IDENT@) = (?P<y>[\\w.]+);\\n(?P<m0>(?:(?!\\b(?P=k)\\b|(?P=y) =(?!=))[^{}])*?)[ \\t]*(?=(?P=k) = (?P=y) - 1;))?(?P<n>@IDENT@) = (?P<x>[\\w.]+) - 1;\\n(?P<mid2>(?:(?!\\b(?P=n)\\b)[^;{}\\n])*;\\n)?[ \\t]*if \\((?P=x) != 0\\) \\{\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*(?P=n) -= 1;[ \\t]*\\n(?P<c>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=n) != 0\\);\\s*\\}(?!\\s*else\\b)(?=(?:(?!\\b(?P=n)\\b)[\\s\\S])*(?:(?P=n) =(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^or \\$s0, (?P<a>\\$\\w+), \\$zero\\naddiu \\$\\w+, (?P=a), -0x1$"
+        }
+      ],
+      "replace": "{m0}{mid2}{lead}{n} = {x};\n{lead}while ({n}--) {\n{b}{c}{lead}}"
     }
   ],
   "children": {
