@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "switch_cast_subject_unsigned_view",
+  "families": [
+    "switch_cast_subject_unsigned_view",
+    "switch_cast_subject_unsigned_view_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bswitch\\s*\\(\\s*)\\(\\s*(?P<type>u16|unsigned short)\\s*\\)\\s*(?P<lv>@IDENT@(?:\\s*\\[[^\\[\\]();]+\\])?(?:\\s*\\[[^\\[\\]();]+\\])?(?:\\s*\\[[^\\[\\]();]+\\])?)(?P<tail>\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)?sltiu \\$at, (?P=r), "
+        }
+      ],
+      "replace": "{head}*({type} *)&{lv}{tail}"
+    },
+    {
+      "match": "(?P<head>\\bswitch\\s*\\(\\s*)\\(\\s*(?P<type>u8|unsigned char)\\s*\\)\\s*(?P<lv>@IDENT@(?:\\s*\\[[^\\[\\]();]+\\])?(?:\\s*\\[[^\\[\\]();]+\\])?(?:\\s*\\[[^\\[\\]();]+\\])?)(?P<tail>\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)?sltiu \\$at, (?P=r), "
+        }
+      ],
+      "replace": "{head}*({type} *)&{lv}{tail}"
+    }
+  ],
+  "children": {
+    "all": "switch_cast_subject_unsigned_view",
+    "each": {
+      "family": "switch_cast_subject_unsigned_view_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
