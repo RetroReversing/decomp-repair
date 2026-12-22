@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_register_symbol_volatile_literal",
+  "description": "Reads of memory-mapped registers through address-named symbols, `x = (s8) D_A4600014[0];` or `x = D_A4600018;`, written as the SDK's IO_READ does, volatile reads of the literal address, `x = (s8) (*(volatile u32 *) 0xA4600014);`, every register at once. Through a plain extern, IDO -O1 moves the loads ahead of the stores between them and an array spelling builds the address in a register (`lui; addiu; lw 0()`); the volatile literal keeps each load at its own statement and folds the low half into it (`lui $t7; lw $t8, %lo($t7)`). The guard asks the target for that pair with the address and the value in two registers, which is IDO's shape; hardware_register_literal_read is the SN GCC case, one register and no volatile. Case: an N64 SDK routine that records the cartridge bus timings, 39 instructions (ido-5.3 -O1): 2010 -> 60 under -mips1, 1420 -> 0 under -mips2.",
+  "families": [
+    "ido_register_symbol_volatile_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])D_(?P<addr>A4[0-9A-F]{6})\\b(?:\\s*\\[\\s*0\\s*\\])?(?!\\s*(?:\\[|\\.|->|\\+\\+|--|\\(|(?:[-+*/%&|^]|<<|>>)?=(?!=)))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\(D_{addr}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw (?!(?P=r),)\\$\\w+, %lo\\(D_{addr}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(*(volatile u32 *) 0x{addr})"
+    }
+  ],
+  "children": {
+    "all": "ido_register_symbol_volatile_literal"
+  }
+}
