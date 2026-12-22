@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "countdown_cursor_copy_first",
+  "description": "A countdown loop's cursor copied before its count, `p = b; i = n - 1; if (i >= 0) { do { .. } while (i != -1); }`, where m2c wrote `i = n - 1; p = b;`. The order decides which copy goes in the guard's delay slot and whether the guard stays a `bltz` on the count. Case: a SN GCC 2.8.1 -O2 array constructor (`new E[n]` without a cookie): 275 -> 0.",
+  "families": [
+    "countdown_cursor_copy_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bltz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<n>@IDENT@) - 1;[ \\t]*\\n(?P=lead)(?P<p>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n(?=(?P=lead)if\\s*\\(\\s*(?P=i) >= 0\\s*\\)\\s*\\{\\s*do\\s*\\{)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "i",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {b};\n{lead}{i} = {n} - 1;\n"
+    }
+  ],
+  "children": {
+    "all": "countdown_cursor_copy_first"
+  }
+}
