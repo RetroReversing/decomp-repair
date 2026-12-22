@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "add_assign_operand_order",
-  "description": "rewrite `lhs += rhs;` to `lhs = rhs + lhs;` to flip `addu` operand order.  Matches `func_80029774` where `n->off += (s32)base;` emitted `addu $v0, $v0, $s1` instead of `addu $v0, $s1, $v0`, and `n->off = (s32)base + n->off;` matched exactly.",
+  "description": "rewrite `lhs += rhs;` to `lhs = rhs + lhs;` to flip `addu` operand order.  Matches `func_80029774` where `n->off += (s32)base;` emitted `addu $v0, $v0, $s1` instead of `addu $v0, $s1, $v0`, and `n->off = (s32)base + n->off;` matched exactly.  Also a member reached through a record or array member (`p->pos.x`, `p->wheel[i].x`, `p->speed[i]`): KMC GCC 2.7.2 `car->force[D[a->i]].x += w[0];` gave `add.s $f0, $f0, $f2` with the field first, `= w[0] + car->force[...].x` the target's order (one row pair per site, 30 -> 0 on a 287-instruction physics step). The newer sites take a right-hand side only when it has no operator that binds looser than `+` (shifts, comparisons, bitwise, logical, ternary, assignment, comma), so the rewrite keeps its meaning without parentheses.",
   "families": [
     "add_assign_operand_order"
   ],
@@ -12,6 +12,18 @@
   "sites": [
     {
       "match": "\\b(?P<g1>@IDENT@->@IDENT@|M2C_FIELD\\([^)]+\\))\\s*\\+=\\s*(?!\\s*(?:0x|\\d+\\s*;))(?P<g2>[^;\\n]+?)\\s*;",
+      "replace": "{g1:strip} = {g2:strip} + {g1:strip};"
+    },
+    {
+      "match": "\\b(?P<g1>@IDENT@->@IDENT@\\.@IDENT@)\\s*\\+=\\s*(?!\\s*(?:0x|\\d+\\s*;))(?P<g2>(?:(?!<<|>>|&&|\\|\\||[<>=!&|^?:,])[^;\\n])+?)\\s*;",
+      "replace": "{g1:strip} = {g2:strip} + {g1:strip};"
+    },
+    {
+      "match": "\\b(?P<g1>@IDENT@->@IDENT@\\[[^;\\n]+?\\]\\.@IDENT@)\\s*\\+=\\s*(?!\\s*(?:0x|\\d+\\s*;))(?P<g2>(?:(?!<<|>>|&&|\\|\\||[<>=!&|^?:,])[^;\\n])+?)\\s*;",
+      "replace": "{g1:strip} = {g2:strip} + {g1:strip};"
+    },
+    {
+      "match": "\\b(?P<g1>@IDENT@->@IDENT@\\[[^;\\n]+?\\])\\s*\\+=\\s*(?!\\s*(?:0x|\\d+\\s*;))(?P<g2>(?:(?!<<|>>|&&|\\|\\||[<>=!&|^?:,])[^;\\n])+?)\\s*;",
       "replace": "{g1:strip} = {g2:strip} + {g1:strip};"
     }
   ],
