@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "string_pair_compare_ladder",
+  "description": "m2c's rotated ladder of a two-string compare (`loop_1:` with a carried byte, `goto block_4` at either terminator, `goto block_6` on a mismatch, one result local) written as `while (*a != 0 && *b != 0) { if (*a != *b) return 1; a++; b++; }` and the tail as two returns. An N64 game's KMC GCC 2.7.2 string compare: 230 -> 0 (the tail alone and the loop alone each stay at 230 or worse).",
+  "families": [
+    "string_pair_compare_ladder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>\\w+)\\s*=\\s*\\*(?P<p>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<loop>\\w+)\\s*:\\s*(?P<t>\\w+)\\s*=\\s*\\*(?P<q>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P=t)\\s*\\)\\s*\\{\\s*(?P=p)\\s*\\+=\\s*1\\s*;\\s*(?P=v)\\s*=\\s*\\*(?P=p)\\s*;\\s*(?P=q)\\s*\\+=\\s*1\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*==\\s*0\\s*\\)\\s*\\{\\s*goto\\s*(?P<end>\\w+)\\s*;\\s*\\}\\s*goto\\s*(?P=loop)\\s*;\\s*\\}\\s*goto\\s*(?P<one>\\w+)\\s*;\\s*\\}\\s*goto\\s*(?P=end)\\s*;\\s*\\}\\s*(?P=end)\\s*:\\s*(?P<r>\\w+)\\s*=\\s*1\\s*;\\s*if\\s*\\(\\s*(?P=p)\\s*==\\s*NULL\\s*\\)\\s*\\{\\s*(?P=r)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=q)\\s*!=\\s*NULL\\s*\\)\\s*\\{\\s*(?P=one)\\s*:\\s*(?P=r)\\s*=\\s*1\\s*;\\s*\\}\\s*\\}\\s*return\\s*(?P=r)\\s*;",
+      "replace": "while (*{p} != 0 && *{q} != 0) {{\n        if (*{p} != *{q}) {{\n            return 1;\n        }}\n        {p}++;\n        {q}++;\n    }}\n    if ({p} == NULL && {q} == NULL) {{\n        return 0;\n    }}\n    return 1;"
+    }
+  ],
+  "children": {
+    "all": "string_pair_compare_ladder"
+  }
+}
