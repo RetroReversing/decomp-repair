@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "table_byte_alias_float_subscript",
+  "description": "A float table read through a byte alias of the table (`u8 *tbl = gSineTable; ... *(f32 *)(tbl + (((x) >> 2) & 0x3E00))`, or the sum integer term first, `+ (s32) tbl`), written as the element of the table itself: `((f32 *) gSineTable)[((((x) >> 2) & 0x3E00)) >> 2]`. The compiler folds the two shifts, but forms the table's address as the target does (the base added last) instead of carrying the alias's copy. The local is left declared. Case: an N64 part-ring drawer (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 138 -> 18 on the library chain's stalled state, then call_buffer_stale_slot_trim -> 0.",
+  "families": [
+    "table_byte_alias_float_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?:u8|s8|char)[ \\t]*\\*[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[\\s\\S]*?)\\*[ \\t]*\\(f32 \\*\\)[ \\t]*\\([ \\t]*(?P<off>\\([^;{}]+>>[^;{}]+&[ \\t]*0x[0-9A-Fa-f]*[048Cc]\\))[ \\t]*\\+[ \\t]*\\(s32\\)[ \\t]*(?P=t)[ \\t]*\\)",
+      "replace": "{head}((f32 *) {sym})[({off}) >> 2]"
+    },
+    {
+      "match": "(?P<head>\\b(?:u8|s8|char)[ \\t]*\\*[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[\\s\\S]*?)\\*[ \\t]*\\(f32 \\*\\)[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?P<off>\\([^;{}]+>>[^;{}]+&[ \\t]*0x[0-9A-Fa-f]*[048Cc]\\))[ \\t]*\\)",
+      "replace": "{head}((f32 *) {sym})[({off}) >> 2]"
+    }
+  ],
+  "children": {
+    "all": "table_byte_alias_float_subscript"
+  }
+}
