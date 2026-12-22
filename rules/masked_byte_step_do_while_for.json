@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "masked_byte_step_do_while_for",
+  "description": "m2c's byte-counted loop, `i = 0; if (N != 0) { do { ..; t = i + 1; i = t; } while ((t & 0xFF) < N); }` (or `N > (t & 0xFF)`, a constant N with no guard, or the counter stepped in place), written as the `for (i = 0; i < N; i++)` it was. The mask is the narrow counter's own conversion after `i++`, so the temporary and its mask are compiled twice: IDO -O1 gives the temporary a frame home and stores it as well. The loop's bound is spelled in the guard and in the test alike; no `continue` or `goto` in the body. The constant bound must be at most 255. Every loop in one child, then each alone; a loop inside another needs a second pass. Case: a 1331-instruction N64 sound-sequence player (IDO 5.3 -O1 -mips1), four such loops; two of them alone 4930 -> 0.",
+  "families": [
+    "masked_byte_step_do_while_for",
+    "masked_byte_step_do_while_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\(?(?P<n>[^;{}\\n]+?)\\)?[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in2>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=i)[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=in2)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*\\)[ \\t]*<[ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?(?P=n)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)(?!(?:(?!(?<![\\w.>])(?P=t)(?:| )=[^=])[\\s\\S])*(?<![\\w.>])(?P=t)\\b(?!(?:| )=[^=]))",
+      "replace": "{ind}for ({i} = 0; {i} < {n:strip}; {i}++) {\n{body}\n{ind}}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\(?(?P<n>[^;{}\\n]+?)\\)?[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in2>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=i)[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=in2)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?(?P=n)[ \\t]*>[ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)(?!(?:(?!(?<![\\w.>])(?P=t)(?:| )=[^=])[\\s\\S])*(?<![\\w.>])(?P=t)\\b(?!(?:| )=[^=]))",
+      "replace": "{ind}for ({i} = 0; {i} < {n:strip}; {i}++) {\n{body}\n{ind}}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P<in2>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=i)[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=in2)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*\\)[ \\t]*<[ \\t]*(?P<n>[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-5]|0x[0-9A-Fa-f]{1,2})[ \\t]*\\)[ \\t]*;(?!(?:(?!(?<![\\w.>])(?P=t)(?:| )=[^=])[\\s\\S])*(?<![\\w.>])(?P=t)\\b(?!(?:| )=[^=]))",
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{body}\n{ind}}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\(?(?P<n>[^;{}\\n]+?)\\)?[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in2>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P<t>(?P=i))[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=in2)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*\\)[ \\t]*<[ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?(?P=n)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)",
+      "replace": "{ind}for ({i} = 0; {i} < {n:strip}; {i}++) {\n{body}\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\(?(?P<n>[^;{}\\n]+?)\\)?[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in2>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P<t>(?P=i))[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=in2)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?(?P=n)[ \\t]*>[ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)",
+      "replace": "{ind}for ({i} = 0; {i} < {n:strip}; {i}++) {\n{body}\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P<in2>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P<t>(?P=i))[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=in2)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?:\\((?:u32|s32|int|unsigned int|unsigned)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*\\)[ \\t]*<[ \\t]*(?P<n>[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-5]|0x[0-9A-Fa-f]{1,2})[ \\t]*\\)[ \\t]*;",
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{body}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "masked_byte_step_do_while_for",
+    "each": {
+      "family": "masked_byte_step_do_while_for_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

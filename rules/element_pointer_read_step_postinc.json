@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "element_pointer_read_step_postinc",
+  "description": "A byte read through a record's cursor field and the field stepped by one, both through a pointer m2c made for the record's address, `p = E; x = *p->f; p->f = p->f + 1;`, written as the read it was, `x = *E->f++;`, E written out (m2c's `*(*(T **)((s8 *)p + K))` with `(T *) ((..) + 1)` alike). IDO -O1 keeps E in a register across the one statement and gives the pointer local a frame home and a store, so every later temporary moves. The pointer must be dead afterwards or set again before it is read. Every site in one child, then each alone. Case: a 1331-instruction N64 sound-sequence player (IDO 5.3 -O1 -mips1) with five such reads of a track's command stream, 3800 -> 0.",
+  "families": [
+    "element_pointer_read_step_postinc",
+    "element_pointer_read_step_postinc_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<amp>&?)(?P<e>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P=p)->(?P<f>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)->(?P=f)[ \\t]*(?:\\+\\+|\\+=[ \\t]*1|=[ \\t]*(?P=p)->(?P=f)[ \\t]*\\+[ \\t]*1)[ \\t]*;(?!(?:(?!\\b(?P=p)(?:| )=[^=])[\\s\\S])*(?<![\\w.>])(?P=p)\\b(?!(?:| )=[^=]))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{ind}{x} = *({amp}{e})->{f}++;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\(\\*\\((?P<t>@IDENT@) \\*\\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\(\\*\\((?P=t) \\*\\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ (?P=k)\\)\\)[ \\t]*=[ \\t]*(?:\\((?P=t) \\*\\)[ \\t]*)?\\(?\\(\\*\\((?P=t) \\*\\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ (?P=k)\\)\\)[ \\t]*\\+[ \\t]*1\\)?[ \\t]*;(?!(?:(?!\\b(?P=p)(?:| )=[^=])[\\s\\S])*(?<![\\w.>])(?P=p)\\b(?!(?:| )=[^=]))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{ind}{x} = *(*({t} **)((s8 *)({e}) + {k}))++;"
+    }
+  ],
+  "children": {
+    "all": "element_pointer_read_step_postinc",
+    "each": {
+      "family": "element_pointer_read_step_postinc_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

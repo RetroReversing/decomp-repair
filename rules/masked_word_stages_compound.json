@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "masked_word_stages_compound",
+  "description": "A 16-bit code split into a two-bit shift and a 14-bit value and scaled, each stage of the word held in a temporary of m2c's and stored back in one run at the end, `t = v & M; s = (u8) ((v & 0xFFFF) >> 14); v = (v & 0xFFFF); u = T[s] + (t << s); v = t; v = u; .. f(u)`, written as the stages the source stored, `v &= 0xFFFF; s = v >> 14; v &= M; v = T[s] + (v << s); .. f(v)`. IDO -O1 stores the local at every assignment and keeps the last value in its register, so the staged form gives the target's three stores of one slot in a row with no frame home for a temporary. Both temporaries must be dead after the next statement. Case: a 1331-instruction N64 sound-sequence player (IDO 5.3 -O1 -mips1), 3516 -> 0 with every other edit in place.",
+  "families": [
+    "masked_word_stages_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) & (?P<m>\\(0xFFFF & 0x[0-9A-Fa-f]+\\)|0x[0-9A-Fa-f]+);\\n[ \\t]*(?P<s>@IDENT@) = (?:\\(u8\\) )?\\(\\((?P=v) & 0xFFFF\\) >> (?P<n>0x[0-9A-Fa-f]+|\\d+)\\);\\n[ \\t]*(?P=v) = \\(?(?P=v) & 0xFFFF\\)?;\\n[ \\t]*(?P<u>@IDENT@) = (?P<e1>[^;\\n]*?)\\b(?P=t)\\b(?P<e2>[^;\\n]*);\\n[ \\t]*(?P=v) = (?P=t);\\n[ \\t]*(?P=v) = (?P=u);\\n(?P<c1>[^;\\n]*)\\b(?P=u)\\b(?P<c2>[^;\\n]*;)(?![\\s\\S]*\\b(?:(?P=t)|(?P=u))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t",
+              "u",
+              "s"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "u",
+              "s"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ],
+      "replace": "{ind}{v} &= 0xFFFF;\n{ind}{s} = {v} >> {n};\n{ind}{v} &= {m};\n{ind}{v} = {e1}{v}{e2};\n{c1}{v}{c2}"
+    }
+  ],
+  "children": {
+    "all": "masked_word_stages_compound"
+  }
+}

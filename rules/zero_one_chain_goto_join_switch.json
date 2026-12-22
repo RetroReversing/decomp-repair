@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "zero_one_chain_goto_join_switch",
+  "description": "A field held in a local and tested against two constants by nested ifs whose first arm returns and whose else arm jumps to the label right after the block, `t = *p; if (t == K0) { ..; return x; } else { if (t == K1) { A } else { B } goto L; } } L:`, written as `switch (*p) { case K0: ..; return x; case K1: A break; default: B break; }`. IDO -O1 evaluates a switch's subject into $s0 and tests the cases in a ladder (`beqz $s0; beq $s0, $at; b default`), arms after it; the chain tests between the arms and gives the local a frame home. Taken only when the target tests one register with `beqz` and then `beq` against $at. The local must be dead afterwards. Case: a 1331-instruction N64 sound-sequence player's message handling (IDO 5.3 -O1 -mips1), 6753 -> 0 with every other edit in place.",
+  "families": [
+    "zero_one_chain_goto_join_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*==[ \\t]*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<A>@BODY@return\\b[^;{}\\n]*;[ \\t]*)\\n[ \\t]*\\}\\s*else[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*==[ \\t]*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<B>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<C>@BODY@)\\}[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<L>@IDENT@)[ \\t]*;\\s*\\}(?P<end>\\s*\\}\\s*)(?P=L)[ \\t]*:(?![\\s\\S]*(?<![\\w.>])(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), \\S+\\n(?:nop\\n)?addiu \\$at, \\$zero, \\S+\\nbeq (?P=r), \\$at,"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{ind}switch ({e}) {\n{ind}case {a}:\n{A}\n{ind}case {b}:\n{B}{ind}    break;\n{ind}default:\n{C}{ind}    break;\n{ind}}{end}{L}: ;"
+    }
+  ],
+  "children": {
+    "all": "zero_one_chain_goto_join_switch"
+  }
+}
