@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "loop_square_into_inner_term",
+  "description": "A float local squared in place just before an inner `for` whose body adds the square once (`x = E; x = x * x; for (..) { .. y * y + x .. }`), with the square written where it is added: `x = E; for (..) { .. y * y + x * x .. }`. IDO -O2 hoists the product out of the loop by itself, so the instructions are the same, but the local's own register then holds only `E` and the product is the compiler's: `div.s $f0; mul.s $f12, $f0, $f0` and the inner loop's values in `$f0` and `$f2`, where the squared local pushes the clamped value to `$f12`. m2c names the hoisted product. inner_loop_invariant_inline moves a whole value into the loop and does not take a local written twice. Case: a 183-instruction N64 texture-disc builder (ido-5.3 -O2 -mips2 -G 0), 65 -> 0 alone.",
+  "families": [
+    "loop_square_into_inner_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<set>[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?!(?P=x)[ \\t]*\\*)[^;{}\\n]+;[ \\t]*\\n)[ \\t]*(?P=x)[ \\t]*(?:\\*=[ \\t]*(?P=x)|=[ \\t]*(?P=x)[ \\t]*\\*[ \\t]*(?P=x))[ \\t]*;[ \\t]*\\n(?P<loop>[ \\t]*for[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{(?:(?!\\b(?P=x)\\b)[\\s\\S])*?[(+-][ \\t]*)(?P=x)\\b(?P<end>[ \\t]*[)+;-])(?!(?:(?!\\b(?P=x)\\b)[\\s\\S])*\\b(?P=x)\\b(?![ \\t]*=(?!=)))",
+      "replace": "{set}{loop}{x} * {x}{end}"
+    }
+  ],
+  "children": {
+    "all": "loop_square_into_inner_term"
+  }
+}

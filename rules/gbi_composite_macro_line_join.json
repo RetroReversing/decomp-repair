@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "gbi_composite_macro_line_join",
-  "description": "Display-list packets the SDK writes with one composite macro, each on a source line of its own, joined onto one line: gDPLoadTextureTile and gDPLoadTextureBlock (0xFD, 0xF5, 0xE6, 0xF4 or 0xF3, 0xE7, 0xF5, 0xF2: seven packets) and gSPTextureRectangle (0xE4 or 0xE5, then its two half words 0xE1 0xF1, or 0xB4 0xB3 in the older microcode). A macro is one line of the game's file, and IDO's as1 schedules by source line: with a line for each packet every instruction is right but stores, cursor steps and masks are in another order. Whitespace only. Next to packet_statements_line_join, which puts one packet's own statements on a line. Case: a 227-instruction N64 tiled background drawer (ido-5.3 -O2 -mips2), 1225 -> 0 in one child; the texture load alone 330, the rectangle alone 895.",
+  "description": "Display-list packets the SDK writes with one composite macro, each on a source line of its own, joined onto one line: gDPLoadTextureTile and gDPLoadTextureBlock (0xFD, 0xF5, 0xE6, 0xF4 or 0xF3, 0xE7, 0xF5, 0xF2: seven packets) and gSPTextureRectangle (0xE4 or 0xE5, then its two half words 0xE1 0xF1, or 0xB4 0xB3 in the older microcode). A macro is one line of the game's file, and IDO's as1 schedules by source line: with a line for each packet every instruction is right but stores, cursor steps and masks are in another order. Whitespace only. Next to packet_statements_line_join, which puts one packet's own statements on a line. Case: a 227-instruction N64 tiled background drawer (ido-5.3 -O2 -mips2), 1225 -> 0 in one child; the texture load alone 330, the rectangle alone 895. The last site takes the same seven packets of a texture load written word by word into a static list, `D[0] = 0xFD..; D[1] = ..; .. D[13] = ..;` in ascending order, each on its own line (a 183-instruction N64 texture-disc builder, ido-5.3 -O2 -mips2: 810 -> 0 alone).",
   "families": [
     "gbi_composite_macro_line_join"
   ],
@@ -17,6 +17,10 @@
     {
       "match": "^(?P<l>[ \\t]*)(?P<p1>\\S[^\\n]*= 0xE[45]\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p2>[^\\n]*= 0x(?:E1|B4)\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*\\n[ \\t]*(?P<p3>[^\\n]*= 0x(?:F1|B3)\\w{6}[^;\\n]*;[^\\n]*= [^;\\n]+;[^\\n]*?)[ \\t]*$",
       "replace": "{l}{p1} {p2} {p3}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<w0>(?P<d>@IDENT@)\\[0\\] = 0xFD\\w{6};)[ \\t]*\\n[ \\t]*(?P<w1>(?P=d)\\[1\\] = [^;\\n]+;)[ \\t]*\\n[ \\t]*(?P<w2>(?P=d)\\[2\\] = 0xF5\\w{6};)[ \\t]*\\n[ \\t]*(?P<w3>(?P=d)\\[3\\] = [^;\\n]+;)[ \\t]*\\n[ \\t]*(?P<w4>(?P=d)\\[4\\] = 0xE6\\w{6};)[ \\t]*\\n[ \\t]*(?P<w5>(?P=d)\\[5\\] = [^;\\n]+;)[ \\t]*\\n[ \\t]*(?P<w6>(?P=d)\\[6\\] = 0xF[34]\\w{6};)[ \\t]*\\n[ \\t]*(?P<w7>(?P=d)\\[7\\] = [^;\\n]+;)[ \\t]*\\n[ \\t]*(?P<w8>(?P=d)\\[8\\] = 0xE7\\w{6};)[ \\t]*\\n[ \\t]*(?P<w9>(?P=d)\\[9\\] = [^;\\n]+;)[ \\t]*\\n[ \\t]*(?P<w10>(?P=d)\\[10\\] = 0xF5\\w{6};)[ \\t]*\\n[ \\t]*(?P<w11>(?P=d)\\[11\\] = [^;\\n]+;)[ \\t]*\\n[ \\t]*(?P<w12>(?P=d)\\[12\\] = 0xF2\\w{6};)[ \\t]*\\n[ \\t]*(?P<w13>(?P=d)\\[13\\] = [^;\\n]+;)[ \\t]*$",
+      "replace": "{l}{w0} {w1} {w2} {w3} {w4} {w5} {w6} {w7} {w8} {w9} {w10} {w11} {w12} {w13}"
     }
   ],
   "children": {

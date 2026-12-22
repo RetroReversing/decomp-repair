@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "literal_step_for_unit_counter",
+  "description": "A `for` whose counter runs between two literals by a literal step over one and is read once in the body, as `(f32) i` (`for (i = -16; i < 16; i += 2) { .. (f32) i / 16.0f .. }`), written with a counter from zero by one and the value computed where it is read: `for (i = 0; i < ((16) - (-16) + (2) - 1) / (2); i++) { .. (f32) (i * 2 + -16) .. }`; the compiler folds the bound. IDO -O2 strength-reduces `i * 2 - 16` and, when it unrolls the loop, gives the second copy's value a register of its own (`addiu $a2, $zero, -0x10` and `addiu $a3, $zero, -0xE`, both stepped by 4, the test on the second); with the stepped counter it computes `i + 2` in each pass and every register after it moves. m2c shows the reduced form, so the draft has the stepped counter. A loop whose counter is read again after it, before being set, is left alone. Case: a 183-instruction N64 texture-disc builder (ido-5.3 -O2 -mips2 -G 0), its two nested loops, 1955 -> 0 (the inner loop alone 2005 -> 0, the outer alone 25 -> 0).",
+  "families": [
+    "literal_step_for_unit_counter",
+    "literal_step_for_unit_counter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<lo>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<hi>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*(?P<s>0[xX][0-9A-Fa-f]*[2-9A-Fa-f]|[2-9]|[1-9]\\d+)[ \\t]*(?P<tail>(?:,[^;{}\\n]*)?\\)[ \\t]*\\{(?:(?!\\b(?P=i)\\b|\\n(?P=lead)\\}|\\bgoto\\b)[\\s\\S])*?\\((?:f32|float)\\)[ \\t]*)(?P=i)\\b(?![ \\t]*(?:=(?!=)|[-+*/]=|\\+\\+|--|\\[|\\.|->))(?!(?:(?!\\b(?P=i)\\b)[\\s\\S])*\\b(?P=i)\\b(?![ \\t]*=(?!=)))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{head}{i} = 0; {i} < (({hi}) - ({lo}) + ({s}) - 1) / ({s}); {i}++{tail}({i} * {s} + {lo})"
+    }
+  ],
+  "children": {
+    "all": "literal_step_for_unit_counter",
+    "each": {
+      "family": "literal_step_for_unit_counter_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

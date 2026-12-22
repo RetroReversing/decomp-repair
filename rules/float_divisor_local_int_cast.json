@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_divisor_local_int_cast",
+  "description": "An `f32` local that only ever holds one whole-number literal and is only divided by (`f32 d; .. d = 16.0f; .. (f32) i / d .. (f32) j / d`), dropped and the divisor written as a converted integer literal at each of its one to four reads: `(f32) i / (f32)16`. IDO -O2 turns a division by a float literal that is a power of two into a multiplication by its reciprocal, so a draft whose target divides (`div.s`) keeps the divisor in a local; the converted integer divides too, and is a constant to uopt, not a variable: it no longer counts among the float registers and the quotient and the clamped value take the target's `$f0` and `$f2`. constant_local_single_use_inline takes integer locals read once; double_literal_local_inline takes doubles and writes a float literal. Case: a 183-instruction N64 texture-disc builder (ido-5.3 -O2 -mips2 -G 0), 70 -> 0 alone, two reads.",
+  "families": [
+    "float_divisor_local_int_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<p>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<n>[1-9]\\d*)(?:\\.0*)?[fF]?[ \\t]*;[ \\t]*\\n(?P<u0>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?P<u1>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?P<u2>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?P<u3>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{p}{u0}(f32){n}{u1}(f32){n}{u2}(f32){n}{u3}(f32){n}"
+    },
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<p>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<n>[1-9]\\d*)(?:\\.0*)?[fF]?[ \\t]*;[ \\t]*\\n(?P<u0>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?P<u1>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?P<u2>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{p}{u0}(f32){n}{u1}(f32){n}{u2}(f32){n}"
+    },
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<p>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<n>[1-9]\\d*)(?:\\.0*)?[fF]?[ \\t]*;[ \\t]*\\n(?P<u0>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?P<u1>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{p}{u0}(f32){n}{u1}(f32){n}"
+    },
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<p>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<n>[1-9]\\d*)(?:\\.0*)?[fF]?[ \\t]*;[ \\t]*\\n(?P<u0>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?/[ \\t]*)\\b(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{p}{u0}(f32){n}"
+    }
+  ],
+  "children": {
+    "all": "float_divisor_local_int_cast"
+  }
+}
