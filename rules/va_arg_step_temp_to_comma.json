@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "va_arg_step_temp_to_comma",
+  "families": [
+    "va_arg_step_temp_to_comma"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A `va_arg` drafted through a temporary, `t = (char *)((((s32)*pap + 3) & ~3) + 4); *pap = t; x = ((T *)t)[-1];` (m2c: `t = ((*(s32 *)p + 3) & ~3) + 4; *(s32 *)p = t; .. M2C_FIELD(t, s32 *, -4) ..`), becomes one statement that steps the list and reads it again, `x = (*pap = (char *)((((s32)*pap + 3) & ~3) + 4), (T *)*pap)[-1];`, at every site at once, and the temporary goes once nothing else reads it. Under IDO -O3 (ido-5.3 -O3 -mips2) the temporary is a named web that takes a `$v` register and is stepped in place; without it each step is a `$tN` expression, as in the target. A number formatter's conversion routine (412 instructions, 13 steps), 625 -> 0; in the m2c spelling 525 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>@IDENT@)\\s*=\\s*(?P<e>\\(\\s*char\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*\\(\\s*(?:s32|int|long)\\s*\\)\\s*(?P<ap>\\*?@IDENT@)\\s*\\+\\s*(?P<a>[37])\\s*\\)\\s*&\\s*~\\s*(?P=a)\\s*\\)\\s*\\+\\s*[48]\\s*\\))\\s*;[ \\t]*\\n[ \\t]*(?P=ap)\\s*=\\s*(?:\\(\\s*[\\w ]+\\**\\s*\\)\\s*)?(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P<h>[^;{}\\n]*?)\\(\\s*\\(\\s*(?P<ty>[^()*;]+?)\\s*(?P<st>\\*(?:\\s*\\*)?)\\s*\\)\\s*(?P=t)\\s*\\)\\s*\\[\\s*-\\s*1\\s*\\](?![^;{}\\n]*\\b(?P=t)\\b)(?P<tail>[^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$t\\d, 0x[48]\\nsw (?P=r), 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{h}({ap} = {e}, ({ty} {st}){ap})[-1]{tail};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\(\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*\\+\\s*3\\s*\\)\\s*&\\s*~\\s*3\\s*\\)\\s*\\+\\s*4\\s*;[ \\t]*\\n[ \\t]*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P=p)\\s*=\\s*(?:\\(\\s*[\\w ]+\\**\\s*\\)\\s*)?(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P<h>[^;{}\\n]*?)M2C_FIELD\\(\\s*(?P=t)\\s*,\\s*(?P<ty>[^(),*;]+?)\\s*(?P<st>\\*(?:\\s*\\*)?)\\s*,\\s*-\\s*4\\s*\\)(?![^;{}\\n]*\\b(?P=t)\\b)(?P<tail>[^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$t\\d, 0x[48]\\nsw (?P=r), 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{h}(*(char **){p} = (char *)(((*(s32 *){p} + 3) & ~3) + 4), *({ty} {st}*){p})[-1]{tail};",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "va_arg_step_temp_to_comma"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "callback_length_parameter_unsigned",
+  "families": [
+    "callback_length_parameter_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A callback parameter that takes a buffer and its length, `T (*f)(char *, const char *, s32)`, takes the length as `size_t`: `u32`. With a pointer difference passed (`if (s - p > 0) { arg = f(arg, p, s - p); .. n += s - p; }`) the signed test and the unsigned argument are two expressions, so IDO -O3 tests `$v0` and copies it to a saved register for the use after the call (`or $s1, $v0, $zero; jalr $s4; or $a2, $v0, $zero`); with a signed parameter there is one, in `$s1` from the subtraction on. A formatted-print driver (402 instructions), ido-5.3 -O3 -mips2: 140 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\(\\s*\\*\\s*(?P<f>@IDENT@)\\s*\\)\\s*\\((?P<pre>[^()]*\\*[^(),]*,\\s*)(?:s32|int|long)(?P<n>(?:\\s+@IDENT@)?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^or \\$s\\d, (?P<v>\\$v\\d), \\$zero\\njalr \\$\\w+\\nor \\$a2, (?P=v), \\$zero$"
+        }
+      ],
+      "replace": "(*{f})({pre}u32{n})"
+    }
+  ],
+  "children": {
+    "all": "callback_length_parameter_unsigned"
+  }
+}
