@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_zero_origin_locals",
+  "description": "Three float subtractions of `0.0f` in a row (m2c's `(f32) p->x - 0.0f; (f32) p->y - 0.0f; (f32) p->z - 0.0f`, a distance from the origin) where the target subtracts three different registers, one zeroed with `mtc1 $zero` and copied twice with `mov.s`: the source subtracted three float locals set to zero (an origin vector), not the literal. GCC keeps `x - 0.0f` (it is not `x` for -0.0) and gives every literal one register; three user locals get a register each. Their declarations go first and the three zeros just before the function's first top-level `if`, after the setup statements (set at the top of the body they come out first, 740 where this is 0). Case: an N64 racing game's nearest-path-point search, 100 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 2570 -> 1860 alone, and with `halfword_table_row_column_stage` 630, then exact with the library's loop steps.",
+  "families": [
+    "float_zero_origin_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>(?:f32|float)[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<mid>[\\s\\S]*?\\n)(?P=lead)(?P<ifl>if[ \\t]*\\()(?=[\\s\\S]*?-[ \\t]*0\\.0f?[ \\t]*;[^;{}]*?-[ \\t]*0\\.0f?[ \\t]*;[^;{}]*?-[ \\t]*0\\.0f?(?![\\w.]))",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$\\w+)$[\\s\\S]*?^mov\\.s \\$\\w+, (?P=z)$[\\s\\S]*?^mov\\.s \\$\\w+, (?P=z)$"
+        }
+      ],
+      "replace": "{lead}f32 zero_x, zero_y, zero_z;\n{lead}{first}{mid}{lead}zero_x = 0.0f;\n{lead}zero_y = 0.0f;\n{lead}zero_z = 0.0f;\n{lead}{ifl}"
+    },
+    {
+      "match": "-[ \\t]*0\\.0f?(?P<m1>[ \\t]*;[^;{}]*?)-[ \\t]*0\\.0f?(?P<m2>[ \\t]*;[^;{}]*?)-[ \\t]*0\\.0f?(?![\\w.])",
+      "replace": "- zero_x{m1}- zero_y{m2}- zero_z"
+    }
+  ],
+  "children": {
+    "all": "float_zero_origin_locals"
+  }
+}
