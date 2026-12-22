@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "pointer_argument_local_after_call",
+  "description": "A pointer local set to an address on the line before a call that passes it (`v = &p->e[i]; f(a, v, m);`, or m2c's `v = base + (off + K);`) written with the address in the call and the local set after it (`f(a, &p->e[i], m); v = &p->e[i];`): the call's earlier argument is then computed first and the local no longer lives across the argument set-up, so global allocation ranks it above a long-lived pointer and it takes the first saved register (`$s0`), as the target has. Only side-effect-free addresses (no call, no ++/--), the local passed once and not read in the call otherwise. Case: an N64 racing game's car integration step of 270 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 735 -> 0 from a typed rewrite (1770 -> 820 alone there) and 2525 -> 1850 on the m2c draft.",
+  "families": [
+    "pointer_argument_local_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>&(?![^;\\n]*(?:\\w\\s*\\(|\\+\\+|--))[^;{}=\\n,]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<head>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\s*\\((?:(?!(?<![\\w.>])(?P=v)\\b)[^;{}\\n])*?)(?<![\\w.>])(?P=v)\\b(?!\\s*(?:\\[|->|\\.|=|\\())(?P<tail>(?:(?!(?<![\\w.>])(?P=v)\\b)[^;{}\\n])*\\)\\s*;)",
+      "replace": "{lead}{head}{a:strip}{tail}\n{lead}{v} = {a:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>(?![^;\\n]*(?:\\w\\s*\\(|\\+\\+|--))@IDENT@\\s*\\+\\s*[\\w \\t+()]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<head>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\s*\\((?:(?!(?<![\\w.>])(?P=v)\\b)[^;{}\\n])*?)(?<![\\w.>])(?P=v)\\b(?!\\s*(?:\\[|->|\\.|=|\\())(?P<tail>(?:(?!(?<![\\w.>])(?P=v)\\b)[^;{}\\n])*\\)\\s*;)",
+      "replace": "{lead}{head}{a:strip}{tail}\n{lead}{v} = {a:strip};"
+    }
+  ],
+  "children": {
+    "all": "pointer_argument_local_after_call",
+    "each": {
+      "family": "pointer_argument_local_after_call",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
