@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_sp_array_gap_pad",
+  "description": "Two byte arrays m2c declared one after the other and named for their stack offsets (`u8 sp10[0x60]; u8 sp80[0xA8];`) where the first ends below the second's offset: the compiler places the second at the first one's end (`addiu $s0, $sp, 0x70` where the target has `0x80`), because m2c gave the hole to the second array. An unused array fills the hole and the second array gives up the same bytes, so the frame keeps its size; both sizes are written as constant expressions from the names. The target must take the second array's address. Case: an N64 racing game's vehicle draw callback (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 173 instructions), whose matched siblings declare the same pad: the last stack row, 1 -> 0.",
+  "families": [
+    "m2c_sp_array_gap_pad"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<ta>u8|s8|char|M2C_UNK8)[ \\t]+sp(?P<a>[0-9A-F]+)\\[(?P<na>0x[0-9A-Fa-f]+|[0-9]+)\\];[ \\t]*\\n(?P<lead2>[ \\t]+)(?P<tb>u8|s8|char|M2C_UNK8)[ \\t]+sp(?P<b>[0-9A-F]+)\\[(?P<nb>0x[0-9A-Fa-f]+|[0-9]+)\\];",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$[a-z0-9]+, \\$sp, 0x{b}$"
+        }
+      ],
+      "replace": "{lead}{ta} sp{a}[{na}];\n{lead}u8 pad_sp{b}[0x{b} - 0x{a} - {na}];\n{lead2}{tb} sp{b}[{nb} + {na} + 0x{a} - 0x{b}];"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_sp_array_gap_pad",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
