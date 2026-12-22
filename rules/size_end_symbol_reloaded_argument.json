@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "size_end_symbol_reloaded_argument",
+  "description": "A ROM segment's end symbol that both ends a size, `size = D_END - D_START;`, and is passed again to a later call, `f(.., D_END)`, where the target loads that argument's address afresh into its argument register (`lui $a1, %hi(D_END); addiu $a1, $a1, %lo(D_END)` right before the call) instead of keeping it from the subtraction. The source named the address twice: libultra's bank loading is `size = _ctlSegmentRomEnd - _ctlSegmentRomStart; ..; alBnkfNew(ctl, _tblSegmentRomStart);`, two linker symbols at one address, so GCC's cse cannot share them. The argument is written with the address's zero-padded automatic name, `D_00END`, which the judge resolves to the same address (an address-shaped name, AUTO_NAME), declared beside the original's `extern char D_END[];` (the declaration site; the rule offers a child only when both the declaration and the call were rewritten). With one name KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) keeps the end address in a saved register across the calls and needs one more (`$s4`, a larger frame); with two the registers and frame are the target's. An N64 audio manager's initialisation, both banks at once: 3536 -> 1115.",
+  "families": [
+    "size_end_symbol_reloaded_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+(?P<t>char|u8|s8|unsigned[ \\t]+char|signed[ \\t]+char)[ \\t]+)D_(?P<e>[0-9A-F]{6})[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "replace": "{lead}D_{e}[];\nextern {t} D_00{e}[];",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$a[1-3]), %hi\\(D_0*{e}\\)\\naddiu (?P=r), (?P=r), %lo\\(D_0*{e}\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<pre>[^\\n;]*(?<!\\w)D_(?P<end>[0-9A-F]{6})\\s*-\\s*[^;\\n]*;[\\s\\S]*?\\w\\s*\\([^;]*?,\\s*(?:\\(\\s*\\w+\\s*\\*?\\s*\\)\\s*)?&?\\s*)D_(?P=end)(?P<post>\\s*[,)])",
+      "replace": "{pre}D_00{end}{post}",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$a[1-3]), %hi\\(D_0*{end}\\)\\naddiu (?P=r), (?P=r), %lo\\(D_0*{end}\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "size_end_symbol_reloaded_argument",
+    "require_all_sites": true
+  }
+}
