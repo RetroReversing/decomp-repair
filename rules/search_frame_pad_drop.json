@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "search_frame_pad_drop",
-  "description": "The search's own frame pad (`u8 __repair_frame[N];`, never read) dropped. A search adds it when a draft's frame is smaller than the target's; once a later edit gives the real frame (a value that was missing, a loop's own slot), the pad makes it too large. One N64 nearest-point lookup (KMC GCC 2.7.2 -O2): 2 -> 0 after lost_loop_index_copy, the frame 0x10 -> 8.",
+  "description": "The search's own frame pad (`u8 __repair_frame[N];`, never read) dropped. A search adds it when a draft's frame is smaller than the target's; once a later edit gives the real frame (a value that was missing, a loop's own slot), the pad makes it too large. One N64 nearest-point lookup (KMC GCC 2.7.2 -O2): 2 -> 0 after lost_loop_index_copy, the frame 0x10 -> 8. The second site is the same pad as an agent or a draft writes it, an array named for a home (`s32 sp44[2];`) that nothing names again. A 223-instruction N64 sound-bank loader (ido-5.3 -O1 -mips1 -G 0) needed it for the frame before `$s0` was saved; with the loop that saves `$s0` in place it is the 8 bytes too many: 60 -> 26. unread_stack_scalars_drop is the scalar case.",
   "families": [
     "search_frame_pad_drop"
   ],
@@ -12,6 +12,10 @@
   "sites": [
     {
       "match": "^[ \\t]*u8[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b__repair_frame\\b)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int|f32|s16|u16|s8|u8|char)[ \\t]+(?P<v>sp[0-9A-F]+)[ \\t]*\\[[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": ""
     }
   ],
