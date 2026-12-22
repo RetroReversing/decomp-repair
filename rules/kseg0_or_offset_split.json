@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "kseg0_or_offset_split",
+  "description": "m2c folds `lui %hi(D); or rX, rY, rH; addiu rZ, rX, %lo(D)` into `x | (s32) &D_8000XXXX`, a different value from the code's. The source set the KSEG0 bit and then added a record offset, `(x | 0x80000000) + 0xXXXX` (a physical address made cached, then a member reached): GCC ORs the high half and adds the low half after it, where `x | &D` builds the whole address first (lui; addiu; or).",
+  "families": [
+    "kseg0_or_offset_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<base>@IDENT@)\\s*\\|\\s*(?:\\(\\s*(?:s32|u32|int|M2C_UNK)\\s*\\)\\s*)?&\\s*D_8000(?P<lo>(?!0000)[0-7][0-9A-Fa-f]{3})\\b",
+      "where": [
+        {
+          "asm_matches": "^or (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:[^\\n]+\\n)?addiu \\$\\w+, (?P=r), %lo\\(D_8000{lo}\\)$"
+        }
+      ],
+      "replace": "({base} | 0x80000000) + 0x{lo}"
+    }
+  ],
+  "children": {
+    "all": "kseg0_or_offset_split"
+  }
+}
