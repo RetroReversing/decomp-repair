@@ -150,7 +150,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             if let Some(held) = sym.strip_prefix('&') {
                 // `P = &held;` immediately before this call, which starts its own statement
                 let stored = re(&format!(
-                    r"([A-Za-z_]\w*(?:(?:\.|->)\w+|\[\w]+\])*)\s*=\s*(?:\([^()=;]*\)\s*)?&\s*{held}\s*;\s*(?:[A-Za-z_][\w.>\[\]-]*\s*=\s*)?$"
+                    r"([A-Za-z_]\w*(?:(?:\.|->)\w+|\[\w+\])*)\s*=\s*(?:\([^()=;]*\)\s*)?&\s*{held}\s*;\s*(?:[A-Za-z_][\w.>\[\]-]*\s*=\s*)?$"
                 ));
                 let before = &clean[part.opening..m[0].unwrap()];
                 let Some(store) = stored.search(before, 0) else { continue };
