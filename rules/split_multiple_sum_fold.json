@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "split_multiple_sum_fold",
+  "description": "A table offset an earlier search split into a sum, `((E) + ((E) * 3))`, written as the product it is, `((E) * 4)` (3 gives 4, 7 gives 8): the other way round from product_split_sum. The sum reads E twice, a second load and an extra shift and add. E is a plain read, no call or step in it. Case: a 164-instruction N64 panel swap (IDO 5.3 -O1 -mips1 -G 0 -non_shared), a pointer table read by a record's byte: 1641 -> 619; 1020 -> 0 as the last step.",
+  "families": [
+    "split_multiple_sum_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\((?P<e>\\([^;{}=,+]*(?:\\+ (?:0x[0-9A-Fa-f]+|\\d+))?\\)+) \\+ \\((?P=e) \\* 3\\)\\)",
+      "replace": "({e} * 4)"
+    },
+    {
+      "match": "\\((?P<e>\\([^;{}=,+]*(?:\\+ (?:0x[0-9A-Fa-f]+|\\d+))?\\)+) \\+ \\((?P=e) \\* 7\\)\\)",
+      "replace": "({e} * 8)"
+    }
+  ],
+  "children": {
+    "all": "split_multiple_sum_fold"
+  }
+}

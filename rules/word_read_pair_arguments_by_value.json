@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "word_read_pair_arguments_by_value",
+  "description": "Two neighbouring arguments m2c reads as words, `f(p, (*(s32 *)(A)), (*(s32 *)(B)), ...)` or `f(p, k, (*(s32 *)(A)), (*(s32 *)(B)), ...)` under a guessed prototype with `s32` there, written as the records of two halfwords passed by value that they are: `(*(f_pair *)(A))`, with the prototype's parameters typed. IDO copies a halfword-aligned record into its argument slot with unaligned moves (`lwl $at, 0xE($s2); lwr $at, 0x11($s2); swl $at, 0x8($sp); swr $at, 0xB($sp); lw $a2, 0x8($sp)`) where a word read is one `lw`; the target's two `swl` into the slots before the `jal` decide which callee and which parameters. halfword_pair_by_value_argument takes one halfword local. Case: a 164-instruction N64 panel swap (IDO 5.3 -O1 -mips1 -G 0 -non_shared), three callees and four calls at once: 7465 -> 2778.",
+  "families": [
+    "word_read_pair_arguments_by_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s32|void)[ \\t]+)(?P<f>@IDENT@)(?P<o>\\([^(),;]*,[ \\t]*)s32,[ \\t]*s32(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^swl \\$\\w+, 0x4\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\nswl \\$\\w+, 0x8\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\njal {f}$"
+        }
+      ],
+      "replace": "typedef struct { s16 x, y; } {f}_pair;\n{h}{f}{o}{f}_pair, {f}_pair"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s32|void)[ \\t]+)(?P<f>@IDENT@)(?P<o>\\([^(),;]*,[^(),;]*,[ \\t]*)s32,[ \\t]*s32(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^swl \\$\\w+, 0x8\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\nswl \\$\\w+, 0xC\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\njal {f}$"
+        }
+      ],
+      "replace": "typedef struct { s16 x, y; } {f}_pair;\n{h}{f}{o}{f}_pair, {f}_pair"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)(?P<o>\\([^,;{}]*,\\s*)\\(\\*\\(s32 \\*\\)(?P<x>\\([^,;{}]*\\)\\))(?P<m>,\\s*)\\(\\*\\(s32 \\*\\)(?P<y>\\([^,;{}]*\\)\\))(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^swl \\$\\w+, 0x4\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\nswl \\$\\w+, 0x8\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\njal {f}$"
+        }
+      ],
+      "replace": "{f}{o}(*({f}_pair *){x}{m}(*({f}_pair *){y}"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)(?P<o>\\([^,;{}]*,[^,;{}]*,\\s*)\\(\\*\\(s32 \\*\\)(?P<x>\\([^,;{}]*\\)\\))(?P<m>,\\s*)\\(\\*\\(s32 \\*\\)(?P<y>\\([^,;{}]*\\)\\))(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^swl \\$\\w+, 0x8\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\nswl \\$\\w+, 0xC\\(\\$sp\\)\\n(?:(?!\\njal )[\\s\\S])*?\\njal {f}$"
+        }
+      ],
+      "replace": "{f}{o}(*({f}_pair *){x}{m}(*({f}_pair *){y}"
+    }
+  ],
+  "children": {
+    "all": "word_read_pair_arguments_by_value"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "addressed_pair_below_register_locals",
+  "description": "IDO -O1: every declared local takes a frame home from the top down in declaration order, a `register` one too. Two locals named for the lowest homes of the frame and passed by address (`U4 sp38, sp3C;`), declared before the register locals, written after them, the higher one first; when nothing is declared ahead of them, with one unused word between, `register ...; s32 pad; U4 sp3C; U4 sp38;`. ido_sp_declaration_order needs one declarator a line and adds no word, and ido_sp_frame_gaps fills the space above with pads and puts the register locals below, which makes the frame larger. The two calls that fill the pair may really return records, which gives the same code. Case: a 164-instruction N64 panel swap (IDO 5.3 -O1 -mips1 -G 0 -non_shared), three register pointers and one unused word above 0x40: the last 6 -> 0, both with an unread local left by a search as that word and with the pad.",
+  "families": [
+    "addressed_pair_below_register_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)(?P<h>(?:[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<t>(?!(?:return|register|goto)\\b)[A-Za-z_]\\w*) sp(?P<n1>[0-9A-F]+), sp(?P<n2>[0-9A-F]+);[ \\t]*\\n(?P<r>[ \\t]*register\\b[^=(){]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n1}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n2}$"
+        }
+      ],
+      "replace": "{h}{r}{lead}s32 pad;\n{lead}{t} sp{n2};\n{lead}{t} sp{n1};\n"
+    },
+    {
+      "match": "(?<=\\{\\n)(?P<h>(?:[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<t>(?!(?:return|register|goto)\\b)[A-Za-z_]\\w*) sp(?P<n1>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?P=t) sp(?P<n2>[0-9A-F]+);[ \\t]*\\n(?P<r>[ \\t]*register\\b[^=(){]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n1}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n2}$"
+        }
+      ],
+      "replace": "{h}{r}{lead}s32 pad;\n{lead}{t} sp{n2};\n{lead}{t} sp{n1};\n"
+    },
+    {
+      "match": "^(?P<h>[ \\t]*[A-Za-z_][^;=(){}\\n]*;[ \\t]*\\n(?:[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<t>(?!(?:return|register|goto)\\b)[A-Za-z_]\\w*) sp(?P<n1>[0-9A-F]+), sp(?P<n2>[0-9A-F]+);[ \\t]*\\n(?P<r>[ \\t]*register\\b[^=(){]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n1}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n2}$"
+        }
+      ],
+      "replace": "{h}{r}{lead}{t} sp{n2};\n{lead}{t} sp{n1};\n"
+    },
+    {
+      "match": "^(?P<h>[ \\t]*[A-Za-z_][^;=(){}\\n]*;[ \\t]*\\n(?:[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<t>(?!(?:return|register|goto)\\b)[A-Za-z_]\\w*) sp(?P<n1>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?P=t) sp(?P<n2>[0-9A-F]+);[ \\t]*\\n(?P<r>[ \\t]*register\\b[^=(){]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n1}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{n2}$"
+        }
+      ],
+      "replace": "{h}{r}{lead}{t} sp{n2};\n{lead}{t} sp{n1};\n"
+    }
+  ],
+  "children": {
+    "all": "addressed_pair_below_register_locals"
+  }
+}
