@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "success_return_past_else",
+  "description": "A function that ends `if (c) { ...; return K; } return J;` written as `if (c) { ... } else { return J; } return K;`: the two-way branch with the success value returned once after it. Both forms run the same paths. In the first the failure's `li $v0, J` is the last thing before the epilogue and the success path loads K first; in the second the target has the success arm jump over the failure to `move $v0, K`'s label, and the failure jump past it to the epilogue (`j L1; li $v0, J; j L2; L1: move $v0, $zero; L2:`). One N64 object initialiser (KMC GCC 2.7.2 -O2 -g, 70 instructions, 170 -> 0 in this one step).",
+  "families": [
+    "success_return_past_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+?)\\)\\s*\\{(?P<body>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n[ \\t]*return[ \\t]+(?P<k>[^;{}()\\n]+?)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n\\s*return[ \\t]+(?P<j>[^;{}()\\n]+?)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "j"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond}) {{body}\n{lead}} else {\n{lead}    return {j};\n{lead}}\n{lead}return {k};"
+    }
+  ],
+  "children": {
+    "all": "success_return_past_else"
+  }
+}
