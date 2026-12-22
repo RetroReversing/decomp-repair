@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "pointer_word_pair_wide_copy",
+  "description": "Two words copied from consecutive offsets of one record to two globals, `G0 = p->w60; G1 = p->w64;`, where the target loads both before it stores either (`lw a; lw b; sw a, %lo(G0); lui; sw b, %lo(G1)`): one 64-bit assignment, the first global declared `s64` (an OSTime or total beside its neighbour). IDO -O1 -mips1 copies a doubleword that way, and two word statements each load and store (with a load delay nop between), which also moves every temporary after them. A cast on the destination (`*(s64 *)&G0`) is no substitute: IDO then builds the address in a register (800 where the declaration is 0). Case: a 486-instruction N64 display-list frame builder (ido-5.3 -O1 -mips1), 215 -> 120 on the way to 0; alone from the 1572 saved best, 1465.",
+  "families": [
+    "pointer_word_pair_wide_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)[su]32(?P<mid>[ \\t]+)(?P<g>@IDENT@)[ \\t]*;(?=[ \\t]*\\n[ \\t]*extern[ \\t]+[su]32[ \\t]+(?P<h>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<a>\\$\\w+), 0x[0-9a-fA-F]+\\((?P<p>\\$\\w+)\\)\\nlw (?P<b>\\$\\w+), 0x[0-9a-fA-F]+\\((?P=p)\\)\\nsw (?P=a), %lo\\({g}\\)\\(\\$at\\)\\nlui \\$at, %hi\\({h}\\)\\n(?:[^\\n]*\\n)?sw (?P=b), %lo\\({h}\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{lead}s64{mid}{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<l>[^;\\n]*?)[su]32(?P<m>[^;\\n]*?)(?P<k>0x[0-9A-Fa-f]+|\\d+)(?P<r>\\)*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P=l)[su]32(?P=m)(?P<k2>0x[0-9A-Fa-f]+|\\d+)(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<a>\\$\\w+), 0x[0-9a-fA-F]+\\((?P<p>\\$\\w+)\\)\\nlw (?P<b>\\$\\w+), 0x[0-9a-fA-F]+\\((?P=p)\\)\\nsw (?P=a), %lo\\({g}\\)\\(\\$at\\)\\nlui \\$at, %hi\\({h}\\)\\n(?:[^\\n]*\\n)?sw (?P=b), %lo\\({h}\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{lead}{g} = {l}s64{m}{k}{r};"
+    }
+  ],
+  "children": {
+    "all": "pointer_word_pair_wide_copy"
+  }
+}
