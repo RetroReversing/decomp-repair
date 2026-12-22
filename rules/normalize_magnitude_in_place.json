@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "normalize_magnitude_in_place",
+  "description": "m2c's vector normalize whose components each go through a temporary (`t = E1; v0 = t; t2 = E2; v1 = t2; t3 = E3; v2 = t3; len = (f64) sqrtf((t * t) + (t2 * t2) + (t3 * t3)); if (len < K) {..} else { r = (f32) (1.0 / len); ..`), written with the components read back and one `f32` holding the length and then its reciprocal (`v0 = E1; v1 = E2; v2 = E3; r = sqrtf((v0 * v0) + ..); if (r < K) {..} else { r = (f32) (1.0 / r);`), the temporaries' and the double's declarations dropped with it. uopt puts the value in a register whichever way it is spelled, but at IDO -O2 every declared scalar still has a frame home, and m2c's `f64` length takes eight bytes of it: the compiler's own spill slot and the frame move. Only when nothing later names the temporaries or the double. A 130-instruction N64 look-at frame builder (ido-5.3 -O2 -mips2 -G 0): 73 -> 53, and 0 with unread_scalar_copy_drop; the component temporaries alone 73, the length alone 53, and none of the library's 2,592 children (nor the best ones combined) better than 73.",
+  "families": [
+    "normalize_magnitude_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d1>[^;{}=\\n]*[^;{}=\\s])[ \\t]*=[ \\t]*(?P=t1)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d2>[^;{}=\\n]*[^;{}=\\s])[ \\t]*=[ \\t]*(?P=t2)[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*)(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d3>[^;{}=\\n]*[^;{}=\\s])[ \\t]*=[ \\t]*(?P=t3)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<m>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:f64|double)[ \\t]*\\)[ \\t]*(?P<fn>@IDENT@)\\([ \\t]*\\([ \\t]*(?P=t1)[ \\t]*\\*[ \\t]*(?P=t1)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=t2)[ \\t]*\\*[ \\t]*(?P=t2)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=t3)[ \\t]*\\*[ \\t]*(?P=t3)[ \\t]*\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=m)[ \\t]*<[ \\t]*(?P<k>[^;{}()\\n]+?)[ \\t]*\\)[ \\t]*\\{(?P<arm>[^{}]*)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*\\([ \\t]*1\\.0[ \\t]*/[ \\t]*(?P=m)[ \\t]*\\)[ \\t]*;(?!(?:[^\\n]|\\n)*\\b(?:(?P=m)|(?P=t1)|(?P=t2)|(?P=t3))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "m",
+              "t1",
+              "t2",
+              "t3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2",
+              "t3",
+              "m"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "t3",
+              "m"
+            ]
+          }
+        }
+      ],
+      "replace": "{l1}{d1:strip} = {e1:strip};\n{l2}{d2:strip} = {e2:strip};\n{l3}{d3:strip} = {e3:strip};\n{lead}{r} = {fn}(({d1:strip} * {d1:strip}) + ({d2:strip} * {d2:strip}) + ({d3:strip} * {d3:strip}));\n{lead}if ({r} < {k:strip}) {{arm}} else {\n{in}{r} = (f32) (1.0 / {r});"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d1>[^;{}=\\n]*[^;{}=\\s])[ \\t]*=[ \\t]*(?P=t1)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d2>[^;{}=\\n]*[^;{}=\\s])[ \\t]*=[ \\t]*(?P=t2)[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*)(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^;{}=\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d3>[^;{}=\\n]*[^;{}=\\s])[ \\t]*=[ \\t]*(?P=t3)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<m>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:f64|double)[ \\t]*\\)[ \\t]*(?P<fn>@IDENT@)\\([ \\t]*\\([ \\t]*(?P=t1)[ \\t]*\\*[ \\t]*(?P=t1)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=t2)[ \\t]*\\*[ \\t]*(?P=t2)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=t3)[ \\t]*\\*[ \\t]*(?P=t3)[ \\t]*\\)[ \\t]*,[ \\t]*(?P=t3)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=m)[ \\t]*<[ \\t]*(?P<k>[^;{}()\\n]+?)[ \\t]*\\)[ \\t]*\\{(?P<arm>[^{}]*)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*\\([ \\t]*1\\.0[ \\t]*/[ \\t]*(?P=m)[ \\t]*\\)[ \\t]*;(?!(?:[^\\n]|\\n)*\\b(?:(?P=m)|(?P=t1)|(?P=t2)|(?P=t3))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "m",
+              "t1",
+              "t2",
+              "t3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2",
+              "t3",
+              "m"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "t3",
+              "m"
+            ]
+          }
+        }
+      ],
+      "replace": "{l1}{d1:strip} = {e1:strip};\n{l2}{d2:strip} = {e2:strip};\n{l3}{d3:strip} = {e3:strip};\n{lead}{r} = {fn}(({d1:strip} * {d1:strip}) + ({d2:strip} * {d2:strip}) + ({d3:strip} * {d3:strip}), {d3:strip});\n{lead}if ({r} < {k:strip}) {{arm}} else {\n{in}{r} = (f32) (1.0 / {r});"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|float)[ \\t]+(?P<v>temp_\\w+|var_\\w+|sp[0-9A-F]+)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*\\b(?P=v)[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n[^;{}=\\n]+=[ \\t]*(?P=v)[ \\t]*;(?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*\\([ \\t]*(?P=v)[ \\t]*\\*[ \\t]*(?P=v)[ \\t]*\\)(?:[ \\t]*\\+[^;\\n]*|[ \\t]*(?:,[ \\t]*(?P=v)[ \\t]*)?\\));[ \\t]*\\n[ \\t]*if[ \\t]*\\((?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*\\(1\\.0[ \\t]*/(?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*(?![^\\0]*\\b(?P=v)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:f64|double)[ \\t]+(?P<v>temp_\\w+|var_\\w+|sp[0-9A-F]+)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*\\b(?P=v)[ \\t]*=[ \\t]*\\([ \\t]*(?:f64|double)[ \\t]*\\)[ \\t]*@IDENT@\\([^;{}=\\n]+\\*[^;{}=\\n]+;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<(?:(?!\\b(?P=v)\\b)(?:[^\\n]|\\n))*\\([ \\t]*1\\.0[ \\t]*/[ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;(?![^\\0]*\\b(?P=v)\\b))",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "normalize_magnitude_in_place"
+  }
+}
