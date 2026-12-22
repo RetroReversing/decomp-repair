@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "masked_call_argument_u16_return",
-  "description": "A call's result masked to a halfword inside another call's argument list, `g(..., f(x) & 0xFFFF, ...)`, where the target masks `$v0` itself (`jal f; ...; andi $s4, $v0, 0xFFFF`) and ours copies `$v0` first (`move $s4, $v0; andi $t3, $s4, 0xFFFF`): f returns `u16`, so its prototype says so and the mask goes. The other way round from `callee_narrow_return`, which needs a narrow local. A `(u16)` cast of the word result keeps the copy. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 933 alone, 561 -> 0 as the last step.",
+  "description": "A call's result masked to a halfword inside another call's argument list, `g(..., f(x) & 0xFFFF, ...)`, where the target masks `$v0` itself (`jal f; ...; andi $s4, $v0, 0xFFFF`) and ours copies `$v0` first (`move $s4, $v0; andi $t3, $s4, 0xFFFF`): f returns `u16`, so its prototype says so and the mask goes. The other way round from `callee_narrow_return`, which needs a narrow local. A `(u16)` cast of the word result keeps the copy. The byte form, `f(x) & 0xFF` or `(u8) f(x)` with `andi $s4, $v0, 0xFF`, makes the prototype `u8`, also where the masked result is only one term of the argument (`(u8) f(x) + 0x31`). Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 933 alone, 561 -> 0 as the last step. Byte case: the five level digits of a 3939-instruction N64 menu drawer (ido-5.3 -O1 -mips1), a matched callee that returns `u8`: 6954 -> 0.",
   "families": [
     "masked_call_argument_u16_return"
   ],
@@ -32,6 +32,34 @@
       "where": [
         {
           "asm_matches": "^jal {f}\\n(?:(?!\\njal |\\nb)[\\s\\S])*?\\nandi \\$\\w+, \\$v0, (?:0xFFFF|0xffff)$"
+        }
+      ],
+      "replace": "{f}{a}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)(?:s32|u32|int)[ \\t]+(?P<f>@IDENT@)[ \\t]*(?P<a>\\([^;{}()]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!\\njal |\\nb)[\\s\\S])*?\\nandi \\$\\w+, \\$v0, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{lead}u8 {f}{a}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)(?P<a>@PARENS@)[ \\t]*&[ \\t]*(?:0xFF|0xff|255)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!\\njal |\\nb)[\\s\\S])*?\\nandi \\$\\w+, \\$v0, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{f}{a}"
+    },
+    {
+      "match": "\\(u8\\)[ \\t]*(?P<f>@IDENT@)(?P<a>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!\\njal |\\nb)[\\s\\S])*?\\nandi \\$\\w+, \\$v0, 0x[fF][fF]$"
         }
       ],
       "replace": "{f}{a}"
