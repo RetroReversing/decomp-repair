@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_address_argument_float_guess",
+  "description": "m2c's guess at a call to a function nobody has declared, when a float register happens to be live: every argument is an address (`f(&a, &b, &c)`), and m2c writes the leftover $f12 value and a NULL in front of them (`f(temp_fa0, NULL, &a, &b, &c)`), or the first address as a float's bits (`f(M2C_BITS_F32(&a), &b, &c)`). The addresses are the arguments: the leading pair and the macro dropped, every such call in one child. Case: a 160-instruction N64 look-at style matrix builder that normalises two vectors by the addresses of their components (IDO 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 11983 -> 9567.",
+  "families": [
+    "m2c_address_argument_float_guess"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\b(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([ \\t]*temp_f\\w+[ \\t]*,[ \\t]*NULL[ \\t]*,[ \\t]*(?=&@IDENT@[ \\t]*[,)])",
+      "replace": "{f}("
+    },
+    {
+      "match": "\\bM2C_BITS_F32\\([ \\t]*(?P<a>&@IDENT@)[ \\t]*\\)(?=[ \\t]*[,)])",
+      "replace": "{a}"
+    }
+  ],
+  "children": {
+    "all": "m2c_address_argument_float_guess"
+  }
+}

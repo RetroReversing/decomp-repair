@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_call_spill_slots",
+  "description": "The two shapes m2c gives a value the compiler spilled, resolved together. A float passed to two calls in a row lives in its own frame slot in the target (`swc1 $f12, 0x20($sp)` in the first call's delay slot, `lwc1 $f12, 0x20($sp)` before the second); m2c writes `temp = E; sp20 = temp; a = f(temp); b = g(temp);`, and the slot is the variable: `sp20 = E; a = f(sp20); b = g(sp20);`, the temporary dropped. A copy into a slot below 0x20 that nothing reads (`sp18 = sp7C;`) is the compiler's own temporary: dropped with its declaration. `write_only_local_drop` drops both slots at once, and with sp20 goes the only word that says where the variable is declared: the declaration order then ends two rows short (`0x98($sp)` for `0x20($sp)`). Case: a 160-instruction N64 look-at style matrix builder (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 3619 -> 2195, then the library's statement and declaration orders reach 0 where they stopped at 2.",
+  "families": [
+    "m2c_call_spill_slots"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^[ \\t]*f32[ \\t]+(?P<v>sp1[89A-F])[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)[^\\0])*\\b(?P=v)[ \\t]*=[ \\t]*sp[0-9A-F]+[ \\t]*;[ \\t]*\\n(?![^\\0]*\\b(?P=v)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<v>sp1[89A-F])[ \\t]*=[ \\t]*sp[0-9A-F]+[ \\t]*;[ \\t]*\\n(?![^\\0]*\\b(?P=v)\\b)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*f32[ \\t]+(?P<t>temp_\\w+)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=t)\\b)[^\\0])*(?P=t)[ \\t]*=[ \\t]*(?P<e>(?!\\d)[^;\\n]*[^;\\n \\t])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>sp[0-9A-F]+)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P<m>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b|[{}])[^\\0])*?\\w\\()(?P=t)\\)(?P<n>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b|[{}])[^\\0])*?\\w\\()(?P=t)\\)(?![^\\0]*\\b(?P=t)\\b)(?![^\\0]*\\b(?P=s)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+)[ \\t]*=[ \\t]*(?P<e>(?!\\d)[^;\\n]*[^;\\n \\t])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>sp[0-9A-F]+)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P<m>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b|[{}])[^\\0])*?\\w\\()(?P=t)\\)(?P<n>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b|[{}])[^\\0])*?\\w\\()(?P=t)\\)(?![^\\0]*\\b(?P=t)\\b)(?![^\\0]*\\b(?P=s)\\b)",
+      "replace": "{lead}{s} = {e};\n{m}{s}){n}{s})"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_spill_slots"
+  }
+}
