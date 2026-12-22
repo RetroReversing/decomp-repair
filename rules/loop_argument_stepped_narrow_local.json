@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "loop_argument_stepped_narrow_local",
+  "description": "A call argument `K + i * S` in a counted `for (i = 0; ..; i++)` whose target steps a saved register by S and narrows it into the argument register at each call (`sll $a1, $s2, 16; ...; sra $a1, $a1, 16; jal; addiu $s2, $s2, 0xA`): a local stepped in the loop's header beside the counter and passed narrowed, `for (i = 0, iStep = K; ..; i++, iStep += S) { f(.., (s16) iStep, ..); }`. KMC GCC 2.7.2 -O2: written as `K + i * S`, loop.c reduces the product to a giv and the narrowing happens on that giv (or, with a cast or an s16 prototype, combine folds the shift into it: `lui 0xA` steps of `i * 0xA0000`), so the per-call `sll`/`sra` of a register stepped by S only comes from a biv of the user's own. The `s16` cast and the callee's `s16` prototype give the same code; the cast needs no knowledge of the callee. Case: a 445-instruction N64 menu handler with two such loops (gcc-2.7.2-kmc -G0 -mips3 -O2): 1060 -> 0 (the stepped local alone 900, the narrowing alone 2640).",
+  "families": [
+    "loop_argument_stepped_narrow_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<test>[^;{}]*);[ \\t]*(?P=c)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<pre>(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?[(,][ \\t]*)(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*\\(?[ \\t]*(?P=c)[ \\t]*\\*[ \\t]*(?P<s>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)?(?P<post>[ \\t]*[,)](?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?\\n(?P=lead)\\})",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<a>\\$a[0-3]), (?P<r>\\$s[0-7]), 16\\n[^:]*?\\nsra (?P=a), (?P=a), 16\\n[^:]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 {c}Step;\n\n{lead}    for ({c} = 0, {c}Step = {k};{test}; {c}++, {c}Step += {s}) {{pre}(s16) {c}Step{post}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<test>[^;{}]*);[ \\t]*(?P=c)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<pre>(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?[(,][ \\t]*)\\(?[ \\t]*(?P=c)[ \\t]*\\*[ \\t]*(?P<s>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)?[ \\t]*\\+[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))(?P<post>[ \\t]*[,)](?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?\\n(?P=lead)\\})",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<a>\\$a[0-3]), (?P<r>\\$s[0-7]), 16\\n[^:]*?\\nsra (?P=a), (?P=a), 16\\n[^:]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 {c}Step;\n\n{lead}    for ({c} = 0, {c}Step = {k};{test}; {c}++, {c}Step += {s}) {{pre}(s16) {c}Step{post}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<test>[^;{}]*);[ \\t]*(?P=c)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<pre>(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?[(,][ \\t]*)(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*\\(?[ \\t]*(?P=c)[ \\t]*\\*[ \\t]*(?P<s>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)?(?P<post>[ \\t]*[,)](?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?\\n(?P=lead)\\})",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<a>\\$a[0-3]), (?P<r>\\$s[0-7]), 24\\n[^:]*?\\nsra (?P=a), (?P=a), 24\\n[^:]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 {c}Step;\n\n{lead}    for ({c} = 0, {c}Step = {k};{test}; {c}++, {c}Step += {s}) {{pre}(s8) {c}Step{post}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<test>[^;{}]*);[ \\t]*(?P=c)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<pre>(?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?[(,][ \\t]*)\\(?[ \\t]*(?P=c)[ \\t]*\\*[ \\t]*(?P<s>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)?[ \\t]*\\+[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))(?P<post>[ \\t]*[,)](?:(?!\\n(?P=lead)\\}|\\b(?:continue|for)\\b)[\\s\\S])*?\\n(?P=lead)\\})",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<a>\\$a[0-3]), (?P<r>\\$s[0-7]), 24\\n[^:]*?\\nsra (?P=a), (?P=a), 24\\n[^:]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 {c}Step;\n\n{lead}    for ({c} = 0, {c}Step = {k};{test}; {c}++, {c}Step += {s}) {{pre}(s8) {c}Step{post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_argument_stepped_narrow_local"
+  }
+}
