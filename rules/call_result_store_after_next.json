@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "call_result_store_after_next",
+  "description": "A call's integer result stored to a global (`G = f(..);`) where the target stores `$v0` only after the next statement's value (`v = E;`, no call in E) is computed: the result was held in a local and stored after that statement, `{ s32 r = f(..); v = E; G = r; }`. Written straight, GCC 2.7.2 stores right after the call and E's load and address registers go elsewhere. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), a 74-instruction N64 sound-voice starter whose loop stores a level to an s16 global and reads a table entry for the next call: 1145 -> 1005 (and 215 -> 0 on its last step's neighbour; a function-scope local scores the same).",
+  "families": [
+    "call_result_store_after_next"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\([^;{}\\n]*\\))\\s*;[ \\t]*\\n[ \\t]*(?P<next>@IDENT@\\s*=(?!=)(?![^;{}]*\\b(?P=g)\\b)(?![^;{}]*[A-Za-z0-9_]\\s*\\()[^;{}]+;)",
+      "where": [
+        {
+          "asm_matches": "^s[bhw] \\$v0, %lo\\("
+        }
+      ],
+      "replace": "{l}{ s32 call_result = {call}; {next} {g} = call_result; }"
+    }
+  ],
+  "children": {
+    "all": "call_result_store_after_next"
+  }
+}
