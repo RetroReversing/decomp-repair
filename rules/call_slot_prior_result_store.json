@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "call_slot_prior_result_store",
+  "description": "A discarded call followed by `t = f(); L = t;` where the target stores `$v0` in the SECOND call's delay slot (`jal f; ...; jal f; sw $v0, 0($s0)`): the slot runs before the callee, so the store takes the FIRST call's result, `L = f(); t = f();`, and the later uses of `t` stay. m2c (or a hand draft from it) reads the slot as the second call's and leaves the first call's result unused. A `volatile` pointer local holding `L`'s address is made plain in the same child: a volatile store is never put in a delay slot, so the move alone stays at the old score. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 29-instruction N64 pool setup that allocates two blocks: 60 -> 0 (from the saved best, under the -g profile).",
+  "families": [
+    "call_slot_prior_result_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*\\((?P<args2>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lhs>\\*[ \\t]*@IDENT@|@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal \\w+\\ns[bhw] \\$v0, (?:-?0x[0-9A-Fa-f]+|-?\\d+|%lo\\([^)\\n]*\\))\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = {f}({args});\n{lead}{t} = {g}({args2});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)volatile[ \\t]+(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\ns[bhw] \\$v0, (?:-?0x[0-9A-Fa-f]+|-?\\d+|%lo\\([^)\\n]*\\))\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{type} *{p};"
+    }
+  ],
+  "children": {
+    "all": "call_slot_prior_result_store"
+  }
+}
