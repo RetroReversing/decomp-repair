@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_rows_ido_operand_shapes",
+  "description": "A saved best that fills one slot of a record table (m2c's M2C_FIELD byte sums) with five spellings IDO orders differently, written as the subscripts the source had, as one child: `(++n & 0xFF) < K` on a byte counter as `++n < K` (the mask is compiled twice), `((i + (i << 3)) << 2)` as a product, `(i * 4) + base` with the base first, `*(T *)(M2C_FIELD(p, s32 *, K) + (i * 4))` as `M2C_FIELD(p, T **, K)[i]`, and `(table field) + (record member)` with the member first. IDO hands out temporaries in rotation, so one wrong shape renames every register after it: the mask, the product, the base and the table rewrites are each worse alone. One N64 sound routine (IDO 5.3 -O1 -mips1), 1220: 1330, 1380, 1380, 1405 and 810 alone, any four 280 or more, all five 0.",
+  "families": [
+    "m2c_slot_rows_ido_operand_shapes",
+    "m2c_slot_rows_ido_operand_shapes_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\+\\+(?P<v>@IDENT@)[ \\t]*&[ \\t]*0[xX][fF][fF]\\)[ \\t]*(?P<c><[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "++{v} {c}"
+    },
+    {
+      "match": "\\([ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<<[ \\t]*(?P<a>\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*<<[ \\t]*(?P<s>\\d+)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} * ((1 + (1 << {a})) << {s}))"
+    },
+    {
+      "match": "\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*<<[ \\t]*(?P<a>\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P=v)[ \\t]*\\)[ \\t]*<<[ \\t]*(?P<s>\\d+)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} * ((1 + (1 << {a})) << {s}))"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "M2C_FIELD(({b} + ({v} * {k}))"
+    },
+    {
+      "match": "\\([ \\t]*M2C_FIELD\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*M2C_FIELD\\([ \\t]*(?P<b>@IDENT@)[ \\t]*,[ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<ft>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<fo>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<m>\\([^;+\\n]*->[^;+\\n]*\\))[ \\t]*\\)[ \\t]*;",
+      "replace": "({m} + M2C_FIELD(M2C_FIELD({b}, {t} **, {o})[{i}], {ft} *, {fo}));"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*M2C_FIELD\\([ \\t]*(?P<b>@IDENT@)[ \\t]*,[ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*\\)",
+      "replace": "M2C_FIELD({b}, {t} **, {o})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_rows_ido_operand_shapes",
+    "each": {
+      "family": "m2c_slot_rows_ido_operand_shapes_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
