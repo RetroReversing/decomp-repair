@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "pointer_copy_initializer_inline",
+  "description": "An untyped pointer copy made in a declaration, `void *q = p;`, and read once through a cast (`((T *) q)->x`) while `p` never changes, written as `((T *) p)->x` with the copy dropped. IDO -O2 gives the copy a register lifetime of its own, which rotates the float registers after it. single_local_copy_inline covers the copy made by an assignment statement; this is the declaration's initializer.",
+  "families": [
+    "pointer_copy_initializer_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:const[ \\t]+)?void[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*;[ \\t]*\\n(?![\\s\\S]*(?:&\\s*(?P=p)\\b|(?:\\+\\+|--)\\s*(?P=p)\\b|\\b(?P=p)\\s*(?:\\+\\+|--|(?:<<|>>|[+\\-*/%&|^])?=(?!=))))(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\(\\s*(?:struct\\s+)?@IDENT@\\s*\\*\\s*\\)\\s*)(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{mid}{p}"
+    }
+  ],
+  "children": {
+    "all": "pointer_copy_initializer_inline"
+  }
+}
