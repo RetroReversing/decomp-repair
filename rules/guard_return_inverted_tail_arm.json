@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guard_return_inverted_tail_arm",
+  "description": "m2c's `v = K; if (C) { ..; if (T) { ..; return R; } ..; return v; } return v;` (the work wrapped in the call's test, its leaving arm last) written as the guard return it was, `if (!(C)) { return v; }`, with the inner test inverted so the arm that returns v comes first and the arm with the work falls through after it: `if (!(T)) { ..; return v; } ..; return R;`. GCC 2.7.2's reorg fills the guard's branch slot from above (`beqz $v0, L; move $v0, $zero`) only when the default return sits after the guard; wrapped, the slot is stolen from the target (`beql`). Each half alone flips another branch's polarity and is worse, so they are one child (KMC GCC 2.7.2 -O2, a 46-instruction recursive track-slot walker, 200 -> 0; alone 380 and 580).",
+  "families": [
+    "guard_return_inverted_tail_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^\\n{};]+)\\)\\s*\\{[ \\t]*(?P<pre>(?:(?!\\n(?P=lead)[^ \\t\\n])[\\s\\S])*?)\\n(?P<in>(?P=lead)[ \\t]+)if\\s*\\((?P<test>[^\\n{};]+)\\)\\s*\\{[ \\t]*(?P<then>(?:(?!\\n(?P=in)[^ \\t\\n])[\\s\\S])*?\\n(?P=in)[ \\t]+return\\b[^\\n;]*;)[ \\t]*\\n(?P=in)\\}[ \\t]*(?P<rest>(?:(?!\\n(?P=lead)[^ \\t\\n])[\\s\\S])*?)\\n(?P=in)return\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)return\\s+(?P=v)\\s*;",
+      "replace": "{lead}if (!({cond:strip})) {\n{lead}    return {v};\n{lead}}{pre}\n{in}if (!({test:strip})) {{rest}\n{in}    return {v};\n{in}}{then}"
+    }
+  ],
+  "children": {
+    "all": "guard_return_inverted_tail_arm"
+  }
+}
