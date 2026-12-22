@@ -97,6 +97,19 @@ fn declarations(clean: &[char], lo: usize, hi: usize) -> Vec<(Text, DeclHit)> {
     found
 }
 
+/// Whether `x` is in the `then` block and `y` in the `else` block of one `if`: never both run.
+fn exclusive(clean: &[char], x: usize, y: usize) -> bool {
+    finditer(&rxf(r"\}\s*else\s*\{", 0), clean, 0, clean.len()).iter().any(|m| {
+        let (then_end, open) = (m[0].unwrap(), m[1].unwrap() - 1);
+        let mut depth = 0i64;
+        let then_start = (0..=then_end).rev().find(|&i| {
+            depth += (clean[i] == '}') as i64 - (clean[i] == '{') as i64;
+            depth == 0
+        });
+        then_start.is_some_and(|s| s < x && x < then_end) && close(clean, open, '{', '}').is_some_and(|e| open < y && y < e)
+    })
+}
+
 type Pair = (usize, Text, Text);
 
 /// `variants(source, name)`.
@@ -131,7 +144,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             if dec(a).ty != dec(b).ty || !(ua[0] < ub[0]) {
                 continue;
             }
-            let consumes = consumed_by(clean, ub[0], *ua.last().unwrap());
+            // the statement that consumes `a` into `b` may be the other arm's: `b = K; } else { b = a / len; }`
+            // (a normalize whose fallback arm comes first once the branch is flipped)
+            let consumes = consumed_by(clean, ub[0], *ua.last().unwrap())
+                || ub.iter().any(|&m| m > ub[0] && exclusive(clean, ub[0], m) && ua.iter().filter(|&&u| u > ub[0]).all(|&u| consumed_by(clean, m, u)));
             if !consumes && !(*ua.last().unwrap() < ub[0]) {
                 continue;
             }
@@ -237,5 +253,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, x)| tuple(&[s(&super::cs(f)), s(x)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod arm_tests {
+    use super::*;
+    use crate::modules::cs;
+
+    #[test]
+    fn merges_into_the_value_the_other_arm_divides() {
+        let src = "void f(f32 *o, f32 len) {\n    f32 x;\n    f32 x2;\n\n    x = g();\n    if (len < 0.001f) {\n        x2 = 0.0f;\n    } else {\n        x2 = x / len;\n    }\n    o[0] = x2;\n}\n";
+        let all: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(all.iter().any(|t| t.contains("x = x / len;") && t.contains("x = 0.0f;") && !t.contains("x2")), "{all:?}");
+        let later = src.replace("o[0] = x2;", "o[0] = x2 + x;");
+        assert!(variants(&cs(&later), &cs("f")).is_empty());
     }
 }
