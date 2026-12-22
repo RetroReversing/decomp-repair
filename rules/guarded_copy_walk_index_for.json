@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guarded_copy_walk_index_for",
+  "description": "m2c's form of a loop that closes a gap in an array, `n = G; if (i < n) { d = (T *)(B + i * K); s = (T *)(B + K + i * K); do { *d++ = *s++; i++; } while (i < n); }` on a byte array B with K = sizeof(T), written as the `for (; i < G; i++) { ((T *)B)[i] = ((T *)B)[i + 1]; }` it came from, the cached bound read in the test (inline_global_loop_bound). GCC 2.7.2's loop pass makes the two cursors itself from the index form, and the bound read in the test is loaded for the copied entry test and copied for the loop (`addu $a2, $v1, $zero` in the guard's delay slot). Each half alone is no better (the index form with the cached bound 175, the bound inlined into the pointer walk 440; together 0 on a 74-instruction KMC GCC 2.7.2 N64 list-removal routine), so one child does both. Offered only when n, d and s are not read after the loop, and for halfword (K = 2) and word (K = 4) elements, so K is the element's size.",
+  "families": [
+    "guarded_copy_walk_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<bound>(?:\\(\\s*(?:@INTEGER@)\\s*\\)\\s*)?@IDENT@)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<i>@IDENT@)\\s*<\\s*(?P=n)\\s*\\)\\s*\\{\\s*(?P<d>@IDENT@)\\s*=\\s*\\(\\s*(?P<t>u16|s16)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?P=i)\\s*\\*\\s*(?:2|0x2)\\s*\\)\\s*;\\s*(?P<s>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=b)\\s*\\+\\s*(?:(?:2|0x2)\\s*\\+\\s*(?P=i)\\s*\\*\\s*(?:2|0x2)|(?P=i)\\s*\\*\\s*(?:2|0x2)\\s*\\+\\s*(?:2|0x2))\\s*\\)\\s*;\\s*do\\s*\\{\\s*\\*(?P=d)\\+\\+\\s*=\\s*\\*(?P=s)\\+\\+\\s*;\\s*(?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\b(?:(?P=n)|(?P=d)|(?P=s))\\b)",
+      "replace": "{lead}for (; {i} < {bound}; {i}++) {\n{lead}    (({t} *){b})[{i}] = (({t} *){b})[{i} + 1];\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<bound>(?:\\(\\s*(?:@INTEGER@)\\s*\\)\\s*)?@IDENT@)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<i>@IDENT@)\\s*<\\s*(?P=n)\\s*\\)\\s*\\{\\s*(?P<d>@IDENT@)\\s*=\\s*\\(\\s*(?P<t>u32|s32)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?P=i)\\s*\\*\\s*(?:4|0x4)\\s*\\)\\s*;\\s*(?P<s>@IDENT@)\\s*=\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=b)\\s*\\+\\s*(?:(?:4|0x4)\\s*\\+\\s*(?P=i)\\s*\\*\\s*(?:4|0x4)|(?P=i)\\s*\\*\\s*(?:4|0x4)\\s*\\+\\s*(?:4|0x4))\\s*\\)\\s*;\\s*do\\s*\\{\\s*\\*(?P=d)\\+\\+\\s*=\\s*\\*(?P=s)\\+\\+\\s*;\\s*(?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\b(?:(?P=n)|(?P=d)|(?P=s))\\b)",
+      "replace": "{lead}for (; {i} < {bound}; {i}++) {\n{lead}    (({t} *){b})[{i}] = (({t} *){b})[{i} + 1];\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_copy_walk_index_for"
+  }
+}
