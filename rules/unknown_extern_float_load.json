@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "id": "unknown_extern_float_load",
-  "description": "m2c declares a word it can't type `extern M2C_UNK X;` (an int), so a table of floats read as `*(&X + i)` is converted (cvt.s.w) where the target loads it with lwc1 (or stores with swc1) through %lo(X): declare it `extern f32 X;`. Same size, so the word-scaled indexing is unchanged. Case: an 8-way atan2 helper's octant scale table in an N64 game (KMC GCC 2.7.2 -O2 -g, 62 instructions), 100 -> 0.",
+  "description": "m2c declares a word it can't type `extern M2C_UNK X;` (an int), so a table of floats read as `*(&X + i)` is converted (cvt.s.w) where the target loads it with lwc1 (or stores with swc1) through %lo(X): declare it `extern f32 X;`. Same size, so the word-scaled indexing is unchanged. Case: an 8-way atan2 helper's octant scale table in an N64 game (KMC GCC 2.7.2 -O2 -g, 62 instructions), 100 -> 0. The second site computes two adjacent `M2C_FIELD(p, f32 *, K) = expr;` stores of one record into locals of a braced block before either store, when the target has `swc1` (GCC at -g keeps the source's store order, so the target that stores both after computing both needs it); values with a call or a read of the same record are left alone. Each step alone is worse, so `all` applies both. Case: a 25-instruction N64 course-position setter (KMC GCC 2.7.2 -O2 -g): m2c draft 440, retype alone 985, locals alone 575, both 0.",
   "families": [
-    "unknown_extern_float_load"
+    "unknown_extern_float_load",
+    "unknown_extern_float_load_one"
   ],
   "archs": [
     "mips"
@@ -18,9 +19,23 @@
         }
       ],
       "replace": "{lead}extern f32 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<base>@IDENT@), f32 \\*, (?P<k>\\w+)\\) = (?![^;\\n]*\\w\\()(?P<a>[^;{}=\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=base), f32 \\*, (?P<m>\\w+)\\) = (?![^;\\n]*\\b(?P=base)\\b)(?![^;\\n]*\\w\\()(?P<b>[^;{}=\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 deferred0;\n{lead}    f32 deferred1;\n\n{lead}    deferred0 = {a};\n{lead}    deferred1 = {b};\n{lead}    M2C_FIELD({base}, f32 *, {k}) = deferred0;\n{lead}    M2C_FIELD({base}, f32 *, {m}) = deferred1;\n{lead}}"
     }
   ],
   "children": {
-    "all": "unknown_extern_float_load"
+    "all": "unknown_extern_float_load",
+    "each": {
+      "family": "unknown_extern_float_load_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
   }
 }
