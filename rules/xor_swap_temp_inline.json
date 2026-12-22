@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "xor_swap_temp_inline",
+  "description": "m2c's spelling of an XOR swap through a temporary (`t = a ^ b; b ^= t; a = t ^ b;`) written as the swap it was, `a ^= b; b ^= a; a ^= b;`. Both exchange a and b (t holds a ^ b, so b becomes a and a becomes b), but KMC GCC 2.7.2 -O2 keeps the temporary in its own pseudo: the target's three `xor` rows work in place on the two registers (`xor $s3, $s3, $a2; xor $a2, $a2, $s3; xor $s3, $s3, $a2`), ours through a third. Only when the temporary is not read after the swap (never named again, or set again before any read, as when one temporary serves two swaps), so dropping its value changes nothing (its declaration stays, unused). Case: cal-speed/func_80070C5C, a 162-instruction N64 bordered box builder (KMC GCC 2.7.2 -G0 -mips3 -O2), two coordinate swaps: 170 -> 0 with the rest of the source exact.",
+  "families": [
+    "xor_swap_temp_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "xor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\^\\s*(?P<b>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=b)\\s*\\^=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P=a)\\s*=\\s*(?P=t)\\s*\\^\\s*(?P=b)\\s*;(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t)\\s*=(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} ^= {b};\n{lead}{b} ^= {a};\n{lead}{a} ^= {b};"
+    }
+  ],
+  "children": {
+    "all": "xor_swap_temp_inline"
+  }
+}
