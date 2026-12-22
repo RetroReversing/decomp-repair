@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "return_tree_default_switch",
+  "description": "m2c's early-return compare tree for a three-case switch with a default, `if (v != A) { if (v >= B) { if (v != B) { D } b return; } if (v != Z) { D } z return; } a`, the one-line default D written twice (a search's `{ call; return; }` or a `goto`), and `t = A; if (v != t)` when the compiler kept A in a saved register, written back as `switch (v) { case Z: z case A: a break; case B: b default: D }`. GCC 2.7.2 dispatches a small switch as `beq v, A; slti B; beql ..; beqz v; j default` and lays the cases out in source order. Case: a KMC GCC 2.7.2 (-G0 -mips3 -O2) N64 menu handler, 208 instructions, 1830 -> 210 by this step, then 0 with arm_private_rename.",
+  "families": [
+    "return_tree_default_switch",
+    "return_tree_default_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>@IDENT@)\\s*=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P=t)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=b)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]+(?P<d>[^\\n]*\\b(?:return|goto)\\b[^\\n]*?)[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*?[ \\t]*return\\b[^;{}\\n]*;[ \\t]*\\n)(?P=l2)\\}[ \\t]*\\n(?P=l2)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<z>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]+(?P=d)[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P<zb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*?[ \\t]*return\\b[^;{}\\n]*;[ \\t]*\\n)(?P=lead)\\}[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?!(?P=lead))(?:|  |    |      |        |          |            |              |                |                  |                    |                      |                        |                          |                            |                              |                                |\\t|\\t\\t|\\t\\t\\t|\\t\\t\\t\\t|\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t\\t)\\})[\\s\\S])*)(?=^(?!(?P=lead))(?:|  |    |      |        |          |            |              |                |                  |                    |                      |                        |                          |                            |                              |                                |\\t|\\t\\t|\\t\\t\\t|\\t\\t\\t\\t|\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t\\t)\\})",
+      "replace": "{lead}{t} = {a};\n{lead}switch ({v}) {\n{lead}case {z}:\n{zb}{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}default:\n{lead}    {d}\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=b)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]+(?P<d>[^\\n]*\\b(?:return|goto)\\b[^\\n]*?)[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*?[ \\t]*return\\b[^;{}\\n]*;[ \\t]*\\n)(?P=l2)\\}[ \\t]*\\n(?P=l2)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<z>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]+(?P=d)[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P<zb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*?[ \\t]*return\\b[^;{}\\n]*;[ \\t]*\\n)(?P=lead)\\}[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?!(?P=lead))(?:|  |    |      |        |          |            |              |                |                  |                    |                      |                        |                          |                            |                              |                                |\\t|\\t\\t|\\t\\t\\t|\\t\\t\\t\\t|\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t\\t)\\})[\\s\\S])*)(?=^(?!(?P=lead))(?:|  |    |      |        |          |            |              |                |                  |                    |                      |                        |                          |                            |                              |                                |\\t|\\t\\t|\\t\\t\\t|\\t\\t\\t\\t|\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t|\\t\\t\\t\\t\\t\\t\\t\\t)\\})",
+      "replace": "{lead}switch ({v}) {\n{lead}case {z}:\n{zb}{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}default:\n{lead}    {d}\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "return_tree_default_switch",
+    "each": {
+      "family": "return_tree_default_switch_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
