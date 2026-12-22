@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "narrow_clamp_sign_join",
+  "description": "m2c's branchless zero clamp of a signed byte, `t = p & ((s32) ~((p << 0x18) >> 0x18) >> 0x1F);`, whose result is then sign-extended across a later join (`v = t << 0x18` on both paths, `dst = v >> 0x18;` after it), written as the byte parameter's own clamp, `if ((s8) p < 0) { p = 0; }`, and `dst = (s8) p;` at the join, with t and v gone. GCC 2.7.2 compiles `if (x < 0) x = 0;` on a byte into `sll; sra; nor; sra 31; and` in place, and keeps the clamped value in the parameter's own saved register; m2c's copy t takes another one and every later row moves. Each half alone is worse (the clamp as an `if` 160 -> 455, the join cast alone 140); together 160 -> 60 on a 103-instruction KMC GCC 2.7.2 bank-range name lookup (-G0 -mips3 -O2), then 0 with parallel_word_tables_record_array.",
+  "families": [
+    "narrow_clamp_sign_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*&\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*~\\s*\\(\\s*\\(\\s*(?P=p)\\s*<<\\s*(?P<k>0x18|24)\\s*\\)\\s*>>\\s*(?P=k)\\s*\\)\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)\\b(?P<v>@IDENT@)\\s*=\\s*(?P=t)\\s*<<\\s*(?P=k)\\s*[,;](?P<mid2>(?:(?!\\b(?P=t)\\b|\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P=t)\\s*<<\\s*(?P=k)\\s*;(?P<mid3>(?:(?!\\b(?P=t)\\b|\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P<dst>@IDENT@)\\s*=\\s*(?P=v)\\s*>>\\s*(?P=k)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^nor (?P<n>\\$\\w+), \\$zero, (?P=n)\\nsra (?P=n), (?P=n), 31\\nand "
+        }
+      ],
+      "replace": "{lead}if ((s8) {p} < 0) { {p} = 0; }\n{mid}{mid2}{mid3}{dst} = (s8) {p};"
+    }
+  ],
+  "children": {
+    "all": "narrow_clamp_sign_join"
+  }
+}
