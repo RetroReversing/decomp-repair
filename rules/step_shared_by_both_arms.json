@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "step_shared_by_both_arms",
+  "description": "A local counter stepped by the same literal in both arms of an `if`/`else`, the then arm holding only that step (`if (c) { i += 1; } else { A; i += 1; B }`, m2c's loop whose two paths each carry the step), written as `if (c) {} else { A; B } i += 1;`. Neither A nor B names the counter or leaves the block, and its address is never taken, so it means the same. It is what lets the counted do-while be read as a `for`. Case: an N64 controller pak file scan (gcc-2.7.2-kmc -O2 -g): 755 -> 540, then counted_do_while_step_for 450, then loop_cursor_element_at_head 0.",
+  "families": [
+    "step_shared_by_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<mid>(?:(?!&(?P=v)\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)(?P<head>if[ \\t]*\\([^\\n]*\\)[ \\t]*\\{)[ \\t]*\\n(?P<in>[ \\t]+)(?P<step>(?P=v)[ \\t]*(?:\\+\\+|--|[+\\-]=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;)[ \\t]*\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b|\\b(?:continue|break|return|goto)\\b|^(?P=ind)\\})[\\s\\S])*?)^(?P=in)(?P=step)[ \\t]*\\n(?P<b>(?:(?!\\b(?P=v)\\b|\\b(?:continue|break|return|goto)\\b|^(?P=ind)\\})[\\s\\S])*?)^(?P=ind)\\}(?![ \\t\\n]*else\\b)(?![\\s\\S]*&(?P=v)\\b)",
+      "replace": "{decl}{mid}{ind}{head}\n{ind}} else {\n{a}{b}{ind}}\n{ind}{step}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "step_shared_by_both_arms",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
