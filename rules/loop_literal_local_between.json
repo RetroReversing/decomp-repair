@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "loop_literal_local_between",
+  "description": "A nonzero literal stored by a flat `do { } while` loop that two plain assignments set up (`i = 0; p = arg + K; do { ...; *(T *)p = -1; ... } while (..);`), held in a local set between those two assignments (`i = 0; v = -1; p = arg + K;`). loop_literal_local only sets it above both or swaps them, and needs an `s32` local already declared. Under KMC GCC 2.7.2 a literal in the loop is hoisted by loop.c to the end of the preheader (after the pointer's add); a user local set between the two keeps the target's entry order (`move $v1, $zero; li $a1, -1; addiu $a0, $a0, 0x154`). Above both scored 60, after both 20, between them 0. The declaration goes after the function's declarations; for a loop inside a block, the local is a block-scoped initialised declaration instead (also exact). Case: a KMC GCC 2.7.2 (-O2 -fno-strength-reduce) N64 record-table clear, 15 instructions: 20 -> 0, exact judge.",
+  "families": [
+    "loop_literal_local_between"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)(?P<decl>(?:(?:unsigned|signed|const|volatile|register|struct)[ \\t]+)?@IDENT@[ \\t*]+@IDENT@(?:\\[[^\\]\\n]*\\])?[ \\t]*;)[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<ind>[ \\t]*)(?P<first>@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<second>[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<head>[ \\t]*do[ \\t]*\\{[^{}]*?\\*[^;{}=]+=(?!=)[ \\t]*)(?P<lit>-?(?:0[xX]0*[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*))(?P<tail>[ \\t]*;[^{}]*\\}[ \\t]*while[ \\t]*\\([^;{}]*\\)[ \\t]*;)",
+      "replace": "{dind}{decl}\n{dind}s32 loop_lit;\n{mid}{ind}{first}{ind}loop_lit = {lit};\n{second}{head}loop_lit{tail}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<first>@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<second>[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<head>[ \\t]*do[ \\t]*\\{[^{}]*?\\*[^;{}=]+=(?!=)[ \\t]*)(?P<lit>-?(?:0[xX]0*[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*))(?P<tail>[ \\t]*;[^{}]*\\}[ \\t]*while[ \\t]*\\([^;{}]*\\)[ \\t]*;)",
+      "replace": "{ind}{first}{ind}{\n{ind}s32 loop_lit = {lit};\n{second}{head}loop_lit{tail}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "loop_literal_local_between"
+  }
+}
