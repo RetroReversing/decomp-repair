@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_typed_pointer_byte_step",
+  "description": "m2c names a register that walks records by the first field it reads, `s16 *v = p->tab;`, and still steps it in bytes, `v += 8;`, so C steps it by twice (`s16`) or four times (`s32`, `f32`) the record's size: `addiu $v0, $v0, 0x10` where the target has `0x8`. The step is written on bytes, `v = (s16 *) ((s8 *) v + 0x8);`, when the target steps a register by that count. word_pointer_byte_step_cast does it for `void **` in a saved register; this one takes the type from the declaration. One pointer's first step a child. Found on a keyframe animation's set-up function (IDO 5.3 -O2 -mips2, the m2c draft's search loop, 768 -> 618).",
+  "families": [
+    "m2c_typed_pointer_byte_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<t>s16|u16|s32|u32|f32) \\*(?P<v>@IDENT@);[ \\t]*\\n[\\s\\S]*?^[ \\t]*)(?P=v)\\s*\\+=\\s*(?:0x)?(?P<k>8|[1-9A-F][0-9A-F]*[02468ACE]);",
+      "replace": "{head}{v} = ({t} *) ((s8 *) {v} + 0x{k});",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), 0x{k}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_typed_pointer_byte_step"
+  }
+}
