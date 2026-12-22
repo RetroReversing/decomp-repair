@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "stored_address_argument_readback",
+  "description": "A global set to another global's address and that address passed again to the next call (`G = &H; f(s, &H);`), the call reading the stored global back (`f(s, G)`), together with the word local that only holds the value of an equality test (`t = E; if (t == K)`) written into the test. IDO -O2 still passes the address it has (no load), but G is now named twice, so its address is built in a register of its own (`lui $v0; addiu $v0; sw $a1, 0($v0)`) before H's; the `(u32) &G` cast a search used to force that form builds it after H's. Each edit alone is worse on an N64 cartridge-handle setter (44 insns, ido-5.3 -O2 -mips2): 65 -> 80 and 65 -> 105, both 0, so the rule offers them in one child. The temporary is only taken when such a store and call follow; the assembly guard asks for G's address built in a register.",
+  "families": [
+    "stored_address_argument_readback",
+    "stored_address_argument_readback_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:s32|u32)[ \\t]+(?P<t>@IDENT@)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[^{}])*?)^(?P<lead>[ \\t]*)(?P=t)\\s*=\\s*(?P<e>\\*\\s*\\([^;{}=\\n]+\\)|[A-Za-z_][\\w.>\\-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)\\s*(?P<op>[=!]=)\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+)[uU]?)\\s*\\)(?![\\s\\S]*\\b(?P=t)\\b)(?=[\\s\\S]*=\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*;[ \\t]*\\n[^;{}\\n]*@IDENT@\\s*\\()",
+      "replace": "{mid}{lead}if (({e:strip}) {op} {k})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?P<g>@IDENT@)(?:\\[\\s*0\\s*\\])?)\\s*=\\s*(?P<addr>(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<call>(?:[^;{}()=\\n]+=\\s*)?@IDENT@\\s*\\((?:[^;{}()\\n]*,)?\\s*)(?P=addr)(?P<tail>\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{lead}{lv} = {addr};\n{lead}{call}{lv}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*\\s*\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*(?:\\(\\s*@IDENT@\\s*\\)\\s*)?&\\s*(?P<g>@IDENT@))\\s*=\\s*(?P<addr>(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<call>(?:[^;{}()=\\n]+=\\s*)?@IDENT@\\s*\\((?:[^;{}()\\n]*,)?\\s*)(?P=addr)(?P<tail>\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{lead}{lv} = {addr};\n{lead}{call}{g}{tail}"
+    }
+  ],
+  "children": {
+    "all": "stored_address_argument_readback",
+    "each": {
+      "family": "stored_address_argument_readback_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

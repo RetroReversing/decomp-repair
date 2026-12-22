@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "compared_stored_high_literal_signed",
+  "description": "A word tested against a literal with the top bit set (`p.w == 0xA8000000`) that the function then stores into the same place: the test's literal cast to `(s32)`. An unsuffixed 0x8.. literal is unsigned, so against a signed word IDO -O2 compares unsigned and holds two constants, one per type; with the cast both are one signed constant, the target's single `lui` register read by the branch and by the store. An N64 cartridge-handle setter (44 insns, ido-5.3 -O2 -mips2): 165 -> 0 (declaring the field u32 does the same). Equality of two 32-bit words is the same either way. The assembly guard asks for the literal's register in the branch and then in a store.",
+  "families": [
+    "compared_stored_high_literal_signed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<lhs>(?P<place>[A-Za-z_][\\w.>\\-]*)\\s*[=!]=\\s*)(?P<k>0[xX][89a-fA-F][0-9a-fA-F]{3}0000)(?![0-9a-zA-Z])(?=[\\s\\S]*(?<![\\w.>])(?P=place)\\s*=\\s*(?P=k)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), \\({k} >> 16\\)$[\\s\\S]*^(?:beq|bne)l? (?:\\$\\w+, )?(?P=r), [\\s\\S]*^sw (?P=r), "
+        }
+      ],
+      "replace": "{lhs}(s32) {k}"
+    }
+  ],
+  "children": {
+    "all": "compared_stored_high_literal_signed"
+  }
+}
