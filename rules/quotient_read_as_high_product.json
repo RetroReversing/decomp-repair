@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "quotient_read_as_high_product",
+  "description": "m2c's unsigned division by a constant whose multiplier needs 33 bits (7, 19, 21 ...): it names the high half of the multiply `t = x / n` and then still applies the add-and-shift (`(u32) (t + ((u32) (x - t) >> 1)) >> k`), so the draft computes another value. The whole sequence is the one quotient `(u32) x / n`.",
+  "families": [
+    "quotient_read_as_high_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*/\\s*(?P<n>0x[0-9a-fA-F]+|[0-9]+)\\s*;(?P<mid>[^;{}]*?)(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P=t)\\s*\\+\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P=x)\\s*-\\s*(?P=t)\\s*\\)\\s*>>\\s*1\\s*\\)\\s*\\)\\s*>>\\s*[0-9]+",
+      "replace": "{mid}((u32) {x} / {n})"
+    }
+  ],
+  "children": {
+    "all": "quotient_read_as_high_product"
+  }
+}
