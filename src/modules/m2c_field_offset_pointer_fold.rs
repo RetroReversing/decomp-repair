@@ -72,8 +72,9 @@ fn hex(v: i64) -> String {
     if v < 0 { format!("-0x{:X}", -v) } else { format!("0x{v:X}") }
 }
 
-/// The whole line `[start, end)` holding the statement at `[a, b)`, when nothing else is on it.
-fn whole_line(clean: &[char], a: usize, b: usize) -> Option<(usize, usize)> {
+/// What to cut for the statement at `[a, b)`, which starts its line: the whole line when nothing else is on it, else
+/// the statement alone (a fence pass joins `p = q + 4; if (...) {`, and the fold missed it).
+fn cut(clean: &[char], a: usize, b: usize) -> Option<(usize, usize)> {
     let start = clean[..a].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1);
     if !clean[start..a].iter().all(|c| *c == ' ' || *c == '\t') {
         return None;
@@ -85,7 +86,7 @@ fn whole_line(clean: &[char], a: usize, b: usize) -> Option<(usize, usize)> {
     if end < clean.len() && clean[end] == '\n' {
         return Some((start, end + 1));
     }
-    None
+    (end < clean.len()).then_some((a, end))
 }
 
 /// The edits that fold pointer `p` into `q`, or `None` when some mention of `p` is not one this fold reads.
@@ -109,7 +110,7 @@ fn fold(clean: &[char], lo: usize, hi: usize, p: &str) -> Option<Vec<Edit>> {
         base = Some(q);
         offset = k;
         let (a, b) = (m[0].unwrap(), m[1].unwrap());
-        let line = whole_line(clean, a + clean[a..b].iter().take_while(|c| **c == ' ' || **c == '\t').count(), b)?;
+        let line = cut(clean, a + clean[a..b].iter().take_while(|c| **c == ' ' || **c == '\t').count(), b)?;
         covered.push((a, b));
         edits.push((line.0, line.1, vec![]));
     }
@@ -121,7 +122,7 @@ fn fold(clean: &[char], lo: usize, hi: usize, p: &str) -> Option<Vec<Edit>> {
         }
         stride = Some(k);
         let (a, b) = (m[0].unwrap(), m[1].unwrap());
-        let line = whole_line(clean, a + clean[a..b].iter().take_while(|c| **c == ' ' || **c == '\t').count(), b)?;
+        let line = cut(clean, a + clean[a..b].iter().take_while(|c| **c == ' ' || **c == '\t').count(), b)?;
         covered.push((a, b));
         edits.push((line.0, line.1, vec![]));
         steps += 1;
@@ -258,6 +259,15 @@ mod tests {
         let res = variants(&cs(&src), &cs("f"));
         assert_eq!(res.len(), 1, "{res:?}");
         assert!(s(&res[0].1).contains("M2C_FIELD(a0, u8 *, -3) = M2C_FIELD(t4, u8 *, 0xB);"));
+    }
+
+    #[test]
+    fn folds_an_init_that_shares_its_line() {
+        let src = SRC.replace("a0 = t5 + 0xF;\n    for", "a0 = t5 + 0xF; for");
+        let res = variants(&cs(&src), &cs("f"));
+        assert_eq!(res.len(), 3, "{res:?}");
+        let both = s(&res[2].1);
+        assert!(both.contains("    for (;;) {") && !both.contains("a0 = t5"), "{both}");
     }
 
     #[test]

@@ -135,6 +135,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if nested {
             continue;
         }
+        // a `goto` from outside to a label inside a converting block skips its declaration's value: the block would
+        // read its own unset copy where it read the other block's (`var_v0 = ...; goto block_7;` into a second block)
+        let entered = converting.iter().any(|&&(o, e, _)| {
+            finditer(&re(r"\bgoto\s+([A-Za-z_]\w*)\s*;"), clean, lo, hi).iter().any(|g| {
+                let at = g[0].unwrap();
+                let label = esc(&s(group(clean, g, 1)));
+                !(o < at && at < e) && !finditer(&re(&format!(r"(?<![\w.>]){label}\s*:(?!:)")), clean, o, e).is_empty()
+            })
+        });
+        if entered {
+            continue;
+        }
         let star = if stars.is_empty() { String::new() } else { format!("{stars}") };
         let declared = if star.is_empty() { format!("{ty} {var}") } else { format!("{ty} {star}{var}") };
         let mut edits: Vec<Edit> = vec![(*d_start, *d_end, vec![])];
@@ -204,6 +216,13 @@ mod tests {
     fn leaves_a_block_inside_a_block_that_mentions_the_name() {
         let src = "void f(void) {\n    s32 t;\n    { t = 1; if (t) { t = 2; g(t); } h(t); }\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn leaves_a_block_a_goto_enters() {
+        let src = "void f(s32 a) {\n    s32 t;\n    if (a == 0) {\n        t = g();\n        goto join;\n    }\n    if (a == 1) {\n        t = g();\njoin:\n        h(t);\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+        assert_eq!(variants(&cs(&src.replace("        goto join;\n", "        h(t);\n")), &cs("f")).len(), 1);
     }
 
     #[test]

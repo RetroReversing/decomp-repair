@@ -36,6 +36,13 @@ fn every_field_of_every_repair_matches_the_python_registry() {
                 let actual = got.get(key).and_then(Value::items).unwrap();
                 let recorded = value.items().unwrap();
                 assert!(actual.starts_with(recorded), "entry {i} ({}) lost or reordered recorded families", repair.module);
+            } else if key == "rust_only" && repair.rust_only {
+                // a recorded module that moved to its own `REPAIR_META`
+                assert!(matches!(value, Value::Bool(_)), "entry {i} ({})", repair.module);
+            } else if (key == "needs" || key == "params") && repair.rust_only {
+                // and may need more than the Python passed it (the target's assembly), after what it recorded
+                let actual = got.get(key).and_then(Value::items).unwrap();
+                assert!(actual.starts_with(value.items().unwrap()), "entry {i} ({}) lost or reordered recorded {key}", repair.module);
             } else {
                 assert_eq!(got.get(key), Some(value), "entry {i} ({}) field {key}", repair.module);
             }

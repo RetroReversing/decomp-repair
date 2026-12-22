@@ -1,8 +1,26 @@
 //! unused_parameter_insert.py: a parameter the function never reads, put back between the ones it does.
-use super::integer_repair_support::{edit, view};
+//!
+//! Never into an argument register the target reads before writing it: the parameters after it would move on, and the
+//! register the function works from would be one the C never reads. A two-parameter matrix converter whose phantom
+//! `f32` pushed the output pointer from `$a1` to `$a2` scored closer than the right signature, and every later search
+//! kept the wrong one.
 use super::csource::strip as strip_ws;
+use super::hand_found_support::instructions;
+use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{finditer, re, slice};
-use super::escape;
+use super::{escape, RustRepairMeta};
+use std::collections::BTreeSet;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "unused_parameter_insert",
+    families: &["unused_parameter_insert"],
+    needs: &["source", "name", "header", "asm"],
+    order: 2000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
 
 type Text = Vec<char>;
 
@@ -20,8 +38,53 @@ fn definition(clean: &[char], name: &[char], opening: usize) -> Option<(usize, u
     Some((end, close))
 }
 
-/// `variants(source, name, header='')`.
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String, Text)> {
+/// The MIPS integer argument registers (0-3) the code reads before it writes them, up to the first branch or call and
+/// its delay slot. Saving one to its home slot on the stack is no read: a compiler does that for a parameter the C
+/// never touches.
+fn live_in_arguments(asm: &[char]) -> BTreeSet<usize> {
+    let register = re(r"\$(?:a([0-3])\b|([4-7])\b)");
+    let (mut live, mut written) = (BTreeSet::new(), BTreeSet::new());
+    let mut last = false;
+    for (op, args) in instructions(asm) {
+        let op: String = op.iter().collect();
+        let branch = op.starts_with('b') && op != "break" || matches!(op.as_str(), "j" | "jr" | "jal" | "jalr");
+        let store = matches!(op.as_str(), "sb" | "sh" | "sw" | "sd" | "swl" | "swr" | "swc1" | "sdc1");
+        let home = store && args.get(1).is_some_and(|a| a.windows(3).any(|w| w == ['$', 's', 'p']));
+        // the first operand is written, except by stores, branches, moves to a coprocessor and hi/lo arithmetic
+        let reads_first = store || branch || matches!(op.as_str(), "mtc1" | "dmtc1" | "ctc1" | "mtc0" | "mult" | "multu" | "dmult" | "dmultu" | "mthi" | "mtlo");
+        for (i, arg) in args.iter().enumerate() {
+            if (i == 0 && !reads_first) || (i == 0 && home) {
+                continue;
+            }
+            for m in finditer(&register, arg, 0, arg.len()) {
+                let digit = |g: usize| m[2 * g].map(|at| arg[at].to_digit(10).unwrap() as usize);
+                if let Some(n) = digit(1).or_else(|| digit(2).map(|n| n - 4)) {
+                    if !written.contains(&n) {
+                        live.insert(n);
+                    }
+                }
+            }
+        }
+        if !reads_first {
+            if let Some(first) = args.first() {
+                for m in finditer(&register, first, 0, first.len()) {
+                    let digit = |g: usize| m[2 * g].map(|at| first[at].to_digit(10).unwrap() as usize);
+                    if let Some(n) = digit(1).or_else(|| digit(2).map(|n| n - 4)) {
+                        written.insert(n);
+                    }
+                }
+            }
+        }
+        if last {
+            break;
+        }
+        last = branch;
+    }
+    live
+}
+
+/// `variants(source, name, header='', asm='')`.
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     if re(&format!(r"\b{UNUSED}\b")).search(source, 0).is_some() {
         return vec![];
@@ -33,19 +96,33 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
     if parameters.contains(&'(') || has_dots || stripped.is_empty() || stripped == "void" {
         return vec![];
     }
+    // each place with the argument word an insertion there takes, and whether only floats come before it
+    let live = live_in_arguments(asm);
+    let (wide, float) = (re(r"\b(?:f64|s64|u64|double|long\s+long)\b[^*]*$"), re(r"\b(?:f32|float|f64|double)\b[^*]*$"));
     let (mut ends, mut at) = (vec![], start);
+    let (mut word, mut floats) = (0usize, true);
     for parameter in parameters.split(|&c| c == ',') {
         at += parameter.len();
-        ends.push(at);
+        if wide.search(parameter, 0).is_some() {
+            word += word % 2 + 2;
+        } else {
+            word += 1;
+        }
+        floats &= float.search(parameter, 0).is_some();
+        ends.push((at, word, floats));
         at += 1;
     }
     let mut result = vec![];
     let mut context = source.to_vec();
     context.extend_from_slice(header);
     let f32_seen = re(r"\bf32\b").search(&context, 0).is_some();
-    for place in ends.into_iter().rev() {
+    for (place, word, floats) in ends.into_iter().rev() {
         for kind in ["f32", "s32"] {
             if kind == "f32" && !f32_seen {
+                continue;
+            }
+            // a float after only floats goes in $f14, not in an integer register
+            if live.contains(&word) && !(kind == "f32" && floats && word < 2) {
                 continue;
             }
             let ins: Text = format!(", {kind} {UNUSED}").chars().collect();
@@ -63,8 +140,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "unused_parameter_insert.variants" => {
             let header = a.get(2).map_or(vec![], |h| text(h));
-            Some(list(&variants(&text(a[0]), &text(a[1]), &header), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
+            let asm = a.get(3).map_or(vec![], |h| text(h));
+            Some(list(&variants(&text(a[0]), &text(a[1]), &header, &asm), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::cs;
+
+    fn inserts(asm: &str) -> Vec<String> {
+        let src = "void f(void *m, s32 *out) {\n    *out = 0;\n}\n";
+        variants(&cs(src), &cs("f"), &cs(""), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn keeps_the_register_the_target_reads_on_its_parameter() {
+        let all = inserts("");
+        assert_eq!(all.len(), 2, "{all:?}");
+        let gated = inserts("addiu $sp, $sp, -0x8\naddiu $a3, $a1, 0x24\nsw $zero, 0x0($a1)\njr $ra\nnop\n");
+        assert_eq!(gated.len(), 1, "{gated:?}");
+        assert!(gated[0].contains("s32 *out, s32 unused_parameter"), "{gated:?}");
+        // written first, or only saved to its home: not read
+        assert_eq!(inserts("li $a1, 1\nsw $a1, 0x0($a0)\njr $ra\nnop\n").len(), 2);
+        assert_eq!(inserts("sw $a1, 0x4($sp)\njr $ra\nnop\n").len(), 2);
     }
 }
