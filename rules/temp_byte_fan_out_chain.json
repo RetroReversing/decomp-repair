@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "temp_byte_fan_out_chain",
+  "description": "m2c's fan-out of one byte through temporaries (`t = v; D1 = t; s = t; D2 = s; D3 = s;`, or `D1 = v; s = D1; D2 = s; D3 = s;` after a constant) is one chained assignment `D3 = D2 = D1 = v;`: the chain's own temporaries take the registers, and the temporaries' declarations go once nothing else names them (IDO -g3 -O1: 25 with the unused declarations kept, 0 without). The stores are M2C_FIELD byte writes on one `extern u8 D[];`, written as `D[K]` (the M2C_FIELD spelling of the same chain scored 780).",
+  "families": [
+    "temp_byte_fan_out_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<v>M2C_FIELD\\s*\\([^;\\n]*\\)|[*]?@IDENT@|0[xX][0-9a-fA-F]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P<g>@IDENT@)\\s*\\)?\\s*,\\s*[us]8\\s*\\*\\s*,\\s*(?P<oa>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P=g)\\s*\\)?\\s*,\\s*[us]8\\s*\\*\\s*,\\s*(?P<ob>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*=\\s*(?P=s)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P=g)\\s*\\)?\\s*,\\s*[us]8\\s*\\*\\s*,\\s*(?P<oc>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*=\\s*(?P=s)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "byte_array"
+          }
+        }
+      ],
+      "replace": "{lead}{g}[{oc}] = {g}[{ob}] = {g}[{oa}] = {v};",
+      "drop_unused": [
+        "t",
+        "s"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P<g>@IDENT@)\\s*\\)?\\s*,\\s*[us]8\\s*\\*\\s*,\\s*(?P<oa>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*=\\s*(?P<v>0[xX][0-9a-fA-F]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P=g)\\s*\\)?\\s*,\\s*u8\\s*\\*\\s*,\\s*(?P=oa)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P=g)\\s*\\)?\\s*,\\s*[us]8\\s*\\*\\s*,\\s*(?P<ob>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*=\\s*(?P=s)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\s*\\(\\s*\\(?\\s*(?P=g)\\s*\\)?\\s*,\\s*[us]8\\s*\\*\\s*,\\s*(?P<oc>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*=\\s*(?P=s)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "byte_array"
+          }
+        }
+      ],
+      "replace": "{lead}{g}[{oc}] = {g}[{ob}] = {g}[{oa}] = {v};",
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "temp_byte_fan_out_chain"
+  }
+}

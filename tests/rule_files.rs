@@ -787,3 +787,26 @@ fn balanced_tokens_take_nested_groups_and_nothing_unbalanced() {
     let got = rule.apply("void f(void) {\n    v = (((a) + b) * (c)) * t;\n    w = (a) + (b) * t;\n    if (c) { for (;;) { if (d) { e(); } } }\n}\n", "f", "", "");
     assert_eq!(got[0].1, "void f(void) {\n    v = t * (((a) + b) * (c));\n    w = (a) + (b) * t;\n    if (!c) return; for (;;) { if (d) { e(); } } \n}\n");
 }
+
+#[test]
+fn require_all_sites_and_drop_unused_keep_a_child_whole() {
+    let text = r#"{"schema": 1, "id": "fold", "families": ["fold"], "sites": [
+      {"match": "(?P<t>@IDENT@) = (?P<v>@IDENT@);\\n\\s*g\\((?P=t)\\);", "replace": "g({v});", "drop_unused": ["t"]},
+      {"match": "h\\(0\\)", "replace": "h(1)"}], "children": {"all": "fold", "require_all_sites": true}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "fold.json").unwrap();
+    let source = "void f(s32 v) {\n    register u8 t;\n    s32 u;\n    t = v;\n    g(t);\n    h(0);\n}\n";
+    assert_eq!(rule.apply(source, "f", "", "")[0].1, "void f(s32 v) {\n    s32 u;\n    g(v);\n    h(1);\n}\n");
+    assert!(rule.apply(&source.replace("h(0)", "h(2)"), "f", "", "").is_empty());
+    let used = rule.apply(&source.replace("h(0);", "h(0);\n    k(t);"), "f", "", "");
+    assert!(used[0].1.contains("register u8 t;"));
+}
+
+#[test]
+fn declared_type_byte_array_reads_the_files_externs() {
+    let text = r#"{"schema": 1, "id": "idx", "families": ["idx"], "sites": [
+      {"match": "M2C_FIELD\\((?P<g>@IDENT@), u8 \\*, 2\\)", "where": [{"declared_type": {"group": "g", "kind": "byte_array"}}], "replace": "{g}[2]"}],
+      "children": {"all": "idx"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "idx.json").unwrap();
+    let source = "extern u8 D[];\nextern s32 *E;\nvoid f(void) {\n    M2C_FIELD(D, u8 *, 2) = M2C_FIELD(E, u8 *, 2);\n}\n";
+    assert_eq!(rule.apply(source, "f", "", "")[0].1, source.replace("M2C_FIELD(D, u8 *, 2)", "D[2]"));
+}

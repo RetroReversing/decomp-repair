@@ -3,6 +3,9 @@
 //! Added since: `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
 //! Added since: `"row_table": {"table", "row", "element"?}` on a body site, one read of a flat table at `row * K`: the
 //! table's `extern T NAME[];` becomes `NAME[][K]` when every mention of it is such a read (`row_declaration`).
+//! Also: a site's `"drop_unused": [group]` removes a folded local's declaration once nothing else names it,
+//! `"children": {"require_all_sites": true}` makes no child unless every site edited, and `declared_type` kind
+//! `"byte_array"` is an `extern u8 name[];` above the function.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -230,6 +233,8 @@ pub struct SiteSpec {
     pub template: Text,
     /// `"row_table"`: the site is one read of a flat table at `row * K`, and the table's `extern` gains the dimension.
     pub row_table: Option<RowTable>,
+    /// `"drop_unused"`: groups naming locals this site folds away; a declaration nothing else names afterwards goes.
+    pub drop_unused: Vec<String>,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -248,6 +253,27 @@ struct RowRead {
     table: Text,
     stride: Text,
     element: Text,
+}
+
+/// `source` without the function's declaration of each of `names` that nothing else in the function mentions. Only a
+/// line of its own with one plain declarator goes; a `volatile` one stays, since its slot is the point of it.
+fn without_unused(source: Text, function: &[char], names: &[Text]) -> Text {
+    let mut source = source;
+    for name in names {
+        let Some(part) = view(&source, function) else { break };
+        let n: String = escape(name).iter().collect();
+        let body = slice(&part.clean, part.opening, part.end);
+        let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+        if finditer(&word, body, 0, body.len()).len() != 1 {
+            continue;
+        }
+        let line = format!(r"^[ \t]*(?:(?:register|const|unsigned|signed|struct)\s+)*(?!return\b)[A-Za-z_]\w*[ \t*]+{n}[ \t]*;[ \t]*\n");
+        if let Some(found) = super::rx(&[&cs(&line)], MULTILINE).search(body, 0) {
+            let (from, to) = (part.opening + found[0].unwrap(), part.opening + found[1].unwrap());
+            source.drain(from..to);
+        }
+    }
+    source
 }
 
 fn literal(text: &[char]) -> Option<u64> {
@@ -305,6 +331,8 @@ pub struct RuleSpec {
     pub all_family: Text,
     /// (family, when_sites_over, max), `{}` in Python when there is no `each`.
     pub each: Option<(Text, usize, usize)>,
+    /// `children.require_all_sites`: no child unless every site made an edit.
+    pub require_all: bool,
 }
 
 /// The parameter list of the function `part` holds: the text between the parentheses just before its opening brace, as
@@ -417,6 +445,14 @@ pub fn never_written_through(body: &[char], name: &[char]) -> bool {
     true
 }
 
+/// `declared_type` kind `byte_array`: the file declares `name` as `extern u8 name[];` (or `s8`, `char`) before the
+/// function, so `name[K]` is the byte `K` past it.
+fn file_byte_array(declarations: &[char], name: &[char]) -> bool {
+    let types = r"(?:s8|u8|char|signed\s+char|unsigned\s+char)";
+    let pattern = format!(r"^[ \t]*extern\s+(?:(?:const|volatile)\s+)*{types}\s+{}\s*\[\s*\]\s*;", escape(name).iter().collect::<String>());
+    super::rx(&[&cs(&pattern)], MULTILINE).search(declarations, 0).is_some()
+}
+
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
     // earlier declarators of the same statement may stand before the name (`u32 t0, d;`); a pointer one keeps its `*`
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
@@ -487,7 +523,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     // what the first edit's `asm_matches` captured, for the prepended line
     let mut first_captured: Vec<(usize, Vec<(String, Text)>)> = vec![];
     let mut row_reads: Vec<RowRead> = vec![];
-    for (pattern, site) in &compiled {
+    // (the edit's start, its site), and the locals the sites fold away
+    let mut taken_by: Vec<(usize, usize)> = vec![];
+    let mut folded: Vec<Text> = vec![];
+    for (number, (pattern, site)) in compiled.iter().enumerate() {
         let spans: Vec<(usize, usize)> = match site.place {
             Place::Body => vec![(part.opening, part.end)],
             Place::Signature => parameters.into_iter().collect(),
@@ -532,6 +571,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if g.differs {
                     g.others.iter().all(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) != value)
                 } else {
+                    if g.others.first().is_some_and(|kind| kind == "byte_array") {
+                        return file_byte_array(slice(&part.clean, 0, top), value);
+                    }
                     let types = if g.others.first().is_some_and(|kind| kind == "int64") { INT64 } else { INTEGER };
                     declared_as(&part, types, value, top)
                 }
@@ -576,6 +618,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let element = rows.element.as_deref().map(text).unwrap_or_default();
                 row_reads.push(RowRead { start, named_at, table: text(&rows.table), stride: text(&rows.row), element });
             }
+            taken_by.push((start, number));
+            for group in &site.drop_unused {
+                let name = strip(group_text(&code_text, &hit, &pattern.names, group).unwrap_or(&[])).to_vec();
+                if !name.is_empty() && name.iter().all(|c| c.is_alphanumeric() || *c == '_') && !folded.contains(&name) {
+                    folded.push(name);
+                }
+            }
             found.push((start, hit[1].unwrap(), out));
             first_captured.push((start, captured));
             taken.push((start, hit[1].unwrap()));
@@ -601,7 +650,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         }
     }
     found.sort();
-    if found.is_empty() {
+    let every_site = (0..compiled.len()).all(|n| taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
+    if found.is_empty() || rule.require_all && !every_site {
         return Some(vec![]);
     }
     let mut proto: Vec<Edit> = vec![];
@@ -624,14 +674,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
         edits.sort();
-        out.push((family(&rule.all_family), edit(source, &edits)));
+        out.push((family(&rule.all_family), without_unused(edit(source, &edits), name, &folded)));
     }
     if let Some((fam, over, most)) = &rule.each {
         if found.len() > *over {
             for site in found.iter().take(*most) {
                 let mut edits = vec![site.clone()];
                 edits.extend(proto.iter().cloned());
-                out.push((family(fam), edit(source, &edits)));
+                out.push((family(fam), without_unused(edit(source, &edits), name, &folded)));
             }
         }
     }
@@ -692,6 +742,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                         .collect(),
                     template: text(f[2]),
                     row_table: None,
+                    drop_unused: vec![],
                 }
             })
             .collect(),
@@ -701,6 +752,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
             let p = items(a[2]);
             Some((text(p[0]), text(p[1])))
         },
+        require_all: false,
         all_family: text(a[3]),
         each: if a[4] == "none" {
             None
