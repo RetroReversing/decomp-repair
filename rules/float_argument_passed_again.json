@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_argument_passed_again",
+  "description": "Two calls in a row on one float, `s = sinf(x); c = cosf();`, where m2c wrote the second with no argument because $f12 was already read by the first (and declared it `f32 cosf(void);`): the target loads $f12 again before the second `jal` or in its slot (`lwc1 $f12, 0x64($sp)` from the spill, `mov.s $f12, $f20`), so the call takes the same float, `c = cosf(x);`, and its prototype an `f32`. Every such call and the prototype in one child. Without the argument the program is wrong, and nothing spills or keeps the angle over the first call. Case: a 149-instruction N64 rotation matrix builder, three sine and cosine pairs (IDO 5.3 -O2 -mips2): 6385 -> 6270, then `float_fields_read_before_shared_scale`, `pivot_dot_sums_before_stores` and `float_product_local_written_at_uses` reach 2660, 635 and 0.",
+  "families": [
+    "float_argument_passed_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\b(?P<t>f32[ \\t]+)(?P<g>@IDENT@)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+\\n[^\\n]*(?:(?:(?!\\njal )[\\s\\S]){0,160}?\\n(?:lwc1|mov\\.s) \\$fa0, (?:(?!\\njal )[\\s\\S]){0,160}?\\njal {g}$|(?:(?!\\njal )[\\s\\S]){0,160}?\\njal {g}\\n(?:lwc1|mov\\.s) \\$fa0, )"
+        }
+      ],
+      "replace": "{t}{g}(f32);"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*[^;{}=\\n]+?=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*[^;{}=\\n]+?=[ \\t]*)(?P<g>@IDENT@)[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*(?:(?:(?!\\njal )[\\s\\S]){0,160}?\\n(?:lwc1|mov\\.s) \\$fa0, (?:(?!\\njal )[\\s\\S]){0,160}?\\njal {g}$|(?:(?!\\njal )[\\s\\S]){0,160}?\\njal {g}\\n(?:lwc1|mov\\.s) \\$fa0, )"
+        }
+      ],
+      "replace": "{a}{g}({x});"
+    }
+  ],
+  "children": {
+    "all": "float_argument_passed_again"
+  }
+}
