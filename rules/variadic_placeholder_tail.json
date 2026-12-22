@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "variadic_placeholder_tail",
+  "description": "A varargs function (GCC) whose saved best ends its parameters with a placeholder `T unused_parameter` (unused_parameter_insert) before an `argN` only read as `&argN`, the target spilling that register's home: the placeholder took the first variadic slot, so `&argN` points one slot too far and variadic_prototype keeps the placeholder named. Drop both for `...` after arg(N-1) and read the tail with `__builtin_next_arg(arg(N-1))`. Each edit alone is worse (201 -> 360 dropping only the placeholder); together 201 -> 0 on a KMC GCC 2.7.2 sprintf-style wrapper.",
+  "families": [
+    "variadic_placeholder_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?P<prev>arg2)\\s*,\\s*@IDENT@[\\s*]+unused_parameter\\s*,\\s*@INTEGER@\\s+arg3\\s*$",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a3, 0xC\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{prev}, ..."
+    },
+    {
+      "match": "(?<![&\\w)\\]])&\\s*arg3\\b(?!\\s*[\\[.(])",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a3, 0xC\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "__builtin_next_arg(arg2)"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?P<prev>arg1)\\s*,\\s*@IDENT@[\\s*]+unused_parameter\\s*,\\s*@INTEGER@\\s+arg2\\s*$",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a2, 0x8\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{prev}, ..."
+    },
+    {
+      "match": "(?<![&\\w)\\]])&\\s*arg2\\b(?!\\s*[\\[.(])",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a2, 0x8\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "__builtin_next_arg(arg1)"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?P<prev>arg0)\\s*,\\s*@IDENT@[\\s*]+unused_parameter\\s*,\\s*@INTEGER@\\s+arg1\\s*$",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, 0x4\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{prev}, ..."
+    },
+    {
+      "match": "(?<![&\\w)\\]])&\\s*arg1\\b(?!\\s*[\\[.(])",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, 0x4\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "__builtin_next_arg(arg0)"
+    }
+  ],
+  "children": {
+    "all": "variadic_placeholder_tail"
+  }
+}
