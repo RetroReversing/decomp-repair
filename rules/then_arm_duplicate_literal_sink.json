@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "then_arm_duplicate_literal_sink",
+  "description": "m2c's copy of a literal assignment into the end of the `if` that follows it, `v = K; if (C) { f(); v = K; }` (the statement after the join written before the test and again in the arm), written once after the `if`: `if (C) { f(); } v = K;`. The same program; reorg then fills the test's delay slot with the assignment and leaves the copy after the arm's call (`bnez $v0, .L; move $s0, $zero; jal f; .. move $s0, $zero; .L:`), as the target has it. Only when the test and the rest of the arm do not name v and the `if` has no `else` (arm_duplicate_default_sink and arm_identical_tail_sink take the if/else shapes). Case: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), two flags reset after a call, each alone m2c's saved best 8538 -> 8443 (both 8488); the same shape on the returned value there is worse (9243), so each site is also its own child.",
+  "families": [
+    "then_arm_duplicate_literal_sink",
+    "then_arm_duplicate_literal_sink_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^{};])+)\\)\\s*\\{(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n[ \\t]*(?P=v)\\s*=\\s*(?P=k)\\s*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({c:strip}) {{body}\n{lead}}\n{lead}{v} = {k};"
+    }
+  ],
+  "children": {
+    "all": "then_arm_duplicate_literal_sink",
+    "each": {
+      "family": "then_arm_duplicate_literal_sink_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
