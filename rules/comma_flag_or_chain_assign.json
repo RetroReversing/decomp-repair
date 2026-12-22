@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "comma_flag_or_chain_assign",
+  "description": "m2c's result flag of an `||` chain, set to 0 by a comma in the last operand and to 1 in the body, `if ((A) || (B) || (v = 0, (C))) { v = 1; }`, written as the value it is, `v = (A) || (B) || (C);`. The two agree in every case (all false: 0; any true: 1, later operands not evaluated). The head may hold no `&&`, `?`, `!` (other than `!=`) or call parenthesis and the last operand no comma or `?`, so no unclosed parenthesis around the comma can change what the flag means. The if form makes the flag a variable set on three paths; KMC GCC 2.7.2 builds an assigned `||` as `move $t0, $zero` in the first test's slot, `addiu $t0, $zero, 1` in the others' (`bnel`/`beql`) and a copy at the join, which the if form never gives. Case: a 53-instruction N64 quadtree node climber (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 791 -> 315 alone; with or_flag_local_narrow and the pass-through parameter, 0.",
+  "families": [
+    "comma_flag_or_chain_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<head>(?:[^;{}?&!(]|!=|&(?!&)|(?<![\\w\\]])\\()+?\\|\\|)\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*0\\s*,\\s*(?P<last>[^;{},?]+?)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*1\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{v} = {head:strip} {last:strip};"
+    }
+  ],
+  "children": {
+    "all": "comma_flag_or_chain_assign"
+  }
+}
