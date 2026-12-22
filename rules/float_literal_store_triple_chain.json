@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_literal_store_triple_chain",
+  "description": "Three stores of the same float literal on consecutive lines, `a[j] = 0.0f;\\n b[j] = 0.0f;\\n c[j] = 0.0f;`, written as one chain, `a[j] = b[j] = c[j] = 0.0f;` (the order literal_store_pair_chain uses: the chain stores the last target first). KMC GCC 2.7.2 -O2 stores a separate `0.0f` with `sw $zero` each time; a chain's value is one SFmode pseudo that loop.c hoists into a float register (`mtc1 $zero, $f0` before the loop) and each store is `swc1 $f0`, stored c, b, a. Every target is any lvalue expression and the three differ. One N64 zone-table initialiser (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), after typed record arrays: 830 -> 0.",
+  "families": [
+    "float_literal_store_triple_chain",
+    "float_literal_store_triple_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<x>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P<k>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)[ \\t]*;[ \\t]*\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<y>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<z>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "x",
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x:strip} = {y:strip} = {z:strip} = {k};"
+    }
+  ],
+  "children": {
+    "all": "float_literal_store_triple_chain",
+    "each": {
+      "family": "float_literal_store_triple_chain_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
