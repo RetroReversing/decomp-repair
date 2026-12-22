@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "big_endian_narrow_read_type",
-  "description": "narrow big-endian word dereference assigned to a byte/halfword local.  When C writes `u8 x = *(s32 *)(addr);` (or `s8`/`u16`/`s16`), big-endian MIPS GCC reads the low byte/halfword at offset `+3` / `+2` (`lbu $v0, 3($v0)` instead of `lbu $v0, ($v0)`). Narrowing `*(s32 *)` / `*(u32 *)` to match the narrow destination type removes the `+3`/`+2` offset.",
+  "description": "narrow big-endian word dereference assigned to a byte/halfword local.  When C writes `u8 x = *(s32 *)(addr);` (or `s8`/`u16`/`s16`), big-endian MIPS GCC reads the low byte/halfword at offset `+3` / `+2` (`lbu $v0, 3($v0)` instead of `lbu $v0, ($v0)`). Narrowing `*(s32 *)` / `*(u32 *)` to match the narrow destination type removes the `+3`/`+2` offset.  A word read through an integer global used as a table pointer, `*(s32 *)(G + i)`, whose target loads `G` and reads a byte at the sum (`lw $v0, %lo(G)($v0); addu $v0, $v0, $a0; lbu $v0, 0x0($v0)`), is that byte: `*(u8 *)(G + i)` (`s8` for `lb`). Ours loaded the word and stored its low byte (`lw` for `lbu`). Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's name-entry keyboard handler, 300 instructions: 3015 -> 2815 alone, 2415 -> 2215 after its offset fix.",
   "families": [
     "big_endian_narrow_read_type"
   ],
@@ -14,6 +14,24 @@
     {
       "match": "(?P<head>\\*\\s*\\(\\s*(?P<narrow>u8|s8|u16|s16)\\s*\\*\\s*\\)[^=;\\n]+=\\s*\\*\\s*\\(\\s*)(?:s32|u32|int|unsigned int)(?P<star>\\s*\\*\\s*\\))",
       "replace": "{head}{narrow}{star}"
+    },
+    {
+      "match": "(?P<head>\\*\\s*\\(\\s*)(?:s32|u32|int|unsigned int)(?P<star>\\s*\\*\\s*\\)\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*@IDENT@\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$[\\s\\S]*?^addu (?P<a>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\nlbu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{head}u8{star}"
+    },
+    {
+      "match": "(?P<head>\\*\\s*\\(\\s*)(?:s32|u32|int|unsigned int)(?P<star>\\s*\\*\\s*\\)\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*@IDENT@\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$[\\s\\S]*?^addu (?P<a>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\nlb \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{head}s8{star}"
     }
   ],
   "children": {
