@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "else_if_equality_chain_switch",
+  "families": [
+    "else_if_equality_chain_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "description": "A flat three-arm `if (v == K1) { ... } else if (v == K2) { ... } else if (v == K3) { ... }` chain (with optional `else` default arm, even when arms contain nested blocks or switches) rewritten as `switch (v)`. Under IDO -O2/-O3, a 3-case `switch` emits a `beq` dispatch ladder with fallthrough to the join, whereas an `if`/`else if` chain emits inverted `bne` branches.",
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]+)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*==\\s*(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\n(?P<b1>[\\s\\S]+?)\\n(?P=ind)\\}\\s*else\\s+if\\s*\\(\\s*(?P=var)\\s*==\\s*(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\n(?P<b2>[\\s\\S]+?)\\n(?P=ind)\\}\\s*else\\s+if\\s*\\(\\s*(?P=var)\\s*==\\s*(?P<k3>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\n(?P<b3>[\\s\\S]+?)\\n(?P=ind)\\}\\s*else\\s*\\{\\n(?P<bd>[\\s\\S]+?)\\n(?P=ind)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2",
+              "k3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k2",
+            "from": [
+              "k3"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}switch ({var}) {\n{ind}case {k1}:\n{b1}\n{ind}    break;\n{ind}case {k2}:\n{b2}\n{ind}    break;\n{ind}case {k3}:\n{b3}\n{ind}    break;\n{ind}default:\n{bd}\n{ind}    break;\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]+)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*==\\s*(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\n(?P<b1>[\\s\\S]+?)\\n(?P=ind)\\}\\s*else\\s+if\\s*\\(\\s*(?P=var)\\s*==\\s*(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\n(?P<b2>[\\s\\S]+?)\\n(?P=ind)\\}\\s*else\\s+if\\s*\\(\\s*(?P=var)\\s*==\\s*(?P<k3>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\n(?P<b3>[\\s\\S]+?)\\n(?P=ind)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2",
+              "k3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k2",
+            "from": [
+              "k3"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}switch ({var}) {\n{ind}case {k1}:\n{b1}\n{ind}    break;\n{ind}case {k2}:\n{b2}\n{ind}    break;\n{ind}case {k3}:\n{b3}\n{ind}    break;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "else_if_equality_chain_switch"
+  }
+}
