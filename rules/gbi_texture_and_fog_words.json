@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "gbi_texture_and_fog_words",
+  "description": "gSPTexture's and gSPFogPosition's operands as the SDK macros write them, from m2c's folded ones: the S scale `(w << 0x16) | ((h << 6) & 0xFFFF)` is `_SHIFTL(w << 6, 16, 16)`, `((w << 6) & 0xFFFF) << 16` (uopt folds the shifts, but the mask takes a temporary; with the halfwords read through a cast the T word is written first, as members the S word); the fog multiplier `((128000 / d) << 0x10) | ((.. / d) & 0xFFFF)` has the same mask; and the tile or level m2c holds in a `u8` it assigns `(E - 1) & 0xFFFF` to is a `u16` local (`andi $t, $r, 0xFFFF; or $r, $t, $zero`), the mask its conversion. A display-list word's mask is not seen in the target, only the numbers of the temporaries after it. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared): 1905 -> 1200, and 8780 -> 8495 on the same draft before its other steps.",
+  "families": [
+    "gbi_texture_and_fog_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "\\((?P<w>(?:M2C_FIELD\\(|\\(\\*\\()[^;{}\\n|]*?\\)) << (?:0x16|22)\\) \\| (?P<t>\\(\\((?:M2C_FIELD\\(|\\(\\*\\()[^;{}\\n|]* << 6\\) & 0xFFFF\\))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 22$"
+        }
+      ],
+      "replace": "{t} | ((({w} << 6) & 0xFFFF) << 16)"
+    },
+    {
+      "match": "\\((?P<w>[A-Za-z_][\\w.]*(?:->\\w+)?) << (?:0x16|22)\\) \\| (?=\\(\\([A-Za-z_][\\w.]*(?:->\\w+)? << 6\\) & 0xFFFF\\))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 22$"
+        }
+      ],
+      "replace": "((({w} << 6) & 0xFFFF) << 16) | "
+    },
+    {
+      "match": "\\((?P<q>\\((?:0x1F400|128000) / [^;{}\\n|&]+\\)) << (?:0x10|16)\\) \\| ",
+      "where": [
+        {
+          "asm_matches": "^div "
+        }
+      ],
+      "replace": "(({q} & 0xFFFF) << 16) | "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<v>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=v) = \\([^;{}\\n]+\\) & 0xFFFF;)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<t>\\$\\w+), (?P<r>\\$\\w+), 0xFFFF\\n(?:b \\S+\\n)?or (?P=r), (?P=t), \\$zero$"
+        }
+      ],
+      "replace": "{lead}u16 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?P<v>@IDENT@) = )(?P<e>\\([^;{}\\n]+ - 1\\)) & 0xFFFF;",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<t>\\$\\w+), (?P<r>\\$\\w+), 0xFFFF\\n(?:b \\S+\\n)?or (?P=r), (?P=t), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{e:strip};"
+    }
+  ],
+  "children": {
+    "all": "gbi_texture_and_fog_words"
+  }
+}

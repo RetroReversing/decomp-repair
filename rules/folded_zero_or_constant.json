@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "folded_zero_or_constant",
+  "description": "`G |= K` after `G = 0`: IDO's uopt folds the zero but keeps the operation, `ori $t, $zero, K`, where a plain `G = K;` is `addiu $t, $zero, K`. m2c reads both as `G = K;`. Written back as `G |= K;` for a constant the target builds with `ori` off `$zero` and a place set to 0 above it. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared): one row and every later temporary's number, 10125 -> 9625.",
+  "families": [
+    "folded_zero_or_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "ori"
+          ],
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<g>[^;{}\\n=]+?) = 0;[ \\t]*\\n(?:(?![ \\t]*(?P=g) = )[^\\n]*\\n)?(?:(?![ \\t]*(?P=g) = )[^\\n]*\\n)?(?:(?![ \\t]*(?P=g) = )[^\\n]*\\n)?(?:(?![ \\t]*(?P=g) = )[^\\n]*\\n)?(?:(?![ \\t]*(?P=g) = )[^\\n]*\\n)?(?:(?![ \\t]*(?P=g) = )[^\\n]*\\n)?[ \\t]*(?P=g)) = (?P<k>(?:0x)?(?P<n>[0-9A-Fa-f]{1,4}));",
+      "where": [
+        {
+          "asm_matches": "^ori \\$\\w+, \\$zero, 0x{n}$"
+        }
+      ],
+      "replace": "{head} |= {k};"
+    }
+  ],
+  "children": {
+    "all": "folded_zero_or_constant"
+  }
+}

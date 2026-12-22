@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_stepped_field_temp_reread",
+  "description": "m2c's temporary for a field stepped twice, `t = G | K; G = t; if (c) { G = (s32) (t | K2); }`, written as the two steps, `G |= K; if (c) { G |= K2; }`, when nothing else reads the temporary: uopt forwards the stored value by itself, and the local moves the load to `$v0` and every later `$tN` with it. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared): 1565 -> 40, 313 register rows down to 8.",
+  "families": [
+    "m2c_stepped_field_temp_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>[^;{}\\n=|]*[^;{}\\n=| \\t]) (?P<op>[|&^+-]) (?P<k>[~\\w]+);[ \\t]*\\n[ \\t]*(?P=g) = (?P=t);(?P<mid>[ \\t]*\\n[ \\t]*if \\([^;{}\\n]+\\) \\{[ \\t]*\\n[ \\t]*)(?P=g) = (?:\\(s32\\) )?\\(?(?P=t) (?P<op2>[|&^+-]) (?P<k2>[~\\w]+)\\)?;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{g} {op}= {k};{mid}{g} {op2}= {k2};"
+    }
+  ],
+  "children": {
+    "all": "m2c_stepped_field_temp_reread"
+  }
+}

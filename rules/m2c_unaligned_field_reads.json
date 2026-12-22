@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_unaligned_field_reads",
+  "description": "m2c's `M2C_UNALIGNED32(M2C_FIELD(p, M2C_UNK *, K))` (a macro it never defines, so the draft calls a function) for `lwl $t, K(p); lwr $t, K+3(p)`: a read of a packed record's member, `M2C_FIELD(p, __unaligned f32 *, K)` where it is multiplied by a float or subtracted from one (the target moves the word with `mtc1`) and `__unaligned s32 *` elsewhere. The read's counterpart of unaligned_float_store; the app refuses the `#pragma pack` the game probably had, and `__unaligned` on a record's member does nothing: it goes on what the pointer points to. Case: a 648-instruction N64 material state writer (ido-5.3 -O2 -mips2 -G 0 -non_shared), a flag word and four floats: 21150 -> 11030.",
+  "families": [
+    "m2c_unaligned_field_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "lwl"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_UNALIGNED32\\(M2C_FIELD\\((?P<x>[^;{}\\n]+?), M2C_UNK \\*, (?P<k>(?:0x)?(?P<o>[0-9A-F]+))\\)\\)(?=\\)? (?:[*/+-]) (?:\\d+\\.\\d*f?|\\(?\\d*\\.?\\d*f? ?- ))",
+      "where": [
+        {
+          "asm_matches": "^lwl (?P<r>\\$\\w+), 0x{o}\\(\\$\\w+\\)\\n[\\s\\S]{0,200}?^mtc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "M2C_FIELD({x}, __unaligned f32 *, {k})"
+    },
+    {
+      "match": "(?P<c>\\d\\.\\d*f? - )M2C_UNALIGNED32\\(M2C_FIELD\\((?P<x>[^;{}\\n]+?), M2C_UNK \\*, (?P<k>(?:0x)?(?P<o>[0-9A-F]+))\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lwl (?P<r>\\$\\w+), 0x{o}\\(\\$\\w+\\)\\n[\\s\\S]{0,200}?^mtc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{c}M2C_FIELD({x}, __unaligned f32 *, {k})"
+    },
+    {
+      "match": "M2C_UNALIGNED32\\(M2C_FIELD\\((?P<x>[^;{}\\n]+?), M2C_UNK \\*, (?P<k>(?:0x)?(?P<o>[0-9A-F]+))\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lwl \\$\\w+, 0x{o}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({x}, __unaligned s32 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_unaligned_field_reads"
+  }
+}
