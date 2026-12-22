@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_while_step_tail_for_break",
+  "description": "A `while (C) { ..; i++; }` whose body ends stepping its counter, written as the endless loop with the test at its head that the target shows, `for (;;) { if (!(C)) break; ..; i++; }`. The same program. IDO -O1 rotates a `while` (a test before the loop, the body, the test again at its foot, `bnez` back), while an endless loop that leaves by a `break` keeps one test at the head and goes back with an unconditional branch whose delay slot stores the step (`lh $t2, i; addiu $t3, $t2, 1; b head; sh $t3, i`), as the target has it. Offered only where the target has a step of one stored in a `b`'s delay slot, and only for a body of plain statements (no braces). Case: an N64 option-menu slide-in, five HUD-block draw loops `while (D[k].text != 0) { draw(&D[k]); k++; }` (978 instructions, ido-7.1 -g3 -O1 -mips1): 7682 -> 2 with all five in one child (then 0 from an unrelated initialisation), and a 1067-instruction HUD draw routine (ido-5.3 -g3 -O1 -mips1) whose one such loop was its only difference.",
+  "families": [
+    "ido_while_step_tail_for_break",
+    "ido_while_step_tail_for_break_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)while\\s*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<body>[^{}]*?)^(?P<step>(?P<sind>[ \\t]*)(?P<v>@IDENT@)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=v)\\s*\\+\\s*1)\\s*;)[ \\t]*\\n(?P=ind)\\}",
+      "replace": "{ind}for (;;) {\n{sind}if (!({cond:strip})) break;\n{body}{step}\n{ind}}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, (?:0x)?1\\nb \\S+\\ns[hwb] "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_while_step_tail_for_break",
+    "each": {
+      "family": "ido_while_step_tail_for_break_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
