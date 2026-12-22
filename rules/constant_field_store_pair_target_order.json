@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "constant_field_store_pair_target_order",
+  "description": "Two neighbouring stores of constants through two pointer locals of m2c's frame (`(*(s16 *)((s8 *)sp34 + 0)) = 0; (*(s8 *)((s8 *)sp58 + 0x454)) = 1;`) written in the target's order: each store is found in the target by its pointer's frame slot (`lw $p, 0x58($sp); sb $t, 0x454($p)`), and the pair is exchanged where the second one comes first there, in one block, the other often in the slot of the next `jal`. Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared): 620 -> 204 near the end.",
+  "families": [
+    "constant_field_store_pair_target_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>\\(?\\(\\*\\((?P<at>[su](?:8|16|32)) \\*\\)\\(\\(s8 \\*\\)sp(?P<a>[0-9A-F]+) \\+ (?P<ak>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)\\)? = (?P<av>(?:0[xX][0-9A-Fa-f]+|\\d+));)\\n[ \\t]*(?P<y>\\(?\\(\\*\\((?P<bt>[su](?:8|16|32)) \\*\\)\\(\\(s8 \\*\\)sp(?P<b>[0-9A-F]+) \\+ (?P<bk>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)\\)? = (?P<bv>(?:0[xX][0-9A-Fa-f]+|\\d+));)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<q>\\$\\w+), 0x{b}\\(\\$sp\\)\\n(?:[^\\n]+\\n)?s[bhw] \\$\\w+, (?:0x)?{bk}\\((?P=q)\\)\\nlw (?P<p>\\$\\w+), 0x{a}\\(\\$sp\\)\\n[^:]*?^s[bhw] \\$\\w+, (?:0x)?{ak}\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{y}\n{lead}{x}"
+    }
+  ],
+  "children": {
+    "all": "constant_field_store_pair_target_order"
+  }
+}

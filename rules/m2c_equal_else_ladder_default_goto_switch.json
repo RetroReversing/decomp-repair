@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_equal_else_ladder_default_goto_switch",
+  "description": "m2c's ladder for a three-case switch with a default, the first arm returning: `if (E == A) { a; return r; } else { if (E != B) { if (E != C) { d; goto L; } c; return r; } b; goto L; } } L:`, written as `switch (E) { case A: a case B: b break; case C: c default: d break; }`, the arms in label order as IDO lays them out, and the label gone. IDO -O1 keeps a switch's value in $s0 (`lh $s0; beqz $s0; beq $s0, $at; beq $s0, $at; b default`), which the ladder reads again for each test. The nested_ne rules take ladders of a stored value and no default. Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared): 19718 -> 18869 alone, 7864 -> 5691 after its conversions.",
+  "families": [
+    "m2c_equal_else_ladder_default_goto_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<x>@PARENS@) == (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?P<b0>@BODY@return [^;{}]*;)\\s*\\}\\s*else\\s*\\{\\s*if \\((?P=x) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*\\{\\s*if \\((?P=x) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?P<d>[^{}]*?)goto (?P<l>@IDENT@);\\s*\\}(?P<bc>[^{}]*?return [^;{}]*;)\\s*\\}(?P<bb>[^{}]*?)goto (?P=l);\\s*\\}(?P<t>\\s*\\}\\s*)(?P=l):",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beq \\$s0, \\$at, [^\\n]+\\n[^\\n]+\\n(?:beq \\$s0, \\$at, )"
+        }
+      ],
+      "replace": "{i}switch ({x})\n{i}{\n{i}case {a}:{b0}\n{i}case {b}:{bb}break;\n{i}case {c}:{bc}\n{i}default:{d}break;\n{i}}{t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_equal_else_ladder_default_goto_switch"
+  }
+}
