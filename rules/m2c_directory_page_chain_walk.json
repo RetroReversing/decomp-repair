@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "m2c_directory_page_chain_walk",
+  "description": "m2c's draft of a walk along libultra's controller pak page chain (osPfsFileState and its kin): the directory entry read into the frame is five locals (`s32 sp3C; M2C_UNK sp48, sp44; u16 sp3E; s32 sp38;`), the inode page read from the pak is `s32 sp58[16]`, and the two-byte page unit is a halfword whose first byte m2c reads as `(u8) sp34` (the low one: a wrong program) and whose second is a word nothing sets (`unksp35`), the walk a goto loop with its exit test turned round. Written as the records they are: the 32-byte directory entry, 128 units a page, the unit a union of a halfword and two named bytes assigned whole, and the loop `for (;;) { if (page < first) { break; } .. }`. IDO -O2 rotates a `while (page >= first)` there (1400 with every other edit in place) where the target tests at the top and jumps back; the bank's member goes first in `!=` (5 otherwise) and the call takes the bank's own local. The frame's records are declared after the word temporaries and before the bank's byte, as the target's homes lie (15 with the byte first). Case: a 117-instruction N64 function (ido-5.3 -O2 -mips2 -G 0), 4299 -> 0 with this rule. Fewer edits: without the callee's u8 bank parameter 200, with a status local for each call (their frame homes) 20; the call results are one local.",
+  "families": [
+    "m2c_directory_page_chain_walk"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<x>s32 @IDENT@\\(void \\*, u16 \\*, M2C_UNK, )s32\\);",
+      "where": [
+        {
+          "asm_matches": "^andi \\$a3, \\$\\w+, 0xFF$"
+        }
+      ],
+      "replace": "{x}u8);",
+      "in": "declarations"
+    },
+    {
+      "match": "^[ \\t]*s32 sp[0-9A-F]+;\\n[ \\t]*s32 sp[0-9A-F]+\\[16\\];\\n[ \\t]*s32 unksp[0-9A-F]+;\\n[ \\t]*M2C_UNK sp[0-9A-F]+;\\n[ \\t]*M2C_UNK sp[0-9A-F]+;\\n[ \\t]*u16 (?P<s>sp[0-9A-F]+);\\n[ \\t]*s32 sp[0-9A-F]+;\\n[ \\t]*u16 (?P<h>sp[0-9A-F]+);\\n(?=[^\\0]*^[ \\t]*(?P<at>@IDENT@) = (?P=s);\\n[^\\0]*^loop_\\d+:\\n[ \\t]*(?P=h) = (?P=at);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<v>temp_v0_\\d+);\\n(?=[^\\0]* (?P=v) = [^;]*;\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n[ \\t]*return (?P=v);\\n)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u16 (?P<at>@IDENT@);\\n(?P<rest>[^=(){}]*;\\n)(?=[^\\0]*^loop_\\d+:\\n[ \\t]*(?P<h>sp[0-9A-F]+) = (?P=at);\\n[^\\0]*^[ \\t]*(?P=at) = \\(&(?P<a>sp[0-9A-F]+)\\[0\\]\\)\\[unksp[^\\0]*, s32 \\*, 4\\) = (?P<d>sp[0-9A-F]+);)",
+      "replace": "{lead}InodePageUnit {a}[128];\n{lead}PakDirEntry {d};\n{lead}InodePageUnit {h};\n{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_v0_\\d+) = (?P<call>[^;&]*\\));\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<in>[ \\t]*)return (?P=v);",
+      "replace": "{lead}temp_v0 = {call};\n{lead}if (temp_v0 != 0) {\n{in}return temp_v0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_v0_\\d+) = (?P<call>[^;]*), &(?P<d>sp[0-9A-F]+)\\);\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<in>[ \\t]*)return (?P=v);\\n(?P<mid>[ \\t]*\\}\\n[ \\t]*if \\()\\(sp[0-9A-F]+ == 0\\) \\|\\| \\((?P=d) == 0\\)",
+      "replace": "{lead}temp_v0 = {call}, (void *) &{d});\n{lead}if (temp_v0 != 0) {\n{in}return temp_v0;\n{mid}({d}.company_code == 0) || ({d}.game_code == 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<at>@IDENT@) = (?P<s>sp[0-9A-F]+);\\n(?P<init>[^(){}:]*;\\n)(?P<l>loop_\\d+):\\n[ \\t]*(?P<h>sp[0-9A-F]+) = (?P=at);\\n[ \\t]*if \\(\\(s32\\) (?P=h) >= (?P<lim>[^;{}\\n]+)\\) \\{\\n(?P<i1>[ \\t]*)if \\((?P<b>@IDENT@) != \\(u8\\) (?P=h)\\) \\{\\n[ \\t]*(?P=b) = \\(u8\\) (?P=h);\\n(?P<i2>[ \\t]*)(?P<r>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;\\n]*), \\(u8\\) (?P=h) & 0xFF\\);\\n(?P<ret>[ \\t]*if \\((?P=r) != 0\\) \\{\\n[ \\t]*return (?P=r);\\n[ \\t]*\\}\\n)[ \\t]*\\}\\n(?P<step>[ \\t]*@IDENT@ \\+= 1;\\n)[ \\t]*(?P=at) = \\(&(?P<arr>sp[0-9A-F]+)\\[0\\]\\)\\[unksp[0-9A-F]+\\];\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=h) != (?=[^\\0]*, s32 \\*, 4\\) = (?P<d>sp[0-9A-F]+);)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x(?P<k>\\w+)\\(\\$sp\\)\\nlw \\$\\w+, 0x\\w+\\(\\$\\w+\\)\\nlbu \\$\\w+, 0x(?P=k)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{h} = {d}.start_page;\n{init}{lead}for (;;) {\n{i1}if ((s32) {h}.half < {lim}) {\n{i2}break;\n{i1}}\n{i1}if ({h}.b.bank != {b}) {\n{i2}{b} = {h}.b.bank;\n{i2}{r} = {f}({args}, {b});\n{ret}{i1}}\n{step}{i1}{h} = {arr}[{h}.b.page];\n{lead}}\n{lead}if ({h}.half != "
+    },
+    {
+      "match": "(?P<x>M2C_FIELD\\(@IDENT@, u16 \\*, 8\\) = )sp[0-9A-F]+;\\n(?P<y>[ \\t]*M2C_FIELD\\(@IDENT@, s32 \\*, 4\\) = )(?P<d>sp[0-9A-F]+);\\n(?P<z>[ \\t]*bcopy\\()&sp[0-9A-F]+(?P<z2>, [^;\\n]*, 0x10\\);\\n[ \\t]*bcopy\\()&sp[0-9A-F]+(?P<z3>, [^;\\n]*, 4\\);)",
+      "replace": "{x}{d}.company_code;\n{y}{d}.game_code;\n{z}{d}.game_name{z2}{d}.ext_name{z3}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bPakDirEntry\\s*;",
+    "text": "typedef union {\n    struct { u8 bank; u8 page; } b;\n    u16 half;\n} InodePageUnit;\ntypedef struct {\n    u32 game_code;\n    u16 company_code;\n    InodePageUnit start_page;\n    u8 status;\n    s8 reserved;\n    u16 data_sum;\n    u8 ext_name[4];\n    u8 game_name[16];\n} PakDirEntry;\n"
+  },
+  "children": {
+    "all": "m2c_directory_page_chain_walk"
+  }
+}
