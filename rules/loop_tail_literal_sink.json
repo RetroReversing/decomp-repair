@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "loop_tail_literal_sink",
+  "description": "A literal assigned as the last statement of a `do { } while` body to a name the body and the test never mention (`do { n += 1; f(); off = 0; } while (n < K);`), written once after the loop (`do { n += 1; f(); } while (n < K); off = 0;`). m2c puts it there when GCC filled the loop branch's delay slot with the first statement after the loop; inside the body the constant is set on every pass and takes a register of its own at the top of the loop, where KMC GCC 2.7.2 sets it after the branch. Case: an N64 sound initialiser with five counted loops (gcc-2.7.2-kmc -O2), 3185 -> 3110 alone, part of 3185 -> 0.",
+  "families": [
+    "loop_tail_literal_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>do[ \\t]*\\{)(?=[^{}]*\\n[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*-?(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while\\b)(?P<body>(?:(?!\\b(?P=var)\\b|\\b(?:break|continue|goto|return|case|default)\\b)[^{}])*?)\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<val>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*(?P<close>\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?:(?!\\b(?P=var)\\b)[^;{}\\n])*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{head}{body}{close}\n{lead}{var} = {val};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_tail_literal_sink",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
