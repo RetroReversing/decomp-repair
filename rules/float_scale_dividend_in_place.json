@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "float_scale_dividend_in_place",
+  "description": "A float scale m2c writes as one expression, `v = (s32) (((f32) G / 40.0f) * (f32) (s32) (((a * b) * g) + (f32) (n)));` (a signed byte global over a float literal, times the truncated sum of a three-factor float product and a converted integer), as the original's statements: the dividend in the quotient's own variable divided in place (`q = (f32) G; q /= 40.0f;`), the first product in a local and the last into a fresh one with the global first (`p = a * b; r = g * p;`), and the converted integer first in the sum (`(f32) (n) + r`). GCC 2.7.2's first scheduler boosts an insn whose destination pseudo is set once (sched.c `birthing_insn_p`): a quotient written in one expression is launched before the second factor's load, so 40.0f lives across it and loses `$f0`; divided in place the quotient is set twice, the load follows the division and the constant keeps `$f0`. `r = g * p` ties the last product to the global's register and the sum to the converted integer's (local-alloc ties an output to its first dying input). KMC 2.7.2, an N64 sound-speed scale, 115 -> 0; the in-place divide alone 50, the staged product alone 255.",
+  "families": [
+    "float_scale_dividend_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*(?P<num>(?:\\(\\s*(?:f32|float)\\s*\\)\\s*)?@IDENT@)\\s*/\\s*(?P<div>\\d+\\.\\d*f)\\s*\\)\\s*\\*\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*\\(?\\s*(?P<a>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\*\\s*(?P<b>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\)?\\s*\\*\\s*(?P<g>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\)\\s*\\+\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<n>\\([^;{}]+?\\))\\s*\\)\\s*\\)\\s*;",
+      "replace": "{lead}{ f32 quotient; f32 product; f32 scaled; quotient = {num}; quotient /= {div}; product = {a} * {b}; scaled = {g} * product; {dst} = (s32) (quotient * (f32) (s32) ((f32) {n} + scaled)); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*(?P<num>(?:\\(\\s*(?:f32|float)\\s*\\)\\s*)?@IDENT@)\\s*/\\s*(?P<div>\\d+\\.\\d*f)\\s*\\)\\s*\\*\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*\\(?\\s*(?P<a>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\*\\s*(?P<b>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\)?\\s*\\*\\s*(?P<g>@IDENT@(?:\\[[^\\[\\];]+\\])?(?:\\[[^\\[\\];]+\\])?)\\s*\\)\\s*\\+\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<n>\\([^;{}]+?\\))\\s*\\)\\s*\\)\\s*;",
+      "replace": "{lead}{ f32 quotient; f32 product; f32 scaled; quotient = {num}; quotient /= {div}; product = {a} * {b}; scaled = {g} * product; return (s32) (quotient * (f32) (s32) ((f32) {n} + scaled)); }"
+    }
+  ],
+  "children": {
+    "all": "float_scale_dividend_in_place"
+  }
+}
