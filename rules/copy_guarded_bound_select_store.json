@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "id": "copy_guarded_bound_select_store",
+  "description": "A float min or max written the m2c way, a copy and a guarded overwrite by another expression, `v = E; if (B < v) { v = B; }` (the bound on either side, `<`, `<=`, `>`, `>=`, no `else`), often followed by a store of the result `D = v;`, written as the one conditional expression over E it came from, stored in the same statement: `D = v = (B < E) ? B : E;` (without a store, `v = (B < E) ? B : E;`). E and B are plain expressions (no calls, parentheses, assignments, increments or logical operators), so reading E twice changes nothing; v keeps its value. KMC GCC 2.7.2 keeps v's register live across the test and fills the branch's delay slot from the store, where the conditional expression selects into the store's own value (`bc1f; mov.s $ft0, $fv0; mov.s $ft0, $fv1`) as the target has it. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 321-instruction N64 bounding-zone merge taking a record's box against each zone's min and max per axis: 1140 with the two copies, 320 with the min's site alone, 820 with the max's alone, 0 with both (the children.all child).",
+  "families": [
+    "copy_guarded_bound_select_store",
+    "copy_guarded_bound_select_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "c.lt.d",
+        "c.le.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*(?:\\+\\+|--))(?P<e>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*(?P<op><=|>=|<|>)\\s*(?P=v)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=b)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*(?P<d>[^;{}=?\\n]+?)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d:strip} = {v} = ({b:strip} {op} {e:strip}) ? {b:strip} : {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*(?:\\+\\+|--))(?P<e>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*(?P<op><=|>=|<|>)\\s*(?P<b>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=b)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*(?P<d>[^;{}=?\\n]+?)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d:strip} = {v} = ({e:strip} {op} {b:strip}) ? {b:strip} : {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*(?:\\+\\+|--))(?P<e>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*(?P<op><=|>=|<|>)\\s*(?P=v)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=b)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({b:strip} {op} {e:strip}) ? {b:strip} : {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*(?:\\+\\+|--))(?P<e>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*(?P<op><=|>=|<|>)\\s*(?P<b>(?:[^;{}=?&|<>!()\\n]|->)+?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=b)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({e:strip} {op} {b:strip}) ? {b:strip} : {e:strip};"
+    }
+  ],
+  "children": {
+    "all": "copy_guarded_bound_select_store",
+    "each": {
+      "family": "copy_guarded_bound_select_store_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
