@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "global_pointer_store_reload_view",
+  "description": "A global pointer stored and then read again in the next statement or the one after, `G = v; ...; f(G + 2);`, where the target takes G's address into a register, stores through it and reloads G through it after a store in between (`addiu $a1, $a1, %lo(G); sw $v0, 0x0($a1); sh ...; lw $a1, 0x0($a1)`): both accesses as the member of a one-member record, `((struct { __typeof__(G) m; } *) &G)->m`, the extern left as declared. GCC 2.x cse.c (note_mem_written, invalidate_memory): a store through a varying address that is a sum (an array element) sets only `nonscalar`, which removes the memory entries marked in_struct and keeps scalar ones, so a scalar G's stored value stays known and its read is folded into the value's register; a member's entry is in_struct and is invalidated, so it is read back, and both accesses share the address register. Case: an N64 racing game's two-player record setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 127 instructions): 1970 -> 0 as one step, with the table base local before the branch (branch_symbol_base_local) already in place; the record pointer was a member of a 0x30-byte per-player record in the game.",
+  "families": [
+    "global_pointer_store_reload_view",
+    "global_pointer_store_reload_view_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\\n]+?)\\s*;(?P<mid>[ \\t]*\\n(?:[^\\n{}]*\\n)?)(?P<pre>[^\\n{}]*?[^\\w.>\\n{}])(?P=g)\\b(?![ \\t]*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n[\\s\\S]*?^sw \\$\\w+, (?:0x0)?\\((?P=r)\\)\\n[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { __typeof__({g}) m; } *) &{g})->m = {rhs};{mid}{pre}((struct { __typeof__({g}) m; } *) &{g})->m"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_store_reload_view",
+    "each": {
+      "family": "global_pointer_store_reload_view_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
