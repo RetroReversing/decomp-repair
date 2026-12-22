@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_float_scale_store",
+  "description": "m2c's reading of `p->scale = p->factor * u; p->scale |= x & ~0xFFF;` with an unsigned `u`: the conversion ladder spelled out (`v = (f32) t; if (t < 0) { v += 4294967296.0f; }`), a signed result local stored and stored again or'ed, and the mask written from a stale `$at` (`& 0x4F000000`, the lui of the unsigned conversion's 2^31 constant, where the target has `addiu $at, $zero, -0x1000`). Written back as the unsigned local, the product stored through a `u32 *` and the `|=` with the mask the target loads; the float and the result local go. IDO expands both conversions itself (`bgez; add.s 2^32`, `cfc1; ctc1; cvt.w.s; ... andi 0x78`). The local is kept: with the masked value inlined in the product IDO loads the float after it. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 13211 -> 9336.",
+  "families": [
+    "m2c_unsigned_float_scale_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<t>@IDENT@)[ \\t]*;(?=[^\\0]*?^[ \\t]*(?P=t)\\s*=\\s*[^;{}\\n]+;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(f32\\)\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}\\s*(?P<c>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\([^;{}\\n]+?\\*\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{lead}u32 {t};"
+    },
+    {
+      "match": "^[ \\t]*f32[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[^\\0]*?^[ \\t]*(?P<t>@IDENT@)\\s*=\\s*[^;{}\\n]+;\\s*(?P=v)\\s*=\\s*\\(f32\\)\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}\\s*(?P<c>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\([^;{}\\n]+?\\*\\s*(?P=v)\\s*\\)\\s*;(?![^\\0]*\\b(?P=v)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*s32[ \\t]+(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[^\\0]*?^[ \\t]*(?P<t>@IDENT@)\\s*=\\s*[^;{}\\n]+;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(f32\\)\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}\\s*(?P=c)\\s*=\\s*\\(s32\\)\\s*\\([^;{}\\n]+?\\*\\s*(?P=v)\\s*\\)\\s*;\\s*M2C_FIELD\\([^;{}\\n]+\\)\\s*=\\s*(?P=c)\\s*;\\s*M2C_FIELD\\([^;{}\\n]+\\)\\s*=\\s*\\(s32\\)\\s*\\(\\s*(?P=c)\\s*\\|[^;{}\\n]*;(?![^\\0]*\\b(?P=c)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(f32\\)\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}\\s*(?P<c>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\(\\s*(?P<f>[^;{}\\n]+?)\\s*\\*\\s*(?P=v)\\s*\\)\\s*;\\s*M2C_FIELD\\((?P<p>[^;{},\\n]+),\\s*s32 \\*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*=\\s*(?P=c)\\s*;\\s*M2C_FIELD\\((?P=p),\\s*s32 \\*,\\s*(?P=k)\\)\\s*=\\s*\\(s32\\)\\s*\\(\\s*(?P=c)\\s*\\|\\s*\\(\\s*(?P<r>[^;{}|&\\n]+?)\\s*&\\s*[^;{}|&()\\n]+\\)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.w\\.s [\\s\\S]*?^addiu \\$at, \\$zero, (?P<mask>-0x[0-9A-Fa-f]+)\\n(?:ctc1 [^\\n]*\\n)?and \\$\\w+, \\$\\w+, \\$at$"
+        }
+      ],
+      "replace": "{lead}{t} = {e};\n{lead}M2C_FIELD({p}, u32 *, {k}) = {f} * {t};\n{lead}M2C_FIELD({p}, u32 *, {k}) |= {r} & {asm:mask};"
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_float_scale_store"
+  }
+}

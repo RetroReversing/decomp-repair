@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_field_masked_or_compound",
+  "description": "A field updated from itself with a bitwise operator, `M2C_FIELD(p, s32 *, K) = (s32) (M2C_FIELD(p, s32 *, K) | (E & M));`, as the compound assignment `M2C_FIELD(p, s32 *, K) |= (E & M);`. IDO -O2 loads the right side first and takes the place as the `or`'s first operand; spelled out, every temporary after it is renumbered. self_assign_to_compound takes plain names, subscripts and members, and member_self_update_compound `+` and `*`; neither takes m2c's M2C_FIELD spelling with its cast. Case: an N64 SDK video-interface register writer, 190 instructions (ido-5.3 -O2 -mips2 -G 0), its m2c draft 13211 -> 0 by a greedy chain of this rule, its siblings of the same pull request (m2c_unsigned_float_scale_store, m2c_aligned_memcpy_record_copy, m2c_spilled_argument_registers_drop, m2c_flag_word_tested_in_place, m2c_field_masked_or_compound, m2c_row_pointer_every_use_subscript, m2c_spill_home_names), ido_register_symbol_volatile_literal, allocation_lever and ido_sp_declaration_order; this step 846 -> 26.",
+  "families": [
+    "m2c_field_masked_or_compound",
+    "m2c_field_masked_or_compound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\([^;{}()\\n]+\\))\\s*=\\s*(?:\\([us](?:8|16|32)\\)\\s*)?\\(\\s*(?P=x)\\s*(?P<op>[|&^])\\s*(?P<r>\\([^;\\n]*\\))\\s*\\)\\s*;",
+      "replace": "{lead}{x} {op}= {r};"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_masked_or_compound",
+    "each": {
+      "family": "m2c_field_masked_or_compound_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
