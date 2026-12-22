@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "member_array_teardown_loop",
+  "description": "m2c's reverse walk over a member array that destroys each element (a C++ destructor), `if ((b != NULL) && (b != END)) { q = t - STEP; do { .. q .. q -= STEP; } while (b != q); }`, written as `delete[]` expands: `if (b != NULL) { q = END; if (b != q) { T f = b; do { q -= STEP; .. } while (f != q); } }`. The decrement at the head and the copy of the first element's address are what give the target's two branches and its register moves. Case: a SN GCC 2.8.1 -O2 C++ destructor with a ten-element member array and a virtual destructor call per element: 495 -> 0 (the same destructor shape was matched in a second function under KMC GCC 2.7.2).",
+  "families": [
+    "member_array_teardown_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<first>@IDENT@) != (?:NULL|0)\\s*\\)\\s*&&\\s*\\(\\s*(?P=first) != (?P<end>@PARENS@|@IDENT@)\\s*\\)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<cur>@IDENT@) = @IDENT@ - (?P<step>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)[ \\t]*(?P=cur) -= (?P=step);[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=first) != (?P=cur)\\s*\\);[ \\t]*\\n(?P<after>[^{}]*?)(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({first} != NULL) {\n{lead}    {cur} = (void *) {end};\n{lead}    if ({first} != {cur}) {\n{lead}        __typeof__({first}) dtor_stop = {first};\n{lead}        do {\n{lead}            {cur} -= {step};\n{body}{lead}        } while (dtor_stop != {cur});\n{lead}    }\n{after}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "member_array_teardown_loop"
+  }
+}
