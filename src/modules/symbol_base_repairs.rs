@@ -209,13 +209,68 @@ fn normal_kind(kind: &[char]) -> Text {
 }
 
 /// `variants(source, name, asm='')`; `Err`: keep the Python.
+/// One symbol's children, and whether the function takes its address.
+type Group = (Text, bool, Vec<(String, Text)>);
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, Text)>> {
-    let Some(span) = find(source, name) else { return Ok(vec![]) };
+    let Some((clean, opening, end, symbols, mut groups)) = read(source, name)? else { return Ok(vec![]) };
+    // eight children are offered; where that cuts, the symbols the function takes the address of come first, since a
+    // local pointer is what keeps `&FLAG` in a saved register (a loader's flags, all declared after twenty others)
+    if groups.iter().map(|g| g.2.len()).sum::<usize>() > 8 {
+        groups.sort_by_key(|g| !g.1);
+    }
+    let together = addressed_together(source, name, &groups)?;
+    let mut result: Vec<(String, Text)> = vec![];
+    for (_, _, children) in groups {
+        for child in children {
+            if !result.iter().any(|(_, t)| *t == child.1) {
+                result.push(child);
+            }
+        }
+        if result.len() >= 8 {
+            break;
+        }
+    }
+    if let Some(text) = together {
+        if !result.iter().any(|(_, t)| *t == text) {
+            result.push((FAMILY.to_string(), text));
+        }
+    }
+    let updates = if asm.is_empty() { vec![] } else { byte_update_variants(source, &clean, opening, end, asm, &symbols)? };
+    let mut all = updates;
+    all.extend(result);
+    all.extend(kept_reads(source, &clean, opening, end));
+    Ok(all)
+}
+
+/// Every address-taken symbol given its local at once (each one's first placement): flags read through pointers often
+/// only pay off together. `None` unless two or more are.
+fn addressed_together(source: &[char], name: &[char], groups: &[Group]) -> R<Option<Text>> {
+    let addressed: Vec<&Text> = groups.iter().filter(|g| g.1 && !g.2.is_empty()).map(|g| &g.0).take(8).collect();
+    if addressed.len() < 2 {
+        return Ok(None);
+    }
+    let (mut text, mut done) = (source.to_vec(), 0);
+    for symbol in addressed {
+        let Some((.., groups)) = read(&text, name)? else { break };
+        if let Some(child) = groups.into_iter().find(|g| &g.0 == symbol).and_then(|g| g.2.into_iter().next()) {
+            text = child.1;
+            done += 1;
+        }
+    }
+    Ok((done >= 2).then_some(text))
+}
+
+/// The blanked source, the function's braces, its file's scalar and unsized-array externs, and each one's children.
+type Read = (Text, usize, usize, Vec<(Text, Text, bool)>, Vec<Group>);
+
+fn read(source: &[char], name: &[char]) -> R<Option<Read>> {
+    let Some(span) = find(source, name) else { return Ok(None) };
     let clean = blank(source);
-    let Some(opening) = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{') else { return Ok(vec![]) };
+    let Some(opening) = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{') else { return Ok(None) };
     let end = match close(&clean, opening, '{', '}') {
         Some(e) if e != 0 => e,
-        _ => return Ok(vec![]),
+        _ => return Ok(None),
     };
     let outside = cat(&[slice(&clean, 0, span.0), slice_from(&clean, span.1)]);
     let body = slice(&clean, opening, end).to_vec();
@@ -230,7 +285,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
         }
         symbols.push((group(&outside, &m, 2).to_vec(), kind.to_vec(), false));
     }
-    let mut result: Vec<(String, Text)> = vec![];
+    let mut groups: Vec<Group> = vec![];
     let byte_cast = re(r"\(\s*(?:s8|u8|char|(?:signed|unsigned)\s+char|void)\s*\*\s*\)\s*$");
     for (symbol, kind, array) in &symbols {
         let array = *array;
@@ -239,6 +294,8 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
         if uses.is_empty() {
             continue;
         }
+        let addressed = uses.iter().any(|m| m.amp);
+        let mut result: Vec<(String, Text)> = vec![];
         if array {
             if uses.iter().any(|m| re(r"\s*\[").match_at(&body[m.end..], 0).is_some()) {
                 continue;
@@ -341,15 +398,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
                 }
             }
         }
-        if result.len() >= 8 {
-            break;
-        }
+        groups.push((symbol.clone(), addressed, result));
     }
-    let updates = if asm.is_empty() { vec![] } else { byte_update_variants(source, &clean, opening, end, asm, &symbols)? };
-    let mut all = updates;
-    all.extend(result);
-    all.extend(kept_reads(source, &clean, opening, end));
-    Ok(all)
+    Ok(Some((clean, opening, end, symbols.clone(), groups)))
 }
 
 fn kept_reads(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<(String, Text)> {
@@ -432,5 +483,19 @@ mod tests {
         let out = children(&labelled);
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("__base_records = records;\n    if (slot) goto entry;"));
+    }
+}
+
+#[cfg(test)]
+mod cap_tests {
+    use super::*;
+
+    #[test]
+    fn address_taken_symbols_survive_the_cap_and_are_also_placed_together() {
+        let externs: String = (0..10).map(|i| format!("extern u8 P{i};\n")).collect();
+        let plain: String = (0..10).map(|i| format!("    g(P{i});\n    g(P{i});\n")).collect();
+        let source = format!("{externs}extern u8 A;\nextern u8 B;\nvoid f(void) {{\n{plain}    g(&A + 1, A);\n    g(&B + 1, B);\n}}\n");
+        let out: Vec<String> = variants(&ch(&source), &ch("f"), &[]).unwrap().into_iter().map(|(_, t)| st(&t)).collect();
+        assert!(out.iter().any(|c| c.contains("__base_A = &A;") && c.contains("__base_B = &B;")), "{out:?}");
     }
 }

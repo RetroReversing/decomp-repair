@@ -170,6 +170,13 @@ pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -
     arrays.reverse();
     let mut order = arrays.clone();
     order.extend(gaps.iter().copied().filter(|g| !arrays.contains(g)));
+    // IDO -O1 gives the last declaration the lowest address, so words missing below it go after it: offered even when
+    // the function declares more than the eight places tried
+    if let Some(&last) = ends.last() {
+        if !order.iter().take(8).any(|&g| g == last) {
+            order.insert(0, last);
+        }
+    }
     let words = (frame_delta / 4) as usize;
     let mut counts = vec![1usize];
     if words != 1 {
@@ -284,5 +291,13 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:#?}");
         assert!(found[0].contains("s32 a;\n    s32 __repair_unused_frame_0;"), "{}", found[0]);
         assert!(found[1].contains("{\n    s32 __repair_unused_frame_0;\n    s32 a;"), "{}", found[1]);
+    }
+
+    #[test]
+    fn the_gap_after_the_last_of_many_declarations_is_offered() {
+        let declarations: String = (0..12).map(|i| format!("    s32 v{i};\n")).collect();
+        let source = format!("void f(void) {{\n{declarations}\n    g();\n}}\n");
+        let children: Vec<String> = positioned_variants(&cs(&source), &cs("f"), 8).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(children.iter().any(|c| c.contains("s32 v11;\n    s32 __repair_unused_frame_0;\n    s32 __repair_unused_frame_1;")), "{children:?}");
     }
 }
