@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "reused_bound_cursor_walk_for",
+  "description": "m2c's guarded walk of a global's elements whose bound it reads into a variable it uses for something else (`i = 0; acc = 0; n = G; if (n > 0) { c = p; do { i += 1; acc |= *c & K; c += 1; } while (i < n); }`, where `n` held a handle the outer loop still draws with), written as `acc = 0; for (i = 0; i < G; i++) { acc |= p[i] & K; }`, which leaves `n` its first value. The same child opens a `do { do { } while (c); } while (0);` fence around the outer wait loop. Both are needed: the walk alone scores worse. KMC GCC 2.7.2 -g, a 66-instruction N64 splash-screen controller wait: 20 -> 0 (walk alone 30).",
+  "families": [
+    "reused_bound_cursor_walk_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P<acc>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?:__repair_inline\\((?P=n), 0\\)|(?P=n) > 0|0 < (?P=n))\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@);[ \\t]*\\n(?:[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P=c);[ \\t]*\\n)?[ \\t]*do[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*1;[ \\t]*\\n[ \\t]*(?P=acc)[ \\t]*(?P<op>[|^+]=)[ \\t]*\\*[ \\t]*(?P=c)(?P<mask>[^;\\n]*);[ \\t]*\\n[ \\t]*(?P=c)[ \\t]*\\+=[ \\t]*1;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i)[ \\t]*<[ \\t]*(?P=n)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "acc",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{acc} = 0;\n{lead}for ({i} = 0; {i} < {g}; {i}++) {\n{lead}    {acc} {op} {p}[{i}]{mask};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*do[ \\t]*\\{",
+      "where": [
+        {
+          "asm_matches": "^blez \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}do {"
+    },
+    {
+      "match": "\\}[ \\t]*while[ \\t]*\\((?P<cond>[^;{}\\n]*)\\);[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);",
+      "where": [
+        {
+          "asm_matches": "^blez \\$\\w+, "
+        }
+      ],
+      "replace": "} while ({cond});"
+    }
+  ],
+  "children": {
+    "all": "reused_bound_cursor_walk_for"
+  }
+}

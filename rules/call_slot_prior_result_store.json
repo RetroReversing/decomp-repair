@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_slot_prior_result_store",
-  "description": "A discarded call followed by `t = f(); L = t;` where the target stores `$v0` in the SECOND call's delay slot (`jal f; ...; jal f; sw $v0, 0($s0)`): the slot runs before the callee, so the store takes the FIRST call's result, `L = f(); t = f();`, and the later uses of `t` stay. m2c (or a hand draft from it) reads the slot as the second call's and leaves the first call's result unused. A `volatile` pointer local holding `L`'s address is made plain in the same child: a volatile store is never put in a delay slot, so the move alone stays at the old score. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 29-instruction N64 pool setup that allocates two blocks: 60 -> 0 (from the saved best, under the -g profile).",
+  "description": "A discarded call followed by `t = f(); L = t;` where the target stores `$v0` in the SECOND call's delay slot (`jal f; ...; jal f; sw $v0, 0($s0)`): the slot runs before the callee, so the store takes the FIRST call's result, `L = f(); t = f();`, and the later uses of `t` stay. m2c (or a hand draft from it) reads the slot as the second call's and leaves the first call's result unused. A `volatile` pointer local holding `L`'s address is made plain in the same child: a volatile store is never put in a delay slot, so the move alone stays at the old score. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 29-instruction N64 pool setup that allocates two blocks: 60 -> 0 (from the saved best, under the -g profile). The same slot can hold a register move instead of a store (`jal f; ...; jal g; move $sN, $v0`): `f(); t = g(..); v = E(t);` is then `t = f(); v = E(g(..));`, the saved value being the first call's and the second's used at once (`getMark(); h = alloc(n, 0); p = (h + 0x200) & ~0xFF; ...; release(h);` passes the mark, not the block, to the release; a 66-instruction N64 splash-screen wait, KMC GCC 2.7.2 -g: 117 -> 57 alone under the -g profile).",
   "families": [
     "call_slot_prior_result_store"
   ],
@@ -41,6 +41,31 @@
         }
       ],
       "replace": "{lead}{type} *{p};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*\\((?P<args2>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead3>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<pre>[^;{}\\n]*?)\\b(?P=t)\\b(?P<post>[^;{}\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j]*?\\n)?jal {g}\\n(?:addu \\$s[0-7], \\$v0, \\$zero|move \\$s[0-7], \\$v0)$"
+        }
+      ],
+      "replace": "{lead}{t} = {f}({args});\n{lead3}{v} = {pre}{g}({args2}){post};"
     }
   ],
   "children": {
