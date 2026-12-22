@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "likely_select_default_then_arm",
+  "description": "m2c's `v = K1; if (C) { v = K2; }` where the target skips the store with a branch-likely that holds `K2` in its slot (`beql $v0, $zero, L` / `addiu $a1, $zero, K2`), written as `if (!(C)) { v = K1; } else { v = K2; }`. GCC 2.7.2's jump.c turns `x = b; if (c) x = a;` into store-flag arithmetic (`sltiu; negu; andi; ori`) when `reg_set_last` sees the constant default and its bits are a subset of the other constant's, or one of them is 0 (BRANCH_COST 2 on the R4000); with the default in the then arm a label follows the test's jump and the transform never applies, so reorg keeps the branch and fills its likely slot. The same pair written in the `&&` order stays a branch when the constants share no subset (0x5F/0x7A in sibling menu drawers). Case: cal-speed/drawCursorNumber (KMC GCC 2.7.2 -G0 -mips3 -O2), 600 -> 0 from the plain draft.",
+  "families": [
+    "likely_select_default_then_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel",
+        "beqzl",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<cond>[^\\n]*)\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P=v)\\s*=\\s*(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?i)^(?:beql|bnel|beqzl|bnezl|blezl|bgtzl|bltzl|bgezl) [^\\n]*\\naddiu \\$\\w+, \\$zero, {k2}$"
+        }
+      ],
+      "replace": "{lead}if (!({cond})) {\n{ind}{v} = {k1};\n{lead}} else {\n{ind}{v} = {k2};\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "likely_select_default_then_arm"
+  }
+}
