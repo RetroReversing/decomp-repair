@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_record_global_zero_element",
+  "description": "A global record read or written by member (`D.m`) where the target builds the record's address in a register first (`lui $r, %hi(D); addiu $r, $r, %lo(D)`, then the member at its offset from a register): written `(&D)[0].m`. IDO -O1 folds `%lo(D + m)` into the load or store for a plain member of a scalar record, so each read is `lui $at; lwc1 %lo(D_m)($at)`; as the first element of its own address it builds the base once per read, as the target does (`extern T D[]` read as `D[0].m` is the same code). The record twin of ido_pointer_global_zero_element. Case: a 463-instruction N64 racer-to-sound-slot copy (ido-5.3 -g3 -O1 -mips1) reading x, y and z out of two position records: 6250 -> 0 with the body's guard written as an early return.",
+  "families": [
+    "ido_record_global_zero_element",
+    "ido_record_global_zero_element_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&*\\])\\]])(?P<v>@IDENT@)(?P<dot>\\s*\\.)(?=\\s*[A-Za-z_])",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({v}\\)$"
+        }
+      ],
+      "replace": "(&{v})[0]{dot}"
+    }
+  ],
+  "children": {
+    "all": "ido_record_global_zero_element",
+    "each": {
+      "family": "ido_record_global_zero_element_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
