@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "yaw_matrix_diagonal_member",
+  "description": "A rotation about one axis stored element by element, where the first diagonal entry reads the same float member as the sine and its negation: `m[0] = *(f32 *) (p + S); ... m[2] = *(f32 *) (p + S); ... m[6] = -*(f32 *) (p + S); ... m[8] = *(f32 *) (p + C);`. Both diagonal entries of a heading matrix are the cosine, so the first reads the other diagonal's member, `m[0] = *(f32 *) (p + C);`. A misread offset in a draft: the target loads C for the first entry. Case: a 80-instruction N64 boat-placement routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 150 -> 0 after matrix_store_order (521 -> 150).",
+  "families": [
+    "yaw_matrix_diagonal_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>@IDENT@\\[\\d+\\]\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\((?P<base>[^;\\n]+?)\\s*\\+\\s*)(?P<k>0x[0-9A-Fa-f]+|\\d+)(?P<tail>\\)\\s*;[^{}]*?@IDENT@\\[\\d+\\]\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\((?P=base)\\s*\\+\\s*(?P=k)\\)\\s*;[^{}]*?@IDENT@\\[\\d+\\]\\s*=\\s*-\\s*\\*\\(f32\\s*\\*\\)\\s*\\((?P=base)\\s*\\+\\s*(?P=k)\\)\\s*;[^{}]*?@IDENT@\\[\\d+\\]\\s*=\\s*\\*\\(f32\\s*\\*\\)\\s*\\((?P=base)\\s*\\+\\s*(?P<l>0x[0-9A-Fa-f]+|\\d+)\\)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "l",
+            "from": [
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{l}{tail}"
+    }
+  ],
+  "children": {
+    "all": "yaw_matrix_diagonal_member"
+  }
+}
