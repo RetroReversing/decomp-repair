@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "slot_round_trip_float_abs_ternary",
+  "description": "m2c splits one stack-slot float into a register name and a slot name (`S = T; T = S; if (c) { S = R; } T = S;`, S read nowhere after) and writes the in-place absolute value as `if (!(v > 0.0f)) { v = -v; }`. The original was one variable (`if (c) { T = R; }`) and a ternary (`v = (v > 0.0f) ? v : -v;`). KMC GCC 2.7.2 -O2, an address-taken f32 in modff: each edit alone is worse (440 -> 715, 440 -> 515), together exact (440 -> 0).",
+  "families": [
+    "slot_round_trip_float_abs_ternary",
+    "slot_round_trip_float_abs_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 160,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s",
+        "neg.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=s)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P=s)\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*(?P=s)\\s*;(?![\\s\\S]*\\b(?P=s)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    {t} = {rhs:strip};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?P<cmp>>=?)\\s*(?P<zero>0(?:\\.0f?)?)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*-\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{v} = ({v} {cmp} {zero}) ? {v} : -{v};"
+    }
+  ],
+  "children": {
+    "all": "slot_round_trip_float_abs_ternary",
+    "each": {
+      "family": "slot_round_trip_float_abs_ternary_one",
+      "when_sites_over": 1,
+      "max": 2
+    }
+  }
+}
