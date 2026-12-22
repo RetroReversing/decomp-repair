@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "float_vector_loads_in_store_order",
+  "description": "Three f32 fields of one record loaded into locals in the reverse of the order they are stored in (m2c's `c = F(o, 0x3C); b = F(o, 0x2C); flags = *(u32 *)(o + 0x44); a = F(o, 0x38);`), with an integer field store of that record ahead of the float stores: the loads written in store order, any integer loads after them, and the integer store after the three float stores. GCC 2.7.2 gives the three float locals $f0/$f2/$f4 by their lives, so both halves are needed: the reorder alone is worse (20 -> 30) and the store move alone changes nothing; together 20 -> 0 (KMC 2.7.2 -G0 -mips3 -O2 -g, a 49-instruction N64 effect update). A second site takes the same loads where the integer store already follows the float stores.",
+  "families": [
+    "float_vector_loads_in_store_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:(?P<w0>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<l1>(?P<x1>@IDENT@)\\s*=\\s*\\*\\s*\\(f32 \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*(?:(?P<w1>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<l2>(?P<x2>@IDENT@)\\s*=\\s*\\*\\s*\\(f32 \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*(?:(?P<w2>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<l3>(?P<x3>@IDENT@)\\s*=\\s*\\*\\s*\\(f32 \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*(?:(?P<w3>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<int>\\*\\s*\\((?P<ity>s32|u32|s16|u16|s8|u8) \\*\\)\\s*\\(\\s*(?P<obj>@IDENT@)\\s*\\+\\s*(?P<io>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=(?!=)[^;*{}\\n]*(?:\\([^;*{}\\n]*)?;)\\s*(?P<s3>\\*\\s*\\(f32 \\*\\)\\s*\\(\\s*(?P=obj)\\s*\\+\\s*(?P<o3>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=x3)\\s*;)\\s*(?P<s2>\\*\\s*\\(f32 \\*\\)\\s*\\(\\s*(?P=obj)\\s*\\+\\s*(?P<o2>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=x2)\\s*;)\\s*(?P<s1>\\*\\s*\\(f32 \\*\\)\\s*\\(\\s*(?P=obj)\\s*\\+\\s*(?P<o1>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=x1)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x1",
+            "from": [
+              "x2",
+              "x3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x2",
+            "from": [
+              "x3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "io",
+            "from": [
+              "o1",
+              "o2",
+              "o3"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{l3}\n{ind}{l2}\n{ind}{l1}\n{ind}{w0}{w1}{w2}{w3}\n{ind}{s3}\n{ind}{s2}\n{ind}{s1}\n{ind}{int}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:(?P<w0>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<l1>(?P<x1>@IDENT@)\\s*=\\s*\\*\\s*\\(f32 \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*(?:(?P<w1>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<l2>(?P<x2>@IDENT@)\\s*=\\s*\\*\\s*\\(f32 \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*(?:(?P<w2>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<l3>(?P<x3>@IDENT@)\\s*=\\s*\\*\\s*\\(f32 \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*(?:(?P<w3>@IDENT@\\s*=\\s*\\*\\s*\\((?:u32|s32|u16|s16|u8|s8) \\*\\)\\s*\\([^;()]*\\)\\s*;)\\s*)?(?P<s3>\\*\\s*\\(f32 \\*\\)\\s*\\(\\s*(?P<obj>@IDENT@)\\s*\\+\\s*(?P<o3>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=x3)\\s*;)\\s*(?P<s2>\\*\\s*\\(f32 \\*\\)\\s*\\(\\s*(?P=obj)\\s*\\+\\s*(?P<o2>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=x2)\\s*;)\\s*(?P<s1>\\*\\s*\\(f32 \\*\\)\\s*\\(\\s*(?P=obj)\\s*\\+\\s*(?P<o1>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=x1)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x1",
+            "from": [
+              "x2",
+              "x3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x2",
+            "from": [
+              "x3"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{l3}\n{ind}{l2}\n{ind}{l1}\n{ind}{w0}{w1}{w2}{w3}\n{ind}{s3}\n{ind}{s2}\n{ind}{s1}"
+    }
+  ],
+  "children": {
+    "all": "float_vector_loads_in_store_order"
+  }
+}
