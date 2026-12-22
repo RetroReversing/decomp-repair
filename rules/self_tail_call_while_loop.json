@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "self_tail_call_while_loop",
+  "description": "A function that walks its own parameter by calling itself in tail position (`if (p->next == NULL) return p; if (c) return f(A); return f(B);`) where the target jumps back to its own entry (`j f`): written as the `while (p->next != NULL) { if (c) { p = A; } else { p = B; } } return p;` it came from. GCC 2.7.2's own tail-recursion rewrite of the recursive form keeps an extra copy of the parameter and loads the arms in another order, so no spelling of the calls gives the loop's code. Case: an N64 tree walk (KMC GCC 2.7.2 -O2 -g, 17 instructions), recursive 845, loop 0 with the arms in the target's order (380 in the other order; branch polarity swaps them). Second site: the same with the walk inside `if (p->next != NULL) { .. } return p;`.",
+  "families": [
+    "self_tail_call_while_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<ind>[ \\t]*)if\\s*\\((?=[^;{}]*\\{\\s*return\\s+(?P<var>@IDENT@)\\s*;)(?P<test>[^;{}]*?\\b(?P=var)\\b[^;{}]*?)\\s*==\\s*(?P<zero>NULL|0)\\s*\\)\\s*\\{\\s*return\\s+(?P=var)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P<cond>[^;{}\\n]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<f>@IDENT@)\\s*\\((?P<a>[^;{},]+?)\\)\\s*;\\s*\\}\\s*return\\s+(?P=f)\\s*\\((?P<b>[^;{},]+?)\\)\\s*;(?P<close>[ \\t\\n]*\\})(?![\\s\\S]*[;{}])",
+      "where": [
+        {
+          "asm_matches": "^j {f}$"
+        }
+      ],
+      "replace": "{open}{ind}while ({test} != {zero}) {\n{ind}    if ({cond}) {\n{ind}        {var} = {a:strip};\n{ind}    } else {\n{ind}        {var} = {b:strip};\n{ind}    }\n{ind}}\n{ind}return {var};{close}"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<ind>[ \\t]*)if\\s*\\((?=[\\s\\S]*\\breturn\\s+(?P<var>@IDENT@)\\s*;)(?P<test>[^;{}]*?\\b(?P=var)\\b[^;{}]*?)\\s*!=\\s*(?P<zero>NULL|0)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<cond>[^;{}\\n]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<f>@IDENT@)\\s*\\((?P<a>[^;{},]+?)\\)\\s*;\\s*\\}\\s*return\\s+(?P=f)\\s*\\((?P<b>[^;{},]+?)\\)\\s*;\\s*\\}\\s*return\\s+(?P=var)\\s*;(?P<close>[ \\t\\n]*\\})(?![\\s\\S]*[;{}])",
+      "where": [
+        {
+          "asm_matches": "^j {f}$"
+        }
+      ],
+      "replace": "{open}{ind}while ({test} != {zero}) {\n{ind}    if ({cond}) {\n{ind}        {var} = {a:strip};\n{ind}    } else {\n{ind}        {var} = {b:strip};\n{ind}    }\n{ind}}\n{ind}return {var};{close}"
+    }
+  ],
+  "children": {
+    "all": "self_tail_call_while_loop"
+  }
+}
