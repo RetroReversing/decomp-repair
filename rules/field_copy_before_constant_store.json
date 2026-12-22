@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "field_copy_before_constant_store",
+  "description": "A field copied to another field after a run of constant stores, `p->a = 1; p->b = 0; p->c = p->d;`, written ahead of the last store of a nonzero constant. The scheduler puts the load first and the store last whatever the order, so only the temporaries tell: the target's load has the lower one (`lh $t7; ...; addiu $t8, $zero, 1`), ours the constant. The copy moves over at most four stores, none of them of the field it reads or writes. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 1438 alone, 20 -> 0 as the last step.",
+  "families": [
+    "field_copy_before_constant_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*(?P<k>(?:@IDENT@->@IDENT@|[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|\\*[ \\t]*\\([^;=\\n]*\\)))[ \\t]*=[ \\t]*-?(?!0(?:x0)?;)(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?:[ \\t]*(?P<z1>(?:@IDENT@->@IDENT@|[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|\\*[ \\t]*\\([^;=\\n]*\\)))[ \\t]*=[ \\t]*0;[ \\t]*\\n)?(?:[ \\t]*(?P<z2>(?:@IDENT@->@IDENT@|[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|\\*[ \\t]*\\([^;=\\n]*\\)))[ \\t]*=[ \\t]*0;[ \\t]*\\n)?(?:[ \\t]*(?P<z3>(?:@IDENT@->@IDENT@|[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|\\*[ \\t]*\\([^;=\\n]*\\)))[ \\t]*=[ \\t]*0;[ \\t]*\\n)?)(?P<copy>[ \\t]*(?P<dst>(?:@IDENT@->@IDENT@|[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|\\*[ \\t]*\\([^;=\\n]*\\)))[ \\t]*=[ \\t]*(?P<src>(?:@IDENT@->@IDENT@|[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|\\*[ \\t]*\\([^;=\\n]*\\)));[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "k",
+              "z1",
+              "z2",
+              "z3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "k",
+              "z1",
+              "z2",
+              "z3"
+            ]
+          }
+        }
+      ],
+      "replace": "{copy}{c}"
+    }
+  ],
+  "children": {
+    "all": "field_copy_before_constant_store"
+  }
+}
