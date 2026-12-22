@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "id": "guarded_two_cursor_copy_index_for",
+ "description": "m2c's counted loop over two byte arrays walked by cursors of its own, `if (n != 0) { d = D; s = S; do { .. *s .. *d = ..; d += 1; s += 1; } while ((s32) d < (s32) (n + (s32) D)); }` (end test against the written array), written as the index loop it was, `for (i = 0; i < n; i++) { d = &D[i]; s = &S[i]; .. }`. The loop pass makes the cursors and the end pointer itself, after it has hoisted the body's invariants; the source's own cursors are set up before them. KMC GCC 2.7.2 -O2 -g: the hoisted `li $a3, 0x20` leads the guard's delay slot where the hand-written cursors leave it behind the two moves. Case: a 58-instruction N64 name-to-text converter, 60 -> 0.",
+ "families": [
+  "guarded_two_cursor_copy_index_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 98,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(?\\s*(?P<n>@IDENT@)\\s*\\)?\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*(?:(?P<d>@IDENT@)\\s*=\\s*(?P<D>@IDENT@)\\s*;\\s*(?P<s>@IDENT@)\\s*=\\s*(?P<S>@IDENT@)\\s*;)\\s*do\\s*\\{[ \\t]*(?P<body>\\n(?:(?!(?<![*\\w.>])(?:(?P=d)|(?P=s))(?: |)(?:=(?!=)|[-+*/|&^]=|\\+\\+|--)|(?:\\+\\+|--)(?:(?P=d)|(?P=s))\\b|\\b(?:continue|goto)\\b)[\\s\\S])*?)[ \\t]*(?:(?:(?P=d)\\s*(?:\\+\\+|\\+=\\s*1)|\\+\\+\\s*(?P=d))\\s*;\\s*(?:(?P=s)\\s*(?:\\+\\+|\\+=\\s*1)|\\+\\+\\s*(?P=s))\\s*;|(?:(?P=s)\\s*(?:\\+\\+|\\+=\\s*1)|\\+\\+\\s*(?P=s))\\s*;\\s*(?:(?P=d)\\s*(?:\\+\\+|\\+=\\s*1)|\\+\\+\\s*(?P=d))\\s*;)\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*(?:s32|u32)\\s*\\)\\s*)?(?P=d)\\s*<\\s*(?:\\(\\s*(?:s32|u32)\\s*\\)\\s*)?\\(\\s*(?:(?:\\(\\s*(?P=n)\\s*\\)|(?P=n))\\s*\\+\\s*(?:\\(\\s*(?:s32|u32)\\s*\\)\\s*)?(?P=D)|(?P=D)\\s*\\+\\s*(?:\\(\\s*(?P=n)\\s*\\)|(?P=n)))\\s*\\)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=d)|(?P=s))\\b)",
+   "replace": "{lead}{\n{lead}    s32 __repair_i;\n{lead}    for (__repair_i = 0; __repair_i < {n}; __repair_i++) {\n{lead}        {d} = &{D}[__repair_i];\n{lead}        {s} = &{S}[__repair_i];{body}{lead}    }\n{lead}}"
+  }
+ ],
+ "children": {
+  "all": "guarded_two_cursor_copy_index_for"
+ }
+}
