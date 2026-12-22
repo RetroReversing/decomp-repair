@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_argument_unsigned_conversion",
+  "description": "m2c writes every float to integer conversion as `(s32) var_fN`, also where the target's is the unsigned one (IDO's inline `cfc1; ctc1; cvt.w.s; cfc1; andi 0x78` with 2^31, `lui $at, 0x4F00`, taken off and the top bit put back); the C is `(u32) var_fN`, as an argument to a `u32` parameter gives without a cast. The signed form is one `trunc.w.s`, so the rest of the function moves too. Taken for m2c's float register names only, where the target has the sequence. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), 5512 -> 1392.",
+  "families": [
+    "float_argument_unsigned_conversion",
+    "float_argument_unsigned_conversion_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ctc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*s32\\s*\\)\\s*(?P<f>(?:var|temp)_f[a-z]\\w*)\\b",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P=r), 0x78$"
+        }
+      ],
+      "replace": "(u32) {f}"
+    }
+  ],
+  "children": {
+    "all": "float_argument_unsigned_conversion",
+    "each": {
+      "family": "float_argument_unsigned_conversion_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

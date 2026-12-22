@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "byte_index_row_pointer_local",
+  "description": "A record's own byte picks one of the rows inside it, `r = p + (M2C_FIELD(p, u8 *, 0x39) * 0x18);` with every field read at r plus the rows' offset. The original held the index in a local and subscripted the rows: `idx = M2C_FIELD(p, u8 *, 0x39); r = &((Row *) p)[idx];`. Under IDO -O2 the local is what puts the byte in $v0 (a compiler temporary takes $t3) and the subscript is what puts the base first in the `addu`; the byte sum gives both the other way. Taken where the target loads the byte into $v0 and multiplies it. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), 547 -> 309 in the chain; the last two `addu` rows, 10 -> 0, are the subscript's.",
+  "families": [
+    "byte_index_row_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:register[ \\t]+)?(?:void|[us]8)[ \\t]*\\*)[ \\t]*(?P<r>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P=r)\\s*=\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<e>M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u8\\s*\\*\\s*,\\s*\\w+\\s*\\))\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)\\s*;)",
+      "replace": "{lead}s32 {r}_idx;\n{lead}{t}{r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<e>M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u8\\s*\\*\\s*,\\s*\\w+\\s*\\))\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$v0, [^\\n]*\\n(?:[^\\n]*\\n)?multu \\$v0, "
+        }
+      ],
+      "replace": "{lead}{r}_idx = {e};\n{lead}{r} = (void *) &((struct { u8 b[{k}]; } *) {p})[{r}_idx];"
+    }
+  ],
+  "children": {
+    "all": "byte_index_row_pointer_local"
+  }
+}

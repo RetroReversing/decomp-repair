@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "counter_start_test_kept_by_mask",
+  "description": "A counter set to a constant and tested against 0 by a later loop's first test: `y = 0xD9; ..; for (p = head; p != NULL && y != 0; ..)`. IDO -O2 knows the constant and drops the test from the loop's entry; a target that keeps it (`addiu $s2, $zero, 0xD9` .. `beqz $s2`) has the test in a form uopt does not fold, and `(y & 0xFFFFFFFF)` is one: the `and` itself leaves no instruction and the bottom test is unchanged. Sixteen other spellings of the test and of the assignment (types, order, `y > 0`, `while`, a copy, a second assignment) all lost the branch. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), 100 -> 0.",
+  "families": [
+    "counter_start_test_kept_by_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*;(?P<mid>(?:(?!\\b(?P=y)\\b)[\\s\\S])*?)(?P<h>\\b(?:for\\s*\\([^;{}]*;[^;{}]*?|while\\s*\\([^;{}]*?|if\\s*\\([^;{}]*?)&&\\s*)\\(?\\s*(?P=y)\\s*!=\\s*0\\b(?P<c>\\s*\\)(?=\\s*(?:\\)|&&)))?",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$zero, {k}\\n[\\s\\S]*?^beqz (?P=r), "
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{y} = {k};{mid}{h}({y} & 0xFFFFFFFF)"
+    }
+  ],
+  "children": {
+    "all": "counter_start_test_kept_by_mask"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "conversion_result_before_zero_store",
+  "description": "A call's or conversion's double result that m2c keeps in a temporary across another local's `= 0.0f`, because the target clears that local's register between the call and the multiply: `c = (f64) E; x = 0.0f; w = (f32) (c * 64.0);`. IDO -O2's scheduler puts the `mtc1 $zero` there itself; the C is `w = (f32) ((f64) E * 64.0); x = 0.0f;`, and the temporary's frame home goes with it. Taken when the temporary is read once and w's expression does not read x. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2): it scores the same alone and gives back the temporary's 8 bytes of frame.",
+  "families": [
+    "conversion_result_before_zero_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "mtc1"
+          ],
+          "argc": 2,
+          "arg0": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:register[ \\t]+)?f64[ \\t]+(?P<c>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P=c)\\s*=\\s*[^;{}]+;\\s*@IDENT@\\s*=\\s*0\\.0f?\\s*;\\s*@IDENT@\\s*=\\s*[^;{}]*\\b(?P=c)\\b[^;{}]*;(?![\\s\\S]*\\b(?P=c)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*(?P<e>[^;={}]+?)\\s*;\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<z>0\\.0f?)\\s*;\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<pre>(?:(?!\\b(?:(?P=x)|(?P=c))\\b)[^;={}])*)\\b(?P=c)\\b(?P<post>(?:(?!\\b(?:(?P=x)|(?P=c))\\b)[^;={}])*);(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "x",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{w} = {pre}{e}{post};\n{lead}{x} = {z};"
+    }
+  ],
+  "children": {
+    "all": "conversion_result_before_zero_store"
+  }
+}

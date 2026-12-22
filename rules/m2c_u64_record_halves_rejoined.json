@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_u64_record_halves_rejoined",
+  "description": "A 64-bit time read from a record, subtracted, compared and scaled, which m2c writes in 32-bit halves: `a = F(p, u32 *, 0x54); b = F(p, u32 *, 0x4C); lo = a - b; hi = (F(p, s32 *, 0x50) - F(p, s32 *, 0x48)) - (a < b);`, `__ll_mul(hi, lo, 0, K)` with `__ull_div(.., 0, D)` and `__ull_to_d`, `__ull_to_f(hi)`, `__ull_to_d((u64) F(.., 0x48), F(.., 0x4C))`, and the smallest start kept with `(mhi >= t) && ((t < mhi) || (u < mlo))` from `mlo = -1U; mhi = -1U;`. Each is one u64 expression: `hi = F(p, u64 *, 0x50) - F(p, u64 *, 0x48);`, `(f64) (hi * K / D)`, `(f32) hi`, `if (F(p, u64 *, 0x48) < mhi) { mhi = F(p, u64 *, 0x48); }`, with the two halves' declarations one u64. All in one child, since a half left behind is another program. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), m2c's draft 9714 -> 5512, the first step of the chain to 0.",
+  "families": [
+    "m2c_u64_record_halves_rejoined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)[us]32[ \\t]+(?P<lo>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*[us]32[ \\t]+(?P<hi>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*(?P=lo)\\s*=\\s*(?:-1U\\s*;\\s*(?P=hi)\\s*=\\s*-1U\\s*;[\\s\\S]*?\\(\\s*(?P=hi)\\s*>=|[^;{}]*;\\s*(?P=hi)\\s*=\\s*\\([^;{}]*\\)\\s*-\\s*\\([^;{}]*<[^;{}]*\\)\\s*;))",
+      "replace": "{lead}u64 {hi};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lo>@IDENT@)\\s*=\\s*-1U\\s*;\\s*(?P<hi>@IDENT@)\\s*=\\s*-1U\\s*;(?=[\\s\\S]*?\\(\\s*(?P=hi)\\s*>=)",
+      "replace": "{lead}{hi} = -1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*u32\\s*\\*\\s*,\\s*(?P<m>0x(?P<x>[0-9A-Fa-f]*)[08])\\s*\\)\\s*;\\s*(?P<u>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P=x)[4Cc]\\s*\\)\\s*;\\s*(?:(?P<c>@IDENT@)\\s*=\\s*(?P=t)\\s*;\\s*(?P<e>@IDENT@)\\s*=\\s*(?P=u)\\s*;\\s*)?if\\s*\\(\\s*\\(\\s*(?P<hi>@IDENT@)\\s*>=\\s*(?P=t)\\s*\\)\\s*&&\\s*\\(\\s*\\(\\s*(?P=t)\\s*<\\s*(?P=hi)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=u)\\s*<\\s*(?P<lo>@IDENT@)\\s*\\)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=hi)\\s*=\\s*(?P=t)\\s*;\\s*(?P=lo)\\s*=\\s*(?P=u)\\s*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=t)|(?P=u))\\b)",
+      "replace": "{lead}if (M2C_FIELD({p}, u64 *, {m}) < {hi}) {\n{lead}    {hi} = M2C_FIELD({p}, u64 *, {m});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<x>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<y>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*;\\s*(?P<lo>@IDENT@)\\s*=\\s*(?P=a)\\s*-\\s*(?P=b)\\s*;\\s*(?P<hi>@IDENT@)\\s*=\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<m>0x(?P=x)[08])\\s*\\)\\s*-\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<n>0x(?P=y)[08])\\s*\\)\\s*\\)\\s*-\\s*\\(\\s*(?P=a)\\s*<\\s*(?P=b)\\s*\\)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*__ll_mul\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*,\\s*(?:0|0x0|0\\.0f?)\\s*,\\s*(?P<k>\\w+)\\s*\\)\\s*;\\s*(?P<r>@IDENT@)\\s*=\\s*__ull_div\\(\\s*(?P=q)\\s*,\\s*\\(u32\\)\\s*(?P=q)\\s*,\\s*(?:0|0x0|0\\.0f?)\\s*,\\s*(?P<d>\\w+)\\s*\\)\\s*;\\s*(?P<pre>[^;{}]*?)__ull_to_d\\(\\s*(?P=r)\\s*\\)",
+      "replace": "{lead}{hi} = M2C_FIELD({p}, u64 *, {m}) - M2C_FIELD({p}, u64 *, {n});\n{lead}{pre}(f64) ({hi} * {k} / {d})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lo>@IDENT@)\\s*=\\s*\\(?\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<x>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*\\)?\\s*-\\s*(?P<l2>@IDENT@)\\s*;\\s*(?P<hi>@IDENT@)\\s*=\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<m>0x(?P=x)[08])\\s*\\)\\s*-\\s*(?P<h2>@IDENT@)\\s*\\)\\s*-\\s*\\(\\s*\\(?\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P=x)[4Cc]\\s*\\)\\s*\\)?\\s*<\\s*(?P=l2)\\s*\\)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*__ll_mul\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*,\\s*(?:0|0x0|0\\.0f?)\\s*,\\s*(?P<k>\\w+)\\s*\\)\\s*;\\s*(?P<r>@IDENT@)\\s*=\\s*__ull_div\\(\\s*(?P=q)\\s*,\\s*\\(u32\\)\\s*(?P=q)\\s*,\\s*(?:0|0x0|0\\.0f?)\\s*,\\s*(?P<d>\\w+)\\s*\\)\\s*;\\s*(?P<pre>[^;{}]*?)__ull_to_d\\(\\s*(?P=r)\\s*\\)",
+      "replace": "{lead}{hi} = M2C_FIELD({p}, u64 *, {m}) - {h2};\n{lead}{pre}(f64) ({hi} * {k} / {d})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<x>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<y>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*;\\s*(?P<lo>@IDENT@)\\s*=\\s*(?P=a)\\s*-\\s*(?P=b)\\s*;\\s*(?P<hi>@IDENT@)\\s*=\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<m>0x(?P=x)[08])\\s*\\)\\s*-\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<n>0x(?P=y)[08])\\s*\\)\\s*\\)\\s*-\\s*\\(\\s*(?P=a)\\s*<\\s*(?P=b)\\s*\\)\\s*;\\s*(?P<pre>[^;{}]*?)__ull_to_f\\(\\s*(?P=hi)\\s*\\)",
+      "replace": "{lead}{hi} = M2C_FIELD({p}, u64 *, {m}) - M2C_FIELD({p}, u64 *, {n});\n{lead}{pre}(f32) {hi}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<x>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P<y>[0-9A-Fa-f]*)[4Cc]\\s*\\)\\s*;\\s*(?P<lo>@IDENT@)\\s*=\\s*(?P=a)\\s*-\\s*(?P=b)\\s*;\\s*(?P<hi>@IDENT@)\\s*=\\s*\\(\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<m>0x(?P=x)[08])\\s*\\)\\s*-\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<n>0x(?P=y)[08])\\s*\\)\\s*\\)\\s*-\\s*\\(\\s*(?P=a)\\s*<\\s*(?P=b)\\s*\\)\\s*;\\s*(?P<pre>[^;{}]*?)__ull_to_d\\(\\s*(?P=hi)\\s*\\)",
+      "replace": "{lead}{hi} = M2C_FIELD({p}, u64 *, {m}) - M2C_FIELD({p}, u64 *, {n});\n{lead}{pre}(f64) {hi}"
+    },
+    {
+      "match": "__ull_to_d\\(\\s*\\(u64\\)\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P<m>0x(?P<x>[0-9A-Fa-f]*)[08])\\s*\\)\\s*,\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*u32\\s*\\*\\s*,\\s*0x(?P=x)[4Cc]\\s*\\)\\s*\\)",
+      "replace": "(f64) M2C_FIELD({p}, u64 *, {m})"
+    }
+  ],
+  "children": {
+    "all": "m2c_u64_record_halves_rejoined"
+  }
+}
