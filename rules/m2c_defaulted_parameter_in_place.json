@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_defaulted_parameter_in_place",
+  "description": "m2c's copy of a parameter that gets a default (`var_a2 = arg2; if (var_a2 <= 0) { var_a2 = 0x130; } ... arg2 = var_a2; ... x >= arg2`), written as the source had it: the default assigned to the parameter itself, `if (arg2 <= 0) { arg2 = 0x130; }`, and that parameter read later. The target sets the argument register and stores it once in its home (`addiu $a2, $zero, 0x130; ... sw $a2, 0x48($sp)`); m2c names the register's value and the home apart. When m2c or the app drops the write back, the later read misses the default, so this also puts the program right. The search's address fence on the parameter (`int *__repair_home2 = &arg2; ... (*__repair_home2)`) goes in the same child: on IDO it homes the parameter at entry. One later read, inside a test. Case: a 146-instruction N64 text drawer (ido-5.3 -O2 -mips2), 570 -> 0; on the way from the draft 710 -> 140.",
+  "families": [
+    "m2c_defaulted_parameter_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 181,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:int|s32) \\*__repair_home(?P<n>[0-3]) = &arg(?P=n);[ \\t]*\\n(?P<x>(?:(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)^[ \\t]*(?:s32|int) (?P<v>var_\\w+);[ \\t]*\\n(?P<d>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)^[ \\t]*(?P=v) = \\(\\*__repair_home(?P=n)\\);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)if \\((?P=v) (?P<op><=|<|==) (?P<z>\\w+)\\) \\{(?P<o>\\s*)(?P=v) = (?P<k>[^;{}\\n]+);(?P<b>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)^[ \\t]*\\(\\*__repair_home(?P=n)\\) = (?P=v);[ \\t]*\\n(?P<c>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)\\(\\*__repair_home(?P=n)\\)(?=[^;{}\\n]*\\) \\{)(?![\\s\\S]*(?:\\b(?P=v)\\b|\\b__repair_home(?P=n)\\b))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$a[0-3]), \\$zero, [^\\n]*$[\\s\\S]*?^sw (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{x}{d}{a}if (arg{n} {op} {z}) {{o}arg{n} = {k};{b}{c}arg{n}"
+    },
+    {
+      "match": "^[ \\t]*(?:int|s32) \\*__repair_home(?P<n>[0-3]) = &arg(?P=n);[ \\t]*\\n(?P<x>(?:(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)^[ \\t]*(?:s32|int) (?P<v>var_\\w+);[ \\t]*\\n(?P<d>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)^[ \\t]*(?P=v) = \\(\\*__repair_home(?P=n)\\);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)if \\((?P=v) (?P<op><=|<|==) (?P<z>\\w+)\\) \\{(?P<o>\\s*)(?P=v) = (?P<k>[^;{}\\n]+);(?P<b>(?:(?!\\b(?P=v)\\b)(?!\\b__repair_home(?P=n)\\b)[\\s\\S])*?)\\(\\*__repair_home(?P=n)\\)(?=[^;{}\\n]*\\) \\{)(?![\\s\\S]*(?:\\b(?P=v)\\b|\\b__repair_home(?P=n)\\b))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$a[0-3]), \\$zero, [^\\n]*$[\\s\\S]*?^sw (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{x}{d}{a}if (arg{n} {op} {z}) {{o}arg{n} = {k};{b}arg{n}"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|int) (?P<v>var_\\w+);[ \\t]*\\n(?P<d>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v) = arg(?P<n>[0-3]);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)(?!\\barg(?P=n)\\b)[\\s\\S])*?)if \\((?P=v) (?P<op><=|<|==) (?P<z>\\w+)\\) \\{(?P<o>\\s*)(?P=v) = (?P<k>[^;{}\\n]+);(?P<b>(?:(?!\\b(?P=v)\\b)(?!\\barg(?P=n)\\b)[\\s\\S])*?)^[ \\t]*\\barg(?P=n)\\b = (?P=v);[ \\t]*\\n(?P<c>(?:(?!\\b(?P=v)\\b)(?!\\barg(?P=n)\\b)[\\s\\S])*?)\\barg(?P=n)\\b(?=[^;{}\\n]*\\) \\{)(?![\\s\\S]*(?:\\b(?P=v)\\b|\\barg(?P=n)\\b))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$a[0-3]), \\$zero, [^\\n]*$[\\s\\S]*?^sw (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}{a}if (arg{n} {op} {z}) {{o}arg{n} = {k};{b}{c}arg{n}"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|int) (?P<v>var_\\w+);[ \\t]*\\n(?P<d>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v) = arg(?P<n>[0-3]);[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)(?!\\barg(?P=n)\\b)[\\s\\S])*?)if \\((?P=v) (?P<op><=|<|==) (?P<z>\\w+)\\) \\{(?P<o>\\s*)(?P=v) = (?P<k>[^;{}\\n]+);(?P<b>(?:(?!\\b(?P=v)\\b)(?!\\barg(?P=n)\\b)[\\s\\S])*?)\\barg(?P=n)\\b(?=[^;{}\\n]*\\) \\{)(?![\\s\\S]*(?:\\b(?P=v)\\b|\\barg(?P=n)\\b))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$a[0-3]), \\$zero, [^\\n]*$[\\s\\S]*?^sw (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}{a}if (arg{n} {op} {z}) {{o}arg{n} = {k};{b}arg{n}"
+    }
+  ],
+  "children": {
+    "all": "m2c_defaulted_parameter_in_place"
+  }
+}
