@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "arm_store_shared_value_local",
+  "description": "An if/else whose two arms store one computed value to the same lvalue, one arm with a constant added (`if (h & 0x4000) { p->b = (h >> 15) * 2 + 1; } else { p->b = (h >> 15) * 2; }`), written with the value computed once into a block local before the `if` (`{ int shared_value = (h >> 15) * 2; if (h & 0x4000) { p->b = shared_value + 1; } else { p->b = shared_value; } }`). The target computes the value once above the branch (`srl; sll` then the test, `addiu 1` and the store in one arm, the bare store in the other); written in each arm, KMC GCC 2.7.2 -O2 computes it twice and the registers of everything after differ. A word local is needed: a 16-bit one adds masks. The value must contain a shift, product, mask or division (a plain name gains nothing) and no assignment; it now runs before the test, which the judge checks like any child. Case: an N64 racer-state update loop (455 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 930 -> 25, the largest late step.",
+  "families": [
+    "arm_store_shared_value_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<j>[ \\t]*)(?P<l>[^;{}=\\n]+?) = (?P<e>[^;{}\\n=]*?(?:>>|<<|\\*|&|/)[^;{}\\n=]*?) (?P<op>[-+|^]) (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=l) = (?P=e);\\n[ \\t]*\\}",
+      "replace": "{i}{\n{i}    int shared_value = {e};\n\n{i}    if ({c}) {\n{j}    {l} = shared_value {op} {k};\n{i}    } else {\n{j}    {l} = shared_value;\n{i}    }\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<j>[ \\t]*)(?P<l>[^;{}=\\n]+?) = (?P<e>[^;{}\\n=]*?(?:>>|<<|\\*|&|/)[^;{}\\n=]*?);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=l) = (?P=e) (?P<op>[-+|^]) (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\}",
+      "replace": "{i}{\n{i}    int shared_value = {e};\n\n{i}    if ({c}) {\n{j}    {l} = shared_value;\n{i}    } else {\n{j}    {l} = shared_value {op} {k};\n{i}    }\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "arm_store_shared_value_local"
+  }
+}
