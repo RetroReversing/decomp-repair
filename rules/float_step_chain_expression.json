@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "float_step_chain_expression",
+  "description": "m2c's float accumulator written one operation a statement (`v = (g * P3) + P2; v = v * g; v = v + P1; v = v * g; v = v * f; v = v + f;`), written as the one expression the source had (`v = ((((g * P3) + P2) * g + P1) * g) * f + f;`): each step's leading `v` replaced by the parenthesised value before it, so evaluation order and association are unchanged. KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2`): the stepped local is one pseudo set six times, so each loaded coefficient's register takes the sum (`mtc1 $at, $f6; add.s $f6, $f2, $f6`) and the whole Horner chain runs one float register round from the target, which ties each sum to the product (`add.s $f2, $f2, $f6`; constants in `$f6`). A Cody-Waite tangent in an N64 racing game went 260 -> 0 with this edit alone. A chain of 2 to 7 steps after `v = E;` is folded; a step whose operand names `v` is left alone, and the chain must follow `;`, `{` or `}` so it is never the body of a braceless `if`.",
+  "families": [
+    "float_step_chain_expression",
+    "float_step_chain_expression_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "add.s",
+        "sub.s",
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o1>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o2>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o3>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t3>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o4>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t4>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o5>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t5>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o6>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t6>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o7>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t7>[^;{}\\n]+?)\\s*;",
+      "replace": "{pre}{lead}{v} = ((((((({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip}) {o3} {t3:strip}) {o4} {t4:strip}) {o5} {t5:strip}) {o6} {t6:strip}) {o7} {t7:strip};"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o1>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o2>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o3>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t3>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o4>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t4>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o5>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t5>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o6>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t6>[^;{}\\n]+?)\\s*;",
+      "replace": "{pre}{lead}{v} = (((((({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip}) {o3} {t3:strip}) {o4} {t4:strip}) {o5} {t5:strip}) {o6} {t6:strip};"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o1>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o2>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o3>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t3>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o4>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t4>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o5>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t5>[^;{}\\n]+?)\\s*;",
+      "replace": "{pre}{lead}{v} = ((((({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip}) {o3} {t3:strip}) {o4} {t4:strip}) {o5} {t5:strip};"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o1>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o2>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o3>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t3>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o4>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t4>[^;{}\\n]+?)\\s*;",
+      "replace": "{pre}{lead}{v} = (((({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip}) {o3} {t3:strip}) {o4} {t4:strip};"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o1>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o2>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o3>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t3>[^;{}\\n]+?)\\s*;",
+      "replace": "{pre}{lead}{v} = ((({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip}) {o3} {t3:strip};"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o1>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*(?P<o2>[-+*/])(?![=])\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;",
+      "replace": "{pre}{lead}{v} = (({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip};"
+    }
+  ],
+  "children": {
+    "all": "float_step_chain_expression",
+    "each": {
+      "family": "float_step_chain_expression_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
