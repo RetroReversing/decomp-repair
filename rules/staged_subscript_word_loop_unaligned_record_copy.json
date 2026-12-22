@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "staged_subscript_word_loop_unaligned_record_copy",
+  "description": "GCC's block move (movstrsi) of a record with no alignment, read back as a cursor loop on typed pointers: `E = S + N;` then `do { V = S[3]; D[0] = S[0]; D[1] = S[1]; D[2] = S[2]; D[3] = V; S += 4; D += 4; } while (S != E);` (the fourth element loaded first, the order the scheduler gave the loads), written as the one record assignment it was: `*(T *) D = *(T *) S;` with `T` a record of N elements of `sizeof (*S)` bytes each held as chars, so its alignment is 1 and GCC emits the alignment test and the `lwl`/`lwr` arm the target has. The cursors' final values are not written back: m2c passes them, with the staged element, to the next call as stray arguments read from registers that only still held them, and call_arity drops those next. GCC 2.7.2 (KMC, N64, -G0 -mips3 -mgp32 -mfp32 -O2): a 61-instruction function copying a 0x200-byte asset record into a global, a saved best of 4255; this rule's child 1441, call_arity after it 0. A word loop with the element type's own alignment (no `lwl`) is word_loop_struct_assign's; m2c's `M2C_FIELD` spelling into a frame local is m2c_block_move_staged_word_struct_copy's.",
+  "families": [
+    "staged_subscript_word_loop_unaligned_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 645,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<n>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*;\\s*do\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=s)\\s*\\[\\s*3\\s*\\]\\s*;\\s*(?P<d>(?!(?P=s)\\b)@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*=\\s*(?P=s)\\s*\\[\\s*0\\s*\\]\\s*;\\s*(?P=d)\\s*\\[\\s*1\\s*\\]\\s*=\\s*(?P=s)\\s*\\[\\s*1\\s*\\]\\s*;\\s*(?P=d)\\s*\\[\\s*2\\s*\\]\\s*=\\s*(?P=s)\\s*\\[\\s*2\\s*\\]\\s*;\\s*(?P=d)\\s*\\[\\s*3\\s*\\]\\s*=\\s*(?P=v)\\s*;\\s*(?:(?P=s)\\s*\\+=\\s*4\\s*;\\s*(?P=d)\\s*\\+=\\s*4|(?P=d)\\s*\\+=\\s*4\\s*;\\s*(?P=s)\\s*\\+=\\s*4)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:(?P=s)\\s*!=\\s*(?P=e)|(?P=e)\\s*!=\\s*(?P=s))\\s*\\)\\s*;",
+      "replace": "{lead}{\n{lead}    typedef struct { struct { unsigned char b[sizeof (*{s})]; } w[{n}]; } __repair_unaligned_block;\n{lead}    *(__repair_unaligned_block *) {d} = *(__repair_unaligned_block *) {s};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "staged_subscript_word_loop_unaligned_record_copy"
+  }
+}
