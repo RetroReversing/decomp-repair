@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "or_flag_local_narrow",
+  "description": "A word local that holds the value of an `||` chain (`v = (A) || (B);`, assigned nothing else but 0 or 1) declared `s16`, and a search's field cursor parked in the same local before the loop (`v = (u32) ((char *)((s8 *)p + K));` read once as `*(T *)(((char *) v))`) read from its pointer instead. KMC GCC 2.7.2 computes the `||` in a register of its own and copies it to a signed narrow local at the join (`addu $v0, $t0, $zero` on both paths); a word or unsigned local takes the value in place. The cursor goes in the same child because narrowing a local that also carries a pointer would truncate it, and the cached cursor is stale once the loop moves p. Case: a 53-instruction N64 quadtree node climber (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 315 -> 11 after comma_flag_or_chain_assign (s8 the same, u8/u16 400), 0 with the pass-through parameter.",
+  "families": [
+    "or_flag_local_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*(?<![\\w.>])(?P=v)\\s*=(?!=)[^;]*\\|\\|[^;]*;)(?![\\s\\S]*(?<![\\w.>])(?P=v)\\s*(?:=(?!=)(?!\\s*\\(u32\\)\\s*\\(\\(char \\*\\)\\s*\\(\\(s8 \\*\\)\\s*)(?![^;]*\\|\\|)(?!\\s*[01]\\s*;)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?![\\s\\S]*\\*\\)\\s*\\(*\\s*(?P=v)\\b[\\s\\S]*\\*\\)\\s*\\(*\\s*(?P=v)\\b)(?![\\s\\S]*&\\s*(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, (?:0x)?1\\n(?:[^\\n]*:\\n)?addu \\$\\w+, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}s16{sp}{v};"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)\\s*=\\s*\\(u32\\)\\s*\\(\\(char \\*\\)\\s*\\(\\(s8 \\*\\)\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\);[ \\t]*\\n(?P<mid>[\\s\\S]*?)\\(\\*\\((?P<t>[^()]+\\*)\\)\\s*\\(\\(\\(char \\*\\)\\s*(?P=v)\\)\\)\\)",
+      "replace": "{mid}(*({t})((s8 *){p} + {k}))"
+    }
+  ],
+  "children": {
+    "all": "or_flag_local_narrow"
+  }
+}
