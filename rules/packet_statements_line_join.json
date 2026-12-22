@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "packet_statements_line_join",
+  "description": "Two-word display-list packets, `g = gfx; gfx += 8; g->w0 = A; g->w1 = B;`, each joined onto one source line, as the SDK macro that wrote them expands (gDPSetScissor and the rest are one line of the game's file). as1 schedules by source line: with the packet on four lines the cursor's `lui` comes before the first word's, on one line the target's order (`lui %hi(OPERAND); lui %hi(gfx); lw gfx`) comes back. Every packet in one child. Case: a 486-instruction N64 display-list frame builder (ido-5.3 -O1 -mips1), the last two rows, 20 -> 0; the other fifteen packets compile the same either way.",
+  "families": [
+    "packet_statements_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>(?P=g)[ \\t]*(?:\\+=[ \\t]*\\d+|=[ \\t]*(?:\\([^;\\n()]*\\)[ \\t]*)?(?:(?P=g)|(?P=x))[ \\t]*\\+[ \\t]*\\d+)[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<a>(?:\\(\\*\\([su]32[ \\t*]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*(?P=x)[ \\t]*\\+[ \\t]*0\\)\\)|M2C_FIELD\\([ \\t]*(?P=x)[ \\t]*,[ \\t]*[su]32[ \\t*]*\\*[ \\t]*,[ \\t]*0[ \\t]*\\))[ \\t]*=[^;\\n=][^;\\n]*;)[ \\t]*\\n[ \\t]*(?P<b>(?:\\(\\*\\([su]32[ \\t*]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*(?P=x)[ \\t]*\\+[ \\t]*4\\)\\)|M2C_FIELD\\([ \\t]*(?P=x)[ \\t]*,[ \\t]*[su]32[ \\t*]*\\*[ \\t]*,[ \\t]*4[ \\t]*\\))[ \\t]*=[^;\\n=][^;\\n]*;)",
+      "replace": "{lead}{x} = {g}; {s} {a} {b}"
+    }
+  ],
+  "children": {
+    "all": "packet_statements_line_join"
+  }
+}

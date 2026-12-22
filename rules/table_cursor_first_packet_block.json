@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "table_cursor_first_packet_block",
+  "description": "A frame's display-list start, `gfx = heads[i]; top = tops[i]; g = gfx; ..`, whose target stores the cursor and loads it straight back (`sw $t4, %lo(gfx)($at); ..; lw $t6, %lo(gfx)($t6)`): the two table reads were a block of their own (`do { .. } while (0)`, a macro's body), and the cursor's copy a plain read. Without the block IDO -O1 keeps the stored value in its register, and a search hides that behind `*((u8 **)&gfx)`, the first packet's words written before the cursor steps, or a packet's word stored through a temporary. All undone in one child, since each alone is worse. Case: a 486-instruction N64 display-list frame builder (ido-5.3 -O1 -mips1), saved best 1572: the packet order alone 2160, with the plain read as well 2865, with the block but the address read kept 3270, all together 221.",
+  "families": [
+    "table_cursor_first_packet_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<one>(?P<g>@IDENT@)[ \\t]*=[^;\\n=][^;\\n]*;)[ \\t]*\\n[ \\t]*(?P<two>(?!(?P=g)\\b)(?P<h>@IDENT@)[ \\t]*=[^;\\n=][^;\\n]*;)(?=[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?:\\*\\(\\([su]\\w+[ \\t]*\\*\\*\\)[ \\t]*&(?P=g)\\)|(?P=g))[ \\t]*;)",
+      "replace": "{lead}do {\n{lead}    {one}\n{lead}    {two}\n{lead}} while (0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?:\\*\\(\\([su]\\w+[ \\t]*\\*\\*\\)[ \\t]*&(?P<g>@IDENT@)\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>(?:\\(\\*\\([su]32[ \\t*]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*(?P=x)[ \\t]*\\+[ \\t]*4\\)\\)|M2C_FIELD\\([ \\t]*(?P=x)[ \\t]*,[ \\t]*[su]32[ \\t*]*\\*[ \\t]*,[ \\t]*4[ \\t]*\\))[ \\t]*=[^;\\n=][^;\\n]*;)[ \\t]*\\n[ \\t]*(?P<a>(?:\\(\\*\\([su]32[ \\t*]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*(?P=x)[ \\t]*\\+[ \\t]*0\\)\\)|M2C_FIELD\\([ \\t]*(?P=x)[ \\t]*,[ \\t]*[su]32[ \\t*]*\\*[ \\t]*,[ \\t]*0[ \\t]*\\))[ \\t]*=[^;\\n=][^;\\n]*;)[ \\t]*\\n[ \\t]*(?P<s>(?P=g)[ \\t]*\\+=[ \\t]*\\d+[ \\t]*;)",
+      "replace": "{lead}{x} = {g};\n{lead}{s}\n{lead}{a}\n{lead}{b}"
+    },
+    {
+      "match": "^[ \\t]*[su]32[ \\t]*\\*[ \\t]*(?P<t>temp\\w*)[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*^[ \\t]*(?P=t)[ \\t]*=[ \\t]*\\([su]32[ \\t]*\\*\\)\\(\\([su]8[ \\t]*\\*\\)[ \\t]*@IDENT@[ \\t]*\\+[ \\t]*0\\);[ \\t]*\\n[^\\n]*\\n[ \\t]*\\(?\\*(?P=t)\\)?[ \\t]*=[^;\\n]*;(?![\\s\\S]*\\b(?P=t)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp\\w*)[ \\t]*=[ \\t]*\\((?P<ty>[su]32)[ \\t]*\\*\\)\\((?P<at>\\([su]8[ \\t]*\\*\\)[ \\t]*@IDENT@[ \\t]*\\+[ \\t]*0)\\);[ \\t]*\\n[ \\t]*(?P<s>(?P<g>@IDENT@)[ \\t]*\\+=[ \\t]*\\d+[ \\t]*;)[ \\t]*\\n[ \\t]*\\(?\\*(?P=t)\\)?[ \\t]*=[ \\t]*(?P<w>[^;\\n]*);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{s}\n{lead}(*({ty} *)({at})) = {w};"
+    }
+  ],
+  "children": {
+    "all": "table_cursor_first_packet_block"
+  }
+}

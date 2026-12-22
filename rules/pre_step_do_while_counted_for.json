@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "pre_step_do_while_counted_for",
+  "description": "A counted loop m2c or a search left as `i = 0; if (n > 0) { do { .. } while (++i < n); }`, or with the reset in front of the `if` whose arm holds a constant-bound `do`, written as the `for (i = 0; i < n; i++)` it was. The for's reset belongs to the arm: IDO -O1 -mips1 then keeps the `nop` in the slot of the branch around the loop (`beqz; nop; sw $zero, i`) instead of filling it with the reset.  Distinct from counted_do_while_step_for, whose body steps other locals. Case: a 486-instruction N64 display-list frame builder (ido-5.3 -O1 -mips1), two loops, 120 -> 20 on the way to 0.",
+  "families": [
+    "pre_step_do_while_counted_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*(?P<head>if[ \\t]*\\((?:(?!\\b(?P=i)\\b)[^;\\n{}])*\\)[ \\t]*\\{)\\s*do[ \\t]*\\{(?P<body>[^{}]*?)\\}[ \\t]*while[ \\t]*\\([ \\t]*\\+\\+(?P=i)[ \\t]*<[ \\t]*(?P<n>[1-9]\\d*|0x[1-9A-Fa-f][0-9A-Fa-f]*)[ \\t]*\\)[ \\t]*;(?=[^{}]*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=i)[ \\t]*=[ \\t]*0[ \\t]*;)",
+      "replace": "{lead}{head}\n{lead}    for ({i} = 0; {i} < {n}; {i}++) {{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*do[ \\t]*\\{(?P<body>[^{}]*?)\\}[ \\t]*while[ \\t]*\\([ \\t]*\\+\\+(?P=i)[ \\t]*<[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*;\\s*\\}(?![ \\t]*else\\b)",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "pre_step_do_while_counted_for"
+  }
+}
