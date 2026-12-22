@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_initializer_before_call",
+  "description": "A pointer local initialised from another variable at its declaration (`T *t = arg0;`) where the target copies one saved register into another in the delay slot of the first call (`jal f; addu $s0, $s1, $zero`): GCC 2.x cse rewrites an adjacent `p = $a0; t = p;` pair the other way round when `t` lives longer (`t = $a0; p = t;`, so the prologue's move goes to the wrong saved register). Assigned right before the first call, after the statements in between, the copy keeps its direction and its place. The declaration keeps no initialiser and the statements up to the first call stay where they are. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4485 -> 4455 on a 152-instruction N64 graphics-task submitter (a step of its 3030 -> 0 match).",
+  "families": [
+    "parameter_copy_initializer_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:const[ \\t]+)?@IDENT@[ \\t]*\\*+[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[^(]*?\\n)(?P<lead2>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\(",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\naddu \\$s[0-7], \\$s[0-7], \\$zero$"
+        }
+      ],
+      "replace": "{lead}{type}{v};\n{mid}{lead2}{v} = {p};\n{lead2}{f}("
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_initializer_before_call"
+  }
+}
