@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_byte_cursor_index_for",
+  "families": [
+    "guarded_byte_cursor_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "description": "m2c's guarded counted loop over parallel member arrays, a byte cursor stepped beside an unsigned counter, `i = 0; if (BOUND != 0) { p = base; do { ..((T *)p)->m410.. i += 1; p = (char *)p + 4; } while (i < BOUND); }`, written as the `for` over the counter with the cursor set at the top of each pass, `for (i = 0; i < BOUND; i++) { p = (char *)base + i * 4; .. }`. The same program while the body assigns neither and the cursor is not read after the loop. GCC 2.7.2's loop.c makes the cursor a giv that keeps the record's base and the members' own offsets (`move $s0, $s2; lw $a0, 0x410($s0)`), where the stepped cursor folds the first member's offset into the pointer (`addiu $s0, $s2, 0x424; lw $a0, -0x14($s0)`). Case: an N64 racing game's 67-instruction vehicle part drawer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 500 -> 10, then 0 with the unused frame pad dropped.",
+  "sites": [
+    {
+      "match": "(?P<decl>^[ \\t]*u32[ \\t]+(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n(?:(?!\\b(?P=c)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P=c)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P<b>[^\\n;{}=&|?]+?)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<body>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=p) ?(?:=[^=]|\\+\\+|--|[-+]=)|\\b(?P=c) ?(?:=[^=]|\\+\\+|--|[-+]=))[\\s\\S])*?)^[ \\t]*(?P=c)(?:[ \\t]*\\+=[ \\t]*1|\\+\\+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*<[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?![ \\t\\n]*else\\b)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{decl}{lead}for ({c} = 0; {c} < {b}; {c}++) {\n{in}{p} = (char *){base} + {c} * {k};\n{in}{body}{lead}}"
+    },
+    {
+      "match": "(?P<decl>^[ \\t]*u32[ \\t]+(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n(?:(?!\\b(?P=c)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<b>[^\\n;{}=&|?]+?)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=c)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<body>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=p) ?(?:=[^=]|\\+\\+|--|[-+]=)|\\b(?P=c) ?(?:=[^=]|\\+\\+|--|[-+]=))[\\s\\S])*?)^[ \\t]*(?P=c)(?:[ \\t]*\\+=[ \\t]*1|\\+\\+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*<[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?![ \\t\\n]*else\\b)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{decl}{lead}for ({c} = 0; {c} < {b}; {c}++) {\n{in}{p} = (char *){base} + {c} * {k};\n{in}{body}{lead}}"
+    },
+    {
+      "match": "(?P<decl>^[ \\t]*u32[ \\t]+(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n(?:(?!\\b(?P=c)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<b>[^\\n;{}=&|?]+?)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=c)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<body>(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=p) ?(?:=[^=]|\\+\\+|--|[-+]=)|\\b(?P=c) ?(?:=[^=]|\\+\\+|--|[-+]=))[\\s\\S])*?)^[ \\t]*(?P=c)(?:[ \\t]*\\+=[ \\t]*1|\\+\\+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*<[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?![ \\t\\n]*else\\b)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{decl}{lead}for ({c} = 0; {c} < {b}; {c}++) {\n{in}{p} = (char *){base} + {c} * {k};\n{in}{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_byte_cursor_index_for"
+  }
+}
