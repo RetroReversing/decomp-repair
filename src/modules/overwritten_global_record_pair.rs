@@ -20,6 +20,10 @@
 //! is a hypothesis drawn from these probes (`tentative_global_pair_direct` saw the same on two byte externs); IDO's
 //! source is not public.
 //!
+//! A second store whose symbol the project renamed (`%lo(gName)($at)`) has no address in its text: it is taken as the
+//! next slot of the same width when it goes through the very `$at` of the first store. An N64 `ido-7.1 -O1` function
+//! copying a position of three floats into globals: 150 as m2c wrote it, 0 with the record.
+//!
 //! Offered only when the two stores are adjacent statements, the target stores the global's declared width at its
 //! own address and another store at a positive, aligned offset within 64 bytes, and no declaration in the source
 //! already names that address (`tentative_global_pair_direct` covers two declared neighbours). Other reads of the
@@ -108,6 +112,29 @@ fn relative(base: &str, sym: &str, off: i64) -> Option<i64> {
     Some(hex_address(sym)? + off - hex_address(base)?)
 }
 
+/// Project names (no address in them) the target stores to through the `$at` of the store to `base` itself, with
+/// nothing writing `$at` between: the assembler shares one `lui` only for a neighbour, so the second member.
+fn shared_at_names(asm: &[char], base: &str) -> Vec<(String, String)> {
+    let store = re(r"\b(sb|sh|sw|swc1)\s+\$\w+\s*,\s*%lo\(\s*([A-Za-z_]\w*)\s*\)\s*\(\s*\$at\s*\)");
+    let writes_at = re(r"\b[a-z][a-z0-9.]*\s+\$at\b");
+    let mut out = vec![];
+    let mut held = false;
+    for line in s(asm).lines() {
+        let line: Text = line.chars().collect();
+        if let Some(m) = finditer(&store, &line, 0, line.len()).first() {
+            let sym = s(group(&line, m, 2));
+            if sym == base {
+                held = true;
+            } else if held && hex_address(&sym).is_none() {
+                out.push((s(group(&line, m, 1)), sym));
+            }
+        } else if !finditer(&writes_at, &line, 0, line.len()).is_empty() {
+            held = false;
+        }
+    }
+    out
+}
+
 fn is_ident_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -194,6 +221,14 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
                 continue;
             }
             offsets.push((k, mty, w));
+        }
+        // A renamed neighbour has no address to read: it sits at the next slot of its own width.
+        for (op, _) in shared_at_names(asm, &sym) {
+            let Some((mty, w)) = store_type(&op) else { continue };
+            let k = (size + w - 1) / w * w;
+            if w == size && !offsets.iter().any(|o| o.0 == k) {
+                offsets.push((k, mty, w));
+            }
         }
         for (k, mty, w) in offsets {
             let natural = (size + w - 1) / w * w;
@@ -324,6 +359,28 @@ void f(s32 a, s32 b) {
         let txt = s(&out[0].1);
         assert!(txt.contains("typedef struct { u8 field_0; u8 pad_1[7]; s32 field_8; } __repair_record_D_80200000;"));
         assert!(txt.contains("D_80200000.field_0 = a;\n    D_80200000.field_8 = (s32) (b + 1);"));
+    }
+
+    #[test]
+    fn a_renamed_neighbour_through_the_same_at() {
+        let src = "\
+extern f32 D_80200000;
+extern f32 gSecond;
+
+void f(void *p) {
+    D_80200000 = M2C_FIELD(p, f32 *, 0x28);
+    D_80200000 = M2C_FIELD(p, f32 *, 0x2C);
+}
+";
+        let asm = "lui $at, %hi(D_80200000)\nswc1 $f4, %lo(D_80200000)($at)\nnop\nswc1 $f6, %lo(gSecond)($at)\n";
+        let out = variants(&cs(src), &cs("f"), &cs(asm));
+        assert_eq!(out.len(), 1);
+        let txt = s(&out[0].1);
+        assert!(txt.contains("typedef struct { f32 field_0; f32 field_4; } __repair_record_D_80200000;"));
+        assert!(txt.contains("D_80200000.field_4 = (f32) (M2C_FIELD(p, f32 *, 0x2C));"));
+        // Its own lui: the neighbour could be anywhere.
+        let apart = asm.replace("nop\n", "lui $at, %hi(gSecond)\n");
+        assert!(variants(&cs(src), &cs("f"), &cs(&apart)).is_empty());
     }
 
     #[test]
