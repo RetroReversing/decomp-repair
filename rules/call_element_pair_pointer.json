@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "call_element_pair_pointer",
+  "description": "Two lookups that each pass a table's adjacent elements to a call, `f(T[i][j], T[i][j + 1], ...)` and, a few statements later, `g(..., f(T[r][j], T[r][j + 1], ...), ...)`, written through one element pointer assigned before each: `{ s16 *el; el = &T[i][j]; f(el[0], el[1], ...); ... el = &T[r][j]; ... f(el[0], el[1], ...) ... }`. With the subscripts written out, our address is `col * 2 + (row * 24 + table)` and the column outranks the fraction in global allocation; through the pointer it is the target's `(table + row * 24) + col * 2` and the registers follow (measured, not traced to a pass: a hypothesis). One pointer for both lookups is needed: a block of its own around each gave 15, the shared one 0. The element type comes from the target's two loads off one register (`lh`: s16, `lhu`: u16, `lw`: s32, `lb`: s8, `lbu`: u8), one site per width. The block closes after the second statement, so a declaration in the first that is read after the second makes a child that does not compile (the judge refuses it). Case: an N64 racing game's bilinear speed-table lookup of 176 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 505 -> 0 from `s16 table[][12]` with an index local, 105 -> 0 from a `Row { s16 v[12]; } *` record, and 2064 -> 500 from `table[row + 1]` (subscript_sum_index_local then gives 0).",
+  "families": [
+    "call_element_pair_pointer",
+    "call_element_pair_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu",
+        "lw",
+        "lb",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>[^;{}\\n]*[(,][ \\t]*)(?P<b1>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i1>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b1)\\[(?P=i1)\\s*\\+\\s*1\\](?P<t1>[^;{}]*;)(?P<mid>[^{}]*?\\n)(?P<lead2>[ \\t]*)(?P<h2>[^;{}\\n]*[(,][ \\t]*)(?P<b2>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i2>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b2)\\[(?P=i2)\\s*\\+\\s*1\\](?P<t2>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<d>\\$\\w+), (?P<o>0x[0-9A-F]+|0)\\((?P<p>\\$\\w+)\\)\\nlh (?!(?P=d))\\$\\w+, (?:0x[0-9A-F]+|[0-9]+)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}s16 *el;\n{lead}el = &{b1}[{i1:strip}];\n{lead}{h1}el[0], el[1]{t1}{mid}{lead2}el = &{b2}[{i2:strip}];\n{lead2}{h2}el[0], el[1]{t2}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>[^;{}\\n]*[(,][ \\t]*)(?P<b1>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i1>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b1)\\[(?P=i1)\\s*\\+\\s*1\\](?P<t1>[^;{}]*;)(?P<mid>[^{}]*?\\n)(?P<lead2>[ \\t]*)(?P<h2>[^;{}\\n]*[(,][ \\t]*)(?P<b2>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i2>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b2)\\[(?P=i2)\\s*\\+\\s*1\\](?P<t2>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<d>\\$\\w+), (?P<o>0x[0-9A-F]+|0)\\((?P<p>\\$\\w+)\\)\\nlhu (?!(?P=d))\\$\\w+, (?:0x[0-9A-F]+|[0-9]+)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}u16 *el;\n{lead}el = &{b1}[{i1:strip}];\n{lead}{h1}el[0], el[1]{t1}{mid}{lead2}el = &{b2}[{i2:strip}];\n{lead2}{h2}el[0], el[1]{t2}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>[^;{}\\n]*[(,][ \\t]*)(?P<b1>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i1>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b1)\\[(?P=i1)\\s*\\+\\s*1\\](?P<t1>[^;{}]*;)(?P<mid>[^{}]*?\\n)(?P<lead2>[ \\t]*)(?P<h2>[^;{}\\n]*[(,][ \\t]*)(?P<b2>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i2>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b2)\\[(?P=i2)\\s*\\+\\s*1\\](?P<t2>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<d>\\$\\w+), (?P<o>0x[0-9A-F]+|0)\\((?P<p>\\$\\w+)\\)\\nlw (?!(?P=d))\\$\\w+, (?:0x[0-9A-F]+|[0-9]+)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}s32 *el;\n{lead}el = &{b1}[{i1:strip}];\n{lead}{h1}el[0], el[1]{t1}{mid}{lead2}el = &{b2}[{i2:strip}];\n{lead2}{h2}el[0], el[1]{t2}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>[^;{}\\n]*[(,][ \\t]*)(?P<b1>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i1>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b1)\\[(?P=i1)\\s*\\+\\s*1\\](?P<t1>[^;{}]*;)(?P<mid>[^{}]*?\\n)(?P<lead2>[ \\t]*)(?P<h2>[^;{}\\n]*[(,][ \\t]*)(?P<b2>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i2>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b2)\\[(?P=i2)\\s*\\+\\s*1\\](?P<t2>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<d>\\$\\w+), (?P<o>0x[0-9A-F]+|0)\\((?P<p>\\$\\w+)\\)\\nlb (?!(?P=d))\\$\\w+, (?:0x[0-9A-F]+|[0-9]+)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}s8 *el;\n{lead}el = &{b1}[{i1:strip}];\n{lead}{h1}el[0], el[1]{t1}{mid}{lead2}el = &{b2}[{i2:strip}];\n{lead2}{h2}el[0], el[1]{t2}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>[^;{}\\n]*[(,][ \\t]*)(?P<b1>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i1>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b1)\\[(?P=i1)\\s*\\+\\s*1\\](?P<t1>[^;{}]*;)(?P<mid>[^{}]*?\\n)(?P<lead2>[ \\t]*)(?P<h2>[^;{}\\n]*[(,][ \\t]*)(?P<b2>@IDENT@(?:\\[[^\\[\\];,]+\\])?(?:(?:\\.|->)@IDENT@)?)\\[(?P<i2>[^\\[\\];,]+?)\\]\\s*,\\s*(?P=b2)\\[(?P=i2)\\s*\\+\\s*1\\](?P<t2>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<d>\\$\\w+), (?P<o>0x[0-9A-F]+|0)\\((?P<p>\\$\\w+)\\)\\nlbu (?!(?P=d))\\$\\w+, (?:0x[0-9A-F]+|[0-9]+)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}u8 *el;\n{lead}el = &{b1}[{i1:strip}];\n{lead}{h1}el[0], el[1]{t1}{mid}{lead2}el = &{b2}[{i2:strip}];\n{lead2}{h2}el[0], el[1]{t2}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_element_pair_pointer",
+    "each": {
+      "family": "call_element_pair_pointer_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
