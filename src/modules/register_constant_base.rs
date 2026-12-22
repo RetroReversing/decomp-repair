@@ -19,7 +19,10 @@ const CHOICES: [(usize, usize); 6] = [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1
 const SAVED: &str = r"\$(?:s[0-8]|fp)";
 const NUM: &str = r"-?(?:0[xX][0-9a-fA-F]+|\d+)";
 type Block = (usize, usize);
-type Use = (usize, usize, i128);
+/// Where a literal stands, what is added to its base, and whether the target `ori`s it in instead.
+type Use = (usize, usize, i128, bool);
+/// A saved register: the constants loaded into it, what `addiu` adds to it and what `ori` sets on top of it.
+type Register = (Text, Vec<i128>, BTreeSet<i128>, BTreeSet<i128>);
 type Plan = Vec<(i128, Vec<Use>)>;
 
 fn st(t: &[char]) -> String {
@@ -55,9 +58,10 @@ fn int0(text: &[char]) -> Result<i128, ()> {
 
 /// `register_constants(asm)`: `(register, constants in load order, offsets added to it)` for each saved register that
 /// holds constants.
-pub fn register_constants(asm: &[char]) -> Result<Vec<(Text, Vec<i128>, BTreeSet<i128>)>, ()> {
+pub fn register_constants(asm: &[char]) -> Result<Vec<Register>, ()> {
     let mut loads: Vec<(Text, Vec<i128>)> = vec![];
     let mut offsets: Vec<(Text, BTreeSet<i128>)> = vec![];
+    let mut ored: Vec<(Text, BTreeSet<i128>)> = vec![];
     let mut dirty: Vec<Text> = vec![];
     let (saved, num) = (full(SAVED), full(NUM));
     let comment = re(r"/\*.*?\*/");
@@ -93,8 +97,9 @@ pub fn register_constants(asm: &[char]) -> Result<Vec<(Text, Vec<i128>, BTreeSet
             }
             continue;
         }
-        if args.len() == 3 && op == "addiu" && is(&args[1], &saved) && is(&args[2], &num) && args[0] != args[1] {
+        if args.len() == 3 && (op == "addiu" || op == "ori") && is(&args[1], &saved) && is(&args[2], &num) && args[0] != args[1] {
             let v = int0(&args[2])?;
+            let offsets = if op == "ori" { &mut ored } else { &mut offsets };
             match offsets.iter_mut().find(|(k, _)| *k == args[1]) {
                 Some(s) => {
                     s.1.insert(v);
@@ -113,8 +118,9 @@ pub fn register_constants(asm: &[char]) -> Result<Vec<(Text, Vec<i128>, BTreeSet
     Ok(loads
         .into_iter()
         .filter_map(|(reg, values)| {
-            let off = offsets.iter().find(|(k, _)| *k == reg)?.1.clone();
-            if dirty.contains(&reg) { None } else { Some((reg, values, off)) }
+            let of = |found: &[(Text, BTreeSet<i128>)]| found.iter().find(|(k, _)| *k == reg).map_or_else(BTreeSet::new, |s| s.1.clone());
+            let (off, ors) = (of(&offsets), of(&ored));
+            if dirty.contains(&reg) || off.is_empty() && ors.is_empty() { None } else { Some((reg, values, off, ors)) }
         })
         .collect())
 }
@@ -177,7 +183,7 @@ fn used_as_value(clean: &[char], start: usize, stop: usize) -> bool {
     false
 }
 
-fn plan_of(part: &View, values: &[i128], offsets: &BTreeSet<i128>) -> Result<Option<Plan>, ()> {
+fn plan_of(part: &View, values: &[i128], offsets: &BTreeSet<i128>, ors: &BTreeSet<i128>) -> Result<Option<Plan>, ()> {
     let clean = &part.clean;
     let mut constants: Vec<i128> = vec![];
     for v in values {
@@ -201,9 +207,11 @@ fn plan_of(part: &View, values: &[i128], offsets: &BTreeSet<i128>) -> Result<Opt
         let value = int0(&digits)? * if minus { -1 } else { 1 };
         let sums: Vec<(i128, i128)> = constants.iter().filter(|&&k| offsets.contains(&(value - k))).map(|&k| ((value - k).abs(), k)).collect();
         if let Some(&(_, k)) = sums.iter().min() {
-            found.iter_mut().find(|(c, _)| *c == k).unwrap().1.push((start, stop, value - k));
+            found.iter_mut().find(|(c, _)| *c == k).unwrap().1.push((start, stop, value - k, false));
         } else if found.iter().any(|(c, _)| *c == value) {
-            exact.push((value, (start, stop, 0)));
+            exact.push((value, (start, stop, 0, false)));
+        } else if let Some((bits, k)) = constants.iter().flat_map(|&k| ors.iter().filter(move |&&m| k | m == value).map(move |&m| (m, k))).min() {
+            found.iter_mut().find(|(c, _)| *c == k).unwrap().1.push((start, stop, bits, true));
         }
     }
     found.retain(|(_, uses)| !uses.is_empty());
@@ -378,8 +386,9 @@ fn build(source: &[char], part: &View, plan: &Plan, first: i128, per_value: bool
     let name_of = |k: i128| names.iter().find(|(c, _)| *c == k).unwrap().1.clone();
     let mut edits: Vec<Edit> = vec![];
     for (k, uses) in plan {
-        for &(s, e, off) in uses {
-            edits.push((s, e, cs(&sum(&name_of(*k), off))));
+        for &(s, e, off, or) in uses {
+            let text = if or { format!("({} | {})", name_of(*k), hex(off)) } else { sum(&name_of(*k), off) };
+            edits.push((s, e, cs(&text)));
         }
     }
     let mut declared: Vec<String> = vec![];
@@ -425,8 +434,8 @@ fn build(source: &[char], part: &View, plan: &Plan, first: i128, per_value: bool
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Result<Vec<(String, Text)>, ()> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let mut out: Vec<(String, Text)> = vec![];
-    for (serial, (_, values, offsets)) in register_constants(asm)?.into_iter().take(3).enumerate() {
-        let Some(plan) = plan_of(&part, &values, &offsets)? else { continue };
+    for (serial, (_, values, offsets, ors)) in register_constants(asm)?.into_iter().take(3).enumerate() {
+        let Some(plan) = plan_of(&part, &values, &offsets, &ors)? else { continue };
         let first = if plan.iter().any(|(k, _)| *k == values[0]) { values[0] } else { plan[0].0 };
         for (family, per_value) in [(FAMILY, false), (PER_VALUE, true)] {
             if per_value && plan.len() < 2 {
@@ -452,11 +461,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".to_string(),
         }),
         "register_constant_base.register_constants" => Some(match register_constants(&text(a[0])) {
-            Ok(v) => list(&v, |(r, vals, offs)| {
+            Ok(v) => list(&v, |(r, vals, offs, _)| {
                 tuple(&[s(r), list(vals, |x| x.to_string()), list(&offs.iter().copied().collect::<Vec<_>>(), |x| x.to_string())])
             }),
             Err(()) => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ori_off_the_base_register_is_written_as_an_or() {
+        let asm = cs("addiu $s4, $zero, 0xA5\naddiu $a1, $s4, -0xA\nori $a0, $s4, 0xA\njal f\n");
+        let src = cs("void g(void) {\n    f(0x9B);\n    f(0xA5);\n    f(0xAF);\n}\n");
+        let out: Vec<String> = variants(&src, &cs("g"), &asm).unwrap().into_iter().map(|(_, c)| st(&c)).collect();
+        assert!(out.iter().any(|c| c.contains("f((reg_base - 0xa));") && c.contains("f((reg_base | 0xa));")), "{out:?}");
     }
 }

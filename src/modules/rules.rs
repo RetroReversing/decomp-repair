@@ -235,6 +235,8 @@ pub struct SiteSpec {
     pub row_table: Option<RowTable>,
     /// `"drop_unused"`: groups naming locals this site folds away; a declaration nothing else names afterwards goes.
     pub drop_unused: Vec<String>,
+    /// `"required"`: the other sites only make sense beside this one, so no child unless it made an edit.
+    pub required: bool,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -651,7 +653,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     }
     found.sort();
     let every_site = (0..compiled.len()).all(|n| taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
-    if found.is_empty() || rule.require_all && !every_site {
+    let missed = (0..compiled.len()).any(|n| rule.sites[n].required && !taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
+    if found.is_empty() || rule.require_all && !every_site || missed {
         return Some(vec![]);
     }
     let mut proto: Vec<Edit> = vec![];
@@ -742,6 +745,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                         .collect(),
                     template: text(f[2]),
                     row_table: None,
+                    required: false,
                     drop_unused: vec![],
                 }
             })

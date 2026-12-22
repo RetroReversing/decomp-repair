@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "narrow_return_unextended_void",
-  "description": "A function declared with a narrow return type (`u16`, `s8`, ...) that hands back a call's result or a value held in a local, `ret = *(volatile u16 *)&G; if (..) { ..; ret = f(a); } return ret;`, where the target reaches `jr $ra` after its last `jal` without touching `$v0`: GCC 2.7.2 re-extends a narrow result after the call (`andi $v0, $v0, 0xffff` before `jr $ra`), so a target with none returns nothing. The function is `void` (its callers drop the result), every `return v;` is `return;` and `return f(x);` is `f(x); return;`; the local's assignments stay, dead (a volatile read is still made). Case: an N64 menu save-slot opener (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 63 instructions, a switch picking the callee's argument): 400 -> 0.",
+  "description": "A function declared with a narrow return type (`u16`, `s8`, ...) that hands back a call's result or a value held in a local, `ret = *(volatile u16 *)&G; if (..) { ..; ret = f(a); } return ret;`, where the target reaches `jr $ra` after its last `jal` without touching `$v0`: GCC 2.7.2 re-extends a narrow result after the call (`andi $v0, $v0, 0xffff` before `jr $ra`), so a target with none returns nothing. Only a narrow return type is changed, and nothing else without that: an `f32` function keeps its `return f(x);`. The function is `void` (its callers drop the result), every `return v;` is `return;` and `return f(x);` is `f(x); return;`; the local's assignments stay, dead (a volatile read is still made). Case: an N64 menu save-slot opener (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 63 instructions, a switch picking the callee's argument): 400 -> 0.",
   "families": [
     "narrow_return_unextended_void"
   ],
@@ -24,7 +24,8 @@
           "asm_matches": "^jal \\S+$(?![\\s\\S]*^jal )(?![\\s\\S]*^\\w+ \\$v0,)"
         }
       ],
-      "replace": "void "
+      "replace": "void ",
+      "required": true
     },
     {
       "match": "^(?P<lead>[ \\t]*)return\\s+(?P<var>@IDENT@)\\s*;",

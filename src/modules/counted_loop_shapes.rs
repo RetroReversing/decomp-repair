@@ -536,8 +536,14 @@ fn share_variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             lates.push(l.counter.clone());
         }
     }
+    // the loops already on the shared name: a loop nested in one of them, or around one, needs a counter of its own
+    let mut shared: Vec<(usize, usize)> = all.iter().filter(|l| l.counter == first.counter).map(|l| (l.start, l.end)).collect();
+    let nests = |a: (usize, usize), b: (usize, usize)| a != b && (a.0 <= b.0 && b.1 <= a.1 || b.0 <= a.0 && a.1 <= b.1);
     for late in lates {
         let group: Vec<&Loop> = all[1..].iter().filter(|l| l.counter == late).collect();
+        if group.iter().any(|l| shared.iter().any(|&other| nests((l.start, l.end), other))) {
+            continue;
+        }
         let (lt, ft) = (decl_type(clean, &late), decl_type(clean, &first.counter));
         if late == first.counter || merged.contains(&late) || lt.as_ref().map_or(true, |t| t.is_empty()) || lt != ft {
             continue;
@@ -554,6 +560,7 @@ fn share_variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         merged.push(late.clone());
+        shared.extend(spans.iter().map(|(l, _)| (l.start, l.end)));
         for (l, init) in spans {
             let region = sl(clean, l.start, l.end);
             for m in uses_spans(region, &late) {
@@ -831,5 +838,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod nesting_tests {
+    /// Two later loops, one inside the other, both on locals of the first loop's type: only one of the pair may take
+    /// the first counter's name, or the inner loop would reset the outer one's.
+    #[test]
+    fn nested_loops_never_share_one_counter() {
+        let src = "void f(void) {\n    s32 i;\n    s32 j;\n    s32 k;\n    for (i = 0; i < 4; i++) {\n        A[i] = 0;\n    }\n    for (j = 0; j < 4; j++) {\n        for (k = 0; k < 8; k++) {\n            B[j][k] = 0;\n        }\n    }\n}\n";
+        let shared = super::share_variants(&super::cs(src), &super::cs("f"));
+        assert_eq!(shared.len(), 1, "{shared:?}");
+        let child: String = shared[0].1.iter().collect();
+        assert!(child.contains("B[i][k] = 0;") && child.contains("for (k = 0; k < 8; k++)"), "{child}");
     }
 }

@@ -16,10 +16,6 @@ fn join(parts: &[&[char]]) -> Text {
     parts.iter().flat_map(|p| p.iter().copied()).collect()
 }
 
-fn from_source(source: &[char], at: usize, ch: char) -> usize {
-    (at..source.len()).find(|&i| source[i] == ch).expect("index")
-}
-
 /// `variants(source, name, arch='mips')`.
 pub fn variants(source: &[char], name: &[char], arch: &[char]) -> Vec<(String, Text)> {
     if arch != cs("mips").as_slice() || find(source, name).is_none() {
@@ -34,22 +30,13 @@ pub fn variants(source: &[char], name: &[char], arch: &[char]) -> Vec<(String, T
         let local = group(region, &declaration, 2).to_vec();
         let body = slice(&part.clean, part.opening + 1, part.end - 1);
         let esc = escape(&local);
-        let tests_re = rx(&[&cs(r"\bif\s*\(\s*(!?)\s*\(?\s*"), &esc, &cs(r"\s*&\s*(?:0x80|128)\s*\)?\s*\)")], 0);
-        let tests = finditer(&tests_re, body, 0, body.len());
+        let tests = sign_tests(body, &esc, r"(?:0x80|128)");
         let masks_re = rx(&[&cs(r"\b"), &esc, &cs(r"\s*&\s*(?:0x80|128)\b")], 0);
         let masks = finditer(&masks_re, body, 0, body.len()).len();
         if tests.is_empty() || masks != tests.len() {
             continue;
         }
-        let mut edits: Vec<Edit> = vec![];
-        for test in &tests {
-            let (ts, te) = span(test, 0);
-            let at = part.opening + 1 + ts;
-            let opening = from_source(source, at, '(');
-            let closing = part.opening + 1 + te;
-            let op = if group(body, test, 1).is_empty() { "<" } else { ">=" };
-            edits.push((opening, closing, join(&[&cs("("), &local, &cs(" "), &cs(op), &cs(" 0)")])));
-        }
+        let mut edits: Vec<Edit> = tests.iter().map(|test| test.edit(part.opening + 1, &local)).collect();
         let kind = group(region, &declaration, 1);
         if unsigned_re.match_at(kind, 0).is_some() {
             let start = part.opening + span(&declaration, 1).0;
@@ -68,19 +55,12 @@ pub fn variants(source: &[char], name: &[char], arch: &[char]) -> Vec<(String, T
     for param in finditer(&params_re, head, 0, head.len()) {
         let local = group(head, &param, 1).to_vec();
         let esc = escape(&local);
-        let tests_re = rx(&[&cs(r"\bif\s*\(\s*(!?)\s*\(?\s*"), &esc, &cs(r"\s*&\s*(?:0x80|128)\s*\)?\s*\)")], 0);
-        let tests = finditer(&tests_re, body, 0, body.len());
+        let tests = sign_tests(body, &esc, r"(?:0x80|128)");
         let masks_re = rx(&[&cs(r"\b"), &esc, &cs(r"\s*&\s*(?:0x80|128)\b")], 0);
         if tests.is_empty() || finditer(&masks_re, body, 0, body.len()).len() != tests.len() {
             continue;
         }
-        let mut edits: Vec<Edit> = vec![];
-        for test in &tests {
-            let (ts, te) = span(test, 0);
-            let at = part.opening + 1 + ts;
-            let op = if group(body, test, 1).is_empty() { "<" } else { ">=" };
-            edits.push((from_source(source, at, '('), part.opening + 1 + te, join(&[&cs("("), &local, &cs(" "), &cs(op), &cs(" 0)")])));
-        }
+        let edits: Vec<Edit> = tests.iter().map(|test| test.edit(part.opening + 1, &local)).collect();
         let child = edit(source, &edits);
         if child != source {
             out.push((FAMILY.to_string(), child));
@@ -97,6 +77,69 @@ pub fn variants(source: &[char], name: &[char], arch: &[char]) -> Vec<(String, T
     seen
 }
 
+/// One `LOCAL & sign` term of a condition, with its `!` and parentheses, as a span of the body.
+struct SignTest {
+    start: usize,
+    end: usize,
+    negated: bool,
+    /// The term is the whole condition of an `if` or `while`, whose own parentheses stay around the comparison.
+    whole: bool,
+}
+
+impl SignTest {
+    /// The term rewritten as `value` compared with zero; `at` is where the body starts in the source.
+    fn edit(&self, at: usize, value: &[char]) -> Edit {
+        let op = if self.negated { ">=" } else { "<" };
+        let inner = join(&[value, &cs(" "), &cs(op), &cs(" 0")]);
+        let text = if self.whole { inner } else { join(&[&cs("("), &inner, &cs(")")]) };
+        (at + self.start, at + self.end, text)
+    }
+}
+
+/// Every `name & mask` in `body` that stands as a truth value: a condition of its own or one operand of `&&`/`||`,
+/// possibly parenthesised and negated. Read by the parentheses around the term, so `if (!(v & 0x8000) && ...)` keeps
+/// the `if`'s own.
+fn sign_tests(body: &[char], name: &[char], mask: &str) -> Vec<SignTest> {
+    let term = rx(&[&cs(r"(?<![\w.>])"), name, &cs(r"\s*&\s*"), &cs(mask), &cs(r"(?!\w)")], 0);
+    let before = |at: usize| (0..at).rev().find(|&i| !body[i].is_whitespace());
+    let after = |at: usize| (at..body.len()).find(|&i| !body[i].is_whitespace());
+    let opens_condition = |paren: usize| {
+        let head: String = body[..paren].iter().collect();
+        let head = head.trim_end();
+        ["if", "while"].iter().any(|k| head.strip_suffix(k).is_some_and(|h| !h.ends_with(|c: char| c.is_alphanumeric() || c == '_')))
+    };
+    let joined = |at: Option<usize>, side: usize| at.is_some_and(|i| matches!(body[i], '&' | '|') && body.get(if side == 0 { i.wrapping_sub(1) } else { i + 1 }) == Some(&body[i]));
+    let mut out = vec![];
+    for hit in finditer(&term, body, 0, body.len()) {
+        let (mut start, mut end) = span(&hit, 0);
+        let (mut negated, mut whole) = (false, false);
+        // the term's own parentheses, then its `!`
+        if let (Some(open), Some(close)) = (before(start), after(end)) {
+            if body[open] == '(' && body[close] == ')' {
+                if opens_condition(open) {
+                    whole = true;
+                } else {
+                    (start, end) = (open, close + 1);
+                    if let Some(bang) = before(start).filter(|&i| body[i] == '!') {
+                        (start, negated) = (bang, true);
+                    }
+                }
+            }
+        }
+        if !whole {
+            let (left, right) = (before(start), after(end));
+            let condition = left.is_some_and(|i| body[i] == '(' && opens_condition(i)) && right.is_some_and(|i| body[i] == ')');
+            let operand = (left.is_some_and(|i| body[i] == '(') || joined(left, 0)) && (right.is_some_and(|i| body[i] == ')') || joined(right, 1));
+            if !condition && !operand {
+                continue;
+            }
+            whole = condition;
+        }
+        out.push(SignTest { start, end, negated, whole });
+    }
+    out
+}
+
 /// `_halfwords`: each 16-bit local's `& 0x8000` conditions written as the signed halfword compared with zero.
 fn halfwords(source: &[char], part: &View) -> Vec<(String, Text)> {
     let body = slice(&part.clean, part.opening + 1, part.end - 1);
@@ -110,14 +153,8 @@ fn halfwords(source: &[char], part: &View) -> Vec<(String, Text)> {
     }
     let mut out = vec![];
     for local in locals {
-        let tests_re = rx(&[&cs(r"\bif\s*\(\s*(!?)\s*\(?\s*"), &local, &cs(r"\s*&\s*(?:0x8000|32768)[uU]?\s*\)?\s*\)")], 0);
-        let mut edits: Vec<Edit> = vec![];
-        for test in finditer(&tests_re, body, 0, body.len()) {
-            let (ts, te) = span(&test, 0);
-            let at = part.opening + 1 + ts;
-            let op = if group(body, &test, 1).is_empty() { "<" } else { ">=" };
-            edits.push((from_source(source, at, '('), part.opening + 1 + te, join(&[&cs("((s16) "), &local, &cs(" "), &cs(op), &cs(" 0)")])));
-        }
+        let value = join(&[&cs("(s16) "), &local]);
+        let edits: Vec<Edit> = sign_tests(body, &local, r"(?:0x8000|32768)[uU]?").iter().map(|test| test.edit(part.opening + 1, &value)).collect();
         if !edits.is_empty() {
             out.push((HALFWORD.to_string(), edit(source, &edits)));
         }
@@ -149,6 +186,15 @@ mod tests {
         let src = "void f(s16 i, s8 v) {\n    s8 w;\n    w = v;\n    if (v & 0x80) {\n        w = v + 0x48;\n    }\n    T[i] = w;\n}\n";
         let out = run(src);
         assert!(out.iter().any(|c| c.contains("if (v < 0) {")), "{out:?}");
+    }
+
+    #[test]
+    fn a_sign_test_that_is_one_conjunct_keeps_the_ifs_parenthesis() {
+        let src = "void f(void) {\n    s16 v;\n    v = g();\n    if (!(v & 0x8000) && (h() <= 0)) {\n        k();\n    }\n    while (i && (v & 0x8000)) {\n        k();\n    }\n}\n";
+        let out = run(src);
+        assert!(out.iter().any(|c| c.contains("if (((s16) v >= 0) && (h() <= 0)) {") && c.contains("while (i && ((s16) v < 0)) {")), "{out:?}");
+        let whole = run("void f(void) {\n    s16 v;\n    v = g();\n    if (!(v & 0x8000)) {\n        k();\n    }\n}\n");
+        assert!(whole.iter().any(|c| c.contains("if ((s16) v >= 0) {")), "{whole:?}");
     }
 
     #[test]
