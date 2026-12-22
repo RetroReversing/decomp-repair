@@ -553,6 +553,17 @@ fn declared_type_can_ask_for_a_64_bit_integer() {
 }
 
 #[test]
+fn declared_type_reads_a_later_name_of_a_comma_declaration() {
+    let text = r#"{"schema": 1, "id": "wide", "families": ["wide"], "sites": [
+      {"match": "\\b(?P<v>@IDENT@) & (?P<k>0x[0-9A-F]+)", "where": [{"declared_type": {"group": "v", "kind": "integer"}}],
+       "replace": "(s32){v} & {k}"}], "children": {"all": "wide"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "wide.json").unwrap();
+    assert!(!rule.apply("void f(void) {\n    u32 t0, d;\n\n    if (d & 0x7FF) g();\n}\n", "f", "", "").is_empty());
+    assert!(!rule.apply("void f(void) {\n    s32 *p, n;\n\n    if (n & 0x7FF) g();\n}\n", "f", "", "").is_empty());
+    assert!(rule.apply("void f(void) {\n    s32 n, *p;\n\n    if (p & 0x7FF) g();\n}\n", "f", "", "").is_empty());
+}
+
+#[test]
 fn a_site_place_that_is_not_known_is_refused_with_a_sentence() {
     let with = |place: &str| rule_with(|m| {
         m.retain(|(k, _)| k != "sites");

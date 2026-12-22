@@ -243,7 +243,9 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
 }
 
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
-    let pattern = format!(r"\b{types}\s+{}\s*[;,=)\[]", escape(name).iter().collect::<String>());
+    // earlier declarators of the same statement may stand before the name (`u32 t0, d;`); a pointer one keeps its `*`
+    let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
+    let pattern = format!(r"\b{types}\s+{earlier}{}\s*[;,=)\[]", escape(name).iter().collect::<String>());
     super::rx(&[&cs(&pattern)], 0).search(slice(&part.clean, top, part.end), 0).is_some()
 }
 
