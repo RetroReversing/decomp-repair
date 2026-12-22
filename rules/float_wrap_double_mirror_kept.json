@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_wrap_double_mirror_kept",
+  "description": "The two loops of `float_wrap_double_mirror_while` whatever reads the f64 copy afterwards: the loops run on the f32 and the copy is set once after them, `d = (f64) v;`. Case: a 121-instruction N64 hue/saturation/lightness to RGB conversion (IDO 5.3 -O2 -mips2 -G 0), m2c's draft 1661 -> 1317, the same instructions as with the copy gone.",
+  "families": [
+    "float_wrap_double_mirror_kept"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\(f32\\) \\((?P<e>[^;{}]+)\\);\\s*(?P<d>@IDENT@) = \\(f64\\) (?P=v);\\s*if \\((?P=d) > (?P<k>[0-9]+\\.[0-9]+f?)\\) \\{\\s*do \\{\\s*(?P=v) = \\(f32\\) \\((?P=d) - (?P=k)\\);\\s*(?P=d) = \\(f64\\) (?P=v);\\s*\\} while \\((?P=d) > (?P=k)\\);\\s*\\}\\s*if \\((?P=d) < (?P<z>[0-9]+\\.[0-9]+f?)\\) \\{\\s*do \\{\\s*(?P=v) = \\(f32\\) \\((?P=d) \\+ (?P<s>[0-9]+\\.[0-9]+f?)\\);\\s*(?P=d) = \\(f64\\) (?P=v);\\s*\\} while \\((?P=d) < (?P=z)\\);\\s*\\}\\n",
+      "replace": "{l}{v} = (f32) ({e});\n{l}while ({v} > {k}) {\n{l}    {v} -= {k};\n{l}}\n{l}while ({v} < {z}) {\n{l}    {v} += {s};\n{l}}\n{l}{d} = (f64) {v};\n"
+    }
+  ],
+  "children": {
+    "all": "float_wrap_double_mirror_kept"
+  }
+}

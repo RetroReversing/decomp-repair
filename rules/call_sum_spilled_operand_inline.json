@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "call_sum_spilled_operand_inline",
+  "description": "`a = f(x); b = f(y) + a;`, with `a` read nowhere after, is one sum of two calls, `b = f(x) + f(y);`: the slot m2c names is where the compiler keeps the first result across the second call, not a local. Left as a local it takes a frame home of its own. Case: a 121-instruction N64 hue/saturation/lightness to RGB conversion (IDO 5.3 -O2 -mips2 -G 0), m2c's draft 968 -> 966 alone, and its orphaned local then goes with `unread_stack_scalars_drop`.",
+  "families": [
+    "call_sum_spilled_operand_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<f>@IDENT@)\\((?P<x>[^;{}]+)\\);\\s*(?P<b>@IDENT@) = (?P=f)\\((?P<y>[^;{}]+)\\) \\+ (?P=a);(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{l}{b} = {f}({x}) + {f}({y});"
+    }
+  ],
+  "children": {
+    "all": "call_sum_spilled_operand_inline"
+  }
+}

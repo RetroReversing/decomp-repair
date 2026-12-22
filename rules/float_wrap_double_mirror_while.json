@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_wrap_double_mirror_while",
+  "description": "m2c writes `while (h > 3.0) { h -= 3.0; } while (h < 0.0) { h += 3.0; }` on an f32 as two guarded `do { } while` loops over an f64 copy of it (`d = (f64) v;`), because IDO keeps the promoted value in a register of its own. The loops on the float itself, and the three later `(f32) (d - K)` arguments read from it. Case: a 121-instruction N64 hue/saturation/lightness to RGB conversion (IDO 5.3 -O2 -mips2 -G 0), m2c's draft 1661 -> 1317. `float_wrap_double_mirror_kept` is the same with any other number of later reads.",
+  "families": [
+    "float_wrap_double_mirror_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = \\(f32\\) \\((?P<e>[^;{}]+)\\);\\s*(?P<d>@IDENT@) = \\(f64\\) (?P=v);\\s*if \\((?P=d) > (?P<k>[0-9]+\\.[0-9]+f?)\\) \\{\\s*do \\{\\s*(?P=v) = \\(f32\\) \\((?P=d) - (?P=k)\\);\\s*(?P=d) = \\(f64\\) (?P=v);\\s*\\} while \\((?P=d) > (?P=k)\\);\\s*\\}\\s*if \\((?P=d) < (?P<z>[0-9]+\\.[0-9]+f?)\\) \\{\\s*do \\{\\s*(?P=v) = \\(f32\\) \\((?P=d) \\+ (?P<s>[0-9]+\\.[0-9]+f?)\\);\\s*(?P=d) = \\(f64\\) (?P=v);\\s*\\} while \\((?P=d) < (?P=z)\\);\\s*\\}\\n(?P<t1>[^{}]*?)\\(f32\\) \\((?P=d) (?P<o1>[-+*]) (?P<t2>[^{}]*?)\\(f32\\) \\((?P=d) (?P<o2>[-+*]) (?P<t3>[^{}]*?)\\(f32\\) \\((?P=d) (?P<o3>[-+*]) (?![\\s\\S]*\\b(?P=d)\\b)",
+      "replace": "{l}{v} = (f32) ({e});\n{l}while ({v} > {k}) {\n{l}    {v} -= {k};\n{l}}\n{l}while ({v} < {z}) {\n{l}    {v} += {s};\n{l}}\n{t1}(f32) ({v} {o1} {t2}(f32) ({v} {o2} {t3}(f32) ({v} {o3} "
+    }
+  ],
+  "children": {
+    "all": "float_wrap_double_mirror_while"
+  }
+}
