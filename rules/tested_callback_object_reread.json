@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "tested_callback_object_reread",
+  "description": "A callback object held in an m2c `register` local, `t = (T *) *f; if (t != NULL) { t->fn(t, ...); }`, written as the source had it, the member read at every use: `if (*f != NULL) { ((T *) *f)->fn((T *) *f, ...); }`. IDO -O1 gives each `register` local a saved register and ugen itself keeps the member it has just loaded in one `$t` register through the test and the call, so the local costs an extra `$s` register and its save. Taken only where the target has a `jalr`, the arm is that one call, there is no `else`, and the local is not read afterwards (it may be assigned again). The local is left declared; `unused_scalar_local` drops it. Case: an audio filter's parameter setter of an N64 game (101 instructions, ido-5.3 -O1 -mips1), three sites, 541 -> 437 alone, 359 -> 37 after `ido_two_copies_null_guard`, then 0 (`unused_scalar_local`, `allocation_lever`).",
+  "families": [
+    "tested_callback_object_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<c>\\([\\w \\t]+\\*+[ \\t]*\\)\\s*)?(?P<e>\\*\\s*(?!(?P=t)\\b)@IDENT@|\\(\\s*\\*\\s*(?!(?P=t)\\b)@IDENT@\\s*\\)|(?!(?P=t)\\b)@IDENT@(?:->|\\.)[\\w.>\\[\\]\\-]*)\\s*;[ \\t]*\\n(?P<i>[ \\t]*)if\\s*\\(\\s*(?P=t)\\s*(?:!=\\s*(?:NULL|0)\\s*)?\\)(?P<o>\\s*\\{\\s*)(?P=t)\\s*->\\s*(?P<m>@IDENT@)\\s*\\(\\s*(?P=t)\\b(?P<args>(?:(?!\\b(?P=t)\\b)[^;{}])*)\\)\\s*;(?P<z>\\s*\\})(?!\\s*else\\b)(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b\\s*(?:[^=\\s]|=\\s*=|=[^;=]*\\b(?P=t)\\b))",
+      "replace": "{lead}if ({e:strip} != NULL){o}({c:strip} {e:strip})->{m}({c:strip} {e:strip}{args});{z}"
+    }
+  ],
+  "children": {
+    "all": "tested_callback_object_reread"
+  }
+}
