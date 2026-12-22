@@ -228,7 +228,9 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         Ok(c) => c,
         Err(error) => return Some(vec![format!("\"match\" is not a valid regular expression: {error}")]),
     };
-    let chars: Vec<char> = expanded.chars().collect();
+    // the balanced tokens nest repeats on purpose (and cannot run away): the author's own pattern is what is checked
+    let written = pattern.replace("@PARENS@", "x").replace("@BODY@", "x");
+    let chars: Vec<char> = rules::expand(&written).chars().collect();
     if rules::fail_on_repeated_group(&chars) {
         return Some(vec!["\"match\" repeats a group that itself repeats (like (a+)+), which can run for ever: write it without".into()]);
     }
