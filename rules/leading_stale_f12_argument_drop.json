@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "leading_stale_f12_argument_drop",
+  "description": "A call whose first argument m2c took from a float the caller left in $f12, with the caller's arg0 second: the target sets $a0 and never $a1 or $f12 in the call's block, so the callee takes (arg0, arg1, ...) and the float is not an argument. The call and the callee's prototype rewritten together (a leading float would take $f12 and push arg0 into $a1). Case: an N64 float helper caller (KMC GCC 2.7.2 -G0 -mips3 -O2), 65 -> 0.",
+  "families": [
+    "leading_stale_f12_argument_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<pre>[ \\t]*(?:extern[ \\t]+)?[\\w \\t\\*]*?\\b(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*)(?:f32|float)[ \\t]*,[ \\t]*(?P<p2>[\\w \\t]*\\*)[ \\t]*,",
+      "where": [
+        {
+          "asm_matches": "(?:^glabel [^\\n]*\\n|:\\n)(?=(?:(?!\\njal )[^:])*? \\$a0,)(?:(?! \\$a1,)(?! \\$fa0,)[^:])*\\njal {callee}\\n(?![^\\n ]* \\$a1,)(?![^\\n ]* \\$fa0,)"
+        }
+      ],
+      "replace": "{pre}{p2:strip}, void *,"
+    },
+    {
+      "match": "(?P<head>\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\()[ \\t]*arg\\d+[ \\t]*,[ \\t]*arg0[ \\t]*,",
+      "where": [
+        {
+          "asm_matches": "(?:^glabel [^\\n]*\\n|:\\n)(?=(?:(?!\\njal )[^:])*? \\$a0,)(?:(?! \\$a1,)(?! \\$fa0,)[^:])*\\njal {callee}\\n(?![^\\n ]* \\$a1,)(?![^\\n ]* \\$fa0,)"
+        }
+      ],
+      "replace": "{head}arg0, arg1,"
+    }
+  ],
+  "children": {
+    "all": "leading_stale_f12_argument_drop"
+  }
+}
