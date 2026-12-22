@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "unsigned_float_bias_fold",
+  "families": [
+    "unsigned_float_bias_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Fold m2c's unsigned-to-float 4294967296.0f bias expansion (`f = (f32)expr; if (expr < 0) f += 4294967296.0f; dst = f;`) back into a direct unsigned-to-float cast (`dst = (f32)(u32)(*(u8 *)(...))` when m2c mis-typed a byte-table read as `*(s16 *)(...)` against `lbu` in target asm, or `dst = (f32)(u32)(expr)` in general). IDO emits `mtc1; bgez; cvt.s.w; lui 0x4F80; mtc1; nop; add.s` directly for `(f32)(u8)` / `(f32)(u32)`. Controlled measurement on `aero-fighters-assaul` `func_80314FC4` (`ido-7.1 -O2 -mips2`): 1372 -> 1177 alone, 1372 -> 692 combined with `zeroed_field_table_index`.",
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<floc>@IDENT@)\\s*=\\s*\\(\\s*f32\\s*\\)\\s*\\*\\(\\s*s16\\s*\\*\\s*\\)\\s*\\((?P<addr>[^;\\n]+?)\\)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\*\\(\\s*s16\\s*\\*\\s*\\)\\s*\\((?P=addr)\\)\\s*<\\s*0\\s*\\)\\s*(?:\\{[ \\t]*\\n)?[ \\t]*(?P=floc)\\s*\\+=\\s*4294967296\\.0f\\s*;[ \\t]*(?:\\n[ \\t]*\\})?\\n[ \\t]*(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?P=floc)\\s*;",
+      "where": [
+        {
+          "asm_matches": "0x4[fF]800000"
+        },
+        {
+          "asm_matches": "\\blbu\\b"
+        }
+      ],
+      "replace": "{lead}{dst:strip} = (f32)(u32)(*(u8 *)({addr:strip}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<expr>[^;\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<floc>@IDENT@)\\s*=\\s*\\(\\s*f32\\s*\\)\\s*(?P=tmp)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=tmp)\\s*<\\s*0\\s*\\)\\s*(?:\\{[ \\t]*\\n)?[ \\t]*(?P=floc)\\s*\\+=\\s*4294967296\\.0f\\s*;[ \\t]*(?:\\n[ \\t]*\\})?\\n[ \\t]*(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?P=floc)\\s*;",
+      "where": [
+        {
+          "asm_matches": "0x4[fF]800000"
+        },
+        {
+          "group_differs": {
+            "group": "floc",
+            "from": [
+              "tmp"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst:strip} = (f32)(u32)({expr:strip});"
+    }
+  ],
+  "children": {
+    "all": "unsigned_float_bias_fold"
+  }
+}

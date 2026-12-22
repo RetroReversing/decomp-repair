@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 96,
-  "description": "Rewrite a byte-table lookup at constant index `0` followed by storing `0` to a struct field (`tmp = T[0]; p->a = T[0]; p->idx = 0; ... p->b = (f32)(T2[tmp]);` or `p->a = T[0]; p->idx = 0;`) into storing `0` to `p->idx` first and indexing `T[p->idx]` (and `T2[p->a]`). Under IDO -O2, m2c folds `andi $t2, $zero, 0xff; addu; lbu` to `T[0]` and drops the `andi ... 0xff` masks. Gated on `andi $r, $zero, 0xff` in the target assembly.",
+  "description": "Rewrite a byte-table lookup at constant index `0` beside storing `0` to a struct field (`tmp = T[0]; p->a = T[0]; p->idx = 0; ... p->b = (f32)(T2[tmp]);`, `p->a = T[0]; p->idx = 0;`, or `p->idx = 0; p->a = T[0]; ... *(f32 *)(p + off) = T2[0];`) into storing `0` to `p->idx` first and indexing `T[p->idx]` (and `(f32)((u8 *)T2)[p->idx]` or `T2[p->a]`). Under IDO -O2, m2c folds `andi $t2, $zero, 0xff; addu; lbu` to `T[0]` and drops the `andi ... 0xff` masks. Gated on `andi $r, $zero, 0xff` in the target assembly. Controlled measurement on `aero-fighters-assaul` `func_80314FC4` (`ido-7.1 -O2 -mips2`): 1372 -> 887.",
   "gate": [
     {
       "asm_has": [
@@ -21,7 +21,7 @@
       "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<tbl>@IDENT@)\\[0\\]\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?:\\(\\s*(?P=tbl)\\[0\\]\\s*\\)|(?P=tbl)\\[0\\]|(?P=tmp))\\s*;[ \\t]*\\n[ \\t]*(?P<idx>[^;={}\\n]+?)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?)[ \\t]*(?P<pre>[^;\\n]*?(?P<tbl2>@IDENT@)\\[)(?P=tmp)(?P<post>\\][^;\\n]*;)",
       "where": [
         {
-          "asm_matches": "andi \\$\\w+, \\$zero, 0x[fF][fF]"
+          "asm_matches": "andi\\s+\\$\\w+,\\s*\\$zero,\\s*0x[fF][fF]"
         },
         {
           "group_differs": {
@@ -38,7 +38,7 @@
       "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?:\\(\\s*(?P<tbl>@IDENT@)\\[0\\]\\s*\\)|(?P<tbl_plain>@IDENT@)\\[0\\])\\s*;[ \\t]*\\n[ \\t]*(?P<idx>[^;={}\\n]+?)\\s*=\\s*0\\s*;",
       "where": [
         {
-          "asm_matches": "andi \\$\\w+, \\$zero, 0x[fF][fF]"
+          "asm_matches": "andi\\s+\\$\\w+,\\s*\\$zero,\\s*0x[fF][fF]"
         },
         {
           "group_differs": {
@@ -50,6 +50,23 @@
         }
       ],
       "replace": "{lead}{idx:strip} = 0;\n{lead}{dst:strip} = {tbl}{tbl_plain}[{idx:strip}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<idx>[^;={}\\n]+?)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<dst1>[^;={}\\n]+?)\\s*=\\s*(?P<tbl1>@IDENT@)\\[0\\]\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?)[ \\t]*(?P<dst2>\\*\\(\\s*f32\\s*\\*\\s*\\)[^;={}\\n]+?)\\s*=\\s*(?P<tbl2>@IDENT@)\\[0\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "andi\\s+\\$\\w+,\\s*\\$zero,\\s*0x[fF][fF]"
+        },
+        {
+          "group_differs": {
+            "group": "dst1",
+            "from": [
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{idx:strip} = 0;\n{lead}{dst1:strip} = {tbl1}[{idx:strip}];\n{mid}{lead}{dst2:strip} = (f32)((u8 *){tbl2})[{idx:strip}];"
     }
   ],
   "children": {
