@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "paired_member_stores_values_held",
+  "description": "Two float computations stored one after the other to two members through one pointer, `center->x = (a->x + b->x) * 0.5f; center->y = (a->y + b->y) * 0.5f;`, with both values computed into block locals first and the two stores after them. The target tells: the second value's `mul.s` comes before the first value's `swc1`. The stores may alias the loads, so KMC GCC 2.7.2 cannot sink the first store under the second computation by itself; only locals holding both values give that order. The order changes what the program computes if the second value reads the first stored member, so such a second value is not matched, and the judge decides for aliases. Case: an 86-instruction N64 smallest-enclosing-circle function (KMC GCC 2.7.2 -O2 -g): 555 -> 20 on its best, then compound_operand_split and minus_step to 0.",
+  "families": [
+    "paired_member_stores_values_held"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>[A-Za-z_]\\w*)->(?P<m1>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*[-+*/][^;{}=\\n]*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)->(?P<m2>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]*[-+*/][^;{}=\\n]*)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^mul\\.s [\\s\\S]*?^mul\\.s [\\s\\S]*?^swc1 [\\s\\S]*?^swc1 "
+        }
+      ],
+      "replace": "{i}{\n{i}    __typeof__({p}->{m1}) held_first = {e1};\n{i}    __typeof__({p}->{m2}) held_second = {e2};\n{i}    {p}->{m1} = held_first;\n{i}    {p}->{m2} = held_second;\n{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "paired_member_stores_values_held"
+  }
+}
