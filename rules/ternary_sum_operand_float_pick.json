@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "ternary_sum_operand_float_pick",
+  "description": "A float sum whose right operand picks one of two float globals with a conditional expression, `x = e + (c ? A : B);`, written with the pick made first into a block-local `f32` set in an `if`/`else`: `{ f32 picked; if (c) { picked = A; } else { picked = B; } x = e + picked; }`. GCC 2.7.2 evaluates the sum's left operand before the `?:` branches, so `e`'s load comes first and the chosen global is loaded in each arm after it; with the pick made first each arm loads its global into a register and the shared tail loads `e` and adds it, as the target has it (`bnez; ..; lwc1 $f2, %lo(A); j; ..; lwc1 $f2, %lo(B); ..; lwc1 $f0, e; add.s $f0, $f0, $f2`). Both globals must be loaded with `lwc1` in the target, which is what makes the local `f32`. KMC GCC 2.7.2 -G0 -mips3 -O2, a 158-instruction N64 function placing four points through a matrix: 3045 -> 695 (twice, the two arms of a mirror test), then join_store_into_leaves and outer_cursor_entry_copy to 0.",
+  "families": [
+    "ternary_sum_operand_float_pick",
+    "ternary_sum_operand_float_pick_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<lhs>[^\\n;=<>!?{}]+?) = (?P<e>[^\\n;=?:{}]+?) \\+ \\((?P<c>[^\\n;?:{}]+?) \\? (?P<a>@IDENT@) : (?P<b>@IDENT@)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({a}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({b}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{i}{\n{i}    f32 picked;\n{i}    if ({c:strip}) {\n{i}        picked = {a};\n{i}    } else {\n{i}        picked = {b};\n{i}    }\n{i}    {lhs:strip} = {e:strip} + picked;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_sum_operand_float_pick",
+    "each": {
+      "family": "ternary_sum_operand_float_pick_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
