@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "truncation_chain_locals",
+  "description": "An `||` chain of float values truncated to integers and tested, `if ((s32) a != 0 || (s32) b != 0 || (s32) c != 0) { .. }`, with every truncation taken into a local before the test: the target converts all operands (trunc.w.s) ahead of the first branch, where the chain as written converts each only when reached. Case: a SN GCC 2.8.1 -O2 movement update: 705 -> 0.",
+  "families": [
+    "truncation_chain_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*\\(s32\\) (?P<a>@IDENT@) != 0\\s*\\)\\s*\\|\\|\\s*\\(\\s*\\(s32\\) (?P<b>@IDENT@) != 0\\s*\\)\\s*\\|\\|\\s*\\(\\s*\\(s32\\) (?P<c>@IDENT@) != 0\\s*\\)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\n]*else\\b)",
+      "replace": "{lead}{\n{lead}    s32 truncated_a = (s32) {a};\n{lead}    s32 truncated_b = (s32) {b};\n{lead}    s32 truncated_c = (s32) {c};\n{lead}    if ((truncated_a != 0) || (truncated_b != 0) || (truncated_c != 0)) {{body}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*\\(s32\\) (?P<a>@IDENT@) != 0\\s*\\)\\s*\\|\\|\\s*\\(\\s*\\(s32\\) (?P<b>@IDENT@) != 0\\s*\\)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\n]*else\\b)",
+      "replace": "{lead}{\n{lead}    s32 truncated_a = (s32) {a};\n{lead}    s32 truncated_b = (s32) {b};\n{lead}    if ((truncated_a != 0) || (truncated_b != 0)) {{body}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "truncation_chain_locals"
+  }
+}
