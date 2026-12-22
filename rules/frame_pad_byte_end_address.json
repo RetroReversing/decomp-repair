@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "frame_pad_byte_end_address",
+  "description": "A byte scalar declared right after the search's frame pad (`u8 __repair_frame[N]; u8 spXX;`) and named nowhere but through its address (`&spXX`), where the target takes `$sp + 0xXX`: it is the end pointer of a stack buffer the pad stands for (a loop writes down from it and compares against it), written as that, `u8 __repair_frame[N + 4];` with every `&spXX` as `(__repair_frame + sizeof (__repair_frame))` and the scalar gone. GCC 2.7.2 rounds a large array's slot to 8 bytes, so a byte declared after the pad sits at `$sp + N` or 8 above it (a pad of N + 4: frame 0x138 -> 0x140), never at the address m2c named it for; only the buffer's own end is there. One site per count of uses (1 to 4), each the declaration through its last use. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 2 -> 0 on a 55-instruction N64 printf exponent writer (sign, then the digits reversed into a stack buffer and copied out), the last step after its offset stores were written as `*p++` and its duplicate returns merged.",
+  "families": [
+    "frame_pad_byte_end_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pt>u8|s8|char)[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?P<n>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*(?:u8|s8|char)[ \\t]+sp(?P<off>[0-9A-Fa-f]+)[ \\t]*;[ \\t]*\\n(?P<g0>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?P<g1>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?P<g2>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?P<g3>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?![\\s\\S]*\\bsp(?P=off)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{off}$"
+        }
+      ],
+      "replace": "{lead}{pt} __repair_frame[{n} + 4];\n{g0}(__repair_frame + sizeof (__repair_frame)){g1}(__repair_frame + sizeof (__repair_frame)){g2}(__repair_frame + sizeof (__repair_frame)){g3}(__repair_frame + sizeof (__repair_frame))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pt>u8|s8|char)[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?P<n>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*(?:u8|s8|char)[ \\t]+sp(?P<off>[0-9A-Fa-f]+)[ \\t]*;[ \\t]*\\n(?P<g0>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?P<g1>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?P<g2>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?![\\s\\S]*\\bsp(?P=off)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{off}$"
+        }
+      ],
+      "replace": "{lead}{pt} __repair_frame[{n} + 4];\n{g0}(__repair_frame + sizeof (__repair_frame)){g1}(__repair_frame + sizeof (__repair_frame)){g2}(__repair_frame + sizeof (__repair_frame))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pt>u8|s8|char)[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?P<n>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*(?:u8|s8|char)[ \\t]+sp(?P<off>[0-9A-Fa-f]+)[ \\t]*;[ \\t]*\\n(?P<g0>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?P<g1>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?![\\s\\S]*\\bsp(?P=off)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{off}$"
+        }
+      ],
+      "replace": "{lead}{pt} __repair_frame[{n} + 4];\n{g0}(__repair_frame + sizeof (__repair_frame)){g1}(__repair_frame + sizeof (__repair_frame))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pt>u8|s8|char)[ \\t]+__repair_frame[ \\t]*\\[[ \\t]*(?P<n>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*(?:u8|s8|char)[ \\t]+sp(?P<off>[0-9A-Fa-f]+)[ \\t]*;[ \\t]*\\n(?P<g0>(?:(?!\\bsp(?P=off)\\b)[\\s\\S])*?)&[ \\t]*sp(?P=off)\\b(?![\\s\\S]*\\bsp(?P=off)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{off}$"
+        }
+      ],
+      "replace": "{lead}{pt} __repair_frame[{n} + 4];\n{g0}(__repair_frame + sizeof (__repair_frame))"
+    }
+  ],
+  "children": {
+    "all": "frame_pad_byte_end_address"
+  }
+}
