@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "ido_call_arg_cursor_step_split",
+  "description": "A cursor stepped inside a call's argument, `f(x, ++p);` or `f(x, p += K, n);`, with the step written as its own statement first: `p++; f(x, p);` on the same line, `p += K;` on the line before. IDO 5.3 -g3 -O1 -mips1 then loads the cursor, steps it and stores it back before it loads the call's other arguments, as the target does; the embedded step is computed among the argument loads. An N64 save-data parser (u8 * cursor, memcpy and a field reader per record): 1950 -> 140 for the `+= 3` copies, 140 -> 60 for the pre-incremented reader calls.",
+  "families": [
+    "ido_call_arg_cursor_step_split",
+    "ido_call_arg_cursor_step_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>(?:[^;\\n={}()]+=[ \\t]*)?@IDENT@[ \\t]*\\([^;\\n{}]*?[(,][ \\t]*)\\+\\+[ \\t]*(?P<v>@IDENT@)(?P<post>[ \\t]*[,)][^;\\n{}]*;)",
+      "replace": "{lead}{v}++; {pre}{v}{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>(?:[^;\\n={}()]+=[ \\t]*)?@IDENT@[ \\t]*\\([^;\\n{}]*?[(,][ \\t]*)(?P<v>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<k>[^,();\\n{}]+?)(?P<post>[ \\t]*[,)][^;\\n{}]*;)",
+      "replace": "{lead}{v} += {k:strip};\n{lead}{pre}{v}{post}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_arg_cursor_step_split",
+    "each": {
+      "family": "ido_call_arg_cursor_step_split_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
