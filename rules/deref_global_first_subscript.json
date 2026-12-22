@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "deref_global_first_subscript",
+  "description": "A table's first element read through a dereference, `(*T)->m` or `M2C_FIELD(*T, u16 *, 4)` (m2c's spelling for `T[0]`), written as the subscript `T[0]->m`. The same C; KMC GCC 2.7.2 expands the dereference of an array name as the array's address, which cse then shares with a later `lui`/`addiu` of the table (a loop cursor set to `T`), dropping the target's second `lui` and moving every register after it, while `T[0]` is loaded from its own `lui`/`lw %lo(T)` pair. A 90-instruction N64 timer routine: 3500 -> 0 with only this edit.",
+  "families": [
+    "deref_global_first_subscript",
+    "deref_global_first_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\(\\s*\\*\\s*(?P<g>@IDENT@)\\s*\\)\\s*(?P<op>->|\\.)",
+      "replace": "{g}[0]{op}"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\s*\\*\\s*(?P<g>@IDENT@)\\s*,",
+      "replace": "M2C_FIELD({g}[0],"
+    }
+  ],
+  "children": {
+    "all": "deref_global_first_subscript",
+    "each": {
+      "family": "deref_global_first_subscript_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
