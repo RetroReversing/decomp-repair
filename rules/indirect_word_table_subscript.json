@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "indirect_word_table_subscript",
+  "description": "An indirect 4-byte table lookup through a raw byte-offset pointer load (`*(T *)(*(s32 *)((u8 *)base + OFF) + (idx * 4))`) rewritten as a typed pointer-array subscript (`(*(T **)((u8 *)base + OFF))[idx]`). In IDO 7.1 -O2, the raw integer-offset sum allocates a narrow u16 index directly into a later call-argument register ($a1) and drops the target's `move $a1, $v0`, whereas the typed pointer-array subscript keeps the index in $v0 and matches the target. Verified on N64 applySpriteProps (ido-7.1 -O2 -mips2): 115 -> 0.",
+  "families": [
+    "indirect_word_table_subscript",
+    "indirect_word_table_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<ty>(?:s32|u32|f32|int|unsigned\\s+int|void\\s*\\*|@IDENT@\\s*\\*))\\s*\\*\\s*\\)\\s*\\(\\s*\\*\\s*\\(\\s*(?:s32|u32|int|unsigned\\s+int)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<bty>u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>(?:0x[0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\+\\s*(?:\\(\\s*)?(?P<idx>[^;{}()+*]+?)\\s*\\*\\s*(?:0x)?4\\s*(?:\\)\\s*)?\\)",
+      "replace": "(*({ty} **)(({bty} *){base} + {off}))[{idx:strip}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<ty>(?:s32|u32|f32|int|unsigned\\s+int|void\\s*\\*|@IDENT@\\s*\\*))\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*)?(?P<idx>[^;{}()+*]+?)\\s*\\*\\s*(?:0x)?4\\s*(?:\\)\\s*)?\\+\\s*\\*\\s*\\(\\s*(?:s32|u32|int|unsigned\\s+int)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<bty>u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>(?:0x[0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\)",
+      "replace": "(*({ty} **)(({bty} *){base} + {off}))[{idx:strip}]"
+    }
+  ],
+  "children": {
+    "all": "indirect_word_table_subscript",
+    "each": {
+      "family": "indirect_word_table_subscript_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
