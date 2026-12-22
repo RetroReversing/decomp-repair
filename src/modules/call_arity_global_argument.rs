@@ -13,6 +13,11 @@
 //! (`addiu $aK, $zero, C`); this family appends a global the window loads with `lw`/`lh`/`lhu`/`lb`/`lbu`
 //! `$aK, %lo(SYM)(...)` when `SYM` is named in the function (declared or used) and the call has exactly K arguments.
 //!
+//! An argument register built as an address (`addiu $aK, rX, %lo(H)`) counts when the statement just before the call
+//! stores `&H` (`P = &H; h(s);`): the address was built for the call as well as the store. `P` is appended (the value
+//! argument a logging call takes, read back), then `&H`, the prototype's new parameter a `void *` (an N64 handle
+//! setter, ido-5.3 -O2: 725 -> 0).
+//!
 //! The window before a `jal` runs back to the previous call, branch or label, plus the delay slot. The callee's
 //! prototype gets the parameter too: the global's declared type (`extern T SYM;`), or `s32` when it has none; an
 //! unprototyped `f()` is left alone. The nth source call of a callee is paired with its nth `jal`.
@@ -60,12 +65,17 @@ fn note(regs: &mut Regs, ins: &str) {
     {
         return; // the instruction reads the register (a store, branch, move to a coprocessor, multiply or trap)
     }
+    let address = if op == "addiu" {
+        args.get(2).and_then(|a| a.strip_prefix("%lo(")).and_then(|a| a.strip_suffix(')')).map(|s| format!("&{}", s.trim()))
+    } else {
+        None
+    };
     let global = if LOADS.contains(&op) {
         args.get(1).and_then(|a| a.strip_prefix("%lo(")).and_then(|a| a.split(')').next()).map(|s| s.trim().to_string())
     } else {
         None
     };
-    regs[k] = Some(global.filter(|s| !s.is_empty() && !s.contains('+')));
+    regs[k] = Some(global.or(address).filter(|s| !s.is_empty() && s != "&" && !s.contains('+')));
 }
 
 /// (callee, registers set) of each `jal`, in order.
@@ -137,6 +147,31 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
                 continue;
             }
             let Some(Some(sym)) = &regs[n] else { continue };
+            if let Some(held) = sym.strip_prefix('&') {
+                // `P = &held;` immediately before this call, which starts its own statement
+                let stored = re(&format!(
+                    r"([A-Za-z_]\w*(?:(?:\.|->)\w+|\[\w]+\])*)\s*=\s*(?:\([^()=;]*\)\s*)?&\s*{held}\s*;\s*(?:[A-Za-z_][\w.>\[\]-]*\s*=\s*)?$"
+                ));
+                let before = &clean[part.opening..m[0].unwrap()];
+                let Some(store) = stored.search(before, 0) else { continue };
+                let place = text(before, store[2].unwrap(), store[3].unwrap());
+                let proto_edit = match (&tys, explicit) {
+                    (Some(t), Some(_)) => {
+                        let at = t.last().map(|l| trim_span(clean, l.0, l.1).1).unwrap();
+                        Some((at, at, cs(", void *")))
+                    }
+                    _ => None,
+                };
+                if explicit.map_or(false, |t| t.len() != n) {
+                    continue;
+                }
+                for argument in [place, format!("&{held}")] {
+                    let mut edits: Vec<_> = proto_edit.iter().cloned().collect();
+                    edits.push((close, close, cs(&format!(", {argument}"))));
+                    out.push((cs(FAMILY), edit(source, &edits)));
+                }
+                continue;
+            }
             if finditer(&re(&format!(r"\b{sym}\b")), clean, part.opening, part.end).is_empty() {
                 continue;
             }
@@ -197,6 +232,17 @@ mod tests {
         assert!(all(SRC, &ASM.replace("lw $a1, %lo(D_8007B1A0)($v1)", "addiu $a1, $v1, 4")).is_empty());
         let other = ASM.replace("lw $a1, %lo(D_8007B1A0)($v1)\n", "lw $a1, %lo(D_8007B1A0)($v1)\n/* 6 6 */ lw $a1, %lo(D_80001234)($v1)\n");
         assert!(all(SRC, &other).is_empty());
+    }
+
+    #[test]
+    fn an_address_stored_just_before_the_call_is_appended_read_back_first() {
+        let src = "extern s32 G;\nextern s32 *P[];\ns32 h(s32 *);\nvoid f(void) {\n    P[0] = (void *) &G;\n    h(&S);\n}\n";
+        let asm = "glabel f\n/* 0 0 */ lui $a2, %hi(G)\n/* 4 4 */ addiu $a1, $a2, %lo(G)\n/* 8 8 */ lui $a0, %hi(S)\n/* c c */ sw $a1, 0x0($v0)\n/* 10 10 */ jal h\n/* 14 14 */ addiu $a0, $a0, %lo(S)\n";
+        let v = all(src, asm);
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert!(v[0].contains("s32 h(s32 *, void *);") && v[0].contains("h(&S, P[0]);"), "{}", v[0]);
+        assert!(v[1].contains("h(&S, &G);"), "{}", v[1]);
+        assert!(all(&src.replace("    h(&S);", "    g();\n    h(&S);"), asm).is_empty());
     }
 
     #[test]

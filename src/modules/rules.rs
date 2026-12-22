@@ -537,8 +537,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             Place::Helpers => helper_spans(&part, name),
         };
         for hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, &part.clean, from, to)) {
-            let start = hit[0].unwrap();
-            if taken.iter().any(|&(a, b)| a <= start && start < b) {
+            let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
+            // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
+            // span and ran into it put both edits into one child, which no compiler took.
+            if taken.iter().any(|&(a, b)| if start == end { a <= start && start < b } else { start < b && a < end }) {
                 continue;
             }
             let mut captured: Vec<(String, Text)> = vec![];

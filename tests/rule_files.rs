@@ -820,3 +820,16 @@ fn a_required_site_holds_back_the_other_sites() {
     let narrow = rule.apply("u16 f(void) {\n    return g();\n}\n", "f", asm, "");
     assert!(narrow.iter().any(|(_, c)| c.contains("void f(void)") && c.contains("g();\n    return;")), "{narrow:?}");
 }
+
+#[test]
+fn a_later_site_that_starts_before_a_taken_span_and_runs_into_it_is_skipped() {
+    let rule = rf::parse_rule(
+        r#"{"schema": 1, "id": "overlap", "families": ["overlap"],
+  "sites": [{"match": "b(?P<x>c)", "replace": "X"}, {"match": "ab(?P<x>c)", "replace": "Y"}],
+  "children": {"all": "overlap"}}"#,
+        "x",
+    )
+    .unwrap();
+    let out = rule.apply("void f(void)\n{\n    abc();\n}\n", "f", "", "");
+    assert_eq!(out, [("overlap".to_string(), "void f(void)\n{\n    aX();\n}\n".to_string())]);
+}
