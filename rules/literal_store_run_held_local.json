@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "literal_store_run_held_local",
+  "description": "write a run of constant stores that follows two stores of locals through one block-scoped local, its first value set above those stores (`*a = x; *b = y; *c = K1; *d = K2;` -> `{ s32 lit_hold; lit_hold = K1; *a = x; *b = y; *c = lit_hold; lit_hold = K2; *d = lit_hold; }`).  KMC GCC 2.7.2 then loads K1 into the register every constant reuses before the two stores, as the target does; with literals each constant gets its own register and K1 is loaded after them.  An N64 racing game's init routine: 300 -> 0 (`gcc-2.7.2-kmc -G0 -mips3 -O2`).",
+  "families": [
+    "literal_store_run_held_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<p1>do\\s*\\{\\s*[^;{}]*=\\s*@IDENT@\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|[^\\s;{}][^;{}]*=\\s*@IDENT@\\s*;)\\s*(?P<p2>do\\s*\\{\\s*[^;{}]*=\\s*@IDENT@\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|[^\\s;{}][^;{}]*=\\s*@IDENT@\\s*;)\\s*(?P<l1>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<l2>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<l3>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<l4>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;",
+      "replace": "{\n    s32 lit_hold;\n    lit_hold = {k1};\n    {p1}\n    {p2}\n    {l1} = lit_hold;\n    lit_hold = {k2};\n    {l2} = lit_hold;\n    lit_hold = {k3};\n    {l3} = lit_hold;\n    lit_hold = {k4};\n    {l4} = lit_hold;\n    }"
+    },
+    {
+      "match": "(?P<p1>do\\s*\\{\\s*[^;{}]*=\\s*@IDENT@\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|[^\\s;{}][^;{}]*=\\s*@IDENT@\\s*;)\\s*(?P<p2>do\\s*\\{\\s*[^;{}]*=\\s*@IDENT@\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|[^\\s;{}][^;{}]*=\\s*@IDENT@\\s*;)\\s*(?P<l1>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<l2>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<l3>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;",
+      "replace": "{\n    s32 lit_hold;\n    lit_hold = {k1};\n    {p1}\n    {p2}\n    {l1} = lit_hold;\n    lit_hold = {k2};\n    {l2} = lit_hold;\n    lit_hold = {k3};\n    {l3} = lit_hold;\n    }"
+    },
+    {
+      "match": "(?P<p1>do\\s*\\{\\s*[^;{}]*=\\s*@IDENT@\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|[^\\s;{}][^;{}]*=\\s*@IDENT@\\s*;)\\s*(?P<p2>do\\s*\\{\\s*[^;{}]*=\\s*@IDENT@\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|[^\\s;{}][^;{}]*=\\s*@IDENT@\\s*;)\\s*(?P<l1>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<l2>[^\\s;{}=][^;{}=]*?)\\s*=\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;",
+      "replace": "{\n    s32 lit_hold;\n    lit_hold = {k1};\n    {p1}\n    {p2}\n    {l1} = lit_hold;\n    lit_hold = {k2};\n    {l2} = lit_hold;\n    }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "literal_store_run_held_local",
+      "when_sites_over": 0,
+      "max": 6
+    }
+  }
+}
