@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "extreme_update_tail_into_arms",
+  "description": "A running minimum or maximum update (`if (m < v) { m = v; }`) that follows an `if`/`else` written at the end of each arm instead. In a loop the update's variable then has a reference in each arm, so global.c ranks it above values with fewer references (priority floor_log2(refs) * refs / live), and jump2 cross-jumps the two identical tails back into the one compare the target has. Written once after the join, the minimum and maximum of a text-width scan swapped saved registers with the centre parameter. KMC GCC 2.7.2 -G0 -mips3 -O2: 145 -> 30 on a 205-instruction N64 menu-layout function (with the search's do-while(0) fences stripped; with them 90 -> 150).",
+  "families": [
+    "extreme_update_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>\\([^\\n{;]*\\))[ \\t]*\\{(?P<then>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{(?P<body>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<tail>if[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*[<>]=?[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<d>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "c",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "d",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "d"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{then}\n{lead}    {tail}\n{lead}} else {{body}\n{lead}    {tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "extreme_update_tail_into_arms"
+  }
+}

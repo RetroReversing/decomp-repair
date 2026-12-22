@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "centred_width_result_accumulate",
+  "description": "An arm that centres something on a point (`w = width(s); x = c - (w >> 1); if (x < lo) { lo = x; } r = x + w;`, the right edge `r` being the value both arms set) written with the width held in `r` itself and the sum accumulated in the left edge: `r = width(s); x = c - (r >> 1); ...; x += r; r = x;`. The width then shares `r`'s pseudo, whose references in both arms rank it above the left edge in global.c (priority floor_log2(refs) * refs / live), so it takes the register the target gives it; and the sum is written into `x` and copied, because `r = x + r` makes expand_binop put the destination operand first (`addu $v1,$v1,$a0` where the target has `addu $v1,$a0,$v1`). Bare braces around the width's call (`{ { w = width(s); } }`, a stripped search fence) go with it. Only when neither the width nor the left edge is read afterwards. KMC GCC 2.7.2 -G0 -mips3 -O2: 30 -> 0 on a 205-instruction N64 menu-layout function (the width in `r` with `r += x` alone: 5; the sum's operands swapped alone: 25).",
+  "families": [
+    "centred_width_result_accumulate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<ob>[{ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;(?P<cb>[} \\t]*)\\n(?P<i2>[ \\t]*)(?!(?P=t)\\b)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?!(?P=t)\\b)(?P<a1>@IDENT@)(?P<o1>[ \\t]*[-+][ \\t]*)(?P<po>\\(?)(?P=t)\\b(?P<sh>(?:[ \\t]*(?:>>|/)[ \\t]*\\d+)?)(?P<pc>\\)?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*[<>]=?[ \\t]*(?!(?:(?P=t)|(?P=x))\\b)(?P<l>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<i4>[ \\t]*)(?!(?:(?P=t)|(?P=x)|(?P=l)|(?P=a1))\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:(?P=x)[ \\t]*\\+[ \\t]*(?P=t)|(?P=t)[ \\t]*\\+[ \\t]*(?P=x))[ \\t]*;(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=x)\\b)",
+      "replace": "{i1}{v} = {call};\n{i2}{x} = {a1}{o1}{po}{v}{sh}{pc};{mid}{i4}{x} += {v};\n{i4}{v} = {x};"
+    },
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<ob>[{ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;(?P<cb>[} \\t]*)\\n(?P<i2>[ \\t]*)(?!(?P=t)\\b)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?!(?P=t)\\b)(?P<a1>@IDENT@)(?P<o1>[ \\t]*[-+][ \\t]*)(?P<po>\\(?)(?P=t)\\b(?P<sh>(?:[ \\t]*(?:>>|/)[ \\t]*\\d+)?)(?P<pc>\\)?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*[<>]=?[ \\t]*(?!(?:(?P=t)|(?P=x))\\b)(?P<l>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<i4>[ \\t]*)\\{[ \\t]*s32[ \\t]+(?P<ha>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<p1>(?P=t)|(?P=x))\\b[ \\t]*\\)?[ \\t]*;[ \\t]*s32[ \\t]+(?P<hb>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?!(?P=p1)\\b)(?:(?P=t)|(?P=x))\\b[ \\t]*\\)?[ \\t]*;[ \\t]*(?!(?:(?P=t)|(?P=x)|(?P=l)|(?P=a1))\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:(?P=hb)[ \\t]*\\+[ \\t]*(?P=ha)|(?P=ha)[ \\t]*\\+[ \\t]*(?P=hb))[ \\t]*;[ \\t]*\\}(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=x)\\b)",
+      "replace": "{i1}{v} = {call};\n{i2}{x} = {a1}{o1}{po}{v}{sh}{pc};{mid}{i4}{x} += {v};\n{i4}{v} = {x};"
+    },
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<ob>[{ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;(?P<cb>[} \\t]*)\\n(?P<i2>[ \\t]*)(?!(?P=t)\\b)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?!(?P=t)\\b)(?P<a1>@IDENT@)(?P<o1>[ \\t]*[-+][ \\t]*)(?P<po>\\(?)(?P=t)\\b(?P<sh>(?:[ \\t]*(?:>>|/)[ \\t]*\\d+)?)(?P<pc>\\)?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?!(?:(?P=t)|(?P=x))\\b)(?P<l>@IDENT@)[ \\t]*[<>]=?[ \\t]*(?P=x)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<i4>[ \\t]*)(?!(?:(?P=t)|(?P=x)|(?P=l)|(?P=a1))\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:(?P=x)[ \\t]*\\+[ \\t]*(?P=t)|(?P=t)[ \\t]*\\+[ \\t]*(?P=x))[ \\t]*;(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=x)\\b)",
+      "replace": "{i1}{v} = {call};\n{i2}{x} = {a1}{o1}{po}{v}{sh}{pc};{mid}{i4}{x} += {v};\n{i4}{v} = {x};"
+    },
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<ob>[{ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;(?P<cb>[} \\t]*)\\n(?P<i2>[ \\t]*)(?!(?P=t)\\b)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?!(?P=t)\\b)(?P<a1>@IDENT@)(?P<o1>[ \\t]*[-+][ \\t]*)(?P<po>\\(?)(?P=t)\\b(?P<sh>(?:[ \\t]*(?:>>|/)[ \\t]*\\d+)?)(?P<pc>\\)?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?!(?:(?P=t)|(?P=x))\\b)(?P<l>@IDENT@)[ \\t]*[<>]=?[ \\t]*(?P=x)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<i4>[ \\t]*)\\{[ \\t]*s32[ \\t]+(?P<ha>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<p1>(?P=t)|(?P=x))\\b[ \\t]*\\)?[ \\t]*;[ \\t]*s32[ \\t]+(?P<hb>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?!(?P=p1)\\b)(?:(?P=t)|(?P=x))\\b[ \\t]*\\)?[ \\t]*;[ \\t]*(?!(?:(?P=t)|(?P=x)|(?P=l)|(?P=a1))\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:(?P=hb)[ \\t]*\\+[ \\t]*(?P=ha)|(?P=ha)[ \\t]*\\+[ \\t]*(?P=hb))[ \\t]*;[ \\t]*\\}(?![\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=x)\\b)",
+      "replace": "{i1}{v} = {call};\n{i2}{x} = {a1}{o1}{po}{v}{sh}{pc};{mid}{i4}{x} += {v};\n{i4}{v} = {x};"
+    }
+  ],
+  "children": {
+    "all": "centred_width_result_accumulate"
+  }
+}
