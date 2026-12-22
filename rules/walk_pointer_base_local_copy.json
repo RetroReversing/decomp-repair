@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "walk_pointer_base_local_copy",
+  "description": "A pointer set to an array's start, stored into a record, kept over a call and then stepped by a loop (`p = E; ...; o->list = p; ...; f(..); ... p += 4;`), where the target emits the address in its place among the block's other values but ours emits it ahead of a constant: the start is a local of its own, declared last, and the stepped pointer is copied from it just before the call, `p_base = E; ...; o->list = p_base; ...; p = p_base; f(..);`. The register allocator then takes the start first while the scheduler no longer puts it before the constant's `li`. The only difference left was `addiu $t6, $zero, 0x3ff` and `addiu $a1, $v0, 0x148` exchanged, and no order of the block's statements, line joins or spelling of the constant moved it (some 1,500 variants). One N64 backdrop grid allocator (241 instructions, ido-5.3 -O2 -mips3 -32): 20 -> 0.",
+  "families": [
+    "walk_pointer_base_local_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<ty>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;(?P<decls>(?:[\\w\\s*;,\\[\\]]*;)?)(?P<s0>\\n(?:(?!\\b(?P=p)\\b)[^{}])*?)\\b(?P=p)[ \\t]*=(?!=)[ \\t]*(?P<e>(?:(?!\\b(?P=p)\\b)[^;{}])+);(?P<s1>(?:(?!\\b(?P=p)\\b)[^{}])*?[^=!<>;{}\\s][ \\t]*=[ \\t]*)(?P=p)[ \\t]*;(?P<s2>(?:(?!\\b(?P=p)\\b)[^{}])*?\\n)(?P<ind>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\((?:(?!\\b(?P=p)\\b)[^;{}])*\\)[ \\t]*;)(?=[\\s\\S]*\\b(?P=p)[ \\t]*(?:\\+=|\\+\\+))",
+      "replace": "{lead}{ty} *{p};{decls}\n{lead}{ty} *{p}_base;{s0}{p}_base = {e};{s1}{p}_base;{s2}{ind}{p} = {p}_base;\n{ind}{call}"
+    }
+  ],
+  "children": {
+    "all": "walk_pointer_base_local_copy"
+  }
+}
