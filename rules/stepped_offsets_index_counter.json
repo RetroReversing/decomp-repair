@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stepped_offsets_index_counter",
+  "description": "Two byte offsets stepped together as a loop's only variables, `for (a = C1, b = C2; a < LIM; a += K1, b += K2) {`, written as the element counter the game stepped, with each offset set from it at the top of the pass and the bound on the offset itself: `for (a_index = 0; C1 + a_index * K1 < LIM; a_index++) { a = C1 + a_index * K1; b = C2 + a_index * K2; ...`. The same program while the body does not assign a or b. GCC 2.7.2's loop.c makes both offsets givs of the counter and eliminates it by the bound's giv (`slti $v0, $s2, LIM` on `a`), hoisting the record base the body adds them to into its own register before the giv inits (`move $s5, $s4; addiu $s2, $zero, C1; addiu $s3, $zero, C2`); two stepped bivs leave that copy after them. A bound written as the count (`a_index < 5`) is worse. Case: a 232-instruction N64 save-checksum walk (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 60 -> 0 with counter_slot_pointer's offsets of the same walk.",
+  "families": [
+    "stepped_offsets_index_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<dt>@INTEGER@)[ \\t]+(?P<a>@IDENT@);[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)for \\((?P=a) = (?P<c1>(?:0[xX][0-9A-Fa-f]+|\\d+)), (?P<b>@IDENT@) = (?P<c2>(?:0[xX][0-9A-Fa-f]+|\\d+)); (?P=a) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+)); (?P=a) \\+= (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+)), (?P=b) \\+= (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<blead>[ \\t]*)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{dl}{dt} {a};\n{dl}{dt} {a}_index;\n{mid}{lead}for ({a}_index = 0; {c1} + {a}_index * {k1} < {lim}; {a}_index++) {\n{blead}{a} = {c1} + {a}_index * {k1};\n{blead}{b} = {c2} + {a}_index * {k2};\n{blead}"
+    }
+  ],
+  "children": {
+    "all": "stepped_offsets_index_counter"
+  }
+}

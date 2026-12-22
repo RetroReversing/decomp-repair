@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "offset_counter_cursor_element",
+  "description": "A byte-offset loop counter stepped by the same stride as a cursor that the body steps last, `p = BASE; for (k = 0; k < LIM; k += K) { BODY p += K; }`, with k read nowhere in BODY, written as the element counter and the element it picks, set at the top of the pass: `for (k = 0; k < (LIM + K - 1) / K; k++) { p = BASE + k * K; BODY }` (the bound a constant expression the compiler folds to the count). The same program while BODY does not assign p and neither is read after the loop. GCC 2.7.2's loop.c then reduces `BASE + k * K` to one giv beside the counter's own and hoists the element into a fresh register before each inner loop that adds offsets to it, where the stepped cursor is a biv used in place. Usually pays off together with counter_slot_pointer, stepped_offsets_index_counter and single_use_inline on the element (each alone is worse). Case: a 232-instruction N64 save-checksum walk over five 0x5DC-byte records (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 923 -> 0 with those three.",
+  "families": [
+    "offset_counter_cursor_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>[^;\\n=]+?);[ \\t]*\\n(?P=lead)for \\((?P<k>@IDENT@) = 0; (?P=k) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+)); (?P=k) \\+= (?P<step>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<blead>[ \\t]*)(?P<body>(?:(?!\\b(?P=k)\\b|\\b(?P=p) =[^=]|\\b(?P=p)\\+\\+|\\b(?P=p)--|\\b(?P=p) [-+]=)[\\s\\S])*?)^[ \\t]*(?P=p) \\+= (?P=step);[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\b(?P=p)\\b)(?![\\s\\S]*\\b(?P=k)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({k} = 0; {k} < ({lim} + {step} - 1) / {step}; {k}++) {\n{blead}{p} = {base} + {k} * {step};\n{blead}{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "offset_counter_cursor_element"
+  }
+}
