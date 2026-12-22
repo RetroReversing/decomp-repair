@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "bit_test_first_member",
+  "description": "A bit test of the word a global pointer points at, `(1 << i) & *G`, written as a read of a record's first member, `(1 << i) & ((struct { s32 m0; } *) G)->m0`. The load is the same, but IDO -O1 hands out the temporaries in another order (the `and` takes the shift first), so every register after it changes too. Exchanging the operands, `G[0]` and casts of the pointer change nothing (155 each). G is read as a word. Case: a 329-instruction N64 end-of-game statistics routine (IDO 5.3 -O1 -mips1), the last 155 -> 0.",
+  "families": [
+    "bit_test_first_member",
+    "bit_test_first_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    },
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<o>\\(\\s*1[Uu]?\\s*<<\\s*@IDENT@\\s*\\)\\s*&\\s*)(?:\\(\\s*\\*\\s*(?P<g>@IDENT@)\\s*\\)|\\*\\s*(?P<h>@IDENT@)\\b(?!\\s*[\\[(.]|\\s*->|\\+\\+|--))",
+      "replace": "{o}((struct { s32 m0; } *) {g}{h})->m0"
+    }
+  ],
+  "children": {
+    "all": "bit_test_first_member",
+    "each": {
+      "family": "bit_test_first_member_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
