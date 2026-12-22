@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "float_fields_read_before_shared_scale",
+  "description": "Two or three float locals each set to a field times the same constant, one after another (m2c's `a = (f32) ((f64) (*(f32 *) (p + 0x10)) * K); b = ...; c = ...;`, or `a = p->x * K;`), written as the reads first and the scales after them, in place: `a = p->x; b = p->y; c = p->z; a *= K; b *= K; c *= K;`. The target tells: the register a field is loaded into is the one its own scaled value comes back to (`lwc1 $fs0, 0x10($a0); cvt.d.s; mul.d; cvt.s.d $fs0`), where one statement gives a temporary for the read. Case: a 116-instruction N64 scale-rotate-translate matrix builder that turns three angles to radians (IDO 5.3 -O2 -mips2): 4571 -> 4038 alone; 4919 -> 0 as the last step.",
+  "families": [
+    "float_fields_read_before_shared_scale"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?\\(?(?:\\(f64\\)[ \\t]*)?(?P<e1>(?:\\([ \\t]*\\*[ \\t]*\\([^;\\n]*?\\)[ \\t]*\\)|\\*[ \\t]*\\([^;\\n]*?\\)|\\(?@IDENT@->@IDENT@\\)?|\\(?@IDENT@\\.@IDENT@\\)?))[ \\t]*\\*[ \\t]*(?P<k>[A-Za-z_]\\w*|[0-9]+\\.[0-9]*f?)\\)?;[ \\t]*\\n[ \\t]*(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?\\(?(?:\\(f64\\)[ \\t]*)?(?P<e2>(?:\\([ \\t]*\\*[ \\t]*\\([^;\\n]*?\\)[ \\t]*\\)|\\*[ \\t]*\\([^;\\n]*?\\)|\\(?@IDENT@->@IDENT@\\)?|\\(?@IDENT@\\.@IDENT@\\)?))[ \\t]*\\*[ \\t]*(?P=k)\\)?;[ \\t]*\\n[ \\t]*(?P<v3>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?\\(?(?:\\(f64\\)[ \\t]*)?(?P<e3>(?:\\([ \\t]*\\*[ \\t]*\\([^;\\n]*?\\)[ \\t]*\\)|\\*[ \\t]*\\([^;\\n]*?\\)|\\(?@IDENT@->@IDENT@\\)?|\\(?@IDENT@\\.@IDENT@\\)?))[ \\t]*\\*[ \\t]*(?P=k)\\)?;[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "v1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v3",
+            "from": [
+              "v1",
+              "v2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$f\\w+), (?!%)[^\\n]*\\(\\$\\w+\\)\\n[\\s\\S]{0,120}?[\\s\\S]{0,120}?[\\s\\S]{0,120}?^(?:cvt\\.s\\.d|mul\\.s) (?P=r), "
+        }
+      ],
+      "replace": "{i}{v1} = {e1};\n{i}{v2} = {e2};\n{i}{v3} = {e3};\n{i}{v1} *= {k};\n{i}{v2} *= {k};\n{i}{v3} *= {k};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?\\(?(?:\\(f64\\)[ \\t]*)?(?P<e1>(?:\\([ \\t]*\\*[ \\t]*\\([^;\\n]*?\\)[ \\t]*\\)|\\*[ \\t]*\\([^;\\n]*?\\)|\\(?@IDENT@->@IDENT@\\)?|\\(?@IDENT@\\.@IDENT@\\)?))[ \\t]*\\*[ \\t]*(?P<k>[A-Za-z_]\\w*|[0-9]+\\.[0-9]*f?)\\)?;[ \\t]*\\n[ \\t]*(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?\\(?(?:\\(f64\\)[ \\t]*)?(?P<e2>(?:\\([ \\t]*\\*[ \\t]*\\([^;\\n]*?\\)[ \\t]*\\)|\\*[ \\t]*\\([^;\\n]*?\\)|\\(?@IDENT@->@IDENT@\\)?|\\(?@IDENT@\\.@IDENT@\\)?))[ \\t]*\\*[ \\t]*(?P=k)\\)?;[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "v1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$f\\w+), (?!%)[^\\n]*\\(\\$\\w+\\)\\n[\\s\\S]{0,120}?[\\s\\S]{0,120}?[\\s\\S]{0,120}?^(?:cvt\\.s\\.d|mul\\.s) (?P=r), "
+        }
+      ],
+      "replace": "{i}{v1} = {e1};\n{i}{v2} = {e2};\n{i}{v1} *= {k};\n{i}{v2} *= {k};"
+    }
+  ],
+  "children": {
+    "all": "float_fields_read_before_shared_scale"
+  }
+}
