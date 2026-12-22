@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "saved_call_result_argument_inline",
+  "description": "A call's result that m2c names after the saved register it waits in (`s0 = now(); log(a, b, s0);`), written in the argument list of the next statement's call although the local is used again elsewhere (`paired_call_argument_inline` needs a local with one use). IDO -O1 keeps a call argument that is itself a call in $s0..$s2 without any declared local, so the `register` locals are not in the source; declared, their homes move the frame and their moves are scheduled on other lines. A discarded call before two such results is a third argument call: `f(x); v = f(x); w = g(); log(a, b, v, w, c, w);` is `log(a, b, f(x), f(x), c, g());`. The leftover declarations go with ido_sp_frame_gaps. Case: a 246-instruction N64 file loader (ido-5.3 -O1 -mips1), 436 -> 205 with the pads, 0 with relational_operand_mirror.",
+  "families": [
+    "saved_call_result_argument_inline",
+    "saved_call_result_argument_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 436,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "or",
+            "move",
+            "addu"
+          ],
+          "arg1": "$v0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[;{}]\\s*\\n)(?P<lead>[ \\t]*)(?P<first>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P=first);[ \\t]*\\n[ \\t]*(?P<w>(?!(?P=v)\\b)@IDENT@)\\s*=\\s*(?P<second>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<head>@IDENT@\\([^;{}\\n]*?,\\s*)\\b(?P=v),\\s*(?P=w),(?P<mid>[^;{}\\n]*?)\\b(?P=w)(?P<tail>\\s*\\))(?=\\s*;(?:(?!\\b(?P=w)\\b)[\\s\\S])*(?:\\b(?P=w)\\s*=(?!=)|\\Z))",
+      "replace": "{open}{lead}{head}{first}, {first},{mid}{second}{tail}"
+    },
+    {
+      "match": "(?P<open>[;{}]\\s*\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<head>(?:@IDENT@\\s*=\\s*(?:\\([^()]*\\)\\s*)?)?@IDENT@\\((?:[^;{}\\n]*?,)?\\s*)(?P=v)(?P<tail>\\s*(?:,(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)?\\))(?=\\s*;(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "replace": "{open}{lead}{head}{call}{tail}"
+    }
+  ],
+  "children": {
+    "all": "saved_call_result_argument_inline",
+    "each": {
+      "family": "saved_call_result_argument_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
