@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "deref_copy_reread_local",
+  "description": "A word read through a pointer and stored (`*(T *)(q + 4) = *p;`), then read through the same pointer again by the next statement (`x = *(s8 *)(*p + 1);`), loaded once into a block-scoped local both statements read: `{ __typeof__(*p) _loaded = *p; *(T *)(q + 4) = _loaded; x = *(s8 *)(_loaded + 1); }`. GCC cannot prove the store does not alias `*p`, so it loads `*p` a second time after the store (`lw $v0, 0($s4); sw $v0, 4($s0); lw $v0, 0($s4); lb $a1, 1($v0)`); the original read it once into a local. A local of its own is needed: reusing a pointer local the function already has ties its registers to that local's other values (KMC GCC 2.7.2 -O2, a sound-chain builder's loop: 100 -> 70 with a reused local, 100 -> 0 with its own).",
+  "families": [
+    "deref_copy_reread_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)(?![^;{}\\n]*\\b_loaded\\b)(?P<place>[^;{}=\\n:?]*[A-Za-z0-9_)\\]])[ \\t]*=(?!=)[ \\t]*\\*[ \\t]*(?P<ptr>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto|default)\\b)(?![^;{}\\n]*\\b_loaded\\b)(?P<dst>[^;{}=\\n:?]*[A-Za-z0-9_)\\]])[ \\t]*=(?!=)[ \\t]*(?P<pre>(?:[^;{}\\n]*?[(,=+\\-*/%&|^!~<>])?)[ \\t]*\\*[ \\t]*(?P=ptr)(?![A-Za-z0-9_])(?!\\s*(?:\\[|->|\\.|\\+\\+|--|\\())(?P<post>[^;{}\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "place",
+              "dst"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__(*{ptr}) _loaded = *{ptr};\n{lead}    {place} = _loaded;\n{lead2}    {dst} = {pre}_loaded{post};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "deref_copy_reread_local"
+  }
+}
