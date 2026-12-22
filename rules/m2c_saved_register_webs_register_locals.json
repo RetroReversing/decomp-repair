@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_register_webs_register_locals",
+  "description": "m2c names a local after the register it lives in, and splits one register into a name per web: `s32 var_s0; s32 var_s0_2; .. var_s0_6;`. IDO -O1 only keeps a declared local in a saved register when it is `register`, so every var_sN and temp_sN of the draft is one `register` local; without the keyword each is a stack word loaded and stored at every use. The webs of one register become the one local (they never overlap: the target keeps them in one register), a word stepped as `(v + 1) & 0xFF` is `register u8`, and the others keep their type. Taken only where the target moves to a saved register the IDO way (`or $sN, x, $zero`). All in one child. Case: a 429-instruction recursive move search of an N64 puzzle game (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft at 31709, which the search left at 26528 after 150 attempts: 31709 -> 12587 as the first step.",
+  "families": [
+    "m2c_saved_register_webs_register_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u8) (?P<v>var_s\\d);\\n(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?:[ \\t]*(?:s32|u8) (?P=v)_\\d;\\n)?(?=[\\s\\S]*\\b(?P=v)(?:_\\d)? = \\((?P=v)(?:_\\d)? \\+ 1\\) & 0xFF;)",
+      "where": [
+        {
+          "asm_matches": "^or \\$s\\d, \\$\\w+, \\$zero$"
+        }
+      ],
+      "replace": "{lead}register u8 {v};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|s8|u16|s16|s32|u32|f32|void \\*|s32 \\*)(?P<s> ?)(?P<v>(?:var|temp)_s\\d);",
+      "where": [
+        {
+          "asm_matches": "^or \\$s\\d, \\$\\w+, \\$zero$"
+        }
+      ],
+      "replace": "{lead}register {t}{s}{v};"
+    },
+    {
+      "match": "\\b(?P<v>var_s\\d)_\\d\\b",
+      "where": [
+        {
+          "asm_matches": "^or \\$s\\d, \\$\\w+, \\$zero$"
+        }
+      ],
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_register_webs_register_locals"
+  }
+}

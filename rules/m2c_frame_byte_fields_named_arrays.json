@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_byte_fields_named_arrays",
+  "description": "m2c's draft of a function with byte arrays in its frame: the frame is `u8 sp[256]`, an element is `M2C_FIELD((sp + i), u8 *, 0x58)` or `M2C_FIELD((sp + ((i * 4) + j)), s8 *, 0x44)`, sometimes through a pointer or product local set just above, and a passed array is `M2C_UNK sp44;`. The draft reads and passes different storage, so it is a wrong program until all of it changes at once. Written as the arrays they are, `u8 sp58[4]` in the frame array's place and `s8 sp44[4 * 4]`, sized by the loops that walk them and named by offset, the elements subscripts, the locals above them folded away, and the `(s8)` cast of a stored value dropped (the store truncates; IDO -O1 sign-extends for the cast). Taken when the loops are `for` loops (m2c_masked_byte_counter_loops_for writes them). Case: a 429-instruction recursive move search of an N64 puzzle game (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft at 31709, which the search left at 26528 after 150 attempts: 4938 -> 4211.",
+  "families": [
+    "m2c_frame_byte_fields_named_arrays"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 sp\\[(?:256|0x100)\\];(?=[\\s\\S]*?for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+)); (?P=i)\\+\\+\\) \\{\\s*if \\(M2C_FIELD\\(\\(sp \\+ (?P=i)\\), (?P<w>[us]8) \\*, 0x(?P<o>[0-9A-F]+)\\))",
+      "replace": "{lead}{w} sp{o}[{n}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK sp(?P<o>[0-9A-F]+);(?=[\\s\\S]*?for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+)); (?P=i)\\+\\+\\) \\{\\s*for \\((?P<j>@IDENT@) = 0; (?P=j) < (?P<m>(?:0[xX][0-9a-fA-F]+|[0-9]+)); (?P=j)\\+\\+\\) \\{\\s*(?:(?P<t>@IDENT@) = (?P=j) \\* (?P=n);\\s*M2C_FIELD\\(\\(sp \\+ \\((?P=t) \\+ (?P=i)\\)|M2C_FIELD\\(\\(sp \\+ \\(\\((?P=j) \\* (?P=n)\\) \\+ (?P=i)\\))\\), (?P<w>[us]8) \\*, 0x(?P=o)\\))",
+      "replace": "{lead}{w} sp{o}[{n} * {m}];"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = sp \\+ (?P<i>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=t)\\b|\\b(?P=i) ?(?:=(?!=)|\\+\\+|--))[^{}])*?)M2C_FIELD\\((?P=t), (?P<w>[us]8) \\*, 0x(?P<o>[0-9A-F]+)\\) = (?:\\([us]8\\) (?=\\())?(?![\\s\\S]*\\b(?P=t)\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid}sp{o}[{i}] = "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<x>@IDENT@ \\* (?:0[xX][0-9a-fA-F]+|[0-9]+));\\n[ \\t]*M2C_FIELD\\(\\(sp \\+ \\((?P=t) \\+ (?P<i>@IDENT@)\\)\\), (?P<w>[us]8) \\*, 0x(?P<o>[0-9A-F]+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}sp{o}[({x}) + {i}]"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(sp \\+ (?P<i>@IDENT@|\\(\\(@IDENT@ \\* (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\+ @IDENT@\\))\\), (?P<w>[us]8) \\*, 0x(?P<o>[0-9A-F]+)\\)",
+      "replace": "sp{o}[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_byte_fields_named_arrays"
+  }
+}
