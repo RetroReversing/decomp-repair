@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_float_expression_unsigned_conversion",
+  "description": "m2c writes `(s32) (float expression)` also where the target converts to an unsigned integer (`cfc1; ctc1; cvt.w.s; cfc1; andi 0x78` with 2^31 taken off, one ladder a conversion): every parenthesised product or quotient that holds a float literal, an `(f32)` cast or one of m2c's float locals, converted with `(u16)`. The bits the target keeps are the low halfword's: taken only where the target copies the ladder's result (`or $t8, $t6, $zero` after the join), which a halfword conversion leaves and `(u32)` does not. float_argument_unsigned_conversion does the bare locals. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), with m2c_unsigned_to_float_ladder_fold: 68513 -> 50293 (`(u32)`: 54121).",
+  "families": [
+    "m2c_float_expression_unsigned_conversion"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "\\(s32\\) (?P<x>\\((?:\\d+\\.\\d+(?:e\\d+)?f / @IDENT@|(?:var|temp)_f[a-z]\\w* \\* @IDENT@|\\(f32\\) @IDENT@ \\* @IDENT@)\\))",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P=r), 0x78$"
+        },
+        {
+          "asm_matches": "^ctc1 \\$\\w+, \\$31\\n(?:[^\\n]+\\n)?(?:or|move) \\$\\w+, \\$\\w+(?:, \\$zero)?$|^(?:or|move) (?P<q>\\$\\w+), \\$\\w+(?:, \\$zero)?\\nctc1 \\$\\w+, \\$31$"
+        }
+      ],
+      "replace": "(u16) {x}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_expression_unsigned_conversion"
+  }
+}

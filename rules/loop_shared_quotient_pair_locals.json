@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "loop_shared_quotient_pair_locals",
+  "description": "Two quotients of one literal converted in place, `(u16) (1024.0f / sx)` and `(u16) (1024.0f / sy)` (a texture rectangle's dsdx and dtdy), read in a counted `for` and again after it: two `u16` locals set before the loop and read in both places, set ahead of the products that rule already moved there (IDO numbers the float registers of sx and sy by the first statement that reads them). The sibling of loop_shared_conversion_local for the pair, which only pays off together. Case: an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0): 128 -> 0 after the three products; with the products set first 30, the two float registers exchanged.",
+  "families": [
+    "loop_shared_quotient_pair_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>u16[ \\t]+@IDENT@;[ \\t]*\\n)(?P<pre>[^\\0]*?)^(?P<ind>[ \\t]*)(?P<sets>(?:conv_@IDENT@ = [^;{}\\n]*;[ \\t]*\\n[ \\t]*)?(?:conv_@IDENT@ = [^;{}\\n]*;[ \\t]*\\n[ \\t]*)?(?:conv_@IDENT@ = [^;{}\\n]*;[ \\t]*\\n[ \\t]*)?(?:conv_@IDENT@ = [^;{}\\n]*;[ \\t]*\\n[ \\t]*)?)(?P<loop>for \\([^{}\\n]*\\) \\{)(?=(?:(?!^(?P=ind)\\})[^\\0])*?\\(u16\\) \\((?P<k>\\d+\\.\\d*f) / (?P<x>@IDENT@)\\)(?:(?!^(?P=ind)\\})[^\\0])*?\\(u16\\) \\((?P=k) / (?!(?P=x)\\))(?P<y>@IDENT@)\\))(?![^\\0]*\\b(?:(?P=x)|(?P=y))[ \\t]*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?!(?:[^\\0]*?\\bquot_(?P=x)\\b))(?P<m1>(?:(?!^(?P=ind)\\})[^\\0])*?)\\(u16\\) \\((?P=k) / (?P=x)\\)(?P<m2>(?:(?!^(?P=ind)\\})[^\\0])*?)\\(u16\\) \\((?P=k) / (?P=y)\\)(?P<m3>(?:(?!^(?P=ind)\\})[^\\0])*?)(?P<out>^(?P=ind)\\}[^\\0]*?)\\(u16\\) \\((?P=k) / (?P=x)\\)(?P<m4>[^\\0]*?)\\(u16\\) \\((?P=k) / (?P=y)\\)",
+      "replace": "{lead}u16 quot_{x};\n{lead}u16 quot_{y};\n{lead}{first}{pre}{ind}quot_{x} = {k} / {x};\n{ind}quot_{y} = {k} / {y};\n{ind}{sets}{loop}{m1}quot_{x}{m2}quot_{y}{m3}{out}quot_{x}{m4}quot_{y}"
+    }
+  ],
+  "children": {
+    "all": "loop_shared_quotient_pair_locals"
+  }
+}

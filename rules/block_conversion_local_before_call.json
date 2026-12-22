@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "block_conversion_local_before_call",
+  "description": "An `if` block with no else whose body calls a function and then uses a product converted in place, `(u16) (a * b)`, once: the product held in a `u16` local of the function set at the top of the block. The operands are not written in the block, so the value is the same. IDO -O2 does not hold the local across the call (the target converts after the `jal` either way), but the operand's own register and reloads change: with the product in place it stays in a register through the block. Case: an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0): 2706 -> 700, then truth_test_zero_compare_drop 0.",
+  "families": [
+    "block_conversion_local_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<last>(?!return\\b)@IDENT@[ \\t*]+@IDENT@;[ \\t]*\\n)(?![ \\t]*(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*[;=\\[])(?P<pre>[^\\0]*?)^(?P<ind>[ \\t]*)(?P<open>if \\([^{}\\n]*\\) \\{[ \\t]*\\n)(?P<bi>[ \\t]*)(?=(?:(?!^(?P=ind)\\})[^\\0])*?\\(u16\\) \\((?P<e>(?:\\(f32\\)[ ]?)?(?P<a>@IDENT@) \\* (?P<b>@IDENT@))\\)(?!(?:(?!^(?P=ind)\\})[^\\0])*?\\(u16\\) \\((?P=e)\\)))(?!(?:(?!^(?P=ind)\\})[^\\0])*?\\b(?:(?P=a)|(?P=b))[ \\t]*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?P<m1>(?:(?!^(?P=ind)\\})[^\\0])*?@IDENT@\\((?:(?!^(?P=ind)\\})[^\\0])*?)\\(u16\\) \\((?P=e)\\)(?P<m2>(?:(?!^(?P=ind)\\})[^\\0])*?^(?P=ind)\\}(?!\\s*else\\b))",
+      "replace": "{lead}{last}{lead}u16 blk_{a}_{b};\n{pre}{ind}{open}{bi}blk_{a}_{b} = {e};\n{bi}{m1}blk_{a}_{b}{m2}"
+    }
+  ],
+  "children": {
+    "all": "block_conversion_local_before_call"
+  }
+}

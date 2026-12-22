@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "loop_shared_conversion_local",
+  "description": "A product converted in place, `(u16) (a * b)`, read inside a counted `for` and again after it, neither operand written from the loop on: one `u16` local set before the loop and read in both places. The value is the same. IDO -O2's uopt moves the local's assignment under the loop's guard and orders the invariants it hoists by where they are first computed, so with the products in place the whole preheader (each unsigned conversion is a ladder of about 25 instructions) comes out in another order; the code after the loop still computes the value again, so the target does not show the local. One product a child, so a chain takes them one after another. Case: an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), three products: 26991 -> 21139 -> 20182 -> 128, then loop_shared_quotient_pair_locals 0.",
+  "families": [
+    "loop_shared_conversion_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>u16[ \\t]+@IDENT@;[ \\t]*\\n)(?P<pre>[^\\0]*?)^(?P<ind>[ \\t]*)(?P<loop>for \\([^{}\\n]*\\) \\{)(?=(?:(?!^(?P=ind)\\})[^\\0])*?\\(u16\\) \\((?P<e>(?:\\(f32\\)[ ]?)?(?P<a>@IDENT@) \\* (?P<b>@IDENT@))\\))(?![^\\0]*\\b(?:(?P=a)|(?P=b))[ \\t]*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?!(?:[^\\0]*?\\bconv_(?P=a)_(?P=b)\\b))(?P<m1>(?:(?!^(?P=ind)\\})[^\\0])*?)\\(u16\\) \\((?P=e)\\)(?P<m2>(?:(?!^(?P=ind)\\})[^\\0])*?)\\(u16\\) \\((?P=e)\\)(?P<m3>(?:(?!^(?P=ind)\\})[^\\0])*?)(?P<out>^(?P=ind)\\}[^\\0]*?)\\(u16\\) \\((?P=e)\\)",
+      "replace": "{lead}u16 conv_{a}_{b};\n{lead}{first}{pre}{ind}conv_{a}_{b} = {e};\n{ind}{loop}{m1}conv_{a}_{b}{m2}conv_{a}_{b}{m3}{out}conv_{a}_{b}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>u16[ \\t]+@IDENT@;[ \\t]*\\n)(?P<pre>[^\\0]*?)^(?P<ind>[ \\t]*)(?P<loop>for \\([^{}\\n]*\\) \\{)(?=(?:(?!^(?P=ind)\\})[^\\0])*?\\(u16\\) \\((?P<e>(?:\\(f32\\)[ ]?)?(?P<a>@IDENT@) \\* (?P<b>@IDENT@))\\))(?![^\\0]*\\b(?:(?P=a)|(?P=b))[ \\t]*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?!(?:[^\\0]*?\\bconv_(?P=a)_(?P=b)\\b))(?P<m1>(?:(?!^(?P=ind)\\})[^\\0])*?)\\(u16\\) \\((?P=e)\\)(?P<m3>(?:(?!^(?P=ind)\\})[^\\0])*?)(?P<out>^(?P=ind)\\}[^\\0]*?)\\(u16\\) \\((?P=e)\\)",
+      "replace": "{lead}u16 conv_{a}_{b};\n{lead}{first}{pre}{ind}conv_{a}_{b} = {e};\n{ind}{loop}{m1}conv_{a}_{b}{m3}{out}conv_{a}_{b}"
+    }
+  ],
+  "children": {
+    "all": "loop_shared_conversion_local"
+  }
+}
