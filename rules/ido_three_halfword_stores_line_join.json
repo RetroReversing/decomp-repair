@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_three_halfword_stores_line_join",
+  "description": "Join three consecutive constant halfword pointer stores (`*(s16 *)(base + o1) = k1; *(s16 *)(base + o2) = k2; *(s16 *)(base + o3) = k3;`) onto a single source line. Under IDO `-O2`, `as1` schedules stores using source line numbers as a tiebreaker: when three constant `sh` stores share one line (as from an inlined setter or macro), `as1` emits the `addiu` immediates in source order (`$t8`, `$t0`, `$t1`) and the `sh` stores in reverse/LIFO register order (`$t1`, `$t0`, `$t8`). Case: `aero-fighters-assaul/initLaunchFx` (229 insns, `ido-5.3 -O2`), closing the final two differing rows `20 -> 0`.",
+  "families": [
+    "ido_three_halfword_stores_line_join",
+    "ido_three_halfword_stores_line_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<s1>\\*\\([su]16 \\*\\)\\((?P<base>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)\\s*=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+);)[ \\t]*\\r?\\n[ \\t]*(?P<s2>\\*\\([su]16 \\*\\)\\((?P=base)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)\\s*=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+);)[ \\t]*\\r?\\n[ \\t]*(?P<s3>\\*\\([su]16 \\*\\)\\((?P=base)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)\\s*=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+);)",
+      "replace": "{lead}{s1} {s2} {s3}"
+    }
+  ],
+  "children": {
+    "all": "ido_three_halfword_stores_line_join",
+    "each": {
+      "family": "ido_three_halfword_stores_line_join_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
