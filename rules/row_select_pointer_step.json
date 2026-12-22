@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "row_select_pointer_step",
+  "description": "A row of a two-dimensional table chosen by a test, `p = D[0]; if (c) { p = D[k + 1]; }`, written as the first row's pointer stepped by the other row's offset: `p = &D[0][0]; if (c) { p += (k + 1) * (sizeof(D[0]) / sizeof(D[0][0])); }`. The subscript form folds the `+ 1` into the row's address (`addiu rD, rK*N, N`); the step keeps it before the product (`addiu rK, rK, 1`, then the multiply, then the add to the base the function loaded first), as the target shows. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's slot setup, 171 instructions: 1990 -> 1780 by itself, and with the call argument read before the test, 0.",
+  "families": [
+    "row_select_pointer_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]+)(?P<v>@IDENT@) = (?P<d>@IDENT@)\\[0\\];\\n(?P<i2>[ \\t]+)if \\((?P<c>[^\\n]+)\\) \\{\\n(?P<i3>[ \\t]+)(?P=v) = (?P=d)\\[(?P<k>[^\\[\\]\\n]+?) \\+ 1\\];$",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, (?:0x)?1$"
+        }
+      ],
+      "replace": "{i1}{v} = &{d}[0][0];\n{i2}if ({c}) {\n{i3}{v} += ({k} + 1) * (sizeof({d}[0]) / sizeof({d}[0][0]));"
+    }
+  ],
+  "children": {
+    "all": "row_select_pointer_step"
+  }
+}

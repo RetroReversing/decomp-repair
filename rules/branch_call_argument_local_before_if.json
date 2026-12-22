@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "branch_call_argument_local_before_if",
+  "description": "A call right after `v = X; if (c) { v = Y; }` that passes `v` in a later argument and a cast read as its first (`f((s16) p->a, T[v[i]], -1);`), where the target loads the first argument's register right before that `if`'s branch (`lh $a0, ..; ..; bne`): the read held in a word local set before the choice (`v_arg = (s16) p->a; v = X; if (c) { .. } f(v_arg, ..);`). The target's load sits in the block that ends with the branch, so the source read it there; sched cannot move a load across a branch. The local is a word with the cast at its set, so combine still narrows the read (`lh +2`). The integer sibling of branch_field_read_local_before_if. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 racing game's slot setup, 171 instructions: 1990 -> 220 by itself, then row_select_pointer_step 0.",
+  "families": [
+    "branch_call_argument_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dty>@IDENT@[ \\t]*\\**[ \\t]*)(?P<v>@IDENT@);(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)(?P=v) = (?P<init>[^;\\n]+);\\n(?P<ii>[ \\t]*)if \\((?P<c>[^{};]+)\\) \\{(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)\\n(?P<sl>[ \\t]*)(?P<f>@IDENT@)\\((?P<cast>\\((?:s8|u8|s16|u16|s32|u32)\\))[ \\t]*(?P<a>[^,;\\n]+), (?P<rest>[^;\\n]*\\b(?P=v)\\b[^;\\n]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^l(?:b|bu|h|hu|w) \\$a0, [^\\n]+\\n(?:[^\\n]+\\n)?b(?:eq|ne|eqz|nez|lez|gtz|ltz|gez)l? "
+        }
+      ],
+      "replace": "{lead}{dty}{v};\n{lead}s32 {v}_arg;{mid}{il}{v}_arg = {cast} {a};\n{il}{v} = {init};\n{ii}if ({c:strip}) {{arm}}\n{sl}{f}({v}_arg, {rest});"
+    }
+  ],
+  "children": {
+    "all": "branch_call_argument_local_before_if"
+  }
+}
