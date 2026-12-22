@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "scaled_round_up_sum_accumulate",
+  "description": "m2c's one-statement sum of rounded-up sizes scaled once, `v = (((u32) (a + 0xF) >> 4) + ((u32) (b + 0xF) >> 4) + ...) * 0x10;`, written as the accumulation the game made, one rounded-up size per statement and in the opposite order: `v = ((u32) (z + 0xF) >> 4) * 0x10; ... v += ((u32) (a + 0xF) >> 4) * 0x10;` (an ALIGN16 macro per term, `size = ALIGN16(A); size += ALIGN16(B); ...`). m2c reads each `addu dst, new, acc` as `new + acc` and flattens the chain, so its text lists the terms last-written first, and one expression makes GCC's fold factor the scale out ((A*16)+(B*16) -> (A+B)*16) and evaluate the terms in m2c's order, with every add's operands the other way round, the loads in another order and a CSE-made table address placed at the block's end instead of its start. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 2940 -> 1500 on the m2c draft of a 270-instruction N64 load-slot allocator (the m2c order accumulated: 2320), and 1085 -> 0 on its typed rewrite. Sites for six down to two terms; one statement each.",
+  "families": [
+    "scaled_round_up_sum_accumulate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t1>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t2>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t3>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t4>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t5>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t6>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))\\)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t6} * {k};\n{lead}{v} += {t5} * {k};\n{lead}{v} += {t4} * {k};\n{lead}{v} += {t3} * {k};\n{lead}{v} += {t2} * {k};\n{lead}{v} += {t1} * {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t1>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t2>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t3>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t4>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t5>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))\\)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t5} * {k};\n{lead}{v} += {t4} * {k};\n{lead}{v} += {t3} * {k};\n{lead}{v} += {t2} * {k};\n{lead}{v} += {t1} * {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t1>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t2>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t3>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t4>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))\\)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t4} * {k};\n{lead}{v} += {t3} * {k};\n{lead}{v} += {t2} * {k};\n{lead}{v} += {t1} * {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t1>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t2>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t3>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))\\)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t3} * {k};\n{lead}{v} += {t2} * {k};\n{lead}{v} += {t1} * {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t1>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))[ \\t]*\\+[ \\t]*(?P<t2>\\(\\(u32\\) \\((?:(?!\\) >> \\d)[^;])*? \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) >> \\d+\\))\\)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t2} * {k};\n{lead}{v} += {t1} * {k};"
+    }
+  ],
+  "children": {
+    "all": "scaled_round_up_sum_accumulate",
+    "each": {
+      "family": "scaled_round_up_sum_accumulate",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "call_slot_volatile_extern_read",
+  "description": "A load of a declared extern into a register the call overwrites, in the delay slot of the body's first call statement (`lui $v0, %hi(G); jal f; lbu $v0, %lo(G)($v0)`), a value nothing reads: the game's discarded read of a `volatile` global just before the call (`G; idx = f();`), which reorg moved into the slot. A plain read is dropped as dead, so the extern is declared `volatile` too (its other reads and `G++` compile the same), and the cast form `(void)*(volatile u8 *)&G;` builds the address first (inserted_volatile_read_*; 250 here, not 0). Both in one child. The read goes before the first call-shaped statement of the body (a macro written like a call counts) and only when the target's slot holds that callee's `jal`; a body whose first such statement is something else, or whose call already has a bare read on the line before, takes no site. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 300 -> 0 on a 270-instruction N64 load-slot allocator whose four `findFreeLoadSlot()` calls each take a bank counter after them, and 2940 -> 2785 on its m2c draft.",
+  "families": [
+    "call_slot_volatile_extern_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?!volatile\\b|const\\b|struct\\b|union\\b|enum\\b)(?P<type>(?:unsigned[ \\t]+|signed[ \\t]+)?@IDENT@)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$[vt][0-9]), %hi\\({g}\\)\\njal \\w+\\nl(?:bu|b|hu|h|w) (?P=r), %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "match": "\\{(?P<pre>\\n(?:[\\s\\S]*?\\n)?)(?P<prev>(?![ \\t]*@IDENT@[ \\t]*;)[^\\n]*\\n)(?P<lead>[ \\t]+)(?P<stmt>(?:(?!(?:if|while|for|switch|return)\\b)[^;{}=()\\n]+?=[ \\t]*)?(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<post>[\\s\\S]*)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$[vt][0-9]), %hi\\((?P<g>\\w+)\\)\\njal {callee}\\nl(?:bu|b|hu|h|w) (?P=r), %lo\\((?P=g)\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{{pre}{prev}{lead}{asm:g};\n{lead}{stmt}{post}"
+    }
+  ],
+  "children": {
+    "all": "call_slot_volatile_extern_read"
+  }
+}
