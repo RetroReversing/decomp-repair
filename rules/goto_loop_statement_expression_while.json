@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "goto_loop_statement_expression_while",
+  "description": "m2c's top-tested goto loop, `loop_1: if (i < n) { BODY goto loop_1; }`, written as `while (({ int t = i; t < n; })) { BODY }`: the statement expression's block note stops jump.c's duplicate_loop_exit_test, so the loop keeps its test at the top (not rotated) and still has the loop notes that let loop.c hoist its constants. When the body ends by stepping a byte offset started at 0 (`off = 0; .. off += K;`), the offset is also set from the counter at the loop top, `off = i * K;`, so loop.c makes it a reduced value whose start lands after the hoisted constants. Case: a SN GCC 2.8.1 -O2 loader with twelve functions of this shape; the hand-written loop with the offset counter scores 529 as a goto loop, 60 as this while keeping `off += 60`, and 0 with either site.",
+  "families": [
+    "goto_loop_statement_expression_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<first>[ \\t]*)(?P<off>@IDENT@) = 0;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=off)\\b)[^{}:])*?)[ \\t]*(?P<label>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<i>@IDENT@) < (?P<n>@IDENT@)\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)\\n[ \\t]*(?P=off) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*goto (?P=label);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{first}{off} = 0;\n{mid}{lead}while (({ int loop_top = {i}; loop_top < {n}; })) {\n{lead}    {off} = {i} * {k};\n{body}\n{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<label>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<i>@IDENT@) < (?P<n>@IDENT@)\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)[ \\t]*goto (?P=label);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "replace": "{lead}while (({ int loop_top = {i}; loop_top < {n}; })) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_statement_expression_while"
+  }
+}
