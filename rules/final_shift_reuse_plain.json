@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "final_shift_reuse_plain",
+  "description": "An in-place shift used as a value, `(v <<= k)`, on an integer local the function never names again, written as the plain shift `v << k`: the inverse of last_shift_reuse. That family's in-place form ties the shift's result to the variable's register; once a statement reorder has ended the variable's life earlier, the tie keeps the value in a register the target gives to the next conversion. Alone it is often worse (15 -> 775); with merge_integer_lifetimes folding the variable into the next conversion's local (its lifetime now disjoint) it is exact, where the merge alone gives 630. Case: a 184-instruction fixed-point matrix packer of an N64 racing game (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 15 -> 0 with the merge.",
+  "families": [
+    "final_shift_reuse_plain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<v>@IDENT@)\\s*<<=\\s*(?P<k>\\d+|0[xX][0-9A-Fa-f]+)\\s*\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} << {k})"
+    }
+  ],
+  "children": {
+    "all": "final_shift_reuse_plain"
+  }
+}
