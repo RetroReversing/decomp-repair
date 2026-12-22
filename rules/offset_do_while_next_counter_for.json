@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "offset_do_while_next_counter_for",
+  "description": "A counted loop drafted over its byte offset, `off = 0; .. n = 8; .. do { ..; t = E + off; off += 0x10; *t = v; } while (off < 0x20);`, where the next loop's counter `n` is set above it: that is where uopt puts the constant, and it says that both loops count with one local. Written as `for (n = 0; n < 0x20 / 0x10; n++) { off = n * 0x10; ..; *(E + off) = v; } n = 8;`. A step of the offset itself is unrolled to a test against a register (`bne $v0, $a1`), a subscript keeps the target's `slti $at, $v0, 0x20`. Case: the two viewports of a 199-instruction N64 scene allocator (IDO 5.3 -O2 -mips2 -G 0); on the otherwise exact source the offset's step costs 2450 and a counter of its own 570.",
+  "families": [
+    "offset_do_while_next_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = 0;\\n(?P<m1>(?:(?!\\b(?P=o)\\b)[^{}])*?)[ \\t]*(?P<c>@IDENT@) = (?P<n>\\d+);\\n(?P<m2>(?:(?!\\b(?:(?P=o)|(?P=c))\\b)[^{}])*?)[ \\t]*do \\{\\n(?P<body>(?:(?!\\b(?P=c)\\b|\\b(?P=o) \\+=|\\b(?P=o) =)[^{}])*?)[ \\t]*(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P=o) \\+= (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<in>[ \\t]*)M2C_FIELD\\((?P=t), (?P<rest>[^;{}\\n]+;)\\n[ \\t]*\\} while \\((?P=o) < (?P<z>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n(?=[ \\t]*do \\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{m1}{m2}{lead}for ({c} = 0; {c} < {z} / {k}; {c}++) {\n{in}{o} = {c} * {k};\n{body}{in}M2C_FIELD({e}, {rest}\n{lead}}\n{lead}{c} = {n};\n"
+    }
+  ],
+  "children": {
+    "all": "offset_do_while_next_counter_for"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "spilled_value_store_at_its_reload",
+  "description": "A value kept in the frame across a call and stored to a record's field, `M2C_FIELD(p, T **, 8) = sp48;`, written by m2c where the target's `sw` is, after the record's other stores; the target reloads it (`lw $t9, 0x48($sp)`) right after an earlier store of the same record, and that is where the statement was: as1 moves the `sw` down past the load's delay, uopt never moves the reload up. The statement is moved to just below that store. Case: a 199-instruction N64 scene allocator (IDO 5.3 -O2 -mips2 -G 0): 800 -> 0 on the otherwise exact source.",
+  "families": [
+    "spilled_value_store_at_its_reload"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<z>)(?P<a>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [^;{}()\\n]+, (?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\) = [^;{}\\n]+;\\n)(?P<mid>(?:(?!\\w\\((?!(?P=p),))[^{}])*?)(?P<m>[ \\t]*M2C_FIELD\\((?P=p), [^;{}()\\n]+, (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\) = sp(?P<s>[0-9A-F]+);\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, (?:0x)?{k0}\\((?P<b>\\$\\w+)\\)\\nlw (?P<r>\\$\\w+), 0x{s}\\(\\$sp\\)\\n[\\s\\S]*?\\nsw (?P=r), (?:0x)?{k1}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{z}{a}{m}{mid}"
+    },
+    {
+      "match": "^(?P<z>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [^;{}()\\n]+, (?:0x[0-9A-Fa-f]+|\\d+)\\) = [^;{}\\n]+;\\n)(?P<a>[ \\t]*M2C_FIELD\\((?P=p), [^;{}()\\n]+, (?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\) = [^;{}\\n]+;\\n)(?P<mid>(?:(?!\\w\\((?!(?P=p),))[^{}])*?)(?P<m>[ \\t]*M2C_FIELD\\((?P=p), [^;{}()\\n]+, (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\) = sp(?P<s>[0-9A-F]+);\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, (?:0x)?{k0}\\((?P<b>\\$\\w+)\\)\\nlw (?P<r>\\$\\w+), 0x{s}\\(\\$sp\\)\\n[\\s\\S]*?\\nsw (?P=r), (?:0x)?{k1}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{z}{a}{m}{mid}"
+    },
+    {
+      "match": "^(?P<z>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [^;{}()\\n]+, (?:0x[0-9A-Fa-f]+|\\d+)\\) = [^;{}\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=p), [^;{}()\\n]+, (?:0x[0-9A-Fa-f]+|\\d+)\\) = [^;{}\\n]+;\\n)(?P<a>[ \\t]*M2C_FIELD\\((?P=p), [^;{}()\\n]+, (?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\) = [^;{}\\n]+;\\n)(?P<mid>(?:(?!\\w\\((?!(?P=p),))[^{}])*?)(?P<m>[ \\t]*M2C_FIELD\\((?P=p), [^;{}()\\n]+, (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\) = sp(?P<s>[0-9A-F]+);\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, (?:0x)?{k0}\\((?P<b>\\$\\w+)\\)\\nlw (?P<r>\\$\\w+), 0x{s}\\(\\$sp\\)\\n[\\s\\S]*?\\nsw (?P=r), (?:0x)?{k1}\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{z}{a}{m}{mid}"
+    }
+  ],
+  "children": {
+    "all": "spilled_value_store_at_its_reload"
+  }
+}

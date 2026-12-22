@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_field_ptr_index_byte_type",
+  "description": "A pointer member of unknown pointee stepped by a byte offset held in a local, as m2c writes it: `*(M2C_FIELD(p, M2C_UNK **, K) + off) = v;`, `M2C_FIELD((M2C_FIELD(p, M2C_UNK **, K) + off), s16 *, 2) = v;` and `t = M2C_FIELD(p, M2C_UNK **, K) + off;`, read as a byte pointer, `M2C_FIELD(p, u8 **, K) + off`, at every place at once. `M2C_UNK *` is `s32 *`, so C scales the offset by four (or refuses the sum, once the member was typed `void *`), and the first store is a word where the target has the width of its neighbours, which the next statement names. m2c_field_ptr_add_byte_type is its literal twin (`+ 0x10`), one place at a time. Case: a 199-instruction N64 scene allocator's viewport loop (IDO 5.3 -O2 -mips2 -G 0), from m2c's draft 15652 -> 12270.",
+  "families": [
+    "m2c_field_ptr_index_byte_type"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 158,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P<v>@IDENT@)\\) = (?=[^;{}\\n]+;\\n[ \\t]*M2C_FIELD\\(\\(M2C_FIELD\\((?P=p), M2C_UNK \\*\\*, (?P=k)\\) \\+ (?P=v)\\), (?P<t>[su](?:8|16)) \\*,)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}M2C_FIELD((M2C_FIELD({p}, u8 **, {k}) + {v}), {t} *, 0) = "
+    },
+    {
+      "match": "M2C_FIELD\\(\\(M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P<v>@IDENT@)\\), ",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "M2C_FIELD((M2C_FIELD({p}, u8 **, {k}) + {v}), "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P<v>@IDENT@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{d} = M2C_FIELD({p}, u8 **, {k}) + {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_ptr_index_byte_type"
+  }
+}

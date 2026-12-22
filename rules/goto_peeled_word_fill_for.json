@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_peeled_word_fill_for",
+  "description": "A record's run of 4n + 1 words set to one value, as IDO -O2 unrolls the loop and m2c drafts it with a label: the odd word first, `i = 1; q = p + 4;`, then `loop: i += 4; ..four stores..; q += 0x10; if (i != 9) { goto loop; }`. Written as the loop it was, on one line, `for (i = 0; i < 9; i++) { M2C_FIELD(p + i * 4, f32 *, 0x10) = 0.0f; }`; IDO unrolls it the same way again. The label is used nowhere else and the pointer is not read afterwards. Case: the inner loop of a 199-instruction N64 scene allocator (IDO 5.3 -O2 -mips2 -G 0); the score stays as it is there, and it leaves the source without the draft's goto.",
+  "families": [
+    "goto_peeled_word_fill_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), (?P<t>f32|s32|u32) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v>[^;{}\\n]+);\\n[ \\t]*(?P<i>@IDENT@) = 1;\\n[ \\t]*(?P<q>@IDENT@) = (?P=p) \\+ 4;\\n[ \\t]*(?P<l>@IDENT@):\\n[ \\t]*(?P=i) \\+= 4;\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=t) \\*, (?P=b)\\) = (?P=v);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=t) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=v);\\n[ \\t]*(?P=q) \\+= 0x10;\\n[ \\t]*if \\((?P=i) != (?P<n>5|9|13|17|21|25|29|33|37|41|45|49)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?:(?P=q)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) { M2C_FIELD({p} + {i} * 4, {t} *, {b}) = {v}; }\n"
+    }
+  ],
+  "children": {
+    "all": "goto_peeled_word_fill_for"
+  }
+}
