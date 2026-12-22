@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "loaded_argument_call_before_steps",
+  "description": "m2c's loop body that loads a call argument through a cursor into a temporary, steps the cursor and the counter, and then calls (`t = *p; p += 1; i += 1; *d = f(t, 0, k); d += 2;`), written as the call reading through the cursor first and the steps after it (`*d = f(*p, 0, k); p += 1; i += 1; d += 2;`), the way a hand-written walk has it. GCC 2.7.2 schedules the steps where they are written: in m2c's order the cursor's and counter's `addiu` come before the argument setup (`move $a1, $zero; li $a3, 1`), in the target after it. Taken only where the temporary is read once, in that call, and nowhere after, and the call names none of the stepped variables. Case: cal-speed func_800BA0B4 (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 64 instructions), 130 -> 0 after slot_record_word_member.",
+  "families": [
+    "loaded_argument_call_before_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<s1>(?![ \\t]*(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[ \\t]*(?P<v1>@IDENT@)[ \\t]*(?:\\+=|-=)[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<cl>[ \\t]*)(?![^;\\n]*\\b(?:(?P=v1))\\b)(?P<a>(?!(?:if|while|for|switch|return)\\b)[^;{}\\n]*?\\b@IDENT@[ \\t]*\\([^;{}\\n]*?)\\b(?P=t)\\b(?P<b>(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*\\)[ \\t]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{cl}{a}*{p}{b}\n{s1}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<s1>(?![ \\t]*(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[ \\t]*(?P<v1>@IDENT@)[ \\t]*(?:\\+=|-=)[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<s2>(?![ \\t]*(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[ \\t]*(?P<v2>@IDENT@)[ \\t]*(?:\\+=|-=)[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<cl>[ \\t]*)(?![^;\\n]*\\b(?:(?P=v1)|(?P=v2))\\b)(?P<a>(?!(?:if|while|for|switch|return)\\b)[^;{}\\n]*?\\b@IDENT@[ \\t]*\\([^;{}\\n]*?)\\b(?P=t)\\b(?P<b>(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*\\)[ \\t]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{cl}{a}*{p}{b}\n{s1}\n{s2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<s1>(?![ \\t]*(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[ \\t]*(?P<v1>@IDENT@)[ \\t]*(?:\\+=|-=)[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<s2>(?![ \\t]*(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[ \\t]*(?P<v2>@IDENT@)[ \\t]*(?:\\+=|-=)[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<s3>(?![ \\t]*(?:if|else|while|for|do|switch|case|return|goto|default)\\b)[ \\t]*(?P<v3>@IDENT@)[ \\t]*(?:\\+=|-=)[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<cl>[ \\t]*)(?![^;\\n]*\\b(?:(?P=v1)|(?P=v2)|(?P=v3))\\b)(?P<a>(?!(?:if|while|for|switch|return)\\b)[^;{}\\n]*?\\b@IDENT@[ \\t]*\\([^;{}\\n]*?)\\b(?P=t)\\b(?P<b>(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*\\)[ \\t]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{cl}{a}*{p}{b}\n{s1}\n{s2}\n{s3}"
+    }
+  ],
+  "children": {
+    "all": "loaded_argument_call_before_steps"
+  }
+}
