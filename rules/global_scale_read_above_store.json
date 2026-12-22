@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "global_scale_read_above_store",
+  "description": "A float global scaled by a literal on the line after a store through a pointer (`p->flags &= ~8; x = G * 0.5f;`), where the target loads G before that store and builds the constant after it: the source read the global first and scaled it in place (`x = G; p->flags &= ~8; x *= 0.5f;`). Case: a 58-instruction N64 function (KMC GCC 2.7.2 -O2 -g), 200 -> 0; splitting the multiply without moving the read stays at 200.",
+  "families": [
+    "global_scale_read_above_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]+)(?P<s>(?:M2C_FIELD\\(|\\*|\\(\\(\\(|@IDENT@->)[^\\n;{}]*=[^\\n;{}]*;)\\n[ \\t]+(?P<x>@IDENT@)\\s*=\\s*(?P<g>@IDENT@) \\* (?P<c>[0-9]+\\.[0-9]+f);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n[^\\n]*\\n[^\\n]*\\n^sw \\$\\w+, [^\\n]*\\n[\\s\\S]*?^mul\\.s "
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{x} = {g};\n{i}{s}\n{i}{x} *= {c};"
+    }
+  ],
+  "children": {
+    "all": "global_scale_read_above_store"
+  }
+}
