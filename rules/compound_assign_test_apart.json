@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "compound_assign_test_apart",
+  "description": "A global byte changed and tested in one expression, `if ((G &= E) == 0) {`, or m2c's `t = G & E; G = t; if (!(t & 0xFF)) {`, written as two statements, `G &= E; if (G == 0) {`. IDO -O1 then writes the store's `lui $at` before the test's `andi 0xFF` and puts the `sb` in the branch's slot, as the target has it; the one-expression form masks first. The site is taken only when the target has that sequence for the same global. Case: the players-still-typing mask of a 7749-instruction N64 name-entry and controller-pak screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), 60 -> 0.",
+  "families": [
+    "compound_assign_test_apart",
+    "compound_assign_test_apart_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*(?P<op>[-+&|^])=[ \\t]*(?P<e>[^;{}\\n]+?)[ \\t]*\\)[ \\t]*(?P<cmp>[=!]=)[ \\t]*0[ \\t]*\\)[ \\t]*\\{",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)\\nandi (?P<r>\\$\\w+), \\$\\w+, 0x[Ff][Ff]\\nb(?:ne|eq)z (?P=r), [^\\n]+\\nsb \\$\\w+, %lo\\({g}\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{lead}{g} {op}= {e};\n{lead}if ({g} {cmp} 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*(?P<op>[-+&|^])[ \\t]*(?P<e>[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*!\\([ \\t]*(?P=t)[ \\t]*&[ \\t]*0x[Ff][Ff][ \\t]*\\)[ \\t]*\\)[ \\t]*\\{(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)\\nandi (?P<r>\\$\\w+), \\$\\w+, 0x[Ff][Ff]\\nb(?:ne|eq)z (?P=r), [^\\n]+\\nsb \\$\\w+, %lo\\({g}\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{lead}{g} {op}= {e};\n{lead}if ({g} == 0) {"
+    }
+  ],
+  "children": {
+    "all": "compound_assign_test_apart",
+    "each": {
+      "family": "compound_assign_test_apart_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

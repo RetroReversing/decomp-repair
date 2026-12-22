@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "loop_and_guard_continue",
+  "description": "A loop whose whole body is one `if (A && B) { WORK }`, written as the guard that skips it, `if (!(A) || !(B)) { continue; } WORK`. Same program: nothing follows the `if` in the body. The guard's own block ends IDO -O1's basic block, so WORK reads the counter and the element from the stack again, where the nested form keeps the registers of the tests. loop_guard_early_continue does it for a test with no `&&`. Case: the last loop of a 7749-instruction N64 name-entry and controller-pak screen (ido-5.3 -O1 -mips1 -G 0 -non_shared), drawing the typed name letter by letter, 3450 -> 0.",
+  "families": [
+    "loop_and_guard_continue",
+    "loop_and_guard_continue_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq",
+        "bne",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>(?:for|while)[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]+)if[ \\t]*\\((?![^\\n]*&&[^\\n]*&&|[^\\n]*\\|\\|)(?P<a>[^;{}\\n]+?)[ \\t]*&&[ \\t]*(?P<c>[^;{}\\n]+?)\\)[ \\t]*\\{[ \\t]*\\n(?P<b>@BODY@)\\}[ \\t]*\\n(?=(?P=lead)\\})",
+      "replace": "{lead}{loop}{in}if (!({a}) || !({c})) {\n{in}    continue;\n{in}}\n{in}{b:strip}\n"
+    }
+  ],
+  "children": {
+    "all": "loop_and_guard_continue",
+    "each": {
+      "family": "loop_and_guard_continue_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
