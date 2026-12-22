@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "labelled_arm_into_goto_block",
+  "description": "m2c writes a switch arm reached only by `goto L;` from inside an `if` block as a labelled run after the other side's dispatch: `if (c) { ...; goto L; ...; goto M; } <dispatch>; goto N; L: ...; return; P:`. The target lays the arm inside the block, right after its dispatch, and tests the other side's last case as `if (x == K) { goto N; } return;`. The run is moved to the end of the block and that last test inverted, as one child (each alone is worse or unchanged). A 91-instruction N64 open/close state machine (KMC GCC 2.7.2 -O2 -g): 940 -> 160, then late_load_store_hoist -> 0.",
+  "families": [
+    "labelled_arm_into_goto_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>^(?P<i>[ \\t]*)if\\s*\\([^\\n]*\\)\\s*\\{\\n(?:(?!\\n(?P=i)\\})[\\s\\S])*?\\bgoto[ \\t]+(?P<l>@IDENT@)\\s*;(?:(?!\\n(?P=i)\\})[\\s\\S])*?\\b(?:goto[ \\t]+@IDENT@|return)\\s*;)(?P<close>\\n(?P=i)\\})(?P<mid>[\\s\\S]*?)\\bif\\s*\\((?P<a>@IDENT@)\\s*!=\\s*(?P<k>\\w+)\\)\\s*\\{\\s*return\\s*;\\s*\\}(?P<sp>\\s*)goto[ \\t]+(?P<t>@IDENT@)\\s*;[ \\t]*\\n\\s*(?P=l):(?P<run>(?:(?!\\n[A-Za-z_])[\\s\\S])*?\\n[ \\t]*return\\s*;)(?=\\s*\\n[ \\t]*@IDENT@:)",
+      "replace": "{head}\n{l}:{run}{close}{mid}if ({a} == {k}) { goto {t}; }{sp}return;\n"
+    }
+  ],
+  "children": {
+    "all": "labelled_arm_into_goto_block"
+  }
+}
