@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "cursor_fill_do_while_indexed_for",
+  "description": "A counted copy into an array through a cursor stepped before the store, `p = a; do { c = *s++; p++; *(p + K) = c; } while (p < a + N);`, written as the index loop it was: `for (i = 0; i < N; i++) { a[K + 1 + i] = *s++; }`. IDO -O2 reduces the index to that cursor and its end pointer by itself (`addiu $a2, $sp, 8; addiu $v0, $sp, 0x10; .. sltu $at, $a2, $v0`), and a cursor of the source's own costs registers and order. Case: a 43-instruction N64 EEPROM write-packet builder of libultra (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 992 -> 244 after unrolled_clear_cursor_record_copy and stack_bytes_record_local. A following `{ s32 i; ..` block (the clear loop) takes the fill in, so both loops share one counter: with one each the fill gives 1434.",
+  "families": [
+    "cursor_fill_do_while_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<a>@IDENT@(?:\\.@IDENT@)?);\\n[ \\t]*do \\{\\n[ \\t]*(?P<c>@IDENT@) = \\*(?P<s>@IDENT@)\\+\\+;\\n[ \\t]*(?P=p)\\+\\+;\\n[ \\t]*(?:\\*\\((?P=p) \\+ (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)|(?P=p)\\[(?P<k2>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\]) = (?P=c);\\n[ \\t]*\\} while \\((?P=p) < (?P=a) \\+ (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\);(?![\\s\\S]*\\b(?:(?P=p)|(?P=c))\\b)\\n[ \\t]*\\{\\n[ \\t]*s32 (?P<i>@IDENT@);\\n\\n?",
+      "replace": "{lead}{\n{lead}    s32 {i};\n\n{lead}    for ({i} = 0; {i} < {n}; {i}++) {\n{lead}        {a}[{k}{k2} + 1 + {i}] = *{s}++;\n{lead}    }\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<a>@IDENT@(?:\\.@IDENT@)?);\\n[ \\t]*do \\{\\n[ \\t]*(?P<c>@IDENT@) = \\*(?P<s>@IDENT@)\\+\\+;\\n[ \\t]*(?P=p)\\+\\+;\\n[ \\t]*(?:\\*\\((?P=p) \\+ (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)|(?P=p)\\[(?P<k2>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\]) = (?P=c);\\n[ \\t]*\\} while \\((?P=p) < (?P=a) \\+ (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\);(?![\\s\\S]*\\b(?:(?P=p)|(?P=c))\\b)(?!\\n[ \\t]*\\{\\n[ \\t]*s32 @IDENT@;)",
+      "replace": "{lead}{\n{lead}    s32 i;\n\n{lead}    for (i = 0; i < {n}; i++) {\n{lead}        {a}[{k}{k2} + 1 + i] = *{s}++;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "cursor_fill_do_while_indexed_for"
+  }
+}

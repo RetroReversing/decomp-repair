@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "global_cursor_set_first",
+  "description": "A cursor set to a global's address after a store into that same global (`*(s32 *)((u8 *)&G + 0x3C) = 1; .. d = (u8 *)&G;`), set before the store instead: IDO -O2 then keeps the address in the register the first store needs (`lui $a3; addiu $a3; .. sw $t7, 0x3c($a3)`). The cursor is not named between the two places. Case: a 43-instruction N64 EEPROM write-packet builder of libultra (IDO 5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 244 -> 215 as the fourth step, then the existing argument_home_slot, home_pointer_narrow_param, ido_frame_local_interleave and shadowed_local_switch_trim reach 0.",
+  "families": [
+    "global_cursor_set_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[\\s\\S]*?^[ \\t]*(?P<d>@IDENT@) = \\(u8 \\*\\)&(?P<g>@IDENT@);\\n)(?P<store>\\*\\(@INTEGER@ \\*\\)\\(\\(u8 \\*\\)&(?P=g) \\+ (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) = [^;{}\\n]+;\\n)(?P<mid>(?:(?!\\b(?P=d)\\b)[\\s\\S])*?)^[ \\t]*(?P=d) = \\(u8 \\*\\)&(?P=g);\\n",
+      "replace": "{lead}{d} = (u8 *)&{g};\n{lead}{store}{mid}"
+    }
+  ],
+  "children": {
+    "all": "global_cursor_set_first"
+  }
+}
