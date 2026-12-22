@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "zero_one_empty_top_case_switch",
+  "description": "m2c's ladder for a switch with cases 0, 1 and an empty higher one, `if (v != 1) { if (v == 0) { a } } else { b }` (or `if (v != 0) { if (v == 1) { b } } else { a }`), written as `switch (v) { case 0: a break; case 1: b break; case 2: break; }`. GCC 2.7.2 builds the three-case tree `beq v, 1; slti v, 2; beqz end; bnez v, end` and lays the arms out case 0 first; the two-case switch and the if ladder both differ. Arms holding break, continue, case or default are left alone. Case: a 75-instruction N64 draw routine (KMC GCC 2.7.2 -O2 -g), 200 -> 0.",
+  "families": ["zero_one_empty_top_case_switch"],
+  "archs": ["mips"],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*1\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<a>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=l)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\}",
+      "where": [{"asm_matches": "^beq (?P<s>\\$\\w+), \\$\\w+, \\S+\\nslti \\$\\w+, (?P=s), (?:2|0x2)\\nbeqz \\$\\w+, (?P<end>\\S+)\\n(?:nop\\n)?bnez (?P=s), (?P=end)"}],
+      "replace": "{l}switch ({v}) {\n{l}case 0:\n{a}{l}    break;\n{l}case 1:\n{b}{l}    break;\n{l}case 2:\n{l}    break;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*1\\s*\\)\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=l)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<a>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\}",
+      "where": [{"asm_matches": "^beq (?P<s>\\$\\w+), \\$\\w+, \\S+\\nslti \\$\\w+, (?P=s), (?:2|0x2)\\nbeqz \\$\\w+, (?P<end>\\S+)\\n(?:nop\\n)?bnez (?P=s), (?P=end)"}],
+      "replace": "{l}switch ({v}) {\n{l}case 0:\n{a}{l}    break;\n{l}case 1:\n{b}{l}    break;\n{l}case 2:\n{l}    break;\n{l}}"
+    }
+  ],
+  "children": {"all": "zero_one_empty_top_case_switch"}
+}
