@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_chain_last_subscript_commute",
-  "description": "A chained colour copy `A[(c*K + d)*W] = R[c*K + d].g = R[c*K + d].b;` when both colour subscripts are written alike, with the two terms of the last (innermost-stored) subscript exchanged, `R[d + c*K].b`. IDO 5.3 -g3 -O1 -mips1 reads the chain's first value through the last subscript, and its `addu` takes the operands in written order; the target added the column before the scaled row. Three N64 menu-drawing functions of one racing game matched only with the last subscript of every chain commuted (660 -> 0 on a 304-instruction function, 215 -> 0 on a 550-instruction one), the other subscripts left as they were.",
+  "description": "A chained colour copy `A[(c*K + d)*W] = R[c*K + d].g = R[c*K + d].b;` when both colour subscripts are written alike, with the two terms of the last (innermost-stored) subscript exchanged, `R[d + c*K].b`. IDO 5.3 -g3 -O1 -mips1 reads the chain's first value through the last subscript, and its `addu` takes the operands in written order; the target added the column before the scaled row. Three N64 menu-drawing functions of one racing game matched only with the last subscript of every chain commuted (660 -> 0 on a 304-instruction function, 215 -> 0 on a 550-instruction one), the other subscripts left as they were. The chain's members may also be constant subscripts of a two-dimensional record table, `T[i*K + j][0x20] = T[i*K + j][0x21] = T[i*K + j][0x22];`, the bytes of a 0x2C-byte HUD record: IDO 7.1 -g3 -O1 -mips1 builds the last subscript with the operands in written order there too, and the target added the column first (`T[j + i*K][0x22]`). A 2019-instruction N64 menu setup: 715 -> 0 as the last step.",
   "families": [
     "ido_chain_last_subscript_commute",
     "ido_chain_last_subscript_commute_one"
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<head>[ \\t]*[^;\\n={}]+?=[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*(?P<g>[^;\\n={}]+?)[ \\t]*\\][ \\t]*(?:\\.|->)[ \\t]*@IDENT@[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*)(?=(?P=g)[ \\t]*\\])(?P<l>[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?)[ \\t]*\\+[ \\t]*(?![ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\])(?P<r>[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?)(?P<tail>[ \\t]*\\][ \\t]*(?:\\.|->)[ \\t]*@IDENT@[ \\t]*;)",
+      "match": "^(?P<head>[ \\t]*[^;\\n={}]+?=[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*(?P<g>[^;\\n={}]+?)[ \\t]*\\][ \\t]*(?:(?:\\.|->)[ \\t]*@IDENT@|\\[[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\])[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\[[ \\t]*)(?=(?P=g)[ \\t]*\\])(?P<l>[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?)[ \\t]*\\+[ \\t]*(?![ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\])(?P<r>[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?(?:\\([^()\\n;{}]*\\))?[^;\\n+=(){}]*?)(?P<tail>[ \\t]*\\][ \\t]*(?:(?:\\.|->)[ \\t]*@IDENT@|\\[[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\])[ \\t]*;)",
       "replace": "{head}{r:strip} + {l:strip}{tail}"
     }
   ],
