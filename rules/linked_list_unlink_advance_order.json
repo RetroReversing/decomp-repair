@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "linked_list_unlink_advance_order",
-  "description": "reorder linked-list unlink/advance during traversal.  Rewrites `next = cur->next; fn(cur); cur = next;` into `tmp = cur; cur = cur->next; fn(tmp);` (and vice versa), which matches MIPS GCC's register allocation when `cur` is saved before calling the unlink/free helper.",
+  "description": "reorder linked-list unlink/advance during traversal.  Rewrites `next = cur->next; fn(cur); cur = next;` into `tmp = cur; cur = cur->next; fn(tmp);` (and vice versa), which matches MIPS GCC's register allocation when `cur` is saved before calling the unlink/free helper.  Also the form where the advance is a call (`tmp = cur; cur = advance(list, cur); use(&pool, tmp);` -> `tmp = advance(list, cur); use(&pool, cur); cur = tmp;`, m2c's copy direction on a list drain; 220 -> 160, exact with -g).",
   "families": [
     "linked_list_unlink_advance_order"
   ],
@@ -14,6 +14,10 @@
     {
       "match": "(?P<g1>@IDENT@)\\s*=\\s*(?P<g2>@IDENT@)\\s*;\\s*(?P=g2)\\s*=\\s*(?P=g2)->(?P<g3>@IDENT@)\\s*;\\s*(?P<g4>@IDENT@)\\((?P=g1)\\)\\s*;",
       "replace": "{g1} = {g2}->{g3}; {g4}({g2}); {g2} = {g1};"
+    },
+    {
+      "match": "(?P<tmp>@IDENT@)\\s*=\\s*(?P<cur>@IDENT@)\\s*;\\s*(?P=cur)\\s*=\\s*(?P<adv>@IDENT@)\\((?P<pre>(?:[^;]*[^\\w;.>&])?)(?P=cur)(?P<post>(?:\\s*[,)][^;]*)?)\\)\\s*;\\s*(?P<use>@IDENT@)\\((?P<upre>(?:(?:&\\s*@IDENT@|\\d+)\\s*,\\s*)?(?:\\(\\s*@IDENT@\\s*\\**\\s*\\)\\s*)?)(?P=tmp)(?P<upost>(?:\\s*,\\s*(?:&\\s*@IDENT@|\\d+))?)\\s*\\)\\s*;",
+      "replace": "{tmp} = {adv}({pre}{cur}{post}); {use}({upre}{cur}{upost}); {cur} = {tmp};"
     }
   ],
   "children": {
