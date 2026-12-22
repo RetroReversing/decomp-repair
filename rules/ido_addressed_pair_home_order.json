@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "ido_addressed_pair_home_order",
+  "description": "Two adjacent word locals whose addresses are taken, declared below the pointers and counters, moved up to be the third and fourth declarations. IDO -O2 gives every declared word its place in order and ends the frame at the deepest local that has a home, so locals kept in registers above the pair make the frame larger: with six words above it the frame is 0x20, with two it is 0x10 and the pair's homes are 4 and 0, which is what the guards ask the target for. Only the `addiu $sp` rows change (2 -> 0 on a fixed-point matrix conversion, IDO 5.3 -O2 -mips2; declared first or fifth it stays 2, second 12, fourth 14).",
+  "families": [
+    "ido_addressed_pair_home_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<d>\\{\\s*[^;{},()]*(?:=[^;{},]*)?;[ \\t]*\\n[^;{},()]*(?:=[^;{},]*)?;[ \\t]*\\n)(?P<a>[^{}]*?;[ \\t]*\\n)(?P<v>[ \\t]*(?:[su]32|f32|(?:unsigned[ \\t]+)?int|float)[ \\t]+(?P<x>@IDENT@);[ \\t]*\\n[ \\t]*(?:[su]32|f32|(?:unsigned[ \\t]+)?int|float)[ \\t]+(?P<y>@IDENT@);[ \\t]*\\n)(?P<r>[\\s\\S]*?&\\s*(?P=x)\\b[\\s\\S]*?&\\s*(?P=y)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x10$"
+        },
+        {
+          "asm_matches": "^swc?1? \\$\\w+, 0x4\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^swc?1? \\$\\w+, 0x0\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}{v}{a}{r}"
+    }
+  ],
+  "children": {
+    "all": "ido_addressed_pair_home_order"
+  }
+}
