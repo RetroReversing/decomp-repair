@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "literal_guard_counter_test",
+  "description": "m2c folds a counted loop's first test when the counter was just cleared, `i = 0; stmt; if (0 < 0xA) { do/loop: .. i < 0xA .. }`, so the constant guard compiles to nothing. Written on the counter again, `if (i < 0xA)`, IDO -O1 emits the target's `slti $at, $s1, 0xa; beqz $at` and puts the clear back above the statement between them (a `register` counter is not folded at -O1). The clear must be a literal 0 of a local integer, the statements between may neither name the counter nor call or store through a pointer, and the loop must test the counter against the same literal below. Case: a 411-instruction N64 board-scoring function (ido-5.3 -O1 -mips1), 363 -> 43 alone; with ido_register_byte_home_narrow and ido_sp_declaration_order 363 -> 0, exact judge.",
+  "families": [
+    "literal_guard_counter_test",
+    "literal_guard_counter_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<mid>(?:(?!\\b(?P=i)\\b|[{}()*:])[\\s\\S])*?\\n[ \\t]*)if[ \\t]*\\([ \\t]*0[ \\t]*<[ \\t]*(?P<n>0[xX][0-9a-fA-F]+|[1-9][0-9]*)[ \\t]*\\)(?=[\\s\\S]*?\\b(?P=i)\\b[ \\t]*(?:<|>=|!=)[ \\t]*(?P=n)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;{mid}if ({i} < {n})"
+    }
+  ],
+  "children": {
+    "all": "literal_guard_counter_test",
+    "each": {
+      "family": "literal_guard_counter_test_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
