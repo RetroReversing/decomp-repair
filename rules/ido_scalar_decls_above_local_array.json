@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ido_scalar_decls_above_local_array",
+  "description": "Move three scalar local declarations from immediately after a local matrix/array declaration (which itself follows another local array) to immediately before it (IDO -O2/-O3, MIPS). In IDO, register-allocated scalar locals still reserve stack frame slots in declaration order: moving three 4-byte scalars above the array shifts its stack offset down by 12 bytes without growing the frame (1 -> 0 on Aero Fighters Assault func_802C2410 under ido-7.1-ncc -O2).",
+  "families": [
+    "ido_scalar_decls_above_local_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 167,
+  "sites": [
+    {
+      "match": "^(?P<prev>[ \\t]*(?:@INTEGER@|f32|float|char|u8|s8|s16|u16|s32|u32|int)[ \\t]+@IDENT@[ \\t]*\\[[^\\]]+\\][ \\t]*;[ \\t]*\\n)(?P<arr>[ \\t]*(?:(?:MtxF?|Mtx_t)[ \\t]+@IDENT@|(?:@INTEGER@|f32|float|char|u8|s8|s16|u16|s32|u32|int)[ \\t]+@IDENT@[ \\t]*\\[[^\\]]+\\])[ \\t]*;[ \\t]*\\n)(?P<s1>[ \\t]*(?:@INTEGER@|f32|float|int|void)[ \\t]+\\*?@IDENT@[ \\t]*;[ \\t]*\\n)(?P<s2>[ \\t]*(?:@INTEGER@|f32|float|int|void)[ \\t]+\\*?@IDENT@[ \\t]*;[ \\t]*\\n)(?P<s3>[ \\t]*(?:@INTEGER@|f32|float|int|void)[ \\t]+\\*?@IDENT@[ \\t]*;[ \\t]*\\n)",
+      "replace": "{prev}{s1}{s2}{s3}{arr}"
+    }
+  ],
+  "children": {
+    "all": "ido_scalar_decls_above_local_array"
+  }
+}
