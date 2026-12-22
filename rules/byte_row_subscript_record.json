@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "byte_row_subscript_record",
+  "description": "A byte of a row of records past a byte pointer global, written as one flat byte subscript, `G[G[K1] * 0xA48 + 0x51F1]` (or `G[i * N + K]`), as the element of an array of N-byte records, `((struct { u8 b[0xA48]; } *) G)[G[K1]].b[0x51F1]`. The same address. IDO -O1 adds a flat subscript's product first (`addu $t0, $t9, $t6`) and a record element's base first, as the target does (`addu $t0, $t6, $t9`); a cast on the pointer, `&G[i * N]` and `(G + i * N)[K]` all keep the product first. Taken only where the target adds a scaled index to the loaded global and reads a byte at a constant from the sum. `ido_record_element_index` takes a row and a column, `byte_stride_record_decay` a pointer that is advanced. Case: a 357-instruction N64 puzzle game's computer player (IDO 5.3 -O1 -mips1): 2214 -> 2189 alone, 110 -> 0 with every other edit in place.",
+  "families": [
+    "byte_row_subscript_record",
+    "byte_row_subscript_record_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<g>@IDENT@)\\[[ \\t]*(?P<i>@IDENT@|(?P=g)\\[[ \\t]*\\w+[ \\t]*\\])[ \\t]*\\*[ \\t]*(?P<n>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\]",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), %lo\\({g}\\)\\((?P=b)\\)\\n[\\s\\S]*?\\naddu (?P<d>\\$\\w+), (?P=b), \\$\\w+\\n(?:nop\\n)?lbu? \\$\\w+, 0x[0-9A-F]+\\((?P=d)\\)$"
+        }
+      ],
+      "replace": "((struct { u8 b[{n}]; } *) {g})[{i}].b[{k}]"
+    }
+  ],
+  "children": {
+    "all": "byte_row_subscript_record",
+    "each": {
+      "family": "byte_row_subscript_record_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

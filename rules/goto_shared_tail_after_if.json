@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_shared_tail_after_if",
+  "description": "m2c's goto for a tail that both ways out of an `if` run: `if (A) { ...; if (c) { X; L: S } else { Y; goto L; } } else { S }`, with S the same one to three statements, written with the tail once after the `if`: `if (A) { ...; if (c) { X } else { Y } } S`. The same program; IDO -O1 keeps both copies of S and the jump back into the first, so the function is longer than the target by one S, a branch and its slot. Taken only when no later `goto` names the label. Case: a 357-instruction N64 puzzle game's computer player (IDO 5.3 -O1 -mips1), whose saved best held the tail twice after an `&&` guard ending in comma calls: 2214 -> 849 alone, 1655 -> 0 with every other edit in place.",
+  "families": [
+    "goto_shared_tail_after_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?P<i>^[ \\t]*)(?P<l>@IDENT@)[ \\t]*:\\s*(?P<s1>[^;{}:]+;)\\s*(?P<s2>[^;{}:]+;)\\s*(?P<s3>[^;{}:]+;)\\s*\\}\\s*else\\s*\\{(?P<b>(?:(?!\\bgoto\\b)[^{}])*?)[ \\t]*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=l)\\b)",
+      "replace": "    } else {{b}}\n    }\n    {s1}\n    {s2}\n    {s3}"
+    },
+    {
+      "match": "(?P<i>^[ \\t]*)(?P<l>@IDENT@)[ \\t]*:\\s*(?P<s1>[^;{}:]+;)\\s*(?P<s2>[^;{}:]+;)\\s*\\}\\s*else\\s*\\{(?P<b>(?:(?!\\bgoto\\b)[^{}])*?)[ \\t]*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=s1)\\s*(?P=s2)\\s*\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=l)\\b)",
+      "replace": "    } else {{b}}\n    }\n    {s1}\n    {s2}"
+    },
+    {
+      "match": "(?P<i>^[ \\t]*)(?P<l>@IDENT@)[ \\t]*:\\s*(?P<s1>[^;{}:]+;)\\s*\\}\\s*else\\s*\\{(?P<b>(?:(?!\\bgoto\\b)[^{}])*?)[ \\t]*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=s1)\\s*\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=l)\\b)",
+      "replace": "    } else {{b}}\n    }\n    {s1}"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_tail_after_if"
+  }
+}

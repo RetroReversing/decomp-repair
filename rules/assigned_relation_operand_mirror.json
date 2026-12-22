@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "assigned_relation_operand_mirror",
+  "description": "A comparison kept in a local, `v = (A < B) & 0xFF;` or `v = A < B;`, written with its operands the other way round, `v = B > A`. Same value; IDO -O1 loads a comparison's operands in written order, so the order picks which temporaries the two loads take, and every later temporary of the function rotates with them. `relational_operand_mirror` mirrors only a test that is one comparison of an `if` or `while`, `conjunct_relational_mirror` one inside an `&&` or `||`, and `for_test_operand_mirror` a `for` header. One child per site. Case: a 357-instruction N64 puzzle game's computer player (IDO 5.3 -O1 -mips1): `D[2] < limit` loaded the global first where the target loads the local; 2214 -> 2100 alone, 170 -> 0 with every other edit in place.",
+  "families": [
+    "assigned_relation_operand_mirror"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\(?[ \\t]*)(?P<a>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)[ \\t]*(?<!-)<(?![<=>])[ \\t]*(?P<b>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)(?P<end>\\)[ \\t]*(?:&[ \\t]*0xFFu?[ \\t]*)?;|[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} > {a:strip}{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\(?[ \\t]*)(?P<a>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)[ \\t]*(?<!-)>(?![<=>])[ \\t]*(?P<b>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)(?P<end>\\)[ \\t]*(?:&[ \\t]*0xFFu?[ \\t]*)?;|[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} < {a:strip}{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\(?[ \\t]*)(?P<a>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)[ \\t]*(?<!-)<=(?![<=>])[ \\t]*(?P<b>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)(?P<end>\\)[ \\t]*(?:&[ \\t]*0xFFu?[ \\t]*)?;|[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} >= {a:strip}{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\(?[ \\t]*)(?P<a>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)[ \\t]*(?<!-)>=(?![<=>])[ \\t]*(?P<b>(?:@IDENT@->)?[^;{}()=<>&|?,!]+)(?P<end>\\)[ \\t]*(?:&[ \\t]*0xFFu?[ \\t]*)?;|[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} <= {a:strip}{end}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "assigned_relation_operand_mirror",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "or_flag_local_to_short_circuit",
+  "description": "m2c's word local for the value of an `||`, `w = A; if (w == 0) { w = B; } G = w;` (w read nowhere else, A and B each one comparison, so the value is 0 or 1 either way), written as the expression it is, `G = (A) || (B);`, its declaration dropped. IDO -O1 spills a short circuit's value to a slot of its own below every declared local (`bnez $t5; sw $t5, 0x40($sp)`), where the declared local has a home among them, so the frame and the slot are wrong with every instruction right. When the function also holds a `register s32 v; v = (A < B) & 0xFF;` above it, the byte register (`masked_comparison_byte_register`) goes in the same child, because each alone is worse: 5 -> 30 and 5 -> 28, together 0. Case: a 357-instruction N64 puzzle game's computer player (IDO 5.3 -O1 -mips1).",
+  "families": [
+    "or_flag_local_to_short_circuit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\bregister[ \\t]+(?:s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<m1>(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S])*?)(?P<wt>\\b(?:s32|u32|int)[ \\t]+)(?P<w>@IDENT@)[ \\t]*;(?P<m2>(?:(?!(?<![\\w.>])(?:(?P=v)|(?P=w))\\b)[\\s\\S])*?)(?<![\\w.>])(?P=v)[ \\t]*=[ \\t]*\\((?P<c>[^;{}()=&|]+[<>]=?[^;{}()=&|]+)\\)[ \\t]*&[ \\t]*(?:0xFFu?|255)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:=(?!=)(?! ?(?:\\d{1,2}|0[xX][0-9A-Fa-f]{1,2});)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?P<m3>(?:(?!(?<![\\w.>])(?P=w)\\b)[\\s\\S])*?)(?<![\\w.>])(?P=w)[ \\t]*=[ \\t]*(?P<a>\\(?[ \\t]*(?:@IDENT@->)?[^;{}=<>!&|?,]+(?:[=!]=|[<>]=?)[ \\t]*(?:@IDENT@->)?[^;{}()=<>!&|?,]+\\)?);\\s*if[ \\t]*\\([ \\t]*(?:(?P=w)[ \\t]*==[ \\t]*0|![ \\t]*(?P=w))[ \\t]*\\)\\s*\\{\\s*(?P=w)[ \\t]*=[ \\t]*(?P<b>\\(?[ \\t]*(?:@IDENT@->)?[^;{}=<>!&|?,]+(?:[=!]=|[<>]=?)[ \\t]*(?:@IDENT@->)?[^;{}()=<>!&|?,]+\\)?);\\s*\\}\\s*(?P<g>[^;{}=]+?)[ \\t]*=[ \\t]*(?P=w)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=w)\\b)",
+      "where": [
+        {
+          "asm_matches": "^bnez (?P<r>\\$\\w+), [^\\n]*\\nsw (?P=r), 0x[0-9A-F]+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^sltu? (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\nandi \\$\\w+, (?P=r), 0xFF$"
+        }
+      ],
+      "replace": "register u8 {v};{m1}{m2}{v} = {c:strip};{m3}{g:strip} = ({a:strip}) || ({b:strip});"
+    },
+    {
+      "match": "(?<!register )(?P<wt>\\b(?:s32|u32|int)[ \\t]+)(?P<w>@IDENT@)[ \\t]*;(?P<m2>(?:(?!(?<![\\w.>])(?P=w)\\b)[\\s\\S])*?)(?<![\\w.>])(?P=w)[ \\t]*=[ \\t]*(?P<a>\\(?[ \\t]*(?:@IDENT@->)?[^;{}=<>!&|?,]+(?:[=!]=|[<>]=?)[ \\t]*(?:@IDENT@->)?[^;{}()=<>!&|?,]+\\)?);\\s*if[ \\t]*\\([ \\t]*(?:(?P=w)[ \\t]*==[ \\t]*0|![ \\t]*(?P=w))[ \\t]*\\)\\s*\\{\\s*(?P=w)[ \\t]*=[ \\t]*(?P<b>\\(?[ \\t]*(?:@IDENT@->)?[^;{}=<>!&|?,]+(?:[=!]=|[<>]=?)[ \\t]*(?:@IDENT@->)?[^;{}()=<>!&|?,]+\\)?);\\s*\\}\\s*(?P<g>[^;{}=]+?)[ \\t]*=[ \\t]*(?P=w)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=w)\\b)",
+      "where": [
+        {
+          "asm_matches": "^bnez (?P<r>\\$\\w+), [^\\n]*\\nsw (?P=r), 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{m2}{g:strip} = ({a:strip}) || ({b:strip});"
+    }
+  ],
+  "children": {
+    "all": "or_flag_local_to_short_circuit"
+  }
+}
