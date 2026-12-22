@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "switch_default_call_switch_value",
+  "description": "A switch that ends the function, whose last two labels m2c wrote as an empty `case K:` falling into a `default:` that makes one call with one argument and breaks, `case 0:\\n default:\\n f(msg);\\n break;\\n }`, written with the switched value passed on and each arm returning: `case 0: return; default: f(msg, t); return;`. The target's jump table sends K straight to the epilogue, and its default arm calls `f` with the switched value still in `$a1` from the switch head; m2c saw no write of `$a1` in the arm, so it dropped the argument, and it gave the epilogue's label to the default. Only a switch whose closing brace is followed by the function's own, so `return` is what `break` did. Case: an N64 audio property setter reading IRIX stdarg varargs (IDO 7.1 -O2 -mips2, 106 instructions): 180 -> 0 after va_arg_cursor_unify, home_pointer_narrow_param and byte_row_product_subscript_base_first; the argument alone 180 -> 1.",
+  "families": [
+    "switch_default_call_switch_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bswitch\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\)(?P<mid>[^\\0]*?)^(?P<li>[ \\t]*)case\\s+(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*:[ \\t]*\\n(?P<gap>\\s*?)(?P<ld>[ \\t]*)default\\s*:[ \\t]*\\n(?P<lc>[ \\t]*)(?P<f>@IDENT@)\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*break\\s*;(?P<tail>\\s*\\}\\s*\\}\\s*)(?![^\\0])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "switch ({t}){mid}{li}case {k}:\n{lc}return;\n{gap}{ld}default:\n{lc}{f}({a}, {t});\n{lc}return;{tail}"
+    }
+  ],
+  "children": {
+    "all": "switch_default_call_switch_value"
+  }
+}

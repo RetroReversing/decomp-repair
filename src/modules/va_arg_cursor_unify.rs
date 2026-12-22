@@ -12,6 +12,15 @@
 //! capturing the switched `va_arg` value in a local, and advancing `ap += 4` after each argument
 //! read drops `func_8022FBDC` from 272 -> 120 in one step (and -> 0 after inlining a branch temp
 //! and dropping a redundant 64-bit mask).
+//!
+//! A `double` read through SGI IRIX `<stdarg.h>`'s `va_arg(ap, double)` is a three-way choice on the cursor's low bits
+//! (odd: the float save area, `ap += 7, ap - 22`; halfword: `ap += 10, ap - 40`; else the next 8-byte slot), which m2c
+//! writes as an `if (t & 1) { .. } else if (t & 2) { .. } else { .. }` tree over fresh temporaries followed by
+//! `*((f64 *) (((char *) r) + (-8)))`. Once the cursor is a `char *`, that tree no longer compiles (`ap & 1` on a
+//! pointer), so each such tree is written back as the macro's expression in the read, `((f64 *)(((s32)ap & 1) ?
+//! (ap += 7, ap - 22) : ...))[-1]`, and its temporaries go. An N64 audio property setter (IDO 7.1 -O2 -mips2, three
+//! `double` properties and one word): the unified child did not compile before; with the arms it scores 800, and
+//! home_pointer_narrow_param, byte_row_product_subscript_base_first and switch_default_call_switch_value take it to 0.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{group, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
@@ -353,11 +362,216 @@ fn unify_body(body_str: &str, cursor: &str, tag_name: &str) -> Option<String> {
         work = edit(&wchars, &[(d0, d1, cs(&repl))]).into_iter().collect();
     }
 
+    let work = rewrite_double_arms(&work, cursor);
+
     if work == body_str {
         None
     } else {
         Some(work)
     }
+}
+
+fn word_at(t: &[char], i: usize, w: &str) -> bool {
+    let w: Vec<char> = w.chars().collect();
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    i + w.len() <= t.len()
+        && t[i..i + w.len()] == w[..]
+        && (i == 0 || !ident(t[i - 1]))
+        && (i + w.len() == t.len() || !ident(t[i + w.len()]))
+}
+
+fn skip_ws(t: &[char], mut i: usize) -> usize {
+    while i < t.len() && t[i].is_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+/// The index just past the bracket that closes the one at `i`, skipping string and character literals.
+fn skip_balanced(t: &[char], mut i: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    while i < t.len() {
+        match t[i] {
+            '"' | '\'' => {
+                let q = t[i];
+                i += 1;
+                while i < t.len() && t[i] != q {
+                    if t[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+            }
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The index just past the statement starting at `i` (an `if` with its `else` chain, a block, a `do .. while`, or a
+/// plain statement up to its `;`).
+fn statement_end(t: &[char], i: usize) -> Option<usize> {
+    let i = skip_ws(t, i);
+    if i >= t.len() {
+        return None;
+    }
+    if word_at(t, i, "if") {
+        let j = skip_ws(t, i + 2);
+        if t.get(j) != Some(&'(') {
+            return None;
+        }
+        let end = statement_end(t, skip_balanced(t, j)?)?;
+        let k = skip_ws(t, end);
+        if word_at(t, k, "else") {
+            return statement_end(t, k + 4);
+        }
+        return Some(end);
+    }
+    if t[i] == '{' {
+        return skip_balanced(t, i);
+    }
+    if word_at(t, i, "do") {
+        let k = skip_ws(t, statement_end(t, i + 2)?);
+        if !word_at(t, k, "while") {
+            return None;
+        }
+        let j = skip_ws(t, k + 5);
+        if t.get(j) != Some(&'(') {
+            return None;
+        }
+        let k = skip_ws(t, skip_balanced(t, j)?);
+        return (t.get(k) == Some(&';')).then_some(k + 1);
+    }
+    let mut j = i;
+    while j < t.len() {
+        match t[j] {
+            ';' => return Some(j + 1),
+            '(' | '[' => j = skip_balanced(t, j)?,
+            '{' | '}' => return None,
+            _ => j += 1,
+        }
+    }
+    None
+}
+
+/// Write each m2c tree of IRIX `va_arg(ap, double)` (above) back as the macro's expression in its read.
+fn rewrite_double_arms(body: &str, cursor: &str) -> String {
+    let read_pat = re(&format!(
+        r"\*\s*\(\s*\(\s*(?:f64|double)\s*\*\s*\)\s*\(\s*\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*({IDENT})\s*\)\s*(?:\+\s*\(\s*-\s*8\s*\)|-\s*8)\s*\)\s*\)"
+    ));
+    let if_pat = re(r"\bif\s*\(");
+    let c = cursor;
+    let needed = [
+        re(&format!(r"\b{c}\s*\+\s*7\b")),
+        re(r"\b(?:0[xX]16|22)\b"),
+        re(&format!(r"\b{c}\s*\+\s*(?:0[xX][aA]|10)\b")),
+        re(r"\b(?:0[xX]28|40)\b"),
+        re(r"~\s*7\b"),
+        re(r"\+\s*8\b"),
+    ];
+    let assigned = re(&format!(r"({IDENT})\s*=(?!=)"));
+    let macro_text = format!(
+        "((f64 *)(((s32){c} & 1) ? ({c} += 7, {c} - 22) : (((s32){c} & 2) ? ({c} += 10, {c} - 40) : \
+         ({c} = (char *)((((s32){c} + 7) & ~7) + 8)))))[-1]"
+    );
+    let mut work = body.to_string();
+    let mut skip = 0usize;
+    for _ in 0..16 {
+        let t = cs(&work);
+        let reads = read_pat.find_all(&t);
+        let mut done = false;
+        for (n, hit) in reads.iter().enumerate().skip(skip) {
+            let (rs, rend) = span(hit, 0);
+            let r: String = group(&t, hit, 1).iter().collect();
+            let starts: Vec<usize> = if_pat.find_all(&t).iter().map(|h| span(h, 0).0).filter(|&s| s < rs).collect();
+            for &s in starts.iter().rev().take(8) {
+                let Some(e) = statement_end(&t, s) else { continue };
+                if e > rs || t[e..rs].iter().any(|&ch| ch == ';' || ch == '}') {
+                    continue;
+                }
+                let blk = &t[s..e];
+                let cond_end = skip_balanced(blk, 2 + blk[2..].iter().position(|&ch| ch == '(').unwrap_or(0));
+                let Some(cond_end) = cond_end else { continue };
+                if word_count(&blk[..cond_end], c) == 0 || needed.iter().any(|p| p.find_all(blk).is_empty()) {
+                    continue;
+                }
+                let mut temps: BTreeSet<String> = BTreeSet::new();
+                for h in assigned.find_all(blk) {
+                    let name: String = group(blk, &h, 1).iter().collect();
+                    if name != c {
+                        temps.insert(name);
+                    }
+                }
+                if !temps.contains(&r) {
+                    continue;
+                }
+                // The tree's temporaries are named nowhere else but in their declaration (and `r` in the read).
+                let mut edits: Vec<Edit> = Vec::new();
+                let mut ok = true;
+                for name in &temps {
+                    let decl = re_m(&format!(r"^[ \t]*[A-Za-z_][\w \t]*\**[ \t]*\b{name}[ \t]*;[ \t]*\r?\n?"));
+                    let decls = decl.find_all(&t);
+                    let outside = re(&format!(r"\b{name}\b"))
+                        .find_all(&t)
+                        .iter()
+                        .filter(|h| {
+                            let (a, _) = span(h, 0);
+                            !(s..e).contains(&a)
+                                && !(rs..rend).contains(&a)
+                                && !decls.iter().any(|d| (span(d, 0).0..span(d, 0).1).contains(&a))
+                        })
+                        .count();
+                    if outside != 0 || decls.len() > 1 {
+                        ok = false;
+                        break;
+                    }
+                    if let Some(d) = decls.first() {
+                        let (a, b) = span(d, 0);
+                        edits.push((a, b, vec![]));
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                // Remove the tree with its line's indent and the line break after it.
+                let mut a = s;
+                while a > 0 && (t[a - 1] == ' ' || t[a - 1] == '\t') {
+                    a -= 1;
+                }
+                if a > 0 && t[a - 1] != '\n' {
+                    a = s;
+                }
+                let mut b = e;
+                while b < t.len() && (t[b] == ' ' || t[b] == '\t') {
+                    b += 1;
+                }
+                if b < t.len() && t[b] == '\n' {
+                    b += 1;
+                }
+                edits.push((a, b, vec![]));
+                edits.push((rs, rend, cs(&macro_text)));
+                work = edit(&t, &edits).into_iter().collect();
+                done = true;
+                break;
+            }
+            if done {
+                break;
+            }
+            skip = n + 1;
+        }
+        if !done {
+            break;
+        }
+    }
+    work
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
@@ -554,6 +768,108 @@ mod tests {
         assert!(!out.contains("temp_v1_2"), "{out}");
         assert!(!out.contains("temp_v1_3"), "{out}");
         assert!(!out.contains("temp_v1_4"), "{out}");
+    }
+
+    #[test]
+    fn writes_irix_double_arms_back_as_the_macro() {
+        let src = cs(
+            "void f(s32 arg0, s32 arg1, s32 arg2, s32 arg3)\n\
+             {\n\
+             \x20 s32 *var_a0;\n\
+             \x20 s32 *var_v0;\n\
+             \x20 s32 *var_v1;\n\
+             \x20 s32 *var_v1_2;\n\
+             \x20 s32 temp_v0;\n\
+             \x20 s32 temp_v0_2;\n\
+             \x20 s32 temp_v0_3;\n\
+             \x20 u32 temp_a1;\n\
+             \x20 var_v0 = &arg1;\n\
+             \x20 loop_3:\n\
+             \x20 temp_v0 = ((s32) (((s8 *) var_v0) + 3)) & (~3);\n\
+             \x20 temp_a1 = *((u32 *) temp_v0);\n\
+             \x20 temp_v0_2 = temp_v0 + 4;\n\
+             \x20 switch (temp_a1)\n\
+             \x20 {\n\
+             \x20   case 1:\n\
+             \x20     if (temp_v0_2 & 1)\n\
+             \x20   {\n\
+             \x20     var_v0 = temp_v0_2 + 7;\n\
+             \x20     var_v1 = var_v0 - 0x16;\n\
+             \x20   }\n\
+             \x20   else\n\
+             \x20   {\n\
+             \x20     if (temp_v0_2 & 2)\n\
+             \x20     {\n\
+             \x20       var_v0 = temp_v0_2 + 0xA;\n\
+             \x20       var_a0 = var_v0 - 0x28;\n\
+             \x20     }\n\
+             \x20     else\n\
+             \x20     {\n\
+             \x20       var_v0 = ((temp_v0_2 + 7) & (~7)) + 8;\n\
+             \x20       var_a0 = var_v0;\n\
+             \x20     }\n\
+             \x20     var_v1 = var_a0;\n\
+             \x20   }\n\
+             \x20     G0 = (f32) (*((f64 *) (((char *) var_v1) + (-8))));\n\
+             \x20     goto loop_3;\n\
+             \x20   case 2:\n\
+             \x20     if ((temp_v0_2 & ((long long) 1)) & 0xFFu)\n\
+             \x20   {\n\
+             \x20     var_v0 = temp_v0_2 + 7;\n\
+             \x20     do\n\
+             \x20     {\n\
+             \x20       var_v1_2 = var_v0 - 0x16;\n\
+             \x20     }\n\
+             \x20     while (0);\n\
+             \x20   }\n\
+             \x20   else\n\
+             \x20     if (temp_v0_2 & 2)\n\
+             \x20   {\n\
+             \x20     var_v0 = temp_v0_2 + 0xA;\n\
+             \x20     var_v1_2 = var_v0 - 0x28;\n\
+             \x20   }\n\
+             \x20   else\n\
+             \x20   {\n\
+             \x20     var_v0 = ((temp_v0_2 + 7) & (~7)) + 8;\n\
+             \x20     var_v1_2 = var_v0;\n\
+             \x20   }\n\
+             \x20     if (1)\n\
+             \x20   {\n\
+             \x20     G1 = (f32) (*((f64 *) (((char *) var_v1_2) + (-8))));\n\
+             \x20     goto loop_3;\n\
+             \x20   }\n\
+             \x20   case 8:\n\
+             \x20     temp_v0_3 = (temp_v0_2 + 3) & (~3);\n\
+             \x20     var_v0 = temp_v0_3 + 4;\n\
+             \x20     G2 = (s32) (*((s32 *) temp_v0_3));\n\
+             \x20     goto loop_3;\n\
+             \x20   default:\n\
+             \x20     break;\n\
+             \x20 }\n\
+             }\n",
+        );
+        let res = variants(&src, &cs("f"));
+        assert_eq!(res.len(), 1);
+        let out = to_string(&res[0].1);
+        let arm = "((f64 *)(((s32)var_v0 & 1) ? (var_v0 += 7, var_v0 - 22) : (((s32)var_v0 & 2) ? \
+                   (var_v0 += 10, var_v0 - 40) : (var_v0 = (char *)((((s32)var_v0 + 7) & ~7) + 8)))))[-1]";
+        assert!(out.contains(&format!("G0 = (f32) ({arm});")), "{out}");
+        assert!(out.contains(&format!("G1 = (f32) ({arm});")), "{out}");
+        assert!(out.contains("void f(s32 arg0, ...)"), "{out}");
+        assert!(out.contains("char *var_v0;"), "{out}");
+        // The trees and their temporaries are gone; the cursor is never tested as a pointer.
+        for gone in ["var_v1", "var_a0", "var_v1_2", "if (var_v0", "0x16", "while (0)"] {
+            assert!(!out.contains(gone), "{gone}: {out}");
+        }
+    }
+
+    #[test]
+    fn keeps_a_double_tree_whose_temporary_is_read_elsewhere() {
+        let t = "  char *ap;\n  s32 *r;\n  if (ap & 1)\n  {\n    ap = ap + 7;\n    r = ap - 0x16;\n  }\n  else\n  {\n    if (ap & 2)\n    {\n      ap = ap + 0xA;\n      r = ap - 0x28;\n    }\n    else\n    {\n      ap = ((ap + 7) & (~7)) + 8;\n      r = ap;\n    }\n  }\n  x = (f32) (*((f64 *) (((char *) r) + (-8))));\n  y = r;\n";
+        assert_eq!(rewrite_double_arms(t, "ap"), t);
+        let ok = t.replace("  y = r;\n", "");
+        let out = rewrite_double_arms(&ok, "ap");
+        assert!(out.starts_with("  char *ap;\n  x = (f32) (((f64 *)"), "{out}");
     }
 
     #[test]
