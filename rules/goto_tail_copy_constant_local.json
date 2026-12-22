@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "goto_tail_copy_constant_local",
+  "description": "A `goto` into a labelled run that ends another arm and stores a constant local (`u8 two = 2; ... goto L; ... } else if (c) { L: p->state = two; p->owner = id; }`), written as the run in both arms with the literal at each store and the local dropped. jump2 merges the copies again, and two stores of the literal give it the register rank the single shared store could not. The two halves do not pay off apart in a greedy chain. An N64 slot allocator (KMC GCC 2.7.2 -O2 -g): 254 -> 9, then stack_locals_one_array 0.",
+  "families": [
+    "goto_tail_copy_constant_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:@INTEGER@)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>\\d\\d?)[ \\t]*;[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\bgoto[ \\t]+(?P<l>@IDENT@)[ \\t]*;(?P<b>(?:(?!\\b(?P=v)\\b|\\bgoto (?P=l)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=l)[ \\t]*:[ \\t]*;?[ \\t]*\\n(?P<i>[ \\t]*)(?P<s1>[^;{}=\\n]+=)[ \\t]*(?P=v)[ \\t]*;(?P<s2>\\n[ \\t]*[^;{}\\n]*;)?(?P<s3>\\n[ \\t]*[^;{}\\n]*;)??(?P<c>\\n[ \\t]*\\})(?![\\s\\S]*\\b(?P=v)\\b)(?![\\s\\S]*\\bgoto[ \\t]+(?P=l)\\b)",
+      "replace": "{a}{s1} {k};{s2}{s3}{b}\n{i}{s1} {k};{s2}{s3}{c}"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_copy_constant_local"
+  }
+}
