@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "constant_local_single_use_inline",
+  "description": "An integer local that is declared, set to a literal once and read once (`u32 lc0_; ... lc0_ = 0x04000000; ... x == lc0_`), with the literal written at its one read and the local dropped. The search's own constant locals (late_store_constant_local's `lcN_`) and m2c's are often this: kept, the constant is a pseudo of its own and its `lui` lands where the assignment is. Nothing else names the local, so the program is unchanged. A display-list walker (KMC GCC 2.7.2 -O2): after read_step_postinc_fold, 430 -> 330 (alone 590 -> 765: only together).",
+  "families": [
+    "constant_local_single_use_inline",
+    "constant_local_single_use_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<a>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)(?P<sep>[ \\t]*)\\b(?P=v)[ \\t]*=[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;(?P<b>(?:(?!\\b(?P=v)\\b|\\b(?:goto)\\b)[\\s\\S])*?)\\b(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{a}{b}{k}"
+    }
+  ],
+  "children": {
+    "all": "constant_local_single_use_inline",
+    "each": {
+      "family": "constant_local_single_use_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
