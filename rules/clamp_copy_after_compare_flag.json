@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "clamp_copy_after_compare_flag",
-  "description": "A clamp's default copy (`r = n; if (lim < n) { r = lim; ... }`) whose load GCC 2.7.2's cse moves into the longer-lived copy (cse.c swaps `(set r n)` after `(set n mem)` when r outlives n), so the loaded value and the result trade registers. Computing the compare into a flag before the copy puts an insn between the load and the copy: no swap, the load stays in n and the copy fills the branch's delay slot (func_80061E4C-style save-slot count clamp, KMC 2.7.2, 20 -> 0).",
+  "description": "A clamp's default copy (`r = n; if (lim < n) { r = lim; ... }`) whose load GCC 2.7.2's cse moves into the longer-lived copy (cse.c swaps `(set r n)` after `(set n mem)` when r outlives n), so the loaded value and the result trade registers. Computing the compare into a flag before the copy puts an insn between the load and the copy: no swap, the load stays in n and the copy fills the branch's delay slot (func_80061E4C-style save-slot count clamp, KMC 2.7.2, 20 -> 0). A third site takes m2c's form with the count on the left of a limit expression (`v = G; if (G > L + 2) { v = L; if (G < v) v = G; } D = v;`, a dead loop counter reused as the result), the same swap: written with the flag and a fresh copy it is exact (func_80061F48, a controller-pak menu count clamp, KMC 2.7.2, 40 -> 0).",
   "families": [
     "clamp_copy_after_compare_flag",
     "clamp_copy_after_compare_flag_one"
@@ -76,6 +76,35 @@
         }
       ],
       "replace": "{lead}{ s32 cmpResult; s32 cmpFlag; s32 cmpCopy; cmpCopy = {g}; cmpFlag = {lhs} {op} cmpCopy; cmpResult = cmpCopy;\n{lead}if (cmpFlag) { cmpResult = {lhs}; if (cmpCopy {op2} cmpResult) cmpResult = cmpCopy; }\n{lead}{store} = cmpResult; }"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=g)\\s*(?P<op>(?:<=|>=|<|>))\\s*(?P<rhs>[^;{}()]+?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<lim>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=g)\\s*(?P<op2>(?:<=|>=|<|>))\\s*(?P=v)\\s*\\)\\s*\\{?\\s*(?P=v)\\s*=\\s*(?P=g)\\s*;\\s*\\}?\\s*\\}\\s*(?P<store>@IDENT@)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "lim"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lim",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 cmpResult; s32 cmpFlag; s32 cmpCopy; cmpCopy = {g}; cmpFlag = cmpCopy {op} {rhs:strip}; cmpResult = cmpCopy;\n{lead}if (cmpFlag) { cmpResult = {lim}; if (cmpCopy {op2} cmpResult) cmpResult = cmpCopy; }\n{lead}{store} = cmpResult; }"
     }
   ],
   "children": {
