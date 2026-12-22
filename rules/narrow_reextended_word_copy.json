@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "narrow_reextended_word_copy",
+  "families": [
+    "narrow_reextended_word_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<sp>[ \\t]+)(?P<v>@IDENT@)(?P<init>\\s*=\\s*(?P<src>@IDENT@)\\s*;)(?![\\s\\S]*?(?:\\b(?P=v)\\s?(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\\+\\+|--)\\s?(?P=v)\\b|\\b(?P=v)\\s?(?:\\+\\+|--)|&\\s?(?P=v)\\b))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$s\\d, 16\\n(?:\\S+:\\n)?sra \\$\\w+, (?P=x), 16$"
+        }
+      ],
+      "replace": "{lead}s16{sp}{v}{init}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<sp>[ \\t]+)(?P<v>@IDENT@)(?P<init>\\s*=\\s*(?P<src>@IDENT@)\\s*;)(?![\\s\\S]*?(?:\\b(?P=v)\\s?(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\\+\\+|--)\\s?(?P=v)\\b|\\b(?P=v)\\s?(?:\\+\\+|--)|&\\s?(?P=v)\\b))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$s\\d, 24\\n(?:\\S+:\\n)?sra \\$\\w+, (?P=x), 24$"
+        }
+      ],
+      "replace": "{lead}s8{sp}{v}{init}"
+    }
+  ],
+  "children": {
+    "all": "narrow_reextended_word_copy"
+  }
+}
