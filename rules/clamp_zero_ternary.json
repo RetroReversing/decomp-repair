@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "clamp_zero_ternary",
+  "description": "A zero clamp written as a copy and a guarded reset (`v = x;\\n if (v < 0) { v = 0; }`, m2c's shape) rewritten as one conditional expression, `v = (x < 0) ? 0 : x;`. KMC GCC 2.7.2's jump.c turns the two statements into `v = x; if (v < 0) v = 0;` with v live across the test, while the conditional expression is if-converted into the branchless `slt`/`nor`/`and` clamp the target has (hence the `nor` gate), and v's register changes with it. v must be a declared integer and x a plain expression (no calls, assignments or increments). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 300-instruction sprite tile drawer clamping a negative start coordinate: 565 -> 545, and with typed_member_slide and the two other rules of this change prove_chain reaches 0 (it stalls at 20 without this rule).",
+  "families": [
+    "clamp_zero_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*(?:\\+\\+|--))(?P<x>[^;{}=()\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*0\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({x:strip} < 0) ? 0 : {x:strip};"
+    }
+  ],
+  "children": {
+    "all": "clamp_zero_ternary"
+  }
+}

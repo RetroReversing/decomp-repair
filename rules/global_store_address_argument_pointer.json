@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "global_store_address_argument_pointer",
+  "description": "A store to a global just before a call that passes the global's address with a constant offset (`G = v;\\n f(&G - K, ...);`), written through a block-local pointer to the global (`{ __typeof__(&G) gp = &G; *gp = v; f(gp - K, ...); }`). KMC GCC 2.7.2 builds `&G` once into a register that both the store and the argument use, so the target stores through `sb v, 0(rA)` and passes `rA - K`; written as two uses of the symbol, it materializes the address twice (a `lui`/`sb %lo` store and another `lui`/`addiu`), and every later register and slot shifts. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a sprite tile drawer storing a byte level into a global and passing the global's address minus 3 to a texture loader: 1225 -> 0 alone (the matched source with only this store written back as two symbol uses).",
+  "families": [
+    "global_store_address_argument_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<v>[^;{}\\n=]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>[^;{}\\n&]*)&(?P=g)(?P<off>[ \\t]*[-+][ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<rest>[^;{}\\n]*\\)[ \\t]*;)",
+      "replace": "{lead}{\n{lead}    __typeof__(&{g}) gp = &{g};\n{lead}    *gp = {v};\n{lead}    {f}({pre}gp{off}{rest}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_store_address_argument_pointer"
+  }
+}
