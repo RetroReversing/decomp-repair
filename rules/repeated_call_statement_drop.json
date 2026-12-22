@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "repeated_call_statement_drop",
+  "description": "A bare call written just before an assignment from the same call (`f(); x = f();`), where the target makes it once: the discarded statement is dropped. absent_call_drop only drops calls whose callee the target never calls, so a surplus call to one it does call stayed. An N64 state-reset routine (KMC GCC 2.7.2 -O2 -g): 200 -> 0.",
+  "families": [
+    "repeated_call_statement_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[\\w, ]*)\\);[ \\t]*\\n(?P<next>[ \\t]*[\\w.>\\[\\]-]+[ \\t]*=[ \\t]*(?P=f)\\((?P=args)\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}$"
+        }
+      ],
+      "replace": "{next}"
+    }
+  ],
+  "children": {
+    "all": "repeated_call_statement_drop"
+  }
+}
