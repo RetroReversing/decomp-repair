@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_argument_global_postinc",
-  "description": "A global counter read in a call's argument and stepped by the statement after the call (`f(T + n * K, ..); n += 1;`), written with the step in the argument (`f(T + n++ * K, ..);`): the target loads the counter once and stores the stepped value before the `jal`, which the split form cannot do, since the call may change a global. Taken only when the target has that load, `addiu ..., 1` and store with no jump between. When the statement above the call holds a field in a local and the call reads the field again (`p = b->ptr; f(T + n * K, b->ptr);`), the same child passes the local: the reread is neutral alone and hides 300 points of the step. A captured argument holding a string literal is left alone: the engine blanks literals. Case: an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 1045 -> 470 alone, 765 -> 190 as the second step.",
+  "description": "A global counter read in a call's argument and stepped by the statement after the call (`f(T + n * K, ..); n += 1;`), written with the step in the argument (`f(T + n++ * K, ..);`): the target loads the counter once and stores the stepped value before the `jal`, which the split form cannot do, since the call may change a global. Taken only when the target has that load, `addiu ..., 1` and store with no jump between. When the statement above the call holds a field in a local and the call reads the field again (`p = b->ptr; f(T + n * K, b->ptr);`), the same child passes the local: the reread is neutral alone and hides 300 points of the step. A captured argument holding a string literal is left alone: the engine blanks literals. Case: an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 1045 -> 470 alone, 765 -> 190 as the second step. m2c's other spelling, the argument staged in a local above the step (`t = (n * K) + T; ..; n += 1; f(t, ..);`, `t` read nowhere else), is written the same way, the local's expression in the argument with the step in it (`f((n++ * K) + T, ..);`): on the same callback in another N64 game (97 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2) 145 -> 85 alone, and a step of its 0.",
   "families": [
     "call_argument_global_postinc",
     "call_argument_global_postinc_one"
@@ -28,6 +28,23 @@
         }
       ],
       "replace": "{head}{g}++{rest}"
+    },
+    {
+      "match": "^(?P<sl>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<pre>[^;{}=]*?)\\b(?P<g>@IDENT@)\\b(?P<post>[^;{}=]*);[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=g)|(?P=tmp))\\b)[^{}])*?)^[ \\t]*(?:(?P=g)\\s*\\+=\\s*1|(?P=g)\\s*\\+\\+|\\+\\+\\s*(?P=g)|(?P=g)\\s*=\\s*(?P=g)\\s*\\+\\s*1)\\s*;[ \\t]*\\n(?P<mid2>(?:(?!\\b(?:(?P=g)|(?P=tmp))\\b)[^{}])*?)(?P<head>^[ \\t]*(?:[\\w>.\\-]+\\s*=\\s*)?@IDENT@\\s*\\((?:(?!\\b(?:(?P=g)|(?P=tmp))\\b)[^;{}])*?)\\b(?P=tmp)\\b(?P<tail>(?:(?!\\b(?:(?P=g)|(?P=tmp))\\b)[^;{}])*;[ \\t]*\\n)(?![\\s\\S]*\\b(?P=tmp)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tmp",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\((?P<s>\\w+)\\)\\((?P<b>\\$\\w+)\\)\\n(?:(?!^[jb])[\\s\\S])*?^addiu (?P<t>\\$\\w+), (?P=r), (?:0x)?1\\n(?:(?!^[jb])[\\s\\S])*?(?:^sw (?P=t), %lo\\((?P=s)\\)\\(\\$\\w+\\)\\n(?:(?!^[jb])[\\s\\S])*?^jal |^jal \\w+\\nsw (?P=t), %lo\\((?P=s)\\)\\(\\$\\w+\\)$)"
+        }
+      ],
+      "replace": "{mid}{mid2}{head}({pre}{g}++{post}){tail}"
     }
   ],
   "children": {
