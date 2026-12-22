@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "register_locals_saved_register_order",
+  "description": "IDO -O1 gives saved registers to `register` locals in declaration order, and m2c's names carry the target's register (var_s0, temp_s1): the declarations sorted by that number, all at once, at the place of the first one. Taken when the function declares one local for each of $s0 up to its highest saved register. Case: a 429-instruction recursive move search of an N64 puzzle game (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft at 31709, which the search left at 26528 after 150 attempts: 4211 -> 3981.",
+  "families": [
+    "register_locals_saved_register_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))(?=[^{}=(]*?\\b(?P<d2>register [^;={}(\\n]*_s2;))(?=[^{}=(]*?\\b(?P<d3>register [^;={}(\\n]*_s3;))(?=[^{}=(]*?\\b(?P<d4>register [^;={}(\\n]*_s4;))(?=[^{}=(]*?\\b(?P<d5>register [^;={}(\\n]*_s5;))(?=[^{}=(]*?\\b(?P<d6>register [^;={}(\\n]*_s6;))(?=[^{}=(]*?\\b(?P<d7>register [^;={}(\\n]*_s7;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[89];)",
+      "replace": "{lead}{d0}\n{lead}{d1}\n{lead}{d2}\n{lead}{d3}\n{lead}{d4}\n{lead}{d5}\n{lead}{d6}\n{lead}{d7}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))(?=[^{}=(]*?\\b(?P<d2>register [^;={}(\\n]*_s2;))(?=[^{}=(]*?\\b(?P<d3>register [^;={}(\\n]*_s3;))(?=[^{}=(]*?\\b(?P<d4>register [^;={}(\\n]*_s4;))(?=[^{}=(]*?\\b(?P<d5>register [^;={}(\\n]*_s5;))(?=[^{}=(]*?\\b(?P<d6>register [^;={}(\\n]*_s6;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[7-7];)",
+      "replace": "{lead}{d0}\n{lead}{d1}\n{lead}{d2}\n{lead}{d3}\n{lead}{d4}\n{lead}{d5}\n{lead}{d6}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))(?=[^{}=(]*?\\b(?P<d2>register [^;={}(\\n]*_s2;))(?=[^{}=(]*?\\b(?P<d3>register [^;={}(\\n]*_s3;))(?=[^{}=(]*?\\b(?P<d4>register [^;={}(\\n]*_s4;))(?=[^{}=(]*?\\b(?P<d5>register [^;={}(\\n]*_s5;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[6-7];)",
+      "replace": "{lead}{d0}\n{lead}{d1}\n{lead}{d2}\n{lead}{d3}\n{lead}{d4}\n{lead}{d5}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))(?=[^{}=(]*?\\b(?P<d2>register [^;={}(\\n]*_s2;))(?=[^{}=(]*?\\b(?P<d3>register [^;={}(\\n]*_s3;))(?=[^{}=(]*?\\b(?P<d4>register [^;={}(\\n]*_s4;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[5-7];)",
+      "replace": "{lead}{d0}\n{lead}{d1}\n{lead}{d2}\n{lead}{d3}\n{lead}{d4}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))(?=[^{}=(]*?\\b(?P<d2>register [^;={}(\\n]*_s2;))(?=[^{}=(]*?\\b(?P<d3>register [^;={}(\\n]*_s3;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[4-7];)",
+      "replace": "{lead}{d0}\n{lead}{d1}\n{lead}{d2}\n{lead}{d3}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))(?=[^{}=(]*?\\b(?P<d2>register [^;={}(\\n]*_s2;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[3-7];)",
+      "replace": "{lead}{d0}\n{lead}{d1}\n{lead}{d2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^{}=(]*?\\b(?P<d0>register [^;={}(\\n]*_s0;))(?=[^{}=(]*?\\b(?P<d1>register [^;={}(\\n]*_s1;))register [^;={}(\\n]*_s\\d;(?![^{}=(]*_s[2-7];)",
+      "replace": "{lead}{d0}\n{lead}{d1}"
+    },
+    {
+      "match": "^[ \\t]*register [^;={}(\\n]*_s\\d;\\n(?=[^{}=(]*[\\n;])",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "register_locals_saved_register_order"
+  }
+}

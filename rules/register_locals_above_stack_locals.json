@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "register_locals_above_stack_locals",
+  "description": "IDO -O1 gives every declared local a frame home from the top down in declaration order, `register` ones too, so stack locals named for their offset (sp57, sp44) that sit below unused bytes at the frame's top belong under the register locals. The first run of `register` declarations moved above the stack locals declared before it. register_locals_below_stack_locals is the other direction. Case: a 429-instruction recursive move search of an N64 puzzle game (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft at 31709, which the search left at 26528 after 150 attempts: 3981 -> 3040.",
+  "families": [
+    "register_locals_above_stack_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)(?=[^=({})]*\\bsp[0-9A-F]{2,3}\\b)(?P<a>(?:(?!\\bregister\\b|\\bdo\\b)[^=({])*;[ \\t]*\\n)(?P<r>[ \\t]*register\\b[^=({})]*?;[ \\t]*\\n)(?![ \\t]*register\\b)",
+      "replace": "{r}{a}"
+    }
+  ],
+  "children": {
+    "all": "register_locals_above_stack_locals"
+  }
+}

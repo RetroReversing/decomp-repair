@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "remainder_test_implicit_nonzero",
-  "description": "A signed remainder by a power of two tested against zero, `if (((s32) X % 32) != 0)` (m2c's spelling), written as the bare test it was, `if (X % 32)`. With the explicit `!= 0` IDO folds the test to the low bits alone (`andi; beqz`); the bare remainder keeps the sign fix-up the target has (`bgez x; andi t, x, 31; beqz t; addiu t, t, -32; beqz t`). An N64 controller-pak save routine (ido-5.3 -g3 -O1 -mips1), two such alignment tests: 800 -> 0 together.",
+  "description": "A signed remainder by a power of two tested against zero, `if (((s32) X % 32) != 0)` (m2c's spelling), written as the bare test it was, `if (X % 32)`. With the explicit `!= 0` IDO folds the test to the low bits alone (`andi; beqz`); the bare remainder keeps the sign fix-up the target has (`bgez x; andi t, x, 31; beqz t; addiu t, t, -32; beqz t`). An N64 controller-pak save routine (ido-5.3 -g3 -O1 -mips1), two such alignment tests: 800 -> 0 together. `if ((X % 4) == 0)` is `if (!(X % 4))` for the same reason: a 429-instruction N64 puzzle game's recursive move search (ido-5.3 -O1 -mips1), a call's remainder, 490 -> 90 alone.",
   "families": [
     "remainder_test_implicit_nonzero",
     "remainder_test_implicit_nonzero_one"
@@ -26,6 +26,15 @@
         }
       ],
       "replace": "{lead}{kw} ({x:strip} % {k})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<kw>if|while)[ \\t]*\\([ \\t]*\\([ \\t]*(?:\\((?:s32|int)\\)[ \\t]*)?(?P<x>[^;{}'\"\\n]+?)[ \\t]*%[ \\t]*(?P<k>2|4|8|16|32|64|128|256|512|1024|2048|4096|0x[0-9A-Fa-f]+)[ \\t]*\\)[ \\t]*==[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^bgez \\$\\w+, [^\\n]+\\nandi \\$\\w+, \\$\\w+, 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{lead}{kw} (!({x:strip} % {k}))"
     }
   ],
   "children": {

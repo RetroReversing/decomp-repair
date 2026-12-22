@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_byte_counter_loops_for",
+  "description": "m2c's draft of `for` loops over a byte counter under IDO -O1, all written back as `for (v = A; v < N; v++) { .. }`: the guarded `v = 0; if (0 < N) { do { BODY v = (v + 1) & 0xFF; } while (v < N); }` (statements m2c put after the step that do not name v stay in the body), the same with a `loop_K:` label and `if (v >= N) { goto block_M; } goto loop_K; }` before block_M (any start value and bound, the bound spelled alike in guard and test), and the scans `loop_K: if (a != b) { step; if (v < N) goto loop_K; }`, `if (!(c)) ..` and `if (c) { S } else { step .. goto loop_K; }`, which end in a `break`. m2c folds the first test to `0 < N`, so the target's entry test is missing from the draft. A `goto` to a label only closing braces away goes too. A nest is written one level a step (the matcher takes the outer loop's text whole), each step an improvement. Case: a 429-instruction recursive move search of an N64 puzzle game (ido-5.3 -O1 -mips1 -G 0 -non_shared), from m2c's draft at 31709, which the search left at 26528 after 150 attempts: after m2c_saved_register_webs_register_locals 12587 -> 8262 -> 7049 -> 6644 -> 6429 -> 5958 -> 4938. guarded_goto_count_for takes unmasked counters and guarded_label_block_count_for a search's braced block.",
+  "families": [
+    "m2c_masked_byte_counter_loops_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)?(?P=lead)if \\((?:0|(?P=v)) < (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\s*do \\{\\n(?P<b>(?:(?!\\bcontinue\\b|\\b(?P=v) = )[\\s\\S])*?)[ \\t]*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFF;\\n(?P<c>(?:(?!\\b(?P=v)\\b)[^{}])*?)[ \\t]*\\} while \\((?P=v) < (?P=n)\\);\\s*\\}",
+      "replace": "{mid}{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{c}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?=0;|[^{}]*\\bif \\((?:\\(s32\\) )?(?P=v) <)(?P<e>[^;{}\\n]+);\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)?(?P=lead)if \\((?:0|(?:\\(s32\\) )?(?P=v)) < (?P<n>[^;{}\\n]+)\\) \\{\\s*(?P<l>loop_\\w+):\\n(?P<b>(?:(?!\\bcontinue\\b|\\b(?P=v) = )[\\s\\S])*?)[ \\t]*(?P<k>block_\\w+):[ \\t]*\\n[ \\t]*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFF;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P=v) >= (?P=n)\\) \\{\\s*goto (?P<m>@IDENT@);\\s*\\}\\s*goto (?P=l);\\s*\\}(?=(?:\\s*\\})?(?:\\s*\\})?(?:\\s*\\})?\\s*(?:goto (?P=m);|(?P=m):))",
+      "replace": "{mid}{lead}for ({v} = {e}; {v} < {n}; {v}++) {\n{b}{k}: ;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?=0;|[^{}]*\\bif \\((?:\\(s32\\) )?(?P=v) <)(?P<e>[^;{}\\n]+);\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)?(?P=lead)if \\((?:0|(?:\\(s32\\) )?(?P=v)) < (?P<n>[^;{}\\n]+)\\) \\{\\s*(?P<l>loop_\\w+):\\n(?P<b>(?:(?!\\bcontinue\\b|\\b(?P=v) = )[\\s\\S])*?)[ \\t]*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFF;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P=v) >= (?P=n)\\) \\{\\s*goto (?P<m>@IDENT@);\\s*\\}\\s*goto (?P=l);\\s*\\}(?=(?:\\s*\\})?(?:\\s*\\})?(?:\\s*\\})?\\s*(?:goto (?P=m);|(?P=m):))",
+      "replace": "{mid}{lead}for ({v} = {e}; {v} < {n}; {v}++) {\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)?(?P=lead)if \\((?:0|(?P=v)) < (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\s*(?P<l>loop_\\w+):\\s*if \\((?P<x>[^;{}\\n]+?) != (?P<y>[^;{}\\n]+)\\) \\{\\s*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFF;\\s*if \\((?P=v) < (?P=n)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{mid}{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{lead}    if ({x} == {y}) {\n{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)?(?P=lead)if \\((?:0|(?P=v)) < (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\s*(?P<l>loop_\\w+):\\s*if \\(!\\((?P<x>[^;{}\\n]+)\\)\\) \\{\\s*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFF;\\s*if \\((?P=v) < (?P=n)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{mid}{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{lead}    if ({x}) {\n{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)?(?P=lead)if \\((?:0|(?P=v)) < (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) \\{\\s*(?P<l>loop_\\w+):\\s*if \\((?P<x>[^;{}\\n]+)\\) \\{\\n(?P<b>(?:(?!\\b(?:goto|continue|(?P=v) =)\\b)[^{}])*?)[ \\t]*\\} else \\{\\s*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFF;\\s*if \\((?P=v) < (?P=n)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{mid}{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{lead}    if ({x}) {\n{b}{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^[ \\t]*goto (?P<m>block_\\w+);\\n(?=(?:[ \\t]*\\}\\n)?(?:[ \\t]*\\}\\n)?(?:[ \\t]*\\}\\n)?(?:[ \\t]*\\}\\n)?[ \\t]*(?:goto (?P=m);|(?P=m):))",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_byte_counter_loops_for"
+  }
+}

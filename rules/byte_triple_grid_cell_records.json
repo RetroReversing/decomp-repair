@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_triple_grid_cell_records",
-  "description": "A grid of 3-byte cells that m2c writes as byte sums from an integer base, `*(u8 *) (G + (x + y * 10) * 3)`, written as the records they are, `((struct { u8 a, b, c; } *) G)[x + y * 10].a`, at every access at once: with the element's address the base is loaded and added first (`addu $t1, $t6, $t9`) and the `* 3` keeps one temporary, where the sum rotates every temporary after it. In the same child, because each is worse or incomplete alone: a cell read inside a call's arguments goes through the cell pointer the function already has (`p = &G[..]; f(a, p->c);`, the target's `addu $s4; lbu $a1, 2($s4)`), a staged `p = G; p = p + sum;` is `p = &G[..];`, and the coordinates that a search wrote y first with x staged through that pointer (`y = ..; p = (void *) *q; x = (u32) p + dx;`) are read x, then y. A row the search spelled `2 * (y * 5)` is `y * 10` (the other spelling stays at 365). Case: a 195-instruction N64 piece-placing routine (IDO 5.3 -O1 -mips1). From 565: first read alone 595, call's pointer 755, loop's pointer 600, order 740, all of them 0. A search's scaled index before the base, `*(s32 *) ((x + y * 10) * 3 + (u32) G)`, is the same first byte where the target has `lbu 0(sum)` (a word read there is unaligned and wrong): a 357-instruction function of the same game, 2214 -> 2094 alone, 330 -> 0 with every other edit in place.",
+  "description": "A grid of 3-byte cells that m2c writes as byte sums from an integer base, `*(u8 *) (G + (x + y * 10) * 3)`, written as the records they are, `((struct { u8 a, b, c; } *) G)[x + y * 10].a`, at every access at once: with the element's address the base is loaded and added first (`addu $t1, $t6, $t9`) and the `* 3` keeps one temporary, where the sum rotates every temporary after it. In the same child, because each is worse or incomplete alone: a cell read inside a call's arguments goes through the cell pointer the function already has (`p = &G[..]; f(a, p->c);`, the target's `addu $s4; lbu $a1, 2($s4)`), a staged `p = G; p = p + sum;` is `p = &G[..];`, and the coordinates that a search wrote y first with x staged through that pointer (`y = ..; p = (void *) *q; x = (u32) p + dx;`) are read x, then y. A row the search spelled `2 * (y * 5)` is `y * 10` (the other spelling stays at 365). Case: a 195-instruction N64 piece-placing routine (IDO 5.3 -O1 -mips1). From 565: first read alone 595, call's pointer 755, loop's pointer 600, order 740, all of them 0. A search's scaled index before the base, `*(s32 *) ((x + y * 10) * 3 + (u32) G)`, is the same first byte where the target has `lbu 0(sum)` (a word read there is unaligned and wrong): a 357-instruction function of the same game, 2214 -> 2094 alone, 330 -> 0 with every other edit in place. A cell pointer m2c sets in one byte sum, `p = G + ((x + y * 10) * 3);`, is `p = &G[x + y * 10];` too: a 429-instruction recursive move search of the same kind (ido-5.3 -O1 -mips1), 90 -> 0 as the last step.",
   "families": [
     "byte_triple_grid_cell_records",
     "byte_triple_grid_cell_records_one"
@@ -74,6 +74,10 @@
         }
       ],
       "replace": "((struct { u8 a, b, c; } *) {g})[{i}].a"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@IDENT@) = (?P<g>D_\\w+|g[A-Z]\\w*) \\+ \\((?P<e>[^;{}\\n]+ \\* (?:0xA|10)\\)+) \\* 3\\);",
+      "replace": "{p} = &((struct { u8 a, b, c; } *) {g})[{e}];"
     }
   ],
   "children": {
