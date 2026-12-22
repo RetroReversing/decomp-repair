@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_product_local_written_at_uses",
+  "description": "A float product of two locals m2c kept in a local for the two larger products that read it, `t = cc * sa; m->m10 = (.. + t * sb) * sy; m->m20 = (.. + t * cb) * sz;`, written out at both, `cc * sa * sb` and `cc * sa * cb`; neither factor is assigned in between and the local is read nowhere after. IDO -O2 computes the common product once either way, but as its own temporary rather than a variable, which colours the float registers in another order. Every such local in one child: with two of them, one written out alone leaves the score where it was. Case: a 149-instruction N64 rotation matrix builder with two shared products (IDO 5.3 -O2 -mips2): 635 -> 635 for either, 0 for both. `float_sum_local_written_at_uses` is the same for a sum.",
+  "families": [
+    "float_product_local_written_at_uses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?P<y>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<a>(?:(?!\\b(?P=s)\\b|\\b(?:(?P=x)|(?P=y)) ?[-+*/]?=[^=])[\\s\\S])*?)\\b(?P=s)[ \\t]*\\*[ \\t]*(?P<u>@IDENT@)\\b(?P<b>(?:(?!\\b(?P=s)\\b|\\b(?:(?P=x)|(?P=y)) ?[-+*/]?=[^=])[\\s\\S])*?)\\b(?P=s)[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)\\b(?![\\s\\S]*?\\b(?P=s)\\b)",
+      "replace": "{a}{x} * {y} * {u}{b}{x} * {y} * {v}"
+    }
+  ],
+  "children": {
+    "all": "float_product_local_written_at_uses"
+  }
+}

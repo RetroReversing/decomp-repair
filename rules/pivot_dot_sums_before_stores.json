@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "pivot_dot_sums_before_stores",
+  "description": "Three stores in a row that each take a sum of products off a value, `m->m30 = p->x - (m->m00 * px + m->m10 * py + m->m20 * pz); m->m31 = p->y - (..); m->m32 = p->z - (..);` (with or without m2c's `(f32)` cast), the translation row of a matrix turned about a pivot, with the three sums computed into float locals first and the subtractions and stores after them. The target tells: its second sum's last `add.s` comes before the first sum's `sub.s`. The elements are read through a pointer the stores go through too, so IDO -O2 cannot move a sum over a store, and only locals set before the first store give that order; the order also changes what the program computes if the sums read a stored element, so the judge decides. Case: a 149-instruction N64 scale-rotate-translate builder with a pivot (IDO 5.3 -O2 -mips2): 2780 -> 0.",
+  "families": [
+    "pivot_dot_sums_before_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*[^;{}=\\n]+?)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\([ \\t]*(?P<a1>[^;{}=\\n]+?)[ \\t]*-[ \\t]*\\((?P<s1>[^;{}=\\n]*\\*[^;{}=\\n]*\\+[^;{}=\\n]*\\*[^;{}=\\n]*)\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*[^;{}=\\n]+?)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\([ \\t]*(?P<a2>[^;{}=\\n]+?)[ \\t]*-[ \\t]*\\((?P<s2>[^;{}=\\n]*\\*[^;{}=\\n]*\\+[^;{}=\\n]*\\*[^;{}=\\n]*)\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*[^;{}=\\n]+?)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*\\([ \\t]*(?P<a3>[^;{}=\\n]+?)[ \\t]*-[ \\t]*\\((?P<s3>[^;{}=\\n]*\\*[^;{}=\\n]*\\+[^;{}=\\n]*\\*[^;{}=\\n]*)\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^add\\.s (?P<p>\\$f\\w+), \\$f\\w+, \\$f\\w+$[\\s\\S]*?^add\\.s (?P<q>\\$f\\w+), \\$f\\w+, \\$f\\w+$[\\s\\S]*?^sub\\.s \\$f\\w+, \\$f\\w+, (?P=p)$[\\s\\S]*?^sub\\.s \\$f\\w+, \\$f\\w+, (?P=q)$"
+        }
+      ],
+      "replace": "{ f32 pivot_x = {s1}; f32 pivot_y = {s2}; f32 pivot_z = {s3};\n{l1} = {a1} - pivot_x;\n{l2} = {a2} - pivot_y;\n{l3} = {a3} - pivot_z; }\n"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?!\\(f32\\)[ \\t]*\\()(?P<a1>[^;{}=\\n]+?)[ \\t]*-[ \\t]*\\((?P<s1>[^;{}=\\n]*\\*[^;{}=\\n]*\\+[^;{}=\\n]*\\*[^;{}=\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?!\\(f32\\)[ \\t]*\\()(?P<a2>[^;{}=\\n]+?)[ \\t]*-[ \\t]*\\((?P<s2>[^;{}=\\n]*\\*[^;{}=\\n]*\\+[^;{}=\\n]*\\*[^;{}=\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?!\\(f32\\)[ \\t]*\\()(?P<a3>[^;{}=\\n]+?)[ \\t]*-[ \\t]*\\((?P<s3>[^;{}=\\n]*\\*[^;{}=\\n]*\\+[^;{}=\\n]*\\*[^;{}=\\n]*)\\)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^add\\.s (?P<p>\\$f\\w+), \\$f\\w+, \\$f\\w+$[\\s\\S]*?^add\\.s (?P<q>\\$f\\w+), \\$f\\w+, \\$f\\w+$[\\s\\S]*?^sub\\.s \\$f\\w+, \\$f\\w+, (?P=p)$[\\s\\S]*?^sub\\.s \\$f\\w+, \\$f\\w+, (?P=q)$"
+        }
+      ],
+      "replace": "{ f32 pivot_x = {s1}; f32 pivot_y = {s2}; f32 pivot_z = {s3};\n{l1} = {a1} - pivot_x;\n{l2} = {a2} - pivot_y;\n{l3} = {a3} - pivot_z; }\n"
+    }
+  ],
+  "children": {
+    "all": "pivot_dot_sums_before_stores"
+  }
+}
