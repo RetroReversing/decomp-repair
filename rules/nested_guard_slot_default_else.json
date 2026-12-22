@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "nested_guard_slot_default_else",
+  "description": "m2c's nested guard that sets a value in only two of its three paths, `if (A != 0) { if (B == 0) { v = K1; } } else { v = K2; }`, leaving `v` unset when both tests pass the other way, written as the `||` test it came from, `if ((A == 0) || (B != 0)) { v = K2; } else { v = K1; }` (each `!= 0`/`== 0` turned round; any other tests as `!(A) || !(B)`). The target sets K2 in the delay slot of the first test's ordinary branch (`beqz $v0, L; addiu $s4, $zero, 0xA0`), which runs on both paths, and sets K1 in a branch-likely's slot (`beql $v0, $zero, L2; addiu $s4, $zero, 0xA5`): m2c drops the K2 the slot leaves on the fall-through. The `asm_matches` guard takes a site only when K2 is loaded in an ordinary branch's slot, so the rewrite says what the target does. Either brace style. Case: a 262-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 4058 -> 3628 by this alone from m2c's draft, and every later step to the match (0) needs it; written `v = K2;` before the nested `if`s it is 1865, as `(A != 0) && (B == 0)` with the arms the other way round 1865 too.",
+  "families": [
+    "nested_guard_slot_default_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}\\n]+?) != 0\\)\\s*\\{[ \\t]*\\n[ \\t]*if \\((?P<b>[^;{}\\n]+?) == 0\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne|blez|bgtz|bltz|bgez) [^\\n]*\\naddiu \\$\\w+, \\$zero, {k2}$"
+        }
+      ],
+      "replace": "{lead}if (({a} == 0) || ({b} != 0)) {\n{lead}    {v} = {k2};\n{lead}} else {\n{lead}    {v} = {k1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}\\n]+?) != 0\\)\\s*\\{[ \\t]*\\n[ \\t]*if \\((?P<b>[^;{}\\n]+?) != 0\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne|blez|bgtz|bltz|bgez) [^\\n]*\\naddiu \\$\\w+, \\$zero, {k2}$"
+        }
+      ],
+      "replace": "{lead}if (({a} == 0) || ({b} == 0)) {\n{lead}    {v} = {k2};\n{lead}} else {\n{lead}    {v} = {k1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}\\n]+?) == 0\\)\\s*\\{[ \\t]*\\n[ \\t]*if \\((?P<b>[^;{}\\n]+?) == 0\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne|blez|bgtz|bltz|bgez) [^\\n]*\\naddiu \\$\\w+, \\$zero, {k2}$"
+        }
+      ],
+      "replace": "{lead}if (({a} != 0) || ({b} != 0)) {\n{lead}    {v} = {k2};\n{lead}} else {\n{lead}    {v} = {k1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}\\n]+?) == 0\\)\\s*\\{[ \\t]*\\n[ \\t]*if \\((?P<b>[^;{}\\n]+?) != 0\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne|blez|bgtz|bltz|bgez) [^\\n]*\\naddiu \\$\\w+, \\$zero, {k2}$"
+        }
+      ],
+      "replace": "{lead}if (({a} != 0) || ({b} == 0)) {\n{lead}    {v} = {k2};\n{lead}} else {\n{lead}    {v} = {k1};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}\\n]+?)\\)\\s*\\{[ \\t]*\\n[ \\t]*if \\((?P<b>[^;{}\\n]+?)\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne|blez|bgtz|bltz|bgez) [^\\n]*\\naddiu \\$\\w+, \\$zero, {k2}$"
+        }
+      ],
+      "replace": "{lead}if (!({a}) || !({b})) {\n{lead}    {v} = {k2};\n{lead}} else {\n{lead}    {v} = {k1};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_guard_slot_default_else",
+    "each": {
+      "family": "nested_guard_slot_default_else",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
