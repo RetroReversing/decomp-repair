@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "constant_init_into_both_arms",
+  "description": "An integer local given a constant just before an `if`/`else` whose test does not read it (`v = 0; if (c) { .. v = 1; .. } else { .. v = 1; .. }`), the constant written at the head of each arm instead: `if (c) { v = 0; .. } else { v = 0; .. }`. Same value on every path. KMC GCC 2.7.2 -O2 then sets the register in each arm's first branch's delay slot (`beq $v1, $v0, L; move $a1, $zero` after a `playerCount == 1` test, `beqz $v1, L; move $a1, $zero` in the other arm) where the single assignment before the test is scheduled above it and reorg fills the first test's slot with `beql ..; addiu $a1, $zero, 1`. A 249-instruction menu-arrow update of an N64 racing game whose flag is decided by one `||` chain per arm: 830 -> 310 alone, with the other last step 0; 3175 -> 2655 on the saved m2c draft with the chains written.",
+  "families": [
+    "constant_init_into_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P<i2>[ \\t]*)if[ \\t]*(?P<c>\\((?:(?!\\b(?P=v)\\b)[^;{}])*\\))[ \\t]*\\{[ \\t]*\\n(?P<j1>[ \\t]*)(?P<b1>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<j2>[ \\t]*)(?P<b2>@BODY@)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i2}if {c} {\n{j1}{v} = {k};\n{j1}{b1}} else {\n{j2}{v} = {k};\n{j2}{b2}}"
+    }
+  ],
+  "children": {
+    "all": "constant_init_into_both_arms"
+  }
+}
