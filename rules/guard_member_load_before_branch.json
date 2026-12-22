@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "guard_member_load_before_branch",
+  "description": "A member loaded as the first statement inside an `if` that the target loads before the guard's branch: `if (p->n != 0) { d = *(T *) ((u8 *) p + K); ...` written `d = *(T *) ((u8 *) p + K); if (p->n != 0) { ...`. The target's `lw $sX, K($sY)` sits just before the guard's branch (under -g the delay slot stays a nop, so no scheduler can have moved it there). Case: a 75-instruction N64 draw routine (KMC GCC 2.7.2 -O2 -g), 410 -> 200, then 0 with zero_one_empty_top_case_switch.",
+  "families": ["guard_member_load_before_branch"],
+  "archs": ["mips"],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if\\s*\\((?P<test>[^;{}\\n]*?\\b(?P<p>@IDENT@)\\b[^;{}\\n]*)\\)\\s*\\{[ \\t]*\\n[ \\t]+(?P<d>@IDENT@)\\s*=\\s*\\*(?P<cast>\\([^()\\n]*\\))\\s*\\(\\(u8 \\*\\)\\s*(?P=p)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\);[ \\t]*\\n",
+      "where": [{"asm_matches": "^l[whb]u? \\$\\w+, {k}\\(\\$\\w+\\)\\nb(?:eq|ne)z? "}],
+      "replace": "{l}{d} = *{cast} ((u8 *) {p} + {k});\n{l}if ({test}) {\n"
+    }
+  ],
+  "children": {"all": "guard_member_load_before_branch"}
+}
