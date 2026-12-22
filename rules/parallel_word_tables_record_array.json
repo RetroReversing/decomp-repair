@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "parallel_word_tables_record_array",
+  "description": "Two word tables m2c reads at one byte offset kept as the loop counter times 8, `*((M2C_UNK *)((s8 *)&A + off))` and `*((M2C_UNK *)((s8 *)&B + off))` with `off = i * 8;` (B is A + 4), written as the 8-byte record array they are: `A[i].m0`, `A[i].m4`, with A's extern declared `extern struct { s32 m0; s32 m4; } A[];`, and the later read of A at another copy of `i * 8` as `A[i].m0` too. Taken only where the target loads A and B through `lui; addu; lw %lo` with one offset register. GCC 2.7.2 keeps a declared array's symbol in each load's `%lo` and reduces the index itself; the record read through a cast pointer puts the table's address in a register instead (60 -> 1040), and the extern alone or the loop's reads alone change nothing or are worse (60, 500). All three together: 60 -> 0 on a 103-instruction KMC GCC 2.7.2 bank-range name lookup (-G0 -mips3 -O2), after narrow_clamp_sign_join.",
+  "families": [
+    "parallel_word_tables_record_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<off>@IDENT@)\\s*=\\s*(?P<ctr>@IDENT@)\\s*\\*\\s*(?:8|0x8)\\s*;(?P<mid>(?:(?!\\b(?P=off) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|\\b(?P=ctr) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--))[\\s\\S])*?)\\*\\s*\\(\\s*\\(\\s*(?P<ty>M2C_UNK(?:32)?|[su]32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<a>@IDENT@)\\s*\\+\\s*(?P=off)\\s*\\)\\s*\\)(?P<sep>\\s*,\\s*)\\*\\s*\\(\\s*\\(\\s*(?P=ty)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<b>@IDENT@)\\s*\\+\\s*(?P=off)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({a}\\)\\naddu (?P=r), (?P=r), (?P<o>\\$\\w+)\\nlw (?P=r), %lo\\({a}\\)\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\({b}\\)\\naddu (?P=q), (?P=q), (?P=o)\\nlw (?P=q), %lo\\({b}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{off} = {ctr} * 8;{mid}{a}[{ctr}].m0{sep}{a}[{ctr}].m4"
+    },
+    {
+      "match": "(?P<off>@IDENT@)\\s*=\\s*(?P<ctr>@IDENT@)\\s*\\*\\s*(?:8|0x8)\\s*;(?P<mid>(?:(?!\\b(?P=off) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|\\b(?P=ctr) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--))[\\s\\S])*?)\\*\\s*\\(\\s*\\(\\s*(?P<ty>M2C_UNK(?:32)?|[su]32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*&\\s*(?P<a>@IDENT@)\\s*\\+\\s*(?P=off)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({a}\\)\\naddu (?P=r), (?P=r), (?P<o>\\$\\w+)\\nlw (?P=r), %lo\\({a}\\)\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\((?P<b>\\w+)\\)\\naddu (?P=q), (?P=q), (?P=o)\\nlw (?P=q), %lo\\((?P=b)\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{off} = {ctr} * 8;{mid}{a}[{ctr}].m0"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern\\s+(?P<ty>M2C_UNK(?:32)?|[su]32)\\s+(?P<a>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({a}\\)\\naddu (?P=r), (?P=r), (?P<o>\\$\\w+)\\nlw (?P=r), %lo\\({a}\\)\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\((?P<b>\\w+)\\)\\naddu (?P=q), (?P=q), (?P=o)\\nlw (?P=q), %lo\\((?P=b)\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}extern struct { {ty} m0; {ty} m4; } {a}[];"
+    }
+  ],
+  "children": {
+    "all": "parallel_word_tables_record_array"
+  }
+}
