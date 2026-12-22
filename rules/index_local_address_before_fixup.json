@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "index_local_address_before_fixup",
+  "description": "An index read into a temporary, then a one-block `if` that fixes up another argument, then a call that passes `base + (temp * K)`: `t = p->child; if (a < 0) { a = b; } f(base, base + (t * K), a, ...);`. The target computes the element address before the test (`sll; addu; sll; bgez $a2; addu $a1, $s5, $v0` with the sum in the branch's delay slot and a plain `bgez` over the fix-up), ours after it (an annulled `bltzl` over the fix-up and the sum below the join): the source set the temporary to the address itself, `t = base + (p->child * K);`, and passed `t`. Case: a 242-instruction N64 recursive entry builder (KMC GCC 2.7.2 -G0 -mips3 -O2), 1005 -> 600 alone, 400 -> 0 as the last step with the others.",
+  "families": [
+    "index_local_address_before_fixup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n]+?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*if[ \\t]*\\([^;{}]*\\)[ \\t]*\\{[^{}]*\\}[ \\t]*\\n)(?P<pre>[^;{}\\n]*?)(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\((?P=t)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)",
+      "replace": "{lead}{t} = {b} + ({e:strip} * {k});{mid}{pre}{t}"
+    }
+  ],
+  "children": {
+    "all": "index_local_address_before_fixup"
+  }
+}

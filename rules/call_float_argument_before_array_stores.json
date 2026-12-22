@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "call_float_argument_before_array_stores",
+  "description": "A float call argument computed after the stores that fill the array the same call takes, `a[0] = ..; a[1] = ..; a[2] = ..; f(0, (f32) (x / K), a);` (or the permuter's `{ __typeof__(..) callArg = ..; a[2] = ..; f(0, callArg, a); }` after some of them), where the target loads its operand first (`lbu $v1, 0x1c($s0)` right after the first element's `div.d`, the element stores after its own `div.d`): the source computed the argument into a local before the stores, `{ f32 arg = (f32) (x / K); a[0] = ..; ...; f(0, arg, a); }`. Case: a 242-instruction N64 recursive entry builder (KMC GCC 2.7.2 -G0 -mips3 -O2), 1005 -> 680 alone, 325 -> 0 as the last step with the others.",
+  "families": [
+    "call_float_argument_before_array_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<s1>[ \\t]*(?P<arr>@IDENT@)\\[[0-9]+\\][ \\t]*=[^;{}]+;[ \\t]*\\n)(?P<s2>[ \\t]*(?P=arr)\\[[0-9]+\\][ \\t]*=[^;{}]+;[ \\t]*\\n)?(?P<lead>[ \\t]*)\\{(?P<sp>[ \\t]*\\n)(?P<decl>[ \\t]*__typeof__[^;{}]*;[ \\t]*\\n)",
+      "replace": "{lead}{{sp}{decl}{s1}{s2}"
+    },
+    {
+      "match": "^(?P<s1>(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[[0-9]+\\][ \\t]*=[^;{}]+;[ \\t]*\\n)(?P<s2>[ \\t]*(?P=arr)\\[[0-9]+\\][ \\t]*=[^;{}]+;[ \\t]*\\n)?(?P<s3>[ \\t]*(?P=arr)\\[[0-9]+\\][ \\t]*=[^;{}]+;[ \\t]*\\n)?(?P<cl>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}()]*?,[ \\t]*)?(?P<x>\\(f32\\)[^;{}]*?),[ \\t]*(?P=arr)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{\n{lead}    f32 __float_arg = {x:strip};\n{s1}{s2}{s3}{cl}{f}({a}__float_arg, {arr});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_float_argument_before_array_stores"
+  }
+}
