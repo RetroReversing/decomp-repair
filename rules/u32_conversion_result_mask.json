@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "u32_conversion_result_mask",
+  "description": "m2c drops the `andi` the target applies to a float-to-unsigned conversion's result: the inline `(u32) f` (compare with 2^31, two `trunc.w.s`, the top bit `or`ed back) ends in `or rX, rX, 0x80000000; andi rY, rX, MASK`, with the same `andi` in the other arm's jump slot, and the draft keeps only the cast. Put the mask back on the cast, read from the target. Case: a 30-instruction N64 table lookup (gcc 2.7.2), 305 -> 0 under -g, 715 -> 260 without.",
+  "families": [
+    "u32_conversion_result_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*u32\\s*\\)\\s*(?P<x>@IDENT@|@PARENS@)\\s*(?P<end>[;\\]])",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<h>\\$\\w+), (?:\\(0x80000000 >> 16\\)|0x8000)\\nor (?P<r>\\$\\w+), (?P=r), (?P=h)\\nandi \\$\\w+, (?P=r), (?P<mask>0x[0-9A-Fa-f]+|\\d+)$"
+        }
+      ],
+      "replace": "((u32) {x} & {asm:mask}){end}"
+    }
+  ],
+  "children": {
+    "all": "u32_conversion_result_mask"
+  }
+}
