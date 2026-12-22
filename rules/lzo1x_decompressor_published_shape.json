@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "lzo1x_decompressor_published_shape",
+  "description": "An LZO1X decompressor that m2c drafts as gotos (\"Flowgraph is not reducible\") or a search has worn down to a wrong program, written whole in the public decompressor's shape: a `while` in a `while` entered by `goto match`, `goto first_literal_run` and `goto match_next`, one `register` local each for output, input, length and match pointer, declared in that order, the copies of one group on one line. The format names itself in the target, and all of it is asked for: the first byte against 0x12, a distance from 0x801, the far bit `(t & 8) << 11`, `-0x4000`, and `ip[-2] & 3` trailing literals. Two bodies, told apart by the target's error returns: the bounds-checked one (`lzo1x_decompress_safe`: -5 and -6 returned, the output's end read from the length before it is cleared), and the unchecked one. No chain of small steps gets there from such a draft: its zero runs lost their `n += 255`, its trailing length is unset, and its values are a dozen locals. Cases, ido-5.3 -O1 -mips1 -G 0, N64: the checked one, 356 instructions, 30184 -> 0 in one child (98 attempts by 13 agents); the unchecked one, 224 instructions.",
+  "families": [
+    "lzo1x_decompressor_published_shape"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "[^,()]+,[^,()]+,[^,()]+,[^,()]+(?P<rest>,[^()]*)?(?![\\s\\S])",
+      "where": [
+        {
+          "asm_matches": "^slti \\$at, \\$\\w+, 0x12\\n[\\s\\S]*?^addiu (?P<m>\\$\\w+), \\$\\w+, -0x801\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x8\\n[\\s\\S]*?^sll \\$\\w+, \\$\\w+, 11\\n[\\s\\S]*?^addiu (?P=m), (?P=m), -0x4000$"
+        },
+        {
+          "asm_matches": "^lbu (?P<t>\\$\\w+), -0x2\\(\\$\\w+\\)\\n(?:nop\\n)?andi (?P<k>\\$\\w+), (?P=t), 0x3$"
+        }
+      ],
+      "replace": "u8 *arg0, s32 arg1, u8 *arg2, s32 *arg3{rest}"
+    },
+    {
+      "match": "\\{(?![\\s\\S]*\\bmatch_next\\b)[\\s\\S]*\\}",
+      "where": [
+        {
+          "asm_matches": "^slti \\$at, \\$\\w+, 0x12\\n[\\s\\S]*?^addiu (?P<m>\\$\\w+), \\$\\w+, -0x801\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x8\\n[\\s\\S]*?^sll \\$\\w+, \\$\\w+, 11\\n[\\s\\S]*?^addiu (?P=m), (?P=m), -0x4000$"
+        },
+        {
+          "asm_matches": "^lbu (?P<t>\\$\\w+), -0x2\\(\\$\\w+\\)\\n(?:nop\\n)?andi (?P<k>\\$\\w+), (?P=t), 0x3$"
+        },
+        {
+          "asm_matches": "^addiu \\$v0, \\$zero, -0x5\\n[\\s\\S]*?^addiu \\$v0, \\$zero, -0x6$"
+        }
+      ],
+      "replace": "{\n    register u8 *op;\n    register u8 *ip;\n    register u32 t;\n    register u8 *m_pos;\n    u8 *ip_end = arg0 + arg1;\n    u8 *op_end = arg2 + *arg3;\n\n    *arg3 = 0;\n    op = arg2;\n    ip = arg0;\n    if (*ip > 17) {\n        t = *ip++ - 17;\n        if (t < 4) goto match_next;\n        if ((u32) (op_end - op) < (u32) (t)) goto output_overrun; if ((u32) (ip_end - ip) < (u32) (t + 1)) goto input_overrun;\n        do *op++ = *ip++; while (--t > 0);\n        goto first_literal_run;\n    }\n    while (ip < ip_end) {\n        t = *ip++;\n        if (t >= 16) goto match;\n        if (t == 0) {\n            if ((u32) (ip_end - ip) < (u32) (1)) goto input_overrun;\n            while (*ip == 0) {\n                t += 255;\n                ip++;\n                if ((u32) (ip_end - ip) < (u32) (1)) goto input_overrun;\n            }\n            t += 15 + *ip++;\n        }\n        if ((u32) (op_end - op) < (u32) (t + 3)) goto output_overrun; if ((u32) (ip_end - ip) < (u32) (t + 4)) goto input_overrun;\n        *op++ = *ip++; *op++ = *ip++; *op++ = *ip++;\n        do *op++ = *ip++; while (--t > 0);\nfirst_literal_run:\n        t = *ip++;\n        if (t >= 16) goto match;\n        m_pos = op - 0x801;\n        m_pos -= t >> 2;\n        m_pos -= *ip++ << 2;\n        if (m_pos < arg2) goto lookbehind_overrun; if ((u32) (op_end - op) < (u32) (3)) goto output_overrun;\n        *op++ = *m_pos++; *op++ = *m_pos++; *op++ = *m_pos;\n        goto match_done;\n        while (ip < ip_end) {\nmatch:\n            if (t >= 64) {\n                m_pos = op - 1;\n                m_pos -= (t >> 2) & 7;\n                m_pos -= *ip++ << 3;\n                t = (t >> 5) - 1;\n                if (m_pos < arg2) goto lookbehind_overrun; if ((u32) (op_end - op) < (u32) (t + 3 - 1)) goto output_overrun;\n                goto copy_match;\n            } else if (t >= 32) {\n                t &= 31;\n                if (t == 0) {\n                    if ((u32) (ip_end - ip) < (u32) (1)) goto input_overrun;\n                    while (*ip == 0) {\n                        t += 255;\n                        ip++;\n                        if ((u32) (ip_end - ip) < (u32) (1)) goto input_overrun;\n                    }\n                    t += 31 + *ip++;\n                }\n                m_pos = op - 1;\n                m_pos -= (ip[0] >> 2) + (ip[1] << 6);\n                ip += 2;\n            } else if (t >= 16) {\n                m_pos = op;\n                m_pos -= (t & 8) << 11;\n                t &= 7;\n                if (t == 0) {\n                    if ((u32) (ip_end - ip) < (u32) (1)) goto input_overrun;\n                    while (*ip == 0) {\n                        t += 255;\n                        ip++;\n                        if ((u32) (ip_end - ip) < (u32) (1)) goto input_overrun;\n                    }\n                    t += 7 + *ip++;\n                }\n                m_pos -= (ip[0] >> 2) + (ip[1] << 6);\n                ip += 2;\n                if (m_pos == op) goto eof_found;\n                m_pos -= 0x4000;\n            } else {\n                m_pos = op - 1;\n                m_pos -= t >> 2;\n                m_pos -= *ip++ << 2;\n                if (m_pos < arg2) goto lookbehind_overrun; if ((u32) (op_end - op) < (u32) (2)) goto output_overrun;\n                *op++ = *m_pos++; *op++ = *m_pos;\n                goto match_done;\n            }\n            if (m_pos < arg2) goto lookbehind_overrun; if ((u32) (op_end - op) < (u32) (t + 3 - 1)) goto output_overrun;\ncopy_match:\n            *op++ = *m_pos++; *op++ = *m_pos++;\n            do *op++ = *m_pos++; while (--t > 0);\nmatch_done:\n            t = ip[-2] & 3;\n            if (t == 0) break;\nmatch_next:\n            if ((u32) (op_end - op) < (u32) (t)) goto output_overrun; if ((u32) (ip_end - ip) < (u32) (t + 1)) goto input_overrun;\n            do *op++ = *ip++; while (--t > 0);\n            t = *ip++;\n        }\n    }\n    *arg3 = op - arg2;\n    return -7;\neof_found:\n    *arg3 = op - arg2;\n    return (ip == ip_end ? 0 : (ip < ip_end ? -8 : -4));\ninput_overrun:\n    *arg3 = op - arg2;\n    return -4;\noutput_overrun:\n    *arg3 = op - arg2;\n    return -5;\nlookbehind_overrun:\n    *arg3 = op - arg2;\n    return -6;\n}"
+    },
+    {
+      "match": "\\{(?![\\s\\S]*\\bmatch_next\\b)[\\s\\S]*\\}",
+      "where": [
+        {
+          "asm_matches": "^slti \\$at, \\$\\w+, 0x12\\n[\\s\\S]*?^addiu (?P<m>\\$\\w+), \\$\\w+, -0x801\\n[\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x8\\n[\\s\\S]*?^sll \\$\\w+, \\$\\w+, 11\\n[\\s\\S]*?^addiu (?P=m), (?P=m), -0x4000$"
+        },
+        {
+          "asm_matches": "^lbu (?P<t>\\$\\w+), -0x2\\(\\$\\w+\\)\\n(?:nop\\n)?andi (?P<k>\\$\\w+), (?P=t), 0x3$"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*, \\$zero, -0x[56]$)[\\s\\S]+"
+        }
+      ],
+      "replace": "{\n    register u8 *op;\n    register u8 *ip;\n    register u32 t;\n    register u8 *m_pos;\n    u8 *ip_end = arg0 + arg1;\n\n    *arg3 = 0;\n    op = arg2;\n    ip = arg0;\n    if (*ip > 17) {\n        t = *ip++ - 17;\n        if (t < 4) goto match_next;\n        do *op++ = *ip++; while (--t > 0);\n        goto first_literal_run;\n    }\n    while (1) {\n        t = *ip++;\n        if (t >= 16) goto match;\n        if (t == 0) {\n            while (*ip == 0) {\n                t += 255;\n                ip++;\n            }\n            t += 15 + *ip++;\n        }\n        *op++ = *ip++; *op++ = *ip++; *op++ = *ip++;\n        do *op++ = *ip++; while (--t > 0);\nfirst_literal_run:\n        t = *ip++;\n        if (t >= 16) goto match;\n        m_pos = op - 0x801;\n        m_pos -= t >> 2;\n        m_pos -= *ip++ << 2;\n        *op++ = *m_pos++; *op++ = *m_pos++; *op++ = *m_pos;\n        goto match_done;\n        while (1) {\nmatch:\n            if (t >= 64) {\n                m_pos = op - 1;\n                m_pos -= (t >> 2) & 7;\n                m_pos -= *ip++ << 3;\n                t = (t >> 5) - 1;\n            } else if (t >= 32) {\n                t &= 31;\n                if (t == 0) {\n                    while (*ip == 0) {\n                        t += 255;\n                        ip++;\n                    }\n                    t += 31 + *ip++;\n                }\n                m_pos = op - 1;\n                m_pos -= (ip[0] >> 2) + (ip[1] << 6);\n                ip += 2;\n            } else if (t >= 16) {\n                m_pos = op;\n                m_pos -= (t & 8) << 11;\n                t &= 7;\n                if (t == 0) {\n                    while (*ip == 0) {\n                        t += 255;\n                        ip++;\n                    }\n                    t += 7 + *ip++;\n                }\n                m_pos -= (ip[0] >> 2) + (ip[1] << 6);\n                ip += 2;\n                if (m_pos == op) goto eof_found;\n                m_pos -= 0x4000;\n            } else {\n                m_pos = op - 1;\n                m_pos -= t >> 2;\n                m_pos -= *ip++ << 2;\n                *op++ = *m_pos++; *op++ = *m_pos;\n                goto match_done;\n            }\n            *op++ = *m_pos++; *op++ = *m_pos++;\n            do *op++ = *m_pos++; while (--t > 0);\nmatch_done:\n            t = ip[-2] & 3;\n            if (t == 0) break;\nmatch_next:\n            do *op++ = *ip++; while (--t > 0);\n            t = *ip++;\n        }\n    }\neof_found:\n    *arg3 = op - arg2;\n    return (ip == ip_end ? 0 : (ip < ip_end ? -8 : -4));\n}"
+    }
+  ],
+  "children": {
+    "all": "lzo1x_decompressor_published_shape"
+  }
+}
