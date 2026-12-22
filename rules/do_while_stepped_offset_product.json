@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "do_while_stepped_offset_product",
-  "description": "A byte offset zeroed beside its counter before a do/while and stepped by a constant once a pass (`i = 0; off = 0; do { .. off += K; .. i += 1; } while (..);`, also as two steps in a row, `off += 6; off += 6;`), written as the counter's product at the top of the body (`off = i * (K);`), the offset's own start and steps dropped. The same values at every read: the offset is not named after its step or after the loop, and the counter is stepped only once. GCC 2.7.2 then reduces the offset itself, so its start comes after the other reduced pointers' in the preheader (`move $a2,$zero; move $a1,$a0; move $v1,$zero`, where ours zeroed the offset before copying the pointer). The counter may also be zeroed before a one-line `if (..) {` guard that holds the offset's start and the loop, with a braced body and the steps in either order (N64 model-name walk, KMC GCC 2.7.2 -O2 -g: 74 -> 14, then counted_for_loop 0). Case: a 22-instruction N64 matrix copy from a constant table (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), 10 -> 0.",
+  "description": "A byte offset zeroed beside its counter before a do/while and stepped by a constant once a pass (`i = 0; off = 0; do { .. off += K; .. i += 1; } while (..);`, also as two steps in a row, `off += 6; off += 6;`), written as the counter's product at the top of the body (`off = i * (K);`), the offset's own start and steps dropped. The same values at every read: the offset is not named after its step or after the loop, and the counter is stepped only once. GCC 2.7.2 then reduces the offset itself, so its start comes after the other reduced pointers' in the preheader (`move $a2,$zero; move $a1,$a0; move $v1,$zero`, where ours zeroed the offset before copying the pointer). The counter may also be zeroed before a one-line `if (..) {` guard that holds the offset's start and the loop, with a braced body and the steps in either order (N64 model-name walk, KMC GCC 2.7.2 -O2 -g: 74 -> 14, then counted_for_loop 0). Case: a 22-instruction N64 matrix copy from a constant table (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), 10 -> 0. An offset started as the counter's product just before the loop (`off = i * K; do { .. p + off .. off += K; i += 1; .. } while (..);`, the counter set anywhere, statements after its step) is read once and the read written as the product itself (`p + i * K`), its start, step and declaration dropped (a two-loop N64 path length sum, KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32: 5047 -> 4852 alone, and the library's chain from the saved best reaches 0 with it where it stalled at 510; the product at the top of the body took a worse path, 5207 and a stall at 460).",
   "families": [
     "do_while_stepped_offset_product"
   ],
@@ -81,6 +81,27 @@
         }
       ],
       "replace": "{lead}{i} = 0;\n{guard}{olead}do {\n{inner}{off} = {i} * ({k});\n{inner}{a}{inner}{step};\n{olead}} while ({cond});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<off>@IDENT@)\\s*=\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>0[xX][0-9a-fA-F]+|[1-9][0-9]*)\\s*;[ \\t]*\\n(?P<do>(?P=lead)do\\s*\\{[ \\t]*\\n)(?![^{}]*\\b(?:continue|goto)\\b)(?![^{}]*\\b(?P=i)\\s*(?:=(?!=)|\\+\\+|\\+=|--|-=)[^{}]*\\b(?P=i)\\s*(?:=(?!=)|\\+\\+|\\+=|--|-=))(?P<a>(?:(?!\\b(?P=off)\\b|\\b(?P=i) [-+]=|\\b(?P=i) =[^=]|\\b(?P=i)\\+\\+|\\b(?P=i)--)[^{}])*?)(?P<pre>[+(\\[,] ?)(?P=off)\\b(?![ \\t]*(?:[-+*/%&|^]?=[^=]|\\+\\+|--|\\[|\\())(?P<b>(?:(?!\\b(?P=off)\\b)[^{}])*?)(?P<inner>[ \\t]+)(?P=off)\\s*\\+=\\s*(?P=k)\\s*;[ \\t]*\\n(?P<c>(?:(?!\\b(?P=off)\\b)[^{}])*?\\b(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;(?:(?!\\b(?P=off)\\b)[^{}])*?)(?P<end>(?P=lead)\\}\\s*while\\s*\\((?![^;{}\\n]*\\b(?P=off)\\b)[^;{}\\n]*\\)\\s*;)(?!(?:(?!\\b(?P=off)\\b)[\\s\\S])*\\b(?P=off)\\b(?!\\s*=[^=]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "off"
+      ],
+      "replace": "{do}{a}{pre}{i} * {k}{b}{c}{end}"
     }
   ],
   "children": {

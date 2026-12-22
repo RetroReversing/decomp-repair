@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "embedded_assign_temp_inline",
+  "description": "A pointer temporary assigned inside its first read and read again in the next statements, `v0 = .. (t = X)[0]; v1 = .. t[1]; v2 = .. t[2];` (reads through it by subscript or `->`), written as the expression at every read, `(X)[0]`, `(X)[1]`, `(X)[2]`, the temporary's declaration dropped: the reverse of embedded_assign_first_use, which the greedy chain takes on the way and pure_temp_inline cannot undo. Un-embedding alone is uphill (5 -> 295, then pure_temp_inline 0), so the whole inline is one child. The reads follow in the same brace-free block with no call or increment between them (only one to three later reads), and the temporary is not read again after them before it is assigned. Case: a 165-instruction N64 path length sum (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the last step from the saved best, 5 -> 0 (the target computes the element address `addu $a1, $s1, $a1` with the scaled index first).",
+  "families": [
+    "embedded_assign_temp_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\((?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}=]+?)\\)(?=\\[|->)(?P<s1>(?:(?!\\b(?P=t)\\b|\\w\\(|\\w \\(|\\+\\+|--)[^{}])*?)\\b(?P=t)(?=\\[|->)(?P<s2>(?:(?!\\b(?P=t)\\b|\\w\\(|\\w \\(|\\+\\+|--)[^{}])*?)\\b(?P=t)(?=\\[|->)(?P<s3>(?:(?!\\b(?P=t)\\b|\\w\\(|\\w \\(|\\+\\+|--)[^{}])*?)\\b(?P=t)(?=\\[|->)(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b(?![ \\t]*=[^=]))",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "({x}){s1}({x}){s2}({x}){s3}({x})"
+    },
+    {
+      "match": "\\((?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}=]+?)\\)(?=\\[|->)(?P<s1>(?:(?!\\b(?P=t)\\b|\\w\\(|\\w \\(|\\+\\+|--)[^{}])*?)\\b(?P=t)(?=\\[|->)(?P<s2>(?:(?!\\b(?P=t)\\b|\\w\\(|\\w \\(|\\+\\+|--)[^{}])*?)\\b(?P=t)(?=\\[|->)(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b(?![ \\t]*=[^=]))",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "({x}){s1}({x}){s2}({x})"
+    },
+    {
+      "match": "\\((?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}=]+?)\\)(?=\\[|->)(?P<s1>(?:(?!\\b(?P=t)\\b|\\w\\(|\\w \\(|\\+\\+|--)[^{}])*?)\\b(?P=t)(?=\\[|->)(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b(?![ \\t]*=[^=]))",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "({x}){s1}({x})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "embedded_assign_temp_inline",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
