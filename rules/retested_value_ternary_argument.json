@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "retested_value_ternary_argument",
+  "description": "m2c's value chosen by a test it repeats after calls, `v = K1; if (C) { f(); g(); v = K1; if (C) { v = K2; } } h(.., v, ..);`, written as the source had it: the calls under the test and the choice in the argument, `if (C) { f(); g(); } h(.., (C) ? K2 : K1, ..);`, the local dropped. The same value: C has no side effects and nothing between the tests names the local. GCC 2.7.2's cse follows the first branch with -fthread-jumps: on the path that skipped the calls it knows C's value still in the register, so it sends that branch straight past the second test with K1 in its delay slot (`bnez $v0, .L; li $v0, 0xB0`), and the path through the calls reloads and tests again; m2c's local keeps K1 in a saved register across the calls instead (`li $s0, 0xB0`, `beql`). Case: a 199-instruction N64 menu update (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32) whose panel alpha depends on the play mode: 750 -> 0 on the matched source with m2c's form put back (the library's own step stalled at 370), and 6787 -> 6111 on the saved m2c-derived best.",
+  "families": [
+    "retested_value_ternary_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k1>[^;\\n=]+);[ \\t]*\\n(?P=lead)if \\((?![^\\n]*?(?:\\+\\+|--|[^=!<>]=[^=]))(?P<c>[^\\n{};()]+)\\) \\{[ \\t]*\\n(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*?)(?P<in>[ \\t]+)(?P=v) = (?P=k1);[ \\t]*\\n(?P=in)if \\((?P=c)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<k2>[^;\\n=]+);[ \\t]*\\n(?P=in)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<npre>(?:(?!\\b(?P=v)\\b)[^\\n;{}])*?)\\b(?P=v)\\b(?P<npost>(?:(?!\\b(?P=v)\\b)[^\\n;{}])*;)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}if ({c}) {\n{body}{lead}}\n{lead}{npre}(({c}) ? {k2} : {k1}){npost}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "retested_value_ternary_argument",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
