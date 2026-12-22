@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "ne_run_default_ladder_switch",
+  "description": "m2c's early-return ladder for a switch at the end of a void function whose second arm serves several cases and whose default does something, `if (v != A) { if ((v != K1) && (v != K2) && (v != K3)) { d; return; } b; return; } a;`, written as the switch it came from: `switch (v) { case A: a break; case K1: case K2: case K3: b break; default: d break; }`. IDO -O2 tests a switch's cases with a run of `beq` and lays the arms out in source order after it; the ladder tests the run's last value with `bne` and puts the first case's arm last. Two to four values in the run, straight-line arms only. nested_ne_equality_or_switch takes the `==`/`||` spelling with an `else`, which has no default. Case: a 45-instruction N64 mode setter (IDO 5.3 -O2 -mips2), 1345 -> 900 on m2c's narrowed draft and 1100 -> 780 with its parameter typed, then 0 with stored_global_switch_subject.",
+  "families": [
+    "ne_run_default_ladder_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq",
+            "beql"
+          ],
+          "argc": 3,
+          "arg1": "$at"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*if\\s*\\(\\(?\\s*(?P=v)\\s*!=\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*!=\\s*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*!=\\s*(?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*!=\\s*(?P<k4>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\)\\s*\\{[ \\t]*\\n(?P<d>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<b>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<t>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)(?=\\s*\\}?\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{t}{lead}    break;\n{lead}case {k1}:\n{lead}case {k2}:\n{lead}case {k3}:\n{lead}case {k4}:\n{b}{lead}    break;\n{lead}default:\n{d}{lead}    break;\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*if\\s*\\(\\(?\\s*(?P=v)\\s*!=\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*!=\\s*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*!=\\s*(?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\)\\s*\\{[ \\t]*\\n(?P<d>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<b>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<t>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)(?=\\s*\\}?\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{t}{lead}    break;\n{lead}case {k1}:\n{lead}case {k2}:\n{lead}case {k3}:\n{b}{lead}    break;\n{lead}default:\n{d}{lead}    break;\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*if\\s*\\(\\(?\\s*(?P=v)\\s*!=\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*!=\\s*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\)\\s*\\{[ \\t]*\\n(?P<d>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<b>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<t>(?:(?!\\b(?:return|break|continue|goto|case|default)\\b)[^{}])+?;[ \\t]*\\n)(?=\\s*\\}?\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{t}{lead}    break;\n{lead}case {k1}:\n{lead}case {k2}:\n{b}{lead}    break;\n{lead}default:\n{d}{lead}    break;\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "ne_run_default_ladder_switch"
+  }
+}
