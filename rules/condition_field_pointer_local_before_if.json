@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "condition_field_pointer_local_before_if",
+  "description": "A pointer field of a parameter read in a later `&&` conjunct of a function's first `if` (`if (G == 0 && (*p->q & 1))`) where the target loads the field right before the first conjunct's branch (`lw $v0, %lo(G)($v0); lw $v1, K($a0); bnez $v0; nop; lw $v0, ($v1)`): the pointer held in a local initialised before the `if` (`s32 *q = p->q; if (G == 0 && (*q & 1))`). A read written in a later conjunct is made after the earlier conjunct's branch. KMC GCC 2.7.2 (a 17-instruction flag latch of an N64 racing game: exact under -g with this change; -g alone 215, this alone 300).",
+  "families": [
+    "condition_field_pointer_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[^(){}=]*?\\n)(?P<il>[ \\t]*)if[ \\t]*\\((?P<pre>[^{};]*?&&[^{};]*?)\\*[ \\t]*M2C_FIELD[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, {off}\\(\\$\\w+\\)\\nb(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{open}{il}{ty} *{p}_{off} = M2C_FIELD({p}, {ty} **, {off});\n\n{il}if ({pre}*{p}_{off}"
+    }
+  ],
+  "children": {
+    "all": "condition_field_pointer_local_before_if"
+  }
+}
