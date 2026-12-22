@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "stored_read_reread_at_tests",
+  "description": "A memory word cached in a local that only tests read, written as the read at each test (the assignment dropped), with a counted loop's limit read again from memory and a one-shot `do { } while (0)` opened; `all` does every site at once. Under KMC GCC 2.7.2 -g a local is a register of its own for the whole function, where the game reread the field: `n = p->count; if (n == 0) return; if (n == 1) .. else if (n != 0) ..` and `m = e->num; if (m >= 2) for (i = 0; i < m; i++)` (the target loads the field again at the loop's test). Case: a 58-instruction N64 gain setter over a voice's child list, 220 -> 100, then loop_weight_scope 0.",
+  "families": [
+    "stored_read_reread_at_tests",
+    "stored_read_reread_at_tests_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "\\b(?P<t>@IDENT@)\\s*=\\s*(?P<read>(?:\\*|M2C_FIELD\\s*\\(|@IDENT@AT\\s*\\(|@IDENT@->)[^;{}=]*?)\\s*;[ \\t]*(?P<a>[^{}]*?if\\s*\\(\\s*)(?P=t)(?P<b>\\s*==\\s*0\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*)(?P=t)(?P<c>\\s*==\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*\\))(?P<d>[\\s\\S]*?else\\s*\\{\\s*if\\s*\\(\\s*)(?P=t)(?P<e>\\s*!=\\s*0\\s*\\))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{a}{read}{b}{read}{c}{d}{read}{e}"
+    },
+    {
+      "match": "\\b(?P<t>@IDENT@)\\s*=\\s*(?P<read>(?:\\*|M2C_FIELD\\s*\\(|@IDENT@AT\\s*\\(|@IDENT@->)[^;{}=]*?)\\s*;[ \\t]*(?P<a>[^{}]*?if\\s*\\(\\s*)(?P=t)(?P<b>\\s*==\\s*0\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*)(?P=t)(?P<c>\\s*==\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*\\))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{a}{read}{b}{read}{c}"
+    },
+    {
+      "match": "\\b(?P<t>@IDENT@)\\s*=\\s*(?P<read>(?:\\*|M2C_FIELD\\s*\\(|@IDENT@AT\\s*\\(|@IDENT@->)[^;{}=]*?)\\s*;[ \\t]*(?P<a>\\s*if\\s*\\(\\s*(?P=t)[^;{}()]*\\)\\s*\\{\\s*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*)(?P=t)(?P<c>\\s*;)",
+      "replace": "{t} = {read};{a}{read}{c}"
+    },
+    {
+      "match": "\\bdo\\s*\\{(?P<body>[^{}]*;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "replace": "{body:strip}"
+    }
+  ],
+  "children": {
+    "all": "stored_read_reread_at_tests",
+    "each": {
+      "family": "stored_read_reread_at_tests_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
