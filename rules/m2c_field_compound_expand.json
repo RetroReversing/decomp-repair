@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_field_compound_expand",
+  "description": "Expand a compound update on an M2C_FIELD lvalue (`M2C_FIELD(...) += rhs;`) into `M2C_FIELD(...) = M2C_FIELD(...) + rhs;`. Under IDO 7.1 NCC (edgcpfe), compound `+=`/`-=` on a pointer-arithmetic cast lvalue stages the field address with an extra `addiu $v1, $v1, off` before `sw`/`sb 0($v1)`, whereas the plain assignment keeps `sw`/`sb off($v1)`. Drops `aero-fighters-assaul/func_80312BA8` 1337 -> 687 under `ido-7.1-ncc` on the way to 0.",
+  "families": [
+    "m2c_field_compound_expand",
+    "m2c_field_compound_expand_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>M2C_FIELD\\([^\\n;{}]+\\))\\s*(?P<op>[+-])=\\s*(?P<rhs>\\([^;{}()\\n]+\\)|[^;{}\\n?:,|^&<>=+-]+?)\\s*;",
+      "replace": "{lead}{lhs} = {lhs} {op} {rhs:strip};"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_compound_expand",
+    "each": {
+      "family": "m2c_field_compound_expand_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
