@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "unaligned_words_record_local",
+  "description": "A record copied through a pointer into an array of words, `s32 v[3]; ... *(T *)&v = *(T *)E;`, where T's members are words, so ours loads with `lw` and the target with `lwl`/`lwr` and stores with a plain `sw`: the record is byte-aligned and the local is one of its own (IDO knows a local's address is aligned, and a cast of the word array's address makes it `swl` again). Written with a block-scoped record of bytes, `struct v_bytes { char b[3][4]; } v; ... v = *(struct v_bytes *)E;`. The local must be a record too: byte-aligning T alone is worse. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 588 alone, 900 -> 0 as the last step.",
+  "families": [
+    "unaligned_words_record_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+(?P<v>@IDENT@)\\[(?P<n>[0-9]+)\\];(?P<mid>[\\s\\S]*?)\\*[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*(?P=v)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lwl (?P<r>\\$\\w+), 0x0\\((?P<s>\\$\\w+)\\)\\nlwr (?P=r), 0x3\\((?P=s)\\)\\n(?:[^\\n]*\\n)?sw (?P=r), 0x0\\("
+        }
+      ],
+      "replace": "{lead}struct {v}_bytes { char b[{n}][4]; } {v};{mid}{v} = *(struct {v}_bytes *)"
+    }
+  ],
+  "children": {
+    "all": "unaligned_words_record_local"
+  }
+}

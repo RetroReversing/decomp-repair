@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "register_locals_below_stack_locals",
+  "description": "IDO -O1: every declared local takes a frame home in declaration order, a `register` one too. A register pointer declared first and the narrow register locals declared after every stack local: `register T *p; H a; W b; ...; register u8 x; register u8 y;` in place of `H a; register T *p; register u8 x; register u8 y; W b; ...`. The first register local moves to the top, the others below the stack locals, in one child: the frame homes move together. Case: a 174-instruction N64 piece-panel initialiser (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 1458 -> 1515 alone, 23 -> 0 as the last step (either half alone leaves 6 or 17).",
+  "families": [
+    "register_locals_below_stack_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)(?P<a>(?:(?!\\bregister\\b|\\bdo\\b)[^=(])*)(?P<p>[ \\t]*register\\b[^;=({\\n]*;[ \\t]*\\n)(?P<r>(?:(?!\\bdo\\b)[^=(])*\\bregister\\b[^;=({\\n]*;[ \\t]*\\n)(?P<d>(?:(?!\\bregister\\b|\\bdo\\b)[^=(])*;[ \\t]*\\n)",
+      "replace": "{p}{a}{d}{r}"
+    }
+  ],
+  "children": {
+    "all": "register_locals_below_stack_locals"
+  }
+}
