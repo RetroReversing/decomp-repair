@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "byte_cast_channel_shift_mask",
+  "description": "A colour word whose one channel is a cast, `((u8) r << 24) | ((g & 0xFF) << 16) | ..`, written with the SDK macro's mask like the others, `((r & 0xFF) << 24)`. The value is the same, but IDO -O1 reads the byte of a stack word for the cast (`lbu $t9, 0x197($sp); sll`) and the word for the mask (`lw; andi 0xFF; sll`), and every temporary after it is numbered one round off. Taken only where another channel of the same word is masked with 0xFF and the target masks a register and shifts it by this channel's count. Case: a 1836-instruction N64 scaled texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared), 6675 -> 1600 once the packet pointers have their homes.",
+  "families": [
+    "byte_cast_channel_shift_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\(\\((?:u8|unsigned char)\\)\\s*(?P<v>@IDENT@)\\)\\s*<<\\s*(?P<n>0x18|0x18|24)\\)(?=[^;{}\\n]*& 0x[Ff][Ff]\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<m>\\$\\w+), \\$\\w+, 0xFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$\\w+, (?P=m), 24$"
+        }
+      ],
+      "replace": "(({v} & 0xFF) << {n})"
+    },
+    {
+      "match": "\\(\\(\\((?:u8|unsigned char)\\)\\s*(?P<v>@IDENT@)\\)\\s*<<\\s*(?P<n>0x10|0x10|16)\\)(?=[^;{}\\n]*& 0x[Ff][Ff]\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<m>\\$\\w+), \\$\\w+, 0xFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$\\w+, (?P=m), 16$"
+        }
+      ],
+      "replace": "(({v} & 0xFF) << {n})"
+    },
+    {
+      "match": "\\(\\(\\((?:u8|unsigned char)\\)\\s*(?P<v>@IDENT@)\\)\\s*<<\\s*(?P<n>0x8|0x8|8)\\)(?=[^;{}\\n]*& 0x[Ff][Ff]\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<m>\\$\\w+), \\$\\w+, 0xFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$\\w+, (?P=m), 8$"
+        }
+      ],
+      "replace": "(({v} & 0xFF) << {n})"
+    }
+  ],
+  "children": {
+    "all": "byte_cast_channel_shift_mask"
+  }
+}
