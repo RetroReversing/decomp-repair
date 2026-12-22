@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_arm_return_break",
-  "description": "A `return;` that ends a `case` right before the next label, written `break;`: a saved best that skips the statements after the switch in one arm, where the target's branch goes to the switch's exit. Under IDO -O1 the early return also makes the epilogue a block of its own, so it can score better than the right `break;` until the profile is right.",
+  "description": "A `return;` that ends a `case` right before the next label, or a `default:` arm that is only a `return;` at the end of a switch with code after it, written `break;`: a saved best that skips the statements after the switch in one arm, where the target's branch goes to the switch's exit. Under IDO -O1 the early return also makes the epilogue a block of its own, so it can score better than the right `break;` until the profile is right. A KMC GCC 2.7.2 -g state dispatcher: the default's `j` went to the shared calls after the switch (300 -> 0).",
   "families": [
     "switch_arm_return_break",
     "switch_arm_return_break_one"
@@ -17,6 +17,10 @@
     {
       "match": "^(?P<lead>[ \\t]*(?:[^\\n{}]*[;:)][ \\t]*)?)return\\s*;(?=\\s*(?:case\\b|default\\s*:))",
       "replace": "{lead}break;"
+    },
+    {
+      "match": "(?P<lead>\\bdefault\\s*:\\s*)return\\s*;(?P<tail>\\s*\\})(?=\\s*[^}\\s])",
+      "replace": "{lead}break;{tail}"
     }
   ],
   "children": {
