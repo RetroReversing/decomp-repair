@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "masked_local_signed_narrow",
+  "description": "A word local set once from a small mask (`s32 v; ... v = w & 0xF;`, the mask at most 0x7F) and tested against constants (`v == 1`), declared as the signed byte it was: `s8 v;`. GCC copies the masked word into the QImode local and back (a mode change that cse and combine leave alone), so the target keeps a copy of the value in a second register (`andi $a1, $v1, 0xf` ... `addu $a2, $a1, $zero`, then `addu $v1, $a2, $zero` before the later test) where a word local is used in place. masked_local_narrow offers only the unsigned widths (`u8`), which give other code: zero extensions the target does not have. The value fits the signed byte, so the program is the same. Taken only when the local is assigned once, never stepped or address-taken. Case: an N64 racing game's actor frame chooser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 77 instructions): 411 -> 0 with the call's `(u8)` argument width (call_argument_width_cast) already in place; `s16` gives the same code, `u8`/`u16` 1460.",
+  "families": [
+    "masked_local_signed_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int|u32)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=\\s*[^;{}=]+?&\\s*(?:0[xX][0-7]?[0-9a-fA-F]|[1-9]\\d?|1[01]\\d|12[0-7])[uU]?\\s*;)(?=[\\s\\S]*?\\b(?P=v)\\s*==\\s*(?:0[xX])?[0-9a-fA-F]+\\b)(?![\\s\\S]*?\\b(?P=v)\\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)[\\s\\S]*?\\b(?P=v)\\s*(?:[-+*/%|&^]|<<|>>)?=(?!=))(?![\\s\\S]*?(?:\\+\\+|--)\\s*(?P=v)\\b)(?![\\s\\S]*?\\b(?P=v)\\s*(?:\\+\\+|--))(?![\\s\\S]*?(?<![&\\w)\\]\\s])&\\s*(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}s8 {v};"
+    }
+  ],
+  "children": {
+    "all": "masked_local_signed_narrow"
+  }
+}
