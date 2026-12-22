@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "literal_store_triple_chain_split",
+  "description": "A three-target chain of one integer literal, `a.w = b.w = c.w = K;`, written as the three stores it was, in the chain's store order (`c.w = K; b.w = K; a.w = K;`). IDO -O1 takes the value of an assignment whose target is a member reached through a base register (`((T *) D)[i].w`) back from memory, so the chain loads each next value with `lw` and keeps it in a saved register; three statements keep the literal in one temporary and copy it (`move $t9, $t4`), with no extra saved register. One N64 menu handler (IDO 7.1 -g3 -O1 -mips1, three records' words set to 0x2002F): 1227 -> 0.",
+  "families": [
+    "literal_store_triple_chain_split",
+    "literal_store_triple_chain_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<x>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<y>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<z>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)[ \\t]*;",
+      "replace": "{lead}{z:strip} = {k};\n{lead}{y:strip} = {k};\n{lead}{x:strip} = {k};"
+    }
+  ],
+  "children": {
+    "all": "literal_store_triple_chain_split",
+    "each": {
+      "family": "literal_store_triple_chain_split_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
