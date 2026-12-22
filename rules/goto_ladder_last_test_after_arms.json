@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_ladder_last_test_after_arms",
+  "description": "m2c's ladder `if (A) { goto L1; } if (B) { goto L2; } if (C) { L1: X } else { L2: Y }` (up to two plain statements between B's test and C's go with C's test) where the target lays out A's test, X, B's test, Y and C's test last (`beqz -> X; j Y` after both arms): the source tested C out of line, after the arms, `if (A) { L1: X } else { if (!(B)) goto test; L2: Y } goto end; test: if (C) goto L1; goto L2; end:;`. GCC 2.7.2 keeps a goto's block where it is written, and m2c's structured ladder puts C's test before both arms. KMC GCC 2.7.2 `-G0 -mips3 -O2`, a 146-instruction N64 rumble-pak update (stop arm, start arm, and a pattern-table bit test only when the level is below 10), 1648 -> 18 (the frame's last 8 bytes are another step).",
+  "families": [
+    "goto_ladder_last_test_after_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<c1>[^\\n]*)\\) \\{\\n[ \\t]*goto (?P<l1>@IDENT@);\\n(?P=ind)\\}\\n(?P=ind)if \\((?P<c2>[^\\n]*)\\) \\{\\n[ \\t]*goto (?P<l2>@IDENT@);\\n(?P=ind)\\}\\n(?P=ind)if \\((?P<c3>[^\\n]*)\\) \\{\\n(?P=l1):\\n(?P<stop>[\\s\\S]*?)\\n(?P=ind)\\} else \\{\\n(?P=l2):\\n(?P<start>[\\s\\S]*?)\\n(?P=ind)\\}$",
+      "replace": "{ind}if ({c1}) {\n{l1}:\n{stop}\n{ind}} else {\n{ind}    if (!({c2})) goto {l1}_{l2}_test;\n{l2}:\n{start}\n{ind}}\n{ind}goto {l2}_end;\n{l1}_{l2}_test:\n{ind}if ({c3}) goto {l1};\n{ind}goto {l2};\n{l2}_end:;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<c1>[^\\n]*)\\) \\{\\n[ \\t]*goto (?P<l1>@IDENT@);\\n(?P=ind)\\}\\n(?P=ind)if \\((?P<c2>[^\\n]*)\\) \\{\\n[ \\t]*goto (?P<l2>@IDENT@);\\n(?P=ind)\\}\\n(?P<mid>(?P=ind)[^\\n{}:]{1,200};\\n)(?P=ind)if \\((?P<c3>[^\\n]*)\\) \\{\\n(?P=l1):\\n(?P<stop>[\\s\\S]*?)\\n(?P=ind)\\} else \\{\\n(?P=l2):\\n(?P<start>[\\s\\S]*?)\\n(?P=ind)\\}$",
+      "replace": "{ind}if ({c1}) {\n{l1}:\n{stop}\n{ind}} else {\n{ind}    if (!({c2})) goto {l1}_{l2}_test;\n{l2}:\n{start}\n{ind}}\n{ind}goto {l2}_end;\n{l1}_{l2}_test:\n{mid}{ind}if ({c3}) goto {l1};\n{ind}goto {l2};\n{l2}_end:;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<c1>[^\\n]*)\\) \\{\\n[ \\t]*goto (?P<l1>@IDENT@);\\n(?P=ind)\\}\\n(?P=ind)if \\((?P<c2>[^\\n]*)\\) \\{\\n[ \\t]*goto (?P<l2>@IDENT@);\\n(?P=ind)\\}\\n(?P<mid>(?P=ind)[^\\n{}:]{1,200};\\n(?P=ind)[^\\n{}:]{1,200};\\n)(?P=ind)if \\((?P<c3>[^\\n]*)\\) \\{\\n(?P=l1):\\n(?P<stop>[\\s\\S]*?)\\n(?P=ind)\\} else \\{\\n(?P=l2):\\n(?P<start>[\\s\\S]*?)\\n(?P=ind)\\}$",
+      "replace": "{ind}if ({c1}) {\n{l1}:\n{stop}\n{ind}} else {\n{ind}    if (!({c2})) goto {l1}_{l2}_test;\n{l2}:\n{start}\n{ind}}\n{ind}goto {l2}_end;\n{l1}_{l2}_test:\n{mid}{ind}if ({c3}) goto {l1};\n{ind}goto {l2};\n{l2}_end:;"
+    }
+  ],
+  "children": {
+    "all": "goto_ladder_last_test_after_arms"
+  }
+}

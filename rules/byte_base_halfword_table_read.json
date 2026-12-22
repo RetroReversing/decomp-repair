@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "byte_base_halfword_table_read",
+  "description": "A table m2c declared `char T[]` and read through its base and index locals (`__base_T = T; __index_T = i * 2; ... (s32) *(__base_T + __index_T) ...`) where the target loads T's element as a halfword (`lui $at, %hi(T); addu $at, $at, $v0; lhu $v0, %lo(T)($at)`): the element is a halfword, `*(u16 *)(__base_T + __index_T)` (`s16` for `lh`); the char read gives `lbu` and a different program. KMC GCC 2.7.2 `-G0 -mips3 -O2`, a 146-instruction N64 rumble-pak update reading a pattern table, 1788 -> 1648 (the same as retyping the extern `u16 T[]` and indexing it).",
+  "families": [
+    "byte_base_halfword_table_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<base>__base_(?P<sym>@IDENT@))\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u16 *)({base} + {idx})"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<base>__base_(?P<sym>@IDENT@))\\s*\\+\\s*(?P<idx>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *)({base} + {idx})"
+    }
+  ],
+  "children": {
+    "all": "byte_base_halfword_table_read"
+  }
+}
