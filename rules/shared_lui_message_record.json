@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "shared_lui_message_record",
+  "description": "A scalar global stored just before a word four bytes past it, `G = a; G4 = b;` (or m2c's `G = a; G = b;`, the second label lost), where the target stores both through one `lui $at, %hi(G)`: the record the game declared, defined in the unit (`G_Rec G;`, not `extern`), with a member store each. IDO -O1 gives every `extern` symbol or member its own `lui $at`. Takes what `overwritten_global_record_pair` (declines when G4 is declared, used or not) and `tentative_global_run_struct` (declines when `&G` is passed on) leave. One N64 message sender (IDO 5.3 -O1 -mips1): 260 from m2c's double store, 310 from the two scalars or an `extern` record, 0 with this child.",
+  "families": [
+    "shared_lui_message_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?P<ty>[us](?:8|16|32))[ \\t]+(?P<g>D_(?P<p>[0-9A-F]{7})[048])[ \\t]*;",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^(?=lui \\$at, %hi\\({g}\\)$)lui \\$at, %hi\\(D_{p}(?:0\\)$(?=(?:(?!^lui \\$at,)[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\(D_{p}0\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw \\$\\w+, %lo\\(D_{p}4\\)\\(\\$at\\)$)|4\\)$(?=(?:(?!^lui \\$at,)[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\(D_{p}4\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw \\$\\w+, %lo\\(D_{p}8\\)\\(\\$at\\)$)|8\\)$(?=(?:(?!^lui \\$at,)[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\(D_{p}8\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw \\$\\w+, %lo\\(D_{p}C\\)\\(\\$at\\)$))"
+        }
+      ],
+      "replace": "{lead}typedef struct { {ty} unk0; s32 unk4; } {g}_Rec;\n{lead}{g}_Rec {g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_(?P<p>[0-9A-F]{7})[048])[ \\t]*=(?!=)[ \\t]*(?P<a>[^;{}=]+);[ \\t]*\\n[ \\t]*(?:(?P=g)|D_(?P=p)[48C])[ \\t]*=(?!=)[ \\t]*(?P<b>[^;{}=]+);",
+      "where": [
+        {
+          "asm_matches": "^(?=lui \\$at, %hi\\({g}\\)$)lui \\$at, %hi\\(D_{p}(?:0\\)$(?=(?:(?!^lui \\$at,)[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\(D_{p}0\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw \\$\\w+, %lo\\(D_{p}4\\)\\(\\$at\\)$)|4\\)$(?=(?:(?!^lui \\$at,)[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\(D_{p}4\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw \\$\\w+, %lo\\(D_{p}8\\)\\(\\$at\\)$)|8\\)$(?=(?:(?!^lui \\$at,)[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\(D_{p}8\\)\\(\\$at\\)$(?:(?!^lui \\$at,)[\\s\\S])*?^sw \\$\\w+, %lo\\(D_{p}C\\)\\(\\$at\\)$))"
+        }
+      ],
+      "replace": "{lead}{g}.unk0 = {a:strip};\n{lead}{g}.unk4 = (s32) ({b:strip});"
+    }
+  ],
+  "children": {
+    "all": "shared_lui_message_record"
+  }
+}
