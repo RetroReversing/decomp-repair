@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_unsigned_ternary_cast",
+  "description": "GCC's inline float-to-unsigned conversion (compare with 2^31 by `c.le.s`, two `trunc.w.s`, the top bit `or`ed back with `lui 0x8000`) written out as a ternary, `((x >= 2.1474836e9f) ? ((s32)(x - 2.1474836e9f) | 0x80000000) : ((s32)(x)))`, in the body or in a function-like macro above it: the source had the conversion itself, `(u32) x`, and the hand-written ternary schedules its arms differently. Rewrites every such ternary at once. The if/else ladder m2c writes is `float_unsigned_conversion`'s. Case: a 368-instruction N64 colour blend calling a five-byte setter twice (KMC GCC 2.7.2 -O2 -mips3), 9200 -> 6470, then 0 with the call's lost fifth argument and the library's narrowing families.",
+  "families": [
+    "float_unsigned_ternary_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\(\\s*(?P<x>@IDENT@|@PARENS@)\\s*>=\\s*2\\.1474836e9f\\s*\\)\\s*\\?\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*\\(\\s*(?P=x)\\s*-\\s*2\\.1474836e9f\\s*\\)\\s*\\|\\s*0x80000000\\s*\\)\\s*:\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*(?P=x)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.le\\.s (?P<k>\\$\\w+), \\$\\w+$"
+        }
+      ],
+      "replace": "(u32) {x}"
+    },
+    {
+      "match": "\\(\\s*(?P<x>@IDENT@|@PARENS@)\\s*>=\\s*2\\.1474836e9f\\s*\\)\\s*\\?\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*\\(\\s*(?P=x)\\s*-\\s*2\\.1474836e9f\\s*\\)\\s*\\|\\s*0x80000000\\s*\\)\\s*:\\s*\\(\\s*\\(\\s*s32\\s*\\)\\s*(?P=x)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.le\\.s (?P<k>\\$\\w+), \\$\\w+$"
+        }
+      ],
+      "replace": "(u32) {x}"
+    }
+  ],
+  "children": {
+    "all": "float_unsigned_ternary_cast"
+  }
+}
