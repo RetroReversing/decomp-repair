@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "or_pair_split_around_member_store",
-  "description": "m2c merges two flag bytes set around another member's store into one `f = (u8) (A | f | B)` after it. Written as the two sets with the store between them, which byte_mask_bitfield then writes as bit-fields. Only m2c's own record members (never volatile), a literal store to a different member of the same record type, so the value of every byte is unchanged.",
+  "description": "m2c merges two flag bytes set around another member's store into one `f = (u8) (A | f | B)` beside it, after it or before it. Written as the two sets with the store between them, which byte_mask_bitfield then writes as bit-fields. Only m2c's own record members (never volatile), a literal (or, after the byte, a `heldN_` local) stored to a different member of the same record type (the same pointer when the store comes after), so the value of every byte is unchanged.",
   "families": [
     "or_pair_split_around_member_store"
   ],
@@ -12,6 +12,20 @@
   "sites": [
     {
       "match": "(?P<prev>[;{}])[ \\t]*\\n(?P<lead>[ \\t]*)(?P<store>\\(\\(\\((?P<type>Rec_@IDENT@) \\*\\) @IDENT@\\)->(?P<other>@IDENT@)\\) = (?:0x[0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<lv>\\(\\(\\((?P=type) \\*\\) @IDENT@\\)->(?P<member>@IDENT@)\\)) = \\(u8\\) \\((?P<k1>0x[0-9A-Fa-f]+|\\d+) \\| (?P=lv) \\| (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "other",
+            "from": [
+              "member"
+            ]
+          }
+        }
+      ],
+      "replace": "{prev}\n{lead}{lv} = {lv} | {k1};\n{lead}{store}\n{lead}{lv} = (u8) ({lv} | {k2});"
+    },
+    {
+      "match": "(?P<prev>[;{}])[ \\t]*\\n(?P<lead>[ \\t]*)(?P<lv>\\(\\(\\((?P<type>Rec_@IDENT@) \\*\\) (?P<base>@IDENT@)\\)->(?P<member>@IDENT@)\\)) = \\(u8\\) \\((?P<k1>0x[0-9A-Fa-f]+|\\d+) \\| (?P=lv) \\| (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<store>\\(\\(\\((?P=type) \\*\\) (?P=base)\\)->(?P<other>@IDENT@)\\) = (?:0x[0-9A-Fa-f]+|\\d+|held\\d+_);)",
       "where": [
         {
           "group_differs": {
