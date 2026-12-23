@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "tested_pointer_current_local_reload",
+  "description": "A pointer tested through its pointee, then passed to the call after the `if` whose body may run other calls first: `if (!(*node & M)) { ...; } f(node, ...)`. The original kept a current-pointer local, set before the test and set again at the end of the body: `cur = node; if (!(*cur & M)) { ...; cur = node; } f(cur, ...)`. The local prefers the call's argument register, so the test's load is `lw $a0, K($sp); lw $v0, 0($a0)` and the branch straight to the call needs no second load (KMC GCC 2.7.2 -O2 -g, an actor's track sample: 540 -> 0).",
+  "families": [
+    "tested_pointer_current_local_reload"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*!\\([ \\t]*\\*[ \\t]*(?P<ptr>@IDENT@)[ \\t]*&[ \\t]*(?P<mask>[^()\\n]+?)\\)[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\n[ \\t]*\\}[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<call>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)[ \\t]*\\([ \\t]*(?P<cast>(?:\\([^()\\n]*\\)[ \\t]*)?)(?P=ptr)(?=[ \\t]*[,)])",
+      "declare": "__typeof__({ptr}) {ptr}_now;",
+      "replace": "{lead}{ptr}_now = {ptr};\n{lead}if (!(*{ptr}_now & {mask})) {{body}\n{lead}    {ptr}_now = {ptr};\n{lead}}\n{lead2}{call}({cast}{ptr}_now"
+    }
+  ],
+  "children": {
+    "all": "tested_pointer_current_local_reload"
+  }
+}
