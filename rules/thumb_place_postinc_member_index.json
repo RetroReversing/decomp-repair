@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_place_postinc_member_index",
+  "description": "Two m2c spellings of popping a byte off a table inside a record. A counter read into a local of its own type and stored back plus one, `t = M2C_FIELD(p, u8 *, 0x60C); M2C_FIELD(p, u8 *, 0x60C) = (u8) (t + 1);`, written as the post-increment `t = M2C_FIELD(p, u8 *, 0x60C)++;`; and a byte read at a far constant offset plus an index through a computed sum, `u = 0x40C + t; v = *(u8 *)(p + u);`, read as the member array it is, `((struct { u8 pad[0x40C]; u8 e[1]; } *) (p))->e[t]` (the dead sum stays). The member gives Thumb GCC's base + offset, then + index order, and the post-increment keeps the old count in the register the target has. The member site is taken only where the target adds a pool constant and then an unshifted index before an `ldrb`, so the index counts bytes. Case: a GBA 44-instruction hash-bucket insert (agbcc -O2), 390 -> 50 with the post-increment, 0 with both (the member alone is 435).",
+  "families": [
+    "thumb_place_postinc_member_index",
+    "thumb_place_postinc_member_index_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?P<ty>u8|s8|u16|s16|u32|s32)[ \\t]+(?P<t>@IDENT@)[ \\t]*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=t)[ \\t]*=[ \\t]*(?P<place>M2C_FIELD[ \\t]*\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P=place)[ \\t]*=[ \\t]*(?:\\((?P=ty)\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*;",
+      "replace": "{head}{lead}{t} = {place}++;"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*=[ \\t]*)\\*[ \\t]*\\([ \\t]*(?P<ty>u8|s8)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P=u)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^ldr \\w+, [^\\n]+\\nadds (?P<a>\\w+), \\w+, \\w+\\nadds (?P=a), (?P=a), \\w+\\nldrb "
+        }
+      ],
+      "replace": "{head}((struct { {ty} pad[{k}]; {ty} e[1]; } *) ({base}))->e[{t}]"
+    }
+  ],
+  "children": {
+    "all": "thumb_place_postinc_member_index",
+    "each": {
+      "family": "thumb_place_postinc_member_index_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
