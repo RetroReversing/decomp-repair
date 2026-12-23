@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "mask_pair_equal_conjunction",
+  "description": "An `if ((G & 0xC) == 0xC)` that tests two bits of a word at once, written as the two bit tests joined by `&&`: `if ((G & 4) && (G & 8))`. Same program. KMC GCC 2.7.2 (-O2) folds the `&&` back into one `andi 0xC` compare (fold-const.c fold_truthop merges two single-bit tests of one operand), but the merged test reads the operand through a new reference (make_bit_field_ref), which cse does not share with an earlier read of the same global: the target loads the global again for this test (`lw $v0, G; addiu $v1, $zero, 0xc; andi $v0, $v0, 0xc; bne`) while the other tests around it reuse the first load. Written as `(G & 0xC) == 0xC` the compare reuses that load and the reload is missing (hypothesis for the mechanism: the reload is measured, the pass not traced). Sites for the two-bit masks 0x3, 0x5, 0x6, 0xA, 0xC, 0x18, 0x30 and 0xC0, each only as a whole `if` condition so `&&` never changes how the condition groups. Case: an N64 game's clipped texture-rectangle drawer (363 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2) with this test in two branches: 820 -> 0 as the last step.",
+  "families": [
+    "mask_pair_equal_conjunction",
+    "mask_pair_equal_conjunction_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*[Cc]|12)\\s*\\)\\s*==\\s*(?:0[xX]0*[Cc]|12)\\s*\\)",
+      "replace": "if (({x} & 4) && ({x} & 8))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*3|3)\\s*\\)\\s*==\\s*(?:0[xX]0*3|3)\\s*\\)",
+      "replace": "if (({x} & 1) && ({x} & 2))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*6|6)\\s*\\)\\s*==\\s*(?:0[xX]0*6|6)\\s*\\)",
+      "replace": "if (({x} & 2) && ({x} & 4))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*[Aa]|10)\\s*\\)\\s*==\\s*(?:0[xX]0*[Aa]|10)\\s*\\)",
+      "replace": "if (({x} & 2) && ({x} & 8))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*5|5)\\s*\\)\\s*==\\s*(?:0[xX]0*5|5)\\s*\\)",
+      "replace": "if (({x} & 1) && ({x} & 4))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*30|48)\\s*\\)\\s*==\\s*(?:0[xX]0*30|48)\\s*\\)",
+      "replace": "if (({x} & 0x10) && ({x} & 0x20))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*[Cc]0|192)\\s*\\)\\s*==\\s*(?:0[xX]0*[Cc]0|192)\\s*\\)",
+      "replace": "if (({x} & 0x40) && ({x} & 0x80))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?:0[xX]0*18|24)\\s*\\)\\s*==\\s*(?:0[xX]0*18|24)\\s*\\)",
+      "replace": "if (({x} & 8) && ({x} & 0x10))"
+    }
+  ],
+  "children": {
+    "all": "mask_pair_equal_conjunction",
+    "each": {
+      "family": "mask_pair_equal_conjunction_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
