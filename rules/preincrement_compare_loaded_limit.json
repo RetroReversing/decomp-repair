@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "preincrement_compare_loaded_limit",
+  "description": "A narrow counter stepped and compared with a table entry in one test, `if (++p[K] == T[p[J] * 33]) {`, where the target reads the table entry before it stores the step (`lb $a0, J($s0); lbu $v1, K($s0); ..; lb $v0, %lo(T)($at); addiu $v1, $v1, 1; sb $v1, K($s0); sll; sra; bne`): the source read both into locals first, the stepped counter in its own type and the entry in an `s32`, then stored the counter and compared the locals, `next = p[K] + 1; limit = T[..]; p[K] = next; if (next == limit) {`. KMC GCC 2.7.2 -O2 expands the comparison's table operand as a memory reference and loads it only when the compare needs it, after the pre-increment's store, which the load cannot pass (both are byte references through registers); a local makes the load come first. Neither the operands swapped nor a cast moves it, and an `s8` limit compares differently. Case: the last arm of a 512-instruction N64 record-table update's switch (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 180 -> 0 as the last step. One site for a constant subscript, one for a member.",
+  "families": [
+    "preincrement_compare_loaded_limit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\+\\+\\s*(?P<x>(?P<xb>@IDENT@)\\s*\\[\\s*(?P<xk>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\])\\s*==\\s*(?P<t>@IDENT@\\s*\\[[^;{}]+?\\])\\s*\\)\\s*\\{",
+      "replace": "{lead}__next_{xb}_{xk} = {x} + 1;\n{lead}__limit_{xb}_{xk} = {t};\n{lead}{x} = __next_{xb}_{xk};\n{lead}if (__next_{xb}_{xk} == __limit_{xb}_{xk}) {",
+      "declare": "__typeof__({x}) __next_{xb}_{xk}; s32 __limit_{xb}_{xk};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\+\\+\\s*(?P<x>(?P<xb>@IDENT@)\\s*->\\s*(?P<xk>@IDENT@))\\s*==\\s*(?P<t>@IDENT@\\s*\\[[^;{}]+?\\])\\s*\\)\\s*\\{",
+      "replace": "{lead}__next_{xb}_{xk} = {x} + 1;\n{lead}__limit_{xb}_{xk} = {t};\n{lead}{x} = __next_{xb}_{xk};\n{lead}if (__next_{xb}_{xk} == __limit_{xb}_{xk}) {",
+      "declare": "__typeof__({x}) __next_{xb}_{xk}; s32 __limit_{xb}_{xk};"
+    }
+  ],
+  "children": {
+    "all": "preincrement_compare_loaded_limit"
+  }
+}
