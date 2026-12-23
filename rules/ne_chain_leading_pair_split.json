@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ne_chain_leading_pair_split",
+  "description": "An `if` whose test is a chain of `!=` tests of one local against constants, `if ((m != 2) && (m != 3) && (m != 4) && (m != 6) ...) { A; } else { B; }`, written with its first two values tested apart and first, `if ((m == 2) || (m == 3)) { B; } else if ((m != 4) && (m != 6) ...) { A; } else { B; }`. GCC 2.7.2's fold turns `x != a && x != b` of a simple local into one non-short-circuit `&` (fold_truthop, BRANCH_COST 2), and two adjacent constants into a range test `(unsigned) (x - a) > 1`; folding left to right, that range is then paired with the third value (`sltiu; xori 1; ...; and`), and every later pair is shifted by one. Tested apart, the two values stay one range with its own branch (`addiu -2; sltiu 2; bnel`) and the rest pair up from the third value (`xori 4; sltu; xori 6; sltu; and; beqz`), as in the target. KMC GCC 2.7.2 -O2, an N64 per-player settings menu, a colour chosen by whether the remainder of a table entry is one of ten values: 1105 -> 65 from this alone (the last 13 rows were the remainder's register, `postfix_dividend_remainder_in_place`). The judge decides whether the first two values are the split ones.",
+  "families": [
+    "ne_chain_leading_pair_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*&&\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*&&\\s*(?P<rest>\\(\\s*(?P=v)\\s*!=\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)[^{};\\n]*?)\\)\\s*\\{\\n(?P<ti>[ \\t]*)(?P<t>[^{};\\n]+;)\\n[ \\t]*\\}\\s*else\\s*\\{\\n[ \\t]*(?P<e>[^{};\\n]+;)\\n[ \\t]*\\}",
+      "replace": "{lead}if (({v} == {a}) || ({v} == {b})) {\n{ti}{e}\n{lead}} else if ({rest}) {\n{ti}{t}\n{lead}} else {\n{ti}{e}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ne_chain_leading_pair_split"
+  }
+}

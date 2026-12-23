@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "postfix_dividend_remainder_in_place",
+  "description": "A local assigned the remainder (or quotient) of an unparenthesised element or member read by an integer literal, `m = a[i][b[i]].v % 21;`, written as the read into the local and the remainder taken in place, `m = a[i][b[i]].v; m %= 21;`. GCC computes a signed remainder by a constant as `dividend - quotient * K` from the dividend's pseudo: written in one expression the load and the remainder are two pseudos and take two registers, written in place they are one, so the final `subu` overwrites the loaded word's register as the target does (`lw $a0; mult $a0, $s7; ... subu $a0, $a0, $v0`). KMC GCC 2.7.2 -O2, an N64 per-player settings menu of 435 instructions: the remainder tested against a list of constants was the last 13 register rows, 65 -> 0 from this alone. `dividend_in_place` makes the same split but only for a parenthesised dividend `(X) % K`; this rule takes the plain postfix read (subscripts, one nested subscript, one member), which it does not reach.",
+  "families": [
+    "postfix_dividend_remainder_in_place",
+    "postfix_dividend_remainder_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<x>@IDENT@(?:\\[[^\\[\\];{}]+\\])?(?:\\[[^\\[\\];{}]*(?:\\[[^\\[\\];{}]+\\])?[^\\[\\];{}]*\\])?(?:(?:\\.|->)@IDENT@)?)\\s*(?P<op>[%/])\\s*(?P<k>\\d+)\\s*;",
+      "replace": "{lead}{v} = {x};\n{lead}{v} {op}= {k};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "postfix_dividend_remainder_in_place",
+    "each": {
+      "family": "postfix_dividend_remainder_in_place_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
