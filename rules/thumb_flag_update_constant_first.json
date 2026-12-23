@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_flag_update_constant_first",
+  "description": "A flag bit cleared with `p->flags &= ~8;` (alone or with `p->flags |= 8;` in the other arm of the same `if`) written constant first through a local of the promoted type: `{ __typeof__((p->flags) + 0) mask_ = ~8; mask_ &= p->flags; p->flags = mask_; }`. old_agbcc then keeps the result in the constant's register (`movs r0, #9; rsbs r0, r0, #0; ands r0, r1; strb r0`), where the compound assignment builds 0xF7 and leaves it in the loaded byte's register. The local has the member's promoted type, so no width or signedness changes. GBA, old_agbcc -mthumb-interwork -O2: a 136-instruction object update with a bit toggle 275 -> 0 (both arms).",
+  "families": [
+    "thumb_flag_update_constant_first",
+    "thumb_flag_update_constant_first_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "rsbs",
+        "neg",
+        "negs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\{[ \\t]*\\n(?P<lead>[ \\t]*))(?P<lv>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*&=[ \\t]*(?P<k>~(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;(?P<mid>\\s*\\}\\s*else\\s*\\{\\s*)(?P<lv2>(?P=lv))[ \\t]*\\|=[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{head}{ __typeof__(({lv}) + 0) mask_ = {k}; mask_ &= {lv}; {lv} = mask_; }{mid}{ __typeof__(({lv2}) + 0) mask_ = {k2}; mask_ |= {lv2}; {lv2} = mask_; }"
+    },
+    {
+      "match": "(?P<head>\\{[ \\t]*\\n(?P<lead>[ \\t]*))(?P<lv>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*\\|=[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;(?P<mid>\\s*\\}\\s*else\\s*\\{\\s*)(?P<lv2>(?P=lv))[ \\t]*&=[ \\t]*(?P<k2>~(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{head}{ __typeof__(({lv}) + 0) mask_ = {k}; mask_ |= {lv}; {lv} = mask_; }{mid}{ __typeof__(({lv2}) + 0) mask_ = {k2}; mask_ &= {lv2}; {lv2} = mask_; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*&=[ \\t]*(?P<k>~(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{lead}{ __typeof__(({lv}) + 0) mask_ = {k}; mask_ &= {lv}; {lv} = mask_; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_flag_update_constant_first",
+    "each": {
+      "family": "thumb_flag_update_constant_first_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
