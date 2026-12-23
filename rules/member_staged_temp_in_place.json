@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "member_staged_temp_in_place",
+  "description": "A record member updated through a local that nothing reads afterwards, written as the in-place update the source had: `v = s->vel * K; if (v < L) { v = L; } s->vel = v;` and `v = s->vel * K; s->vel = v; if (v > L) { s->vel = L; }` as `s->vel *= K; if (s->vel < L) { s->vel = L; }`, and `t = s->t - K; s->count += 1; s->t = t; s->out = t * K2; if (s->count >= N) {` as `s->t -= K; s->out = s->t * K2; if (++s->count >= N) {`. The member is read again from memory's value, so GCC 2.7.2 keeps it in the registers the target uses. Sites are taken together and one at a time (they can each score worse than all together). Case: an N64 racing game's part-animation state machine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 220 instructions): 880 -> 320 with the clamps, 500 with the stepped member, 0 with all.",
+  "families": [
+    "member_staged_temp_in_place",
+    "member_staged_temp_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<m>@IDENT@(?:->|\\.)@IDENT@)\\s*(?P<op>[-+*])\\s*(?P<k>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<cmp>[<>]=?)\\s*(?P<lim>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<cap>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*;\\s*\\}\\s*(?P=m)\\s*=\\s*(?P=v)\\s*;",
+      "replace": "{lead}{m} {op}= {k};\n{lead}if ({m} {cmp} {lim}) {\n{lead}    {m} = {cap};\n{lead}}",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<m>@IDENT@(?:->|\\.)@IDENT@)\\s*(?P<op>[-+*])\\s*(?P<k>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*;\\s*(?P=m)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<cmp>[<>]=?)\\s*(?P<lim>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*\\)\\s*\\{\\s*(?P=m)\\s*=\\s*(?P<cap>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*;\\s*\\}",
+      "replace": "{lead}{m} {op}= {k};\n{lead}if ({m} {cmp} {lim}) {\n{lead}    {m} = {cap};\n{lead}}",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<m>@IDENT@(?:->|\\.)@IDENT@)\\s*(?P<op>[-+])\\s*(?P<k>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*;\\s*(?P<c>@IDENT@(?:->|\\.)@IDENT@)(?:\\s*\\+=\\s*1|\\s*=\\s*(?P=c)\\s*\\+\\s*1)\\s*;\\s*(?P=m)\\s*=\\s*(?P=v)\\s*;\\s*(?P<n>@IDENT@(?:->|\\.)@IDENT@)\\s*=\\s*(?P=v)\\s*\\*\\s*(?P<k2>-?(?:\\d+\\.\\d*f|@IDENT@))\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*(?P<cmp>>=?|==)\\s*(?P<lim>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{",
+      "replace": "{lead}{m} {op}= {k};\n{lead}{n} = {m} * {k2};\n{lead}if (++{c} {cmp} {lim}) {",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "member_staged_temp_in_place",
+    "each": {
+      "family": "member_staged_temp_in_place_one"
+    }
+  }
+}
