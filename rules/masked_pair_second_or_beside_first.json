@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "masked_pair_second_or_beside_first",
+  "description": "Two neighbouring bytes of a buffer are cleared by mask, `p[0] &= 0xF0; p[1] &= 0xF;`, then ORed with their new bits, `p[0] |= a; p[1] |= b;`, and the same is done for another row. m2c lists the second OR after the other row's statements (`p[1] |= b` below `p[0x20] &= 0xF0; p[0x21] &= 0xF;`), since the compiler's second scheduler sinks its store there; written that way the pointer and the loads take other registers and the stores interleave differently. Move `p[B] |= ..;` back up beside `p[A] |= ..;`. The statements it moves past all store to other subscripts of the same pointer and do not read p[B]. KMC GCC 2.7.2 -O2 -g; a 130-instruction N64 minimap plotter (hydro-thunder/func_801E66D0): 1085 -> 100, then repeated_block_order_swap_one reaches 0.",
+  "families": [
+    "masked_pair_second_or_beside_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<p>@IDENT@)\\[(?P<a>0x[0-9A-Fa-f]+|[0-9]+)\\][^;{}\\n]*&[^;{}\\n]*;[ \\t]*\\n[ \\t]*(?P=p)\\[(?P<b>0x[0-9A-Fa-f]+|[0-9]+)\\][^;{}\\n]*&[^;{}\\n]*;[ \\t]*\\n[ \\t]*(?P=p)\\[(?P=a)\\][ \\t]*(?:\\|=|=[ \\t]*(?P=p)\\[(?P=a)\\][ \\t]*\\|)[^;{}\\n]*;[ \\t]*\\n)(?P<between>[ \\t]*(?P=p)\\[(?!(?P=b)\\])(?![^;\\n]*(?P=p)\\[(?P=b)\\])[^;{}\\n]*;[ \\t]*\\n(?:[ \\t]*(?P=p)\\[(?!(?P=b)\\])(?![^;\\n]*(?P=p)\\[(?P=b)\\])[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)\\[(?!(?P=b)\\])(?![^;\\n]*(?P=p)\\[(?P=b)\\])[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)\\[(?!(?P=b)\\])(?![^;\\n]*(?P=p)\\[(?P=b)\\])[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)\\[(?!(?P=b)\\])(?![^;\\n]*(?P=p)\\[(?P=b)\\])[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)\\[(?!(?P=b)\\])(?![^;\\n]*(?P=p)\\[(?P=b)\\])[^;{}\\n]*;[ \\t]*\\n)?)(?P<moved>[ \\t]*(?P=p)\\[(?P=b)\\][ \\t]*(?:\\|=|=[ \\t]*(?P=p)\\[(?P=b)\\][ \\t]*\\|)[^;{}\\n]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{moved}{between}"
+    }
+  ],
+  "children": {
+    "all": "masked_pair_second_or_beside_first"
+  }
+}
