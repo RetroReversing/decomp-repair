@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_masked_or_constants_split",
+  "description": "A byte of flags m2c writes as one store, `f = (u8) ((0x7F & f) | 1 | 0x10);`, written as the separate updates old_agbcc kept apart: `f &= 0x7F; f |= 1; f |= 0x10;` (the source's one-bit bit-field stores compile to the same `and` and one `orr` per bit, where the one expression folds the constants into `orr 0x11`). The other families then finish it: from a GBA object setup's autopilot best (old_agbcc -mthumb-interwork -O2), 685 -> 760 for this child alone, then entry_scheduling_scope (20) and constant_store_local (0).",
+  "families": [
+    "thumb_byte_masked_or_constants_split"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?:M2C_FIELD@PARENS@|\\*@PARENS@(?:@PARENS@|@IDENT@)?|@PARENS@|@IDENT@(?:->|\\.)@IDENT@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?P<m2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\))\\s*\\|\\s*(?P<c0>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\|\\s*(?P<c1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\|\\s*(?P<c2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;",
+      "replace": "{lead}{lv} &= {m}{m2};\n{lead}{lv} |= {c0};\n{lead}{lv} |= {c1};\n{lead}{lv} |= {c2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?:M2C_FIELD@PARENS@|\\*@PARENS@(?:@PARENS@|@IDENT@)?|@PARENS@|@IDENT@(?:->|\\.)@IDENT@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?P<m2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\))\\s*\\|\\s*(?P<c0>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\|\\s*(?P<c1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;",
+      "replace": "{lead}{lv} &= {m}{m2};\n{lead}{lv} |= {c0};\n{lead}{lv} |= {c1};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?:M2C_FIELD@PARENS@|\\*@PARENS@(?:@PARENS@|@IDENT@)?|@PARENS@|@IDENT@(?:->|\\.)@IDENT@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?P<m2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\))\\s*\\|\\s*(?P<c0>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;",
+      "replace": "{lead}{lv} &= {m}{m2};\n{lead}{lv} |= {c0};"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_masked_or_constants_split"
+  }
+}
