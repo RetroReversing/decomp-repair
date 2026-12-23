@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "arm_header_byte_fields_record",
+  "description": "m2c's shift pairs that pull bits out of bytes of a parameter, read as members of a record with bit-fields: `(x << 0x18) >> 0x1E` of one byte as its two high bits, and `v = *(u8 *)(p + N)` used as `(v << 0x1F) >> 0x1F` and `(v << 0x1E) >> 0x1F` as two one-bit fields (the load goes away). In the same child a sum stored through `(tmp = (s16) (X + (0x1F & byte)))` is written `lhs = X; lhs += mask;`. The record keeps a trailing member so agbcc reads it a byte at a time (GBA, old_agbcc -mthumb-interwork -O2: 380 -> 0).",
+  "families": [
+    "arm_header_byte_fields_record",
+    "arm_header_byte_fields_record_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    },
+    {
+      "asm_has": [
+        "lsrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?:\\(u32\\)\\s*|\\(s32\\)\\s*)?\\(\\(\\(\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P<p>@IDENT@) \\+ (?P<off>\\d+)\\)\\)\\) << 0x18\\) >> 0x1E\\)",
+      "replace": "((struct { u8 pad_[{off}]; u8 low_:6; u8 high_:2; u8 tail_[3]; } *) {p})->high_"
+    },
+    {
+      "match": "(?P<t>@IDENT@) = \\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P<p>@IDENT@) \\+ (?P<off>\\d+)\\)\\);\\n(?P<a>[^;{}\\n]*)\\(u32\\) \\(\\(u32\\) \\((?P=t) << 0x1F\\) >> 0x1F\\)(?P<b>;\\n[^;{}\\n]*)\\(u32\\) \\(\\(u32\\) \\((?P=t) << 0x1E\\) >> 0x1F\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{a}((struct { u8 pad_[{off}]; u8 bit0_:1; u8 bit1_:1; u8 tail_[3]; } *) {p})->bit0_{b}((struct { u8 pad_[{off}]; u8 bit0_:1; u8 bit1_:1; u8 tail_[3]; } *) {p})->bit1_"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^=;{}\\n]+?) = \\((?P<t>@IDENT@) = \\(s16\\) \\((?P<x>[^;{}\\n]+?) \\+ (?P<mask>\\(0x1F & \\(\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ \\d+\\)\\)\\)\\))\\)\\);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}{lhs} = {x};\n{lead}{lhs} += {mask};"
+    }
+  ],
+  "children": {
+    "all": "arm_header_byte_fields_record",
+    "each": {
+      "family": "arm_header_byte_fields_record_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
