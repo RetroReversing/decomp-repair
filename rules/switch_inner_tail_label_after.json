@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_inner_tail_label_after",
-  "description": "The call every arm of a function's last `switch` ends with, which m2c writes once in the first arm under a label the others jump to, `case 0: ..; L: f(&G); return; case 1: ..; goto L; .. } }`, moved after the switch where the source had it: `case 0: ..; goto L; case 1: .. } L: f(&G); }`. The jumps are the arms' `break`s. IDO -O1 emits the tail where it is written, so each arm's branch otherwise goes back into the first arm. switch_tail_label_goto and its kind copy tails and never move one. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 4074 -> 2884.",
+  "description": "The call every arm of a function's last `switch` ends with, which m2c writes once in the first arm under a label the others jump to, `case 0: ..; L: f(&G); return; case 1: ..; goto L; .. } }`, moved after the switch where the source had it: `case 0: ..; goto L; case 1: .. } L: f(&G); }`. The jumps are the arms' `break`s. IDO -O1 emits the tail where it is written, so each arm's branch otherwise goes back into the first arm. A second site takes a tail of one statement and a `return X;`, where `default:` returns and the switch has no `break` (an N64 53-case ramp update, KMC GCC 2.7.2 -O2 -g: m2c's draft 2210 -> 0). switch_tail_label_goto and its kind copy tails and never move one. Case: a 5,608-instruction N64 file-list screen (ido-5.3 -O1 -mips1 -G 0), from m2c's draft: 4074 -> 2884.",
   "families": [
     "switch_inner_tail_label_after"
   ],
@@ -14,6 +14,23 @@
       "match": "^(?P<lead>[ \\t]*)(?P<l>block_\\w+):[ \\t]*\\n(?P<s>[ \\t]*\\w+\\([^;{}]*\\);[ \\t]*\\n)[ \\t]*return;[ \\t]*\\n(?P<r>[ \\t]*case [\\s\\S]*\\bgoto (?P=l);[\\s\\S]*?)(?P<e>\\n[ \\t]+\\}[ \\t]*)(?P<z>\\n\\}\\s*)(?![\\s\\S])",
       "where": [],
       "replace": "{lead}goto {l};\n{r}{e}\n{l}:\n{s}{z}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>block_\\w+):[ \\t]*\\n(?P<s>[ \\t]*[^{}:;\\n]+;[ \\t]*\\n)(?P<ret>[ \\t]*return[^;{}\\n]*;)[ \\t]*\\n(?P<r>[ \\t]*case [\\s\\S]*\\bgoto (?P=l);[\\s\\S]*?\\bdefault:\\s*return[^;{}]*;)(?P<e>\\n[ \\t]+\\}[ \\t]*)(?P<z>\\n\\}\\s*)(?![\\s\\S])",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bbreak\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}goto {l};\n{r}{e}\n{l}:\n{s}{ret}{z}"
     }
   ],
   "children": {
