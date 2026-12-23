@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "byte_table_reads_typed_by_stride",
+  "description": "A byte table read a word at a time by byte arithmetic (`extern char T[];`, `*((s32 *)((s8 *)T + (i * 0x38)))`) typed by its stride (`extern Row T[];`, `T[i].w[0]`): the repeated address sums stop leaving unread stack slots, so the frame matches (4 -> 0 on a 93-instruction N64 function, KMC 2.7.2 -O2). A cast at the use only does not do it: the declaration changes.",
+  "families": [
+    "byte_table_reads_typed_by_stride"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\*\\(\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<t>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>[^;{}\\n]+?)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "number_holds": "k >= 8"
+        }
+      ],
+      "replace": "{t}[{i}].w[0]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:char|s8|u8)[ \\t]+@SAME:t@\\[\\][ \\t]*;",
+      "replace": "typedef struct { s32 w[{same:k} / 4]; } __row_{same:t};\nextern __row_{same:t} {same:t}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "byte_table_reads_typed_by_stride"
+  }
+}

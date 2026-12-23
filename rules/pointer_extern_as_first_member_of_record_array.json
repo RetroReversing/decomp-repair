@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "pointer_extern_as_first_member_of_record_array",
+  "description": "A pointer extern also read as the first member of a record array at its symbol (`extern Save *G;`, `G->f` and `((Ref *) &G)[i].p`) declared as that array, the plain uses as element 0's member (`extern Ref G[];`, `((Save *) G[0].p)->f`): the member read makes KMC GCC 2.7.2 index the loop's read without hoisting a base and keep &G in a saved register, as the target does (1950 -> 95 on an N64 menu function).",
+  "families": [
+    "pointer_extern_as_first_member_of_record_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\([ \\t]*\\([ \\t]*(?P<r>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*\\)\\[(?P<i>[^\\[\\];\\n]+)\\]\\.(?P<m>@IDENT@)",
+      "replace": "{g}[{i}].{m}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*@SAME:g@[ \\t]*;",
+      "replace": "extern {same:r} {same:g}[];",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>&])@SAME:g@->",
+      "replace": "(({same:ty} *) {same:g}[0].{same:m})->"
+    }
+  ],
+  "children": {
+    "all": "pointer_extern_as_first_member_of_record_array"
+  }
+}
