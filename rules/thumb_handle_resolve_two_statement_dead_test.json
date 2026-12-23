@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_handle_resolve_two_statement_dead_test",
-  "description": "A relocation handle resolved in an integer local, written as two statements (`if (p) { p = *(u16 *)p; p += base; }`, or `p = *(u16 *)p + base;`): the game's macro has a dead bit 16 test between the load and the add (`if (p & 0x10000) p = 0;`), which compiles to nothing on the zero-extended halfword and keeps the loaded offset in p's own register (`ldrh r3, [r3]; adds r3, r3, r0`) where ours takes a second one (`ldrh r1, [r3]; adds r3, r1, r0`) (GBA, old_agbcc -mthumb-interwork -O2: 85 -> 0).",
+  "description": "A relocation handle resolved in an integer local, written as two statements (`if (p) { p = *(u16 *)p; p += base; }`, or `p = *(u16 *)p + base;`): the game's macro has a dead bit 16 test between the load and the add (`if (p & 0x10000) p = 0;`), which compiles to nothing on the zero-extended halfword and keeps the loaded offset in p's own register (`ldrh r3, [r3]; adds r3, r3, r0`) where ours takes a second one (`ldrh r1, [r3]; adds r3, r1, r0`) (GBA, old_agbcc -mthumb-interwork -O2: 85 -> 0). Also in the static or inline helpers the function calls, where a matched look-alike is pasted as a helper (10 -> 0).",
   "families": [
     "thumb_handle_resolve_two_statement_dead_test"
   ],
@@ -40,9 +40,21 @@
           }
         }
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t\\n]*(?P=v)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*;[ \\t\\n]*(?P=v)[ \\t]*\\+=[ \\t]*(?P<base>@IDENT@)[ \\t]*;[ \\t\\n]*\\}",
+      "replace": "{lead}if ({v}) {\n{lead}    {v} = *(u16 *){v};\n{lead}    if ({v} & 0x10000) {v} = 0;\n{lead}    {v} += {base};\n{lead}}",
+      "in": "helpers"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*(?:\\{[ \\t\\n]*)?(?P=v)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*;(?:[ \\t\\n]*\\})?",
+      "replace": "{lead}if ({v}) {\n{lead}    {v} = *(u16 *){v};\n{lead}    if ({v} & 0x10000) {v} = 0;\n{lead}    {v} += {base};\n{lead}}",
+      "in": "helpers"
     }
   ],
   "children": {
-    "each": {"family": "thumb_handle_resolve_two_statement_dead_test"}
+    "each": {
+      "family": "thumb_handle_resolve_two_statement_dead_test"
+    }
   }
 }
