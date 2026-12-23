@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "shared_reset_else_if_fold",
+  "description": "Two arms that only reset one local to the same constant, `if (A) { v = K; } else if (B) { ... } else { v = K; }`, written as one test and one reset arm, `if (!(A) && (B)) { ... } else { v = K; }`. One set of v fewer lowers its allocation priority (GCC 2.7.2 global.c), and reorg still fills both branch slots from the one arm (a branch-likely with `v = 0` stolen from the arm, skipping a reload of a value the first test already loaded). The arms are found by indentation: the block's closing brace sits at the `if`'s own indentation.",
+  "families": [
+    "shared_reset_else_if_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^{};]*?)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?\\d+|NULL)\\s*;\\s*\\}\\s*else\\s+if\\s*\\((?P<b>[^{};]*?)\\)\\s*(?P<body>\\{[\\s\\S]*?)\\n(?P=lead)\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=k)\\s*;\\s*\\}",
+      "replace": "{lead}if (!({a:strip}) && ({b:strip})) {body}\n{lead}} else {\n{lead}    {v} = {k};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "shared_reset_else_if_fold"
+  }
+}

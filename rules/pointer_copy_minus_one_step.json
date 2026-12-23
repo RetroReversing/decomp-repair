@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "pointer_copy_minus_one_step",
+  "description": "A local copied one element back just before it is reset (`x = p - 1;` in one arm of an if/else, `p = NULL;` after it), written as a step of the local itself, `p--; x = p;`. The extra reference raises p's allocation priority (GCC 2.7.2 global.c: floor_log2(refs) * refs / live), which can put the callee-saved registers in the target's order. The site's arm, the else arm and the text up to the reset contain no braces and no other mention of p.",
+  "families": [
+    "pointer_copy_minus_one_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*-\\s*1\\s*;(?P<tail>(?:(?!\\b(?P=p)\\b)[^{}])*?\\}\\s*else\\s*\\{[^{}]*?\\}(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P=p)\\s*=\\s*(?P<z>NULL|0)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p}--;\n{lead}{x} = {p};{tail}{p} = {z};"
+    }
+  ],
+  "children": {
+    "all": "pointer_copy_minus_one_step"
+  }
+}
