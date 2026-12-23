@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "constant_true_test_flag_local",
+  "description": "m2c's `if (1 != 0)` inside a loop, one to four of them, given back the flag it folded: `s32 kept_on;`, `kept_on = 1;` first in the loop's body, `if (kept_on)` at each test. The target holds 1 in a saved register (`addiu $s6, $zero, 1`) and branches on it (`beqz $s6`), where m2c's constant condition is folded away with its other arm, so the register, the branches and the arm are all missing. GCC 2.7.2 -g keeps a local set to 1 inside the loop: the set is hoisted as an invariant and the tests stay. Case: an N64 racing game's overlay draw of 347 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2 -g): three tests in a four-pass flame loop, 2975 -> 0.",
+  "families": [
+    "constant_true_test_flag_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)(?P<loop>^(?P<lind>[ \\t]*)(?:do|(?:for|while)[ \\t]*\\([^\\n]*\\))[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]+)(?P<m1>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?P<m2>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?P<m3>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?P<m4>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, (?:0x)?1$"
+        }
+      ],
+      "replace": "{top}{ind}s32 kept_on;\n{m0}{loop}{in}kept_on = 1;\n{in}{m1}if (kept_on){m2}if (kept_on){m3}if (kept_on){m4}if (kept_on)"
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)(?P<loop>^(?P<lind>[ \\t]*)(?:do|(?:for|while)[ \\t]*\\([^\\n]*\\))[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]+)(?P<m1>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?P<m2>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?P<m3>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, (?:0x)?1$"
+        }
+      ],
+      "replace": "{top}{ind}s32 kept_on;\n{m0}{loop}{in}kept_on = 1;\n{in}{m1}if (kept_on){m2}if (kept_on){m3}if (kept_on)"
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)(?P<loop>^(?P<lind>[ \\t]*)(?:do|(?:for|while)[ \\t]*\\([^\\n]*\\))[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]+)(?P<m1>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?P<m2>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, (?:0x)?1$"
+        }
+      ],
+      "replace": "{top}{ind}s32 kept_on;\n{m0}{loop}{in}kept_on = 1;\n{in}{m1}if (kept_on){m2}if (kept_on)"
+    },
+    {
+      "match": "^(?P<top>(?P<ind>[ \\t]*)(?!return\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<m0>[\\s\\S]*?)(?P<loop>^(?P<lind>[ \\t]*)(?:do|(?:for|while)[ \\t]*\\([^\\n]*\\))[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]+)(?P<m1>(?:(?!^(?P=lind)\\})[\\s\\S])*?)\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\bif[ \\t]*\\([ \\t]*1[ \\t]*!=[ \\t]*0[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, (?:0x)?1$"
+        }
+      ],
+      "replace": "{top}{ind}s32 kept_on;\n{m0}{loop}{in}kept_on = 1;\n{in}{m1}if (kept_on)"
+    }
+  ],
+  "children": {
+    "all": "constant_true_test_flag_local"
+  }
+}
