@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "signed_byte_extern_volatile",
+  "description": "`extern u8 G;` (or `s8`) where the target loads G unsigned and sign-extends it with shifts (`lbu $v1, %lo(G)($v1); ...; sll $v1, $v1, 24; sra $v1, $v1, 24`) and ours has one `lb`: `extern volatile u8 G;`. GCC's combine folds the load and the extension of a plain byte into one `lb`, but never merges a volatile memory reference; a volatile cast at the read does not do it (the address goes to a register), the declaration must say it. KMC GCC 2.7.2 -O2, a 972-instruction N64 light and sprite pass: 565 -> 0.",
+  "families": [
+    "signed_byte_extern_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<t>u8|s8|unsigned char|signed char)(?P<gap>[ \\t]+)(?P<g>@IDENT@)(?P<end>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), 24\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sra (?P=r), (?P=r), 24$"
+        }
+      ],
+      "replace": "{lead}volatile {t}{gap}{g}{end}"
+    }
+  ],
+  "children": {
+    "all": "signed_byte_extern_volatile"
+  }
+}
