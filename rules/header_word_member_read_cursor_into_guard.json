@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "header_word_member_read_cursor_into_guard",
+  "description": "A header's first word read through a plain pointer, the data cursor set from the same pointer, then a test of the word (`n = *file; rec = (T *) (file + 1); if (n != 0) { ... }`, the cursor read nowhere after the block): the word read as a record member (`((struct { __typeof__(*file) m; } *) file)->m`) and the cursor set as the block's first statement. The member read lets GCC 2.x's scheduler load the word above the store of the previous statement, and the cursor set inside the guard keeps the pointer live past the branch, so it stays in its own register instead of the call's $v0. Either alone does nothing or is far worse (the member read alone 225 -> 3915, losing the cross-jumped calls). Case: an N64 racing game's demo file loader of 184 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 225 -> 0.",
+  "families": [
+    "header_word_member_read_cursor_into_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=(?!=)(?P<e>[^;{}\\n]*?(?<![\\w.>])(?P=p)\\b[^;{}\\n]*);[ \\t]*\\n(?P<il>[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?\\)[ \\t]*\\{)[ \\t]*\\n(?P<in>[ \\t]*)(?P<body>@BODY@)\\}(?![\\s\\S]*?(?<![\\w.>])(?P=y)\\b)(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{x} = ((struct { __typeof__(*{p}) m; } *) {p})->m;\n{il}\n{in}{y} ={e};\n{in}{body}}"
+    }
+  ],
+  "children": {
+    "all": "header_word_member_read_cursor_into_guard"
+  }
+}
