@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "chained_compound_assignment_split",
+  "description": "A local set from a compound assignment, `x = A += e;`, written as two statements, `A += e; x = A;` (`chained_assignment_split` does this for a plain `x = A = e;`). The one-expression form gives the local the sum's register directly; the two statements read the stored lvalue back, which changes the register choice and scheduling around the store. Case: a 599-instruction N64 function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with `state = D[i] += 3;` in a switch arm: 2345 -> 2340 (and 1125 -> 1120 later in the same chain), one of the steps to its exact match.",
+  "families": [
+    "chained_compound_assignment_split",
+    "chained_compound_assignment_split_one"
+  ],
+  "archs": [
+    "mips",
+    "ppc",
+    "x86",
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<a>@IDENT@(?:\\[[^\\[\\]=;\\n]*\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*(?P<op>[-+*/%&|^]|<<|>>)=[ \\t]*(?P<e>[^;=\\n{}]+?)[ \\t]*;",
+      "replace": "{lead}{a} {op}= {e};\n{lead}{x} = {a};"
+    }
+  ],
+  "children": {
+    "all": "chained_compound_assignment_split",
+    "each": {
+      "family": "chained_compound_assignment_split_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
