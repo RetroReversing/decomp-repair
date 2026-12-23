@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "ido_narrowed_quotient_stage_and_sum_step",
+  "description": "A float local from a rational expression in double, m2c's `d = (f64) (a - b); x = (f32) ((f64) b + d / (K * d + 1.0)) * L / M * C * 2.0f + E;` with `d` an f64 local, written as the statements the source had: the narrowed value in an f32 local of its own, with the float difference written at both places (uopt shares its conversion by itself), then `x = local * L / M * C * 2.0f; x += E;`. In the target `cvt.s.d` writes a coloured register ($fa0) and the last `mul.s` and the `add.s` share x's own one ($fa1); in ours each has a rotating temporary and every float register after it is one round off. The f64 local alone costs a double's frame home. IDO -O2 -mips2 (ido-7.1-ncc, which keeps `* 2.0f` as a mul.s), a 178-instruction N64 C++ method: the stage alone 551 -> 1150, the step alone 1215, together 18; the rest was frame homes.",
+  "families": [
+    "ido_narrowed_quotient_stage_and_sum_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f64\\)[ \\t]*)?\\(?(?P<a>[^;{}()=+/*-]+)-[ \\t]*(?P<b>(?:[^;{}()=+/*-]|->)+?)\\)?[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?P=d)\\b)@IDENT@[ \\t]*=[^;{}=]*;[ \\t]*\\n)?)[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<open>\\(*)\\(f32\\)[ \\t]*\\((?P<n1>[^;{}/]*?)\\b(?P=d)\\b(?P<n2>[ \\t]*/[ \\t]*\\(+[^;{}()/]*?\\*[ \\t]*)\\b(?P=d)\\b(?P<n3>[ \\t)]*\\+[ \\t]*[\\w.]+[ \\t]*\\)+)(?P<tail>[ \\t]*[*/](?:[^;{}+-]|->)*)\\+(?P<last>(?:[^;{}+()-]|->)+);(?![\\s\\S]*\\b(?P=d)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.s (?P<r>\\$f\\w+), .*\\nadd\\.s (?P=r), (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{mid}{lead}__narrowed_{x} = (f32) ({n1}({a:strip} - {b:strip}){n2}({a:strip} - {b:strip}){n3};\n{lead}{x} = {open}__narrowed_{x} {tail:strip};\n{lead}{x} += {last:strip};",
+      "declare": "f32 __narrowed_{x};",
+      "drop_unused": [
+        "d"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?:\\(f64\\)[ \\t]*)?\\(?(?P<a>[^;{}()=+/*-]+)-[ \\t]*(?P<b>(?:[^;{}()=+/*-]|->)+?)\\)?[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?P=d)\\b)@IDENT@[ \\t]*=[^;{}=]*;[ \\t]*\\n)?)[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<open>\\(*)\\(f32\\)[ \\t]*\\((?P<n1>[^;{}/]*?)\\b(?P=d)\\b(?P<n2>[ \\t]*/[ \\t]*\\(+[^;{}()/]*?\\*[ \\t]*)\\b(?P=d)\\b(?P<n3>[ \\t)]*\\+[ \\t]*[\\w.]+[ \\t]*\\)+)(?P<t1>[ \\t]*\\*[^;{}+-]*);[ \\t]*\\n[ \\t]*(?P=x)[ \\t]*=[ \\t]*(?P=x)\\b(?P<tail>[ \\t]*[*/](?:[^;{}+-]|->)*)\\+(?P<last>(?:[^;{}+()-]|->)+);(?![\\s\\S]*\\b(?P=d)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.s (?P<r>\\$f\\w+), .*\\nadd\\.s (?P=r), (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{mid}{lead}__narrowed_{x} = (f32) ({n1}({a:strip} - {b:strip}){n2}({a:strip} - {b:strip}){n3};\n{lead}{x} = {open}__narrowed_{x} {t1:strip} {tail:strip};\n{lead}{x} += {last:strip};",
+      "declare": "f32 __narrowed_{x};",
+      "drop_unused": [
+        "d"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_narrowed_quotient_stage_and_sum_step"
+  }
+}
