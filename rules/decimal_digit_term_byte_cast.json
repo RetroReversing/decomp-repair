@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "decimal_digit_term_byte_cast",
+  "description": "A decimal accumulation `n = n * 10 + (c - '0')` into a byte, with the digit term narrowed by its own u8 cast: GCC 2.7.2 then forms the digit in a register of its own before the multiply.",
+  "families": [
+    "decimal_digit_term_byte_cast",
+    "decimal_digit_term_byte_cast_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P=n) \\* 10 \\+ \\((?P<t>[^;{}()]+) - (?P<z>'[^'\\n]*'|0x30|48|[ ]{3})(?![\\w])\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u8|unsigned char)"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {n} * 10 + (u8) ({t} - {z});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P=n) \\* 10 \\+ (?P<t>\\*@IDENT@(?:\\+\\+)?|@IDENT@) - (?P<z>'[^'\\n]*'|0x30|48|[ ]{3})(?![\\w]);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u8|unsigned char)"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {n} * 10 + (u8) ({t} - {z});"
+    }
+  ],
+  "children": {
+    "all": "decimal_digit_term_byte_cast",
+    "each": {
+      "family": "decimal_digit_term_byte_cast_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

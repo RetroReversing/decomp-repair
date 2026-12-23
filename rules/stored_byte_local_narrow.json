@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "stored_byte_local_narrow",
+  "description": "A word local whose value is only chosen from constants or a mask and then stored through a byte pointer, declared as that byte: GCC stores its register without the copy.",
+  "families": [
+    "stored_byte_local_narrow",
+    "stored_byte_local_narrow_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int) (?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\*(?P<q>@IDENT@)\\+\\+ = (?P=v);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}u8 {v};{mid}"
+    }
+  ],
+  "children": {
+    "all": "stored_byte_local_narrow",
+    "each": {
+      "family": "stored_byte_local_narrow_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

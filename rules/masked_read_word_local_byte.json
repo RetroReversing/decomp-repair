@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "masked_read_word_local_byte",
+  "description": "A word local read through `& 0xFF`, declared as the byte it holds: GCC 2.7.2 then narrows at each use and keeps the counter in the register the byte arithmetic needs.",
+  "families": [
+    "masked_read_word_local_byte",
+    "masked_read_word_local_byte_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int) (?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\((?P=v)(?:--)? & 0xFF\\))",
+      "replace": "{lead}u8 {v};{mid}"
+    }
+  ],
+  "children": {
+    "all": "masked_read_word_local_byte",
+    "each": {
+      "family": "masked_read_word_local_byte_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
