@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "indexed_address_split_fenced",
+  "families": [
+    "indexed_address_split_fenced"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "description": "A pointer loaded from a parameter, `o = *out;`, then an element address `src = &p->arr[q->field];` and one more assignment (a float member converted to int): the base and index go in two locals loaded between two `do { } while (0);` fences, the assignment comes next, then the pointer load and the addition. KMC GCC 2.7.2 -O2 -g otherwise schedules the pointer load before the other loads; the target has it after the `lwc1` and before the `sll` (`lw first; lw base; lwc1; lw ptr; sll; addu`). Scaffolding: the fences emit nothing. Case: a 134-instruction N64 vertex transform of a boat racing game, 220 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)\\s*=\\s*\\*(?P<pp>@IDENT@);[ \\t]*\\n[ \\t]*(?P<src>@IDENT@)\\s*=\\s*&(?P<base>@IDENT@)->(?P<arr>@IDENT@)\\[(?P<idx>@IDENT@)->(?P<field>@IDENT@)\\];[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)\\s*=\\s*(?P<expr>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?P<cursor>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:cursor}__base_{src}; s32 __index_{src};",
+      "replace": "{lead}do { } while (0);\n{lead}__index_{src} = {idx}->{field};\n{lead}__base_{src} = {base}->{arr};\n{lead}do { } while (0);\n{lead}{x} = {expr};\n{lead}{o} = *{pp};\n{lead}{src} = __base_{src} + __index_{src};"
+    }
+  ],
+  "children": {
+    "all": "indexed_address_split_fenced"
+  }
+}
