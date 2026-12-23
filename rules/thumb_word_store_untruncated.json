@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "thumb_word_store_untruncated",
+  "description": "m2c writes `M2C_FIELD(obj, s32 *, K) = (s32) ((u16) v);` for a call result it saw used as a halfword elsewhere, and old_agbcc then emits `lsls #16; lsrs #16` before the `str`. A target with no 16-bit (or wider) left shift, no `strh` and no 0xFFFF literal truncates nothing, so the cast is either a proven no-op or wrong: the store is written without it (890 -> 280 alone on a random-range setter).",
+  "families": ["thumb_word_store_untruncated"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lhs>[ \\t]*M2C_FIELD\\([^;\\n]*, s32 \\*, [^;\\n]*\\) = )\\(s32\\) \\(\\(u16\\) (?P<v>\\w+)\\);",
+      "where": [
+        {"asm_matches": "\\A(?![\\s\\S]*\\blsls?\\b[^\\n]*#(?:0x1[0-9A-Fa-f]|1[6-9]|2[0-9])\\b)(?![\\s\\S]*\\bstrh\\b)(?![\\s\\S]*0x0*[Ff]{4}\\b)[\\s\\S]*?\\bstr\\b"}
+      ],
+      "replace": "{lhs}(s32) {v};"
+    }
+  ],
+  "children": {"all": "thumb_word_store_untruncated"}
+}
