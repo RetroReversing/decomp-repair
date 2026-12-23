@@ -93,7 +93,7 @@ fn reread(source: &[char], clean: &[char], (opening, end): (usize, usize), table
         // the local and the row it came from are the same up to the last use
         for held in [local, group(body, m, 3)] {
             let h = string(&escape(held));
-            let changed = re(&format!(r"(?<![\w.>]){h}\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{h}\b|\b{h}\s*(?:\+\+|--)|(?<!&)&\s*{h}\b"));
+            let changed = re(&format!(r"(?<![\w.>]){h}\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{h}\b|\b{h}\s*(?:\+\+|--)|(?&)\s*{h}\b"));
             if changed.search(&clean[to..last + local.len()], 0).is_some() {
                 return None;
             }
