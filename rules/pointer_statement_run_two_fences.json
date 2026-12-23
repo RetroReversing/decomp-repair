@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "pointer_statement_run_two_fences",
+  "description": "Two to six adjacent statements that each start by reaching through one pointer (`a->f = x; a->g = y; a->g(a);`), the whole run inside two one-shot loops. GCC 2.x allocates registers by floor(log2(refs)) * refs / live length with a reference inside a loop counted more, so the pointer moves ahead of a value it ties with; the statements only tip it together (one of them, or the run one level deep, compiles the same). run_weight_scope wraps a run once and an equal score stops a greedy chain there (GBA, old_agbcc -mthumb-interwork -O2, a table lookup's address register swapped with another scratch: 65 -> 0; one level 65, three 120).",
+  "families": [
+    "pointer_statement_run_two_fences"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<run>(?P<p>@IDENT@)->[^;{}]*;[ \\t]*\\n[ \\t]*(?P=p)->[^;{}]*;(?:[ \\t]*\\n[ \\t]*(?P=p)->[^;{}]*;(?:[ \\t]*\\n[ \\t]*(?P=p)->[^;{}]*;(?:[ \\t]*\\n[ \\t]*(?P=p)->[^;{}]*;(?:[ \\t]*\\n[ \\t]*(?P=p)->[^;{}]*;)?)?)?)?)[ \\t]*$",
+      "replace": "{lead}do { do {\n{lead}{run}\n{lead}} while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "all": "pointer_statement_run_two_fences",
+    "each": {
+      "family": "pointer_statement_run_two_fences",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
