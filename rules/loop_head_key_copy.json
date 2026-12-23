@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "loop_head_key_copy",
+  "description": "A search key local compared in a counted loop and passed to a call once the loop has found it (`for (..) { if (t[i].key == key && ..) .. } .. f(.., i, key);`): a second word local set from it at the loop's head and used by both. GCC hoists the copy after the loop's entry test (`beq; addu $a2, $zero, $zero; addu $a3, $a1, $zero`) and passes that register to the call, where the draft keeps one register for the key. KMC GCC 2.7.2 -O2 -g, a 63-instruction N64 trigger-table dispatch: 115 -> 0 (the copy before the loop stays 115).",
+  "families": [
+    "loop_head_key_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<decl>(?:s32|u32|u16|s16)[ \\t]+(?P<key>@IDENT@)[ \\t]*;)(?P<mid>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([^{}]*\\)[ \\t]*\\{)(?P<body>\\s*if[ \\t]*\\([^{};]*?==[ \\t]*)(?P=key)\\b(?P<tail>(?:(?!\\b(?P=key)\\b)[\\s\\S])*?[(,][ \\t]*)(?P=key)(?P<end>[ \\t]*[,)](?:(?!\\b(?P=key)\\b)[\\s\\S])*)\\Z",
+      "replace": "{ind}{decl}\n{ind}s32 {key}_id;{mid}{lead}{head}\n{lead}    {key}_id = {key};{body}{key}_id{tail}{key}_id{end}"
+    }
+  ],
+  "children": {
+    "all": "loop_head_key_copy"
+  }
+}
