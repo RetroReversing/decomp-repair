@@ -1,0 +1,252 @@
+{
+  "schema": 1,
+  "id": "branch_value_call_into_arms",
+  "description": "A value chosen by a two-arm `if`/`else` and passed as the last argument of the one statement call after it (`if (c) v = a; else v = b; r = f(x, v);`), with the call written in each arm and the value in a copy of the arm's own (`if (c) { __typeof__(v) v_arm = a; r = f(x, v_arm); } else {..}`). Taken only when the other arguments are plain names other than `v` and `v` is not read afterwards, so the program is unchanged. agbcc then computes the value straight into the argument register and cross-jumps the two calls; through the shared local it goes through another register first. A GBA object's tile loader: 20 -> 0.",
+  "archs": [
+    "arm"
+  ],
+  "families": [
+    "branch_value_call_into_arms"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\n\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*else\\s*\\n\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P<y>@IDENT@)\\s*,\\s*(?P<z>@IDENT@)\\s*,\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({x}, {y}, {z}, {v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({x}, {y}, {z}, {v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x",
+              "y",
+              "z",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*\\}\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P<y>@IDENT@)\\s*,\\s*(?P<z>@IDENT@)\\s*,\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({x}, {y}, {z}, {v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({x}, {y}, {z}, {v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x",
+              "y",
+              "z",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\n\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*else\\s*\\n\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P<y>@IDENT@)\\s*,\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({x}, {y}, {v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({x}, {y}, {v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x",
+              "y",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*\\}\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P<y>@IDENT@)\\s*,\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({x}, {y}, {v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({x}, {y}, {v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x",
+              "y",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\n\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*else\\s*\\n\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({x}, {v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({x}, {v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*\\}\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P<x>@IDENT@)\\s*,\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({x}, {v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({x}, {v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "x",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\n\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*else\\s*\\n\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[^;{}]+);\\s*\\}\\s*(?P<call>(?P<lhs>return[ \\t]+|(?P<base>@IDENT@)(?P<field>(?:->|\\.)@IDENT@)?[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\)\\s*;)",
+      "replace": "{pre}if ({c}) {\n            __typeof__({v}) {v}_arm = {a};\n            {lhs}{f}({v}_arm);\n        } else {\n            __typeof__({v}) {v}_arm = {b};\n            {lhs}{f}({v}_arm);\n        }",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;]*\\b{v}\\b"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "branch_value_call_into_arms"
+  }
+}
