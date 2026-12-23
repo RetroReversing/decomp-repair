@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_abs_epsilon_divisor_clamp",
+  "description": "m2c's goto tree for a divisor kept away from zero, `if ((d >= 0.0f ? d : -d) <= EPS) { if (d < 0.0f) d = -A; else if (d >= 0.0f) d = B; } q = t / d;` (two copies of the compare of the absolute value, a label into the else arm and one before the last divide), written back as that `if`. d must not be read again after it. An N64 224-instruction impulse function (gcc-2.7.2-kmc -O2 -g) went 535 -> 245 with it.",
+  "families": [
+    "m2c_abs_epsilon_divisor_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<v>@IDENT@)\\s*>=\\s*0\\.0f\\s*\\)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*-(?P=v)\\s*<=\\s*(?P<eps>[0-9.eE+-]+f?)\\s*\\)\\s*\\{\\s*goto\\s+(?P<l1>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P<l2>@IDENT@)\\s*;\\s*\\}\\s*if\\s*\\(\\s*!\\s*\\(\\s*(?P=v)\\s*<=\\s*(?P=eps)\\s*\\)\\s*\\)\\s*\\{\\s*(?P<q>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*/\\s*(?P=v)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=l1):\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\.0f\\s*\\)\\s*\\{\\s*(?P=q)\\s*=\\s*(?P=t)\\s*/\\s*-(?P<a>[0-9.eE+]+f?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*0\\.0f\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>[0-9.eE+]+f?)\\s*;\\s*\\}\\s*(?P=l2):\\s*(?P=q)\\s*=\\s*(?P=t)\\s*/\\s*(?P=v)\\s*;\\s*\\}\\s*\\}",
+      "replace": "{lead}if (({v} >= 0.0f ? {v} : -{v}) <= {eps}) {\n{lead}    if ({v} < 0.0f) {\n{lead}        {v} = -{a};\n{lead}    } else if ({v} >= 0.0f) {\n{lead}        {v} = {b};\n{lead}    }\n{lead}}\n{lead}{q} = {t} / {v};",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_abs_epsilon_divisor_clamp"
+  }
+}
