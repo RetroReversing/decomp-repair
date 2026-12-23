@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_call_argument_and_factor_share_local",
+  "description": "A float literal passed last to a call and a later float literal that ends a product stored to a field, held in one local set to each (`k = 1.035f; f(a, b, k); .. k = 0.9f; p->x = p->x * q->y * k;`). The twice-set local is not hoisted out of the loop and the compiler loads the second constant with two nops before the mul.s, which neither a literal nor a set-once local gives (KMC GCC 2.7.2 -O2 -g, a particle update of 338 instructions: 110 -> 0).",
+  "families": [
+    "float_call_argument_and_factor_share_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@\\([^;\\n]*, )(?P<first>\\d+\\.\\d*[fF])\\);",
+      "replace": "{lead}float_scale = {first};\n{lead}{head}float_scale);",
+      "declare": "f32 float_scale;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@) = (?P<expr>[^;=\\n]*\\*[^;=\\n]*?) \\* (?P<second>\\d+\\.\\d*[fF]);",
+      "replace": "{lead}float_scale = {second};\n{lead}{lhs} = {expr} * float_scale;",
+      "declare": "f32 float_scale;"
+    }
+  ],
+  "children": {
+    "all": "float_call_argument_and_factor_share_local",
+    "require_all_sites": true
+  }
+}
