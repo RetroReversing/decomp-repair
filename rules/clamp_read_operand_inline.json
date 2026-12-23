@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "clamp_read_operand_inline",
+  "description": "A two-sided clamp of a local that only holds a memory read (or abs() of one), stored at once, `t = abs(p->x); L = (t < A) ? A : ((t > B) ? B : t);`, written with the read in place of the local, as a CLAMP macro expands: `L = (abs(p->x) < A) ? A : ((abs(p->x) > B) ? B : abs(p->x));`. Under KMC GCC 2.7.2 -O2 a condition that reads memory is not safe_from_p the stored-to MEM, so expand_expr gives the COND_EXPR a register temporary and one store at the join, with the store's address computed before the tests (cse then merges the reads); over a local the COND_EXPR stores into the MEM in each arm and the address comes after. Case: an N64 racing game's engine-sound update, three sites (5570 -> 1535 with all; the library's best without it was 1640, through an inline helper).",
+  "families": [
+    "clamp_read_operand_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>abs\\s*\\(\\s*[A-Za-z_][\\w.\\[\\]>-]*\\s*\\)|[A-Za-z_][\\w.\\[\\]>-]*)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>(?:(?!\\b(?P=t)\\b)[^;{}?=\\n])+?)\\s*=\\s*\\(\\s*(?P=t)\\s*<\\s*(?P<lo>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\?\\s*(?P=lo)\\s*:\\s*\\(\\s*\\(\\s*(?P=t)\\s*>\\s*(?P<hi>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\?\\s*(?P=hi)\\s*:\\s*(?P=t)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{lhs:strip} = ({e} < {lo}) ? {lo} : (({e} > {hi}) ? {hi} : {e});",
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>abs\\s*\\(\\s*[A-Za-z_][\\w.\\[\\]>-]*\\s*\\)|[A-Za-z_][\\w.\\[\\]>-]*)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>(?:(?!\\b(?P=t)\\b)[^;{}?=\\n])+?)\\s*=\\s*\\(\\s*(?P=t)\\s*>\\s*(?P<hi>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\?\\s*(?P=hi)\\s*:\\s*\\(\\s*\\(\\s*(?P=t)\\s*<\\s*(?P<lo>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\?\\s*(?P=lo)\\s*:\\s*(?P=t)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{lhs:strip} = ({e} > {hi}) ? {hi} : (({e} < {lo}) ? {lo} : {e});",
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "clamp_read_operand_inline",
+    "require_all_sites": false
+  }
+}
