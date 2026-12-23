@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "midpoint_compare_tree_three_case_switch",
-  "description": "m2c's compare tree for a three-case switch with no default, pivoted on the middle case: `if (v != A) { if (v < A+1) { if (v == L) { l } } else if (v == H) { h } } else { a }` (also with the test written `v >= A+1`), where the target tests `v == A`, then `slti` A+1, written as `switch (v) { case L: case A: case H: }` with each arm ending in break. KMC GCC 2.7.2 -g writes the same tree for the switch, with the arms in case order, which the if ladder never gives (1440 -> 0 under -g on a 28-instruction seek function whose case 2 loops forever). The void_range and nested_ne switch rules need a range test or a default arm and give nothing on this shape.",
+  "description": "m2c's compare tree for a three-case switch with no default, pivoted on the middle case: `if (v != A) { if (v < A+1) { if (v == L) { l } } else if (v == H) { h } } else { a }` (also with the test written `v >= A+1`), where the target tests `v == A`, then `slti` A+1, written as `switch (v) { case L: case A: case H: }` with each arm ending in break. KMC GCC 2.7.2 -g writes the same tree for the switch, with the arms in case order, which the if ladder never gives (1440 -> 0 under -g on a 28-instruction seek function whose case 2 loops forever). The void_range and nested_ne switch rules need a range test or a default arm and give nothing on this shape. Also m2c's form with the two inner tests negated and their then-arms empty, `if (v < A+1) { if (v != L) { } else { l } } else if (v != H) { } else { h }` (1860 -> 630 on a 155-instruction N64 part drawer, KMC GCC 2.7.2 -g; inverting an inner else-if then matched).",
   "families": [
     "midpoint_compare_tree_three_case_switch"
   ],
@@ -58,6 +58,15 @@
       "where": [
         {
           "asm_matches": "(?:^|\\n)slti \\$\\w+, \\$\\w+, (?:0x)?0*3\\n"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {l}:\n{lb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {h}:\n{hb}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>1)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*<\\s*2\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<l>0)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<lb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<h>2|3|4)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<hb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "(?:^|\\n)slti \\$\\w+, \\$\\w+, (?:0x)?0*2\\n"
         }
       ],
       "replace": "{lead}switch ({v}) {\n{lead}case {l}:\n{lb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {h}:\n{hb}{lead}    break;\n{lead}}"
