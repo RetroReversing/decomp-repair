@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "call_argument_scale_compound_before",
+  "families": ["call_argument_scale_compound_before"],
+  "archs": ["mips"],
+  "order": 900,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<pre>@IDENT@\\s*\\([^;{}]*?[(,][ \\t]*)(?<![\\w.>])(?P=v)[ \\t]*(?P<op>[-+*])[ \\t]*(?P<e>\\*\\([ \\t]*f32[ \\t]*\\*\\)@PARENS@|@IDENT@(?:->@IDENT@|\\.@IDENT@)?)(?P<post>[ \\t]*[,)][^;{}]*;)",
+      "where": [
+        {"declared_as": {"group": "v", "type": "f32"}},
+        {"group_lacks": {"group": "pre", "word": "{v}"}},
+        {"group_lacks": {"group": "post", "word": "{v}"}},
+        {"group_lacks": {"group": "e", "word": "{v}"}}
+      ],
+      "replace": "{lead}{v} {op}= {e};\n{lead}{v} = {pre}{v}{post}"
+    }
+  ],
+  "children": {"all": "call_argument_scale_compound_before", "each": {"family": "call_argument_scale_compound_before", "when_sites_over": 1, "max": 6}}
+}

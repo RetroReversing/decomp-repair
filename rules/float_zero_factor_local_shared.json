@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "float_zero_factor_local_shared",
+  "families": ["float_zero_factor_local_shared"],
+  "archs": ["mips"],
+  "order": 901,
+  "gate": [{"asm_has": ["mov.s"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>[^;{}\\n]*?[\\w\\]\\)][ \\t]*\\*[ \\t]*)0\\.0f(?P<tail>[^;{}\\n]*;)",
+      "where": [{"body_before": {"lacks": "\\bzero_bias\\b"}}],
+      "declare": "f32 zero_bias;",
+      "replace": "{lead}zero_bias = 0.0f;\n{lead}{head}zero_bias{tail}"
+    },
+    {
+      "match": "(?P<op>\\*|\\+|>=)(?P<sp>[ \\t]*)0\\.0f(?![\\w.])",
+      "where": [{"body_before": {"has": "[\\w\\]\\)][ \\t]*\\*[ \\t]*0\\.0f[^;{}\\n]*;"}}],
+      "replace": "{op}{sp}zero_bias"
+    }
+  ],
+  "children": {"all": "float_zero_factor_local_shared", "require_all_sites": true}
+}
