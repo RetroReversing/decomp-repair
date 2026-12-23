@@ -44,7 +44,7 @@ fn s(t: &[char]) -> String {
 }
 
 /// A literal number, with C suffixes.
-fn number(word: &str) -> Option<i64> {
+pub(super) fn number(word: &str) -> Option<i64> {
     let word = word.trim().trim_end_matches(['u', 'U', 'l', 'L']);
     match word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")) {
         Some(hex) => i64::from_str_radix(hex, 16).ok(),
@@ -187,7 +187,7 @@ fn target(asm: &str) -> Vec<Access> {
 }
 
 /// `e` without parentheses around the whole of it.
-fn unwrapped(mut e: &str) -> &str {
+pub(super) fn unwrapped(mut e: &str) -> &str {
     loop {
         e = e.trim();
         let Some(inner) = e.strip_prefix('(').and_then(|x| x.strip_suffix(')')) else { return e };
@@ -251,7 +251,7 @@ fn address(e: &str, aliases: &[(String, i64)]) -> Option<i64> {
 }
 
 /// The size of a member of this type; `None` for records and anything unknown.
-fn size(kind: &str) -> Option<i64> {
+pub(super) fn size(kind: &str) -> Option<i64> {
     if kind.contains(['(', '[']) {
         return None;
     }
@@ -412,7 +412,7 @@ fn declaration(record: &Record) -> String {
 }
 
 /// The span to delete for the statement `a..b`: its whole line when it stands alone on one.
-fn whole_line(t: &[char], mut a: usize, mut b: usize) -> (usize, usize) {
+pub(super) fn whole_line(t: &[char], mut a: usize, mut b: usize) -> (usize, usize) {
     let before = t[..a].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
     let after = t[b..].iter().position(|&c| c == '\n').map_or(t.len(), |i| b + i + 1);
     if t[before..a].iter().chain(&t[b..after]).all(|c| c.is_whitespace()) {
@@ -451,7 +451,7 @@ fn drop_unread(source: Text, name: &[char], names: &[(String, i64)]) -> Text {
 }
 
 /// `source` with every `do { ... } while (0);` of the function opened.
-fn unfenced(source: &[char], name: &[char]) -> Text {
+pub(super) fn unfenced(source: &[char], name: &[char]) -> Text {
     let Some(part) = view(source, name) else { return source.to_vec() };
     let t = &part.clean;
     let mut edits: Vec<Edit> = vec![];

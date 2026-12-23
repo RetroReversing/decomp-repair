@@ -28,6 +28,12 @@
 //! alone and with the fence: a caller that keeps the rebased pointer across a run of field copies took the seed to put
 //! it in a register before the copies' address temporaries (55 to 0 with the fence).
 //!
+//! The table and the base may both be m2c's fixed-address reads (`p = *(u16 **)0x03000010; if (p) p = *p + *(s32 *)0x03000000;`):
+//! the guard is then read in the source with those addresses named. A pointer loaded just before the block that holds the
+//! guard (`p = o->m78; if (p != K) { if (p) { p = *p + D; } g(p); }`) is followed to that load, so the helper takes the
+//! member's address and the block's test reads the member: `&p` put the local on the stack (a 22-instruction caller: 435 -> 15).
+//! A rebased pointer read once, by one load, also comes with that load volatile (`volatile_read`).
+//!
 //! Measured with a GBA game's `old_agbcc -mthumb-interwork -O2`: a family of small callers went from 100-605 to 20-270 with the value
 //! helpers; the address helper took the 20s and a 225 on to 10, and the fence took the 10s to exact.
 
@@ -241,6 +247,8 @@ struct Site {
     base: String,
     /// Addresses staged in a local beside the guard and read once: the assignment, the read and the address.
     addresses: Vec<((usize, usize), usize, String, String)>,
+    /// Reads of the pointer in the test of the block around the guard, written as the load it came from.
+    reread: Vec<(usize, usize, String)>,
 }
 
 /// The run of plain assignments to locals that ends where the guard starts, nearest first.
@@ -294,6 +302,47 @@ fn rebased(body: &str, condition: &str) -> Option<(String, String)> {
         }
         _ => None,
     }
+}
+
+/// A load just before the block whose first statements are `chain` and the guard at `at`: `target = E; if (.. target ..) {`.
+/// Its span, `E`, and the places the block's test reads `target`. Only when nothing outside that block reads the local.
+fn outer_load(f: &Function, clean: &[char], opening: usize, end: usize, at: usize, target: &str) -> Option<((usize, usize), String, Vec<(usize, usize, String)>)> {
+    let back = |mut i: usize| {
+        while i > opening && clean[i - 1].is_whitespace() {
+            i -= 1;
+        }
+        i
+    };
+    let brace = back(at).checked_sub(1).filter(|&i| i > opening && clean[i] == '{')?;
+    let after = text(&clean[brace..end]);
+    let stop = brace + after[..closing(&after)?].chars().count() + 1;
+    let test_end = back(brace).checked_sub(1).filter(|&i| clean[i] == ')')?;
+    let mut depth = 0i32;
+    let test = (opening..=test_end).rev().find(|&i| {
+        depth += i32::from(clean[i] == ')') - i32::from(clean[i] == '(');
+        depth == 0
+    })?;
+    let word_end = back(test);
+    let head = word_end.checked_sub(2).filter(|&i| i > opening && clean[i..word_end] == ['i', 'f'] && !word(clean[i - 1]))?;
+    let condition = text(&clean[test..=test_end]);
+    if !pure(&["==", "!=", "<=", ">="].iter().fold(condition, |c, op| c.replace(op, "  "))) {
+        return None;
+    }
+    let load = preceding(f, clean, opening, head).into_iter().next().filter(|b| b.lhs == target && mentions(&b.rhs, target) == 0)?;
+    let value = uncast(&load.rhs).to_string();
+    // Storage that has an address: a member, a field or a dereference.
+    let last = value.rfind("->").is_some_and(|i| ident(value[i + 2..].trim()));
+    let field = value.strip_prefix("M2C_FIELD").is_some_and(|r| closing(r.trim_start()) == Some(r.trim_start().len() - 1));
+    if !(last || field || value.starts_with('*')) {
+        return None;
+    }
+    let inside = mentions(&text(&clean[load.from..stop]), target);
+    if mentions(&text(&clean[opening..end]), target) != inside + 1 {
+        return None;
+    }
+    let reads = re(&format!(r"(?<![\w.>]){target}\b"));
+    let reread = finditer(&reads, clean, test, test_end).iter().map(|m| (m[0].unwrap(), m[1].unwrap(), format!("({value})"))).collect();
+    Some(((load.from, load.to), value, reread))
 }
 
 fn site(f: &Function, clean: &[char], opening: usize, end: usize, from: usize) -> Option<Site> {
@@ -363,12 +412,18 @@ fn site(f: &Function, clean: &[char], opening: usize, end: usize, from: usize) -
         }
     }
     let mut pointer = condition.to_string();
+    let mut outer = None;
     if ident(condition) {
         if condition == target {
             if let Some(i) = latest(&target) {
                 let value = chain[i].rhs.clone();
                 removed.push(i);
                 pointer = value;
+            } else if chain.iter().all(|b| b.rhs.strip_prefix('&').unwrap_or(&b.rhs).chars().all(word)) {
+                outer = outer_load(f, clean, opening, end, chain.last().map_or(from, |b| b.from), &target);
+                if let Some((_, value, _)) = &outer {
+                    pointer = value.clone();
+                }
             }
         } else if !seeded {
             let i = latest(&target)?;
@@ -421,8 +476,13 @@ fn site(f: &Function, clean: &[char], opening: usize, end: usize, from: usize) -
             addresses.push(((b.from, b.to), read[0].unwrap(), b.lhs.clone(), b.rhs.clone()));
         }
     }
-    let removed = removed.into_iter().map(|i| (chain[i].from, chain[i].to)).collect();
-    Some(Site { from, to, removed, element, target, cast, pointer, base, addresses })
+    let mut removed: Vec<(usize, usize)> = removed.into_iter().map(|i| (chain[i].from, chain[i].to)).collect();
+    let mut reread = vec![];
+    if let Some((load, _, reads)) = outer {
+        removed.push(load);
+        reread = reads;
+    }
+    Some(Site { from, to, removed, element, target, cast, pointer, base, addresses, reread })
 }
 
 /// A statement's span widened to its whole line when it stands alone on it.
@@ -565,6 +625,26 @@ fn reseeded(source: &[char], clean: &[char], open: bool) -> Option<Vec<char>> {
     Some(edit(source, &edits))
 }
 
+/// A child whose rebased pointer is read once, by one load, with that load volatile: combine doesn't fold the copy of the
+/// helper's result into a volatile load, so the target's extra copy stays. With the fence, 1155 -> 10 in one child for a
+/// 32-instruction caller (900 with the fence alone, which a greedy search left for a 755 that leads nowhere).
+fn volatile_read(child: &[char], name: &[char], target: &str) -> Option<Vec<char>> {
+    let part = view(child, name)?;
+    let call = re(&format!(r"\b{target}\s*=\s*(?:\([\w\s]+\**\s*\)\s*)?resolve_entry\d*\s*\("));
+    let after = finditer(&call, &part.clean, part.opening, part.end).last()?[1].unwrap();
+    if mentions(&text(&part.clean[after..part.end]), target) != 1 {
+        return None;
+    }
+    let cast = re(&format!(r"\*\s*\(\s*([us](?:8|16|32)\s*\*\s*\)\s*\(\s*\(\s*[us]8\s*\*\s*\)\s*{target}\s*\+\s*(?:0[xX][0-9A-Fa-f]+|\d+)\s*\))"));
+    let member = re(&format!(r"\b{target}(?=\s*->)"));
+    if let Some(m) = finditer(&cast, &part.clean, after, part.end).first() {
+        let at = m[2].unwrap();
+        return Some(edit(child, &[(at, at, cs("volatile "))]));
+    }
+    let m = finditer(&member, &part.clean, after, part.end).into_iter().next()?;
+    Some(edit(child, &[(m[0].unwrap(), m[1].unwrap(), cs(&format!("((volatile __typeof__(*{target}) *) {target})")))]))
+}
+
 /// The two arguments of a call, split at the top-level comma.
 fn split_arguments(s: &str) -> Option<(&str, &str)> {
     let mut depth = 0i32;
@@ -648,6 +728,7 @@ fn rewrite(source: &[char], start: usize, sites: &[&Site], form: Form, unstaged:
             let (a, b) = line(source, a, b);
             edits.push((a, b, vec![]));
         }
+        edits.extend(s.reread.iter().map(|(a, b, value)| (*a, *b, cs(value))));
         for ((a, b), read, local, address) in s.addresses.iter().filter(|_| unstaged) {
             let (a, b) = line(source, *a, *b);
             if edits.iter().all(|e| e.0 != a) {
@@ -677,6 +758,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         .iter()
         .filter_map(|m| site(&function, clean, part.opening, part.end, m[0].unwrap()))
         .collect();
+    if sites.is_empty() {
+        // Both words read at fixed addresses: the base is storage only once it is named.
+        if let Some((_, named)) = ram_address_symbol_inline::variants(source, name).into_iter().next() {
+            let found = variants(&named, name);
+            if !found.is_empty() {
+                return found;
+            }
+        }
+    }
     let mut chosen: Vec<Vec<&Site>> = vec![];
     if sites.len() > 1 {
         // Statements two sites both consumed cannot be removed twice.
@@ -696,6 +786,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     }
     chosen.extend(sites.iter().map(|s| vec![s]));
     let mut out: Vec<Vec<char>> = vec![];
+    let mut loads: Vec<Vec<char>> = vec![];
     for set in &chosen {
         // The address written where it is read comes first: a local staged for it keeps its own register.
         for unstaged in [true, false] {
@@ -710,6 +801,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                     continue;
                 }
                 let child = rewrite(source, start, set, form, unstaged);
+                if let (Form::Fenced(true), [site]) = (form, &set[..]) {
+                    loads.extend(volatile_read(&child, name, &site.target));
+                }
                 // A table read through a work-RAM address pays off only once it is named, so both come as one child.
                 if let Some((_, named)) = ram_address_symbol_inline::variants(&child, name).into_iter().next() {
                     out.push(named);
@@ -718,6 +812,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
     }
+    out.extend(loads);
     out.extend(parted(source, clean));
     for seed in [false, true] {
         if let Some(child) = upgraded(source, clean, seed) {
@@ -832,6 +927,32 @@ mod tests {
         assert!(out[3].contains("    e = 0;\n") && out[3].contains("    r->m4 = r->m8;\n") && !out[3].contains("do { r->m4"), "{}", out[3]);
         assert!(out[3].contains("if ((u32)entry & 0x10000) entry = 0;") && out[3].contains("do { base = *anchor; } while (0);"), "{}", out[3]);
         assert!(out[4].contains("    e = 0;\n") && !out[4].contains("do { r->m4") && !out[4].contains("0x10000"), "{}", out[4]);
+    }
+
+    #[test]
+    fn names_a_table_and_a_base_read_at_fixed_addresses() {
+        let out = children("void f(Rec *r) {\n    u16 *p;\n\n    p = *(u16 **)0x03000010;\n    if (p != NULL) {\n        p = *p + *(s32 *)0x03000000;\n    }\n    g(r, p);\n}\n");
+        assert_eq!(out.len(), 7);
+        assert!(out[0].contains("extern s32 D_03000000;\nextern u16 *D_03000010;\n"), "{}", out[0]);
+        assert!(out[0].contains("    p = resolve_entry((u16 **)&D_03000010, (u32 *)&D_03000000);\n    g(r, p);\n"), "{}", out[0]);
+        // Read once, by one load: that load volatile, with the seed and the fence.
+        let out = children("void f(Rec *r) {\n    u16 *p;\n\n    p = *(u16 **)0x03000010;\n    if (p != NULL) {\n        p = *p + *(s32 *)0x03000000;\n    }\n    r->m0 = *(u32 *)((s8 *)p + 0x5C);\n}\n");
+        assert_eq!(out.len(), 8);
+        assert!(out[7].contains("    p = 0;\n") && out[7].contains("0x10000") && out[7].contains("r->m0 = *(volatile u32 *)((s8 *)p + 0x5C);"), "{}", out[7]);
+        // Addresses alone, with no guard, are the other family's.
+        assert!(children("void f(void) {\n    g(*(s32 *)0x03000000);\n}\n").is_empty());
+    }
+
+    #[test]
+    fn follows_a_member_loaded_before_the_block_around_the_guard() {
+        let source = "extern u8 D_BASE;\nvoid f(Rec *r) {\n    u16 *p;\n    p = r->m78;\n    if (p != *(s32 *)0x08000640) {\n        if (p != NULL) {\n            p = D_BASE + *p;\n        }\n        g(r, p);\n    }\n}\n";
+        let out = children(source);
+        assert!(out[0].ends_with("    u16 *p;\n    if ((r->m78) != *(s32 *)0x08000640) {\n        p = resolve_entry((u16 **)&(r->m78), (u32 *)&D_BASE);\n        g(r, p);\n    }\n}\n"), "{}", out[0]);
+        assert!(out.iter().all(|t| !t.contains("&p")), "{out:?}");
+        // Read after the block, or loaded by a call: the local stays.
+        let after = source.replace("        g(r, p);\n    }\n", "    }\n    g(r, p);\n");
+        assert!(children(&after)[0].contains("    p = r->m78;\n"));
+        assert!(children(&source.replace("r->m78", "h(r)"))[0].contains("    p = h(r);\n"));
     }
 
     #[test]

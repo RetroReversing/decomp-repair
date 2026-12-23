@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "thumb_parameter_walked_in_place",
+  "description": "m2c's copies around a table walk, undone in one child: the integer parameter that is only the table's address becomes the byte pointer the walk steps (`q = p + OFFSET;` is `p += OFFSET;` and `q` is `p`), and the scalar parameters are read where they are used (`t = c; r = r_in; r_in = 0; u = E(t); t = u; w = r & M; X = (... + w) ...` is `t = E(c); X = (... + (r_in & M)) ...`). The target steps the parameter's own register and has no copies. The walk alone is worse (235 for 60), the copies alone too (400). old_agbcc -mthumb-interwork -O2, a 60-instruction GBA table lookup, after range_test_pick_inline_helper: 60 -> 0.",
+  "families": [
+    "thumb_parameter_walked_in_place"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 71,
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\bs32 (?P<p>@PARAM0@)(?=\\s*,)",
+      "replace": "u8 *{p}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<c>arg\\d+);\\s*(?P<r>arg\\d+) = (?P=r)_in;\\s*(?P=r)_in = 0;\\s*(?P<u>@IDENT@) = (?P<e1>[^;=]*?\\()(?P=t)(?P<e2>[^;=\\w][^;=]*);\\s*(?P=t) = (?P=u);\\s*(?P<w>@IDENT@) = (?P=r) & (?P<m>0x[0-9A-Fa-f]+);\\s*(?P<x1>@IDENT@ = [^;=]*?\\+ )(?P=w)(?P<x2>\\)[^;=]*;)(?=\\s*(?P=r) = )",
+      "drop_unused": [
+        "u",
+        "w"
+      ],
+      "replace": "{lead}{t} = {e1}{c}{e2};\n{lead}{x1}({r}_in & {m}){x2}"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<p>@PARAM0@) \\+ (?P<rest>M2C_FIELD\\([^;=]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}{p} += {rest}"
+    },
+    {
+      "match": "\\b(?P<q>var_r\\d+)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{q} = arg\\d+ \\+ M2C_FIELD"
+          }
+        }
+      ],
+      "replace": "@PARAM0@"
+    }
+  ],
+  "children": {
+    "all": "thumb_parameter_walked_in_place"
+  }
+}

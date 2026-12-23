@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_goto_or_tail_arm_constant",
+  "description": "m2c's `goto` into a flag tail the compiler merged, `if (A) { ...; goto L; } if (B) { ...; L: *p |= K2; TAIL }`, which loses the constant the first arm carried in: the target loads it before the branch (`movs r1, #K1; b L`) and the second arm its own (`movs r1, #K2`, falling into `orrs r0, r1`), so the draft sets the wrong flag on the first path, another program. Each arm gets the whole tail with its own constant, K1 read from the target's code, the second test an `else if`, no `goto` and no label; the compiler merges the tails again. old_agbcc -mthumb-interwork -O2, a 58-instruction GBA range clamp with two such pairs (4 read as 2, 8 as 0x10): 815 -> 95, then store_run_order 0.",
+  "families": [
+    "thumb_goto_or_tail_arm_constant"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "\\bgoto (?P<l>@IDENT@);(?P<gap>\\s*)\\}\\s*if (?=\\((?:[^;{}])*\\) \\{[^{}]*?\\b(?P=l):\\s*(?P<st>(?:\\*[ \\t]*@IDENT@|@IDENT@(?:->@IDENT@)?|M2C_FIELD\\([^;{}=()]*\\)) \\|= )(?P<k2>(?:0x)?[0-9A-Fa-f]+);(?P<tail>[^{}]*?)\\s*\\}(?!\\s*else\\b))",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #(?P<k>0x[0-9A-F]+)\\nb [^\\n]*\\n(?:(?!^orrs)[\\s\\S])*?^movs (?P=r), #(?:0x0?)?{k2}\\n(?:[^\\n]*:\\n)?orrs r\\d, (?P=r)$"
+        }
+      ],
+      "replace": "{st}{asm:k};{tail}{gap}} else if "
+    },
+    {
+      "required": true,
+      "match": "^[ \\t]*(?P<l>block_\\w+):[ \\t]*\\n(?=[ \\t]*(?:\\*[ \\t]*@IDENT@|@IDENT@(?:->@IDENT@)?|M2C_FIELD\\([^;{}=()]*\\)) \\|= )",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bgoto {l};\\s*\\}\\s*if \\("
+          }
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "thumb_goto_or_tail_arm_constant"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "range_test_pick_inline_helper",
+  "description": "Two arms that load a low and a high byte bound, range-check one value and store `key - low` to the same local, spelled differently (one arm's key is a load the search staged in the result, `do { r = K; r = r - low; } while (0);`, the other's a local), written as one inline helper with the result's address, `repair_pick_in_range(&r, v, K, LOW, HIGH)`: the arguments are evaluated before the test, so the first arm's key is loaded before both bounds, as in the target, and that call is fenced once (its operands' weight). old_agbcc -mthumb-interwork -O2, a 60-instruction GBA table lookup: 620 -> 60, then thumb_parameter_walked_in_place 0. repeated_run_helper sees no repeated run in the two spellings.",
+  "families": [
+    "range_test_pick_inline_helper"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<lo>@IDENT@) = (?P<low>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\s*if \\(\\((?P<v>@IDENT@) >= \\(s32\\) (?P=lo)\\) && \\((?P=v) <= \\(s32\\) (?P<hi>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))\\)\\) \\{\\s*(?:do \\{\\s*)?(?P<r>@IDENT@) = (?P<key>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\s*(?P=r) = (?P=r) - (?P=lo);\\s*(?:\\} while \\(0\\);\\s*)?\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "lo",
+            "type": "u8"
+          }
+        }
+      ],
+      "drop_unused": [
+        "lo"
+      ],
+      "replace": "{lead}do { repair_pick_in_range(&{r}, {v}, {key}, {low}, {hi}); } while (0);"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<lo>@IDENT@) = (?P<low>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\s*if \\(\\((?P<v>@IDENT@) >= \\(s32\\) (?P=lo)\\) && \\((?P=v) <= \\(s32\\) (?P<hi>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))\\)\\) \\{\\s*(?P<r>@IDENT@) = (?P<key>@IDENT@) - (?P=lo);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "lo",
+            "type": "u8"
+          }
+        }
+      ],
+      "drop_unused": [
+        "lo"
+      ],
+      "replace": "{lead}repair_pick_in_range(&{r}, {v}, {key}, {low}, {hi});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_pick_in_range\\s*\\(",
+    "text": "static inline void repair_pick_in_range(s32 *result, s32 value, s32 key, s32 low, s32 high) {\n    if (value >= low && value <= high) *result = key - low;\n}\n"
+  },
+  "children": {
+    "all": "range_test_pick_inline_helper"
+  }
+}
