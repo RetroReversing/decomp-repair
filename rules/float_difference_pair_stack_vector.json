@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_difference_pair_stack_vector",
-  "description": "A difference vector held on the stack that m2c split into two plain floats: `a = M2C_FIELD(p, f32 *, 0) - M2C_FIELD(q, f32 *, 0); b = M2C_FIELD(p, f32 *, 8) - M2C_FIELD(q, f32 *, 8); t = (a * a) + (b * b);`, where the target stores both differences to $sp 8 bytes apart (the x and z members of a 3-float vector, y never written). Declares the vector in a block and stores each difference in its member while keeping m2c's temporaries (a 26-instruction N64 2D distance, KMC GCC 2.7.2 -O2 -g: 459 -> 0 from the draft with its return added). Separate address-taken floats put the slots 4 bytes apart and stay at 2.",
+  "description": "A difference vector held on the stack that m2c split into two plain floats: `a = M2C_FIELD(p, f32 *, 0) - M2C_FIELD(q, f32 *, 0); b = M2C_FIELD(p, f32 *, 8) - M2C_FIELD(q, f32 *, 8); t = (a * a) + (b * b);`, where the target stores both differences to $sp 8 bytes apart (the x and z members of a 3-float vector, y never written). Declares the vector in a block and stores each difference in its member while keeping m2c's temporaries (a 26-instruction N64 2D distance, KMC GCC 2.7.2 -O2 -g: 459 -> 0 from the draft with its return added). Separate address-taken floats put the slots 4 bytes apart and stay at 2. Second shape: two points computed into plain floats (four assignments) and their difference (two more), all six stored to $sp 8 bytes apart in the target: three stack vectors (both points and the difference, x and z written), m2c's temporaries kept. Case: a 47-instruction N64 midpoint distance, same compiler: with sqrtf_nan_fallback after it, 1649 -> 0 (the fallback alone or this alone stays above 500 at -g).",
   "families": [
     "float_difference_pair_stack_vector"
   ],
@@ -26,6 +26,15 @@
         }
       ],
       "replace": "{ind}{\n{ind}    struct { f32 x, y, z; } diffVec;\n\n{ind}    {a} = diffVec.x = M2C_FIELD({p}, f32 *, 0) - M2C_FIELD({q}, f32 *, 0);\n{ind}    {b} = diffVec.z = M2C_FIELD({p}, f32 *, 8) - M2C_FIELD({q}, f32 *, 8);\n{ind}    {t} = ({a} * {a}) + ({b} * {b});\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<a>@IDENT@) = (?P<ea>[^;={}]+);\\s*(?P<b>@IDENT@) = (?P<eb>[^;={}]+);\\s*(?P<c>@IDENT@) = (?P<ec>[^;={}]+);\\s*(?P<d>@IDENT@) = (?P<ed>[^;={}]+);\\s*(?P<u>@IDENT@) = (?P=c) - (?P=a);\\s*(?P<v>@IDENT@) = (?P=d) - (?P=b);",
+      "where": [
+        {
+          "asm_matches": "^swc1 +\\$f[a-z0-9]+, 0x[0-9A-F]+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    struct { f32 x, y, z; } aVec;\n{ind}    struct { f32 x, y, z; } bVec;\n{ind}    struct { f32 x, y, z; } diffVec;\n\n{ind}    {a} = aVec.x = {ea};\n{ind}    {b} = aVec.z = {eb};\n{ind}    {c} = bVec.x = {ec};\n{ind}    {d} = bVec.z = {ed};\n{ind}    {u} = diffVec.x = {c} - {a};\n{ind}    {v} = diffVec.z = {d} - {b};\n{ind}}"
     }
   ],
   "children": {
