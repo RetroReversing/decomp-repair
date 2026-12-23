@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "break_form_switches_as_if_else",
+  "description": "`if (c) { switch (s) {..} break; } switch (s) {..} break;` as `if (c) { switch } else { switch } break;`: IDO -O1 chains the inner switch's branches and jump-table entries to the if/else's own jump, not past it. Each place alone and all together.",
+  "families": [
+    "break_form_switches_as_if_else",
+    "break_form_switches_as_if_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}]+)\\) \\{\\s*switch \\((?P<s>[^;{}]+)\\) \\{(?P<first>@BODY@)\\}\\s*break;\\s*\\}\\s*switch \\((?P=s)\\) \\{(?P<second>@BODY@)\\}\\s*break;",
+      "replace": "{i}if ({c}) {\n{i}    switch ({s}) {{first}}\n{i}} else {\n{i}    switch ({s}) {{second}}\n{i}}\n{i}break;"
+    }
+  ],
+  "children": {
+    "all": "break_form_switches_as_if_else",
+    "each": {
+      "family": "break_form_switches_as_if_else_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
