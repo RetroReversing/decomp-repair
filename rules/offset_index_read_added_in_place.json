@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "offset_index_read_added_in_place",
+  "description": "Two reads of one table at (p + K) >> n and p >> n: the unoffset index held in a local first and K added to the parameter in place (GCC 2.7.2 keeps the offset value in the parameter's saved register).",
+  "families": [
+    "offset_index_read_added_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*\\*\\(f32 \\*\\)\\((?P<base>@IDENT@)\\s*\\+\\s*\\(\\(\\(s32\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*>>\\s*(?P<sh>\\d+)\\s*\\)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<lead2>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*\\*\\(f32 \\*\\)\\((?P=base)\\s*\\+\\s*\\(\\s*\\(\\s*(?P=p)\\s*>>\\s*(?P=sh)\\s*\\)\\s*&\\s*(?P=m)\\s*\\)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32|int"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}{p}_index = {p} >> {sh};\n{lead}{p} += {k};\n{lead}{c} = *(f32 *)({base} + (({p} >> {sh}) & {m}));\n{mid}{lead2}{s} = *(f32 *)({base} + ({p}_index & {m}));",
+      "declare": "s32 {p}_index;"
+    }
+  ],
+  "children": {
+    "all": "offset_index_read_added_in_place"
+  }
+}
