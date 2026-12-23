@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "postdec_loop_test_minus_one",
+  "description": "A loop tested on a post-decremented integer, `for (; n--; *t++ = '0');` or `while (n--)`, written as the same test on the pre-decremented value, `for (; --n != -1; ..)`. Same program. KMC GCC 2.7.2 -O2 copies the old value for `n--` and tests the copy (`move $v0, $s2; beqz $v0` at the guard, `bnez` at the latch), while `--n != -1` decrements first and compares with a -1 it keeps in a register (`addiu $s2, $s2, -1; addiu $v0, $zero, -1; beq $s2, $v0` at the guard, `bne $s2, $v0` at the latch, the guard's decrement often in a `bc1tl`/`beql` slot). Case: a 502-instruction BSD-style float-to-text converter (`cvt`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its three zero-padding loops: 3680 -> 0. A library family offered `n -= 1` for `n--`, which is another program.",
+  "families": [
+    "postdec_loop_test_minus_one",
+    "postdec_loop_test_minus_one_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu",
+            "li"
+          ],
+          "arg1": "$zero",
+          "arg2": "-0x1"
+        },
+        {
+          "op": [
+            "addiu"
+          ],
+          "arg1": "$zero",
+          "arg2": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-0x1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bfor\\s*\\((?P<init>[^;(){}]*);\\s*(?P<v>@IDENT@)\\s*--\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "for ({init:strip}; --{v} != -1;"
+    },
+    {
+      "match": "\\bwhile\\s*\\(\\s*(?P<v>@IDENT@)\\s*--\\s*(?:!=\\s*0\\s*)?\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "while (--{v} != -1)"
+    }
+  ],
+  "children": {
+    "all": "postdec_loop_test_minus_one",
+    "each": {
+      "family": "postdec_loop_test_minus_one_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_for_init_both_arms",
+  "description": "A pointer or counter set just before an `if` whose only statement is a `for` loop with an empty init, `p = e - 1; if (c) { for (; x; ..) { .. } }`, written with the assignment as the loop's init and again in an `else`: `if (c) { for (p = e - 1; x; ..) { .. } } else { p = e - 1; }`. Same program. KMC GCC 2.7.2 -O2 then computes the value in each arm, in the slot of the loop's first test and in the else branch (`bc1t L; addiu $s0, $s4, -1` .. `L2: addiu $s0, $s4, -1`), where the single assignment is scheduled once above the `if` and takes another register. Case: a 502-instruction BSD-style float-to-text converter (`cvt`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the integer-digit loop guarded by `number >= 1`: 5316 -> 4081.",
+  "families": [
+    "guarded_for_init_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<c>[^;{}]+)\\)\\s*\\{\\s*for\\s*\\(\\s*;(?P<rest>[^;{}]*;[^{}]*)\\{(?P<body>[^{}]*)\\}\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    for ({v} = {e:strip};{rest}{{body}}\n{lead}} else {\n{lead}    {v} = {e:strip};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_for_init_both_arms"
+  }
+}
