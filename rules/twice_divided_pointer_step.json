@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "twice_divided_pointer_step",
+  "description": "A word or halfword pointer stepped by a count that was already divided into elements and is divided again in the source, `s32 *p; .. p += 204 / 4;`: C then steps p by 204 bytes where the target steps the register by 204 elements (`addiu $s1, $s1, 0x330`, ours `0xcc`). The division is dropped, `p += 204;`, one step a child. It comes from reading m2c's element step on a typed pointer as a byte count. Case: the slot loop of a 268-instruction N64 game-mode set-up function (KMC GCC 2.7.2 -O2 -g), 163 -> 13, after which guard_counter_compare and loop_index_inline reach 0.",
+  "families": [
+    "twice_divided_pointer_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?:s32|u32|f32) \\*(?P<v>@IDENT@);[ \\t]*\\n[\\s\\S]*?^[ \\t]*)(?P=v) \\+= (?P<n>(?:0x[0-9A-Fa-f]+|[0-9]+)) / 4;",
+      "replace": "{head}{v} += {n};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*(?:s16|u16) \\*(?P<v>@IDENT@);[ \\t]*\\n[\\s\\S]*?^[ \\t]*)(?P=v) \\+= (?P<n>(?:0x[0-9A-Fa-f]+|[0-9]+)) / 2;",
+      "replace": "{head}{v} += {n};"
+    }
+  ],
+  "children": {
+    "all": "twice_divided_pointer_step"
+  }
+}
