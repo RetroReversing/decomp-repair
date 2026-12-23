@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "volatile_element_trailing_args_staged",
+  "description": "A call whose first argument reads an element of a `volatile` integer array (masked or not) and whose later arguments are plain reads of other elements of the same array, `f(Q[i] & 0x3FFF, Q[(i + 1) & 0x3F], Q[(i + 2) & 0x3F]);`, where the target loads the later arguments first (`lhu $a1`, `lhu $a2`, then `lhu $a0` and its mask in the `jal`'s delay slot): the source read them into locals before the call, `{ s32 arg_1 = Q[(i + 1) & 0x3F]; s32 arg_2 = Q[(i + 2) & 0x3F]; f(Q[i] & 0x3FFF, arg_1, arg_2); }`. GCC 2.7.2's expand_call evaluates register arguments in written order and pre-evaluates only those that contain a call, and volatile loads keep that order through both schedulers, so only separate statements put the later reads first. The locals are `s32`: the elements are integers (`declared_as`; it does not see `volatile`, so the guard on the target's code, an `$a1` load ahead of the `$a0` load before a `jal`, stands in for it), and the value each parameter receives is the same. Case: an N64 audio manager thread's sound-command dispatcher, 511 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), two such calls: 2034 -> 1619, then loop_counter_init_sink and call_slot_extern_volatile_store to 0.",
+  "families": [
+    "volatile_element_trailing_args_staged",
+    "volatile_element_trailing_args_staged_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(\\s*(?P<a0>(?P<arr>@IDENT@)\\[[^\\[\\];{}]+\\][^,;{}]*?),\\s*(?P=arr)\\[(?P<i1>[^\\[\\];{}]+)\\],\\s*(?P=arr)\\[(?P<i2>[^\\[\\];{}]+)\\]\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?:u8|s8|u16|s16|u32|s32) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^l[bhw]u? \\$a1, [^\\n]+\\n[\\s\\S]{0,200}?^l[bhw]u? \\$a0, [^\\n]+\\n[\\s\\S]{0,60}?^jal "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 arg_1 = {arr}[{i1}];\n{lead}    s32 arg_2 = {arr}[{i2}];\n{lead}    {f}({a0:strip}, arg_1, arg_2);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(\\s*(?P<a0>(?P<arr>@IDENT@)\\[[^\\[\\];{}]+\\][^,;{}]*?),\\s*(?P=arr)\\[(?P<i1>[^\\[\\];{}]+)\\]\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?:u8|s8|u16|s16|u32|s32) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^l[bhw]u? \\$a1, [^\\n]+\\n[\\s\\S]{0,200}?^l[bhw]u? \\$a0, [^\\n]+\\n[\\s\\S]{0,60}?^jal "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 arg_1 = {arr}[{i1}];\n{lead}    {f}({a0:strip}, arg_1);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "volatile_element_trailing_args_staged",
+    "each": {
+      "family": "volatile_element_trailing_args_staged_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
