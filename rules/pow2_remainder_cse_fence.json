@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "pow2_remainder_cse_fence",
+  "description": "Two remainders of one signed local in adjacent statements, the second by a power of two (`b = (r % 3) ? 8 : 5; q = r % 4;`), get an empty `do { } while (0);` between them. GCC 2.7.2's first CSE stops at the loop-end note, so it never sees that the second remainder's sign-extended copy of the local equals the one the first remainder made. Combine later folds that re-extension into a plain register copy, after the second CSE has run, so the copy stays: the target keeps `move $v0, $a1` before the rounding `bgez $v0` and adds the bias to the copy (`addiu $v1, $v0, 3`), while ours rounds the original register. The guard asks the target for that copy feeding both the `bgez` and the bias. Case: a 599-instruction N64 function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with an s16 local taken % 2, % 3 and % 4: 120 -> 0.",
+  "families": [
+    "pow2_remainder_cse_fence"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<prev>[^;{}\\n]*\\b(?P<v>@IDENT@) % (?:0[xX][0-9a-fA-F]+|[0-9]+)\\b[^;{}\\n]*;)(?P<ws>\\n[ \\t]*)(?P<next>@IDENT@ = (?P=v) % (?:2|4|8|16|32|64|128|256);)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or) (?P<c>\\$\\w+), \\$\\w+, \\$zero\\nbgez (?P=c), [^\\n]+\\n(?:addu|or) \\$\\w+, (?P=c), \\$zero\\naddiu \\$\\w+, (?P=c), (?:0x)?(?:1|3|7|f|F|1f|1F|3f|3F|7f|7F|ff|FF)$"
+        }
+      ],
+      "replace": "{prev}{ws}do { } while (0);{ws}{next}"
+    }
+  ],
+  "children": {
+    "all": "pow2_remainder_cse_fence"
+  }
+}
