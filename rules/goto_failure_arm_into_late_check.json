@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_failure_arm_into_late_check",
+  "description": "m2c's `if (p != NULL) { ..; if (c) { goto L; } WORK } else { L: FAIL }` written `if (p == NULL) { goto L; } ..; if (c) { L: FAIL } else { WORK }`: KMC GCC 2.7.2 lays blocks out in source order, so the failure arm sits right after the later test (which branches over it), as the target has it, and the earlier null test jumps to it. Case: a 103-instruction N64 sound-table loader (`gcc-2.7.2-kmc -G0 -mips3 -O2 -g`): 1300 -> 731 alone, 100 with guarded_scaled_offset_do_while_record_for, 0 with allocation_lever.",
+  "families": [
+    "goto_failure_arm_into_late_check"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<x>@IDENT@) != NULL\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)^(?P<in>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<succ>[\\s\\S]*?)^(?P=ind)\\}[ \\t]*else[ \\t]*\\{\\s*(?P=lab):[ \\t]*\\n(?P<f>[^{}]*;)\\s*\\}",
+      "replace": "{ind}if ({x} == NULL) {\n{in}goto {lab};\n{ind}}\n{body}{in}if ({c}) {\n{lab}:\n{f}\n{in}} else {\n{succ}{in}}"
+    }
+  ],
+  "children": {
+    "all": "goto_failure_arm_into_late_check"
+  }
+}

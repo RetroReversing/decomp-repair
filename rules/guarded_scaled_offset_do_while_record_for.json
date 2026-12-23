@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_scaled_offset_do_while_record_for",
+  "description": "m2c's guarded loop that fills two members of an array element through a scaled offset local (`i = 0; if ((u32) N > 0U) { off = 0 * 8; do { p = base + off; i += 1; p->a = K; p->b = i; off = i * 8; } while (i < (u32) N); }`) written `for (i = 0; i < (u32) N; i++)` storing through a record with a member array (`((R *) base)->e[i].v`), the stride and member offsets taken from the draft. KMC GCC 2.7.2 then makes the offset induction itself and keeps the base and counter in the target's registers. Case: a 103-instruction N64 sound-table loader (`-O2 -g`): with goto_failure_arm_into_late_check 731 -> 100.",
+  "families": [
+    "guarded_scaled_offset_do_while_record_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if[ \\t]*\\(\\(u32\\)[ \\t]*(?P<n>M2C_FIELD\\([^{};]*?\\)) > 0U\\)[ \\t]*\\{\\s*(?P<off>@IDENT@) = 0 \\* (?P<s>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*do[ \\t]*\\{\\s*(?P<p>@IDENT@) = (?P<g>@IDENT@) \\+ (?P=off);\\s*(?P=i) \\+= 1;\\s*M2C_FIELD\\((?P=p), (?P<t1>@IDENT@) \\*, (?P<a>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) = (?P<v1>-?(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*M2C_FIELD\\((?P=p), (?P<t2>@IDENT@) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) = (?P=i);\\s*(?P=off) = (?P=i) \\* (?P=s);\\s*\\}[ \\t]*while[ \\t]*\\((?P=i) < \\(u32\\)[ \\t]*(?P=n)\\);\\s*\\}",
+      "replace": "{ind}for ({i} = 0; {i} < (u32) {n}; {i}++) {\n{ind}    ((struct { u8 pad[{a}]; union { u8 size[{s}]; {t1} v; } e[1]; } *) {g})->e[{i}].v = {v1};\n{ind}    ((struct { u8 pad[{b}]; union { u8 size[{s}]; {t2} v; } e[1]; } *) {g})->e[{i}].v = {i} + 1;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_scaled_offset_do_while_record_for"
+  }
+}
