@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "thumb_two_global_address_locals",
+  "description": "A pointer and its base word read from two fixed globals (`T *e = D_A; ... base = D_B;`), read through two locals that hold their addresses (`slot = &D_A; anchor = &D_B; e = *slot; ... base = *anchor;`): the target loads both addresses from the pool before either value (`ldr r1, =D_A; ldr r0, =D_B; ldr r5, [r1]; ldr r0, [r0]`), ours loads each address just before its value. The same reads of the same objects. old_agbcc -mthumb-interwork -O2, a GBA object state function: 25 -> 0.",
+  "families": ["thumb_two_global_address_locals"],
+  "archs": ["arm"],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<first>D_[0-9A-Fa-f]{8})[ \\t]*;(?P<mid>[\\s\\S]*?\\b(?P<base>@IDENT@)[ \\t]*=[ \\t]*)(?P<second>D_[0-9A-Fa-f]{8})[ \\t]*;",
+      "replace": "{lead}__typeof__({first}) *__repair_slot = &{first};\n{lead}__typeof__({second}) *__repair_anchor = &{second};\n{lead}{type} *{e} = *__repair_slot;{mid}*__repair_anchor;"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_global_address_locals"
+  }
+}

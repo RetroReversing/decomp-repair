@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "thumb_minus_one_range_predicate",
+  "description": "A 0/-1 range flag built in place (`r = 0; if (v > lo && v < hi) r--; if (r) {`), written as the helper the game inlined: the value is copied into a fresh local before the flag is zeroed (`ldrh r2, [r2, #0xe]; movs r3, #0` in the target, the other way round in ours). Written as a statement expression with `__typeof__`, so the value keeps its type and the program is the same. The flag must not be read again. old_agbcc -mthumb-interwork -O2, a GBA object state function (60 -> 0 with the rest of the match in place); no family found it.",
+  "families": ["thumb_minus_one_range_predicate"],
+  "archs": ["arm"],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P<v>@IDENT@->@IDENT@|@IDENT@\\.@IDENT@|@IDENT@)[ \\t]*>[ \\t]*(?P<lo>@IDENT@)[ \\t]*&&[ \\t]*(?P=v)[ \\t]*<[ \\t]*(?P<hi>@IDENT@)[ \\t]*\\)\\s*\\{?\\s*(?:(?P=r)[ \\t]*--|(?P=r)[ \\t]*-=[ \\t]*1|(?P=r)[ \\t]*=[ \\t]*-1)[ \\t]*;\\s*\\}?\\s*if[ \\t]*\\([ \\t]*(?P=r)[ \\t]*\\)(?![\\s\\S]*?\\b(?P=r)\\b)",
+      "replace": "{lead}if (({ __typeof__({v}) __repair_value = {v}; int __repair_flag = 0; if (__repair_value > {lo} && __repair_value < {hi}) __repair_flag--; __repair_flag; }))"
+    }
+  ],
+  "children": {
+    "all": "thumb_minus_one_range_predicate"
+  }
+}
