@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "wrap_subtract_while_compound",
-  "description": "m2c's endless loop for wrapping an unsigned frame into a length (`v = init; for (;;) { X = v; t = Y; if (v < t) break; v = X + 1 - t; }`) written as the source had it: `X = init; while (X >= Y) { X -= Y - 1; }`, X a u32 access and Y a narrow load. GCC duplicates the test at the entry and cross-jumps the two store-and-compare tails, so the body reloads Y's base pointer and computes `X + 1 - count` with the count the test loaded; no spelling of the endless loop reloads it (600, or 100 with the subtraction split in two). Constant stores between `v = init` and the loop stay ahead of the first store to X, as they ran. v and t must not be named after the loop. Case: hydro-thunder/func_801B6410, an N64 object constructor (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2 -g), 600 -> 0.",
+  "description": "m2c's endless loop for wrapping an unsigned frame into a length (`v = init; for (;;) { X = v; t = Y; if (v < t) break; v = X + 1 - t; }`) written as the source had it: `X = init; while (X >= Y) { X -= Y - 1; }`, X a u32 access and Y a narrow load. GCC duplicates the test at the entry and cross-jumps the two store-and-compare tails, so the body reloads Y's base pointer and computes `X + 1 - count` with the count the test loaded; no spelling of the endless loop reloads it (600, or 100 with the subtraction split in two). Constant stores between `v = init` and the loop stay ahead of the first store to X, as they ran. v and t must not be named after the loop. Case: hydro-thunder/func_801B6410, an N64 object constructor (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2 -g), 600 -> 0. The second site is the loop already written as a while with the step spelled out (`while (X >= Y) { X = X + 1 - Y; }` -> `X -= Y - 1;`, line layout kept): a typed rewrite of hydro-thunder/func_801B6710, a twin of that constructor, 785 -> 0.",
   "families": [
     "wrap_subtract_while_compound"
   ],
@@ -35,6 +35,10 @@
         }
       ],
       "replace": "{mid}{lead}{x} = {init:strip};\n{lead}while ({x} >= {y:strip}) {\n{lead}    {x} -= {y:strip} - 1;\n{lead}}"
+    },
+    {
+      "match": "\\bwhile\\s*\\(\\s*(?P<x>[^;{}=\\n]+?)\\s*>=\\s*(?P<y>[^;{}=\\n]+?)(?P<open>\\s*\\)\\s*\\{\\s*)(?P=x)\\s*=\\s*\\(?\\s*(?P=x)\\s*\\+\\s*1\\s*\\)?\\s*-\\s*(?P=y)\\s*;(?P<close>\\s*\\})",
+      "replace": "while ({x:strip} >= {y:strip}{open}{x:strip} -= {y:strip} - 1;{close}"
     }
   ],
   "children": {
