@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_nested_masked_call_global_and_result_locals",
+  "description": "IDO -O2, order rows only around `flag = 1; g(p, f(K, G) & 0xFF);` with G a byte global: the target loads `lui %hi(G)` before the flag's `li`, and writes `andi $a1, $v0, 0xFF; jal g; move $a0, $sN` where ours has the move first and the andi in the slot. The global was read into a u8 local before the flag's store (on its line: as1 orders by line) and the result is a u8 local. uopt forwards such a local into the argument unless its value spans blocks, so an empty test keeps it coloured $a1 and ugen writes the andi before the move; the test costs no instruction. Read alone 120, test alone 60, together 180 -> 0 (a 321-instruction N64 C++ function, ido-7.1-ncc -O2 -mips2).",
+  "families": [
+    "ido_nested_masked_call_global_and_result_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<flag>@IDENT@)[ \\t]*=[ \\t]*(?P<one>\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<outer>@IDENT@)[ \\t]*\\([ \\t]*(?P<obj>@IDENT@)[ \\t]*,[ \\t]*(?P<inner>@IDENT@)[ \\t]*\\([ \\t]*(?P<first>\\w+)[ \\t]*,[ \\t]*(?P<glob>@IDENT@)[ \\t]*\\)[ \\t]*&[ \\t]*(?:0x[fF]{2}|255)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "glob",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$a1, \\$v0, 0x[fF]{2}\\njal {outer}\\n(?:or|move|addu) \\$a0, "
+        }
+      ],
+      "replace": "{lead}{ u8 __value = {glob}; u8 __result; {flag} = {one};\n{lead}__result = {inner}({first}, __value);\n{lead}if (__result) {}\n{lead}{outer}({obj}, __result); }"
+    }
+  ],
+  "children": {
+    "all": "ido_nested_masked_call_global_and_result_locals"
+  }
+}
