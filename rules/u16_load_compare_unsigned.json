@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "u16_load_compare_unsigned",
+  "description": "m2c's `(s32) t < K` on a `t` just read from a halfword (`t = M2C_FIELD(p, u16 *, off);`), written `(u32) t < K`: the target tests it with `sltiu`, not `slti`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 134-instruction N64 four-state transition: 200 -> 0 once the state ladder was written as the target lays it out.",
+  "families": [
+    "u16_load_compare_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?P<var>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([^;]*?,[ \\t]*u16[ \\t]*\\*[ \\t]*,[^;]*?\\);\\s*if[ \\t]*\\([ \\t]*)\\(s32\\)[ \\t]*(?P=var)[ \\t]*<[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)",
+      "replace": "{head}(u32) {var} < {k}"
+    }
+  ],
+  "children": {
+    "all": "u16_load_compare_unsigned"
+  }
+}
