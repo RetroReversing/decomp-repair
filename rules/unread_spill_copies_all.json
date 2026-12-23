@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "unread_spill_copies_all",
+  "description": "m2c spill names assigned one or several times and never read (`sp58 = var_t0; .. sp58 = (s32) arg8;`), every such name and its declaration taken out in one child. unread_scalar_copy_drop takes only a name set once, one name a child.",
+  "families": [
+    "unread_spill_copies_all"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>sp[0-9A-F]+|temp_\\w+|var_\\w+)[ \\t]*=[ \\t]*(?:\\((?:s32|u32)\\)[ \\t]*)?(?!\\d)(?:(?!\\b(?P=v)\\b)[\\w.\\[\\] \\t]|->)+;[ \\t]*\\n(?![^\\0]*\\b(?P=v)\\b(?![ \\t]*=(?!=)))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\b(?![ \\t]*(?:=(?!=)|;|,))|(?:=|\\breturn)[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?{v}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[=+\\-*/(][^;{}\\n]*,[ \\t]*{v}\\b"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "unread_spill_copies_all"
+  }
+}
