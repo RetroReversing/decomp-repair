@@ -802,6 +802,38 @@ fn require_all_sites_and_drop_unused_keep_a_child_whole() {
 }
 
 #[test]
+fn a_site_declares_a_local_at_the_head_of_the_body() {
+    let text = r#"{"schema": 1, "id": "head", "families": ["head", "head_one"], "sites": [
+      {"match": "\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-F]+)\\)", "replace": "(__at_{k})", "declare": "u8 *__at_{k} = {p} + {k};"}],
+      "children": {"all": "head", "each": {"family": "head_one", "when_sites_over": 1, "max": 4}}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "head.json").unwrap();
+    let source = "void f(u8 *a) {\n    s32 i, j[2];\n    struct S *s = 0;\n\n    g((a + 0x10));\n    h((a + 0x10), (a + 0x20));\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    // one declaration per text, after the leading declarations
+    assert_eq!(
+        got[0].1,
+        "void f(u8 *a) {\n    s32 i, j[2];\n    struct S *s = 0;\n\n    u8 *__at_0x10 = a + 0x10;\n    u8 *__at_0x20 = a + 0x20;\n    g((__at_0x10));\n    h((__at_0x10), (__at_0x20));\n}\n"
+    );
+    // a child of one site carries that site's declaration only
+    assert!(got.iter().any(|(_, c)| c.contains("u8 *__at_0x20 = a + 0x20;\n    g((a + 0x10));")), "{got:?}");
+    // a body that opens with a statement takes the declaration first
+    let plain = rule.apply("void f(u8 *a) {\n    g((a + 0x10));\n}\n", "f", "", "");
+    assert_eq!(plain[0].1, "void f(u8 *a) {\n    u8 *__at_0x10 = a + 0x10;\n    g((__at_0x10));\n}\n");
+}
+
+#[test]
+fn a_declare_that_is_not_one_declaration_line_is_refused() {
+    for (declare, word) in [("u8 *p = {q}", "declare"), ("u8 *p = {q};\nu8 *r;", "declare"), ("u8 *p = {nope};", "nope")] {
+        let rule = json::parse(&format!(
+            r#"{{"schema": 1, "id": "head", "families": ["head"], "sites": [{{"match": "(?P<q>@IDENT@) \\+ 1", "replace": "p", "declare": {}}}], "children": {{"all": "head"}}}}"#,
+            Json::Str(declare.to_string()).to_string()
+        ))
+        .unwrap();
+        refused(&rule, word);
+    }
+}
+
+#[test]
 fn declared_type_byte_array_reads_the_files_externs() {
     let text = r#"{"schema": 1, "id": "idx", "families": ["idx"], "sites": [
       {"match": "M2C_FIELD\\((?P<g>@IDENT@), u8 \\*, 2\\)", "where": [{"declared_type": {"group": "g", "kind": "byte_array"}}], "replace": "{g}[2]"}],

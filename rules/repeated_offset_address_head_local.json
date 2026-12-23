@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "repeated_offset_address_head_local",
+  "description": "An address written twice as `p + K` in one run of statements (two call arguments, a store's and a call's operand), held in a local declared at the head of the function: `void *__addr_p_K = p + K;` and both uses through it. IDO 7.1 -O2's uopt numbers its values in the order they first appear, and spills call-crossing temporaries in that order; a local set at the head is a value of its own from the first statement, so the address takes its spill slot first. Case: an N64 flight game's mode handler (IDO 7.1 -O2 -mips2, 133 instructions) passing `arg0 + 0x3570` to two calls of a branch where an earlier branch already held it in a block local: the three call-crossing addresses spilled at 0x24/0x28/0x2c for the target's 0x20/0x24/0x2c, 5 -> 0. Only where both uses are whole operands (a call's argument: after a call's `(` or a `,`, before `,` or `)` not followed by `->`, `.` or `[`) with no brace between them. Every pair in one child, then each alone.",
+  "families": [
+    "repeated_offset_address_head_local",
+    "repeated_offset_address_head_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<pre>(?:(?<=\\w)\\(|,)\\s*)(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)(?P<mid>\\s*(?:,|\\)(?!\\s*(?:->|\\[|\\.)))[^{}]*?(?:(?<=\\w)\\(|,)\\s*)(?P=p)\\s*\\+\\s*(?P=k)\\b(?=\\s*(?:,|\\)(?!\\s*(?:->|\\[|\\.))))",
+      "replace": "{pre}__addr_{p}_{k}{mid}__addr_{p}_{k}",
+      "declare": "void *__addr_{p}_{k} = {p} + {k};"
+    }
+  ],
+  "children": {
+    "all": "repeated_offset_address_head_local",
+    "each": {
+      "family": "repeated_offset_address_head_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
