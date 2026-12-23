@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "thumb_fixed_record_member_symbol",
+  "description": "A draft's record at a fixed GBA work-RAM address (`(((struct FixedRec_030053A8 *)0x030053A8)->m0) = 0x100;`) written through the record's own symbol (`extern struct FixedRec_030053A8 D_030053A8;`). With the literal address old_agbcc derives a nearby second record from the first (`subs r0, #8`) and keeps other registers; the target's literal pool holds each address and it loads each with `ldr`. A table-initialiser (old_agbcc -mthumb-interwork -O2, 122 instructions): with the store order right and the pointer temps folded away, casts 950, symbols 0.",
+  "families": [
+    "thumb_fixed_record_member_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\(\\(struct (?P<t>@IDENT@) \\*\\)0x(?P<a>0[23][0-9A-F]{6})\\)->(?P<m>@IDENT@)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern struct {t} D_{a};",
+      "replace": "(D_{a}).{m}"
+    }
+  ],
+  "children": {
+    "all": "thumb_fixed_record_member_symbol"
+  }
+}
