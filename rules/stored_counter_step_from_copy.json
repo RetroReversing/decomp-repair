@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "stored_counter_step_from_copy",
+  "description": "A 16-bit counter stored into a record field and then stepped (`rec->slot = G; G++;`), stepped from the field instead (`G = rec->slot + 1;`): old_agbcc reloads G after the field store, the original wrote the step from the value it had just stored (a GBA object-record constructor, 240 -> 0). Only where the field is 16 bits wide, so the low 16 bits of the step are the same.",
+  "families": [
+    "stored_counter_step_from_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<field>M2C_FIELD\\([^;{}\\n]*,\\s*[us]16\\s*\\*\\s*,[^;{}\\n]*\\))\\s*=\\s*(?P<g>\\*\\s*\\(\\s*[us]16\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+)\\s*;\\s*\\n(?P<lead2>[ \\t]*)(?P=g)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=g)\\s*\\+\\s*1)\\s*;",
+      "replace": "{lead}{field} = {g};\n{lead2}{g} = {field} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<field>(?P<base>@IDENT@)->(?P<member>@IDENT@))\\s*=\\s*(?P<g>\\*\\s*\\(\\s*[us]16\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+)\\s*;\\s*\\n(?P<lead2>[ \\t]*)(?P=g)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=g)\\s*\\+\\s*1)\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "u16|s16|unsigned short|short"
+          }
+        }
+      ],
+      "replace": "{lead}{field} = {g};\n{lead2}{g} = {field} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<field>(?P<base>@IDENT@)->(?P<member>@IDENT@))\\s*=\\s*(?P<g>[A-Za-z_]\\w*)\\s*;\\s*\\n(?P<lead2>[ \\t]*)(?P=g)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=g)\\s*\\+\\s*1)\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "u16|s16|unsigned short|short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16|s16|unsigned short|short"
+          }
+        }
+      ],
+      "replace": "{lead}{field} = {g};\n{lead2}{g} = {field} + 1;"
+    }
+  ],
+  "children": {
+    "all": "stored_counter_step_from_copy"
+  }
+}
