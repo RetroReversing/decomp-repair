@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "goto_once_flag_retest_while",
+  "description": "m2c's loop that runs while a test holds and no flag is set, `if (C) { loop: if (v == 0) { ..; v = K; if (C) { goto loop; } } }`, written as `while (C) { if (v != 0) { break; } ..; v = K; }`. The same program: the goto form does not give GCC the loop, so the flag test and the back branch come out elsewhere. Case: an N64 path-cursor setup (KMC GCC 2.7.2 -O2 -g).",
+  "families": [
+    "goto_once_flag_retest_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|switch|case|return)\\b)[\\s\\S])*?)^(?P<sind>[ \\t]*)(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[1-9]\\d*)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=cond)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P=loop)[ \\t]*;\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{ind}while ({cond}) {\n{ind}    if ({v} != 0) {\n{ind}        break;\n{ind}    }\n{body}{sind}{v} = {k};\n{ind}}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v2",
+            "of": [
+              "v"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_once_flag_retest_while"
+  }
+}
