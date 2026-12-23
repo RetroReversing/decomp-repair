@@ -43,14 +43,33 @@
 //! other locals follow the named ones. A plain one nothing reads (`f32 temp;`, a search's `s32 __repair_unused_frame_0;`)
 //! has a home as well and makes the frame larger, so when there is one, each child comes without those first, then
 //! with them (27 -> 0 on a 138-instruction updater, whose hole of seven words was between `sp38` and `sp18`).
+//!
+//! A local kept in a register has a home at `-O1` too, so the holes are often the draft's own `register` locals: one more
+//! child takes the `register` and `spXX` locals out of inner blocks, drops the scalars nothing reads and fills the holes
+//! from the top down with the remaining locals, those named after `$s0`..`$s7` first and in that order, with a pad only
+//! where none is left (N64 IDO 5.3 `-O1 -mips1`, a 231-instruction spawner, 70 -> 0; each of those edits alone is worse).
+//!
+//! An array or a word can't end a hole at a halfword or byte home (`s16 sp84` with calls writing the 22 bytes above it),
+//! so that hole is words, then a halfword or byte pad down to the home (`s32 pad88[5]; s16 pad86; s16 sp84;`, 232 -> 0).
+//!
+//! The same pad is offered in an inner block, where the frame says nothing about the homes, when the code itself writes past
+//! the named scalars: `bzero((u8 *)&sp7C + 0xE, 0x10)` beside `s16 sp84; s32 sp80; s32 sp7C;` is a record that ends at 0x9A,
+//! of which m2c named three members (`written_past`; the 232 -> 0 above).
+//!
+//! Gaps and a pad below the lowest home can each leave the score unchanged and be exact together, so children with both
+//! are offered: the whole room below that home and one and two words less, which ugen may keep for itself (a
+//! 5608-instruction screen, 2884 -> 0 with a room of five words and three or four declared). Pads this module declared
+//! before (`pad6C`) are dropped first, so a second run lays the frame out again instead of padding its pads.
+//!
 //! Sizes come from scalar and pointer types and from the simple typedefs of the header and the file (aliases and
 //! structs of such members, `OSMesg` and `OSMesgQueue` here); a local of any other type keeps its home unchecked.
 //! Hypothesis (IDO is proprietary): the same top-down layout holds at `-O2` for the locals that stay in memory;
 //! the children are judged as usual.
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::csource::find;
-use super::declaration_front::declaration_block;
+use super::declaration_front::{declaration_block_of, is_declaration};
+use super::pattern_repairs::{finditer, re};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "ido_sp_frame_gaps";
@@ -239,9 +258,34 @@ fn struct_shape(members: &str, types: &Types) -> Option<(usize, usize, bool)> {
     (size > 0).then(|| (size.div_ceil(align) * align, align, true))
 }
 
+/// `struct [tag] { members } name;` on one line, with members `struct_shape` can lay out.
+fn parse_inline_struct(line: &str, body: &str, types: &Types) -> Option<Local> {
+    let rest = body.strip_prefix("struct")?;
+    let (open, close) = (rest.find('{')?, rest.rfind('}')?);
+    let (tag, name) = (rest[..open].trim(), rest.get(close + 1..)?.trim());
+    if !tag.chars().all(is_ident) || name.is_empty() || !name.chars().all(is_ident) {
+        return None;
+    }
+    let (elem, elem_align, aggregate) = struct_shape(rest.get(open + 1..close)?, types)?;
+    Some(Local {
+        line: line.to_string(),
+        indent: line.chars().take_while(|c| c.is_whitespace() && *c != '\n').collect(),
+        ty: body[..body.len() - name.len()].trim().to_string(),
+        name: name.to_string(),
+        count: None,
+        elem: Some(elem),
+        elem_align,
+        aggregate,
+        offset: parse_hex_offset(name),
+    })
+}
+
 /// `TYPE name;` or `TYPE name[N];`, one declarator, no initializer.
 pub(super) fn parse_local(line: &str, types: &Types) -> Option<Local> {
     let body = line.trim().strip_suffix(';')?;
+    if let Some(local) = parse_inline_struct(line, body, types) {
+        return Some(local);
+    }
     if body.contains(['=', ',', '(', '{', '}'])
         || ["static ", "extern ", "typedef ", "struct {", "union "].iter().any(|p| body.starts_with(p))
     {
@@ -292,8 +336,55 @@ pub(super) fn place(cursor: usize, size: usize, align: usize) -> Option<usize> {
 enum Fix {
     /// An unused pad of this many bytes declared just above the local.
     Pad(usize),
+    /// Words, then a halfword or byte pad or both, down to a home no array can end above.
+    PadTail,
     /// The local grown to this many elements.
     Grow(usize),
+}
+
+/// The names the pads get: `pad` and the offset each starts at, never one the file has.
+pub(super) struct Pads<'a> {
+    pub(super) taken: &'a HashSet<String>,
+}
+
+impl Pads<'_> {
+    fn name(&self, at: usize) -> String {
+        let mut pad = format!("pad{at:X}");
+        while self.taken.contains(&pad) {
+            pad.push('_');
+        }
+        pad
+    }
+
+    /// The pad declarations above `local`, whose neighbour above starts at `cursor`.
+    fn above(&self, local: &Local, fix: &Fix, cursor: usize) -> String {
+        let (indent, end) = (&local.indent, local.offset.unwrap() + local.size().unwrap_or(0));
+        let words_at = end.div_ceil(4) * 4;
+        match fix {
+            Fix::Grow(_) => String::new(),
+            Fix::Pad(bytes) if bytes % 4 == 0 => format!("{indent}s32 {}[{}];\n", self.name(words_at), bytes / 4),
+            Fix::Pad(bytes) => format!("{indent}u8 {}[{bytes:#X}];\n", self.name(words_at)),
+            Fix::PadTail => {
+                let mut out = String::new();
+                let words = (cursor / 4).saturating_sub(words_at / 4);
+                if words > 0 {
+                    out.push_str(&format!("{indent}s32 {}[{words}];\n", self.name(words_at)));
+                }
+                if end.div_ceil(2) * 2 < words_at {
+                    out.push_str(&format!("{indent}s16 {};\n", self.name(end.div_ceil(2) * 2)));
+                }
+                if end % 2 == 1 {
+                    out.push_str(&format!("{indent}u8 {};\n", self.name(end)));
+                }
+                out
+            }
+        }
+    }
+}
+
+/// The pad that puts a scalar at a home whose end no word boundary meets.
+fn tail_fix(local: &Local, home: usize) -> Option<Fix> {
+    (local.count.is_none() && !local.aggregate && (home + local.size()?) % 4 != 0).then_some(Fix::PadTail)
 }
 
 fn pad_fix(cursor: usize, size: usize, align: usize, home: usize) -> Option<Fix> {
@@ -400,7 +491,7 @@ fn layout(sp: &[Local], top: Option<usize>, prefer_pad: bool, code: &str) -> Vec
         fixes[i] = if local.count.is_none() {
             // A scalar keeps its shape unless no pad can place it and its address is taken (a `u16 sp30` read
             // through `&sp30` was a four-controller `OSContPad` array).
-            pad().or_else(|| if address_taken(code, &local.name) { grow() } else { None })
+            pad().or_else(|| if address_taken(code, &local.name) { grow() } else { tail_fix(local, home) })
         } else if prefer_pad {
             pad().or_else(grow)
         } else {
@@ -410,17 +501,173 @@ fn layout(sp: &[Local], top: Option<usize>, prefer_pad: bool, code: &str) -> Vec
     fixes
 }
 
+/// `register T name;` and `T spXX;` declared in inner blocks of `code`, with `code` without them. A name declared twice,
+/// or used before its declaration, stays where it is.
+fn hoist(code: &str, types: &Types) -> (Vec<Local>, String) {
+    let (mut found, mut out, mut from) = (Vec::new(), String::with_capacity(code.len()), 0);
+    let mut start = 0;
+    for (at, c) in code.char_indices() {
+        if !matches!(c, ';' | '{' | '}') {
+            continue;
+        }
+        let end = at + 1;
+        let statement = &code[start..end];
+        let lead = start + (statement.len() - statement.trim_start().len());
+        start = end;
+        if c != ';' || lead >= end {
+            continue;
+        }
+        let text = &code[lead..end];
+        if !is_declaration(text) {
+            continue;
+        }
+        let Some(mut local) = parse_local(text, types) else { continue };
+        let register = local.ty.split_whitespace().next() == Some("register");
+        let once = |code: &str| code.split(|c: char| !is_ident(c)).filter(|w| *w == local.name).count();
+        let declared_again = [" ", "*"].iter().any(|before| {
+            code[end..].match_indices(&format!("{before}{};", local.name)).any(|(k, _)| {
+                let line = code[..end + k].rfind([';', '{', '}']).map_or(0, |p| p + 1);
+                is_declaration(&code[line..end + k + local.name.len() + 2])
+            })
+        });
+        if !(register || local.offset.is_some()) || local.elem.is_none() || once(&code[..lead]) > 0 || declared_again {
+            continue;
+        }
+        out.push_str(&code[from..lead]);
+        from = end;
+        local.indent = "    ".into();
+        local.line = format!("    {text}\n");
+        found.push(local);
+    }
+    out.push_str(&code[from..]);
+    (found, out)
+}
+
+/// N of a local m2c named after `$sN` (`temp_s4`, `var_s2_3`): the order the original's registers were given out in.
+fn saved_register(name: &str) -> usize {
+    name.match_indices("_s")
+        .find_map(|(at, _)| {
+            let mut after = name[at + 2..].chars();
+            let digit = after.next()?.to_digit(8)?;
+            after.next().map_or(true, |c| c == '_').then_some(digit as usize)
+        })
+        .unwrap_or(8)
+}
+
+/// The declarations with every hole above a local's home (`offset`, highest first) filled from the top down by
+/// `fillers`, by a pad where none fits, and how many fillers took one. The fillers left over follow.
+pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: &Pads) -> Option<(String, usize)> {
+    let mut left: Vec<&Local> = fillers.iter().collect();
+    let (mut block, mut above) = (String::new(), top);
+    for local in sp {
+        let home = local.offset?;
+        if let (Some(mut cursor), Some(size), Some(align)) = (above, local.size(), local.align()) {
+            while place(cursor, size, align).is_some_and(|at| at > home) {
+                let fits = |filler: &&Local| {
+                    let low = place(cursor, filler.size()?, filler.align()?)?;
+                    (place(low, size, align)? >= home).then_some(low)
+                };
+                if let Some((k, low)) = left.iter().enumerate().find_map(|(k, filler)| Some((k, fits(filler)?))) {
+                    block.push_str(&left.remove(k).line);
+                    cursor = low;
+                    continue;
+                }
+                if cursor - home <= MAX_GAP {
+                    if let Some(fix) = pad_fix(cursor, size, align, home).or_else(|| tail_fix(local, home)) {
+                        block.push_str(&pads.above(local, &fix, cursor));
+                    }
+                }
+                break;
+            }
+        }
+        block.push_str(&local.line);
+        above = Some(home);
+    }
+    let used = fillers.len() - left.len();
+    left.iter().for_each(|local| block.push_str(&local.line));
+    Some((block, used))
+}
+
+/// The function with room above the named scalars of a record whose further bytes the code reaches as `&spXX + K`: the
+/// record's end is what a call with a constant length or a field read past the scalar says.
+fn written_past(body: &str, types: &Types, pads: &Pads) -> Option<String> {
+    let number = r"(0[xX][0-9a-fA-F]+|\d+)";
+    let text = cs(body);
+    let part = |m: &[Option<usize>], k: usize| text[m[2 * k].unwrap()..m[2 * k + 1].unwrap()].iter().collect::<String>();
+    let mut ends: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut reach = |base: String, end: usize| {
+        if let Some(home) = parse_hex_offset(&base) {
+            let to = ends.entry(home).or_insert(0);
+            *to = (*to).max(home + end);
+        }
+    };
+    let sized = re(&format!(r"\b\w+\(\s*\([us]8 \*\)\s*\(?&(sp[0-9A-Fa-f]+) \+ {number}\)?, (?:0, )?{number}\)"));
+    for m in finditer(&sized, &text, 0, text.len()) {
+        reach(part(&m, 1), parse_int(&part(&m, 2))? + parse_int(&part(&m, 3))?);
+    }
+    let field = re(&format!(r"\bM2C_FIELD\(&(sp[0-9A-Fa-f]+), ([\w ]+?\**) ?\*, {number}\)"));
+    for m in finditer(&field, &text, 0, text.len()) {
+        reach(part(&m, 1), parse_int(&part(&m, 3))? + type_shape(&part(&m, 2), types)?.0);
+    }
+    let mut lines: Vec<String> = body.split_inclusive('\n').map(str::to_string).collect();
+    let locals: Vec<Option<Local>> =
+        lines.iter().map(|l| if is_declaration(l) { parse_local(l, types).filter(|l| l.offset.is_some()) } else { None }).collect();
+    let mut above: Vec<(usize, String)> = vec![];
+    for (home, end) in ends {
+        // the scalars that lie on one another from the address up, all declared in the one run of lines
+        let Some(mut at) = locals.iter().position(|l| l.as_ref().is_some_and(|l| l.offset == Some(home) && l.count.is_none())) else { continue };
+        let start = locals[..at].iter().rposition(Option::is_none).map_or(0, |k| k + 1);
+        let stop = locals[at..].iter().position(Option::is_none).map_or(locals.len(), |k| at + k);
+        let mut top = home + locals[at].as_ref()?.size()?;
+        while let Some(next) = (start..stop).find(|&k| locals[k].as_ref().is_some_and(|l| l.offset == Some(top) && l.count.is_none())) {
+            at = next;
+            top += locals[at].as_ref()?.size()?;
+        }
+        let past = end > top;
+        let end = end.next_multiple_of(4);
+        let shared = locals.iter().flatten().any(|l| l.offset.is_some_and(|o| (top..end).contains(&o)));
+        if past && !shared && end - top <= MAX_GAP {
+            above.push((at, pads.above(locals[at].as_ref()?, &Fix::PadTail, end)));
+        }
+    }
+    if above.is_empty() {
+        return None;
+    }
+    for (at, pad) in above {
+        lines[at].insert_str(0, &pad);
+    }
+    Some(lines.concat())
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = homes(source, name, header, asm);
+    let Some((start, end)) = find(source, name) else { return out };
+    let types = typedefs(&header.iter().chain(source[..start].iter()).collect::<String>());
+    let text: String = source.iter().collect();
+    let taken: HashSet<String> = text.split(|c: char| !is_ident(c)).map(String::from).collect();
+    if let Some(body) = written_past(&source[start..end].iter().collect::<String>(), &types, &Pads { taken: &taken }) {
+        let child: Vec<char> = source[..start].iter().copied().chain(body.chars()).chain(source[end..].iter().copied()).collect();
+        if !out.iter().any(|(_, t)| *t == child) {
+            out.push((cs(FAMILY), child));
+        }
+    }
+    out
+}
+
+fn homes(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((start, end)) = find(source, name) else { return vec![] };
     let body: String = source[start..end].iter().collect();
-    let Some((lines, decl_start, decl_end)) = declaration_block(&body) else { return vec![] };
-    if decl_end <= decl_start {
-        return vec![];
-    }
     let types = {
         let text: String = header.iter().chain(source[..start].iter()).collect();
         typedefs(&text)
     };
+    let declares = |line: &str| {
+        is_declaration(line) || line.trim().strip_suffix(';').is_some_and(|b| parse_inline_struct(line, b, &types).is_some())
+    };
+    let Some((lines, decl_start, decl_end)) = declaration_block_of(&body, declares) else { return vec![] };
+    if decl_end <= decl_start {
+        return vec![];
+    }
     let mut locals = Vec::new();
     for line in &lines[decl_start..decl_end] {
         if line.trim().is_empty() {
@@ -450,6 +697,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let original: String = lines[decl_start..decl_end].concat();
 
     let read: HashSet<&str> = tail.split(|c: char| !is_ident(c)).collect();
+    // The pads of an earlier run are laid out again, not padded.
+    let own_pad = |l: &Local| {
+        let hex = l.name.strip_prefix("pad").map(|h| h.trim_end_matches('_'));
+        hex.is_some_and(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_hexdigit())) && !read.contains(l.name.as_str())
+    };
+    let (own, rest): (Vec<Local>, Vec<Local>) = rest.into_iter().partition(own_pad);
+    let taken: HashSet<String> = taken.into_iter().filter(|t| !own.iter().any(|l| &l.name == t)).collect();
+    let pads = Pads { taken: &taken };
     // An array nothing reads may be the frame's own padding, so only scalars go.
     let used: Vec<Local> = rest.iter().filter(|l| l.count.is_some() || read.contains(l.name.as_str())).cloned().collect();
     let mut others = vec![&used];
@@ -466,20 +721,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         }
         let mut block = String::new();
         let mut code = tail.clone();
+        let mut above = top.unwrap_or(0);
         for (local, fix) in sp.iter().zip(&fixes) {
             match fix {
-                Some(Fix::Pad(bytes)) => {
-                    let low = local.offset.unwrap() + local.size().unwrap_or(0);
-                    let low = (low + 3) & !3;
-                    let mut pad = format!("pad{low:X}");
-                    while taken.contains(&pad) {
-                        pad.push('_');
-                    }
-                    if bytes % 4 == 0 {
-                        block.push_str(&format!("{}s32 {pad}[{}];\n", local.indent, bytes / 4));
-                    } else {
-                        block.push_str(&format!("{}u8 {pad}[{bytes:#X}];\n", local.indent));
-                    }
+                Some(fix @ (Fix::Pad(_) | Fix::PadTail)) => {
+                    block.push_str(&pads.above(local, fix, above));
                     block.push_str(&local.line);
                 }
                 Some(Fix::Grow(count)) => {
@@ -490,6 +736,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
                 }
                 None => block.push_str(&local.line),
             }
+            above = local.offset.unwrap();
         }
         // The draft's other locals keep homes too: below the named ones, where they push no `spXX` home.
         for others in &others {
@@ -502,42 +749,48 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    // The holes as the draft's own locals, the ones in inner blocks too.
+    {
+        let (hoisted, code) = hoist(&tail, &types);
+        let (inner_sp, inner): (Vec<Local>, Vec<Local>) = hoisted.into_iter().partition(|l| l.offset.is_some());
+        let mut named: Vec<Local> = sp.iter().cloned().chain(inner_sp).collect();
+        named.sort_by(|a, b| b.offset.cmp(&a.offset));
+        let mut fillers: Vec<Local> = used.iter().cloned().chain(inner).collect();
+        fillers.sort_by_key(|l| saved_register(&l.name));
+        if !named.windows(2).any(|w| w[0].offset == w[1].offset) {
+            if let Some((block, 1..)) = filled(&named, &fillers, top, &pads) {
+                if seen.insert(block.clone() + &code) {
+                    out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{code}{suffix}"))));
+                }
+            }
+        }
+    }
     let lowest = &sp[sp.len() - 1];
-    // The frame's size and the named homes fix the whole layout: drop the arrays nothing reads (an earlier guess at the
-    // frame), pad down to each home, then pad from the lowest home to where the saved registers end.
+    // The frame's size and the named homes fix the whole layout: drop the locals nothing reads (an earlier guess at the
+    // frame), pad down to each home, then pad from the lowest home to where the saved registers end, or a little less.
     let kept: Vec<&Local> = rest.iter().filter(|l| read.contains(l.name.as_str())).collect();
     let fixes = layout(&sp, top, true, &tail);
     let kept_bytes: Option<usize> = kept.iter().map(|l| l.size().map(|s| (s + 3) & !3)).sum();
-    if let (true, Some(saved), Some(kept_bytes), Some(low)) =
-        (top.is_some() && kept.len() < rest.len(), saved_end(&asm), kept_bytes, lowest.offset)
-    {
-        let bytes = (low & !3).checked_sub(saved + kept_bytes).filter(|b| (4..=MAX_GAP).contains(b));
-        if let (Some(bytes), false) = (bytes, fixes.iter().any(|f| matches!(f, Some(Fix::Grow(_))))) {
-            let mut block = String::new();
+    if let (Some(top), Some(saved), Some(kept_bytes), Some(low)) = (top, saved_end(&asm), kept_bytes, lowest.offset) {
+        let words = (low & !3).checked_sub(saved + kept_bytes).filter(|b| *b <= MAX_GAP).map_or(0, |b| b / 4);
+        let moved = !own.is_empty() || kept.len() < rest.len() || fixes.iter().any(Option::is_some);
+        if moved && !fixes.iter().any(|f| matches!(f, Some(Fix::Grow(_)))) {
+            let (mut block, mut above) = (String::new(), top);
             for (local, fix) in sp.iter().zip(&fixes) {
-                if let Some(Fix::Pad(above)) = fix {
-                    let mut pad = format!("pad{:X}", (local.offset.unwrap() + local.size().unwrap_or(0) + 3) & !3);
-                    while taken.contains(&pad) {
-                        pad.push('_');
-                    }
-                    if above % 4 == 0 {
-                        block.push_str(&format!("{}s32 {pad}[{}];\n", local.indent, above / 4));
-                    } else {
-                        block.push_str(&format!("{}u8 {pad}[{above:#X}];\n", local.indent));
-                    }
+                if let Some(fix) = fix {
+                    block.push_str(&pads.above(local, fix, above));
                 }
                 block.push_str(&local.line);
+                above = local.offset.unwrap();
             }
             for local in &kept {
                 block.push_str(&local.line);
             }
-            let mut pad = format!("pad{saved:X}");
-            while taken.contains(&pad) {
-                pad.push('_');
-            }
-            block.push_str(&format!("{}s32 {pad}[{}];\n", lowest.indent, bytes / 4));
-            if seen.insert(block.clone() + &tail) {
-                out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{tail}{suffix}"))));
+            for words in (1..=words).rev().take(3) {
+                let block = format!("{block}{}s32 {}[{words}];\n", lowest.indent, pads.name(saved));
+                if seen.insert(block.clone() + &tail) {
+                    out.push((cs(FAMILY), cs(&format!("{prefix}{head}{block}{tail}{suffix}"))));
+                }
             }
         }
     }
@@ -546,10 +799,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let room = saved_end(&asm).zip(lowest.offset).filter(|(saved, low)| low.saturating_sub(*saved) >= 4);
     if fits && layout(&sp, top, true, &tail).iter().all(Option::is_none) {
         if let Some((saved, _)) = room {
-            let mut pad = format!("pad{saved:X}");
-            while taken.contains(&pad) {
-                pad.push('_');
-            }
+            let pad = pads.name(saved);
             let named: String = sp.iter().map(|l| l.line.as_str()).collect();
             for words in ["", "[2]"] {
                 for others in &others {
@@ -675,8 +925,7 @@ void f(void) {
 
     #[test]
     fn never_makes_an_array_of_a_scalar_whose_address_is_not_taken() {
-        // sp30 under sp48 needs an array to start at 0x30, but nothing takes its address: no fix for it, and with
-        // no other hole there is no child.
+        // sp30 under sp48 needs an array to start at 0x30, but nothing takes its address: words and a halfword above it.
         let src = "\
 void f(void) {
     u16 sp48;
@@ -684,7 +933,9 @@ void f(void) {
     g(sp48, sp30);
 }
 ";
-        assert!(children(src).is_empty());
+        let res = children(src);
+        assert_eq!(res.len(), 1, "{res:#?}");
+        assert!(res[0].contains("    u16 sp48;\n    s32 pad34[5];\n    s16 pad32;\n    u16 sp30;\n    g(sp48, sp30);"), "{}", res[0]);
     }
 
     #[test]
@@ -744,8 +995,10 @@ void f(void *arg0) {
 }
 ";
         let res = with_asm(src, "glabel f\n/* 0 80000000 27BDFFB8 */  addiu      $sp, $sp, -0x48\nsw $ra, 0x14($sp)\n");
-        assert_eq!(res.len(), 1, "{res:#?}");
-        assert!(res[0].contains("{\n    s32 pad20[10];\n    s16 sp1E;\n    s16 sp1C;\n"), "{}", res[0]);
+        assert_eq!(res.len(), 2, "{res:#?}");
+        assert!(res[0].contains("{\n    s32 pad20[10];\n    s16 sp1E;\n    s16 sp1C;\n\n"), "{}", res[0]);
+        // The word between the lowest home and the saved $ra as well.
+        assert!(res[1].contains("{\n    s32 pad20[10];\n    s16 sp1E;\n    s16 sp1C;\n    s32 pad18[1];\n"), "{}", res[1]);
         // The frame already ends at the first home, or its size is unknown: nothing to pad.
         assert!(with_asm(src, "addiu $sp, $sp, -0x20\n").is_empty());
         assert!(with_asm(src, "addiu $v0, $sp, -0x48\n").is_empty() && children(src).is_empty());
@@ -786,9 +1039,105 @@ void f(void *arg0) {
 }
 ";
         let res = with_asm(src, "addiu $sp, $sp, -0x40\n");
-        assert_eq!(res.len(), 2, "{res:#?}");
+        assert_eq!(res.len(), 3, "{res:#?}");
         let homes = "    f32 sp3C;\n    f32 sp38;\n    s32 pad1C[7];\n    f32 sp18;\n";
         assert!(res[0].contains(&format!("{{\n{homes}    f32 kept;\n    s32 room[2];\n    sp18 =")), "{}", res[0]);
         assert!(res[1].contains(&format!("{{\n{homes}    s32 __repair_unused_frame_0;\n    f32 temp;\n")), "{}", res[1]);
+        // The hole filled with the two that are read, a pad for the rest of it.
+        assert!(res[2].contains("{\n    f32 sp3C;\n    f32 sp38;\n    f32 kept;\n    s32 room[2];\n    s32 pad1C[4];\n    f32 sp18;\n    sp18 ="), "{}", res[2]);
+    }
+
+    #[test]
+    fn fills_the_holes_with_the_drafts_own_register_locals() {
+        let src = "\
+void f(s32 arg0) {
+    register u8 *var_s0;
+    register s32 temp_s2;
+    struct triple { s32 w[3]; } sp38;
+    s8 temp_t5;
+    struct { s16 x, y, z; } sp28;
+
+    var_s0 = g(&sp38, &sp28);
+    { register u8 temp_s1; h(var_s0);
+    temp_s1 = *var_s0;
+    temp_s2 = temp_s1;
+    }
+}
+";
+        let res = with_asm(src, "addiu $sp, $sp, -0x48\nsw $ra, 0x14($sp)\njal g\n");
+        let want = "\
+void f(s32 arg0) {
+    register u8 *var_s0;
+    struct triple { s32 w[3]; } sp38;
+    register u8 temp_s1;
+    register s32 temp_s2;
+    struct { s16 x, y, z; } sp28;
+
+";
+        let child = res.iter().find(|c| c.starts_with(want)).unwrap_or_else(|| panic!("{res:#?}"));
+        assert!(child.contains("    {  h(var_s0);\n    temp_s1 = *var_s0;"), "{child}");
+        // A second local of the name in another block stays, and so does this one.
+        let twice = src.replace("    }\n}\n", "    }\n    { register u8 temp_s1; temp_s1 = 1; h(temp_s1); }\n}\n");
+        assert!(with_asm(&twice, "addiu $sp, $sp, -0x48\n").iter().all(|c| c.matches("register u8 temp_s1;").count() == 2));
+    }
+
+    #[test]
+    fn a_hole_above_a_halfword_home_is_words_and_a_halfword() {
+        let src = "\
+void f(void) {
+    s32 sp9C;
+    s16 sp84;
+    u8 sp7D;
+    g(&sp9C, sp84, sp7D);
+}
+";
+        let res = children(src);
+        assert!(res[0].contains("    s32 sp9C;\n    s32 pad88[5];\n    s16 pad86;\n    s16 sp84;\n    s32 pad80[1];\n    s16 pad7E;\n    u8 sp7D;\n"), "{}", res[0]);
+        let odd = children("void f(void) {\n    s32 sp20;\n    u8 sp18;\n    g(&sp20, sp18);\n}\n");
+        assert!(odd[0].contains("    s32 pad1C[1];\n    s16 pad1A;\n    u8 pad19;\n    u8 sp18;\n"), "{}", odd[0]);
+    }
+
+    #[test]
+    fn gaps_and_the_room_below_come_together_and_own_pads_are_laid_out_again() {
+        let src = "\
+void f(void) {
+    s32 sp4C;
+    s32 pad40[1];
+    s32 sp3C;
+    g(&sp4C, &sp3C);
+}
+";
+        let res = with_asm(src, "addiu $sp, $sp, -0x50\nsw $ra, 0x24($sp)\njal g\n");
+        for words in [5, 4, 3] {
+            let want = format!("{{\n    s32 sp4C;\n    s32 pad40[3];\n    s32 sp3C;\n    s32 pad28[{words}];\n    g(");
+            assert!(res.iter().any(|c| c.contains(&want)), "{words}: {res:#?}");
+        }
+        assert!(res.iter().all(|c| !c.contains("pad40_") && !c.contains("pad40[1]")), "{res:#?}");
+    }
+
+    #[test]
+    fn a_record_written_past_its_named_scalars_gets_its_room() {
+        let src = "\
+void f(u8 c) {
+    s32 n = 0;
+    if (c) {
+        s16 sp84;
+        s32 sp80;
+        s32 sp7C;
+        u8 k = 1;
+
+        bzero((u8 *)&sp7C + 0xE, 0x10);
+        M2C_FIELD(&sp7C, u8 *, 0xA) = k;
+        sp84 = sp80 = n;
+        g(&sp7C);
+    }
+}
+";
+        let res = children(src);
+        assert_eq!(res.len(), 1, "{res:#?}");
+        assert!(res[0].contains("    if (c) {\n        s32 pad88[5];\n        s16 pad86;\n        s16 sp84;\n        s32 sp80;"), "{}", res[0]);
+        // Nothing past the scalars, or another local's home there.
+        assert!(children(&src.replace("0xE, 0x10", "0x4, 0x6").replace("u8 *, 0xA", "u8 *, 0x4")).is_empty());
+        assert!(children(&src.replace("s32 n = 0;", "s32 sp90;")).is_empty());
     }
 }
