@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_code_value_and_first_argument",
+  "description": "One child for an m2c GBA draft with two faults that each hide the other: a code symbol declared as data and stored by value (`p->cb = sub_X;` reads the word at the function, where the target's pool holds the address), and a call written with no argument where the target leaves the function's first parameter in r0 up to the `bl`. The address fix alone scores worse (435 -> 940) under a saved best that reads the word, so a greedy chain never takes it; with the argument it is 75 and the existing families finish (old_agbcc -mthumb-interwork -O2).",
+  "families": [
+    "thumb_code_value_and_first_argument"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK(?:8|16|32)?[ \\t]+(?P<sym>sub_[0-9A-Fa-f]{8})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "\\.4byte[ \\t]+{sym}\\b"
+        }
+      ],
+      "replace": "{lead}void {sym}(void);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>sub_[0-9A-Fa-f]{8})[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^push [^\\n]*(?:(?!bl |bx |\\n(?:movs|mov|ldr|ldrb|ldrh|ldrsb|ldrsh|ldmia|adds|add|subs|sub|lsls|lsrs|asrs|negs|mvns) r0,)[\\s\\S])*?\\nbl {callee}$"
+        }
+      ],
+      "replace": "{lead}{callee}(arg0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_code_value_and_first_argument",
+    "require_all_sites": true
+  }
+}
