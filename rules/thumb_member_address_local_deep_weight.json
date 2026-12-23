@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "thumb_member_address_local_deep_weight",
+  "description": "A bit-field or member written through a local that holds a computed address (`p = (T *)(q + 0x28); p->f = v;`), where the address wants the lowest register so that the pointer it is built from gets it too. old_agbcc counts a reference inside a loop more, and only five or six one-shot loops round the address assignment outrank the constant and value locals of the block (the library's local_weight_ladder stops at three). The loops change nothing the program does. GBA, old_agbcc -mthumb-interwork -O2: a heap handle resolved after a spawn call, then a flag bit copied into it (585 -> 0).",
+  "families": ["thumb_member_address_local_deep_weight"],
+  "archs": ["arm"],
+  "order": 124,
+  "gate": [{"asm_has": ["strb"]}],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*|;[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\((?P<type>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?P<q>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;(?=\\s*(?P=p)->@IDENT@[ \\t]*=)",
+      "replace": "{lead}do { do { do { do { do { {p} = ({type} *)({q} + {k}); } while (0); } while (0); } while (0); } while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_address_local_deep_weight"
+  }
+}
