@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "thumb_fixed_record_symbol_bitfields",
+  "description": "m2c's accesses of a record at a fixed GBA work-RAM address (`M2C_FIELD((void *)0x03003E30, u8 *, 4) = (u8) (1 | ...)`, `(-2 & ...)`) written as members through the record's symbol, the one-bit flags as bit-fields. With the literal address old_agbcc keeps one base register across the arms and builds the mask its own way; the target reloads `ldr r1, =0x03003E30` in each arm and loads the byte after the mask (`movs r0, #2; negs r0, r0; ldrb r4, [r1, #4]; ands r0, r4`), which a `u8 f:1` member of `&D_03003E30` gives. Neither half is enough (symbol with plain |=/&= 1070, bit-fields on the literal address 1675). A GBA sound-channel pan setter (old_agbcc -mthumb-interwork -O2, 50 instructions): raw m2c draft 3980 -> 0.",
+  "families": [
+    "thumb_fixed_record_symbol_bitfields"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(1 [|] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; u8 f_:1; } *) &D_{a})->f_ = 1;"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(-2 [&] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; u8 f_:1; } *) &D_{a})->f_ = 0;"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(2 [|] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; u8 lo_:1; u8 f_:1; } *) &D_{a})->f_ = 1;"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(-3 [&] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; u8 lo_:1; u8 f_:1; } *) &D_{a})->f_ = 0;"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(4 [|] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; u8 lo_:2; u8 f_:1; } *) &D_{a})->f_ = 1;"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(-5 [&] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; u8 lo_:2; u8 f_:1; } *) &D_{a})->f_ = 0;"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), (?P<t>@INTEGER@) \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "((struct { u8 pad_[{k}]; {t} v_; } *) &D_{a})->v_"
+    }
+  ],
+  "children": {
+    "all": "thumb_fixed_record_symbol_bitfields"
+  }
+}
