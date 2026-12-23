@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "thumb_arm_weight_fences",
+  "description": "An object routine whose first test leaves early (`p->flags |= K; p->state = 0; return;`) and whose later arms give a local a default (`v = q->f; if (v == 0) { v = K; .. } } else { v = 0;`), where the target keeps the parameter in a lower register than that local, and the local in a lower one than the other pointer, and ours rotates the three. GCC 2.x counts a reference inside a loop more, so the `|=` goes in four one-shot loops, the constant default in one and the zero default in two. No single fence moves it, only all three together. GBA, old_agbcc -mthumb-interwork -O2: an object hit handler after a handle resolve, 345 -> 50, then 0 with thumb_handle_resolve_bit16_guard.",
+  "families": ["thumb_arm_weight_fences"],
+  "archs": ["arm"],
+  "order": 122,
+  "gate": [{"asm_has": ["ldrb"]}],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<p>@IDENT@)->(?P<f>@IDENT@)[ \\t]*\\|=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?=\\s*(?P=p)->@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;\\s*return[ \\t]*;)",
+      "replace": "{lead}do { do { do { do { {p}->{f} |= {k}; } while (0); } while (0); } while (0); } while (0);"
+    },
+    {
+      "match": "(?P<head>(?P<v>@IDENT@)[ \\t]*=[ \\t]*@IDENT@->@IDENT@[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*)(?P=v)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?P<mid>[^{}]*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*)(?P=v)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "replace": "{head}do { {v} = {k}; } while (0);{mid}do { do { {v} = 0; } while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_arm_weight_fences",
+    "require_all_sites": true
+  }
+}
