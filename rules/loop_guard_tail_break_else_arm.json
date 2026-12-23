@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "loop_guard_tail_break_else_arm",
+  "description": "A guard that leaves a loop after some work, `if (!c) { S; break; } REST }`, written with the rest of the block as the taken arm, `if (c) { REST } else { S; break; } }`. The same program. GCC 2.7.2 then puts S in the delay slot of a branch-likely to the loop's exit (`beql $v0, $zero, exit; sw $zero, 0x410($s1)`) and strength-reduces S's address with the other stores, where the guard form leaves a `j` out and an indexed store. Case: a 229-instruction N64 effect loader (KMC GCC 2.7.2 -O2 -g): 905 -> 0.",
+  "families": [
+    "loop_guard_tail_break_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*(?P<c>@IDENT@\\s*@PARENS@|@IDENT@|@PARENS@)\\s*\\)\\s*\\{[ \\t]*\\n(?P<exit>(?:[^{}]*;[ \\t]*\\n)?[ \\t]*break\\s*;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<rest>@BODY@)(?<=;|\\})(?P<close>[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "default"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{rest}\n{lead}} else {\n{exit}\n{lead}}{close}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_guard_tail_break_else_arm",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
