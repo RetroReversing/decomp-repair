@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "float_self_product_factor_in_place",
+  "description": "A squared-and-scaled float written inline, `n = (s32) (v * (v * K) * M);` or `n -= ...`, with `v` an f32 local nothing reads afterwards, written stepped: `v *= v * K;` then `(v * M)` in the expression. Same value. KMC GCC 2.7.2 -g then multiplies into the local's own float register (`mul.s $f4, $f4, $f0`) instead of a fresh one. Case: a 292-instruction N64 HUD gauge function, the last three rows.",
+  "families": ["float_self_product_factor_in_place"],
+  "archs": ["mips"],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>[A-Za-z_]\\w*[ \\t]*[-+]?=(?!=)[^;{}=\\n]*?)(?<![\\w.>])(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\*[ \\t]*(?P<k>\\d+\\.\\d*(?:e-?\\d+)?f?)[ \\t]*\\)(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {"declared_as": {"group": "v", "type": "f32"}},
+        {"never_read_after": "v"},
+        {"group_lacks": {"group": "pre", "word": "{v}"}},
+        {"group_lacks": {"group": "post", "word": "{v}"}}
+      ],
+      "replace": "{lead}{v} *= {v} * {k};\n{lead}{pre}{v}{post}"
+    }
+  ],
+  "children": {
+    "all": "float_self_product_factor_in_place",
+    "each": {"family": "float_self_product_factor_in_place", "when_sites_over": 1, "max": 6}
+  }
+}
