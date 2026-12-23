@@ -534,7 +534,9 @@ fn else_variants(a: &Arena, source: &[char], function: &[usize], label_list: &[u
     }
     let name = a.sts[*then_ids.last().unwrap()].target.clone();
     let k = (i + 1..label_list.len()).find(|&k| a.sts[label_list[k]].kind == "label" && a.sts[label_list[k]].name == name);
-    if a.gotos(function, name.as_deref()).len() != 1 {
+    let shared = a.gotos(function, name.as_deref()).len() != 1;
+    // (gotos before the `if` keep the label; one inside the middle would have to leave the new arm)
+    if shared && (k.is_none() || then_ids.len() < 2 || a.gotos(function, name.as_deref()).iter().any(|&(g, _)| a.sts[g].start > a.sts[*then_ids.last().unwrap()].start)) {
         return vec![];
     }
     let Some(k) = k else { return into_later_arm(a, source, label_list, i, name.as_deref()) };
@@ -553,6 +555,24 @@ fn else_variants(a: &Arena, source: &[char], function: &[usize], label_list: &[u
     let mid = span(source, a.sts[middle[0]].start, a.sts[*middle.last().unwrap()].end);
     let label = label_list[k];
     let head = &source[..ss.start];
+    if shared {
+        let text = span(source, a.sts[inner[0]].start, a.sts[*inner.last().unwrap()].end);
+        let line = source[..a.sts[label].start].iter().rposition(|&c| c == '\n').map_or(0, |n| n + 1);
+        if !strip(&source[line..a.sts[label].start]).is_empty() {
+            return vec![];
+        }
+        let kept = &source[line..];
+        // the middle in the then-arm first: the target falls through into it where the other order branches to it
+        let lone = &a.sts[inner[0]];
+        let other = if inner.len() == 1 && lone.kind == "if" {
+            cat(&[&ch("} else "), &source[lone.start..lone.end], &ch("\n")])
+        } else {
+            cat(&[&ch("} else {\n"), &lines(&text, &indent), &indent, &ch("}\n")])
+        };
+        let first = cat(&[&ch("if ("), &not_(&cond), &ch(") {\n"), &lines(&mid, &indent), &indent, &other]);
+        let second = cat(&[&ch("if ("), &cond, &ch(") {\n"), &lines(&text, &indent), &indent, &ch("} else {\n"), &lines(&mid, &indent), &indent, &ch("}\n")]);
+        return vec![("goto_forward_else", cat(&[head, &first, kept])), ("goto_forward_else", cat(&[head, &second, kept]))];
+    }
     let tail = tail_after_nl(&source[a.sts[label].end..]);
     let out = if !inner.is_empty() {
         let text = span(source, a.sts[inner[0]].start, a.sts[*inner.last().unwrap()].end);
@@ -1048,6 +1068,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_label_earlier_gotos_share_is_kept_after_the_if_and_its_else() {
+        let source = "void f(int t) {\n    if (a) {\n        goto skip;\n    }\n    if (t != 2) {\n        if (t == 3) {\n            return;\n        }\n        goto skip;\n    }\n    one();\n    two();\nskip:\n    p += 8;\n}\n";
+        let children = |source: &str| -> Vec<String> {
+            variants(&ch(source), &ch("f")).into_iter().filter(|(f, t)| *f == ch("goto_forward_else") && !t.iter().collect::<String>().contains("t != 2) {\n        if (t == 3) {\n            return;\n        }\n        goto")).map(|(_, t)| t.iter().collect()).collect()
+        };
+        let out = children(source);
+        assert!(out.iter().any(|c| c.contains("    if (t == 2) {\n") && c.contains("    } else if (t == 3) {\n") && c.contains("}\nskip:\n    p += 8;") && c.contains("goto skip;")), "{out:?}");
+        assert!(out.iter().any(|c| c.contains("    if (t != 2) {\n") && c.contains("    } else {\n") && c.contains("}\nskip:\n")), "{out:?}");
+        // a goto to the label from the statements between would leave the new arm
+        assert!(!children(&source.replace("one();", "if (b) { goto skip; }")).iter().any(|c| c.contains("} else if (t == 3)")));
+    }
 
     #[test]
     fn moves_shared_store_into_same_switch_breaks() {

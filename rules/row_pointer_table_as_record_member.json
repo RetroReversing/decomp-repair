@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "row_pointer_table_as_record_member",
+  "description": "A table read through a pointer to its rows, `p[m][i].f`: the same table as the member of a record the pointer points at, `p->rows[m][i].f`. GCC then sums the two index offsets before it adds the pointer. An N64 menu routine (KMC GCC 2.7.2 -O2): 385 -> 370.",
+  "families": [
+    "row_pointer_table_as_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<p>@IDENT@)(?P<at>\\[[^\\[\\]\\n;]+\\]\\[[^\\[\\]\\n;]+\\]\\.@IDENT@)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<row>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { {type_of:row} rows[1]; } *) {p})->rows{at}"
+    }
+  ],
+  "children": {
+    "all": "row_pointer_table_as_record_member"
+  }
+}

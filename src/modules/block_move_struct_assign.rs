@@ -261,6 +261,265 @@ fn single(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
     Ok(result)
 }
 
+/// Just past the bracket closing the one at `opening`.
+fn past(clean: &[char], opening: usize, left: char, right: char) -> Option<usize> {
+    c_close(clean, opening as isize, &[left], &[right]).filter(|&e| e > 0).map(|e| e as usize + 1)
+}
+
+/// One copy m2c spelled loosely: the lines it covers, both ends' first addresses, the cursors and the size.
+struct Copy { start: usize, stop: usize, dst: Text, src: Text, dinit: Option<Text>, sinit: Option<Text>, size: i128, tested: bool, after: Text }
+
+/// A 16-byte loop: the two cursors, how many bytes it moves, where it ends.
+struct Loop { dst: Text, src: Text, bytes: i128, stop: usize }
+
+/// The statements of a loop body or tail, through the fences searches leave round them (`{ s; }`, `do { s; } while (0);`).
+fn flat(text: &[char]) -> Vec<Text> {
+    let open = super::csource::sub(&re(r"\bwhile\s*\(\s*0\s*\)\s*;|\bdo\b|[{}]"), text, &cs(" "));
+    open.split(|&c| c == ';').map(|part| strip(part).to_vec()).filter(|part| !part.is_empty()).collect()
+}
+
+/// `M2C_FIELD(d, T *, K) = M2C_FIELD(s, U *, K)`: (d, s, K, width). Under `M2C_UNALIGNED32` it is a word whatever `T` says.
+fn moved(statement: &[char]) -> Option<(Text, Text, i128, i128)> {
+    let field = format!(r"M2C_FIELD\(\s*({ID})\s*,\s*((?:const\s+)?\w+)\s*\*\s*,\s*({NUM})\s*\)");
+    let m = full(&format!(r"{field}\s*=\s*(?:\(\s*\w+\s*\)\s*)?(M2C_UNALIGNED(?:16|32)\(\s*)?{field}(\s*\))?"), statement)?;
+    let offset = num(g(statement, &m, 3)).ok()?;
+    if num(g(statement, &m, 7)).ok()? != offset || m[8].is_some() != m[16].is_some() { return None; }
+    let width = |k: usize| match txt(g(statement, &m, k)).trim_start_matches("const").trim() {
+        "s8" | "u8" | "char" | "M2C_UNK8" => 1,
+        "s16" | "u16" | "M2C_UNK16" => 2,
+        "s32" | "u32" | "int" | "M2C_UNK" | "M2C_UNK32" => 4,
+        _ => 0,
+    };
+    let width = match m[8].map(|_| txt(g(statement, &m, 4))) {
+        Some(t) if t.contains("32") => 4,
+        Some(_) => 2,
+        None if width(2) == width(6) => width(2),
+        None => 0,
+    };
+    (width > 0).then(|| (g(statement, &m, 1).to_vec(), g(statement, &m, 5).to_vec(), offset, width))
+}
+
+/// What the last `name = VALUE;` before `at` gives a local: the value and where the statement starts and ends.
+fn set_before(clean: &[char], opening: usize, at: usize, name: &[char]) -> Option<(Text, usize, usize)> {
+    let sets = re(&format!(r"(?<![\w.>*]){}\s*=(?!=)\s*([^;{{}}]*);", txt(&escape(name)))).find_all(&clean[opening..at]);
+    let m = sets.last()?;
+    Some((strip(g(&clean[opening..at], m, 1)).to_vec(), opening + m[0]?, opening + m[1]?))
+}
+
+/// The loop at `at`, where its `do` or its label starts.
+fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<Loop> {
+    let head = re(&format!(r"(?:do|({ID})\s*:)\s*\{{")).match_at(&clean[at..end], 0)?;
+    let open = at + head[1]? - 1;
+    let close = past(clean, open, '{', '}')?;
+    let rest = &clean[close..end];
+    let (left, right, stop) = if head[2].is_none() {
+        let m = re(r"\s*while\s*\(\s*(\w+)\s*!=\s*([^;{}]*)\)\s*;").match_at(rest, 0)?;
+        (g(rest, &m, 1), g(rest, &m, 2), close + m[1]?)
+    } else {
+        let label = txt(&escape(g(&clean[at..end], &head, 1)));
+        let m = re(&format!(r"\s*if\s*\(\s*(\w+)\s*!=\s*([^;{{}}]*)\)\s*\{{\s*goto\s+{label}\s*;\s*\}}")).match_at(rest, 0)?;
+        (g(rest, &m, 1), g(rest, &m, 2), close + m[1]?)
+    };
+    let (mut words, mut steps): (Vec<i128>, Vec<(Text, i128)>) = (vec![], vec![]);
+    let mut ends: Option<(Text, Text)> = None;
+    for statement in flat(&clean[open + 1..close - 1]) {
+        if let Some((d, s, offset, 4)) = moved(&statement) {
+            if !steps.is_empty() || ends.get_or_insert((d.clone(), s.clone())) != &(d, s) { return None; }
+            words.push(offset);
+        } else {
+            let m = full(&format!(r"({ID})\s*\+=\s*({NUM})"), &statement)?;
+            steps.push((g(&statement, &m, 1).to_vec(), num(g(&statement, &m, 2)).ok()?));
+        }
+    }
+    let (dst, src) = ends?;
+    let step = |name: &Text| steps.iter().find(|s| s.0 == *name).map(|s| s.1);
+    // (4 is the same step counted in the words of an `M2C_UNK *`)
+    if words != [0, 4, 8, 12] || steps.len() != 2 || ![&dst, &src].iter().all(|n| matches!(step(n), Some(4 | 16))) { return None; }
+    if left != &src[..] && left != &dst[..] { return None; }
+    let scale = 16 / step(&left.to_vec())?;
+    let mut bound = strip(right).to_vec();
+    if full(ID, &bound).is_some() { bound = set_before(clean, opening, at, &bound)?.0; }
+    let m = full(&format!(r"\(*[^;]*?\+\s*({NUM})\s*\)*"), &bound)?;
+    let bytes = num(g(&bound, &m, 1)).ok()? * scale;
+    (bytes >= 16 && bytes % 16 == 0).then_some(Loop { dst, src, bytes, stop })
+}
+
+/// The block move at `at`: both arms of an alignment test or the one loop, and the words after it.
+fn loose_copy(clean: &[char], opening: usize, at: usize, end: usize) -> Option<Copy> {
+    let skip = |i: usize| (i..end).find(|&k| !clean[k].is_whitespace()).unwrap_or(end);
+    let mut after: Text = vec![];
+    let (found, mut stop, tested) = if let Some(head) = re(r"if\s*\(").match_at(&clean[at..end], 0) {
+        let paren = past(clean, at + head[1]? - 1, '(', ')')?;
+        let test = &clean[at + head[1]?..paren - 1];
+        if !test.contains(&'|') || re(r"\)\s*&\s*3\s*\Z").search(test, 0).is_none() { return None; }
+        let open = skip(paren);
+        if clean.get(open) != Some(&'{') { return None; }
+        let close = past(clean, open, '{', '}')?;
+        let other = re(r"\s*else\s*\{").match_at(&clean[close..end], 0)?;
+        let second = close + other[1]?;
+        let shut = past(clean, second - 1, '{', '}')?;
+        let a = loose_loop(clean, opening, skip(open + 1), close)?;
+        let b = loose_loop(clean, opening, skip(second), shut)?;
+        if (&a.dst, &a.src, a.bytes) != (&b.dst, &b.src, b.bytes) { return None; }
+        // what an arm does after its loop: the same in both, or in one of them a jump to where the other's is
+        let tails = [strip(&clean[a.stop..close - 1]).to_vec(), strip(&clean[b.stop..shut - 1]).to_vec()];
+        after = if tails[0] == tails[1] {
+            tails[0].clone()
+        } else {
+            let jump = tails.iter().position(|x| full(&format!(r"goto\s+{ID}\s*;"), x).is_some())?;
+            if !lands_on(clean, shut, end, &tails[jump], &tails[1 - jump]) { return None; }
+            tails[jump].clone()
+        };
+        (a, shut, true)
+    } else {
+        let a = loose_loop(clean, opening, at, end)?;
+        let stop = a.stop;
+        (a, stop, false)
+    };
+    let mut size = found.bytes;
+    while after.is_empty() {
+        let from = skip(stop);
+        let Some(semi) = clean[from..end].iter().position(|&c| c == ';').map(|n| from + n) else { break };
+        let Some((d, s, offset, width)) = moved(strip(&clean[from..semi])) else { break };
+        if d != found.dst || s != found.src || offset != size - found.bytes || size - found.bytes + width > 15 { break; }
+        size += width;
+        stop = semi + 1;
+    }
+    if !tested && size % 4 != 0 { return None; }
+    // the cursors' and the bound's own statements, right before the copy, go into it
+    let mut start = at;
+    let (mut dinit, mut sinit) = (None, None);
+    loop {
+        let Some(before) = clean[opening + 1..start].iter().rposition(|c| !c.is_whitespace()).map(|n| opening + 2 + n) else { break };
+        if clean[before - 1] != ';' { break; }
+        let from = clean[opening + 1..before - 1].iter().rposition(|c| matches!(c, ';' | '{' | '}')).map_or(opening + 1, |n| opening + 2 + n);
+        let from = skip(from);
+        let Some(m) = full(&format!(r"({ID})\s*=(?!=)\s*([\s\S]*);"), &clean[from..before]) else { break };
+        let (name, value) = (g(&clean[from..before], &m, 1), strip(g(&clean[from..before], &m, 2)).to_vec());
+        let reads = |x: &[char]| [&found.dst, &found.src].iter().any(|n| re(&format!(r"\b{}\b", txt(&escape(n)))).search(x, 0).is_some());
+        if name == &found.dst[..] && dinit.is_none() && !reads(&value) {
+            dinit = Some(value);
+        } else if name == &found.src[..] && sinit.is_none() && !reads(&value) {
+            sinit = Some(value);
+        } else if !(reads(&value) && full(&format!(r"\(*[^;]*?\+\s*{NUM}\s*\)*"), &value).is_some()) {
+            break;
+        }
+        start = from;
+        if dinit.is_some() && sinit.is_some() { break; }
+    }
+    Some(Copy { start, stop, dst: found.dst, src: found.src, dinit, sinit, size, tested, after })
+}
+
+/// Whether `jump` (`goto L;`) reaches the same statements as `tail`, which stands in the arm of an `if` that ends at `from`:
+/// `L` is in that `if`'s `else`, with `tail` and nothing more after it.
+fn lands_on(clean: &[char], from: usize, end: usize, jump: &[char], tail: &[char]) -> bool {
+    let plain = |x: &[char]| -> Text { x.iter().copied().filter(|c| !c.is_whitespace()).collect() };
+    let label = strip(&jump[4..jump.len() - 1]);
+    let Some(other) = re(r"\s*\}\s*else\s*\{").match_at(&clean[from..end], 0) else { return false };
+    let open = from + other[1].unwrap();
+    let Some(close) = past(clean, open - 1, '{', '}') else { return false };
+    let at = re(&format!(r"(?<![\w?]){}\s*:(?!:)", txt(&escape(label)))).search(&clean[open..close], 0);
+    at.is_some_and(|m| plain(&clean[open + m[1].unwrap()..close - 1]) == plain(tail))
+}
+
+/// Whether nothing needs the end a cursor was stepped to: after the copy it is assigned before it is read, or m2c passes it on
+/// as a later argument (the registers the copy left behind, which the callee does not take).
+fn left_behind(clean: &[char], from: usize, end: usize, name: &[char]) -> bool {
+    for m in re(&format!(r"(?<![\w.>]){}\b", txt(&escape(name)))).find_all(&clean[from..end]) {
+        let (a, b) = (from + m[0].unwrap(), from + m[1].unwrap());
+        if re(r"\s*=(?!=)").match_at(&clean[b..end], 0).is_some() { return true; }
+        if re(r",\s*\Z").search(&clean[from..a], 0).is_none() || re(r"\s*[,)]").match_at(&clean[b..end], 0).is_none() { return false; }
+    }
+    true
+}
+
+/// Where the `if` at `at`, its `else` with it, ends.
+fn if_end(clean: &[char], at: usize, end: usize) -> Option<usize> {
+    let open = at + clean[at..end].iter().position(|&c| c == '{')?;
+    let close = past(clean, open, '{', '}')?;
+    match re(r"\s*else\s*\{").match_at(&clean[close..end], 0) {
+        Some(m) => past(clean, close + m[1]? - 1, '{', '}'),
+        None => Some(close),
+    }
+}
+
+/// The loose spellings (#1797950373, #1797982701, #1797977387, #1797983819 of the request list): untyped words, a cursor
+/// stepped in elements, no alignment test, a tail in each arm, fences a search left, a destination m2c gave one byte.
+fn loose(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
+    let span = find(source, name)?;
+    let clean = blank(source);
+    let opening = clean[span.0..span.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| span.0 + p)?;
+    let end = c_close(&clean, opening as isize, &cs("{"), &cs("}")).filter(|&e| e > 0)? as usize;
+    let mut copies: Vec<Copy> = vec![];
+    let mut done = opening;
+    for m in re(&format!(r"\bif\s*\(|\bdo\s*\{{|\b{ID}\s*:\s*\{{")).find_all(&clean[opening..end]) {
+        let at = opening + m[0]?;
+        if at < done { continue; }
+        let left = |c: &Copy| [&c.dst, &c.src].iter().all(|n| left_behind(&clean, c.stop, end, n));
+        if let Some(found) = loose_copy(&clean, opening, at, end).filter(left) {
+            done = found.stop;
+            copies.push(found);
+        } else if re(r"if\s*\([^{};]*\|[^{};]*\)\s*&\s*3\s*\)\s*\{").match_at(&clean[at..end], 0).is_some() {
+            // a block move this cannot read whole: its loops are not two copies
+            done = if_end(&clean, at, end).unwrap_or(end);
+        }
+    }
+    if copies.is_empty() { return None; }
+    let mut result: Vec<(Text, Text)> = vec![];
+    for keep in [false, true] {
+        let mut edits: Vec<(usize, usize, Text)> = vec![];
+        let mut types: Vec<String> = vec![];
+        for c in &copies {
+            let record = format!("__repair_block{:X}{}", c.size, if c.tested { "" } else { "w" });
+            let member = if c.tested { format!("u8 data[0x{:X}]", c.size) } else { format!("s32 data[0x{:X}]", c.size / 4) };
+            let typedef = format!("typedef struct {{ {member}; }} {record};\n");
+            if !has(source, &typedef) && !types.contains(&typedef) { types.push(typedef); }
+            // a cursor named again after the copy keeps its own statement
+            let gone = |n: &Text| {
+                let hits = re(&format!(r"\b{}\b", txt(&escape(n)))).find_all(&clean[opening..end]);
+                hits.iter().filter(|h| !(c.start..c.stop).contains(&(opening + h[0].unwrap()))).count() <= 1
+            };
+            let own = |n: &Text, init: &Option<Text>| if keep || !gone(n) { None } else { init.clone() };
+            let (d, s) = (own(&c.dst, &c.dinit), own(&c.src, &c.sinit));
+            let line = source[..c.start].iter().rposition(|&x| x == '\n').map_or(0, |n| n + 1);
+            let indent: Text = source[line..c.start].iter().copied().take_while(|x| x.is_whitespace()).collect();
+            let mut lines: Vec<String> = vec![];
+            for (n, init, used) in [(&c.dst, &c.dinit, &d), (&c.src, &c.sinit, &s)] {
+                if let (Some(value), None) = (init, used) { lines.push(format!("{} = {};", txt(n), txt(value))); }
+            }
+            let mut to = d.as_ref().map_or(txt(&c.dst), |x| format!("({})", txt(x)));
+            // a frame local of one scalar's size is the record itself
+            let local = c.dinit.as_ref().and_then(|x| full(&format!(r"\(?\s*(?:\(\s*\w+\s*\*\)\s*)?&\s*({ID})\s*\)?"), x).map(|m| g(x, &m, 1).to_vec()));
+            if let Some(local) = &local {
+                let named = txt(&escape(local));
+                let decl = re_m(&format!(r"^[ \t]*((?:M2C_UNK(?:8|16|32)?|[su](?:8|16|32)|char|int))[ \t]+{named}[ \t]*;")).search(&clean[opening..end], 0);
+                if let Some(m) = decl {
+                    let taken = re(&format!(r"(?<!&)&\s*{named}\b")).find_all(&clean[opening..end]);
+                    let named_at = re(&format!(r"\b{named}\b")).find_all(&clean[opening..end]);
+                    if named_at.len() != taken.len() + 1 { return None; }
+                    let own = txt(g(&clean[opening..end], &m, 1));
+                    edits.push((opening + m[2]?, opening + m[3]?, cs(&record)));
+                    for x in &taken {
+                        let (a, b) = (opening + x[0]?, opening + x[1]?);
+                        if !(c.start..c.stop).contains(&a) { edits.push((a, b, cs(&format!("({own} *) &{}", txt(local))))); }
+                    }
+                    if d.is_some() { to = format!("(&{})", txt(local)); }
+                }
+            }
+            lines.push(format!("*({record} *){to} = *({record} *){};", s.as_ref().map_or(txt(&c.src), |x| format!("({})", txt(x)))));
+            if !c.after.is_empty() { lines.push(txt(&c.after)); }
+            edits.push((c.start, c.stop, cs(&lines.join(&format!("\n{}", txt(&indent))))));
+        }
+        edits.sort_by_key(|e| e.0);
+        if edits.windows(2).any(|e| e[0].1 > e[1].0) { continue; }
+        let mut text = super::integer_repair_support::edit(source, &edits);
+        let at = source[..span.0].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        text.splice(at..at, cs(&types.concat()));
+        if result.iter().all(|r| r.1 != text) { result.push((cs(FAMILY), text)); }
+    }
+    Some(result)
+}
+
 /// `variants(source, name)`: each block move written as its assignment, then all of them in one child.
 pub fn variants(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
     let mut out = single(source, name)?;
@@ -273,6 +532,7 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
         texts.push(text.clone());
     }
     if texts.len() > 1 { out.push((cs(FAMILY), texts.pop().unwrap())); }
+    if out.is_empty() { out = loose(source, name).unwrap_or_default(); }
     Ok(out)
 }
 
@@ -284,5 +544,47 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod loose_tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &['f']).unwrap().into_iter().map(|(_, t)| txt(&t)).collect()
+    }
+
+    const WORDS: &str = "M2C_FIELD(d, s32 *, 0) = (s32) M2C_FIELD(s, const s32 *, 0);\n M2C_FIELD(d, s32 *, 4) = (s32) M2C_FIELD(s, const s32 *, 4);\n M2C_FIELD(d, s32 *, 8) = (s32) M2C_FIELD(s, const s32 *, 8);\n M2C_FIELD(d, s32 *, 0xC) = (s32) M2C_FIELD(s, const s32 *, 0xC);\n";
+
+    fn unaligned() -> String {
+        WORDS.replace("(s32) M2C_FIELD(s, const s32 *, ", "M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, ").replace(");", "));").replace("(d, s32", "(d, M2C_UNK")
+    }
+
+    #[test]
+    fn a_word_loop_without_an_alignment_test_is_a_word_record() {
+        let source = format!("void f(void) {{\n    void *s;\n    void *d;\n    void *e;\n    s = gA;\n    d = i * 0x5DC + gB;\n    e = s + 0x20;\n    loop_0: {{\n {WORDS} {{ s += 0x10; }}\n {{ d += 0x10; }}\n }} if (s != e) {{ goto loop_0; }}\n    M2C_FIELD(d, s32 *, 0) = (s32) M2C_FIELD(s, const s32 *, 0);\n    M2C_FIELD(d, s32 *, 4) = (s32) M2C_FIELD(s, const s32 *, 4);\n    g(1, d);\n}}\n");
+        let out = children(&source);
+        assert!(out[0].starts_with("typedef struct { s32 data[0xA]; } __repair_block28w;\nvoid f(void) {"), "{}", out[0]);
+        assert!(out[0].contains("    d = i * 0x5DC + gB;\n    *(__repair_block28w *)d = *(__repair_block28w *)(gA);\n    g(1, d);\n"), "{}", out[0]);
+        assert!(out[1].contains("    s = gA;\n    *(__repair_block28w *)d = *(__repair_block28w *)s;\n"), "{}", out[1]);
+        assert!(children(&source.replace("M2C_FIELD(s, const s32 *, 8)", "M2C_FIELD(s, const s32 *, 0xC)")).is_empty());
+        assert!(children(&source.replace("g(1, d)", "return d")).is_empty(), "the stepped cursor is read");
+    }
+
+    #[test]
+    fn a_tested_copy_with_untyped_words_and_its_arms_tails() {
+        let source = format!("void f(void) {{\n    M2C_UNK *d;\n    s32 s;\n    s32 e;\n    if (k) {{\n    s = h();\n    d = &gBlock;\n    e = s + 0x200;\n    if ((s | (s32) &gBlock) & 3) {{\n do {{\n {} s += 0x10;\n d += 4;\n }} while (s != e);\n x = 0;\n }} else {{\n do {{\n {WORDS} s += 0x10;\n d += 0x10;\n }} while (s != e);\n goto out;\n }}\n }} else {{\nout:\n x = 0;\n }}\n}}\n", unaligned());
+        let out = children(&source);
+        assert!(out[0].contains("typedef struct { u8 data[0x200]; } __repair_block200;") && out[0].contains("    *(__repair_block200 *)(&gBlock) = *(__repair_block200 *)(h());\n    goto out;\n }"), "{}", out[0]);
+        assert!(children(&source.replace("goto out;", "x = 1;")).is_empty(), "the arms end differently");
+        assert!(children(&source.replace("out:\n x = 0;", "out:\n x = 2;")).is_empty(), "the jump lands on something else");
+    }
+
+    #[test]
+    fn a_frame_local_of_one_byte_becomes_the_record() {
+        let source = format!("void f(void) {{\n    u8 sp10;\n    M2C_UNK *s;\n    u8 *d;\n    d = &sp10;\n    s = &gT;\n    if (((s32) d | (s32) &gT) & 3) {{\n do {{\n {} s += 0x10;\n d += 0x10;\n }} while (s != (&gT + 0x40));\n }} else {{\n do {{\n {WORDS} s += 0x10;\n d += 0x10;\n }} while (s != (&gT + 0x40));\n }}\n    M2C_FIELD(d, u8 *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, 0));\n    p = &sp10;\n}}\n", unaligned());
+        let out = children(&source);
+        assert!(out[0].contains("    __repair_block44 sp10;\n") && out[0].contains("    *(__repair_block44 *)(&sp10) = *(__repair_block44 *)(&gT);\n    p = (u8 *) &sp10;\n"), "{}", out[0]);
     }
 }

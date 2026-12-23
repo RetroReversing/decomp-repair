@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "adjacent_member_words_record_copy",
+  "description": "Two members of one inner record copied between the same two places, the second as a word through a cast, `A.r.x = B.r.x; *(s32 *) A.r.y = *(s32 *) B.r.y;`: the inner record assigned whole, `A.r = B.r;`. GCC moves a word-aligned record as one block, both loads before both stores. An N64 mesh routine (KMC GCC 2.7.2 -O2): 480 -> 0.",
+  "families": [
+    "adjacent_member_words_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<to>@IDENT@[^;=\\n]*?)\\.(?P<x>@IDENT@) = (?P<from>@IDENT@[^;=\\n]*?)\\.(?P=x);\\n[ \\t]*\\*\\([su]32 \\*\\) ?(?P=to)\\.(?P<y>@IDENT@) = \\*\\([su]32 \\*\\) ?(?P=from)\\.(?P=y);",
+      "replace": "{lead}{to} = {from};"
+    }
+  ],
+  "children": {
+    "all": "adjacent_member_words_record_copy"
+  }
+}

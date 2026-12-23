@@ -3,7 +3,7 @@
 //! trees nested deeper than 200 `if`s.
 use super::csource::{blank, find, strip, sub_with};
 use super::escape;
-use super::if_tree_switch_repairs::{number, reindent, test, walk, Fail, Item, R};
+use super::if_tree_switch_repairs::{compare, number, reindent, test, walk, Fail, Item, R};
 use super::pattern_repairs::{close, close_paren, finditer, group, re, rstrip, slice, span};
 use super::wave3_m_util::fullmatch;
 use super::cs;
@@ -122,18 +122,19 @@ fn constant(x: &[char]) -> R<i128> {
     number(x)
 }
 
-/// `_boundaries(items, var, found, tests)`.
-fn boundaries(items: &[Item], var: &[char], found: &mut BTreeSet<i128>, tests: &mut Vec<Text>) -> R<()> {
+/// `_boundaries(items, var, found, tests)`. A leaf may assign the tested variable, as a state machine's arms do:
+/// `changed` says one has on this path, and a condition that reads the variable after that is no test of the switch.
+fn boundaries(items: &[Item], var: &[char], found: &mut BTreeSet<i128>, tests: &mut Vec<Text>, changed: &mut bool) -> R<()> {
     let name = s(&escape(var));
-    let changes = re(&format!(r"\b{name}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"));
+    let changes = re(&format!(r"\b{name}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?<!&)&\s*{name}\b"));
+    let reads = re(&format!(r"\b{name}\b"));
     for item in items {
         match item {
-            Item::Plain(text) => {
-                if changes.search(text, 0).is_some() {
+            Item::Plain(text) => *changed |= changes.search(text, 0).is_some(),
+            Item::If { cond, then, other, .. } => {
+                if changes.search(cond, 0).is_some() || (*changed && reads.search(cond, 0).is_some()) {
                     return Err(Fail::Bail);
                 }
-            }
-            Item::If { cond, then, other, .. } => {
                 if let Some((v, op, k)) = test(cond) {
                     if v == var {
                         tests.push(cond.clone());
@@ -152,24 +153,27 @@ fn boundaries(items: &[Item], var: &[char], found: &mut BTreeSet<i128>, tests: &
                         }
                     }
                 }
-                boundaries(then, var, found, tests)?;
-                boundaries(other.as_deref().unwrap_or(&[]), var, found, tests)?;
+                let mut without = *changed;
+                boundaries(then, var, found, tests, changed)?;
+                boundaries(other.as_deref().unwrap_or(&[]), var, found, tests, &mut without)?;
+                *changed |= without;
             }
         }
     }
     Ok(())
 }
 
-/// `_uncast(items, narrow)`.
+/// `_uncast(items, narrow)`; m2c's `(u32) v` (the target's `sltiu` on an `s32`) is a test of `v` too.
 fn uncast(items: &[Item], narrow: &BTreeSet<Text>) -> Vec<Item> {
-    let rx = re(&format!(r"\s*\(\s*s32\s*\)\s*({IDENT})\s*(?=[=!<>])"));
+    let rx = re(&format!(r"\s*\(\s*(?:s32|u32)\s*\)\s*({IDENT})\s*(?=[=!<>])"));
+    let unsigned = re(r"\s*\(\s*u32\b");
     items
         .iter()
         .map(|item| match item {
             Item::Plain(_) => item.clone(),
             Item::If { cond, then, other, src } => {
                 let condition = match rx.match_at(cond, 0) {
-                    Some(m) if narrow.contains(group(cond, &m, 1)) => cond[span(&m, 1).0..].to_vec(),
+                    Some(m) if narrow.contains(group(cond, &m, 1)) || unsigned.match_at(cond, 0).is_some() => cond[span(&m, 1).0..].to_vec(),
                     _ => cond.clone(),
                 };
                 Item::If { cond: condition, then: uncast(then, narrow), other: other.as_ref().map(|o| uncast(o, narrow)), src: src.clone() }
@@ -178,10 +182,60 @@ fn uncast(items: &[Item], narrow: &BTreeSet<Text>) -> Vec<Item> {
         .collect()
 }
 
+/// `walk` for a tree `boundaries` accepted: a leaf's own `if` may assign the variable, nothing tests it afterwards.
+fn leaves(items: &[Item], value: i128, var: &[char], out: &mut Vec<Text>) -> R<bool> {
+    for item in items {
+        match item {
+            Item::If { cond, src, .. } if test(cond).is_none_or(|t| t.0 != var) => {
+                if re(r"\breturn\b").search(src, 0).is_some() {
+                    return Err(Fail::Bail);
+                }
+                out.push(src.clone());
+            }
+            Item::If { cond, then, other, .. } => {
+                let (_, op, k) = test(cond).ok_or(Fail::Bail)?;
+                let branch: &[Item] = if compare(&op, value, number(&k)?) { then } else { other.as_deref().unwrap_or(&[]) };
+                if leaves(branch, value, var, out)? {
+                    return Ok(true);
+                }
+            }
+            plain => {
+                if walk(std::slice::from_ref(plain), value, var, out)? {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Which branches the tree takes for `value` (0 the `then`, 1 the `else`): sorted, the leaves are in the tree's own order.
+fn turns(items: &[Item], value: i128, var: &[char], out: &mut Vec<u8>) -> R<()> {
+    for item in items {
+        let Item::If { cond, then, other, .. } = item else { continue };
+        let Some((_, op, k)) = test(cond).filter(|t| t.0 == var) else { continue };
+        let taken = compare(&op, value, number(&k)?);
+        out.push(!taken as u8);
+        turns(if taken { then } else { other.as_deref().unwrap_or(&[]) }, value, var, out)?;
+    }
+    Ok(())
+}
+
 type Interval = (i128, i128, Vec<Text>);
 
-/// `_tree_switch(source, clean, start)`: (end, variable, intervals, default); outer `Err(Ni)` where Python raises.
-fn tree_switch(source: &[char], clean: &[char], start: usize) -> R<Option<(usize, Text, Vec<Interval>, Vec<Text>)>> {
+/// A tree read as a switch: where it ends, the variable, whether a test read it as `(u32)`, its cases ascending, the
+/// same cases in the order of the tree's leaves, and the default.
+struct Tree {
+    end: usize,
+    var: Text,
+    unsigned: bool,
+    ascending: Vec<Interval>,
+    leaf_order: Vec<Interval>,
+    default: Vec<Text>,
+}
+
+/// `_tree_switch(source, clean, start)`; outer `Err(Ni)` where Python raises.
+fn tree_switch(source: &[char], clean: &[char], start: usize) -> R<Option<Tree>> {
     let (item, end) = match if_item(source, clean, start, clean.len(), 0) {
         Ok(x) => x,
         Err(Fail::Bail) => return Ok(None),
@@ -195,7 +249,8 @@ fn tree_switch(source: &[char], clean: &[char], start: usize) -> R<Option<(usize
     let mut tests = vec![];
     let mut paths: Vec<Vec<Text>> = vec![];
     let mut starts: Vec<i128> = vec![];
-    match boundaries(std::slice::from_ref(&item), &var, &mut found, &mut tests) {
+    let mut assigned = false;
+    match boundaries(std::slice::from_ref(&item), &var, &mut found, &mut tests, &mut assigned) {
         Ok(()) => {}
         Err(Fail::Bail) => return Ok(None),
         Err(Fail::Ni) => return Err(Fail::Ni),
@@ -203,11 +258,20 @@ fn tree_switch(source: &[char], clean: &[char], start: usize) -> R<Option<(usize
     if tests.len() < 2 {
         return Ok(None);
     }
-    starts.push(*found.iter().next().unwrap() - 1);
+    let Item::If { src, .. } = &item else { return Ok(None) };
+    let unsigned = re(&format!(r"\(\s*u32\s*\)\s*{}\s*(?:[<>]|[!=]=)", s(&escape(&var)))).search(src, 0).is_some();
+    let least = *found.iter().next().unwrap();
+    if unsigned && least < 0 {
+        return Ok(None);
+    }
+    // (below 0 an unsigned value is above every case)
+    if !(unsigned && least == 0) {
+        starts.push(least - 1);
+    }
     starts.extend(found.iter().copied());
     for &value in &starts {
         let mut out = vec![];
-        match walk(std::slice::from_ref(&item), value, &var, &mut out) {
+        match leaves(std::slice::from_ref(&item), value, &var, &mut out) {
             Ok(true) => return Ok(None),
             Ok(false) => {}
             Err(Fail::Bail) => return Ok(None),
@@ -215,8 +279,8 @@ fn tree_switch(source: &[char], clean: &[char], start: usize) -> R<Option<(usize
         }
         paths.push(out);
     }
-    let default = paths[0].clone();
-    if *paths.last().unwrap() != default {
+    let default = paths.last().unwrap().clone();
+    if starts[0] < least && paths[0] != default {
         return Ok(None);
     }
     let mut intervals = vec![];
@@ -233,7 +297,16 @@ fn tree_switch(source: &[char], clean: &[char], start: usize) -> R<Option<(usize
     if intervals.is_empty() {
         return Ok(None);
     }
-    Ok(Some((end, var, intervals, default)))
+    let mut ranked = vec![];
+    for interval in &intervals {
+        let mut taken = vec![];
+        turns(std::slice::from_ref(&item), interval.0, &var, &mut taken)?;
+        ranked.push((taken, interval.clone()));
+    }
+    ranked.sort_by(|a, b| a.0.cmp(&b.0));
+    // (only a state machine's tree is offered in its own order too: the others keep the children they were measured with)
+    let leaf_order = if assigned || unsigned { ranked.into_iter().map(|(_, interval)| interval).collect() } else { vec![] };
+    Ok(Some(Tree { end, var, unsigned, ascending: intervals, leaf_order, default }))
 }
 
 fn arm(statements: &[Text], inner: &[char]) -> Text {
@@ -334,6 +407,7 @@ fn variants_inner(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
     let clean = blank(source);
     let Some(opening) = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0) else { return Ok(vec![]) };
     let Some(end) = close(&clean, opening, '{', '}') else { return Ok(vec![]) };
+    let mut leaf_first: Vec<(String, Text)> = vec![];
     let mut forward: Vec<(String, Text)> = vec![];
     let mut backward: Vec<(String, Text)> = vec![];
     let mut covered = 0;
@@ -348,13 +422,15 @@ fn variants_inner(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
             Some(c) if ";{}".contains(*c) => {}
             _ => continue,
         }
-        let Some((stop, var, intervals, default)) = tree_switch(source, &clean, start)? else { continue };
+        let Some(Tree { end: stop, var, unsigned, ascending, leaf_order, default }) = tree_switch(source, &clean, start)? else { continue };
         covered = stop;
         let ls = source[..start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
         let indent: Text = source[ls..start].iter().copied().take_while(|&c| c == ' ' || c == '\t').collect();
         let inner: Text = indent.iter().copied().chain(t("    ")).collect();
-        for pass in 0..2 {
-            let order: Vec<&Interval> = if pass == 0 { intervals.iter().collect() } else { intervals.iter().rev().collect() };
+        for (into, order) in [(0, leaf_order.iter().collect::<Vec<_>>()), (1, ascending.iter().collect()), (2, ascending.iter().rev().collect())] {
+            if order.is_empty() {
+                continue;
+            }
             let mut groups: Vec<(Vec<Text>, Vec<(i128, i128)>)> = vec![];
             for (first, last, path) in order {
                 match groups.iter_mut().find(|g| g.0 == *path) {
@@ -362,7 +438,7 @@ fn variants_inner(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
                     None => groups.push((path.clone(), vec![(*first, *last)])),
                 }
             }
-            let mut text = t("switch (");
+            let mut text = t(if unsigned { "switch ((u32) " } else { "switch (" });
             text.extend_from_slice(&var);
             text.extend(t(") {\n"));
             for (path, ranges) in &groups {
@@ -385,19 +461,16 @@ fn variants_inner(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
             let mut out = source[..start].to_vec();
             out.extend(text);
             out.extend_from_slice(&source[stop.min(source.len())..]);
-            if forward.iter().chain(backward.iter()).all(|(_, o)| *o != out) {
-                if pass == 0 {
-                    forward.push((FAMILY.to_string(), out));
-                } else {
-                    backward.push((FAMILY.to_string(), out));
-                }
+            if leaf_first.iter().chain(&forward).chain(&backward).all(|(_, o)| *o != out) {
+                [&mut leaf_first, &mut forward, &mut backward][into].push((FAMILY.to_string(), out));
             }
         }
-        if forward.len() >= LIMIT {
+        if leaf_first.len().max(forward.len()) >= LIMIT {
             break;
         }
     }
-    let mut all = forward;
+    let mut all = leaf_first;
+    all.extend(forward);
     all.extend(backward);
     all.truncate(LIMIT);
     Ok(all)
@@ -428,5 +501,37 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, x)| tuple(&[fs(&t(f)), fs(x)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(tree: &str) -> Vec<String> {
+        let source = format!("void f(void) {{\n    if (g) {{\n{tree}    }}\n    h();\n}}\n");
+        variants(&t(&source), &t("f")).unwrap().into_iter().map(|(_, x)| s(&x)).collect()
+    }
+
+    const STATES: &str = "        if (state != 0x11) {\n            if ((u32) state < 0x12U) {\n                if (state != 0xF) {\n                } else {\n                    state = 0x12U;\n                }\n            } else if (state != 0x12) {\n            } else {\n                start(10.0f);\n                state = 0x11U;\n            }\n        } else if (input() & 0xFF) {\n            send(0);\n            state = 0U;\n        }\n";
+
+    #[test]
+    fn a_state_machines_arms_assign_the_tested_variable() {
+        let out = children(STATES);
+        // the tree's own leaf order comes first, then ascending and descending
+        let at = |c: &str, case: &str| c.find(case).unwrap();
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert!(at(&out[0], "case 0xf:") < at(&out[0], "case 0x12:") && at(&out[0], "case 0x12:") < at(&out[0], "case 0x11:"), "{}", out[0]);
+        assert!(out.iter().all(|c| c.contains("switch ((u32) state) {") && !c.contains("default:") && c.contains("    h();\n")), "{out:?}");
+        assert!(at(&out[1], "case 0x11:") < at(&out[1], "case 0x12:") && at(&out[2], "case 0x12:") < at(&out[2], "case 0xf:"));
+    }
+
+    #[test]
+    fn a_variable_tested_again_after_a_leaf_assigns_it_is_no_switch() {
+        assert!(children(&STATES.replace("state = 0x12U;", "state = 0x12U;\n if (state == 0x12) { k(); }")).is_empty());
+        // the same after the tree's inner arms join
+        assert!(children("        if (v < 3) {\n            if (v == 1) {\n                v = 7;\n            }\n            if (v == 2) {\n                k();\n            }\n        }\n").is_empty());
+        // (the tree inside the first test is still one)
+        assert!(children(&STATES.replace("input() & 0xFF", "input(&state) & 0xFF")).iter().all(|c| !c.contains("case 0x11:")));
     }
 }

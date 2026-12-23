@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "derived_pointer_copy_from_base_local",
+  "description": "A pointer to a C++ class copied into another local, `obj = v;` with both `Derived *`: the first local is a pointer to the base class and the copy is the downcast `obj = (Derived *) v;`. IDO's uopt propagates a copy between two pointers of one type and keeps the one that changes the type, so the target holds the pointer in two saved registers (`lw $s0; move $s2, $s0`). An N64 vehicle routine (IDO 7.1 -O2 C++): 1715 -> 180.",
+  "families": [
+    "derived_pointer_copy_from_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "move",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<class>@IDENT@) \\*(?P<v>@IDENT@);(?P<between>[\\s\\S]*?\\n[ \\t]*)(?P<obj>@IDENT@) = (?P=v);",
+      "replace": "{type_of:base} *{v};{between}{obj} = ({class} *) {v};",
+      "where": [
+        {
+          "derives_from": {
+            "group": "class",
+            "base": "(?P<base>\\w+)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "obj",
+            "type": "(?P<kind>\\w+) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "obj",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "derived_pointer_copy_from_base_local",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}

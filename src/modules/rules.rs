@@ -18,7 +18,8 @@
 //! named groups join the site's (`nearest_before`), and the guard `{"member_offset": {"record", "member", "from",
 //! "offset"}}`: `offset` is `from` plus the member's place in the record type; `{"member_declared_as": {"base", "member",
 //! "type"}}`: the record `base` points at declares `member` with that type, as `declared_as` asks of a variable. What a
-//! named group of either's `type` read is `{type_of:name}` in `replace` and `declare`: a fresh local of a member's element type.
+//! `{"derives_from": {"group", "base"}}`: `group` names a C++ class whose first base reads as `base` does. What a
+//! named group of one of these reads is `{type_of:name}` in `replace` and `declare`: a fresh local of a member's element type.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -214,6 +215,8 @@ pub struct Guard {
     pub near: Option<BodyGuard>,
     /// `member_declared_as`: the groups naming a record (or a pointer to one) and its member, and the type wanted.
     pub member_declared: Option<(String, String, String)>,
+    /// `derives_from`: the group naming a C++ class or struct, and how its first base's name reads.
+    pub derives: Option<String>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
 }
@@ -752,6 +755,12 @@ fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usi
     reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member))?)
 }
 
+/// The first base of the C++ class or struct `record`: `B` of `struct D : public B {`.
+fn base_of(text: &[char], record: &[char]) -> Option<String> {
+    let head = re(&format!(r"\b(?:struct|class)\s+{}\s*:\s*(?:(?:public|protected|private|virtual)\s+)*([A-Za-z_]\w*)\s*[,{{]", escape(record).iter().collect::<String>()));
+    head.search(text, 0).map(|m| slice(text, m[2].unwrap(), m[3].unwrap()).iter().collect())
+}
+
 /// The type of `member` in the struct or union whose tag or typedef name is `record`, its nested records left out.
 fn record_member(text: &[char], record: &[char], member: &[char]) -> Option<String> {
     let (opening, named) = (re(r"\b(?:struct|union)\s*([A-Za-z_]\w*)?\s*\{"), re(r"\s*([A-Za-z_]\w*)"));
@@ -1016,6 +1025,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 if let Some((base, member, wanted)) = &g.member_declared {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
                     let read = member_declared_like(&part.clean, header, (top, part.end), text(base), text(member), wanted);
+                    types.extend(read.iter().flatten().cloned());
+                    return read.is_some();
+                }
+                if let Some(wanted) = &g.derives {
+                    let base = if value.is_empty() { None } else { [&part.clean[..], &blank(header)[..]].iter().find_map(|text| base_of(text, value)) };
+                    let read = base.and_then(|base| reads_as(wanted, &base));
                     types.extend(read.iter().flatten().cloned());
                     return read.is_some();
                 }
