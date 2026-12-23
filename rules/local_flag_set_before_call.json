@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "local_flag_set_before_call",
+  "description": "A local set to a literal just after a call that never mentions it, `f(a, b); flag = 1;`, set before the call, when the target stores the flag's stack home in a `jal`'s delay slot (`jal f; sb $t4, 0x9F($sp)`): GCC never moves a store up over a call, so the assignment came first. Every site in one child, one child a site beside it. Case: a 1709-instruction N64 object updater (KMC GCC 2.7.2 -O2) whose two switch arms set a spilled `u8` before the call they share by cross-jumping, 620 -> 0; either arm alone keeps the tails from merging.",
+  "families": [
+    "local_flag_set_before_call",
+    "local_flag_set_before_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@@PARENS@;)[ \\t]*\\n(?P=lead)(?P<v>@IDENT@) = (?P<k>\\d+|0x[0-9A-Fa-f]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:u8|s8|u16|s16|s32|u32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:u8|s8|u16|s16|s32|u32|int) {v}(?: = [^;\\n]+)?;"
+          }
+        },
+        {
+          "asm_matches": "^jal \\S+\\ns[bhw] \\$\\w+, 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{v} = {k};\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "local_flag_set_before_call",
+    "each": {
+      "family": "local_flag_set_before_call_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

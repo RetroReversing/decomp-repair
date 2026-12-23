@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_names_ge_negated_less",
+  "description": "A float test of two named values, `a >= b`, written as the negated opposite, `!(a < b)`, when the target has a `c.lt.s` that branches with `bc1t`. KMC GCC 2.7.2 emits a float test the way it is written (NaN forbids turning it round), so `a >= b` gives `c.le.s b, a; bc1f`. float_literal_test_negated_opposite covers a test against a literal. Case: a 1709-instruction N64 object updater (KMC GCC 2.7.2 -O2) comparing two float globals in a longer `&&`, 400 -> 0.",
+  "families": [
+    "float_names_ge_negated_less",
+    "float_names_ge_negated_less_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<p>&& |\\|\\| |\\()(?P<a>@IDENT@) >= (?P<b>@IDENT@)(?= (?:&&|\\|\\|)|\\s*\\)|[ \\t]*$)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:volatile )?(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:volatile )?(?:f32|float)"
+          }
+        },
+        {
+          "asm_matches": "^c\\.lt\\.s \\$\\w+, \\$\\w+\\n(?:nop\\n)?(?:nop\\n)?bc1t "
+        }
+      ],
+      "replace": "{p}!({a} < {b})"
+    }
+  ],
+  "children": {
+    "all": "float_names_ge_negated_less",
+    "each": {
+      "family": "float_names_ge_negated_less_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

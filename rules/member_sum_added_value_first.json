@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "member_sum_added_value_first",
+  "description": "Compound sums of one plain member into another, `p->a[0] += q->b[0];`, written with the added value first, `p->a[0] = q->b[0] + p->a[0];`. GCC 2.7.2 loads the operands of a float sum in the order written, so the compound form loads the destination first and exchanges the two float registers of each sum. The combined child rewrites every such sum of the function, since a vector's three sums change together. Case: a 1709-instruction N64 object updater (KMC GCC 2.7.2 -O2) whose three position sums load the added vector first, 30 -> 0.",
+  "families": [
+    "member_sum_added_value_first",
+    "member_sum_added_value_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@[\\w.\\[\\]>-]*[.\\]>][\\w.\\[\\]>-]*[\\w\\]]) \\+= (?P<r>@IDENT@[\\w.\\[\\]>-]*[.\\]>][\\w.\\[\\]>-]*[\\w\\]]);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "l",
+            "from": [
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{l} = {r} + {l};"
+    }
+  ],
+  "children": {
+    "all": "member_sum_added_value_first",
+    "each": {
+      "family": "member_sum_added_value_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
