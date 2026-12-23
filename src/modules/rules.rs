@@ -153,7 +153,8 @@ pub struct Guard {
     /// names. A rewrite can be equivalent only for some constants: a `while (j != K)` leaving at `j >= N` is a `for`
     /// skipping `K` only when `K >= N`.
     pub compare: Option<bool>,
-    /// `group_lacks`: the text `group` captured never says this word (a loop body with no `continue`).
+    /// `group_lacks`: the text `group` captured never says this word (a loop body with no `continue`), or, written `{other}`,
+    /// the text another group captured.
     pub lacks: Option<String>,
 }
 
@@ -708,8 +709,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
                 if let Some(word) = &g.lacks {
-                    let pattern = format!(r"(?<![\w.>]){}(?!\w)", escape(&cs(word)).iter().collect::<String>());
-                    super::rx(&[&cs(&pattern)], 0).search(value, 0).is_none()
+                    // `{other}`: the text another group captured (a loop body that never names the local the site copies)
+                    let word: Text = match word.strip_prefix('{').and_then(|w| w.strip_suffix('}')) {
+                        Some(other) => strip(group_text(&code_text, &hit, &pattern.names, other).unwrap_or(&[])).to_vec(),
+                        None => cs(word),
+                    };
+                    let pattern = format!(r"(?<![\w.>]){}(?!\w)", escape(&word).iter().collect::<String>());
+                    word.is_empty() || super::rx(&[&cs(&pattern)], 0).search(value, 0).is_none()
                 } else if let Some(above) = g.compare {
                     let number = |text: &[char]| literal(text);
                     let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])));
