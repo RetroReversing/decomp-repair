@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "masked_guard_countdown_to_while",
+  "description": "A byte count less a length, tested masked before a `do` that steps it down, written as the subtraction and a `while (n-- != 0)` over the byte.",
+  "families": [
+    "masked_guard_countdown_to_while",
+    "masked_guard_countdown_to_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<w>@IDENT@) - (?P<e>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=w) = (?P=n) - 1;[ \\t]*\\n[ \\t]*if \\((?P=n) & 0xFF\\) \\{\\s*do \\{(?P<body>@BODY@)\\} while \\(\\((?P=w)-- & 0xFF\\) != 0\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?:u8|unsigned char)"
+          }
+        }
+      ],
+      "replace": "{lead}{w} -= {e};\n{lead}while ({w}-- != 0) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "masked_guard_countdown_to_while",
+    "each": {
+      "family": "masked_guard_countdown_to_while_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

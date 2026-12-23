@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "equal_test_long_arm_to_else",
+  "description": "An `if (c == K) { long block } else { one statement }` written with the opposite test, the one statement first: the branch layout puts the short arm on the fall-through.",
+  "families": [
+    "equal_test_long_arm_to_else",
+    "equal_test_long_arm_to_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>@IDENT@) == (?P<k>[^()&|;{}]+)\\) \\{(?P<body>@BODY@)\\} else \\{(?P<els>\\s*[^;{}\\n]+;\\s*)\\}",
+      "replace": "{lead}if ({a} != {k}) {{els}} else {{body}}"
+    }
+  ],
+  "children": {
+    "all": "equal_test_long_arm_to_else",
+    "each": {
+      "family": "equal_test_long_arm_to_else_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
