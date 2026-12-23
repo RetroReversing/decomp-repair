@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_split_word_merge_nested_fence",
+  "description": "A value built from a shifted high part and a low byte read through a shared scratch local, followed by the scratch's next load (`h = p->hi; x = h << 8; t = p->lo; x |= t; t = p->flags;`), wrapped in two nested `do { } while (0)`: the statements from the shift on weighted twice, the first pair once. old_agbcc's global.c allocates by use count over live length, weighted by loop depth; a single fence leaves the merged value's register and the scratch's swapped. old_agbcc -mthumb-interwork -O2, a GBA 34-instruction reader of two sign-magnitude 24-bit pad offsets: 55 -> 0.",
+  "families": [
+    "thumb_split_word_merge_nested_fence"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<hi>@IDENT@)\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)\\s*=\\s*(?P=hi)\\s*<<\\s*[0-9]+\\s*;[ \\t]*\\n)(?P<tail>[ \\t]*(?P<t>@IDENT@)\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P=x)\\s*\\|=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*(?P=t)\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n)",
+      "replace": "do {\n{head}do {\n{tail}} while (0);\n} while (0);\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_split_word_merge_nested_fence"
+  }
+}
