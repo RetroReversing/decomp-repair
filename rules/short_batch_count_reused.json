@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "short_batch_count_reused",
+  "description": "m2c's draft of a loop that sends a run of vertices in batches: the batch size is clamped into one local (`n = 16; .. if (c < 16) { n = c; }`) and its step is another (`l = c - 2; c -= n; s += l;`), with the command word's count read from the unclamped total. The source had one `s16` batch count for all of it, `if (c < 16) { n = c; } else { n = 16; } .. (n - 1) << 4 .. n << 4 .. c -= n; n -= 2; s += n;`, and an `s16` start; the scaled counts are shifts (as products IDO folds `(n - 1) * 16`). Offered whole: the reuse alone is worse. Case: a 123-instruction N64 triangle-strip sender (ido-5.3 -O2 -mips2), 2040 -> 1596, then global_packet_typed_postincrement 80, the repeated mask dropped 20, the counter's step after the flag's 0.",
+  "families": [
+    "short_batch_count_reused"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>[A-Za-z_]\\w*) = (?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<mid>if \\([^;{}]+\\)\\s*\\{\\s*(?P<c>[A-Za-z_]\\w*) \\+= \\w+;\\s*\\}\\s*)if \\((?P=c) < (?P=k)\\)\\s*\\{\\s*(?P=n) = (?P=c);\\s*\\}(?P<pre>[^;{}]*(?:;[^;{}]*(?:;[^;{}]*(?:;[^;{}]*)?)?)?)\\((?P=c) - 1\\) \\* (?:0x10|16)\\)(?P<w>[^;{}]*?)\\((?P=n) \\* (?:0x10|16)\\)(?P<post>[^;{}]*;(?:[^;{}]*;)?\\s*)(?P<l>[A-Za-z_]\\w*) = (?P=c) - (?P<two>\\w+);\\s*(?P=c) -= (?P=n);\\s*(?P<s>[A-Za-z_]\\w*) \\+= (?P=l);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{n}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "l",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s16"
+          }
+        }
+      ],
+      "replace": "{lead}{mid:strip}\n{lead}if ({c} < {k}) { {l} = {c}; } else { {l} = {k}; }{pre}({l} - 1) << 4){w}({l} << 4){post}{c} -= {l};\n{lead}{l} -= {two};\n{lead}{s} += {l};",
+      "drop_unused": [
+        "n"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<l>[A-Za-z_]\\w*);(?=[\\s\\S]*?\\b(?P=l) = (?P<c>[A-Za-z_]\\w*) - \\w+;\\s*(?P=c) -= [A-Za-z_]\\w*;\\s*[A-Za-z_]\\w* \\+= (?P=l);)",
+      "companion": true,
+      "replace": "{lead}s16 {l};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<s>[A-Za-z_]\\w*);(?=[\\s\\S]*?\\b(?P<l>[A-Za-z_]\\w*) = (?P<c>[A-Za-z_]\\w*) - \\w+;\\s*(?P=c) -= [A-Za-z_]\\w*;\\s*(?P=s) \\+= (?P=l);)",
+      "companion": true,
+      "replace": "{lead}s16 {s};"
+    }
+  ],
+  "children": {
+    "all": "short_batch_count_reused"
+  }
+}

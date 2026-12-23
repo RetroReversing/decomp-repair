@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "global_packet_typed_postincrement",
+  "description": "m2c's display-list packets written through a global cursor, `t = G; G = (u8 *) t + 8; t->w0 = A; t->w1 = B;`, as the SDK macros' own block with the cursor stepped by a post-increment on a two-word type, `{ u32 *pkt = (u32 *) (*(PacketWords **) &G)++; pkt[0] = A; pkt[1] = B; }`. IDO -O2 gives `G++` one value more than `G = t + 1` (the instructions are the same), so every register after it moves by one: only the post-increment itself does it, neither a block, a record type nor `G = pkt + 1`. A word m2c computed into a local ahead of the statements it moved between the two stores is written back in the packet. All packets in one child. Case: a 123-instruction N64 triangle-strip sender (ido-5.3 -O2 -mips2 -G 0 -non_shared), 1596 -> 80 after short_batch_count_reused; a block with `G = pkt + 2` stays at 1171.",
+  "families": [
+    "global_packet_typed_postincrement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+|p) = (?P<g>[A-Za-z]\\w*);\\s*(?P=g) = (?:\\(\\((?:unsigned char|char|u8|s8) \\*\\) (?P=t)\\) \\+ 8|(?P=t) \\+ 8);\\s*(?:\\*\\(\\(s32 \\*\\) \\(\\(\\((?:char|s8|u8) \\*\\) (?P=t)\\) \\+ 0\\)\\)|\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P=t) \\+ 0\\)\\)|M2C_FIELD\\((?P=t), [\\w ]+\\*+, 0\\)) = (?P<a>[^;{}]+);\\s*(?:\\*\\(\\(s32 \\*\\) \\(\\(\\((?:char|s8|u8) \\*\\) (?P=t)\\) \\+ 4\\)\\)|\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P=t) \\+ 4\\)\\)|M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\)) = (?P<b>[^;{}]+);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:s32|u32|void|u8|s8|char) \\*+{g};"
+          }
+        }
+      ],
+      "replace": "{lead}{ u32 *__pkt = (u32 *) (*(PacketWords **) &{g})++; __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+|p) = (?P<g>[A-Za-z]\\w*);\\s*(?P=g) = (?:\\(\\((?:unsigned char|char|u8|s8) \\*\\) (?P=t)\\) \\+ 8|(?P=t) \\+ 8);\\s*(?:\\*\\(\\(s32 \\*\\) \\(\\(\\((?:char|s8|u8) \\*\\) (?P=t)\\) \\+ 0\\)\\)|\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P=t) \\+ 0\\)\\)|M2C_FIELD\\((?P=t), [\\w ]+\\*+, 0\\)) = (?P<a>[^;{}]+);\\s*(?P<x>temp_\\w+) = (?P<b>[^;{}]+);[ \\t]*\\n(?P<mid>[ \\t]*\\w+ [-+]?= [^;{}]+;[ \\t]*\\n(?:[ \\t]*\\w+ [-+]?= [^;{}]+;[ \\t]*\\n(?:[ \\t]*\\w+ [-+]?= [^;{}]+;[ \\t]*\\n(?:[ \\t]*\\w+ [-+]?= [^;{}]+;[ \\t]*\\n)?)?)?)[ \\t]*(?:\\*\\(\\(s32 \\*\\) \\(\\(\\((?:char|s8|u8) \\*\\) (?P=t)\\) \\+ 4\\)\\)|\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P=t) \\+ 4\\)\\)|M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\)) = (?P=x);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:s32|u32|void|u8|s8|char) \\*+{g};"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}{ u32 *__pkt = (u32 *) (*(PacketWords **) &{g})++; __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }\n{lead}{mid:strip}",
+      "drop_unused": [
+        "x"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>[A-Za-z_]\\w*) = (?P<g>[A-Za-z_]\\w*);\\s*(?P=g) = (?P=t) \\+ 2;\\s*(?P=t)\\[0\\] = (?P<a>[^;{}]+);\\s*(?P=t)\\[1\\] = (?P<b>[^;{}]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[us]32 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:s32|u32|void|u8|s8|char) \\*+{g};"
+          }
+        }
+      ],
+      "replace": "{lead}{ u32 *__pkt = (u32 *) (*(PacketWords **) &{g})++; __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bPacketWords;",
+    "text": "typedef struct { u32 w0; u32 w1; } PacketWords;\n"
+  },
+  "children": {
+    "all": "global_packet_typed_postincrement"
+  }
+}
