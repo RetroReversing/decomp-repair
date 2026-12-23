@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "id": "guarded_start_value_do_for",
+  "description": "A one-statement counting loop m2c left rotated, `i = K; if (b >= K) { do { i *= 10; } while (i <= b); }` (the guard is the loop's test with the counter's start value in its place, so m2c does not fold them into a `for`), written `for (i = K; i <= b; i *= 10) {}` (also `>`/`<`). The two spellings compile differently: old_agbcc -O2 keeps its own entry compare for the `for`. Exactly the same program: the guard is the loop's own test at the start value, and the types are checked so both compares have the same signedness (a `u32` counter with a `U` literal, or a `u32` bound and counter, or an `s32`/`int` counter with a plain one). Case: a 42-instruction GBA number-to-digits routine (old_agbcc -O2), 350 -> 0.",
+  "families": [
+    "guarded_start_value_do_for"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*|0)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>@IDENT@)\\s*>=\\s*(?P=k)[Uu]\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?P=i)\\s*(?:\\*=|\\+=|<<=|\\+\\+)[^;{}]*?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<=\\s*(?P=b)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {k}; {i} <= {b}; {step}) {\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*|0)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>@IDENT@)\\s*>(?!=)\\s*(?P=k)[Uu]\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?P=i)\\s*(?:\\*=|\\+=|<<=|\\+\\+)[^;{}]*?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<(?!=)\\s*(?P=b)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {k}; {i} < {b}; {step}) {\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*|0)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>@IDENT@)\\s*>=\\s*(?P=k)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?P=i)\\s*(?:\\*=|\\+=|<<=|\\+\\+)[^;{}]*?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<=\\s*(?P=b)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {k}; {i} <= {b}; {step}) {\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*|0)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>@IDENT@)\\s*>(?!=)\\s*(?P=k)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?P=i)\\s*(?:\\*=|\\+=|<<=|\\+\\+)[^;{}]*?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<(?!=)\\s*(?P=b)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {k}; {i} < {b}; {step}) {\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*|0)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>@IDENT@)\\s*>=\\s*(?P=k)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?P=i)\\s*(?:\\*=|\\+=|<<=|\\+\\+)[^;{}]*?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<=\\s*(?P=b)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u32"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {k}; {i} <= {b}; {step}) {\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*|0)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<b>@IDENT@)\\s*>(?!=)\\s*(?P=k)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?P=i)\\s*(?:\\*=|\\+=|<<=|\\+\\+)[^;{}]*?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<(?!=)\\s*(?P=b)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u32"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {k}; {i} < {b}; {step}) {\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_start_value_do_for"
+  }
+}
