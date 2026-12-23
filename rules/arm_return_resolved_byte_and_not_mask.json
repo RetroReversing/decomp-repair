@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "arm_return_resolved_byte_and_not_mask",
+  "description": "A leaf returning a bit-inverted field of a record read through a resolved handle (`return 1 & ~(o->flags >> 4);` after `o = resolve_entry(&G, &base);`): the target copies the resolved pointer out (`adds r1, r1, r0; adds r0, r1, #0; ldr r0, [r0, #0x18]`) and uses `lsrs r1; movs r0, #1; bics r0, r1`, where ours loads from the helper's register and writes `mvns; ands`. The mask goes in a local set first (`int __repair_mask = 1;`), the result is seeded `o = 0;` and the first read through it is volatile. The added text is a dead store, a qualifier and a named constant, so the program is the same. old_agbcc -mthumb-interwork -O2, a 20-instruction GBA leaf: 415 -> 0 together; every step alone is worse or unchanged.",
+  "families": [
+    "arm_return_resolved_byte_and_not_mask"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bics"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}]\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\([^()]*\\)\\s*)?&\\s*(?:\\(\\s*@IDENT@\\s*\\)|@IDENT@)\\s*,\\s*(?:\\([^()]*\\)\\s*)?&\\s*@IDENT@\\s*\\))\\s*;(?=\\s*return\\b[^;]*M2C_FIELD\\s*\\(\\s*(?:M2C_FIELD\\s*\\(\\s*)?(?P=v)\\b)",
+      "replace": "{pre}{v} = 0; {v} = {call};"
+    },
+    {
+      "match": "M2C_FIELD\\s*\\(\\s*(?P<v>@IDENT@)\\s*,\\s*(?P<t>[A-Za-z_][\\w ]*?\\s*\\**)\\s*\\*\\s*,",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{v}\\s*=\\s*\\w+\\s*\\("
+          }
+        }
+      ],
+      "replace": "M2C_FIELD({v}, {t} volatile *,"
+    },
+    {
+      "match": "\\breturn\\s+(?P<c>0x[0-9A-Fa-f]+|[0-9]+)\\s*&\\s*~",
+      "declare": "int __repair_mask = {c};",
+      "replace": "return __repair_mask & ~"
+    }
+  ],
+  "children": {
+    "all": "arm_return_resolved_byte_and_not_mask"
+  }
+}
