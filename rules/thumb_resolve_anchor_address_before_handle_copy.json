@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_anchor_address_before_handle_copy",
+  "description": "A resolver that copies the handle into a local and then reads the heap base global (`T *p = (T *)h; u32 base = gBase;`) where the target loads the global's address before the copy (`ldr r0, =gBase; adds r2, r1, #0; ldr r0, [r0]`) and ours copies first: the address was taken into a local above the copy (`u32 *base_at = &gBase; T *p = (T *)h; u32 base = *base_at;`). A GBA object's fade step under old_agbcc -O2: 60 -> 0.",
+  "families": ["thumb_resolve_anchor_address_before_handle_copy"],
+  "archs": ["arm"],
+  "order": 122,
+  "gate": [{"asm_has": ["ldrh"]}],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "(?P<lead>^[ \\t]*)(?P<copy>(?:u32|u16|u8|@IDENT@[ \\t]*\\*)[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P<h>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P<lead2>[ \\t]*)u32[ \\t]+(?P<base>@IDENT@)[ \\t]*=[ \\t]*(?P<global>@IDENT@)[ \\t]*;",
+      "where": [{"group_differs": {"group": "global", "from": ["p", "h", "base"]}}],
+      "replace": "{lead}u32 *{base}_at = &{global};\n{lead2}{copy}\n{lead2}u32 {base} = *{base}_at;"
+    }
+  ],
+  "children": {"all": "thumb_resolve_anchor_address_before_handle_copy"}
+}
