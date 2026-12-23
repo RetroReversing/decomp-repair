@@ -1397,6 +1397,11 @@ impl RegexData {
                         Some(p) => self.run_with(t, pc + 1, p, caps, regs, true, false, stack),
                         None => None,
                     };
+                    if found.is_none() && budget_spent() {
+                        // the lookaround gave up, which is not "nothing there": a negative one must not succeed on it
+                        stack.truncate(base);
+                        return None;
+                    }
                     let ok = match found {
                         Some(e) => *ahead || e == pos,
                         None => false,
@@ -1494,6 +1499,19 @@ mod tests {
         assert_eq!(set_step_budget(before), 10);
         assert!(find("(a+)+b", 0, &text).is_none());
         assert!(!budget_spent(), "twelve a's take a few thousand steps, well inside the default");
+    }
+
+    #[test]
+    fn a_negative_lookahead_that_spends_the_budget_is_no_match() {
+        // `(?!...)` finds its `b` only after backtracking over everything behind it: a run that gives up first must not
+        // count as "no b", or a rule drops a declaration that is still used.
+        let text = format!("ab{}", "x".repeat(200));
+        let before = set_step_budget(50);
+        assert!(find(r"a(?![\s\S]*b)", 0, &text).is_none());
+        assert!(budget_spent());
+        set_step_budget(before);
+        assert!(find(r"a(?![\s\S]*b)", 0, &text).is_none());
+        assert!(!budget_spent());
     }
 
     #[test]
