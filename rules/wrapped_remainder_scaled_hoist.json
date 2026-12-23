@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "wrapped_remainder_scaled_hoist",
+  "description": "An angle wrapped into range and a float-scaled parameter after it, as m2c drafts them: `t = (s32) X % K; G = t; if (t < 0) { G = t + K2; } u = (s32) ((f32) p * A * B);` becomes `t = (s32) X; G = t % K; h = (f32) p * A; if (G < 0) { G += K2; } u = (s32) (h * B);` as one child. The target converts and multiplies the parameter before the remainder's branch (its last product in the delay slot), so the source held it in a local before the `if`, and GCC cannot move it there itself. KMC GCC 2.7.2 -O2 -g (an N64 heading routine, 80 instructions: m2c's draft 1285 -> 0; alone the split dividend gives 1185, the early product on the temporary 155).",
+  "families": [
+    "wrapped_remainder_scaled_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<num>\\(s32\\)[^;{}\\n]*?)[ \\t]*%[ \\t]*(?P<mod>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<v2>@IDENT@)[ \\t]*;\\s*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<v3>@IDENT@)[ \\t]*<[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P<g2>@IDENT@)[ \\t]*=[ \\t]*(?P<v4>@IDENT@)[ \\t]*\\+[ \\t]*(?P<add>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\((?P<prod>[ \\t]*\\(f32\\)[^;{}\\n]*?)[ \\t]*\\*[ \\t]*(?P<last>-?[0-9]+\\.[0-9]*(?:e-?[0-9]+)?f)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v2",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "v3",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "v4",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{il}{v} = {num:strip};\n{il}{g} = {v} % {mod};\n{il}__repair_scaled = {prod:strip};\n{il}if ({g} < 0) {\n{il}    {g2} = {g} + {add};\n{il}}\n{il}{r} = (s32) (__repair_scaled * {last});"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<ind>[ \\t]+)(?=s32\\b|f32\\b|u32\\b|s16\\b|u16\\b)",
+      "replace": "{open}{ind}f32 __repair_scaled;\n{ind}"
+    }
+  ],
+  "children": {
+    "all": "wrapped_remainder_scaled_hoist",
+    "require_all_sites": true
+  }
+}
