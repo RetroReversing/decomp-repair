@@ -508,12 +508,66 @@ fn unify(source: &[char], name: &[char]) -> Option<Text> {
 }
 
 /// `variants(source, name, header='')`.
+/// `label: { BODY } if (c) { goto label; }` (the label's only use) written `do { BODY } while (c);`: the form
+/// `explicit_loop_backedge` and `do_while_goto_loop` leave, which `rewrite` reads as a do loop. An N64 transform copy (KMC GCC
+/// 2.7.2): saved best 10 in that form, no child; the flat do/while's child 20.
+fn label_loop_as_do(source: &[char], name: &[char]) -> Option<Text> {
+    let (start, end) = find(source, name)?;
+    let clean = blank(source);
+    let label = re(&format!(r"(?<![\w.>])({IDENT})\s*:\s*\{{"));
+    for hit in finditer(&label, &clean, start, end) {
+        let (at, open) = (hit[0]?, hit[1]? - 1);
+        let tag = &clean[hit[2]?..hit[3]?];
+        let shut = close(&clean, open, '{', '}')? - 1; // (`close` answers the index after the brace)
+        let after = re(&format!(r"\A\s*if\s*\(([^;{{}}]+)\)\s*\{{\s*goto\s+{}\s*;\s*\}}", e(tag)));
+        let Some(tail) = after.search(slice(&clean, shut + 1, end), 0) else { continue };
+        if re(&format!(r"\b{}\b", e(tag))).find_all(slice(&clean, start, end)).len() != 2 {
+            continue;
+        }
+        let (c0, c1) = (shut + 1 + tail[2]?, shut + 1 + tail[3]?);
+        let mut out = source[..at].to_vec();
+        out.extend(cs("do {"));
+        out.extend_from_slice(&source[open + 1..shut]);
+        out.extend(cs("} while ("));
+        out.extend_from_slice(strip(&source[c0..c1]));
+        out.extend(cs(");"));
+        out.extend_from_slice(&source[shut + 1 + tail[1]?..]);
+        return Some(out);
+    }
+    None
+}
+
+/// `do { { BODY } } while (c);` with the inner braces dropped (scaffolding's output).
+fn braced_do_body_opened(source: &[char], name: &[char]) -> Option<Text> {
+    let (start, end) = find(source, name)?;
+    let clean = blank(source);
+    for hit in finditer(&re(r"\bdo\s*\{\s*\{"), &clean, start, end) {
+        let (outer, inner) = (hit[0]? + clean[hit[0]?..].iter().position(|&c| c == '{')?, hit[1]? - 1);
+        let (Some(inner_shut), Some(outer_shut)) = (close(&clean, inner, '{', '}'), close(&clean, outer, '{', '}')) else { continue };
+        let (inner_shut, outer_shut) = (inner_shut - 1, outer_shut - 1);
+        if !strip(&clean[inner_shut + 1..outer_shut]).is_empty() {
+            continue;
+        }
+        let mut out = source[..inner].to_vec();
+        out.extend_from_slice(&source[inner + 1..inner_shut]);
+        out.extend_from_slice(&source[inner_shut + 1..]);
+        return Some(out);
+    }
+    None
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
     let mut out: Vec<(String, Text)> = vec![];
     let mut seen: Vec<Text> = vec![source.to_vec()];
     let stripped = scaffold_strip::plain(source, name, header).ok_or(())?.filter(|t| !t.is_empty());
     let mut texts: Vec<Text> = stripped.into_iter().collect();
     texts.push(source.to_vec());
+    // the same loop as the search leaves it: `label: { BODY } if (c) { goto label; }`, or a do body in one more brace pair
+    for shape in [label_loop_as_do(source, name), braced_do_body_opened(source, name)].into_iter().flatten() {
+        if !texts.contains(&shape) {
+            texts.push(shape);
+        }
+    }
     for text in &texts {
         for as_for in [true, false] {
             let Some(child) = rewrite(text, name, as_for)?.filter(|c| !c.is_empty()) else { continue };
@@ -556,5 +610,27 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1]), &header).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+
+    const LABEL: &str = "void f(f32 *a, f32 *b) {\n    s32 i;\n    f32 *p;\n    i = 0;\n    p = b;\n    rows:\n    {\n        a[0] = *p;\n        i += 1;\n        p += 1;\n    }\n\n    if (i < 3)\n    {\n        goto rows;\n    }\n}\n";
+
+    #[test]
+    fn reads_the_label_loop_as_a_do_loop() {
+        let text: String = label_loop_as_do(&cs(LABEL), &cs("f")).unwrap().iter().collect();
+        assert!(text.contains("    do {\n        a[0] = *p;\n        i += 1;\n        p += 1;\n    } while (i < 3);\n}"), "{text}");
+        let twice = LABEL.replace("    p = b;\n", "    p = b;\n    if (!b) goto rows;\n");
+        assert!(label_loop_as_do(&cs(&twice), &cs("f")).is_none());
+    }
+
+    #[test]
+    fn opens_a_braced_do_body() {
+        let src = "void f(void) {\n    do {\n        {\n            g();\n        }\n    } while (h());\n}\n";
+        let text: String = braced_do_body_opened(&cs(src), &cs("f")).unwrap().iter().collect();
+        assert!(!text.contains("{\n        {") && text.contains("g();") && text.matches('{').count() == 2, "{text}");
     }
 }
