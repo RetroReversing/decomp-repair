@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "chain_picked_constant_test_into_arms",
+  "families": [
+    "chain_picked_constant_test_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "A constant each arm of an if / else if / else chain stores in a local (`k = 7;`), compared once after the join (`if (n != k) { x *= 0.6f; }`), written as the test in each arm with the arm's own constant: `if (n != 7) { x *= 0.6f; }`. Same behaviour: the local holds only these constants and is named nowhere else. KMC GCC 2.7.2's jump2 cross-jumps the arms' identical tails back into the one test the target has, and each arm's `li` lands after its own stores (`sw; j; li $v0, K`) in the register the constant before it used, where a local takes `$v1` and its `li` is scheduled ahead. Case: an N64 racing game's light update (KMC GCC 2.7.2 -O2 -g, 164 instructions): 1195 -> 795, and 0 with the phase store written before the value store in each arm.",
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>s32|int|u32|s16|u16|s8|u8)(?P<ds>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)(?P<ind>\\n[ \\t]*)if\\s*(?P<c1>@PARENS@)\\s*\\{\\s*(?P<p1>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\s*=\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;(?P<q1>(?:(?!\\b(?P=v)\\b)[^{}])*)\\}\\s*else\\s+if\\s*(?P<c2>@PARENS@)\\s*\\{\\s*(?P<p2>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\s*=\\s*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;(?P<q2>(?:(?!\\b(?P=v)\\b)[^{}])*)\\}\\s*else\\s*\\{\\s*(?P<p3>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\s*=\\s*(?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;(?P<q3>(?:(?!\\b(?P=v)\\b)[^{}])*)\\}\\s*if\\s*\\(\\s*(?P<x>@IDENT@)\\s*(?P<op>[!=]=|[<>]=?)\\s*(?P=v)\\s*\\)\\s*\\{\\s*(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*;)\\s*\\}(?!\\s*else\\b)(?!(?:[\\s\\S]*?)\\b(?P=v)\\b)",
+      "replace": "{dl}{type}{ds}{v};{mid}{ind}if {c1} { {p1:strip} {q1:strip} if ({x} {op} {k1}) { {body:strip} } } else if {c2} { {p2:strip} {q2:strip} if ({x} {op} {k2}) { {body:strip} } } else { {p3:strip} {q3:strip} if ({x} {op} {k3}) { {body:strip} } }",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>s32|int|u32|s16|u16|s8|u8)(?P<ds>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)(?P<ind>\\n[ \\t]*)if\\s*(?P<c1>@PARENS@)\\s*\\{\\s*(?P<p1>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\s*=\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;(?P<q1>(?:(?!\\b(?P=v)\\b)[^{}])*)\\}\\s*else\\s*\\{\\s*(?P<p3>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\s*=\\s*(?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;(?P<q3>(?:(?!\\b(?P=v)\\b)[^{}])*)\\}\\s*if\\s*\\(\\s*(?P<x>@IDENT@)\\s*(?P<op>[!=]=|[<>]=?)\\s*(?P=v)\\s*\\)\\s*\\{\\s*(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*;)\\s*\\}(?!\\s*else\\b)(?!(?:[\\s\\S]*?)\\b(?P=v)\\b)",
+      "replace": "{dl}{type}{ds}{v};{mid}{ind}if {c1} { {p1:strip} {q1:strip} if ({x} {op} {k1}) { {body:strip} } } else { {p3:strip} {q3:strip} if ({x} {op} {k3}) { {body:strip} } }",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "chain_picked_constant_test_into_arms"
+  }
+}
