@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "u64_to_double_fold",
-  "description": "GCC's inline u64 to double or float conversion written out as calls back to the cast GCC expands it from. Double: `if (__cmpdi2(q, 0) > 0) r = x - __floatdidf(q); else { r = x; r -= 2.0 * __floatdidf(q >> 1); }` is `r = x - (f64) (u64) q;`. Float: `if (__cmpdi2(q, 0) > 0) { r = x / __floatdisf(q); } else { r = x / (2.0f * __floatdisf(q >> 1)); }` (the leading `x /` optional) or the halving written out, `r = __floatdisf((q & 1) | (q >> 1)); r += r;`, is `r = x / (f32) (u64) q;` (2285 -> 0 on a 93-instruction KMC GCC 2.7.2 timing update). m2c's halves form, the 64-bit value passed as two words: `if (__cmpdi2(hi, lo, 0, 0) > 0) { r = __floatdisf(hi, lo); } else { t = hi << 0x1F; r = 2.0f * __floatdisf((hi & 0) | (hi >> 1), (lo & 1) | ((lo >> 1) | t), t); }` with `hi` declared 64-bit is `r = (f32) (u64) hi;` (4929 -> 3770 on a 238-instruction KMC GCC 2.7.2 racer update's draft).",
+  "description": "GCC's inline u64 to double or float conversion written out as calls back to the cast GCC expands it from. Double: `if (__cmpdi2(q, 0) > 0) r = x - __floatdidf(q); else { r = x; r -= 2.0 * __floatdidf(q >> 1); }` is `r = x - (f64) (u64) q;`. Float: `if (__cmpdi2(q, 0) > 0) { r = x / __floatdisf(q); } else { r = x / (2.0f * __floatdisf(q >> 1)); }` (the leading `x /` optional) or the halving written out, `r = __floatdisf((q & 1) | (q >> 1)); r += r;`, is `r = x / (f32) (u64) q;` (2285 -> 0 on a 93-instruction KMC GCC 2.7.2 timing update). m2c's halves form, the 64-bit value passed as two words: `if (__cmpdi2(hi, lo, 0, 0) > 0) { r = __floatdisf(hi, lo); } else { t = hi << 0x1F; r = 2.0f * __floatdisf((hi & 0) | (hi >> 1), (lo & 1) | ((lo >> 1) | t), t); }` with `hi` declared 64-bit is `r = (f32) (u64) hi;` (4929 -> 3770 on a 238-instruction KMC GCC 2.7.2 racer update's draft). The same halves form with the words assigned just before it, u32 hi/lo from a 64-bit difference (`t = now(); lo = (u32) t - L; hi = (u32) (t >> 32) - H - ((u32) t < L);`) or from two adjacent globals (`hi = H; lo = L;`), is `r = x / (f32) (now() - *(u64 *) &H);` and `r = x / (f32) *(u64 *) &H;`; m2c's `+ 0.0f` there stands for the doubling.",
   "families": [
     "u64_to_double_fold"
   ],
@@ -32,6 +32,14 @@
         }
       ],
       "replace": "{r} = (f32) (u64) {hi};"
+    },
+    {
+      "match": "(?P<t>\\w+)\\s*=\\s*(?P<now>\\w+\\(\\))\\s*;\\s*(?:(?P<lo>\\w+)\\s*=\\s*\\(u32\\)\\s*(?P=t)\\s*-\\s*(?P<L>\\w+)\\s*;\\s*(?P<hi>\\w+)\\s*=\\s*\\(u32\\)\\s*\\(\\s*(?P=t)\\s*>>\\s*32\\s*\\)\\s*-\\s*(?P<H>\\w+)\\s*-\\s*\\(\\s*\\(u32\\)\\s*(?P=t)\\s*<\\s*(?P=L)\\s*\\)\\s*;)\\s*if \\(\\s*\\w+\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*,\\s*0\\s*,\\s*0\\s*\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>\\w+)\\s*=\\s*(?P<pre>\\w+\\s*/\\s*|)(?P<conv>\\w+)\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=pre)\\(?\\s*(?P=conv)\\(\\s*\\(\\s*(?P=hi)\\s*&\\s*0\\s*\\)\\s*\\|\\s*\\(\\s*(?P=hi)\\s*>>\\s*1\\s*\\)\\s*,\\s*\\(\\s*(?P=lo)\\s*&\\s*1\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*(?P=lo)\\s*>>\\s*1\\s*\\)\\s*\\|\\s*\\(\\s*(?P=hi)\\s*<<=?\\s*(?:31|0x1F)\\s*\\)\\s*\\)\\s*\\)\\s*(?:\\+\\s*0\\.0f\\s*\\)\\s*;|;\\s*(?:(?P=r)\\s*=\\s*(?P=r)\\s*\\+\\s*(?P=r)|(?P=r)\\s*\\+=\\s*(?P=r))\\s*;)\\s*\\}",
+      "replace": "{r} = {pre}(f32) ({now} - *(u64 *) &{H});"
+    },
+    {
+      "match": "(?P<hi>\\w+)\\s*=\\s*(?P<H>D_\\w+)\\s*;\\s*(?P<lo>\\w+)\\s*=\\s*\\w+\\s*;\\s*if \\(\\s*\\w+\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*,\\s*0\\s*,\\s*0\\s*\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>\\w+)\\s*=\\s*(?P<pre>\\w+\\s*/\\s*|)(?P<conv>\\w+)\\(\\s*(?P=hi)\\s*,\\s*(?P=lo)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=pre)\\(?\\s*(?P=conv)\\(\\s*\\(\\s*(?P=hi)\\s*&\\s*0\\s*\\)\\s*\\|\\s*\\(\\s*(?P=hi)\\s*>>\\s*1\\s*\\)\\s*,\\s*\\(\\s*(?P=lo)\\s*&\\s*1\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*(?P=lo)\\s*>>\\s*1\\s*\\)\\s*\\|\\s*\\(\\s*(?P=hi)\\s*<<=?\\s*(?:31|0x1F)\\s*\\)\\s*\\)\\s*\\)\\s*(?:\\+\\s*0\\.0f\\s*\\)\\s*;|;\\s*(?:(?P=r)\\s*=\\s*(?P=r)\\s*\\+\\s*(?P=r)|(?P=r)\\s*\\+=\\s*(?P=r))\\s*;)\\s*\\}",
+      "replace": "{r} = {pre}(f32) *(u64 *) &{H};"
     }
   ],
   "children": {
