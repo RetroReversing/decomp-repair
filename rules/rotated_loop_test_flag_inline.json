@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "rotated_loop_test_flag_inline",
+  "description": "m2c's flag for a loop body's own test of the counter: GCC -O2 copies `i & K` from the loop head into the back branch's delay slot, and m2c reads it as a carried value (`f = 0 & K;` before the loop, `if (f != 0)` inside, `f = i & K;` at the end). The test written from the counter (`if ((i & K) != 0)`); the flag's assignments stay (dead, GCC drops them). Only with the `0 & K` start (the counter's start) and nothing stepping or using the flag between it and the test. Case: a 49-instruction N64 part drawer (KMC GCC 2.7.2 -O2 -g): 5162 -> 0 alone on a typed loop, 405 -> 159 on the draft's chain.",
+  "families": [
+    "rotated_loop_test_flag_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<f>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*&[ \\t]*(?P<k>\\w+)[ \\t]*;(?:(?!\\b(?P=f)\\b|\\+\\+|--|\\+=|-=)[\\s\\S])*?\\bif[ \\t]*\\()[ \\t]*(?P=f)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?(?P<tail>\\)(?:(?!\\b(?P=f)\\b)[\\s\\S])*?\\b(?P=f)[ \\t]*=[ \\t]*(?P<c>@IDENT@)[ \\t]*&[ \\t]*(?P=k)[ \\t]*;)",
+      "replace": "{head}({c} & {k}) != 0{tail}"
+    }
+  ],
+  "children": {
+    "all": "rotated_loop_test_flag_inline"
+  }
+}
