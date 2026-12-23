@@ -1,8 +1,11 @@
 //! Rust-only repair: adjust an m2c stack-buffer size (`char spXX[N]` by `-8`/`-16`/`+8`) or
 //! expand a 4-byte `M2C_UNK spXX;` scalar whose address is taken (`&spXX`) into a 60/64-byte
-//! matrix array (`s32 spXX[15]` / `s32 spXX[16]`).
+//! matrix array (`s32 spXX[15]` / `s32 spXX[16]`). A function's one byte array under any other name, passed bare to
+//! calls and never indexed, is shortened by 8, 16 and 24.
 //!
-//! Matched 8 Deep-Permuter-exhausted functions in Aero Fighters Assault (IDO 7.1) to score 0.
+//! Matched 8 Deep-Permuter-exhausted functions of an N64 game (IDO 7.1) to score 0. The named buffer, KMC GCC 2.7.2:
+//! `char buf[48]` -> `char buf[24]` in a settings menu whose frame was 0x18 too large (3167 -> 3145, every stack row
+//! right), and `u8 patch[0x30]` -> `u8 patch[0x28]` (75 -> 55).
 use std::collections::HashSet;
 
 use super::integer_repair_support::{edit, view};
@@ -65,6 +68,28 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     }
 
+    // 1b. The function's one byte array under a name of its own, shortened
+    let any = finditer(&re(r"(?<![\w.>])(\w+)\s*\[[^\]]*\]\s*;"), clean, part.opening, part.end);
+    let named = re(r"(?<=[;{}])\s*(?:unsigned\s+)?(?:char|u8|s8)\s+(?!sp[0-9A-Fa-f]+\b)([A-Za-z_]\w*)\[(0x[0-9A-Fa-f]+|[0-9]+)\]\s*;");
+    if let [m] = &finditer(&named, clean, part.opening, part.end)[..] {
+        let (array, size) = (to_string(group(clean, m, 1)), to_string(group(clean, m, 2)));
+        let uses = finditer(&re(&format!(r"\b{array}\b")), clean, m[1].unwrap(), part.end);
+        let bare = uses.iter().all(|u| {
+            let before = clean[..u[0].unwrap()].iter().rev().find(|c| !c.is_whitespace());
+            let after = clean[u[1].unwrap()..].iter().find(|c| !c.is_whitespace());
+            before.is_some_and(|c| "(,".contains(*c)) && after.is_some_and(|c| "),".contains(*c))
+        });
+        if let Some(old) = parse_int(&size).filter(|_| bare && !uses.is_empty() && any.iter().filter(|a| group(clean, a, 1) != group(clean, m, 1)).count() == 0) {
+            for new in [old - 8, old - 16, old - 24].into_iter().filter(|n| *n > 0) {
+                let text = if size.starts_with("0x") { format!("0x{new:X}") } else { new.to_string() };
+                let cand = edit(source, &[(m[4].unwrap(), m[5].unwrap(), cs(&text))]);
+                if seen.insert(cand.clone()) {
+                    out.push((cs(FAMILY), cand));
+                }
+            }
+        }
+    }
+
     // 2. Expand `M2C_UNK spXX;` whose address `&spXX` is taken into `s32 spXX[15]` or `s32 spXX[16]`
     let sc_re = re(r"\b(?:M2C_UNK|s32|u32|f32)\s+(sp[0-9A-Fa-f]+)\s*;");
     let src_str = to_string(source);
@@ -111,5 +136,18 @@ mod tests {
         let src2 = cs("void f(void) {\n    M2C_UNK sp38;\n    g(&sp38);\n}\n");
         let r2 = variants(&src2, &cs("f"));
         assert!(r2.iter().any(|(_, t)| to_string(t).contains("s32 sp38[15];") && to_string(t).contains("g(sp38)")));
+    }
+
+    #[test]
+    fn a_lone_named_buffer_is_shortened_when_only_calls_take_it() {
+        let texts = |src: &str| variants(&cs(src), &cs("f")).iter().map(|(_, t)| to_string(t)).collect::<Vec<_>>();
+        let menu = "void f(void) {\n    s32 i;\n    char buf[48];\n    print(buf, \"%d\", i);\n}\n";
+        let out = texts(menu);
+        assert_eq!(out.len(), 3);
+        assert!(out[2].contains("char buf[24];") && out[2].contains("\"%d\""));
+        assert!(texts(&menu.replace("48", "0x30"))[0].contains("char buf[0x28];"));
+        // an element read, or a second array, says its length is not a guess
+        assert!(texts(&menu.replace("i);", "buf[40]);")).is_empty());
+        assert!(texts(&menu.replace("s32 i;", "s32 i;\n    s32 other[4];")).is_empty());
     }
 }

@@ -87,6 +87,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let mut results = vec![];
+    let mut every: Vec<Edit> = vec![];
     let whole = &clean[part.opening..part.end];
     for outer in re(&format!(r"\bif\s*\(\s*({IDENT})\s*!=\s*({NUMBER})\s*\)")).find_all(whole) {
         let start = part.opening + outer[0].unwrap();
@@ -166,6 +167,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         lines.push(s(&format!("{ind}}}")));
         let edits: Vec<Edit> = vec![(start, other.1, lines.join(&'\n'))];
         results.push((FAMILY.to_string(), edit(source, &edits)));
+        // (a site inside one already taken goes with a later step)
+        if every.last().is_none_or(|last| last.1 <= start) {
+            every.extend(edits);
+        }
+    }
+    // every site at once: a menu setter with 22 of them took 22 steps, each judging all the others again
+    if every.len() > 1 {
+        results.insert(0, (FAMILY.to_string(), edit(source, &every)));
     }
     results
 }
@@ -177,5 +186,27 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_function_with_many_sites_gets_one_child_with_all_of_them() {
+        let site = |v: &str| format!("    if ({v} != 1) {{\n        if ({v} == 2) {{\n            f(0);\n        }}\n    }} else {{\n        f(1);\n    }}\n");
+        let children = |body: String| {
+            let source: Text = format!("void setter(void) {{\n{body}}}\n").chars().collect();
+            let name: Text = "setter".chars().collect();
+            variants(&source, &name).into_iter().map(|(_, t)| t.into_iter().collect::<String>()).collect::<Vec<_>>()
+        };
+        let out = children(site("gA") + &site("gB") + &site("gC"));
+        assert_eq!(out.len(), 4);
+        assert_eq!(out[0].matches("switch (").count(), 3);
+        assert!(out[0].find("switch (gA)") < out[0].find("switch (gC)") && !out[0].contains("!= 1"));
+        assert!(out[1..].iter().all(|c| c.matches("switch (").count() == 1));
+        // one site has the one child it always had
+        assert_eq!(children(site("gA")).len(), 1);
     }
 }

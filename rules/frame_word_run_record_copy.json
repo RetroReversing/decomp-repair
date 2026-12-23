@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "frame_word_run_record_copy",
+  "description": "Three word copies from offsets 0, 4 and 8 of one global into consecutive subscripts of a frame array, as m2c writes a record copy into its one big `sp` array: one three-word record assignment. GCC then moves the block from one base register (three loads, three stores) where the word copies load each `%lo(G)` apart. An N64 clipping routine (KMC GCC 2.7.2 -O2): 3580 -> 1495.",
+  "families": [
+    "frame_word_run_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 641,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[(?P<k0>\\w+)\\] = \\*\\([su]32 \\*\\)\\(?\\((?:char|u8|s8) \\*\\) ?&(?P<src>@IDENT@)(?: \\+ (?:0x)?0)?\\)?;\\n[ \\t]*(?P=dst)\\[(?P<k1>\\w+)\\] = \\*\\([su]32 \\*\\)\\(?\\((?:char|u8|s8) \\*\\) ?&(?P=src) \\+ (?:0x)?4\\)?;\\n[ \\t]*(?P=dst)\\[(?P<k2>\\w+)\\] = \\*\\([su]32 \\*\\)\\(?\\((?:char|u8|s8) \\*\\) ?&(?P=src) \\+ (?:0x)?8\\)?;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k0",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k0",
+            "plus": 2
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "[su]32 \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *)&{dst}[{k0}] = *(__repair_word3_t *)&{src};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_word3_t\\b",
+    "text": "typedef struct { s32 v[3]; } __repair_word3_t;\n"
+  },
+  "children": {
+    "all": "frame_word_run_record_copy"
+  }
+}

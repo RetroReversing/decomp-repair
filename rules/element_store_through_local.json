@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "element_store_through_local",
+  "description": "A flag stored through an element of a record's pointer table that the statements before it already read, `if (p->v[i] != NULL && f(p->v[i])) { p->v[i]->flag = 1; }`: the element goes into a local of its own type first, `e = p->v[i]; e->flag = 1;`, while the tests keep reading the table. IDO then loads the element into the result register (`lw $v0; sb $t, K($v0)`) and the loop's count into the next temporary, where the one-line store rotates both by one. Every such store of one table type shares the local. An N64 vehicle-event switch (IDO 7.1 -O2 -mips2): 230 -> 150, every register row gone (the rest is its four-entry jump table).",
+  "families": [
+    "element_store_through_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\]->(?P<f>@IDENT@) = (?P<r>[^;=\\n]+);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<elem>(?:(?:struct|union) )?\\w+ \\*) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{p}->{m}\\[{i}\\][^;]*\\)[ \\t]*\\{[^{}]*\\Z"
+          }
+        }
+      ],
+      "declare": "{type_of:elem}__element;",
+      "replace": "{lead}__element = {p}->{m}[{i}];\n{lead}__element->{f} = {r};"
+    }
+  ],
+  "children": {
+    "all": "element_store_through_local"
+  }
+}

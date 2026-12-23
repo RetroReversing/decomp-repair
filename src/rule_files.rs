@@ -331,7 +331,29 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             out.push(format!("\"replace\" names {{asm:{name}}}, which no \"asm_matches\" of the site captures"));
         }
     }
+    for key in ["replace", "declare"] {
+        let text: Vec<char> = site.get(key).and_then(Json::as_str).unwrap_or("").chars().collect();
+        for m in crate::modules::pattern_repairs::re(rules::TYPE_CAPTURE).find_all(&text) {
+            let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+            let read = guards.iter().any(|g| {
+                ["declared_as", "member_declared_as"].iter().any(|k| {
+                    g.get(k).and_then(|spec| spec.get("type")).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>")))
+                })
+            });
+            if !read {
+                out.push(format!("\"{key}\" names {{type_of:{name}}}, which no \"declared_as\" or \"member_declared_as\" type of the site has a group for"));
+            }
+        }
+    }
     Some(out)
+}
+
+/// The `"plus"` of a `group_compares`: a whole number, zero or more.
+fn step(value: &Json) -> Option<u64> {
+    match value {
+        Json::Int(n) => u64::try_from(*n).ok(),
+        _ => None,
+    }
 }
 
 /// A group name Python would put in a set: lists and objects cannot be (`TypeError`, so `None`).
@@ -431,10 +453,16 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_compares"]) {
         let spec = guard.get("group_compares").unwrap();
         let fine = matches!(spec, Json::Object(_))
-            && keys(spec) == BTreeSet::from(["group", "op", "than"])
-            && matches!(spec.get("op").and_then(Json::as_str), Some(">" | ">="))
+            && match spec.get("op").and_then(Json::as_str) {
+                Some(">" | ">=") => keys(spec) == BTreeSet::from(["group", "op", "than"]),
+                Some("==") => match spec.get("plus") {
+                    Some(plus) => step(plus).is_some() && keys(spec) == BTreeSet::from(["group", "op", "than", "plus"]),
+                    None => keys(spec) == BTreeSet::from(["group", "op", "than"]),
+                },
+                _ => false,
+            }
             && ["group", "than"].iter().all(|k| group_known(spec.get(k).unwrap(), compiled));
-        let bad = "\"group_compares\" is {\"group\": g, \"op\": \">\" or \">=\", \"than\": g} with groups that capture integer literals";
+        let bad = "\"group_compares\" is {\"group\": g, \"op\": \">\" or \">=\", \"than\": g} with groups that capture integer literals, or \"op\": \"==\" with an optional whole \"plus\": the first is the second plus that";
         return Some(if fine { vec![] } else { vec![bad.to_string()] });
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_lacks"]) {
@@ -690,7 +718,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     }
                     if let Some(spec) = g.get("group_compares") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
-                        return Guard { group: name("group"), others: vec![name("than")], compare: Some(name("op") == ">"), ..Guard::default() };
+                        let (compare, apart) = match name("op").as_str() {
+                            "==" => (None, Some(spec.get("plus").and_then(step).unwrap_or(0))),
+                            op => (Some(op == ">"), None),
+                        };
+                        return Guard { group: name("group"), others: vec![name("than")], compare, apart, ..Guard::default() };
                     }
                     if let Some(spec) = g.get("group_lacks") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();

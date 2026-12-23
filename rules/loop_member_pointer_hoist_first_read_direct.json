@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "loop_member_pointer_hoist_first_read_direct",
+  "description": "A pointer to a member set in a loop from a base the loop never changes, `p = &b->m;`, with its first field read next: the pointer is set before the loop and that first field is read through the base, `b->m.f`, the others through the pointer. The target keeps `b + K` in a register set before the loop and still loads the member's first field from the base. A pixel conversion loop (SN GCC 2.8.1 -O2): 845 -> 0; the hoist alone is 300.",
+  "families": [
+    "loop_member_pointer_hoist_first_read_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:while|for) \\([^\\n{}]*\\) \\{)(?P<body>[^{}]*?)\\n(?P<in>[ \\t]*)(?P<p>@IDENT@) = &(?P<b>@IDENT@)->(?P<m>@IDENT@);\\n(?P<first>[ \\t]*@IDENT@ = [^;\\n]*?)\\b(?P=p)->(?P<rest>@IDENT@\\b[^;\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "first",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{b}->{m};\n{lead}{head}{body}\n{first}{b}->{m}.{rest}"
+    }
+  ],
+  "children": {
+    "all": "loop_member_pointer_hoist_first_read_direct"
+  }
+}

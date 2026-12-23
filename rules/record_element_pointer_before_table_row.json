@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "record_element_pointer_before_table_row",
+  "description": "A record array's member table indexed through a second table by the same index, `G[e].m[*(s16 *)((u8 *)&T[e] + row * K)]`: the index, the record's address, the row's bytes and the table's address become statements of their own in that order, and the read goes through them. GCC's first scheduling pass breaks its ties by the order of the code, so the record address's shift comes before the row product only when it is written first. An N64 respawn routine (KMC GCC 2.7.2 -O2): 685 -> 0; every other order of the four is 110 or more.",
+  "families": [
+    "record_element_pointer_before_table_row"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<into>[^;=\\n]+) = (?P<g>@IDENT@)\\[(?P<e>@IDENT@(?:->|\\.)@IDENT@)\\]\\.(?P<m>@IDENT@)\\[\\*\\((?P<cell>\\w+) \\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?&(?P<t>@IDENT@)\\[(?P=e)\\] \\+ (?P<row>[\\w>.-]+ \\* \\w+)\\)\\](?P<tail>[^;\\n]*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<rec>(?:struct )?\\w+) \\[\\w*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>\\w+) \\[\\w*\\]"
+          }
+        }
+      ],
+      "declare": "s32 __index; {type_of:rec} *__record; s32 __row; {type_of:elem} *__table;",
+      "replace": "{lead}__index = {e};\n{lead}__record = &{g}[__index];\n{lead}__row = {row};\n{lead}__table = {t};\n{lead}{into} = __record->{m}[*({cell} *) ((u8 *) (__table + __index) + __row)]{tail};"
+    }
+  ],
+  "children": {
+    "all": "record_element_pointer_before_table_row"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "store_address_before_masked_load",
+  "description": "A store through a computed address under a test of a masked load, `n = *p & M; if (n != len) { *(u32 *)((u8 *)p + len) = n - len; }`, with the address taken into a local before the load. The target adds the address first and then loads the size. An N64 heap block split (SN GCC 2.7.2 -O2): 70 -> 0.",
+  "families": [
+    "store_address_before_masked_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>(?P<n>@IDENT@) = \\*(?P<p>@IDENT@) & (?P<mask>\\w+));(?P<test>\\s*if \\(@IDENT@ (?:[!=<>]=|[<>]) \\w+\\) \\{\\s*)\\*\\((?P<type>\\w+ \\*)\\)(?P<at>@PARENS@) = (?P<value>[^;=]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "at",
+            "word": "{n}"
+          }
+        }
+      ],
+      "declare": "{type}__store_{p};",
+      "replace": "{lead}__store_{p} = ({type}){at};\n{lead}{load};{test}*__store_{p} = {value};"
+    }
+  ],
+  "children": {
+    "all": "store_address_before_masked_load"
+  }
+}
