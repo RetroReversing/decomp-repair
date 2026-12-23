@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "guarded_wrap_do_while_to_while",
+  "description": "m2c's guarded wrap-by-subtraction loop, `if (x >= (u16) *p) { do { v = *p; x = (x + 1) - v; } while (x >= v); }` (also with the sum in a block-local `u32`), written as the loop it came from, `while (x >= *p) { x -= *p - 1; }`. The bound is read through p and the loop writes no memory, so the same values are tested. When p was just loaded from a field (`p = M2C_FIELD(..); x = ..;`) and is not used again, the field is read in the loop itself. Case: a 192-instruction N64 animation draw with eight such loops (KMC GCC 2.7.2 -O2 -g); with one counter for all eight, a float prototype and a sized stack node it is exact.",
+  "families": [
+    "guarded_wrap_do_while_to_while",
+    "guarded_wrap_do_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<e>M2C_FIELD\\([^;{}]*?\\));\\s*(?P<x>@IDENT@) = (?P<st>[^;{}]+);\\s*if \\((?P=x) >= (?:\\((?:u8|u16|u32|s32)\\) )?\\*(?P=p)\\) \\{\\s*do \\{\\s*(?P<v>@IDENT@) = \\*(?P=p);\\s*(?:\\{\\s*(?:u32|s32) (?P<s>@IDENT@) = (?P=x) \\+ (?P<k>\\d+);\\s*(?P=x) = (?P=s) - (?P=v);\\s*\\}|(?P=x) = \\(?(?P=x) \\+ (?P<m>\\d+)\\)? - (?P=v);)\\s*\\} while \\((?P=x) >= (?P=v)\\);\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=v)\\b)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}{x} = {st};\n{lead}while ({x} >= *{e}) {\n{lead}    {x} -= *{e} - {k}{m};\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@) >= (?:\\((?:u8|u16|u32|s32)\\) )?\\*(?P<p>@IDENT@)\\) \\{\\s*do \\{\\s*(?P<v>@IDENT@) = \\*(?P=p);\\s*(?:\\{\\s*(?:u32|s32) (?P<s>@IDENT@) = (?P=x) \\+ (?P<k>\\d+);\\s*(?P=x) = (?P=s) - (?P=v);\\s*\\}|(?P=x) = \\(?(?P=x) \\+ (?P<m>\\d+)\\)? - (?P=v);)\\s*\\} while \\((?P=x) >= (?P=v)\\);\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}while ({x} >= *{p}) {\n{lead}    {x} -= *{p} - {k}{m};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_wrap_do_while_to_while",
+    "each": {
+      "family": "guarded_wrap_do_while_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
