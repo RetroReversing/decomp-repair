@@ -44,8 +44,25 @@ fn groups_ok(text: &[char]) -> bool {
     depth == 0 && (1..=2).contains(&groups)
 }
 
-/// `transparent_macros(text, tracked)`: the names of the macros that are pure dereference aliases or exact self-cast
-/// forwarders; everything else is unknown.
+/// m2c's own field access, `(*(type_ptr)((s8 *)(expr) + (offset)))`, and its value cast, `((type)(expr))`: each parameter
+/// once, evaluated exactly once, with no write and no branch of the macro's own. Every m2c draft that reads a field says
+/// `M2C_FIELD`; while it was unknown the guard had no verdict on any of them, and a child that had lost a local's only
+/// assignment (`temp = *slot; if (temp != NULL) { v = *v + base; }`, `v` never set) was kept and built on.
+fn field_or_cast(compact: &[char], params: &[Text]) -> bool {
+    let forms = [
+        format!(r"\(\*\(({IDENT})\)\(\((?:s8|u8|char|void)\*\)\(({IDENT})\)\+\(({IDENT})\)\)\)"),
+        format!(r"\(\(({IDENT})\)\(({IDENT})\)\)"),
+    ];
+    forms.iter().zip([3usize, 2]).any(|(form, count)| {
+        fullmatch(&[&cs(form)], 0, compact).is_some_and(|m| {
+            let named: BTreeSet<Text> = (1..=count).filter_map(|k| grp(compact, &m, k).map(|t| t.to_vec())).collect();
+            params.len() == count && named.len() == count && params.iter().all(|p| named.contains(p))
+        })
+    })
+}
+
+/// `transparent_macros(text, tracked)`: the names of the macros that are pure dereference aliases, exact self-cast
+/// forwarders or m2c's field access and cast; everything else is unknown.
 pub fn transparent_macros(text: &[char], tracked: &[Text]) -> BTreeSet<Text> {
     let define = rx(&[&cs(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})(\([^\n)]*\))?[ \t]*([^\n]*)"))], MULTILINE);
     let joined = sub(&re(r"\\\r?\n"), &[' '], text, 0);
@@ -104,7 +121,7 @@ pub fn transparent_macros(text: &[char], tracked: &[Text]) -> BTreeSet<Text> {
                             super::escape(name).iter().collect::<String>(),
                             super::escape(&joined_params).iter().collect::<String>()
                         );
-                        if fullmatch(&[&cs(&pattern)], 0, &compact).is_none() {
+                        if fullmatch(&[&cs(&pattern)], 0, &compact).is_none() && !field_or_cast(&compact, &params) {
                             ok = false;
                             break;
                         }
@@ -131,6 +148,22 @@ pub fn transparent_macros(text: &[char], tracked: &[Text]) -> BTreeSet<Text> {
         }
     }
     safe
+}
+
+/// The object-like macros that only name a constant, in every definition of theirs: `NULL` as `((void *)0)`, `TRUE` as `1`.
+/// The app's shared header defines them, and while they were unknown a guard on `p != NULL` left the flow without a verdict.
+pub fn constant_macros(text: &[char]) -> BTreeSet<Text> {
+    let define = rx(&[&cs(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})(\()?([^\n]*)"))], MULTILINE);
+    let joined = sub(&re(r"\\\r?\n"), &[' '], text, 0);
+    let ws = re(r"\s+");
+    let (mut constant, mut other) = (BTreeSet::new(), BTreeSet::new());
+    for m in define.find_all(&joined) {
+        let body = sub(&ws, &[], &blank(grp(&joined, &m, 3).unwrap()), 0);
+        let value = r"(?:\(void\*\))?\(?-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*\)?";
+        let plain = grp(&joined, &m, 2).is_none() && fullmatch(&[&cs(&format!(r"(?:{value}|\({value}\))"))], 0, &body).is_some();
+        if plain { &mut constant } else { &mut other }.insert(grp(&joined, &m, 1).unwrap().to_vec());
+    }
+    constant.difference(&other).cloned().collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {

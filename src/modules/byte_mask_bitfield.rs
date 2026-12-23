@@ -16,6 +16,12 @@
 //! `movs r0, #0xfb`. For those two shapes there are two more children: the member declared as three bit-fields and the
 //! run assigned (when nothing else names it), and the byte's address held in a pointer local ahead of the constant's.
 //! Two GBA functions (`old_agbcc -mthumb-interwork -O2`, 32 and 42 instructions) went 120 -> 0 with each of the three.
+//!
+//! When the target's literal pool holds the address of a function m2c declared as data (`extern M2C_UNK sub_X;` stored by
+//! value), each child is offered again, after the plain ones, with that function declared as one: reading a word at the
+//! function instead of its address hides how the mask is built, so on a 28-instruction GBA function neither edit moved
+//! the score alone (350 and 950) and both gave 0. A second one went 415 -> 70 (570 and
+//! 1415 alone), then to 0. The declaration is the shipped rule `thumb_code_symbol_value_address`'s.
 use super::constant_store_local::{assignment, literal};
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
@@ -23,7 +29,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "byte_mask_bitfield",
     families: &["byte_mask_bitfield"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 22,
     lanes: &["draft", "beam", "local"],
     archs: &["arm"],
@@ -418,7 +424,22 @@ fn apply(source: &[char], rewrites: &[&Rewrite]) -> Text {
     edit(source, &edits)
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+/// `text` with the code symbols it declares as data declared as functions, by the shipped rule that does it alone.
+fn with_code_symbols(text: &[char], name: &[char], asm: &[char]) -> Option<Text> {
+    let string = |t: &[char]| t.iter().collect::<String>();
+    let loaded = crate::rule_files::load();
+    let rule = loaded.get("thumb_code_symbol_value_address")?;
+    rule.apply(&string(text), &string(name), &string(asm), "").pop().map(|(_, child)| cs(&child))
+}
+
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let mut out = masks(source, name);
+    let both: Vec<_> = out.iter().filter_map(|(family, child)| Some((family.clone(), with_code_symbols(child, name, asm)?))).collect();
+    out.extend(both);
+    out
+}
+
+fn masks(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let t = &part.clean;
     let (top, end) = (part.opening + 1, part.end.saturating_sub(1));
@@ -471,7 +492,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "byte_mask_bitfield.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &a.get(2).map_or(vec![], |asm| text(asm)));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -483,7 +504,7 @@ mod tests {
     use super::*;
 
     fn run(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f")).iter().map(|(_, t)| t.iter().collect()).collect()
+        variants(&cs(src), &cs("f"), &[]).iter().map(|(_, t)| t.iter().collect()).collect()
     }
 
     #[test]
@@ -515,6 +536,17 @@ mod tests {
         let out = run("typedef struct {\n    u8 m1;\n} R;\nvoid f(R *p) {\n    p->m1 &= -9;\n    g(p->m1);\n}\n");
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out.iter().all(|child| child.contains("    u8 m1;\n")));
+    }
+
+    #[test]
+    fn a_function_stored_as_data_is_declared_with_the_mask() {
+        let src = "extern M2C_UNK sub_0800EF54;\nextern M2C_UNK sub_08000000;\nvoid f(u8 *p) {\n    *(s32 *)(p + 4) = sub_0800EF54;\n    *p &= -0x11;\n}\n";
+        let with = |asm: &str| -> Vec<String> { variants(&cs(src), &cs("f"), &cs(asm)).iter().map(|(_, t)| t.iter().collect()).collect() };
+        let plain = with("");
+        let both = with("_0800EFA0: .4byte sub_0800EF54\n");
+        assert_eq!(both.len(), plain.len() * 2);
+        assert_eq!(both[..plain.len()], plain[..]);
+        assert_eq!(both[plain.len()], plain[0].replace("extern M2C_UNK sub_0800EF54;", "void sub_0800EF54(void);"));
     }
 
     #[test]

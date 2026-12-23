@@ -255,6 +255,15 @@ fn a_file_that_is_not_utf8_is_skipped_with_the_decoders_words() {
 
 // what a rule may not be
 
+/// The rule of `rule_with` whose only site has `change` made to it.
+fn with_site(change: &str) -> Json {
+    let site = site_with(change);
+    rule_with(|m| {
+        m.retain(|(k, _)| k != "sites");
+        m.push(("sites".into(), site.clone()));
+    })
+}
+
 fn refused(rule: &Json, word: &str) {
     let found = rf::problems(rule);
     assert!(found.iter().any(|s| s.contains(word)), "{word}: {found:?}");
@@ -264,12 +273,6 @@ fn refused(rule: &Json, word: &str) {
 #[test]
 fn what_a_rule_may_not_be_is_refused_with_a_sentence() {
     let top = |key: &str, value: &str| rule_with(|m| set(m, key, value));
-    let with_site = |change: &str| rule_with(|m| match site_with(change) {
-        site => {
-            m.retain(|(k, _)| k != "sites");
-            m.push(("sites".into(), site));
-        }
-    });
     refused(&top("schema", "2"), "schema");
     refused(&top("id", "\"Not A Name\""), "id");
     refused(&top("extra", "1"), "unknown keys");
@@ -1028,4 +1031,82 @@ fn f32_triple_locals_become_records() {
     assert!(child.starts_with("typedef struct { f32 x, y, z; } RuleFloatTriple;\nvoid f("), "{child}");
     assert!(child.contains("    RuleFloatTriple sp2C;\n    RuleFloatTriple sp38;\n    s32 sp44[3];\n\n    sp2C.x = x;\n    sp38.z = sp2C.y;\n    h(&sp2C, &sp38.y, sp44, &sp44[1]);\n    *(T *) &sp38 = D;\n"), "{child}");
     assert!(only_child(&rule, &source.replace("sp2C[1]", "sp2C[i]").replace("sp38", "k"), "").is_none());
+}
+
+#[test]
+fn a_nearest_match_lends_its_groups_to_the_site() {
+    let rule = with_sites(r#"{"match": "\\bg\\((?P<v>@IDENT@)\\);", "nearest": "^[ \\t]*{v} = (?P<load>[^;=]+);", "replace": "g({load});"}"#);
+    let run = |body: &str| only_child(&rule, &format!("void f(S *p, S *q) {{\n    s32 v;\n{body}}}\n"), "").map(|c| c.split_once("s32 v;\n").unwrap().1.strip_suffix("}\n").unwrap().to_string());
+    assert_eq!(run("    v = p->a;\n    v = p->b;\n    if (p) {\n        g(v);\n    }\n").unwrap(), "    v = p->a;\n    v = p->b;\n    if (p) {\n        g(p->b);\n    }\n");
+    // in a block that closed, past a label, or with something it reads assigned since: no such value here
+    assert!(run("    if (p) {\n        v = p->a;\n    }\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\nagain:\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\n    p = q;\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\n    p++;\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\n    q = p;\n    g(v);\n").is_some());
+    refused(&with_site(r#"{"nearest": "("}"#), "nearest");
+    refused(&with_site(r#"{"nearest": "{nope} = 1"}"#), "nope");
+    refused(&with_site(r#"{"match": "(?P<v>a)", "nearest": "(?P<v>b)"}"#), "already has a group");
+    refused(&with_site(r#"{"in": "signature", "nearest": "b"}"#), "in the body");
+}
+
+#[test]
+fn member_offset_reads_the_records_layout() {
+    let rule = |kind: &str| with_sites(&format!(r#"{{"match": "\\bR\\((?P<t>\\w+), (?P<m>\\w+), (?P<k>\\w+), (?P<x>\\w+), (?P<ty>[^)]+)\\);", "where": [{{"member_offset": {{"record": "t", "member": "m", "from": "k", "offset": "x"{kind}}}}}], "replace": "ok();"}}"#));
+    let holds = |rule: &rf::Rule, call: &str| only_child(rule, &format!("typedef struct {{ char pad[0x30]; f32 x; u8 b; s16 h; u8 *p, c; s32 last; }} M;\nvoid f(void) {{\n    {call}\n}}\n"), "").is_some();
+    let loose = rule("");
+    assert!(holds(&loose, "R(M, x, 0xC0, 0xF0, s32);") && holds(&loose, "R(M, h, 0, 0x36, s16);") && holds(&loose, "R(M, p, 8, 0x40, u8 *);") && holds(&loose, "R(M, c, 0, 0x3C, u8);") && holds(&loose, "R(M, last, 0, 0x40, s32);"));
+    assert!(!holds(&loose, "R(M, x, 0xC0, 0xF4, f32);") && !holds(&loose, "R(M, gone, 0, 0, f32);") && !holds(&loose, "R(N, x, 0xC0, 0xF0, f32);"));
+    let typed = rule(r#", "type": "ty""#);
+    assert!(holds(&typed, "R(M, x, 0xC0, 0xF0, f32);") && holds(&typed, "R(M, p, 8, 0x40, u8 *);") && !holds(&typed, "R(M, x, 0xC0, 0xF0, s32);"));
+    refused(&with_site(r#"{"where": [{"member_offset": {"record": "nope", "member": "v", "from": "v", "offset": "v"}}]}"#), "member_offset");
+}
+
+#[test]
+fn a_biased_record_views_reads_become_its_members() {
+    let rule = shipped("biased_record_view_member_update");
+    let source = "typedef struct { char pad[0x30]; f32 x, y; } Two;\ntypedef struct { char pad[0x30]; f32 x, y; } M;\nvoid f(u8 *e, D *d) {\n    u8 *o;\n    M *v;\n    o = *(u8 **)(e + 0xC);\n    v = (M *)(o + 0xC0);\n    v->x = *(f32 *)(o + 0xF0) + d->x;\n    v = (M *)(o + 0x80);\n    v->y = *(f32 *)(o + 0xB4) + d->y * 16.0f;\n}\n";
+    let child = only_child(&rule, source, "").unwrap();
+    assert!(child.contains("    M *v;\n    v = (M *)(*(u8 **)(e + 0xC) + 0xC0);\n    v->x += d->x;\n    v = (M *)(*(u8 **)(e + 0xC) + 0x80);\n    v->y += d->y * 16.0f;\n"), "{child}");
+    let one_line = only_child(&rule, &source.replace("u8 *o;\n    M *v;", "u8 *o; M *v;"), "").unwrap();
+    assert!(one_line.contains("v->y += d->y * 16.0f;"), "{one_line}");
+    // another member's bytes, another type, a sum that would associate differently, or another use of the pointer
+    for (from, to) in [("0xF0", "0xF4"), ("*(f32 *)(o + 0xF0)", "*(s32 *)(o + 0xF0)"), ("+ d->x;", "+ d->x + d->y;"), ("    v = (M *)(o + 0x80);", "    g(o);\n    v = (M *)(o + 0x80);")] {
+        assert!(only_child(&rule, &source.replace(from, to), "").is_none(), "{to}");
+    }
+}
+
+#[test]
+fn member_declared_as_reads_the_records_definition() {
+    let rule = with_sites(r#"{"match": "\\bR\\((?P<b>\\w+), (?P<m>\\w+)\\);", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "(u8|s16) \\[[^\\]]*\\]"}}], "replace": "ok();"}"#);
+    let types = "typedef struct Tag { s32 n; volatile u8 a[4], c; struct { u8 in[2]; } sub; s16 h[2]; u32 w[2]; u8 grid[2][2]; } M;\nstruct Other { u8 w[2]; };\n";
+    let holds = |params: &str, call: &str| only_child(&rule, &format!("{types}void f({params}) {{\n    {call}\n}}\n"), "").is_some();
+    for (params, call) in [("M *p", "R(p, a);"), ("struct Tag *p", "R(p, h);"), ("struct Other *p", "R(p, w);")] {
+        assert!(holds(params, call), "{params} {call}");
+    }
+    // a scalar, a wider element, two dimensions, a nested record's member, no such member, an unknown record or base
+    for (params, call) in [("M *p", "R(p, c);"), ("M *p", "R(p, w);"), ("M *p", "R(p, grid);"), ("M *p", "R(p, in);"), ("M *p", "R(p, gone);"), ("N *p", "R(p, a);"), ("M **p", "R(p, a);"), ("M *q", "R(p, a);")] {
+        assert!(!holds(params, call), "{params} {call}");
+    }
+    refused(&with_site(r#"{"where": [{"member_declared_as": {"base": "nope", "member": "v", "type": "u8"}}]}"#), "member_declared_as");
+    refused(&with_site(r#"{"where": [{"member_declared_as": {"base": "v", "member": "v"}}]}"#), "member_declared_as");
+}
+
+#[test]
+fn an_all_ones_byte_or_keeps_a_wide_element_whole() {
+    let rule = shipped("byte_or_all_ones_wide_temp");
+    let asm = "glabel f\nldrb r0, [r1]\norrs r0, r2\nstrb r0, [r1]\nendlabel f\n";
+    let child = |element: &str| only_child(&rule, &format!("typedef struct {{ s32 n; {element} data[8]; }} B;\nvoid f(B *p, s32 i) {{\n    p->data[i] |= 0xFF;\n}}\n"), asm);
+    assert!(child("u8").unwrap().contains("u16 or_wide = or_bytes[i];"));
+    assert!(child("s16").is_some());
+    assert!(child("u32").is_none() && child("s32").is_none() && child("Unknown").is_none());
+}
+
+#[test]
+fn a_declaration_stays_out_of_a_site_that_starts_above_it() {
+    let rule = with_sites(r#"{"match": "^    s32 (?P<v>\\w+);\\n(?P<rest>    s32 \\w+;\\n)?    (?P=v) = (?P<e>[^;]+);", "declare": "s32 *fresh_{v} = &{e};", "replace": "    s32 {v};\n{rest}    {v} = *fresh_{v};"}"#);
+    let run = |before: &str| only_child(&rule, &format!("void f(S *p) {{\n{before}    s32 v;\n    s32 w;\n    v = p->a;\n    g(v);\n}}\n"), "").unwrap();
+    // the match runs from a declaration past the head of the body, where the new one would have gone
+    assert_eq!(run(""), "void f(S *p) {\n    s32 *fresh_v = &p->a;\n    s32 v;\n    s32 w;\n    v = *fresh_v;\n    g(v);\n}\n");
+    assert_eq!(run("    s32 u;\n"), "void f(S *p) {\n    s32 u;\n    s32 *fresh_v = &p->a;\n    s32 v;\n    s32 w;\n    v = *fresh_v;\n    g(v);\n}\n");
 }

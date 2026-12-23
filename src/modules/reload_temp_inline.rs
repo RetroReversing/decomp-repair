@@ -527,9 +527,35 @@ fn inner(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
     Ok(out)
 }
 
+/// Locals whose address is only taken by discarded statements (`(void)&t;`, a fence a search left), each inlined with its
+/// fences gone. `Func` keeps a local out of reach while its address is taken, so these made no child: on a 100-instruction
+/// GBA function the inline paid off only together with a second rewrite (482 -> 62), and stripping the fence alone was no
+/// better either, one step more than a pair search takes.
+fn fenced(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let body = slice(&part.clean, part.opening, part.end);
+    let fence = re(r"(?<=[;{}])\s*\(\s*void\s*\)\s*(?&)\s*([A-Za-z_]\w*)\s*;");
+    let hits: Vec<(usize, usize, Text)> =
+        fence.find_all(body).iter().map(|m| (part.opening + m[0].unwrap(), part.opening + m[1].unwrap(), grp(body, m, 1).unwrap().to_vec())).collect();
+    let names: Set = hits.iter().map(|h| h.2.clone()).collect();
+    let mut out = vec![];
+    for t in names {
+        let cuts: Vec<(usize, usize, Text)> = hits.iter().filter(|h| h.2 == t).map(|h| (h.0, h.1, vec![])).collect();
+        if re(&format!(r"(?&)\s*{}\b", e(&t))).find_all(body).len() == cuts.len() {
+            let bare = edit(source, &cuts);
+            // `if (p) {` with its brace on the line is read laid out, as `variants` does
+            let bare = if packed(&bare, name) { layout(&bare, name).filter(|l| !l.is_empty()).unwrap_or(bare) } else { bare };
+            out.extend(inline_one(&bare, name, &t, None).filter(|child| *child != bare).map(|child| (cs(FAMILY), child)));
+        }
+    }
+    out
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
     let mut out = inner(source, name)?;
+    let room = LIMIT.saturating_sub(out.len());
+    out.extend(fenced(source, name).into_iter().take(room));
     if out.len() < LIMIT {
         let laid = if packed(source, name) { layout(source, name) } else { None };
         if let Some(laid) = laid.filter(|l| !l.is_empty()) {
@@ -545,5 +571,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "reload_temp_inline.variants" => Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(f), s(t)])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_temp_whose_address_only_a_fence_takes_is_inlined_with_it() {
+        let source = "void f(R *p) {\n    u8 t;\n    if (p != 0) {\n        (void)&t;\n        t = p->mC;\n        if (!(0x10 & t)) {\n            p->mC = (u8) (t | 0x10);\n        }\n    }\n}\n";
+        let run = |source: &str| -> Vec<String> { variants(&cs(source), &cs("f")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect() };
+        let out = run(source);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("(!(0x10 & p->mC))") && out[0].contains("p->mC = (u8) (p->mC | 0x10);"), "{}", out[0]);
+        assert!(!out[0].contains("(void)") && !out[0].contains(" t;"), "{}", out[0]);
+        // an address something uses keeps the local
+        assert!(run(&source.replace("        t = p->mC;\n", "        t = p->mC;\n        g(&t);\n")).is_empty());
     }
 }

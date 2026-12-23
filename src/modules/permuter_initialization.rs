@@ -9,7 +9,7 @@ use super::integer_repair_support::{view, Decl, View, IDENT, INTEGER, NUMBER};
 use super::local_flow::{analyze_checked, Flow};
 use super::pattern_repairs::{close, finditer, group, re, re_m, rstrip, span};
 use super::pointer_pair_repairs::qualified_types;
-use super::permuter_macro_effects::transparent_macros;
+use super::permuter_macro_effects::{constant_macros, transparent_macros};
 use super::cs;
 use crate::pyre::DOTALL;
 use std::collections::BTreeSet;
@@ -255,12 +255,14 @@ fn unsafe_binding(
     let var = decl.decl.name(part).to_vec();
     let v: String = var.iter().collect();
     let is_pointer = decl.decl.type_(part).contains(&'*');
-    let transparent = transparent_macros(combined, &[var.clone()]);
+    let mut transparent = transparent_macros(combined, &[var.clone()]);
+    transparent.extend(constant_macros(combined));
     let opaque: BTreeSet<Text> = macros.difference(&transparent).cloned().collect();
     let local_names = &flow.names;
     let writes = re(&format!(r"\b(?:{v})\s*=(?!=)"));
     let number_re = super::rx(&[&cs(&format!(r"(?<![\w.]){NUMBER}(?![\w.])"))], 0);
     let member_re = re(&format!(r"(\.|->)(\s*)({IDENT})"));
+    let macro_call = re(r"\b([A-Z_][A-Z_0-9]*)\s*\(");
     let mut transfers: Vec<(bool, bool, bool)> = vec![];
     for (index, node) in flow.nodes.iter().enumerate() {
         let raw = &part.clean[node.start..node.end];
@@ -282,7 +284,9 @@ fn unsafe_binding(
             s
         });
         if idents(&text).contains(&var)
-            && re(r"\?|&&|\|\||\b(?:sizeof|_Alignof|typeof|__typeof__)\b|\b[A-Z_][A-Z_0-9]*\s*\(").search(&text, 0).is_some()
+            && (re(r"\?|&&|\|\||\b(?:sizeof|_Alignof|typeof|__typeof__)\b").search(&text, 0).is_some()
+                // a macro call, unless its definition is known to do nothing but read (`M2C_FIELD(p, u8 *, 4)`)
+                || macro_call.find_all(&text).iter().any(|m| !transparent.contains(group(&text, m, 1))))
         {
             return Ok(None);
         }
@@ -385,5 +389,57 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(b(embedded_pointer_copy(&text(a[0]), &text(a[1]), &names)))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::cs;
+
+    const FIELD: &str = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\n";
+
+    fn unsafe_child(parent: &str, child: &str) -> bool {
+        let with = |body: &str| cs(&format!("{FIELD}void f(void *arg0) {{\n    u16 *v;\n{body}    if (8 & M2C_FIELD(arg0, u8 *, 0xC)) {{\n        g(v);\n        M2C_FIELD(arg0, s32 *, 0x68) = 0x300;\n    }}\n}}\n"));
+        unsafe_temporary(&with(parent), &with(child), &cs("f"), &cs("")).unwrap()
+    }
+
+    #[test]
+    fn a_field_macro_does_not_hide_a_local_that_lost_its_assignment() {
+        let parent = "    v = *(u16 **)0x03003E1C;\n    if (v != NULL) {\n        v = *v + *(s32 *)0x03000000;\n    }\n";
+        let lost = "    u16 *temp;\n    temp = *(u16 **)0x03003E1C;\n    if ((temp) != NULL) {\n        v = *v + *(s32 *)0x03000000;\n    }\n";
+        assert!(unsafe_child(parent, lost));
+        // the same hoist that keeps the local assigned is fine
+        assert!(!unsafe_child(parent, &lost.replace("0x03003E1C;\n", "0x03003E1C;\n    v = temp;\n")));
+        assert!(!unsafe_child(parent, parent));
+    }
+
+    #[test]
+    fn the_headers_null_does_not_hide_it_either() {
+        let parent = "    v = *(u16 **)0x03003E1C;\n    if (v != NULL) {\n        v = *v + *(s32 *)0x03000000;\n    }\n";
+        let lost = "    u16 *temp;\n    temp = *(u16 **)0x03003E1C;\n    if ((temp) != NULL) {\n        v = *v + *(s32 *)0x03000000;\n    }\n";
+        let with = |body: &str| cs(&format!("{FIELD}void f(void *arg0) {{\n    u16 *v;\n{body}    if (8 & M2C_FIELD(arg0, u8 *, 0xC)) {{\n        g(v);\n    }}\n}}\n"));
+        let verdict = |null: &str, body: &str| unsafe_temporary(&with(parent), &with(body), &cs("f"), &cs(&format!("#define NULL {null}\n"))).unwrap();
+        assert!(verdict("((void *)0)", lost) && verdict("0", lost));
+        assert!(!verdict("((void *)0)", parent));
+        // a macro that is no constant, or not in every definition, still hides the flow
+        assert!(!verdict("(v = 0)", lost) && !verdict("0\n#define NULL next()", lost));
+    }
+
+    #[test]
+    fn a_read_through_the_field_macro_is_a_read() {
+        let parent = "    v = h();\n    M2C_FIELD(v, s32 *, 4) = 1;\n";
+        assert!(unsafe_child(parent, "    M2C_FIELD(v, s32 *, 4) = 1;\n    v = h();\n"));
+        assert!(!unsafe_child(parent, parent));
+    }
+
+    #[test]
+    fn a_macro_with_an_effect_of_its_own_stays_unknown() {
+        let known = |define: &str| transparent_macros(&cs(define), &[cs("v")]).len();
+        assert_eq!(known(FIELD), 1);
+        assert_eq!(known("#define M2C_BITWISE(type, expr) ((type)(expr))\n"), 1);
+        assert_eq!(known("#define F(e, t, o) (*(t)((s8 *)(e) + (e)))\n"), 0);
+        assert_eq!(known("#define F(e, t, o) (*(t)((s8 *)(e) + (o)), v = 0)\n"), 0);
+        assert_eq!(known("#define F(t, e) (m2c_bits = (t)(e))\n"), 0);
     }
 }
