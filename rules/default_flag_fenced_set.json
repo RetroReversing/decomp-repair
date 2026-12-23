@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "default_flag_fenced_set",
+  "description": "A constant default overridden under a comparison, `v = K; if (a < N) { v = K2; }`, written with the comparison taken into a flag first and the default in a one-shot loop, `{ s32 flag = a < N; do { v = K; } while (0); if (flag) { v = K2; } }`. The target compares right after the load (`lw $s1; sltiu $v0, $s1, 0xa; lui $at; ...; mtc1; beqz`) where the written order loads the constant first and compares next to the branch; neither a flag alone nor the loop alone changes the order. Scaffolding, for the last two reordered rows. Case: an N64 racing game's HUD time and percentage drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 370 instructions): 60 -> 0.",
+  "families": [
+    "default_flag_fenced_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?)[fFuU]?);[ \\t]*\\n?[ \\t]*if \\((?P<cond>(?!(?P=v)\\b)@IDENT@ (?:<|<=|>|>=|==|!=) (?:0x[0-9A-Fa-f]+|\\d+)[uU]?)\\)\\s*(?:\\{\\s*(?P=v) = (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?)[fFuU]?);\\s*\\}|(?P=v) = (?P<k3>(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?)[fFuU]?);)(?!\\s*else\\b)",
+      "replace": "{lead}{\n{lead}    s32 repairBelow = {cond};\n{lead}    do {\n{lead}        {v} = {k};\n{lead}    } while (0);\n{lead}    if (repairBelow) {\n{lead}        {v} = {k2}{k3};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "default_flag_fenced_set"
+  }
+}
