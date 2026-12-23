@@ -13,6 +13,25 @@ fn strip(t: &[char]) -> &[char] {
     lstrip(rstrip(t))
 }
 
+/// Whether `?:` written between these two stretches of a statement still takes the whole value: an assignment's right
+/// side, a `return`, an argument, or parentheses of its own. Anywhere else an operator or a cast binds tighter and
+/// would take one arm only (`v - e` became `c ? a : b - e`, wrong C that scored better than the right child).
+fn stands_alone(before: &[char], after: &[char]) -> bool {
+    let (before, after) = (strip(before), strip(after));
+    let ends = matches!(after.first(), None | Some(&',') | Some(&')') | Some(&';') | Some(&']'));
+    let starts = match before.last() {
+        None | Some(&'(') | Some(&',') | Some(&'[') => true,
+        // `=` and `+=`, `<<=`; not `==`, `!=`, `<=`, `>=`
+        Some(&'=') => match before.len().checked_sub(2).map(|i| before[i]) {
+            Some('=') | Some('!') => false,
+            Some(c @ ('<' | '>')) => before.len() >= 3 && before[before.len() - 3] == c,
+            _ => true,
+        },
+        _ => before.ends_with(&['r', 'e', 't', 'u', 'r', 'n']),
+    };
+    starts && ends
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
@@ -80,6 +99,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let (a1, b1) = (after[2].unwrap(), after[3].unwrap());
         let use_ = word.search(slice(source, a1, b1), 0)?;
         let at = a1 + use_[0].unwrap();
+        let choice = if stands_alone(&source[a1..at], slice(source, at + var.len(), b1)) { choice } else { format!("({choice})") };
         let mut statement: Text = source[a1..at].to_vec();
         statement.extend(choice.chars());
         statement.extend_from_slice(slice(source, at + var.len(), b1));
@@ -131,5 +151,20 @@ mod dispatch_tests {
         // the C ABI's raw mode escapes parentheses, commas and `=`
         assert!(answer.contains("ternary_argument") && answer.contains(r"\Pa <\E b\Q ? \Ps32\Q \P1\Q : \Ps32\Q \P2\Q"), "{answer}");
         assert!(!answer.contains("s32 v;"), "the declaration goes with the variable: {answer}");
+    }
+
+    #[test]
+    fn a_choice_under_an_operator_or_a_cast_keeps_its_own_parentheses() {
+        let child = |use_: &str| {
+            let src = format!("void f(void) {{\n    s32 v;\n    if (a == 1) {{\n        v = 2;\n    }} else {{\n        v = 3;\n    }}\n    {use_};\n}}\n");
+            let src: Vec<char> = src.chars().collect();
+            let children = super::variants(&src, &['f']).unwrap();
+            children[0].1.iter().collect::<String>()
+        };
+        assert!(child("g((s16) (v - e))").contains("g((s16) (((a == 1) ? (s32) (2) : (s32) (3)) - e));"));
+        assert!(child("r = (u8) v").contains("r = (u8) ((a == 1) ? (s32) (2) : (s32) (3));"));
+        assert!(child("r = x == v").contains("r = x == ((a == 1) ? (s32) (2) : (s32) (3));"));
+        assert!(child("g(x, v)").contains("g(x, (a == 1) ? (s32) (2) : (s32) (3));"));
+        assert!(child("r += v").contains("r += (a == 1) ? (s32) (2) : (s32) (3);"));
     }
 }
