@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_literal_clamp_comma_chain",
+  "description": "m2c's float clamps carried through a literal local, `v = lo; if ((x < lo) || (v = hi, (x > hi))) { x = v; }`, and the arm-nested form before it (`if (x < lo) x = lo; else { if (x > hi) x = hi; v = lo; }` then the same comma clamp of another value), written as `if (x < lo) { x = lo; } else if (x > hi) { x = hi; }` when v is not read again. The sibling clamp_or_comma_bound_if_chain only reads the form whose first test compares against v. Case: an N64 boat racing game's three-component setter (KMC GCC 2.7.2 -g, 151 instructions): 1935 -> 1240 from the machine draft, part of its way to 0.",
+  "families": [
+    "m2c_literal_clamp_comma_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*(?P<v>@IDENT@) = (?P<a>-?[0-9]+\\.[0-9]*f?);\\n)(?P<mid>[^{}?]*?)(?P<il>[ \\t]*)if \\((?P<x>@IDENT@) < (?P=a)\\) \\{\\n[ \\t]*(?P=x) = (?P=a);\\n[ \\t]*\\} else \\{\\n[ \\t]*if \\((?P=x) > (?P<b>-?[0-9]+\\.[0-9]*f?)\\) \\{\\n[ \\t]*(?P=x) = (?P=b);\\n[ \\t]*\\}\\n[ \\t]*(?P=v) = (?P=a);\\n[ \\t]*\\}\\n[ \\t]*if \\(\\((?P<y>@IDENT@) < (?P=a)\\) \\|\\| \\((?P=v) = (?P<c>-?[0-9]+\\.[0-9]*f?), \\((?:(?P=y) > (?P=c)|(?P=c) < (?P=y))\\)\\)\\) \\{\\n[ \\t]*(?P=y) = (?P=v);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{pre}{mid}{il}if ({x} < {a}) {\n{il}    {x} = {a};\n{il}} else if ({x} > {b}) {\n{il}    {x} = {b};\n{il}}\n{il}if ({y} < {a}) {\n{il}    {y} = {a};\n{il}} else if ({y} > {c}) {\n{il}    {y} = {c};\n{il}}"
+    },
+    {
+      "match": "(?P<pre>^[ \\t]*(?P<v>@IDENT@) = (?P<a>-?[0-9]+\\.[0-9]*f?);\\n)(?P<il>[ \\t]*)if \\(\\((?P<x>@IDENT@) < (?P=a)\\) \\|\\| \\((?P=v) = (?P<b>-?[0-9]+\\.[0-9]*f?), \\((?:(?P=x) > (?P=b)|(?P=b) < (?P=x))\\)\\)\\) \\{\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{pre}{il}if ({x} < {a}) {\n{il}    {x} = {a};\n{il}} else if ({x} > {b}) {\n{il}    {x} = {b};\n{il}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_literal_clamp_comma_chain"
+  }
+}
