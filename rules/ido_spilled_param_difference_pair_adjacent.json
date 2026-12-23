@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_spilled_param_difference_pair_adjacent",
+  "description": "Two differences of parameters held in stack-home locals (`sp50 = arg9 - arg8; ... sp4C = arg10 - arg11;`) with other statements between, where only the second one's spill slot differs from the target's (`swc1 $f4, 0x4c($sp)` / `lwc1 $f14, 0x4c($sp)` against 0x48: every instruction and register right). IDO 5.3 hands out the spill slots of an 8-aligned run in the order the definitions come, so the second difference written right after the first takes the slot beside it. Case: a 2-row near-match in an N64 grid-mask builder (ido-5.3 -O2 -mips2): 2 -> 0; swapping declarations, pad locals, explicit slot locals or the second difference at the very top 2-412.",
+  "families": [
+    "ido_spilled_param_difference_pair_adjacent"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>sp[0-9A-Fa-f]+)[ \\t]*=[ \\t]*(?P<p>arg[0-9]+)[ \\t]*-[ \\t]*(?P<q>arg[0-9]+)[ \\t]*;(?=[\\s\\S]*?\\n(?P=lead)(?P<b>sp[0-9A-Fa-f]+)[ \\t]*=[ \\t]*(?P<r>arg[0-9]+)[ \\t]*-[ \\t]*(?P<s>arg[0-9]+)[ \\t]*;)(?P<mid>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?\\S(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)\\n(?P=lead)(?P=b)[ \\t]*=[ \\t]*(?P=r)[ \\t]*-[ \\t]*(?P=s)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {p} - {q};\n{lead}{b} = {r} - {s};{mid}"
+    }
+  ],
+  "children": {
+    "all": "ido_spilled_param_difference_pair_adjacent"
+  }
+}
