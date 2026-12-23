@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "rom_table_read_above_store",
+  "description": "A field stored a constant and then a test of a table entry chosen by another entry of a ROM table (`obj->state = -1; if (G[*(s32 *)(0x083C46C0 + i * 0xC) * 0x1C] != 0) { G[same](obj); }`, or `if (D_0802x[D_0803y[obj->type].kind].init != 0) { ... }`), written with the inner ROM read in a local taken before the store: `table_read = READ; obj->state = -1; if (G[table_read ...]) ...`. agbcc loads the index before the constant store (`ldr r1, [r0]; movs r0, #1; rsbs r0, r0, #0; str r0, [r4]; lsls r0, r1, #3`), where the written order stores first; cse shares the read between test and call but cannot move it above the store. The read must be a ROM address (0x08/0x09), which no store can change, so the program is the same. One function, agbcc old_agbcc -mthumb-interwork -O2, a 102-instruction GBA object spawner: 330 -> 0 from the searched best (the library's 2522 children from that source had no improvement); the typed rewrite of the same function was also 330 without the local and 0 with it.",
+  "families": [
+    "rom_table_read_above_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "str",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>[^;{}=\\n]*?[^;{}=<>!+\\-*/&|^ \\t\\n][ \\t]*=[ \\t]*(?:-?(?:0[xX][0-9A-Fa-f]+|\\d+)|NULL);)[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\([^;{}\\n]*?)(?P<read>\\*[ \\t]*\\(@INTEGER@[ \\t]*\\*\\)[ \\t]*\\(0x0[89][0-9A-Fa-f]{6}[ \\t]*\\+[ \\t]*\\([^;{}\\n]*?\\*[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\))(?P<mid>[^;{}\\n]*\\{[ \\t]*\\n[^{}]*?)(?P=read)(?P<tail>[^{}]*\\n[ \\t]*\\})",
+      "replace": "{lead}{\n{lead}s32 table_read;\n{lead}table_read = {read};\n{lead}{store}\n{test}table_read{mid}table_read{tail}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>[^;{}=\\n]*?[^;{}=<>!+\\-*/&|^ \\t\\n][ \\t]*=[ \\t]*(?:-?(?:0[xX][0-9A-Fa-f]+|\\d+)|NULL);)[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\([^;{}\\n]*?\\[)(?P<read>D_0[89][0-9A-Fa-f]{6}\\[[^\\[\\];{}\\n]*\\](?:\\.|->)[A-Za-z_]\\w*)(?P<mid>\\][^;{}\\n]*\\{[ \\t]*\\n[^{}]*?\\[)(?P=read)(?P<tail>\\][^{}]*\\n[ \\t]*\\})",
+      "replace": "{lead}{\n{lead}s32 table_read;\n{lead}table_read = {read};\n{lead}{store}\n{test}table_read{mid}table_read{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "rom_table_read_above_store",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
