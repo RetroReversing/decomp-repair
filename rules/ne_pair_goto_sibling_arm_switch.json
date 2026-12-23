@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ne_pair_goto_sibling_arm_switch",
+  "description": "m2c's ladder for a two-case switch whose first case falls through into the second, `if (v != A) { if (v != B) { } else { goto L; } } else { X; L: Y }`, as `switch (v) { case A: X case B: Y break; }`. GCC tests both cases before either arm (`beqz`, `beq`, `j`). Arms holding `break` or `continue` are left alone. Case: a 103-instruction N64 game-mode setter (KMC GCC 2.7.2 -O2 -g), with compare_pivot_three_case_switch and fence_initialiser_run from m2c's draft to 0.",
+  "families": [
+    "ne_pair_goto_sibling_arm_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<a>(?:0x)?[0-9A-Fa-f]+)\\) \\{\\s*if \\((?P=v) != (?P<b>(?:0x)?[0-9A-Fa-f]+)\\) \\{\\s*\\} else \\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*\\} else \\{[ \\t]*\\n(?P<x>(?:(?!\\b(?:break|continue)\\b)[^{}])*?)^(?P=l):[ \\t]*\\n(?P<y>(?:(?!\\b(?:break|continue)\\b)[^{}])*?)^(?P=i)\\}",
+      "replace": "{i}switch ({v}) {\n{i}case {a}:\n{x}{i}case {b}:\n{y}{i}    break;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "ne_pair_goto_sibling_arm_switch"
+  }
+}

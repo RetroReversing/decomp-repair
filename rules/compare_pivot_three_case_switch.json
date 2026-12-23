@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "compare_pivot_three_case_switch",
+  "description": "m2c's balanced compare tree for a three-case switch with no jump table, pivot tested first: `if (k != B) { if (k < CU) { if (k != A) { } else { a } } else if (k != C) { } else { c } } else { b }`, as `switch (k) { case A: a break; case B: b break; case C: c break; }`. GCC's `beq` pivot, `sltiu`, `beq` ladder. Only a ladder at the function body's own indentation (four spaces), where no enclosing loop or switch can own a `break` in an arm; arms are delimited by indentation. Take ne_pair_goto_sibling_arm_switch first when the arms hold gotos. Case: a 103-instruction N64 game-mode setter (KMC GCC 2.7.2 -O2 -g).",
+  "families": [
+    "compare_pivot_three_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i> {4})if \\((?P<k>@IDENT@) != (?P<b>(?:0x)?[0-9A-Fa-f]+)\\) \\{\\s*if \\((?P=k) < (?P<c>(?:0x)?[0-9A-Fa-f]+)U\\) \\{\\s*if \\((?P=k) != (?P<a>(?:0x)?[0-9A-Fa-f]+)\\) \\{\\s*\\} else \\{[ \\t]*\\n(?P<ab>[\\s\\S]*?)^(?P=i) {8}\\}\\s*\\} else if \\((?P=k) != (?P=c)\\) \\{\\s*\\} else \\{[ \\t]*\\n(?P<cb>[\\s\\S]*?)^(?P=i) {4}\\}\\s*\\} else \\{[ \\t]*\\n(?P<bb>[\\s\\S]*?)^(?P=i)\\}",
+      "replace": "{i}switch ({k}) {\n{i}case {a}:\n{ab}{i}    break;\n{i}case {b}:\n{bb}{i}    break;\n{i}case {c}:\n{cb}{i}    break;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "compare_pivot_three_case_switch"
+  }
+}
