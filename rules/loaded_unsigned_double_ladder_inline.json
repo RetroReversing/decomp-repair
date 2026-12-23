@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "loaded_unsigned_double_ladder_inline",
-  "description": "An unsigned field converted to float written out by hand: `d = (f64) *(s32 *)(p); if (*(s32 *)(p) < 0) { d += K; } t = (f32) d;` (K is the 2^32 constant the target loads with ldc1) is the conversion, `(f32) *(u32 *)(p)`, written where it is used: a difference of two such values goes into its quotient and a single one into its store, the temporaries no longer assigned. unsigned_double_bias_fold only takes a local or member name, not a loaded word, and folding the ladders alone leaves the temporaries, which scores the same. Case: a 151-instruction KMC GCC 2.7.2 -O2 -g sound slot setup, 640 -> 0.",
+  "description": "An unsigned field converted to float written out by hand: `d = (f64) *(s32 *)(p); if (*(s32 *)(p) < 0) { d += K; } t = (f32) d;` (K is the 2^32 constant the target loads with ldc1) is the conversion, `(f32) *(u32 *)(p)`, written where it is used: a difference of two such values goes into its quotient and a single one into its store, the temporaries no longer assigned. unsigned_double_bias_fold only takes a local or member name, not a loaded word, and folding the ladders alone leaves the temporaries, which scores the same. Case: a 151-instruction KMC GCC 2.7.2 -O2 -g sound slot setup, 640 -> 0. Also the m2c spelling that loads each word into one local first (`v = *(s32 *)(p); d = (f64) v; if (v < 0) { d += K; }`), a difference of two such values (one float store to another offset may sit between them) followed by a third one stored alone. Case: an 86-instruction KMC GCC 2.7.2 -O2 -g sound slot fade setup, 1415-1765 -> 0.",
   "families": [
     "loaded_unsigned_double_ladder_inline"
   ],
@@ -55,6 +55,33 @@
         }
       ],
       "replace": "{d} = (f64) *(u32 *){a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\*\\(s32 \\*\\)(?P<a>\\([^;{}]*\\));\\s*(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=v);\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@);\\s*\\}(?P<mid>(?:\\s*\\*\\(f32 \\*\\)\\((?:(?!(?P=a))[^;{}=])*\\)\\s*=\\s*@IDENT@;)?)\\s*(?P=v)\\s*=\\s*\\*\\(s32 \\*\\)(?P<b>\\([^;{}]*\\));\\s*(?P<e>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=v);\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=e)\\s*\\+=\\s*(?P=k);\\s*\\}\\s*(?P<out>[^;={}\\n]+?)\\s*=\\s*(?P<open>\\(*)\\(f32\\)\\s*(?P=d)\\s*-\\s*\\(f32\\)\\s*(?P=e)\\)(?P<rest>[^;\\n]*;)\\s*(?P=v)\\s*=\\s*\\*\\(s32 \\*\\)(?P<c>\\([^;{}]*\\));\\s*(?P=e)\\s*=\\s*\\(f64\\)\\s*(?P=v);\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=e)\\s*\\+=\\s*(?P=k);\\s*\\}\\s*(?P<last>[^;={}\\n]+?)\\s*=\\s*\\(f32\\)\\s*(?P=e);(?P<tail>[\\s\\S]*)",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{e}"
+          }
+        }
+      ],
+      "replace": "{mid}\n{lead}{out} = {open}(f32) *(u32 *){a} - (f32) *(u32 *){b}){rest}\n{lead}{last} = *(u32 *){c};{tail}"
     }
   ],
   "children": {
