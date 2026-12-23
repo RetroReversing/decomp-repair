@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "sentinel_cursor_walk_as_row_loop",
+  "description": "m2c's byte cursor over a scalar extern up to a -1 sentinel (`if (G != -1) { p = &G; do { *(s32 *)p = 0; p += 0xC; } while (*(s32 *)p != -1); }`) as a `for` over rows (`extern s32 G[][0xC / 4]; for (i = 0; G[i][0] != -1; i++) G[i][0] = 0;`): the loop's strength reduction then makes the cursor the target has (240 -> 0 with -g on an N64 table reset, KMC 2.7.2).",
+  "families": [
+    "sentinel_cursor_walk_as_row_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*!=[ \\t]*-1[ \\t]*\\)[ \\t]*\\{\\s*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&(?P=g);\\s*do[ \\t]*\\{\\s*\\*\\((?:s32|u32|int)[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P<v>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P=p)[ \\t]*\\+=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*\\*\\((?:s32|u32|int)[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*!=[ \\t]*-1[ \\t]*\\);\\s*\\}",
+      "where": [
+        {
+          "number_holds": "k >= 4"
+        }
+      ],
+      "declare": "s32 __row_{g};",
+      "replace": "{i}for (__row_{g} = 0; {g}[__row_{g}][0] != -1; __row_{g}++) {\n{i}    {g}[__row_{g}][0] = {v};\n{i}}",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern[ \\t]+(?:s32|u32|int)[ \\t]+@SAME:g@)(?=[ \\t]*;)",
+      "replace": "{head}[][{same:k} / 4]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "sentinel_cursor_walk_as_row_loop"
+  }
+}
