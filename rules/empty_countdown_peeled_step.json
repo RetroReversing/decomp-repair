@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "empty_countdown_peeled_step",
+  "description": "A countdown with nothing in it, `v = 3; do { v -= 1; } while (v >= 0);`, whose start is one too low: written `v = 3 + 1;`. The original is a counted loop whose body compiled to nothing, `for (v = 0; v < 5; v++) { }`; GCC 2.7.2's loop.c reverses it to `li v,4; L: v -= 1; bgez v, L`, and reorg.c fills the branch's slot by copying the step above the label (`li v,4; addiu v,v,-1; L: bgez v,L; addiu v,v,-1`, or `bgezl`). A decompiler folds the copied step into the start value and keeps the step in the loop, so its countdown starts one too low and compiles to `li v,3`. Only the start changes: v still ends at -1 and the loop does nothing else, so the program is the same whatever reads v later. Taken only when the target has the copied step. Case: a 904-instruction N64 menu state handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with two such loops: 1050 -> 0 with both.",
+  "families": [
+    "empty_countdown_peeled_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>\\d+|0[xX][0-9A-Fa-f]+);(?P<head>[ \\t]*\\n[ \\t]*do[ \\t]*\\{\\s*)(?:(?P=v)[ \\t]*(?:-=[ \\t]*1|--|=[ \\t]*(?P=v)[ \\t]*-[ \\t]*1)|--(?P=v));(?P<tail>\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=v)[ \\t]*>=[ \\t]*0[ \\t]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -0x1\\n(?:\\S+:\\n)?bgezl? (?P=r), \\S+\\naddiu (?P=r), (?P=r), -0x1$"
+        }
+      ],
+      "replace": "{lead}{v} = {k} + 1;{head}{v} -= 1;{tail}"
+    }
+  ],
+  "children": {
+    "all": "empty_countdown_peeled_step"
+  }
+}
