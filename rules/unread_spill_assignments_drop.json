@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "unread_spill_assignments_drop",
+  "description": "m2c's spill names that are assigned more than once and never read (`sp54 = var_ra;` in a loop and `sp54 = temp_ra;` in the tail, or a `(s32)` cast of a plain read): every such assignment goes in one child, and the declaration with them. `unread_scalar_copy_drop` takes only a name assigned once without a cast. A 773-instruction N64 function (ido-5.3 -O2 -mips2): 20703 -> 19953.",
+  "families": [
+    "unread_spill_assignments_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>(?:sp|temp_|var_)\\w+)[ \\t]*=[ \\t]*(?:\\((?:s32|u32)\\)[ \\t]*)?(?!\\d)(?:[\\w.\\[\\] ]|->)+;[ \\t]*\\n",
+      "where": [
+        {
+          "only_assigned": "v"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "unread_spill_assignments_drop",
+    "each": {
+      "family": "unread_spill_assignments_drop",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

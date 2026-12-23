@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "symbol_past_table_store",
+  "description": "A store to a `D_` symbol the target never names (`D_800D5348[0] = 5;`), which lies exactly at the offset the target stores at off a table's address it builds (`addiu $t7, $t7, %lo(D_800D5180)` .. `sw $t6, 0x1C8($t7)`): written off that table at that offset. IDO -O1 folds an offset into the address only when the symbol is the store's own. A 774-instruction N64 function (ido-5.3 -O1): 2455 -> 1175 with three such stores.",
+  "families": [
+    "symbol_past_table_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>D_[0-9A-F]{8})(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^=;\\n][^;\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\((?P<base>D_[0-9A-F]{8})\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw [^,\\n]+, (?P<off>-?(?:0x)?[0-9A-F]+)\\((?P=r)\\)$",
+          "symbol_at": {
+            "symbol": "g",
+            "base": "base",
+            "offset": "off"
+          }
+        }
+      ],
+      "replace": "{i}(*(s32 *)((s8 *){asm:base} + {asm:off})) = {val};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>D_[0-9A-F]{8})(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^=;\\n][^;\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\((?P<base>D_[0-9A-F]{8})\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sh [^,\\n]+, (?P<off>-?(?:0x)?[0-9A-F]+)\\((?P=r)\\)$",
+          "symbol_at": {
+            "symbol": "g",
+            "base": "base",
+            "offset": "off"
+          }
+        }
+      ],
+      "replace": "{i}(*(s16 *)((s8 *){asm:base} + {asm:off})) = {val};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>D_[0-9A-F]{8})(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^=;\\n][^;\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\((?P<base>D_[0-9A-F]{8})\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sb [^,\\n]+, (?P<off>-?(?:0x)?[0-9A-F]+)\\((?P=r)\\)$",
+          "symbol_at": {
+            "symbol": "g",
+            "base": "base",
+            "offset": "off"
+          }
+        }
+      ],
+      "replace": "{i}(*(s8 *)((s8 *){asm:base} + {asm:off})) = {val};"
+    }
+  ],
+  "children": {
+    "all": "symbol_past_table_store",
+    "each": {
+      "family": "symbol_past_table_store",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
