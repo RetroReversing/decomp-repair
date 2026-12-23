@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "case_pair_label_subscript_exchange",
+  "description": "Two neighbouring `case` arms that open the same test and differ in one number of it, `case 1: if (T[U8_AT(p, 9)] > 0.0f) { A } break; case 0: if (T[U8_AT(p, 8)] > 0.0f) { B }`: exchange the case labels and that number between the two arms and keep the bodies where they are (`case 0: if (..8..) { A } break; case 1: if (..9..) { B }`). m2c and searched sources can pair a body with the wrong value and offset, which leaves only a few `lbu` offsets and branch targets different. Case: a 195-instruction N64 model drawer with a four-case loop (KMC GCC 2.7.2 -O2 -g), the last 40 -> 0.",
+  "families": [
+    "case_pair_label_subscript_exchange"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\bcase(?P<g1>\\s+)(?P<a>\\d+)\\s*:(?P<pre>\\s*if\\s*\\([^{};]*?)(?P<k1>\\b\\d+\\b)(?P<post>[^{};.\\w][^{};]*\\{)(?P<b1>[^{}]*)\\}(?P<br>\\s*break\\s*;\\s*)case(?P<g2>\\s+)(?P<b>\\d+)\\s*:(?P=pre)(?P<k2>\\b\\d+\\b)(?P=post)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "case{g1}{b}:{pre}{k2}{post}{b1}}{br}case{g2}{a}:{pre}{k1}{post}"
+    }
+  ],
+  "children": {
+    "all": "case_pair_label_subscript_exchange"
+  }
+}
