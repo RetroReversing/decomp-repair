@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ternary_argument_negated_select_local",
+  "description": "A call argument chosen by `?:` (`f(c ? a : b, p);`) written as the choice into a block local with the test turned round and the arms exchanged: `{ __typeof__((c) ? (a) : (b)) sel; if (!(c)) { sel = b; } else { sel = a; } f(sel, p); }`. KMC GCC 2.7.2 -O2 lays out an `if`/`else` in the source's arm order, and a `?:` operand differently from either: where the target falls through into the arm that loads a value and fills a branch-likely's slot with the other arm's (`beql $v0, $zero, L; neg.s $fa0, $fs0`, then `lwc1 $fa0` of the global), the arm the target falls through to must be the `then` arm; the `?:` gives a `bnez` and a `j` round the other arm. This rule offers the arms exchanged; ternary_argument_select_local offers them in the written order, and the judge keeps whichever the target's layout wants. Offered for the first or second argument, one child per site, only where the target has a branch-likely. A 174-instruction N64 menu-animation loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): from `rotate(flag == 0 ? -G : G, m)` 400 -> 0 with this rule; from `rotate(flag ? G : -G, m)` 400 -> 0 with the written-order rule (each other's child stays at 400).",
+  "families": [
+    "ternary_argument_negated_select_local",
+    "ternary_argument_negated_select_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<c>[^;?:(){},\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;?:(){},\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;?:(){},\\n]+?),[ \\t]*(?P<rest>[^;{}\\n]*)\\);[ \\t]*$",
+      "replace": "{lead}{ __typeof__(({c}) ? ({a}) : ({b})) sel; if (!({c})) { sel = {b}; } else { sel = {a}; } {f}(sel, {rest}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a0>[^;?:(){},\\n]+),[ \\t]*(?P<c>[^;?:(){},\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;?:(){},\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;?:(){},\\n]+?)(?P<tail>(?:,[^;{}\\n]*)?)\\);[ \\t]*$",
+      "replace": "{lead}{ __typeof__(({c}) ? ({a}) : ({b})) sel; if (!({c})) { sel = {b}; } else { sel = {a}; } {f}({a0}, sel{tail}); }"
+    }
+  ],
+  "children": {
+    "all": "ternary_argument_negated_select_local",
+    "each": {
+      "family": "ternary_argument_negated_select_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
