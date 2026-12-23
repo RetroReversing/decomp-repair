@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "arm_own_local_compare_call",
+  "description": "A value each arm of an `if`/`else` loads, compared and passed to a call after it, made in each arm with a local of its own per arm (the game's inline helper), a staged table index written inside the subscript (KMC/SN GCC: the compare's symbol high is then scheduled before the load).",
+  "families": [
+    "arm_own_local_compare_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t\\r\\n]*(?P<idx>@IDENT@)[ \\t]*=[ \\t]*(?P<i1>[^;{}=]+?);[ \\t\\r\\n]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<h1>[^;{}=]+?)\\[[ \\t\\r\\n]*(?P=idx)[ \\t\\r\\n]*\\];[ \\t\\r\\n]*\\}[ \\t\\r\\n]*else[ \\t\\r\\n]*\\{[ \\t\\r\\n]*(?P=idx)[ \\t]*=[ \\t]*(?P<i2>[^;{}=]+?);[ \\t\\r\\n]*(?P=var)[ \\t]*=[ \\t]*(?P<h2>[^;{}=]+?)\\[[ \\t\\r\\n]*(?P=idx)[ \\t\\r\\n]*\\];[ \\t\\r\\n]*\\}[ \\t\\r\\n]*if[ \\t]*\\([ \\t\\r\\n]*(?P=var)[ \\t]*(?P<op>!=|==)[ \\t]*(?P<other>@IDENT@)[ \\t\\r\\n]*\\)[ \\t\\r\\n]*\\{[ \\t\\r\\n]*(?P<call>@IDENT@)\\([ \\t\\r\\n]*(?P=var)[ \\t\\r\\n]*\\);[ \\t\\r\\n]*\\}(?![ \\t\\r\\n]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?P<vt>[A-Za-z_][\\w ]*?(?: \\**)?)"
+          }
+        },
+        {
+          "never_read_after": "var"
+        },
+        {
+          "never_read_after": "idx"
+        }
+      ],
+      "declare": "{type_of:vt} __else_{var};",
+      "replace": "{lead}if ({cond}) {\n{lead}    {var} = {h1:strip}[{i1:strip}];\n{lead}    if ({var} {op} {other}) {\n{lead}        {call}({var});\n{lead}    }\n{lead}} else {\n{lead}    __else_{var} = {h2:strip}[{i2:strip}];\n{lead}    if (__else_{var} {op} {other}) {\n{lead}        {call}(__else_{var});\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t\\r\\n]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=]+?);[ \\t\\r\\n]*\\}[ \\t\\r\\n]*else[ \\t\\r\\n]*\\{[ \\t\\r\\n]*(?P=var)[ \\t]*=[ \\t]*(?P<e2>[^;{}=]+?);[ \\t\\r\\n]*\\}[ \\t\\r\\n]*if[ \\t]*\\([ \\t\\r\\n]*(?P=var)[ \\t]*(?P<op>!=|==)[ \\t]*(?P<other>@IDENT@)[ \\t\\r\\n]*\\)[ \\t\\r\\n]*\\{[ \\t\\r\\n]*(?P<call>@IDENT@)\\([ \\t\\r\\n]*(?P=var)[ \\t\\r\\n]*\\);[ \\t\\r\\n]*\\}(?![ \\t\\r\\n]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?P<vt>[A-Za-z_][\\w ]*?(?: \\**)?)"
+          }
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "declare": "{type_of:vt} __else_{var};",
+      "replace": "{lead}if ({cond}) {\n{lead}    {var} = {e1:strip};\n{lead}    if ({var} {op} {other}) {\n{lead}        {call}({var});\n{lead}    }\n{lead}} else {\n{lead}    __else_{var} = {e2:strip};\n{lead}    if (__else_{var} {op} {other}) {\n{lead}        {call}(__else_{var});\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_own_local_compare_call"
+  }
+}
