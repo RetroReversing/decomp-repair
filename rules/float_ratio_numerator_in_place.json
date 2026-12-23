@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "float_ratio_numerator_in_place",
+  "description": "m2c's one-line ratio `t = (a - b) / (c - b);`, followed by `if (t < K) { w = ..; } else { w = ..; }`, written as the source's three statements with the denominator held first in the variable the arms assign: `w = c - b; t = a - b; t = t / w;`. GCC 2.7.2 then subtracts the denominator into `$f0` and the numerator into `$f2`, divided in place; the one-line form computes the numerator first and swaps the two registers. `w` is written in both arms, so its earlier value is dead. KMC 2.7.2 -O2 -g, an N64 effect-slot fade, 15 -> 0.",
+  "families": [
+    "float_ratio_numerator_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)\\b(?P<t>@IDENT@)\\s*=\\s*\\(\\s*(?P<a>@IDENT@)\\s*-\\s*(?P<b>@IDENT@)\\s*\\)\\s*/\\s*\\(\\s*(?P<c>@IDENT@)\\s*-\\s*(?P=b)\\s*\\)\\s*;(?P<tail>(?:\\s*do\\s*\\{\\s*do\\s*\\{[^{}]*\\}\\s*while\\s*\\(0\\)\\s*;\\s*\\}\\s*while\\s*\\(0\\)\\s*;)?\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*[^(){};]*\\)\\s*\\{\\s*(?P<w>@IDENT@)\\s*=[^;{}]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=w)\\s*=[^;{}]*;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "t",
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{w} = {c} - {b};\n{lead}{t} = {a} - {b};\n{lead}{t} = {t} / {w};{tail}"
+    }
+  ],
+  "children": {
+    "all": "float_ratio_numerator_in_place"
+  }
+}
