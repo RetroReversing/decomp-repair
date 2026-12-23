@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "repair_hdr_alias_header_reads",
+  "description": "The accesses at offsets under 0x20 through the search's parameter alias `__repair_hdr_argN` written through `argN` itself, the higher ones left on the alias. The original code reaches a record's base fields through one pointer and the derived fields through a second one holding the same address (two saved registers, `adds r5, r4, #0`); repair_hdr_alias_drop takes the alias out altogether and loses the second register. Case: a GBA routine that reads a pointer member at 0x18 and stores a byte at 4 through the parameter while its flags at 0x28 and words at 0x44 go through the copy (old_agbcc -mthumb-interwork -O2): 45 -> 0 after constant_operand_local_undo.",
+  "families": [
+    "repair_hdr_alias_header_reads",
+    "repair_hdr_alias_header_reads_one"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\([ \\t]*s8[ \\t]*\\*[ \\t]*\\)[ \\t]*__repair_hdr_(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x1?[0-9A-Fa-f]|[0-9])[ \\t]*\\)",
+      "replace": "(s8 *){p} + {k})"
+    }
+  ],
+  "children": {
+    "all": "repair_hdr_alias_header_reads",
+    "each": {
+      "family": "repair_hdr_alias_header_reads_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
