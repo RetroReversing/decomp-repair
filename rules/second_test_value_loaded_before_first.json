@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "second_test_value_loaded_before_first",
+  "description": "Two flag tests in a row (`if (k[10]) x = a; if (k[11]) x = b;`) where the target loads both flags above the first branch: the second flag read into a local of its own before the first test (IDO 5.3 -O2, 535 -> 0 on an N64 player input routine). Ours otherwise takes a branch-likely with the second load in its delay slot.",
+  "families": [
+    "second_test_value_loaded_before_first",
+    "second_test_value_loaded_before_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<first>if[ \\t]*\\([ \\t]*(?P<t>@IDENT@)(?:\\[[^\\[\\]\\n]+\\]|->\\w+)[ \\t]*\\)[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*[^;{}()\\n]+;)[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<b>(?P=t)(?:\\[[^\\[\\]\\n]+\\]|->\\w+))[ \\t]*\\)(?P<s2>[ \\t]*(?P=x)[ \\t]*=[ \\t]*[^;{}()\\n]+;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{x}"
+          }
+        }
+      ],
+      "declare": "s32 __flag_read_first;",
+      "replace": "{i}__flag_read_first = {b};\n{i}{first}\n{i}if (__flag_read_first){s2}"
+    }
+  ],
+  "children": {
+    "all": "second_test_value_loaded_before_first",
+    "each": {
+      "family": "second_test_value_loaded_before_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
