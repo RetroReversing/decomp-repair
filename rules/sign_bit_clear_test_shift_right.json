@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "sign_bit_clear_test_shift_right",
+  "description": "A clear-bit test written `(s32) (x << N) >= 0` written `!(x << N >> 0x1F)`, and in the same child m2c/search scaffolding around it dropped: `v = 0; do { (void)&t; t = LOAD; } while (0); w = v;` becomes `w = 0; t = LOAD;`. `x = 0; if (clear) x = 1;` with the signed comparison is turned into a branchless `mvns; lsrs` store-flag; the shifted form keeps `movs; lsls; cmp; blt; movs` (GBA, old_agbcc -mthumb-interwork -O2: scaffold alone 100 -> 1005, test alone 100 -> 100, both 100 -> 40).",
+  "families": [
+    "sign_bit_clear_test_shift_right"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n\\s*do\\s*\\{\\s*\\(void\\)\\s*&(?P<t>@IDENT@)\\s*;\\s*(?P=t)\\s*=\\s*(?P<load>[^;{}]+?)\\s*;\\s*\\}\\s*while\\s*\\(0\\)\\s*;\\s*\\n\\s*(?P<w>@IDENT@)\\s*=\\s*(?P=v)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{w} = 0;\n{lead}{t} = {load};"
+    },
+    {
+      "match": "\\(s32\\)\\s*\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*>=\\s*0\\b",
+      "replace": "!({x} << {n} >> 0x1F)"
+    }
+  ],
+  "children": {
+    "all": "sign_bit_clear_test_shift_right",
+    "each": {
+      "family": "sign_bit_clear_test_shift_right",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

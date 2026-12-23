@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "resolve_entry_call_written_out",
+  "description": "The library's own `static inline u16 *resolve_entry(u16 **slot, u32 *anchor)` call (nullable_offset_resolve's address helper) written out as a block at the call: the two addresses in pointer locals, the entry loaded into the result itself and the base into a block local. The inlined helper keeps its result in a pseudo of its own that is copied to the caller's variable, where the target loads the entry straight into the variable's register (GBA, old_agbcc -mthumb-interwork -O2, a sprite-state callback: 100 -> 85, then `loop_weight_scope` on the base read 85 -> 60).",
+  "families": [
+    "resolve_entry_call_written_out"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*resolve_entry[0-9]*\\(\\s*\\(u16 \\*\\*\\)\\s*&(?P<slot>\\(\\s*@IDENT@\\s*\\)|@IDENT@)\\s*,\\s*\\(u32 \\*\\)\\s*&(?P<anchor>@IDENT@)\\s*\\)\\s*;",
+      "replace": "{lead}{\n{lead}    u16 **slot_ = (u16 **)&{slot};\n{lead}    u32 *anchor_ = (u32 *)&{anchor};\n{lead}    u32 base_;\n{lead}    {v} = *slot_;\n{lead}    base_ = *anchor_;\n{lead}    if ({v}) {\n{lead}        {v} = (u16 *)(u32)*{v};\n{lead}        if ((u32){v} & 0x10000) base_ = 0;\n{lead}        {v} = (u16 *)((u32){v} + base_);\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "resolve_entry_call_written_out"
+  }
+}
