@@ -429,16 +429,56 @@ fn offset_children(part: &View, source: &[char], changes: &[Change]) -> Result<V
     Ok(out)
 }
 
+/// Far from exact, a load or store whose only difference is its offset still names a wrong literal in the C: one child
+/// per distinct offset row and pointer, with every literal that pointer reads or writes there changed together
+/// (`p[0] &= M` in two arms where the target uses `1(p)`: 3015 -> 2415 with 70 other rows differing).
+fn far_offsets(part: &View, source: &[char], rows: &[Row], changes: &[Change]) -> Vec<(String, Text)> {
+    let memory = full(&format!(r"(lb|lbu|lh|lhu|lw|sb|sh|sw|lwc1|swc1|ldc1|sdc1)\s+({REG}),\s*(-?{NUMBER})?\(({REG})\)"));
+    let mut seen: Vec<(Text, Text)> = vec![];
+    let mut out: Vec<(String, Text)> = vec![];
+    for (index, left, right) in changes {
+        if rows[*index].0 != cs("i") || seen.iter().any(|(l, r)| l == left && r == right) {
+            continue;
+        }
+        let (Some(want), Some(have)) = (memory.match_at(left, 0), memory.match_at(right, 0)) else { continue };
+        let base = g(left, &want, 4);
+        if [1, 2, 4].iter().any(|&k| g(left, &want, k) != g(right, &have, k)) || ["$sp", "$fp", "$s8", "$gp"].iter().any(|b| cs(b) == base) {
+            continue;
+        }
+        seen.push((left.clone(), right.clone()));
+        let number = |t: &[char], m: &[Option<usize>]| if m[6].is_some() { int(g(t, m, 3)) } else { Ok(0) };
+        let (Ok(old), Ok(new)) = (number(right, &have), number(left, &want)) else { continue };
+        if old == new || !(0..=32767).contains(&old) || !(0..=32767).contains(&new) {
+            continue;
+        }
+        let Ok(sites) = offset_sites(part, &st(g(left, &want, 1)), old, new) else { continue };
+        let mut keys: Vec<&Text> = sites.iter().map(|s| &s.0).collect();
+        keys.sort();
+        keys.dedup();
+        for key in keys {
+            let edits: Vec<Edit> = sites.iter().filter(|s| s.0 == *key).map(|s| s.1.clone()).collect();
+            let child = edit(source, &edits);
+            if out.len() < MAX_SITES && out.iter().all(|(_, t)| *t != child) {
+                out.push(("measured_byte_offset".to_string(), child));
+            }
+        }
+    }
+    out
+}
+
 /// `variants(source, name, rows)`; `rows` are `(marker, target, candidate)`. `None` where an integer passes 128 bits.
 pub fn variants(source: &[char], name: &[char], rows: &[Row]) -> Option<Vec<(String, Text)>> {
     let changes: Vec<Change> =
         rows.iter().enumerate().filter(|(_, r)| r.0 != cs(" ")).map(|(i, r)| (i, r.1.clone(), r.2.clone())).collect();
-    if !(1..=2).contains(&changes.len()) || !changes.iter().any(|c| rows[c.0].0 == cs("i")) {
+    if !changes.iter().any(|c| rows[c.0].0 == cs("i")) {
         return Some(vec![]);
     }
     let Some(part) = view(source, name) else { return Some(vec![]) };
     if re(r"\b(?:volatile|asm|__asm__)\b").search(part.body(), 0).is_some() {
         return Some(vec![]);
+    }
+    if changes.len() > 2 {
+        return Some(far_offsets(&part, source, rows, &changes));
     }
     if let Some(c) = unsigned_byte_store(&part, rows, &changes).ok()? {
         if !c.is_empty() {
@@ -508,6 +548,13 @@ mod tests {
         let got = run(&source, &[("lwc1 $f0, 8($v0)", "lwc1 $f0, 0xc($v0)")]);
         assert_eq!(got.len(), 2, "{got:?}");
         assert!(got.iter().all(|c| c.matches("+ 0x8)").count() == 1), "{got:?}");
+    }
+
+    #[test]
+    fn far_from_exact_an_offset_row_still_moves_its_literal() {
+        let source = "void f(u8 *p, s32 a) {\n    if (a) {\n        p[0] &= 0xFE;\n    } else {\n        p[0] &= 0xFD;\n    }\n}\n";
+        let got = run(source, &[("lbu $v0, 1($v1)", "lbu $v0, ($v1)"), ("sb $v0, 1($v1)", "sb $v0, ($v1)"), ("nop", "move $a0, $v0")]);
+        assert!(got.iter().any(|c| c.contains("p[1] &= 0xFE") && c.contains("p[1] &= 0xFD")), "{got:?}");
     }
 
     #[test]
