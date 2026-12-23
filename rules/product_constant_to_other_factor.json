@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "product_constant_to_other_factor",
+  "description": "A product whose constant multiplier is written on one factor, `((f(n) + 1) * K) * (y + 3)`, with the constant moved to the plain factor and the factors exchanged: `(y + 3) * K * (f(n) + 1)`. Same value in integer arithmetic. GCC reassociates the constant onto the other factor, so the written shape decides which register is scaled: the target sets up the plain factor first (`addiu $s0, 3`), then expands K over the call's result (`sll; subu; sll; addu; sll`) and multiplies `mult $s0, $v1`. N64 bowling game, SN GCC 2.8.1 -G0 -mips3 -O2, a 414-instruction record generator: 40 -> 0.",
+  "families": [
+    "product_constant_to_other_factor",
+    "product_constant_to_other_factor_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 200,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<a>(?:@IDENT@\\([^()]*\\)|@IDENT@)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\*\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\*\\s*\\(\\s*(?P<y>@IDENT@)\\s*(?P<op>[+-])\\s*(?P<m>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({y} {op} {m}) * {k} * ({a})"
+    }
+  ],
+  "children": {
+    "all": "product_constant_to_other_factor",
+    "each": {
+      "family": "product_constant_to_other_factor_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
