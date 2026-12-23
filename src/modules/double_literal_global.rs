@@ -194,6 +194,33 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         let item = (FAMILY.to_string(), t);
         if !out.contains(&item) { out.push(item); }
     }
+    let freed = freed_stores(&out, name, header, asm);
+    for item in freed {
+        if !out.contains(&item) { out.push(item); }
+    }
+    out
+}
+
+/// The library's rules that move a store, applied to each child: what only the literal makes work comes as one child.
+/// A literal is unchanging memory, so a store may pass its load. A KMC GCC 2.7.2 float clamp: the literal alone was no
+/// better (210), `else_value_store_default` alone worse (280: the store could not pass the extern's `ldc1`), the two
+/// together 0 (reorg fills the `bc1f` slot with the store), and no greedy chain took either step.
+const STORE_RULES: &[&str] = &["else_value_store_default"];
+
+fn freed_stores(children: &[(String, Text)], name: &[char], header: &[char], asm: &[char]) -> Vec<(String, Text)> {
+    let loaded = crate::rule_files::load();
+    let rules: Vec<_> = STORE_RULES.iter().filter_map(|id| loaded.get(id)).collect();
+    if rules.is_empty() { return vec![]; }
+    let (name, header, asm) = (txt(name), txt(header), txt(asm));
+    let mut out = vec![];
+    for (_, child) in children.iter().take(LIMIT) {
+        let source = txt(child);
+        for rule in &rules {
+            for (_, moved) in rule.apply(&source, &name, &asm, &header).into_iter().take(2) {
+                if moved != source { out.push((FAMILY.to_string(), cs(&moved))); }
+            }
+        }
+    }
     out
 }
 
@@ -248,4 +275,16 @@ mod tests {
         let one = ASM.replace("lwc1 $ft2, %lo(D_800DDFA8 + 0x4)($at)\n", "");
         assert!(variants(&cs(SOURCE), &cs("f"), &cs(""), &cs(&one), &words).is_empty());
     }
+
+    #[test]
+    fn moves_the_store_the_literal_frees_in_the_same_child() {
+        let src = "extern f64 D_800D2400;\nvoid f(f32 *p, f32 a, f32 b) {\n    f32 t;\n    t = a / b;\n    if (D_800D2400 < (f64) t) {\n        *p = 2.0f;\n    } else {\n        *p = t;\n    }\n}\n";
+        let asm = "div.s $ft0, $fa0, $fa1\nlui $at, %hi(D_800D2400)\nldc1 $ft2, %lo(D_800D2400)($at)\ncvt.d.s $ft4, $ft0\nc.lt.d $ft2, $ft4\nnop\nbc1f .L1\nswc1 $ft0, 0($a0)\nlui $at, 0x4000\nmtc1 $at, $ft0\nnop\nswc1 $ft0, 0($a0)\n.L1:\njr $ra\nnop\n";
+        let words = vec![(cs("D_800D2400"), 0x4000000000000000i128)];
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(""), &cs(asm), &words).iter().map(|(_, c)| txt(c)).collect();
+        assert!(out.iter().any(|c| c.contains("if (2.0 < (f64) t) {\n        *p = 2.0f;\n    } else")), "{out:?}");
+        let both = "    *p = t;\n    if (2.0 < (f64) t) {\n        *p = 2.0f;\n    }\n}";
+        assert!(out.iter().any(|c| c.contains(both)), "{out:?}");
+    }
+
 }
