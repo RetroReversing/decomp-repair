@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_call_statement_fences",
+  "description": "A call statement that reads a member (`SetAnim(obj->spr, D_tab[self->link != 0]);`) inside six one-shot `do { } while (0)` loops. GCC 2.x counts a reference inside a loop more, so a pointer local with only two or three references (a copy of the parameter) outranks a busier one in global.c and takes its saved register; four or five levels are not enough for that, and fence_statement_deep does not reach a call statement this deep. GBA, old_agbcc -mthumb-interwork -O2: a 170-instruction object state handler, the parameter copy and the resolved handle swapped between r4 and r5, 35 -> 0.",
+  "families": [
+    "thumb_call_statement_fences"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\([^;{}\\n]*->[^;{}\\n]*\\);)[ \\t]*$",
+      "replace": "{lead}do { do { do { do { do { do { {stmt} } while (0); } while (0); } while (0); } while (0); } while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_call_statement_fences",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
