@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "retry_label_split_copy",
+  "description": "Two `goto` back-edges to a retry label that begins with a call (`x = V; r = 0; retry: f(x, r); .. x = a; r = k; goto retry; .. x = b; r = k; goto retry;`) where the target keeps both back-edges as separate runs. GCC 2.7.2's jump2 cross-jumps identical runs before a `goto` to one label into one copy. The label is split: `x_in = V; r = 0; retry_in: x = x_in; retry: f(x, r);`, the first back-edge sets `x_in` and goes to `retry_in`, the later one is unchanged. The copy gets the call's register and emits nothing, so both runs assemble the same but differ when jump2 compares them. Same program. Case: hydro-thunder/func_80217A84, 110 instructions (KMC GCC 2.7.2 -O2 -g), 605 -> 0.",
+  "families": ["retry_label_split_copy"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<v>[^;{}\\n]+);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?)(?P<label>@IDENT@):[ \\t]*\\n(?P<head>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?[ \\t]*@IDENT@\\([^;{}\\n]*\\b(?P=a)\\b[^;{}\\n]*\\);)",
+      "declare": "__typeof__({a}) {a}_in;",
+      "replace": "{i}{a}_in = {v};\n{mid}{label}_in:\n{i}{a} = {a}_in;\n{label}:\n{head}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<v>[^;{}\\n]+);\\n(?P<rest>(?:[ \\t]*@IDENT@(?: = [^;{}\\n]+|\\+\\+| \\+= 1);\\n)?(?:[ \\t]*@IDENT@(?: = [^;{}\\n]+|\\+\\+| \\+= 1);\\n)?(?:[ \\t]*@IDENT@(?: = [^;{}\\n]+|\\+\\+| \\+= 1);\\n)?)(?P<i2>[ \\t]*)goto (?P<label>@IDENT@);",
+      "where": [
+        {"body_before": {"has": "^[ \\t]*{label}:[ \\t]*\\n(?:[ \\t]*\\w+ = [^;{}\\n]+;\\n)?(?:[ \\t]*\\w+ = [^;{}\\n]+;\\n)?[ \\t]*\\w+\\([^;{}\\n]*\\b{a}\\b"}},
+        {"body_before": {"lacks": "\\bgoto {label};"}}
+      ],
+      "replace": "{i}{a}_in = {v};\n{rest}{i2}goto {label}_in;"
+    }
+  ],
+  "children": {"all": "retry_label_split_copy", "require_all_sites": true}
+}
