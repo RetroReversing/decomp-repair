@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "narrow_parameter_prototype_unprototyped",
+  "description": "A callee's prototype with a narrow integer parameter (`char *exponent(char *p, s32 e, char fmtch);`) where the caller passes a word it holds (an `int` format character), written as the old-style declaration the source had, `char *exponent();`. With the prototype GCC 2.7.2 narrows the argument at each call (`sll $a2, $s6, 24; sra $a2, $a2, 24`); unprototyped it passes the register as it is (`move $a2, $s6`), as the target does. K&R-era library code (BSD printf's `char *exponent(), *round();`) declares its helpers this way. Skipped when a parameter is a float, which an old-style call would promote. Case: a 502-instruction BSD-style float-to-text converter (`cvt`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 4081 -> 3680, then postdec_loop_test_minus_one 0.",
+  "families": [
+    "narrow_parameter_prototype_unprototyped",
+    "narrow_parameter_prototype_unprototyped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)(?P<ret>(?:const[ \\t]+)?(?:unsigned[ \\t]+)?@IDENT@[ \\t]*\\**[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?![^;(){}]*\\b(?:f32|f64|float|double)\\b)(?P<params>[^;(){}]*\\b(?:char|u8|s8|short|u16|s16)\\b[ \\t]*(?:@IDENT@)?[ \\t]*(?=[,)])[^;(){}]*)\\)[ \\t]*;",
+      "replace": "{lead}{ret}{f}();"
+    }
+  ],
+  "children": {
+    "all": "narrow_parameter_prototype_unprototyped",
+    "each": {
+      "family": "narrow_parameter_prototype_unprototyped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
