@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_pointer_deref_member_read",
+  "description": "A word read through a global pointer, `*G` or `*(s32 *) G`, written as the first member of a record at the same address, `((struct { __typeof__(*G) m; } *) G)->m` or `((struct { s32 m; } *) G)->m`. The address is unchanged; only the load becomes a structure reference. GCC 2.x (alias.c, MEM_IN_STRUCT_P): a plain load through a pointer may alias a scalar global, so the scheduler keeps the stores of earlier statements above it; a member load with a varying address cannot alias a fixed-address scalar, so it rises and those stores drop below it, as when the target loads the last call argument before storing the flags set ahead of the call. Taken only where the target loads the pointer global, loads from offset 0 of it, and later stores a scalar global. Case: an N64 racing game's HUD draw of 237 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), whose two layout calls take the word at a global pointer as their last argument, 580 -> 0.",
+  "families": [
+    "global_pointer_deref_member_read",
+    "global_pointer_deref_member_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[(,]\\s*)\\*\\s*\\(\\s*(?P<type>[su]32|f32)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\b(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({p}\\)\\((?P=r)\\)$[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=r)\\)$[\\s\\S]*?^s[whb] \\$\\w+, %lo\\("
+        }
+      ],
+      "replace": "{pre}((struct { {type} m; } *) {p})->m"
+    },
+    {
+      "match": "(?P<pre>[(,]\\s*)\\*\\s*(?P<p>@IDENT@)\\b(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({p}\\)\\((?P=r)\\)$[\\s\\S]*?^lw \\$\\w+, (?:0x0)?\\((?P=r)\\)$[\\s\\S]*?^s[whb] \\$\\w+, %lo\\("
+        }
+      ],
+      "replace": "{pre}((struct { __typeof__(*{p}) m; } *) {p})->m"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_deref_member_read",
+    "each": {
+      "family": "global_pointer_deref_member_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
