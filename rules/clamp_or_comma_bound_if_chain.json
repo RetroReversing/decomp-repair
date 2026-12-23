@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "clamp_or_comma_bound_if_chain",
+  "description": "m2c's two-sided clamp through one shared local, `v = lo; if ((x < v) || (v = hi, (v < x))) { x = v; }` (one other assignment may stand between the load of `lo` and the `if`), written as the chain the game compiled, `if (x < lo) { x = lo; } else if (hi < x) { x = hi; }`, when `v` is not read again. Under -g the local keeps one register through both tests and the arms never split the way the target's do. Case: an N64 boat racing game's collision impulse, two such clamps (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 114 instructions): 310 -> 150, then 0 with `offset_read_through_derived_pointer`.",
+  "families": [
+    "clamp_or_comma_bound_if_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?=[^;\\n]+;\\n[ \\t]*(?P<m>@IDENT@) = )(?P<a>(?:(?!\\b(?P=m)\\b|\\w\\(|\\+\\+|--)[^;=\\n])+);\\n(?P<mid>[ \\t]*(?P=m) = (?:(?!\\b(?P=v)\\b|\\w\\()[^;\\n])+;\\n)(?P<il>[ \\t]*)if \\(\\((?P<x>(?:(?!\\w\\()[^;=|\\n])+?) < (?P=v)\\) \\|\\| \\((?P=v) = (?P<b>[^;=\\n]+?), \\((?P=v) < (?P=x)\\)\\)\\) \\{\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{mid}{il}if ({x} < {a}) {\n{il}    {x} = {a};\n{il}} else if ({b} < {x}) {\n{il}    {x} = {b};\n{il}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<a>(?:(?!\\w\\(|\\+\\+|--)[^;=\\n])+);\\n(?P<il>[ \\t]*)if \\(\\((?P<x>(?:(?!\\w\\()[^;=|\\n])+?) < (?P=v)\\) \\|\\| \\((?P=v) = (?P<b>[^;=\\n]+?), \\((?P=v) < (?P=x)\\)\\)\\) \\{\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{il}if ({x} < {a}) {\n{il}    {x} = {a};\n{il}} else if ({b} < {x}) {\n{il}    {x} = {b};\n{il}}"
+    }
+  ],
+  "children": {
+    "all": "clamp_or_comma_bound_if_chain"
+  }
+}
