@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_below_resolved_local",
+  "description": "A self copy declared above a local initialised from a call on fixed addresses (`Obj *self = obj;` then `Other *other = resolve(&D_A, &D_B);`), declared below it instead. The call is given only addresses of globals, so it cannot change the copied local, and the program is the same. Where the target copies the parameter into its second register after the resolve (`adds r6, r5, #0`), old_agbcc follows the declaration order. A GBA object's death handler under old_agbcc -O2: 600 -> 230 (the machine-written families did not move it).",
+  "families": ["parameter_copy_below_resolved_local"],
+  "archs": ["arm"],
+  "order": 120,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<copy>@IDENT@)[ \\t]*=[ \\t]*(?P<from>(?!D_)@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<type2>@IDENT@)[ \\t]*\\*[ \\t]*(?P<other>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([ \\t]*&[ \\t]*D_[0-9A-Fa-f]+(?:[ \\t]*,[ \\t]*&[ \\t]*D_[0-9A-Fa-f]+)?[ \\t]*\\))[ \\t]*;",
+      "where": [{"group_differs": {"group": "other", "from": ["copy", "from"]}}, {"group_differs": {"group": "copy", "from": ["from"]}}],
+      "replace": "{lead}{type2} *{other} = {call};\n{lead2}{type} *{copy} = {from};"
+    }
+  ],
+  "children": {"all": "parameter_copy_below_resolved_local"}
+}
