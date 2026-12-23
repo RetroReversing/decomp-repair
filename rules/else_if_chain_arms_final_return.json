@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "else_if_chain_arms_final_return",
+  "description": "An `if (A) { .. } else if (B) { .. }` with no `else`, the function's last statement before its final `return K;` (K a literal), with that `return K;` written at the end of both arms as well. The program is unchanged: each arm fell through to the same return. KMC GCC 2.7.2 -O2 then sets `$v0` in each arm's own block, so the first scheduling pass moves it above the arm's stores before register allocation: the constant the arms store goes to `$v1`, and reorg fills the tests' delay slots with `move $v0, $zero`, as the target has it; with one return after the chain the constant takes `$v0` and the `move $v0, $zero` comes after the stores. Only when each arm's last line is a plain statement that is not already a `return`, `goto`, `break` or `continue`. Each return alone is worse; both together are the step (one child). Case: a KMC GCC 2.7.2 -G0 -mips3 -O2 N64 menu handler (372 instructions) whose arms store -1 or 1 to one global and 0 to another: 905 -> 0 (one return alone 1150 or 1130).",
+  "families": [
+    "else_if_chain_arms_final_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<head>(?P<l1>[ \\t]+)if\\s*@PARENS@\\s*\\{)(?P<a1>@BODY@\\n)(?P<i1>[ \\t]+)(?P<s1>(?![ \\t]|return\\b|goto\\b|break\\b|continue\\b)[^\\n{}]*;)[ \\t]*\\n(?P=l1)\\}(?P<mid>\\s*else\\s+if\\s*@PARENS@\\s*\\{)(?P<a2>@BODY@\\n)(?P<i2>[ \\t]+)(?P<s2>(?![ \\t]|return\\b|goto\\b|break\\b|continue\\b)[^\\n{}]*;)[ \\t]*\\n(?P=l1)\\}(?P<tail>[ \\t]*\\n(?P=l1)return\\s+(?P<rv>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}\\s*)\\Z",
+      "replace": "{head}{a1}{i1}{s1}\n{i1}return {rv};\n{l1}}{mid}{a2}{i2}{s2}\n{i2}return {rv};\n{l1}}{tail}"
+    }
+  ],
+  "children": {
+    "all": "else_if_chain_arms_final_return"
+  }
+}
