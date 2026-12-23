@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "negated_copy_into_both_arms",
+  "description": "m2c's `t = -x; if (flags & 1) { if (t < K) {..} } else if (t > K2) {..}` written with `-x` in both comparisons (`if (-x < K)`, `else if (-x > K2)`), the local's assignment gone: the compiler puts the negation in the first branch's delay slot in a scratch float register, where the named local takes a different one and moves the constants. A 185-instruction N64 function (gcc-2.7.2-kmc -O2 -g): 135 -> 110, and 25 -> 0 after fabs_ladder_magnitude_select and library steps.",
+  "families": [
+    "negated_copy_into_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 159,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = -(?P<x>@IDENT@);[ \\t]*\\n(?P<head>(?P<in>[ \\t]*)if \\([^;\\n]*\\) \\{\\s*if \\()(?P=t)(?P<c1> [<>]=? [^;\\n]*\\) \\{[^{}]*\\}\\s*\\}\\s*else if \\()(?P=t)(?= [<>]=? [^;\\n]*\\) \\{[^{}]*\\}(?:(?!\\b(?P=t)\\b)[^\\0])*(?:\\b(?P=t) = |(?![^\\0])))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}-{x}{c1}-{x}"
+    }
+  ],
+  "children": {
+    "all": "negated_copy_into_both_arms"
+  }
+}

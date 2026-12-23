@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "fabs_ladder_magnitude_select",
+  "description": "m2c's rendering of 'keep the smaller magnitude of x and y' (`a = x; y = E; if (!(x >= 0.0f)) { a = -x; } if (!(y >= 0.0f)) { if (!(a < -y)) { x = y; } } else if (!(a < y)) { x = y; }`, and its mirrored arm with the copy taken before the call) written as two ternary absolute values compared once with the value stored in both arms (`if (((a >= 0.0f) ? a : -a) < ((y >= 0.0f) ? y : -y)) { x = a; } else { x = y; }`). The stores in both arms and the two locals live across the call give the saved float registers and the unlikely branches. A 185-instruction N64 function (gcc-2.7.2-kmc -O2 -g): 3298 -> 1735, and 100 with library steps.",
+  "families": [
+    "fabs_ladder_magnitude_select",
+    "fabs_ladder_magnitude_select_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 159,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<x>@IDENT@);\\s*\\n[ \\t]*(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);\\s*if \\(!\\((?P=x) >= 0\\.0f\\)\\) \\{\\s*(?P=a) = -(?P=x);\\s*\\}\\s*if \\(!\\((?P=t) >= 0\\.0f\\)\\) \\{\\s*if \\(!\\((?P=a) < -(?P=t)\\)\\) \\{\\s*(?P=x) = (?P=t);\\s*\\}\\s*\\}\\s*else if \\(!\\((?P=a) < (?P=t)\\)\\) \\{\\s*(?P=x) = (?P=t);\\s*\\}(?=(?:(?!\\b(?P=a)\\b)[^\\0])*(?:\\b(?P=a) = |(?![^\\0])))",
+      "replace": "{lead}{a} = {x};\n{lead}{t} = {e};\n{lead}if ((({a} >= 0.0f) ? {a} : -{a}) < (({t} >= 0.0f) ? {t} : -{t})) {\n{lead}    {x} = {a};\n{lead}} else {\n{lead}    {x} = {t};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = (?P<x>@IDENT@);\\s*\\n[ \\t]*(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);\\s*(?P<a>@IDENT@) = (?P=t);\\s*if \\(!\\((?P=t) >= 0\\.0f\\)\\) \\{\\s*(?P=a) = -(?P=t);\\s*\\}\\s*if \\(!\\((?P=x) >= 0\\.0f\\)\\) \\{\\s*(?P=x) = (?P=t);\\s*if \\(!\\((?P=a) < -(?P=x)\\)\\) \\{\\s*(?P=x) = (?P=o);\\s*\\}\\s*\\}\\s*else \\{\\s*(?P=x) = (?P=t);\\s*if \\(!\\((?P=a) < (?P=x)\\)\\) \\{\\s*(?P=x) = (?P=o);\\s*\\}\\s*\\}(?=(?:(?!\\b(?P=a)\\b)[^\\0])*(?:\\b(?P=a) = |(?![^\\0])))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "t",
+              "x",
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{o} = {x};\n{lead}{t} = {e};\n{lead}if ((({t} >= 0.0f) ? {t} : -{t}) < (({o} >= 0.0f) ? {o} : -{o})) {\n{lead}    {x} = {t};\n{lead}} else {\n{lead}    {x} = {o};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "fabs_ladder_magnitude_select",
+    "each": {
+      "family": "fabs_ladder_magnitude_select_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
