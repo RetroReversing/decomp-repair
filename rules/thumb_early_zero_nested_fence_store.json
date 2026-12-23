@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_early_zero_nested_fence_store",
+  "description": "A void function that ends `p->done = 0;` and whose target loads that zero early, into a saved register, right after a halfword member load and before a call (`ldrh r1; movs r5, #0; strh r1; ... bl; str r5`), with the parameter in the lower saved register: ours reloads the zero late and gives the parameter the higher one. The halfword copy `p->sub->f = p->h;` is staged through a u16, the zero is set in a local inside three nested `do {} while (0)` blocks (they weight its allocation), a test of bit 16 of the u16 (never set) keeps the local from moving down to its use, and the final store is nested the same way (GBA old_agbcc -mthumb-interwork -O2, 65 -> 0).",
+  "families": [
+    "thumb_early_zero_nested_fence_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 105,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@PARAM0@)->(?P<ptr>@IDENT@)->(?P<field>@IDENT@)\\s*=\\s*(?P=base)->(?P<half>@IDENT@)\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "half",
+            "type": "u16|s16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\w+->\\w+->\\w+\\s*=\\s*\\w+->\\w+\\s*;"
+          }
+        }
+      ],
+      "declare": "s32 held_zero_;",
+      "replace": "{lead}{ u16 held_half_ = {base}->{half};\n{lead}do { do { do { held_zero_ = 0; } while (0); } while (0); } while (0);\n{lead}{base}->{ptr}->{field} = held_half_;\n{lead}if (held_half_ & 0x10000) held_half_ = 0; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tail>@PARAM0@->@IDENT@)\\s*=\\s*0\\s*;(?=[ \\t]*\\n[ \\t]*\\}?\\s*\\Z)",
+      "replace": "{lead}do { do { do { {tail} = held_zero_; } while (0); } while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_early_zero_nested_fence_store",
+    "require_all_sites": true
+  }
+}
