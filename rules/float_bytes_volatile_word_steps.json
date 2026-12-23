@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_bytes_volatile_word_steps",
+  "description": "A float assembled byte by byte into a stack word that is stored after every step: the bytes are read into locals, the first accumulates the rest into a volatile word, the float is read inside a do-while(0) and the pointer steps last.",
+  "families": [
+    "float_bytes_volatile_word_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 50,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<word>@IDENT@) = (?P<p>@IDENT@)\\[0\\];\\n[ \\t]*(?P=p)\\+\\+;\\n[ \\t]*(?P=word) = (?P=word) \\+ \\(\\(u32\\) ?(?P=p)\\[0\\] << 8\\);\\n[ \\t]*(?P=p)\\+\\+;\\n[ \\t]*(?P=word) = (?P=word) \\+ \\(\\(u32\\) ?(?P=p)\\[0\\] << 16\\);\\n[ \\t]*(?P=p)\\+\\+;\\n[ \\t]*(?P=word) = (?P=word) \\+ \\(\\(u32\\) ?(?P=p)\\[0\\] << 24\\);\\n[ \\t]*(?P<out>@IDENT@) = \\*\\(f32 \\*\\) ?&(?P=word);\\n[ \\t]*(?P=p)\\+\\+;",
+      "where": [
+        {
+          "asm_matches": "^sw (?P<r>\\$\\w+), (?P<off>0x\\w+)\\(\\$sp\\)\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:sll [^\\n]*\\n)?sw (?P=r), (?P=off)\\(\\$sp\\)$"
+        }
+      ],
+      "declare": "u32 __{word}_b0, __{word}_b1, __{word}_b2, __{word}_b3;",
+      "replace": "{lead}__{word}_b0 = {p}[0];\n{lead}{p}++;\n{lead}__{word}_b1 = {p}[0];\n{lead}{p}++;\n{lead}__{word}_b2 = {p}[0];\n{lead}{p}++;\n{lead}__{word}_b3 = {p}[0];\n{lead}{word} = __{word}_b0;\n{lead}{word} = __{word}_b0 += __{word}_b1 << 8;\n{lead}{word} = __{word}_b0 += __{word}_b2 << 16;\n{lead}{word} = __{word}_b0 += __{word}_b3 << 24;\n{lead}do {\n{lead}    {out} = *(f32 *) &{word};\n{lead}} while (0);\n{lead}{p}++;"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)u32 @SAME:word@;",
+      "replace": "{d}volatile u32 {same:word};"
+    }
+  ],
+  "children": {
+    "all": "float_bytes_volatile_word_steps",
+    "require_all_sites": true
+  }
+}
