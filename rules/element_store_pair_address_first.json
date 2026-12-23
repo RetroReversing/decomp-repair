@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "element_store_pair_address_first",
+  "description": "Two stores of one value into members of one element of a global array, `G[i].a = v; G[i].b = v;`, where the target writes the first through the element's address held in a saved register (`addiu $s0, $s0, -0xC; addu $s0, $s1, $s0; swc1 $f0, 0x38($s0)`, the symbol's address taken from a register that an earlier call's argument `G[i].arr` left) and the second through `lui $at; addu $at, $at, $idx; swc1 $f0, %lo(..)($at)`: the first is written through the element's address taken as a value, `(&G[i])->a = v;` (a pointer local set to `&G[i]` and used for that one store compiles the same). GCC 2.7.2 expands a member of an array element used as an lvalue as one memory address with the symbol folded into `%hi`/`%lo`, while the address of the element taken as a value is computed into a register (the symbol loaded whole, which cse rewrites from the register already holding a nearby address of it). Only that one store pays: every store of the function rewritten was 8028, the stores after the call 4970, the second store of the pair 620. One child per pair. Case: a 425-instruction N64 racer-slot updater resetting a racer's record (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from a typed rewrite: 1160 -> 0.",
+  "families": [
+    "element_store_pair_address_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 163,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)\\[(?P<idx>[^\\[\\];\\n]+)\\]\\.(?P<m>@IDENT@)\\s*=\\s*(?P<value>[^;\\n]+);(?P<next>[ \\t]*\\n[ \\t]*(?P=base)\\[(?P=idx)\\]\\.@IDENT@\\s*=\\s*(?P=value);)",
+      "where": [
+        {
+          "asm_matches": "^s(?:b|h|w|wc1) (?P<v>\\$\\w+), -?0x\\w+\\((?P<r>\\$s\\d)\\)\\nlui \\$at, %hi\\(\\w+\\)\\naddu \\$at, \\$at, \\$\\w+\\ns(?:b|h|w|wc1) (?P=v), %lo\\(\\w+\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}(&{base}[{idx}])->{m} = {value};{next}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "element_store_pair_address_first",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
