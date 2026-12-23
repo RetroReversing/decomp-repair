@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "goto_counted_run_for",
-  "description": "m2c's goto form of an inner counted loop, `x = 0; loop_N: BODY x += 1; if (x < K) { goto loop_N; }`, as `for (x = 0; x < K; x++) { BODY }`, the label used nowhere else and x stepped nowhere in the body. IDO -O1 then reads the outer counter's sums and the loop's step in the target's temporaries. Case: a 49-instruction N64 table copy with a loop in a loop (ido-5.3 -g3 -O1 -mips1), 60 -> 0 after linear_subscript_view. A cursor stepped after the counter (`x = x + 1; p += 7; if (x < K) ..`) goes into the header behind it, `x++, p += 7`, whether m2c or a search left the counter's step in a block of its own or not, and locals set between `x = 0;` and the label stay before the loop. Case: the inner sum of a 203-instruction N64 texture generator (ido-5.3 -O1 -mips1), 539 -> 359 alone, and to 0 with ido_sp_declaration_order, loop_exit_test_copy_drop and local_stepped_in_place.",
+  "description": "m2c's goto form of an inner counted loop, `x = 0; loop_N: BODY x += 1; if (x < K) { goto loop_N; }`, as `for (x = 0; x < K; x++) { BODY }`, the label used nowhere else and x stepped nowhere in the body. IDO -O1 then reads the outer counter's sums and the loop's step in the target's temporaries. Case: a 49-instruction N64 table copy with a loop in a loop (ido-5.3 -g3 -O1 -mips1), 60 -> 0 after linear_subscript_view. A cursor stepped after the counter (`x = x + 1; p += 7; if (x < K) ..`) goes into the header behind it, `x++, p += 7`, whether m2c or a search left the counter's step in a block of its own or not, and locals set between `x = 0;` and the label stay before the loop. Case: the inner sum of a 203-instruction N64 texture generator (ido-5.3 -O1 -mips1), 539 -> 359 alone, and to 0 with ido_sp_declaration_order, loop_exit_test_copy_drop and local_stepped_in_place. The fourth site takes m2c's spelling of an empty counted loop that GCC rotated, `x = 1; loop_N: x += 1; if (x < K) { goto loop_N; }` (m2c reads the first step, made before the label, as the start), as `for (x = 0; x < K; x++) { }`: KMC GCC 2.7.2 -O2 keeps such a loop (a byte-swap macro compiled out on a big-endian build) as `addiu $v0, $v1, 1` before the label and `sll; sra; slti; bnez` with the step in the slot. Case: a 255-instruction N64 buffer parser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with three such loops inside counted loops: from the library's chain of m2c's draft 9890 -> about 9490 for one, 8680 for all three; the raw draft 19428 -> 18228; the matched source has `for (k = 0; k < 3; k++) { }`.",
   "families": [
     "goto_counted_run_for",
     "goto_counted_run_for_one"
@@ -64,6 +64,18 @@
         }
       ],
       "replace": "{mid}{lead}for ({x} = 0; {x} < {k}; {x}++, {p} += {s}) {\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P<l>loop_\\w+)[ \\t]*:[ \\t]*;?[ \\t]*\\n[ \\t]*(?P=x)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=x)\\s*<\\s*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*(?:\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}|goto\\s+(?P=l)\\s*;)[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({x} = 0; {x} < {k}; {x}++) {\n{lead}}\n"
     }
   ],
   "children": {
