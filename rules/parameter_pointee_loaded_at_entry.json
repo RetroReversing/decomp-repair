@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "parameter_pointee_loaded_at_entry",
+  "description": "A cursor started from a pointer parameter after other work, `dst = *out;`, where the target loads `*out` in its prologue into a saved register and copies that register to the cursor later: `T head = *out;` goes with the declarations and the cursor starts from it. The local takes the cursor's own type. Moving `dst = *out;` itself to the top is not the same: the cursor then lives across the first loop. An N64 display-list colour writer (KMC GCC 2.7.2 -O2 -g): 645 -> 0.",
+  "families": [
+    "parameter_pointee_loaded_at_entry"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = \\*(?P<p>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?P<cursor>\\w+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b(?:for|while|do)\\b"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<kept>\\$s\\d), 0x0\\(\\$a[0-3]\\)$(?=[\\s\\S]*?\\n(?:addu \\$\\w+, (?P=kept), \\$zero|move \\$\\w+, (?P=kept))$)"
+        }
+      ],
+      "declare": "{type_of:cursor}__{p}_head = *{p};",
+      "replace": "{lead}{dst} = __{p}_head;"
+    }
+  ],
+  "children": {
+    "all": "parameter_pointee_loaded_at_entry"
+  }
+}

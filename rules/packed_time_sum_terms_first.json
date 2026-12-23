@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "packed_time_sum_terms_first",
+  "description": "A time packed into one word, `G = (sec << 14) + centis + (min << 26);` with every term a remainder or a quotient written in place: the three terms become `s32` locals in the order the code computes them, and the word is summed from the highest. GCC then finishes each conversion before the next, where one expression holds them all half done. An N64 race results routine with two such words (KMC GCC 2.7.2 -O2): 4180 -> 1620.",
+  "families": [
+    "packed_time_sum_terms_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<into>@IDENT@) = \\((?P<a>[^;<>\\n]+ % \\w+) << (?P<n>\\w+)\\) \\+ (?P<b>[^;<>\\n]+ % \\w+) \\+ \\((?P<c>[^;<>\\n]+ / [^;<>\\n]+) << (?P<m>\\w+)\\);",
+      "declare": "s32 __term_a; s32 __term_b; s32 __term_c;",
+      "replace": "{lead}__term_a = {a};\n{lead}__term_b = {b};\n{lead}__term_c = {c};\n{lead}{into} = (__term_c << {m}) + (__term_a << {n}) + __term_b;"
+    }
+  ],
+  "children": {
+    "all": "packed_time_sum_terms_first"
+  }
+}

@@ -913,8 +913,21 @@ fn group_compares_and_group_lacks_gate_a_rewrite_on_its_constants() {
     assert!(run(&source.replace("j = 0;", "j = 0x20;")).is_empty(), "the while body runs once, the for never");
     let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_compares": {"group": "t", "op": "<", "than": "t"}}]}]"#;
     refused(&rule_with(|m| set(m, "sites", bad)), "\"group_compares\" is {");
+    let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_compares": {"group": "t", "op": ">", "than": "t", "plus": 1}}]}]"#;
+    refused(&rule_with(|m| set(m, "sites", bad)), "\"group_compares\" is {");
     let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_lacks": {"group": "t", "word": "a b"}}]}]"#;
     refused(&rule_with(|m| set(m, "sites", bad)), "\"group_lacks\" is {");
+}
+
+#[test]
+fn group_compares_takes_literals_a_fixed_step_apart() {
+    let rule = rf::bundled().into_iter().find(|f| f.path.ends_with("frame_word_run_record_copy.json")).unwrap();
+    let rule = rf::compile_rule(&json::parse(&rule.text.unwrap()).unwrap(), "").unwrap();
+    let source = "extern s32 D[3];\nvoid f(void) {\n    s32 a[9];\n    a[4] = *(s32 *)((char *)&D + 0);\n    a[5] = *(s32 *)((char *)&D + 4);\n    a[6] = *(s32 *)((char *)&D + 8);\n    g(a);\n}\n";
+    let got = rule.apply(source, "f", "    lw $v0, 0($v1)\n    sw $v0, 0($v1)\n", "");
+    assert!(got[0].1.contains("    *(__repair_word3_t *)&a[4] = *(__repair_word3_t *)&D;\n    g(a);"), "{}", got[0].1);
+    assert!(rule.apply(&source.replace("a[6]", "a[7]"), "f", "    lw $v0, 0($v1)\n    sw $v0, 0($v1)\n", "").is_empty(), "a hole in the run");
+    assert!(rule.apply(&source.replace("a[4]", "a[0x4]"), "f", "    lw $v0, 0($v1)\n    sw $v0, 0($v1)\n", "").len() == 1, "either base");
 }
 
 #[test]
@@ -1109,4 +1122,20 @@ fn a_declaration_stays_out_of_a_site_that_starts_above_it() {
     // the match runs from a declaration past the head of the body, where the new one would have gone
     assert_eq!(run(""), "void f(S *p) {\n    s32 *fresh_v = &p->a;\n    s32 v;\n    s32 w;\n    v = *fresh_v;\n    g(v);\n}\n");
     assert_eq!(run("    s32 u;\n"), "void f(S *p) {\n    s32 u;\n    s32 *fresh_v = &p->a;\n    s32 v;\n    s32 w;\n    v = *fresh_v;\n    g(v);\n}\n");
+}
+
+#[test]
+fn a_declared_type_lends_its_named_groups_to_the_edit() {
+    let rule = with_sites(r#"{"match": "^    (?P<p>\\w+)->(?P<m>\\w+)\\[(?P<i>\\w+)\\]->(?P<f>\\w+) = (?P<v>\\w+);", "where": [{"member_declared_as": {"base": "p", "member": "m", "type": "(?P<elem>[\\w ]+ \\*+) \\[\\w+\\]"}}], "declare": "{type_of:elem}__{m};", "replace": "    __{m} = ({type_of:elem}) {p}->{m}[{i}];\n    __{m}->{f} = {v};"}"#);
+    let run = |member: &str| only_child(&rule, &format!("typedef struct {{ s32 n; {member}; }} O;\nvoid f(O *o, s32 i) {{\n    o->t[i]->flag = 1;\n}}\n"), "");
+    let child = run("Veh *t[4]").unwrap();
+    assert!(child.contains("{\n    Veh *__t;\n    __t = (Veh *) o->t[i];\n    __t->flag = 1;\n}"), "{child}");
+    assert!(run("struct Veh *t[4]").unwrap().contains("    struct Veh *__t;\n"));
+    // not an array of pointers: the guard does not hold, so nothing is lent
+    assert!(run("Veh t[4]").is_none() && run("Veh **t").is_none());
+    // a variable's own type is read the same way
+    let rule = with_sites(r#"{"match": "^    (?P<p>\\w+)\\[0\\] = 0;", "where": [{"declared_as": {"group": "p", "type": "(?P<elem>\\w+) \\*"}}], "replace": "    *({type_of:elem} *) {p} = 0;"}"#);
+    assert!(only_child(&rule, "void f(s16 *p) {\n    p[0] = 0;\n}\n", "").unwrap().contains("*(s16 *) p = 0;"));
+    refused(&with_site(r#"{"replace": "{type_of:elem} {v};"}"#), "{type_of:elem}");
+    refused(&with_site(r#"{"declare": "{type_of:elem} x;"}"#), "{type_of:elem}");
 }

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "ternary_field_default_first_local",
+  "description": "A narrow member stored from a choice between two plain values, `r->x = c ? a : b;`: the default goes into an `s32` local before the test, `y = b; if (c) { y = a; } r->x = y;`. The ternary stores in each arm, so GCC's cse stops at the join and every constant after it is loaded again; with one arm its path runs on past the join. The `y = v; if (c) { y -= a; } else { y -= b; } r->x = y;` form of the same choice is written that way too. An N64 table builder (SN GCC 2.7.2 -O2) took it at every such store: 40 from 4766 with its other rows right.",
+  "families": [
+    "ternary_field_default_first_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<field>@IDENT@(?:\\[\\w+\\])?(?:->|\\.)@IDENT@) = \\((?P<test>[^;?=\\n]*==[^;?=\\n]*)\\) \\? (?P<a>[^;?:()=]+) : (?P<b>[^;?:()=]+);",
+      "declare": "s32 __chosen;",
+      "replace": "{lead}__chosen = {b};\n{lead}if ({test}) {\n{lead}    __chosen = {a};\n{lead}}\n{lead}{field} = __chosen;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<base>[^;=\\n]+);\\n[ \\t]*if \\((?P<test>[^;\\n]*==[^;\\n]*)\\) \\{\\n[ \\t]*(?P=v) (?P<op>[-+])= (?P<a>\\w+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) (?P=op)= (?P<b>\\w+);\\n[ \\t]*\\}(?=\\n[ \\t]*@IDENT@(?:\\[\\w+\\])?(?:->|\\.)@IDENT@ = (?P=v);)",
+      "replace": "{lead}{v} = {base} {op} {b};\n{lead}if ({test}) {\n{lead}    {v} = {base} {op} {a};\n{lead}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "base",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{v}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ternary_field_default_first_local"
+  }
+}

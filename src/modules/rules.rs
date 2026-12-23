@@ -17,7 +17,8 @@
 //! Also: a body site's `"nearest": regex` is the last match before the site in its own block or one around it, whose
 //! named groups join the site's (`nearest_before`), and the guard `{"member_offset": {"record", "member", "from",
 //! "offset"}}`: `offset` is `from` plus the member's place in the record type; `{"member_declared_as": {"base", "member",
-//! "type"}}`: the record `base` points at declares `member` with that type, as `declared_as` asks of a variable.
+//! "type"}}`: the record `base` points at declares `member` with that type, as `declared_as` asks of a variable. What a
+//! named group of either's `type` read is `{type_of:name}` in `replace` and `declare`: a fresh local of a member's element type.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -201,6 +202,9 @@ pub struct Guard {
     /// names. A rewrite can be equivalent only for some constants: a `while (j != K)` leaving at `j >= N` is a `for`
     /// skipping `K` only when `K >= N`.
     pub compare: Option<bool>,
+    /// `group_compares` with `"op": "=="`: `group` is the literal `others` names plus this (`"plus"`, else 0), as the
+    /// subscripts of three stores one after another are.
+    pub apart: Option<u64>,
     /// `group_lacks`: the text `group` captured never says this word (a loop body with no `continue`), or, written `{other}`,
     /// the text another group captured.
     pub lacks: Option<String>,
@@ -269,6 +273,22 @@ fn fill_captures(text: &[char], captured: &[(String, Text)]) -> Text {
     }
     out.extend_from_slice(&text[at..]);
     out
+}
+
+/// `{type_of:name}` in `replace` or `declare`: what the named group of a `declared_as` or `member_declared_as` type read.
+pub const TYPE_CAPTURE: &str = r"\{type_of:([A-Za-z_]\w*)\}";
+
+/// `text` with each `{type_of:name}` written out; `None` when its group took no part in the match (an optional one).
+fn fill_types(text: &[char], types: &[(String, Text)]) -> Option<Text> {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(TYPE_CAPTURE), text, 0, text.len()) {
+        let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        out.extend_from_slice(&text[at..m[0].unwrap()]);
+        out.extend_from_slice(&types.iter().find(|(n, _)| *n == name)?.1);
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&text[at..]);
+    Some(out)
 }
 
 /// The `{group}` slots of an `asm_matches` pattern. A name starts with a letter, so a count (`a{2}`) is never one.
@@ -688,13 +708,17 @@ fn file_byte_array(declarations: &[char], name: &[char]) -> bool {
 
 /// `declared_as`: whether the function (its parameters too), else the file before it, declares `name` with a type that
 /// reads as `wanted` once the name is taken out: the base type, its stars and its dimensions, `u8 *`, `f32 [3]`, `s32`.
-fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name: &[char]) -> bool {
+/// With what the named groups of `wanted` read, as for `member_declared_like`; `None` when it reads otherwise.
+fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name: &[char]) -> Option<Vec<(String, Text)>> {
     let reads = declared_type_text(slice(clean, top, end), name).or_else(|| declared_type_text(slice(clean, 0, top), name));
-    reads.is_some_and(|reads| reads_as(wanted, &reads))
+    reads_as(wanted, &reads?)
 }
 
-fn reads_as(wanted: &str, reads: &str) -> bool {
-    Regex::new(&cs(&format!(r"(?:{wanted})\Z")), 0).is_ok_and(|wanted| wanted.match_at(&cs(reads), 0).is_some())
+fn reads_as(wanted: &str, reads: &str) -> Option<Vec<(String, Text)>> {
+    let (wanted, reads) = (Regex::new(&cs(&format!(r"(?:{wanted})\Z")), 0).ok()?, cs(reads));
+    let m = wanted.match_at(&reads, 0)?;
+    let named = wanted.names.keys().filter_map(|name| Some((name.clone(), strip(group_text(&reads, &m, &wanted.names, name)?).to_vec())));
+    Some(named.filter(|(_, read)| !read.is_empty()).collect())
 }
 
 /// The first declaration of `name` in `text` with the name taken out: the base type, its stars and its dimensions.
@@ -717,19 +741,15 @@ fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
 }
 
 /// `member_declared_as`: whether the record that `base` points at (or is) declares `member` with a type that reads as
-/// `wanted`. False when the record's definition is in neither the file nor its header, or declares no such member itself.
-fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], wanted: &str) -> bool {
+/// `wanted`. `None` when the record's definition is in neither the file nor its header, or declares no such member itself.
+fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], wanted: &str) -> Option<Vec<(String, Text)>> {
     if base.is_empty() || member.is_empty() {
-        return false;
+        return None;
     }
-    let Some(owner) = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base)) else {
-        return false;
-    };
+    let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
     // `R *` or `struct R`: one record, not an array of them or a pointer to a pointer
-    let Some(owner) = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec()) else {
-        return false;
-    };
-    [clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member)).is_some_and(|reads| reads_as(wanted, &reads))
+    let owner = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec())?;
+    reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member))?)
 }
 
 /// The type of `member` in the struct or union whose tag or typedef name is `record`, its nested records left out.
@@ -946,6 +966,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             let names = names.as_ref();
             let mut captured: Vec<(String, Text)> = vec![];
+            let mut types: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
                 if let Some(wanted) = &g.asm {
                     let filled = fill_asm_slots(&cs(wanted), |n| {
@@ -988,11 +1009,15 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
                 if let Some(wanted) = &g.declared {
-                    return !value.is_empty() && declared_like(&part.clean, (top, part.end), wanted, value);
+                    let read = if value.is_empty() { None } else { declared_like(&part.clean, (top, part.end), wanted, value) };
+                    types.extend(read.iter().flatten().cloned());
+                    return read.is_some();
                 }
                 if let Some((base, member, wanted)) = &g.member_declared {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
-                    return member_declared_like(&part.clean, header, (top, part.end), text(base), text(member), wanted);
+                    let read = member_declared_like(&part.clean, header, (top, part.end), text(base), text(member), wanted);
+                    types.extend(read.iter().flatten().cloned());
+                    return read.is_some();
                 }
                 if let Some(m) = &g.member {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
@@ -1011,6 +1036,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let number = |text: &[char]| literal(text);
                     let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])));
                     number(value).zip(number(than)).is_some_and(|(a, b)| if above { a > b } else { a >= b })
+                } else if let Some(plus) = g.apart {
+                    let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])));
+                    literal(value).zip(literal(than)).is_some_and(|(a, b)| b.checked_add(plus) == Some(a))
                 } else if g.unread {
                     never_read_after(&part.clean, part.opening, part.end, end, value)
                 } else if g.kept {
@@ -1033,7 +1061,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if !floats_hold(site_template, &captured) {
                 continue;
             }
-            let template = fill_captures(site_template, &captured);
+            // (a type that did not take part would leave a declaration without one: no edit)
+            let Some(template) = fill_types(&fill_captures(site_template, &captured), &types) else { continue };
+            let declare = match site.declare.as_ref().map(|text| fill_types(text, &types)) {
+                Some(None) => continue,
+                filled => filled.flatten(),
+            };
             let mut out: Text = vec![];
             let mut at = 0;
             let mut written: Vec<(usize, usize)> = vec![];
@@ -1080,7 +1113,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             for group in &site.must_vanish {
                 vanishing.push((start, strip(group_text(&code_text, &hit, names, group).unwrap_or(&[])).to_vec()));
             }
-            if let Some(declare) = &site.declare {
+            if let Some(declare) = &declare {
                 let mut text: Text = vec![];
                 let mut at = 0;
                 for t in finditer(&template_re, declare, 0, declare.len()) {

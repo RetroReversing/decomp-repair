@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "later_block_float_local_same_value",
+  "description": "A float expression written inside a statement, `X = (E) * k;`, that a later block computes into a local, `s = E; ... s * k`: the first block goes through the same local, `s = E; X = s * k;`. Both blocks then share one pseudo, and so one register, where two values get one each. An N64 menu screen (KMC GCC 2.7.2 -O2): 105 -> 40.",
+  "families": [
+    "later_block_float_local_same_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<into>[^;=\\n]+ = )\\((?P<value>[^;=\\n]*[-+*/][^;=\\n]*)\\)(?P<rest> [-+*/] [^;=\\n]+);(?=(?P<between>[\\s\\S]*?)\\n[ \\t]*(?P<s>@IDENT@) = (?P=value);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{s}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32|f64"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {value};\n{lead}{into}{s}{rest};"
+    }
+  ],
+  "children": {
+    "all": "later_block_float_local_same_value"
+  }
+}

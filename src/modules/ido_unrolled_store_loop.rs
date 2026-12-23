@@ -578,134 +578,175 @@ struct RerollResult {
     base_var: String,
 }
 
-/// Try to reroll an unrolled store loop inside a block (or nested `if` block).
-fn try_reroll_in_block(block: &str) -> Option<RerollResult> {
+/// Whether the `count` statements from `spans[first]` are the loop's peeled prologue stores
+/// (`base[off + k*stride] = value`, `k = 0..count`).
+fn prologue_matches(
+    block: &str,
+    spans: &[(usize, usize)],
+    first: usize,
+    count: usize,
+    base_var: &str,
+    m: &UnrolledLoopMatch,
+) -> bool {
+    (0..count).all(|k| {
+        let (pa, pb) = spans[first + k];
+        parse_store_stmt(&block[pa..pb]).is_some_and(|st| {
+            st.ptr == base_var
+                && st.elem_ty == m.elem_ty
+                && st.value == m.value
+                && st.offset == m.base_offset + (k as i64) * m.stride
+        })
+    })
+}
+
+/// The peeled prologue before an unrolled loop at `spans[idx]`: `(first statement, base)`.
+///
+/// Two layouts: IDO's own order (`rem` prologue stores, then `counter = rem;` and
+/// `ptr = base + rem*stride;` in either order), and m2c's, which sets the counter before the
+/// prologue stores (`counter = rem; stores...; ptr = base + rem*stride; do { counter += U; ... }`,
+/// as an IDO 5.3 `-O2` word clear of 10 words came out).
+fn find_prologue(block: &str, spans: &[(usize, usize)], idx: usize, m: &UnrolledLoopMatch) -> Option<(usize, String)> {
+    let assign = |i: usize| parse_simple_assign(&block[spans[i].0..spans[i].1]);
+    let rem_ok = |rem: i64| rem >= 0 && rem < m.limit && (m.limit - rem) % m.unroll_factor == 0;
+    let base_of = |init: &str, rem: i64| {
+        let (base, off) = parse_ptr_plus_offset(init)?;
+        (off == rem * m.stride).then_some(base)
+    };
+    // IDO's order: stores, then the two assignments.
+    if idx >= 2 {
+        if let (Some((v1, r1)), Some((v2, r2))) = (assign(idx - 1), assign(idx - 2)) {
+            let pair = if v1 == m.counter && v2 == m.ptr_var {
+                Some((r1, r2))
+            } else if v2 == m.counter && v1 == m.ptr_var {
+                Some((r2, r1))
+            } else {
+                None
+            };
+            if let Some((rem_str, ptr_init)) = pair {
+                if let Some(rem) = parse_int(&rem_str).filter(|r| rem_ok(*r)) {
+                    if let Some(base) = base_of(&ptr_init, rem) {
+                        let n = rem as usize;
+                        if idx >= 2 + n && prologue_matches(block, spans, idx - 2 - n, n, &base, m) {
+                            return Some((idx - 2 - n, base));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // m2c's order: the counter first, then the stores, then the pointer.
+    if idx >= 2 {
+        let (pv, pinit) = assign(idx - 1)?;
+        if pv != m.ptr_var {
+            return None;
+        }
+        for n in 1..m.unroll_factor as usize {
+            if idx < 2 + n {
+                break;
+            }
+            let Some((cv, cinit)) = assign(idx - 2 - n) else {
+                continue;
+            };
+            if cv != m.counter || parse_int(&cinit) != Some(n as i64) || !rem_ok(n as i64) {
+                continue;
+            }
+            let Some(base) = base_of(&pinit, n as i64) else {
+                continue;
+            };
+            if prologue_matches(block, spans, idx - 1 - n, n, &base, m) {
+                return Some((idx - 2 - n, base));
+            }
+        }
+    }
+    None
+}
+
+/// The byte ranges of the contents of each brace group at the top level of `stmt`
+/// (an `if`'s arms, a loop's body, a `switch`'s cases).
+fn brace_groups(stmt: &str) -> Vec<(usize, usize)> {
+    let bytes = stmt.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'{' {
+            let Some(close) = find_matching(stmt, i, '{', '}') else {
+                break;
+            };
+            out.push((i + 1, close));
+            i = close + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Try to reroll an unrolled store loop inside a block (or any nested block: `if` arms,
+/// `switch` cases, loop bodies). `one_line` writes the rerolled store on the `for` line:
+/// IDO's output can depend on which statements share a line (an IDO 5.3 `-O2` function
+/// matched only with `for (...) { store; }` on one line, 440 with the store on its own line;
+/// a hypothesis, not read in the compiler's source).
+fn try_reroll_in_block(block: &str, one_line: bool) -> Option<RerollResult> {
     let spans = split_block_stmts(block);
 
     // First try direct statements in this block.
     for idx in 0..spans.len() {
         let (ls, le) = spans[idx];
-        if let Some(m) = match_unrolled_store_loop_stmt(&block[ls..le]) {
-            // Look backwards for `counter = rem;` and `ptr = base + rem*stride;` (2 stmts).
-            if idx < 2 {
-                continue;
-            }
-            let (s1a, s1b) = spans[idx - 1];
-            let (s2a, s2b) = spans[idx - 2];
-            let a1 = parse_simple_assign(&block[s1a..s1b]);
-            let a2 = parse_simple_assign(&block[s2a..s2b]);
-            let (Some((v1, r1)), Some((v2, r2))) = (a1, a2) else {
-                continue;
-            };
-            let (rem_str, ptr_init_str) = if v1 == m.counter && v2 == m.ptr_var {
-                (r1, r2)
-            } else if v2 == m.counter && v1 == m.ptr_var {
-                (r2, r1)
-            } else {
-                continue;
-            };
-            let Some(rem) = parse_int(&rem_str) else {
-                continue;
-            };
-            if rem < 0 || rem >= m.limit || (m.limit - rem) % m.unroll_factor != 0 {
-                continue;
-            }
-            let Some((base_var, ptr_off)) = parse_ptr_plus_offset(&ptr_init_str) else {
-                continue;
-            };
-            if ptr_off != rem * m.stride {
-                continue;
-            }
-            // Check `rem` prologue stores immediately before `idx - 2`.
-            let rem_usize = rem as usize;
-            if idx < 2 + rem_usize {
-                continue;
-            }
-            let mut prologue_ok = true;
-            for k in 0..rem_usize {
-                let (pa, pb) = spans[idx - 2 - rem_usize + k];
-                let Some(st) = parse_store_stmt(&block[pa..pb]) else {
-                    prologue_ok = false;
-                    break;
-                };
-                if st.ptr != base_var
-                    || st.elem_ty != m.elem_ty
-                    || st.value != m.value
-                    || st.offset != m.base_offset + (k as i64) * m.stride
-                {
-                    prologue_ok = false;
-                    break;
-                }
-            }
-            if !prologue_ok {
-                continue;
-            }
-
-            let replace_start = spans[idx - 2 - rem_usize].0;
-            let replace_end = le;
-            let indent = leading_indent(block, replace_start);
-            let off_s = format_hex_or_dec(m.base_offset);
-            let for_loop = format!(
-                "for ({c} = 0; {c} < {lim}; {c}++) {{\n\
-                 {indent}    *({ty} *)({base} + {off} + {c} * {stride}) = {val};\n\
-                 {indent}}}",
+        let Some(m) = match_unrolled_store_loop_stmt(&block[ls..le]) else {
+            continue;
+        };
+        let Some((first, base_var)) = find_prologue(block, &spans, idx, &m) else {
+            continue;
+        };
+        let replace_start = spans[first].0;
+        let replace_end = le;
+        let indent = leading_indent(block, replace_start);
+        let off_s = format_hex_or_dec(m.base_offset);
+        let store = format!(
+            "*({ty} *)({base} + {off} + {c} * {stride}) = {val};",
+            ty = m.elem_ty,
+            base = base_var,
+            off = off_s,
+            c = m.counter,
+            stride = m.stride,
+            val = m.value,
+        );
+        let for_loop = if one_line {
+            format!("for ({c} = 0; {c} < {lim}; {c}++) {{ {store} }}", c = m.counter, lim = m.limit)
+        } else {
+            format!(
+                "for ({c} = 0; {c} < {lim}; {c}++) {{\n{indent}    {store}\n{indent}}}",
                 c = m.counter,
                 lim = m.limit,
-                indent = indent,
-                ty = m.elem_ty,
-                base = base_var,
-                off = off_s,
-                stride = m.stride,
-                val = m.value,
-            );
-            let mut new_block = String::with_capacity(block.len());
-            new_block.push_str(&block[..replace_start]);
-            new_block.push_str(&for_loop);
-            new_block.push_str(&block[replace_end..]);
-            return Some(RerollResult {
-                new_block,
-                removed_ptr: m.ptr_var,
-                counter: m.counter,
-                base_var,
-            });
-        }
+            )
+        };
+        let mut new_block = String::with_capacity(block.len());
+        new_block.push_str(&block[..replace_start]);
+        new_block.push_str(&for_loop);
+        new_block.push_str(&block[replace_end..]);
+        return Some(RerollResult {
+            new_block,
+            removed_ptr: m.ptr_var,
+            counter: m.counter,
+            base_var,
+        });
     }
 
-    // Otherwise recurse into `if (...) { ... }` blocks.
+    // Otherwise recurse into nested blocks.
     for (sa, sb) in spans {
-        let stmt = &block[sa..sb];
-        let trimmed = stmt.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("if") {
-            if rest
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
-            {
-                continue;
-            }
-            let leading_ws = stmt.len() - trimmed.len();
-            if let Some(open_p) = rest.find('(') {
-                if let Some(close_p) = find_matching(rest, open_p, '(', ')') {
-                    let after_p = &rest[close_p + 1..];
-                    if let Some(open_b) = after_p.find('{') {
-                        if let Some(close_b) = find_matching(after_p, open_b, '{', '}') {
-                            let inner_abs_start = sa + leading_ws + 2 + close_p + 1 + open_b + 1;
-                            let inner_abs_end = sa + leading_ws + 2 + close_p + 1 + close_b;
-                            if let Some(res) = try_reroll_in_block(&block[inner_abs_start..inner_abs_end]) {
-                                let mut new_block = String::with_capacity(block.len());
-                                new_block.push_str(&block[..inner_abs_start]);
-                                new_block.push_str(&res.new_block);
-                                new_block.push_str(&block[inner_abs_end..]);
-                                return Some(RerollResult {
-                                    new_block,
-                                    removed_ptr: res.removed_ptr,
-                                    counter: res.counter,
-                                    base_var: res.base_var,
-                                });
-                            }
-                        }
-                    }
-                }
+        for (ga, gb) in brace_groups(&block[sa..sb]) {
+            let (inner_abs_start, inner_abs_end) = (sa + ga, sa + gb);
+            if let Some(res) = try_reroll_in_block(&block[inner_abs_start..inner_abs_end], one_line) {
+                let mut new_block = String::with_capacity(block.len());
+                new_block.push_str(&block[..inner_abs_start]);
+                new_block.push_str(&res.new_block);
+                new_block.push_str(&block[inner_abs_end..]);
+                return Some(RerollResult {
+                    new_block,
+                    removed_ptr: res.removed_ptr,
+                    counter: res.counter,
+                    base_var: res.base_var,
+                });
             }
         }
     }
@@ -1193,6 +1234,38 @@ fn replace_or_insert_counter_decl(body: &str, unused_var: &str, counter: &str) -
     }
 }
 
+/// `new`, made from the blanked body `clean`, with the comments and strings of the lines it kept (`raw`) written back.
+fn with_comments(raw: &[char], clean: &str, new: &str) -> Vec<char> {
+    let raw = to_string(raw);
+    let (kept, old, now): (Vec<&str>, Vec<&str>, Vec<&str>) =
+        (raw.split('\n').collect(), clean.split('\n').collect(), new.split('\n').collect());
+    if kept.len() != old.len() {
+        return cs(new);
+    }
+    // the longest run of lines both have, in order
+    let mut common = vec![vec![0u32; now.len() + 1]; old.len() + 1];
+    for i in (0..old.len()).rev() {
+        for j in (0..now.len()).rev() {
+            common[i][j] = if old[i] == now[j] { common[i + 1][j + 1] + 1 } else { common[i + 1][j].max(common[i][j + 1]) };
+        }
+    }
+    let (mut i, mut lines) = (0, Vec::with_capacity(now.len()));
+    for (j, line) in now.iter().enumerate() {
+        while i < old.len() && old[i] != *line && common[i + 1][j] >= common[i][j + 1] && common[i][j] > 0 {
+            i += 1;
+        }
+        if i < old.len() && old[i] == *line {
+            lines.push(kept[i]);
+            i += 1;
+        } else {
+            lines.push(line);
+        }
+    }
+    let whole = cs(&lines.join("\n"));
+    // (half of a comment over several lines would be another program)
+    if to_string(&super::csource::blank(&whole)) == new { whole } else { cs(new) }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -1211,6 +1284,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
     let body_str = to_string(&clean[inner_start..inner_end]);
 
+    let whole = |new: &str| with_comments(&source[inner_start..inner_end], &body_str, new);
+
     let mut out = Vec::new();
     let mut seen: HashSet<Vec<char>> = HashSet::new();
     let mut push = |cand: Vec<char>| {
@@ -1219,12 +1294,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     };
 
-    let Some(r1) = try_reroll_in_block(&body_str) else {
+    let Some(r1) = try_reroll_in_block(&body_str, false) else {
         if let Some(sr) = try_reroll_straightline_in_block(&body_str, &body_str) {
             let dw_body = replace_or_insert_counter_decl(&sr.do_while_block, &sr.removed_ptr, &sr.counter);
             let for_body = replace_or_insert_counter_decl(&sr.for_block, &sr.removed_ptr, &sr.counter);
-            push(edit(source, &[(inner_start, inner_end, cs(&dw_body))]));
-            push(edit(source, &[(inner_start, inner_end, cs(&for_body))]));
+            push(edit(source, &[(inner_start, inner_end, whole(&dw_body))]));
+            push(edit(source, &[(inner_start, inner_end, whole(&for_body))]));
         }
         return out;
     };
@@ -1232,14 +1307,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let body1 = drop_unused_local_decl(&r1.new_block, &r1.removed_ptr);
 
     // 1. Reroll the unrolled store loop alone.
-    let cand1 = edit(source, &[(inner_start, inner_end, cs(&body1))]);
+    let cand1 = edit(source, &[(inner_start, inner_end, whole(&body1))]);
     push(cand1.clone());
+    // 1b. The same loop with its store on the `for` line (IDO can depend on the line split).
+    if let Some(r1_line) = try_reroll_in_block(&body_str, true) {
+        let body = drop_unused_local_decl(&r1_line.new_block, &r1_line.removed_ptr);
+        push(edit(source, &[(inner_start, inner_end, whole(&body))]));
+        // 1c. And the loop's pointer still declared: an unused local keeps its home in IDO's frame (68 -> 0 on the same function).
+        push(edit(source, &[(inner_start, inner_end, whole(&r1_line.new_block))]));
+    }
 
     // 2. Also reroll a preceding counted pointer-walk do-while loop sharing the counter.
     let mut best_full = to_string(&cand1);
     if let Some((body2_raw, removed_p1)) = try_reroll_counted_dowhile(&body1, &r1.counter, &r1.base_var) {
         let body2 = drop_unused_local_decl(&body2_raw, &removed_p1);
-        let cand2 = edit(source, &[(inner_start, inner_end, cs(&body2))]);
+        let cand2 = edit(source, &[(inner_start, inner_end, whole(&body2))]);
         best_full = to_string(&cand2);
         push(cand2);
     }
@@ -1323,7 +1405,7 @@ void *func_80311A44(u8 *arg0) {\n\
 }\n",
         );
         let res = variants(&src, &cs("func_80311A44"));
-        assert_eq!(res.len(), 4, "expected 4 variants, got {}", res.len());
+        assert_eq!(res.len(), 6, "expected 6 variants, got {}", res.len());
 
         let v0 = to_string(&res[0].1);
         assert!(v0.contains("for (i = 0; i < 27; i++)"), "v0:\n{v0}");
@@ -1333,16 +1415,22 @@ void *func_80311A44(u8 *arg0) {\n\
         );
         assert!(!v0.contains("u8 *p2;"), "v0 should drop unused p2:\n{v0}");
 
-        let v1 = to_string(&res[1].1);
+        let line = to_string(&res[1].1);
+        assert!(
+            line.contains("for (i = 0; i < 27; i++) { *(s32 *)(arg0 + 0x304 + i * 4) = 0xFFFF; }"),
+            "one-line:\n{line}"
+        );
+
+        let v1 = to_string(&res[3].1);
         assert!(v1.contains("for (i = 0; i < 7; i++)"), "v1:\n{v1}");
         assert!(v1.contains("for (i = 0; i < 27; i++)"), "v1:\n{v1}");
         assert!(!v1.contains("u8 *p;"), "v1 should drop unused p:\n{v1}");
 
-        let v2 = to_string(&res[2].1);
+        let v2 = to_string(&res[4].1);
         assert!(v2.contains("extern void *func_802D3CB0(void *);"), "v2:\n{v2}");
         assert!(v2.contains("extern void *func_803172C4(void *);"), "v2:\n{v2}");
 
-        let v3 = to_string(&res[3].1);
+        let v3 = to_string(&res[5].1);
         assert!(v3.contains("extern \"C\""), "v3:\n{v3}");
         assert!(v3.contains("(u8 *)SystemHeap_Malloc(0x380)"), "v3:\n{v3}");
     }
@@ -1392,6 +1480,77 @@ void *func_80311A44(u8 *arg0) {\n\
         p += 8;\n\
         i += 2;\n\
     }\n\
+}\n",
+        );
+        assert!(variants(&src, &cs("f")).is_empty());
+    }
+    #[test]
+    fn rerolls_m2c_counter_first_prologue_inside_switch_case() {
+        // IDO 5.3 -O2: a 10-word clear unrolled 4x with 2 peeled stores, as m2c writes it (the
+        // counter set before the peeled stores, the loop inside a switch case). Only the one-line
+        // `for` matched (305 -> 0 with the function's other fixes; 440 with the store on its own line).
+        let src = cs(
+            "s32 f(u8 *arg0, s32 mode) {\n\
+    s32 var_a0;\n\
+    u8 *var_v1;\n\
+\n\
+    switch (mode) {\n\
+    case 13: /* mode 13 */\n\
+        g();\n\
+        var_a0 = 2;\n\
+        M2C_FIELD(arg0, s32 *, 0x8B4) = 0;\n\
+        M2C_FIELD(arg0, s32 *, 0x8B8) = 0;\n\
+        var_v1 = arg0 + 8;\n\
+        do {\n\
+            var_a0 += 4;\n\
+            M2C_FIELD(var_v1, s32 *, 0x8B4) = 0;\n\
+            M2C_FIELD(var_v1, s32 *, 0x8B8) = 0;\n\
+            M2C_FIELD(var_v1, s32 *, 0x8BC) = 0;\n\
+            M2C_FIELD(var_v1, s32 *, 0x8C0) = 0;\n\
+            var_v1 += 0x10;\n\
+        } while (var_a0 != 0xA);\n\
+        break;\n\
+    }\n\
+    return 0;\n\
+}\n",
+        );
+        let res = variants(&src, &cs("f"));
+        // (then the C++ form for `ido-7.1-ncc`, as for every reroll)
+        assert_eq!(res.len(), 4, "expected 4 variants, got {}", res.len());
+        assert!(to_string(&res[3].1).contains("extern \"C\""));
+        assert!(to_string(&res[2].1).contains("u8 *var_v1;") && !to_string(&res[2].1).contains("var_v1 ="));
+        assert!(res.iter().all(|(_, c)| to_string(c).contains("/* mode 13 */")), "the kept lines keep their comments");
+        let multi = to_string(&res[0].1);
+        assert!(multi.contains("for (var_a0 = 0; var_a0 < 10; var_a0++) {\n"), "{multi}");
+        assert!(multi.contains("*(s32 *)(arg0 + 0x8B4 + var_a0 * 4) = 0;"), "{multi}");
+        assert!(!multi.contains("var_v1"), "the pointer goes with its loop:\n{multi}");
+        let line = to_string(&res[1].1);
+        assert!(
+            line.contains("for (var_a0 = 0; var_a0 < 10; var_a0++) { *(s32 *)(arg0 + 0x8B4 + var_a0 * 4) = 0; }"),
+            "{line}"
+        );
+        assert!(line.contains("g();\nfor"), "the stores and assignments are replaced:\n{line}");
+    }
+
+    #[test]
+    fn ignores_counter_first_prologue_with_wrong_count() {
+        // The counter says 3 stores were peeled, but only two are there.
+        let src = cs(
+            "void f(u8 *arg0) {\n\
+    s32 i;\n\
+    u8 *p;\n\
+    i = 3;\n\
+    M2C_FIELD(arg0, s32 *, 0x10) = 0;\n\
+    M2C_FIELD(arg0, s32 *, 0x14) = 0;\n\
+    p = arg0 + 0xC;\n\
+    do {\n\
+        i += 4;\n\
+        M2C_FIELD(p, s32 *, 0x10) = 0;\n\
+        M2C_FIELD(p, s32 *, 0x14) = 0;\n\
+        M2C_FIELD(p, s32 *, 0x18) = 0;\n\
+        M2C_FIELD(p, s32 *, 0x1C) = 0;\n\
+        p += 0x10;\n\
+    } while (i != 0xB);\n\
 }\n",
         );
         assert!(variants(&src, &cs("f")).is_empty());

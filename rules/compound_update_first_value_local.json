@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "compound_update_first_value_local",
+  "description": "A local that holds two values, `v = a - b; ...; c = E; ...; v /= c;`: the first value goes into a local of its own type and the update is written where its operand is ready, `v = first / c;` right after `c = E;`. One variable for both keeps them in one register, and that register is saved over calls when the second value is; the target computes the first in a scratch one. A divisor computed in two steps of its own, `c = q; c = n / c;`, is split in the same child. An N64 strip fade (SN GCC 2.7.2 -O2): 25 -> 0.",
+  "families": [
+    "compound_update_first_value_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<first>[^;=\\n]+);(?P<mid>\\n[ \\t]*(?P<c>@IDENT@) = (?P<part>[^;=\\n]+);\\n[ \\t]*(?P=c) = (?P<num>[^;=\\n]+) (?P<by>[*/]) (?P=c);)(?P<after>(?:\\n[ \\t]*(?!(?P=c)\\b)@IDENT@ = [^;\\n]+;)?)\\n[ \\t]*(?P=v) (?P<op>[-+*/])= (?P=c);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<type>f32|f64|s32|u32)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?P<ctype>f32|f64|s32|u32)"
+          }
+        }
+      ],
+      "declare": "{type_of:type} __first_{v}; {type_of:ctype} __part_{c};",
+      "replace": "{lead}__first_{v} = {first};\n{lead}__part_{c} = {part};\n{lead}{c} = {num} {by} __part_{c};\n{lead}{v} = __first_{v} {op} {c};{after}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<first>[^;=\\n]+);(?P<mid>[^{}]*?\\n[ \\t]*(?P<c>@IDENT@) = [^;\\n]+;)(?P<after>(?:\\n[ \\t]*(?!(?P=c)\\b)@IDENT@ = [^;\\n]+;)?)\\n[ \\t]*(?P=v) (?P<op>[-+*/])= (?P=c);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<type>f32|f64|s32|u32)"
+          }
+        }
+      ],
+      "declare": "{type_of:type} __first_{v};",
+      "replace": "{lead}__first_{v} = {first};{mid}\n{lead}{v} = __first_{v} {op} {c};{after}"
+    }
+  ],
+  "children": {
+    "all": "compound_update_first_value_local"
+  }
+}
