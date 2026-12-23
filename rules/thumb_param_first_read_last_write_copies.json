@@ -1,0 +1,32 @@
+{
+ "schema": 1,
+ "id": "thumb_param_first_read_last_write_copies",
+ "description": "A pointer parameter the original held under two names (`adds r2, r0, #0; adds r3, r2, #0` in the prologue): the first read goes through one and the last access through the other. Two locals declared at the function's head from the parameter, the first `M2C_FIELD(p, ..)` through `__first_p` and the last through `__last_p`, as one child. Each single-use copy alone (parameter_second_copy) leaves the score unchanged and two copies of one family are never composed, so a greedy search never gets there. A 48-instruction GBA state handler (old_agbcc -mthumb-interwork -O2): 725 -> 60, then io_register_pair_volatile_cursor reaches 0. The draft's bare `= sub_X;` (the function's first instructions where the target stores its address) is written `&sub_X` in the same child: alone it scores worse (575 -> 725 on this function), so a greedy search never takes it, and with the copies it is 575 -> 60.",
+ "families": [
+  "thumb_param_first_read_last_write_copies"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 101,
+ "sites": [
+  {
+   "match": "(?P<pre>\\bM2C_FIELD\\(\\s*)(?P<p>arg[0-9])(?P<mid>\\s*,[\\s\\S]*?=[ \\t]*)(?P<sym>sub_[0-9A-Fa-f]{8})(?P<mid2>[ \\t]*;[\\s\\S]*\\bM2C_FIELD\\(\\s*)(?P=p)(?=\\s*,)",
+   "where": [
+    {
+     "asm_matches": "\\.4byte {sym}\\b"
+    }
+   ],
+   "declare": "void *__first_{p} = {p}, *__last_{p} = {p};",
+   "replace": "{pre}__first_{p}{mid}&{sym}{mid2}__last_{p}"
+  },
+  {
+   "match": "(?P<pre>\\bM2C_FIELD\\(\\s*)(?P<p>arg[0-9])(?P<mid>\\s*,[\\s\\S]*\\bM2C_FIELD\\(\\s*)(?P=p)(?=\\s*,)",
+   "declare": "void *__first_{p} = {p}, *__last_{p} = {p};",
+   "replace": "{pre}__first_{p}{mid}__last_{p}"
+  }
+ ],
+ "children": {
+  "all": "thumb_param_first_read_last_write_copies"
+ }
+}
