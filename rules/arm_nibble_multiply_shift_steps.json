@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "arm_nibble_multiply_shift_steps",
+  "description": "A running hash step written as a product, `h = (b + h * 0x1111) & mask;`, where the target adds the three shifted copies to the value itself (`lsls h<<4; lsls h<<8; adds; lsls h<<12; adds; adds h, h, sum`), written as `h += (h << 4) + (h << 8) + (h << 12); h = (b + h) & mask;`. For the constant multiply old_agbcc makes `(h * 17) * 0x101` instead (two shifts and two adds), whatever the operand order. Same value in 32 bits, so only a word-sized local is taken. Case: a 96-instruction GBA packed-record checksum (old_agbcc -mthumb-interwork -O2), 2332 -> 1932 alone on the m2c draft and the difference between 1420 and 0 on the finished source.",
+  "families": [
+    "arm_nibble_multiply_shift_steps"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?!D_)@IDENT@)[ \\t]*=[ \\t]*\\((?P<x>[^;{}=?:]+?)[ \\t]*\\+[ \\t]*(?:\\([ \\t]*(?P=v)[ \\t]*\\*[ \\t]*0x1111[ \\t]*\\)|(?P=v)[ \\t]*\\*[ \\t]*0x1111)\\)[ \\t]*&[ \\t]*(?P<m>@IDENT@|0x[0-9A-Fa-f]+)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|long|unsigned int|unsigned long|unsigned)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^lsls r\\d+, (?P<s>r\\d+), #(?:0x0*4|4)\\nlsls r\\d+, (?P=s), #(?:0x0*8|8)\\nadds r\\d+, r\\d+, r\\d+\\nlsls r\\d+, (?P=s), #(?:0x0*[Cc]|12)$"
+        }
+      ],
+      "replace": "{lead}{v} += ({v} << 4) + ({v} << 8) + ({v} << 12);\n{lead}{v} = ({x:strip} + {v}) & {m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?!D_)@IDENT@)[ \\t]*=[ \\t]*\\((?:\\([ \\t]*(?P=v)[ \\t]*\\*[ \\t]*0x1111[ \\t]*\\)|(?P=v)[ \\t]*\\*[ \\t]*0x1111)[ \\t]*\\+[ \\t]*(?P<x>[^;{}=?:&|^<>]+?)\\)[ \\t]*&[ \\t]*(?P<m>@IDENT@|0x[0-9A-Fa-f]+)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|long|unsigned int|unsigned long|unsigned)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^lsls r\\d+, (?P<s>r\\d+), #(?:0x0*4|4)\\nlsls r\\d+, (?P=s), #(?:0x0*8|8)\\nadds r\\d+, r\\d+, r\\d+\\nlsls r\\d+, (?P=s), #(?:0x0*[Cc]|12)$"
+        }
+      ],
+      "replace": "{lead}{v} += ({v} << 4) + ({v} << 8) + ({v} << 12);\n{lead}{v} = ({x:strip} + {v}) & {m};"
+    }
+  ],
+  "children": {
+    "all": "arm_nibble_multiply_shift_steps"
+  }
+}
