@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_block_move_record_assign",
+  "description": "m2c's reading of GCC's block move (movstrsi) of one global record into another, left as a label, four word copies, two 0x10 cursor steps and a backward `goto` (`L: { ... } if (src != (&G + END)) goto L;`), written as the one assignment of a record of END bytes declared in its own block. Both cursors are set right before the label and neither is read after the loop. GCC 2.7.2 (KMC, N64, -O2 -g): an 80-byte video mode record copied from a global table, 2080 -> 820, after which the library's override_store_split, branch_orientation and binary_add_operands_stage_swap reach 0.",
+  "families": [
+    "m2c_goto_block_move_record_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "bne"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>(?P<a>@IDENT@)\\s*=\\s*[^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\s*=\\s*[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P<label>@IDENT@)\\s*:\\s*\\{?\\s*M2C_FIELD\\(\\s*(?P<dst>(?P=a)|(?P=b))\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P<src>(?!(?P=dst)\\b)(?:(?P=a)|(?P=b)))\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*4\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0xC|12)\\s*\\)\\s*;\\s*(?:(?P=src)\\s*\\+=\\s*0x10\\s*;\\s*(?P=dst)\\s*\\+=\\s*0x10|(?P=dst)\\s*\\+=\\s*0x10\\s*;\\s*(?P=src)\\s*\\+=\\s*0x10)\\s*;\\s*\\}?\\s*if\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(?\\s*[^;{}]+?\\s*\\+\\s*(?P<end>0x[0-9A-Fa-f]*0|[0-9]+)\\s*\\)?\\s*\\)\\s*goto\\s+(?P=label)\\s*;(?![\\s\\S]*\\b(?:(?P=dst)|(?P=src)|(?P=label))\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$\\w+, {end}$"
+        }
+      ],
+      "replace": "{lead}{first}\n{lead}{ typedef struct { s32 w[({end}) / 4]; } __block_record; *(__block_record *) {dst} = *(__block_record *) {src}; }"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_block_move_record_assign"
+  }
+}
