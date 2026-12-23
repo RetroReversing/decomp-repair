@@ -228,7 +228,7 @@ fn constant_children(source: &[char], clean: &[char], opening: usize, end: usize
         let declaration = (init[0].unwrap(), init[1].unwrap());
         if enclosing_block(clean, declaration.0 as isize, low as isize)? >= 0
             || plain.iter().any(|p| p.0 == x)
-            || re(&format!(r"&\s*{}\b", esc(&x))).search(slice(clean, low, end), 0).is_some()
+            || re(&format!(r"(?&)\s*{}\b", esc(&x))).search(slice(clean, low, end), 0).is_some()
         {
             continue;
         }
