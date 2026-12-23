@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_slot_local_deep_reread",
+  "description": "A nullable handle resolve through `&obj->member` in a static inline helper, and later `if (obj->member) {`: ours has the resolved pointer and the member's address in each other's register. The address goes in a `u16 **` local that the resolve and the guard both read, the guard's read is staged in a local inside five one-shot loops (four or fewer leave the registers as they were), the statement before the guard gets one loop more, and the helper gets the dead bit 16 test zeroing the base (compiles to nothing, keeps the halfword load in the handle's register). All are needed together: the helper's test without the address local scores 1600. The sibling thumb_resolve_guard_slot_reread_fenced wants a setter given a sum before a guarded single statement. GBA, old_agbcc -mthumb-interwork -O2, an object's message handler: 65 -> 0.",
+  "families": [
+    "thumb_resolve_slot_local_deep_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "required": true,
+      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)\\b[\\s\\S]*?[;{})]\\s*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "replace": "{pre}if ({v}) { {v} = (u16 *)(u32)*{v}; if ((u32){v} & 0x10000) {base} = 0; {v} = (u16 *)((u32){v} + {base}); }"
+    },
+    {
+      "required": true,
+      "match": "(?P<head>[ \\t]*@IDENT@[ \\t]*\\*[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?@IDENT@[ \\t]*\\([ \\t]*)&[ \\t]*(?P<o>@PARAM0@)->(?P<m>@IDENT@)(?P<rest>[ \\t]*,[^;{}\\n]*;)(?P<mid>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<last>do[ \\t]*\\{[^\\n]*\\bwhile[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;|@IDENT@[ \\t]*\\([^\\n{}]*;)\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=o)->(?P=m)[ \\t]*\\)[ \\t]*(?=\\{)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "m",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "(?<![\\w.>*])(?:\\+\\+|--)?[ \\t]*{o}[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)"
+          }
+        }
+      ],
+      "declare": "u16 **{m}_slot = &{o}->{m}; u16 *{m}_seen;",
+      "replace": "{head}{m}_slot{rest}{mid}{lead}do { {last} } while (0);\n{lead}do { do { do { do { do { {m}_seen = *{m}_slot; } while (0); } while (0); } while (0); } while (0); } while (0);\n{lead}if ({m}_seen) "
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_slot_local_deep_reread"
+  }
+}

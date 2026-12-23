@@ -9,7 +9,9 @@
 //! Offered for `LV = &S;` and `LV = (T)&S;` (T a word integer type) when the source or header declares `extern T S;`
 //! for a word scalar T: one child per such statement and one with all of them. An array, a pointer or a byte or
 //! halfword global is never rewritten: its address is the value. Neither is a code label (`sub_08016398`), which m2c
-//! declares `extern M2C_UNK` because it only knows the address: reading it would store instructions.
+//! declares `extern M2C_UNK` because it only knows the address: reading it would store instructions. Nor is the address
+//! kept in a local or parameter declared a pointer (`int *base = &D_800B2FE0;`, a GBA handle resolve's staged base):
+//! its type asks for the address, and the value put there is another program.
 //!
 //! The reverse for code: m2c declares a function it only sees an address of `extern M2C_UNK sub_08015DD4;`, so a bare
 //! `LV = sub_08015DD4;` stores the first instructions where the game stored the address. Family `code_label_address`
@@ -79,6 +81,25 @@ fn code_addresses(source: &[char], clean: &[char], body: (usize, usize), header:
     children
 }
 
+/// Whether `target`, the text before a statement's `=`, is a plain name declared a pointer: here (`T *p`, `T a, *p`), or in the
+/// function's `signature` or `body` when it is assigned by name alone.
+fn pointer_name(target: &[char], signature: &[char], body: &[char]) -> bool {
+    let kind = format!(r"(?:(?:const|volatile|static|register|struct|union|unsigned|signed)\s+)*{IDENT}(?:\s+const)?");
+    let pointer = r"\*[\s*]*(?:const\s+)?";
+    let declared = format!(r"{kind}(?:\s*{pointer}|\s[^;(){{}}]*,\s*{pointer})");
+    if re(&format!(r"^\s*{declared}{IDENT}\s*$")).search(target, 0).is_some() {
+        return true;
+    }
+    let name: String = target.iter().collect();
+    let name = name.trim();
+    if re(&format!(r"^{IDENT}$")).search(&cs(name), 0).is_none() {
+        return false;
+    }
+    let e: String = escape(&cs(name)).iter().collect();
+    re(&format!(r"[(,]\s*{kind}\s*{pointer}{e}\s*[,)]")).search(signature, 0).is_some()
+        || re(&format!(r"[;{{}}]\s*{declared}{e}\s*[;,=]")).search(body, 0).is_some()
+}
+
 /// `variants(source, name, header='')`.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -93,6 +114,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let line_start = [';', '{', '}'].iter().map(|&c| rfind_ch(&part.clean, c, 0, hs).map_or(-1, |p| p as isize)).max().unwrap() + 1;
         let sym: String = escape(&symbol).iter().collect();
         if re(&format!(r"\b{sym}\b")).search(slice(&part.clean, line_start as usize, hs), 0).is_some() {
+            continue;
+        }
+        let target = slice(&part.clean, line_start as usize, hs);
+        let signature = [';', '}'].iter().map(|&c| rfind_ch(&part.clean, c, 0, part.opening).map_or(0, |p| p + 1)).max().unwrap();
+        if pointer_name(target, slice(&part.clean, signature, part.opening), slice(&part.clean, part.opening, part.end)) {
             continue;
         }
         let (a, b) = span(&hit, 1);
@@ -137,6 +163,21 @@ mod tests {
         for decl in ["extern u8 D_800B2FE0[];", "extern s32 *D_800B2FE0;", "extern u16 D_800B2FE0;"] {
             assert!(children(&SOURCE.replace("extern s32 D_800B2FE0;", decl), "").is_empty());
         }
+    }
+
+    #[test]
+    fn a_pointer_local_keeps_the_address() {
+        let run = |decl: &str, store: &str| children(&format!("extern int D_1;\ns32 push(int *a, s32 n) {{\n    s32 v;\n{decl}    {store}\n    return 0;\n}}\n"), "");
+        // a handle resolve's base address, staged: in its declaration, by name, in a list, in a parameter
+        assert!(run("", "{ Handle **s_ = &slot; int *b_ = &D_1; v = *b_; }").is_empty());
+        assert!(run("    int *b;\n", "b = &D_1;").is_empty());
+        assert!(run("    u32 x, *b;\n", "b = (s32)&D_1;").is_empty());
+        assert!(run("", "int x, *b = &D_1;").is_empty());
+        assert!(run("", "a = &D_1;").is_empty());
+        // an integer, a store through a pointer and a product of the same name are no pointer declaration
+        assert_eq!(run("", "v = (s32)&D_1;").len(), 1);
+        assert_eq!(run("", "*a = (s32)&D_1;").len(), 1);
+        assert_eq!(run("", "n = 2 * v; v = (s32)&D_1;").len(), 1);
     }
 
     #[test]

@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "thumb_table_base_fenced_index_read",
+  "description": "One element of an extern table read at a global's index in a comparison (`x < TABLE[INDEX]`): the target loads the table's address into the lower register, before the index's (`ldr r1, =TABLE; ldr r2, =INDEX; ldrb r2, [r2]; adds r1, r2, r1`), and ours has the two registers exchanged. The read becomes a statement expression whose table address is assigned to a local inside three one-shot loops, which weights it over the index (3 to 6 loops do; 0 to 2 score 30, worse than the start, so a search adding one loop at a time never gets there). GBA, old_agbcc -mthumb-interwork -O2, a random-chance test: 10 -> 0.",
+  "families": [
+    "thumb_table_base_fenced_index_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<cmp>(?<![<>=!-])(?:[<>]=?|[=!]=)[ \\t]*)\\*[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>[su](?:8|16|32)) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?P<ity>[su](?:8|16|32))"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<b>r\\d), .*\\nldr (?P<x>r\\d), .*\\nldrb (?P=x), \\[(?P=x), #0x00\\]\\nadds (?P=b), (?P=x), (?P=b)\\nldrb"
+        }
+      ],
+      "replace": "{cmp}({ {type_of:elem} *base_; {type_of:ity} at_; {type_of:elem} read_; do { do { do { base_ = {t}; } while (0); } while (0); } while (0); at_ = {i}; read_ = base_[at_]; read_; })"
+    },
+    {
+      "match": "(?P<cmp>(?<![<>=!-])(?:[<>]=?|[=!]=)[ \\t]*)(?P<t>@IDENT@)[ \\t]*\\[[ \\t]*(?P<i>@IDENT@)[ \\t]*\\](?![ \\t]*(?:[\\[.(]|->))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>[su](?:8|16|32)) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?P<ity>[su](?:8|16|32))"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<b>r\\d), .*\\nldr (?P<x>r\\d), .*\\nldrb (?P=x), \\[(?P=x), #0x00\\]\\nadds (?P=b), (?P=x), (?P=b)\\nldrb"
+        }
+      ],
+      "replace": "{cmp}({ {type_of:elem} *base_; {type_of:ity} at_; {type_of:elem} read_; do { do { do { base_ = {t}; } while (0); } while (0); } while (0); at_ = {i}; read_ = base_[at_]; read_; })"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_table_base_fenced_index_read",
+      "max": 4
+    }
+  }
+}

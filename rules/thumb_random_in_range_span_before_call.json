@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_random_in_range_span_before_call",
+  "description": "m2c's random value between two halfwords in either order (`if (a < b) r = mod(rand(), b - a) + a; else if (b < a) r = mod(rand(), a - b) + b; else r = a;`): the target computes the difference before the random call (`subs r4, r6, r5; bl rand; adds r1, r4, #0; bl mod`), where the draft computes it after. Each block becomes one with its own two `u32` values, read where the draft read them, and the difference in a local of the arm; every such block in one child, and the leftover register argument m2c gives a first `rand` goes. This is what an inlined `range(a, b)` helper calling an inlined `below(n)` compiles to. GBA, old_agbcc -mthumb-interwork -O2, two blocks: 1235 -> 370, then 0 with the flag byte's bits as bit-fields (byte_mask_bitfield).",
+  "families": [
+    "thumb_random_in_range_span_before_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]+);\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]+);\\s*if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*<[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*\\)\\s*\\{\\s*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<mod>@IDENT@)[ \\t]*\\([ \\t]*(?P<rnd>@IDENT@)[ \\t]*\\([ \\t]*(?:@PARAM0@)?[ \\t]*\\)[ \\t]*,[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*-[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*\\+[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*;\\s*\\}\\s*else[ \\t]+if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*<[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*\\)\\s*\\{\\s*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*-[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*;\\s*(?P=r)[ \\t]*=[ \\t]*(?P=mod)[ \\t]*\\([ \\t]*(?P=rnd)[ \\t]*\\([ \\t]*(?:@PARAM0@)?[ \\t]*\\)[ \\t]*,[ \\t]*(?P=t)[ \\t]*\\)(?:[ \\t]*\\+[ \\t]*|[ \\t]*;\\s*(?P=r)[ \\t]*\\+=[ \\t]*)(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)[ \\t]*=[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "asm_matches": "^ldrh (?P<x>r\\d), .*\\nldrh (?P<y>r\\d), .*\\ncmp (?P=x), (?P=y)\\nbcs .*\\nsubs (?P<n>r\\d), (?P=y), (?P=x)\\nbl .*\\nadds r1, (?P=n), #0x00?$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 low_ = (u16) ({e1:strip});\n{lead}    u32 high_ = (u16) ({e2:strip});\n{lead}    if (low_ < high_) {\n{lead}        u32 span_ = high_ - low_;\n{lead}        {r} = {mod}({rnd}(), span_) + low_;\n{lead}    } else if (high_ < low_) {\n{lead}        u32 span_ = low_ - high_;\n{lead}        {t} = span_;\n{lead}        {r} = {mod}({rnd}(), span_) + high_;\n{lead}    } else {\n{lead}        {r} = low_;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]+);\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]+);\\s*if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*<[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*\\)\\s*\\{\\s*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<mod>@IDENT@)[ \\t]*\\([ \\t]*(?P<rnd>@IDENT@)[ \\t]*\\([ \\t]*(?:@PARAM0@)?[ \\t]*\\)[ \\t]*,[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*-[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*\\+[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*;\\s*\\}\\s*else[ \\t]+if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*<[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*\\)\\s*\\{\\s*(?P=r)[ \\t]*=[ \\t]*(?P=mod)[ \\t]*\\([ \\t]*(?P=rnd)[ \\t]*\\([ \\t]*(?:@PARAM0@)?[ \\t]*\\)[ \\t]*,[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*-[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*(?:[ \\t]*\\+[ \\t]*|[ \\t]*;\\s*(?P=r)[ \\t]*\\+=[ \\t]*)(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=b)\\b\\)*[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)[ \\t]*=[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\(*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\(*\\b(?P=a)\\b\\)*[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "asm_matches": "^ldrh (?P<x>r\\d), .*\\nldrh (?P<y>r\\d), .*\\ncmp (?P=x), (?P=y)\\nbcs .*\\nsubs (?P<n>r\\d), (?P=y), (?P=x)\\nbl .*\\nadds r1, (?P=n), #0x00?$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 low_ = (u16) ({e1:strip});\n{lead}    u32 high_ = (u16) ({e2:strip});\n{lead}    if (low_ < high_) {\n{lead}        u32 span_ = high_ - low_;\n{lead}        {r} = {mod}({rnd}(), span_) + low_;\n{lead}    } else if (high_ < low_) {\n{lead}        u32 span_ = low_ - high_;\n{lead}        {r} = {mod}({rnd}(), span_) + high_;\n{lead}    } else {\n{lead}        {r} = low_;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_random_in_range_span_before_call"
+  }
+}

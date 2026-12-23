@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_flag_bits_set_through_dead_pointer",
+  "description": "Two one-bit flags of one byte set around a word store of zero, the zero staged in a pointer nothing reads any more (`e = 0; o->a = 1; o->word = (s32)e; o->b = 1;`): the target builds the first mask before it loads the byte, into that dead pointer's register, and stores once (`movs r1, #0; movs r0, #4; ldrb r2, [r5]; orrs r0, r2; str r1, [r5, #0x20]; movs r1, #8; orrs r0, r1; strb r0, [r5]`). The byte is read through the pointer, ORed into a byte local that starts as the first mask, and stored with the second; the zero gets a local of its own. The masks and the byte's place are the target's own. GBA, old_agbcc -mthumb-interwork -O2, an object release: 20 -> 0, after thumb_dead_handle_carries_value.",
+  "families": [
+    "thumb_flag_bits_set_through_dead_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*(?P<o>@IDENT@)->(?P<a>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*(?P<word>(?P=o)->(?P<m>@IDENT@))[ \\t]*=[ \\t]*\\([ \\t]*[su]32[ \\t]*\\)[ \\t]*(?P=e)[ \\t]*;\\s*(?P=o)->(?P<b>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "e"
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?P<ptr>\\w+ \\*)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "e"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^movs (?P<z>r\\d), #0x0+\\nmovs (?P<k>r\\d), #(?P<one>0x[0-9A-Fa-f]+)\\nldrb (?P<v>r\\d), \\[(?P<p>r\\d), #(?P<at>0x[0-9A-Fa-f]+)\\]\\norrs (?P=k), (?P=v)\\nstr (?P=z), \\[(?P=p), #0x[0-9A-Fa-f]+\\]\\nmovs (?P=z), #(?P<two>0x[0-9A-Fa-f]+)\\norrs (?P=k), (?P=z)\\nstrb (?P=k), \\[(?P=p), #(?P=at)\\]"
+        }
+      ],
+      "declare": "s32 none_; u8 bits_;",
+      "replace": "{lead}none_ = 0;\n{lead}{e} = ({type_of:ptr})(u32)*((u8 *){o} + {asm:at});\n{lead}bits_ = {asm:one};\n{lead}bits_ |= (u32){e};\n{lead}{word} = none_;\n{lead}*((u8 *){o} + {asm:at}) = bits_ | {asm:two};"
+    }
+  ],
+  "children": {
+    "all": "thumb_flag_bits_set_through_dead_pointer"
+  }
+}

@@ -664,6 +664,22 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
+/// How many blocks a test or a loop decides stand open at the end of `body`. A bare block (`{ T *p = ..; k = ..; }`) always
+/// runs, so it is not one: a draft's loop often keeps its first statements in one for the locals.
+fn conditional_depth(body: &[char]) -> usize {
+    let mut open: Vec<bool> = vec![];
+    for (at, c) in body.iter().enumerate() {
+        match c {
+            '{' => open.push(!matches!(strip(&body[..at]).last(), None | Some(';' | '{' | '}'))),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open.iter().filter(|decided| **decided).count()
+}
+
 /// Whether every loop around `from` sets `name` before it can read it again: the first mention in the innermost
 /// loop's body is a plain store at the body's own depth, every loop outside it mentions the name first at that same
 /// store, and no loop header names it.
@@ -697,7 +713,7 @@ fn set_first_in_every_loop(clean: &[char], opening: usize, from: usize, name: &[
             }
             continue;
         }
-        let depth = body[..a].iter().fold(0i64, |d, &c| d + (c == '{') as i64 - (c == '}') as i64);
+        let depth = conditional_depth(&body[..a]);
         let after = strip(&body[b..body.len().min(b + 8)]);
         let value = body[b..].split(|&c| c == ';').next().unwrap_or(&[]);
         if depth != 0
@@ -807,7 +823,10 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
             _ => {
                 let after = strip(&rest[b..rest.len().min(b + 8)]);
                 let store = after.first() == Some(&'=') && after.get(1) != Some(&'=');
-                let starts = matches!(strip(&rest[..a]).last(), Some(';' | '{' | '}'));
+                // from the body's start, not the site's: the assignment may be the very next statement. A `for`'s first
+                // clause runs whatever its test says, when the loop itself starts a statement.
+                let before = strip(&clean[opening..from + a]);
+                let starts = matches!(before.last(), Some(';' | '{' | '}')) || re(r"[;{}]\s*for\s*\($").search(&before[before.len().saturating_sub(40)..], 0).is_some();
                 if store && starts {
                     let value = rest[b..].split(|&c| c == ';').next().unwrap_or(&[]);
                     if assigned.is_none() {
