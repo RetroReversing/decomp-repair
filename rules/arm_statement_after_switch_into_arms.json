@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "arm_statement_after_switch_into_arms",
+  "description": "A member store written once after a `switch` with a `default` (`} arg0->flag = 0;`), written at the end of every arm before its `break`. Same meaning: every arm ends in `break;`. old_agbcc then derives the default arm's address from the last pointer it stored through (`subs r1, #0x6B`) and cross-jumps the other arms' store, as the target has it. An 84-instruction GBA setup function: 210 -> 0.",
+  "families": [
+    "arm_statement_after_switch_into_arms"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>^(?P<i>[ \\t]*)switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<a1>[ \\t]*case\\b[^\\n{}]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b1>^[ \\t]*break;[ \\t]*\\n)(?P<a2>[ \\t]*case\\b[^\\n{}]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b2>^[ \\t]*break;[ \\t]*\\n)(?P<a3>[ \\t]*case\\b[^\\n{}]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b3>^[ \\t]*break;[ \\t]*\\n)(?P<a4>[ \\t]*default[ \\t]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b4>^[ \\t]*break;[ \\t]*\\n)(?P=i)\\}[ \\t]*\\n(?P<s>[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]*[ \\t]*(?:&=|\\|=|=)(?!=)[^;{}\\n]*;[ \\t]*\\n)",
+      "replace": "{head}{a1}{s}{b1}{a2}{s}{b2}{a3}{s}{b3}{a4}{s}{b4}{i}}\n"
+    },
+    {
+      "match": "(?P<head>^(?P<i>[ \\t]*)switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<a1>[ \\t]*case\\b[^\\n{}]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b1>^[ \\t]*break;[ \\t]*\\n)(?P<a2>[ \\t]*case\\b[^\\n{}]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b2>^[ \\t]*break;[ \\t]*\\n)(?P<a3>[ \\t]*default[ \\t]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b3>^[ \\t]*break;[ \\t]*\\n)(?P=i)\\}[ \\t]*\\n(?P<s>[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]*[ \\t]*(?:&=|\\|=|=)(?!=)[^;{}\\n]*;[ \\t]*\\n)",
+      "replace": "{head}{a1}{s}{b1}{a2}{s}{b2}{a3}{s}{b3}{i}}\n"
+    },
+    {
+      "match": "(?P<head>^(?P<i>[ \\t]*)switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<a1>[ \\t]*case\\b[^\\n{}]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b1>^[ \\t]*break;[ \\t]*\\n)(?P<a2>[ \\t]*default[ \\t]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b|[{}])[\\s\\S])*?)(?P<b2>^[ \\t]*break;[ \\t]*\\n)(?P=i)\\}[ \\t]*\\n(?P<s>[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]*[ \\t]*(?:&=|\\|=|=)(?!=)[^;{}\\n]*;[ \\t]*\\n)",
+      "replace": "{head}{a1}{s}{b1}{a2}{s}{b2}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "arm_statement_after_switch_into_arms"
+  }
+}
