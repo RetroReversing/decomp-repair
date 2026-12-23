@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "goto_else_step_loop_for_break",
+  "description": "m2c's goto form of a counted loop whose failing test is an arm and whose step and back-edge are the else arm: `x = 0; loop_N: BODY if (C) { ARM } else { x += 1; if ((u32) x <= K) { goto loop_N; } }`, written as `for (x = 0; (u32) x <= K; x++) { BODY if (C) { ARM break; } }`, the label used nowhere else and x stepped nowhere in the body. The goto loop is no loop to GCC, so the pointer steps and the counter stay where the draft put them. Case: a 43-instruction GBA halfword compare of two 4-element runs (old_agbcc -mthumb-interwork -O2), 650 -> 0 from the untouched draft.",
+  "families": [
+    "goto_else_step_loop_for_break"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<l>loop_\\w+)[ \\t]*:[ \\t]*;?[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|(?P=l))\\b|\\b(?P=x) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=x)\\b)[^{}])*?)[ \\t]*if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?P<arm>(?:(?!\\b(?:continue|break|goto|(?P=l))\\b|\\b(?P=x) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=x)\\b)[^{}])*?)\\n[ \\t]*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*(?:\\+=\\s*1|\\+\\+|=\\s*(?P=x)\\s*\\+\\s*1)\\s*;\\s*if\\s*\\(\\s*(?P<cond>(?:\\(\\s*u32\\s*\\)\\s*)?(?P=x)\\s*<=?\\s*(?:0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)[uU]?)\\s*\\)\\s*\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({x} = 0; {cond}; {x}++) {\n{b}{lead}    if ({c}) {{arm}\n{lead}        break;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_else_step_loop_for_break"
+  }
+}
