@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "embedded_byte_store_arg_reread",
+  "description": "The opposite of byte_temp_store_mask_arg_fold: a call argument that is an inline assignment of a byte store masked back, `f(..., (dst = rhs) & 0xFF);`, written as the store statement before the call with the stored place read back as the argument, `dst = rhs; f(..., dst);`. Under IDO 5.3 -O2 the inline form keeps the value in a round-robin temporary and shifts the register of every later hoisted constant by one across a switch's arms; the store followed by a read of the stored byte keeps the temporaries in the target's order. Case: aero-fighters-assaul func_8029DF08 (IDO 5.3 -O2 -mips2, 293 instructions): the last 20 -> 0 (four register rows of the `addiu $tN, $zero, 0xff` stack-argument constants of two switch arms).",
+  "families": [
+    "embedded_byte_store_arg_reread",
+    "embedded_byte_store_arg_reread_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\s*\\((?P<pre>[^;{}=]*?)\\(\\s*(?P<dst>[^;{}=,()]+?)\\s*=\\s*(?P<rhs>[^;{}=,()]+?)\\s*\\)\\s*&\\s*(?:0x[fF][fF]|255)\\b\\s*\\)\\s*;",
+      "replace": "{lead}{dst:strip} = {rhs:strip};\n{lead}{call}({pre}{dst:strip});"
+    }
+  ],
+  "children": {
+    "all": "embedded_byte_store_arg_reread",
+    "each": {
+      "family": "embedded_byte_store_arg_reread_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
