@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_product_compound_stage",
+  "description": "A float local assigned the product of two parenthesised differences in one statement, `v = (a - b) * (c - d);`, written stepped, `v = a - b; v *= c - d;`. KMC GCC 2.7.2 then computes the first difference straight into `v`'s register and multiplies in place, and its cross-jump and scheduler leave each switch arm's first product in the jump's delay slot as the target has it. Case: a 54-instruction N64 triangle-area reciprocal (KMC GCC 2.7.2 -O2 -g), three switch arms each with two such products: 2500 -> 0 with all six stepped.",
+  "families": [
+    "float_product_compound_stage",
+    "float_product_compound_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*\\((?P<a>[^;{}()\\n]*?\\s-\\s[^;{}()\\n]*?)\\)\\s*\\*\\s*(?P<b>\\([^;{}()\\n]*?\\s-\\s[^;{}()\\n]*?\\))\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {a:strip};\n{lead}{v} *= {b};"
+    }
+  ],
+  "children": {
+    "all": "float_product_compound_stage",
+    "each": {
+      "family": "float_product_compound_stage_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
