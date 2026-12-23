@@ -1036,7 +1036,7 @@ fn f32_triple_locals_become_records() {
 #[test]
 fn a_nearest_match_lends_its_groups_to_the_site() {
     let rule = with_sites(r#"{"match": "\\bg\\((?P<v>@IDENT@)\\);", "nearest": "^[ \\t]*{v} = (?P<load>[^;=]+);", "replace": "g({load});"}"#);
-    let run = |body: &str| only_child(&rule, &format!("void f(S *p, S *q) {{\n    s32 v;\n{body}}}\n"), "").map(|c| c.split_once("s32 v;\n").unwrap().1.trim_end_matches("}\n").to_string());
+    let run = |body: &str| only_child(&rule, &format!("void f(S *p, S *q) {{\n    s32 v;\n{body}}}\n"), "").map(|c| c.split_once("s32 v;\n").unwrap().1.strip_suffix("}\n").unwrap().to_string());
     assert_eq!(run("    v = p->a;\n    v = p->b;\n    if (p) {\n        g(v);\n    }\n").unwrap(), "    v = p->a;\n    v = p->b;\n    if (p) {\n        g(p->b);\n    }\n");
     // in a block that closed, past a label, or with something it reads assigned since: no such value here
     assert!(run("    if (p) {\n        v = p->a;\n    }\n    g(v);\n").is_none());

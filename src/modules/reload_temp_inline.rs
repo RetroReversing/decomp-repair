@@ -543,6 +543,8 @@ fn fenced(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let cuts: Vec<(usize, usize, Text)> = hits.iter().filter(|h| h.2 == t).map(|h| (h.0, h.1, vec![])).collect();
         if re(&format!(r"(?&)\s*{}\b", e(&t))).find_all(body).len() == cuts.len() {
             let bare = edit(source, &cuts);
+            // `if (p) {` with its brace on the line is read laid out, as `variants` does
+            let bare = if packed(&bare, name) { layout(&bare, name).filter(|l| !l.is_empty()).unwrap_or(bare) } else { bare };
             out.extend(inline_one(&bare, name, &t, None).filter(|child| *child != bare).map(|child| (cs(FAMILY), child)));
         }
     }
