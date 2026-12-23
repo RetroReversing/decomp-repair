@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_float_divisor_member_read_in_place",
+  "description": "A float member copied to a local that a zero test and one division read, `n = p[2]; ..; if (n != 0.0f) { *h = (a * b + c * d) / n + e;` (the plane equation's normal), written with the member at both places. IDO -O2's uopt keeps the member in one register either way; the read in place puts the constant first in the compare (`c.eq.s $f16, $f0`) and orders the products as written. The local's declaration stays: every IDO local has a frame home, and dropping it moves the homes below it (0 -> 16). `ido_float_divisor_member_products_exchanged` is the same step for a draft whose sum was turned round to make up for the local.",
+  "families": [
+    "ido_float_divisor_member_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<b>@IDENT@)(?:\\[\\d+\\]|->@IDENT@))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?)(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*)(?P=n)(?P<zero>[ \\t]*!=[ \\t]*0\\.0f?[ \\t]*\\)\\s*\\{\\s*(?![^;]*\\b(?P=n)\\b[^;]*\\b(?P=n)\\b)[^;{}=\\n]+=[^;{}=\\n]*/[ \\t]*)(?P=n)\\b(?P<rest>[^;{}\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{mid}{test}{e}{zero}{e}{rest}",
+      "must_vanish": [
+        "n"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?:f32|float)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?)(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*)(?P=n)(?P<zero>[ \\t]*!=[ \\t]*0\\.0f?[ \\t]*\\)\\s*\\{\\s*(?![^;]*\\b(?P=n)\\b[^;]*\\b(?P=n)\\b)[^;{}=\\n]+=[^;{}=\\n]*/[ \\t]*)(?P=n)\\b(?P<rest>[^;{}\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{mid}{test}{e}{zero}{e}{rest}",
+      "must_vanish": [
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_divisor_member_read_in_place"
+  }
+}

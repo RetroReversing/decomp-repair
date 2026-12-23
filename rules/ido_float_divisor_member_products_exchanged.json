@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ido_float_divisor_member_products_exchanged",
+  "description": "A float member copied to a local that a zero test and one division read, `n = p[2]; ..; if (n != 0.0f) { *h = (a * b + c * d) / n + e;` (the plane equation's normal), written with the member at both places, and the two products the other way round, `if (p[2] != 0.0f) { *h = (c * d + a * b) / p[2] + e;`. A draft tuned with the local has the sum turned round to make up for it, so each half alone is worse (5 -> 32 and 5 -> 37) and both together exact. IDO -O2's uopt keeps the member in one register either way; the read in place puts the constant first in the compare (`c.eq.s $f16, $f0`). The local's declaration stays: every IDO local has a frame home, and dropping it moves the homes below it (0 -> 16).",
+  "families": [
+    "ido_float_divisor_member_products_exchanged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<b>@IDENT@)(?:\\[\\d+\\]|->@IDENT@))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=n)\\b|(?P=b)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?)(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*)(?P=n)(?P<zero>[ \\t]*!=[ \\t]*0\\.0f?[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*[^;{}=\\n]+=[ \\t]*\\([ \\t]*)(?P<p>(?:[A-Za-z_][\\w\\[\\].]*(?:->[\\w\\[\\].]+)?|@PARENS@)[ \\t]*\\*[ \\t]*(?:[A-Za-z_][\\w\\[\\].]*(?:->[\\w\\[\\].]+)?|@PARENS@))[ \\t]*\\+[ \\t]*(?P<q>(?:[A-Za-z_][\\w\\[\\].]*(?:->[\\w\\[\\].]+)?|@PARENS@)[ \\t]*\\*[ \\t]*(?:[A-Za-z_][\\w\\[\\].]*(?:->[\\w\\[\\].]+)?|@PARENS@))[ \\t]*\\)[ \\t]*/[ \\t]*(?P=n)\\b(?P<rest>[^;{}\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "zero",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{mid}{test}{e}{zero}{q} + {p}) / {e}{rest}",
+      "must_vanish": [
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_divisor_member_products_exchanged"
+  }
+}
