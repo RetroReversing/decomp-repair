@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "loop_exit_run_into_earlier_arm",
+  "description": "A `for` loop ending an `else` arm leaves through `if (c) { RUN break; }`; the target keeps RUN out of line at the end of the `if` arm, before the loop. The arm gets `goto loop_past; loop_exit: RUN`, the loop `goto loop_exit;`, and `loop_past:` follows the if (where the break went). GCC 2.7.2's loop.c otherwise moves the exit run past a later else arm. A 135-instruction N64 start-up routine (KMC GCC 2.7.2 -O2 -g): 250 -> 0.",
+  "families": [
+    "loop_exit_run_into_earlier_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<head>if[ \\t]*\\([^;{}\\n]*\\)[ \\t]*\\{(?:(?!\\n(?P=i)\\})[\\s\\S])*?)(?P<mid>\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{(?:(?!\\n(?P=i)\\})[\\s\\S])*?\\n(?P<j>[ \\t]+)for[ \\t]*\\([^\\n]*\\)[ \\t]*\\{(?:(?!\\n(?P=j)\\}|\\b(?:for|while|switch|do)\\b)[\\s\\S])*?\\{)(?P<run>(?:(?!\\bbreak\\b)[^{}])*?;)(?P<gap>\\s*)\\bbreak[ \\t]*;(?P<tail>(?:(?!\\n(?P=j)\\}|\\bbreak\\b)[\\s\\S])*?\\n(?P=j)\\}\\n(?P=i)\\})",
+      "replace": "{i}{head}\n{i}    goto loop_past;\n{i}loop_exit:{run}{mid}{gap}goto loop_exit;{tail}\n{i}loop_past:;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "continue"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "loop_exit_run_into_earlier_arm"
+  }
+}
