@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "comma_flag_compare_inline_u16_mask",
+  "description": "comma_flag_compare_inline where the comma's value is an equality test on a u16 local, `(v = x < K, (m == N))`: the test is written `((m & 0xFFFF) == N)` as the flag goes, because the target keeps the `andi` that m2c's comma hid and the plain `m == N` loses it (15 -> 1247 without the mask, so no search takes it in two steps). KMC GCC 2.7.2 -g, a 118-instruction N64 effect-track starter: 15 -> 0 after parameter_copy_drop.",
+  "families": [
+    "comma_flag_compare_inline_u16_mask"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([^;{}\\n]*\\|\\|[ \\t]*)\\((?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*(?P<k>\\w+),[ \\t]*\\([ \\t]*(?P<m>@IDENT@)[ \\t]*==[ \\t]*(?P<n>\\w+)[ \\t]*\\)\\)(?P<tail>\\)[ \\t]*\\{[^{}=]*?)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=x)[ \\t]*<[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "u16|unsigned short"
+          }
+        }
+      ],
+      "replace": "{head}(({m} & 0xFFFF) == {n}){tail}{close}{lead}if ({x} >= {k})"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([^;{}\\n]*\\|\\|[ \\t]*)\\((?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*(?P<k>\\w+),[ \\t]*\\([ \\t]*(?P<m>@IDENT@)[ \\t]*==[ \\t]*(?P<n>\\w+)[ \\t]*\\)\\)(?P<tail>\\)[ \\t]*\\{[^{}=]*?)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=x)[ \\t]*<[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "u16|unsigned short"
+          }
+        }
+      ],
+      "replace": "{head}(({m} & 0xFFFF) == {n}){tail}{close}{lead}if ({x} < {k})"
+    }
+  ],
+  "children": {
+    "all": "comma_flag_compare_inline_u16_mask"
+  }
+}
