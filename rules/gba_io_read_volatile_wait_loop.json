@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "gba_io_read_volatile_wait_loop",
+  "description": "A GBA/DS hardware register read m2c wrote as a plain `*(u16 *)0x04000130`, with the wait-for-release loop as an `if` around an empty `loop_N:` label and a backward `goto`: the source reads the register through a volatile pointer and waits with `while (!(...));`. Both in one child, since the volatile reads alone score far worse. A GBA key-combination reset check (old_agbcc -O2): 760 -> 200, then 0 with assignment_at_use.",
+  "families": [
+    "gba_io_read_volatile_wait_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<c>[^;{}]*?)\\*\\(u16 \\*\\)(?P<a>0x0?4000[0-9A-Fa-f]{3})\\)[ \\t]*\\)[ \\t]*\\{[\\s]*(?P<lb>loop_\\d+):[ \\t]*\\{[\\s]*\\}[\\s]*if[ \\t]*\\([ \\t]*!\\((?P=c)\\*\\(u16 \\*\\)(?P=a)\\)[ \\t]*\\)[ \\t]*\\{[\\s]*goto[ \\t]+(?P=lb);[\\s]*\\}[\\s]*\\}",
+      "replace": "{lead}while (!({c}*(volatile u16 *){a})) {\n{lead}}"
+    },
+    {
+      "match": "\\*\\(u16 \\*\\)(?P<a>0x0?4000[0-9A-Fa-f]{3})\\b",
+      "replace": "*(volatile u16 *){a}"
+    }
+  ],
+  "children": {
+    "all": "gba_io_read_volatile_wait_loop"
+  }
+}
