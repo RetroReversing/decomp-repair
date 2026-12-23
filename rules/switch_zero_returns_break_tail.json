@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "switch_zero_returns_break_tail",
+  "description": "Every arm of the function's final switch returning 0 (an m2c-shaped `return 0;` per branch, and the default's last one) written `break;`, with one `return 0;` after the switch: the target keeps the arms' merged tail and the default's `bnez` past `v0 = a3`, which a return per arm turns branchless. A KMC GCC 2.7.2 -g slot-fade dispatcher (795 -> 0 after the library's local splits).",
+  "families": [
+    "switch_zero_returns_break_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "return[ \\t]+0[ \\t]*;(?P<close>\\n    \\})(?=\\s*\\}\\s*(?![\\s\\S]))",
+      "replace": "break;{close}\n    return 0;"
+    },
+    {
+      "match": "\\{(?![\\s\\S]*\\b(?:for|while|do)\\b)(?![\\s\\S]*\\bswitch\\b[\\s\\S]*\\bswitch\\b)(?P<pre>[\\s\\S]*?\\bswitch\\b[\\s\\S]*?)return[ \\t]+0[ \\t]*;",
+      "replace": "{{pre}break;"
+    },
+    {
+      "match": "return[ \\t]+0[ \\t]*;(?!\\s*\\}\\s*(?![\\s\\S]))",
+      "replace": "break;"
+    }
+  ],
+  "children": {
+    "all": "switch_zero_returns_break_tail",
+    "require_all_sites": true
+  }
+}
