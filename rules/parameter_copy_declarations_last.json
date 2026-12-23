@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_declarations_last",
+  "description": "The locals that copy parameters (`T argN;` with `argN = argN_in;`), declared first, moved after the function's other locals. IDO gives frame homes in declaration order, so copies declared first push a spilled cursor local down (`p` at 0x34($sp) for the target's 0x3c). Case: a 229-instruction N64 textured-rectangle drawer (IDO 5.3 -O2), 2 -> 0.",
+  "families": [
+    "parameter_copy_declarations_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<copies>\\n[ \\t]*(?!(?:return|goto|else|break|continue)\\b)[A-Za-z_]\\w*[ \\t*]+(?P<n>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=n)[ \\t]*=[ \\t]*(?P=n)_in[ \\t]*;)(?:\\n[ \\t]*(?!(?:return|goto|else|break|continue)\\b)[A-Za-z_]\\w*[ \\t*]+(?P<m>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=m)[ \\t]*=[ \\t]*(?P=m)_in[ \\t]*;))?)(?P<rest>[^{}]*?;)(?=[ \\t]*\\n\\s*(?![ \\t]*(?!(?:return|goto|else|break|continue)\\b)[A-Za-z_]\\w*[ \\t*]+@IDENT@[ \\t]*(?:\\[|;|=(?!=))))",
+      "replace": "{rest}{copies}"
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_declarations_last"
+  }
+}

@@ -29,6 +29,7 @@ use std::collections::HashSet;
 
 use super::csource::find;
 use super::declaration_front::declaration_block;
+use super::integer_repair_support::view;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "ido_sp_declaration_order";
@@ -194,7 +195,76 @@ fn one_a_line(line: &str) -> Vec<String> {
     out
 }
 
+/// The function with each `spXX` local of an inner block moved to the function's declarations, when its name is
+/// declared once: IDO `-O1` gives those homes below the outer ones, so their order is one list's. `None`: none.
+fn hoisted(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let (first, last) = (part.opening + 1, part.end.checked_sub(1)?);
+    let clean: String = part.clean.get(first..last)?.iter().collect();
+    let original: Vec<char> = source.get(first..last)?.to_vec();
+    let lines: Vec<&str> = clean.split_inclusive('\n').collect();
+    let mut declared: Vec<String> = vec![];
+    let mut inner: Vec<(usize, usize, String)> = vec![];
+    let (mut depth, mut at) = (0i32, 0usize);
+    for line in &lines {
+        let length = line.chars().count();
+        if let Some(d) = parse_local_decl(line) {
+            if d.sp_offset.is_some() && d.byte_size.is_some() {
+                let body = line.trim().trim_end_matches(';').split('[').next().unwrap_or("").trim_end();
+                let local = body.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap_or("").to_string();
+                if depth > 0 {
+                    inner.push((at, at + length, local.clone()));
+                }
+                declared.push(local);
+            }
+        }
+        depth += line.matches('{').count() as i32 - line.matches('}').count() as i32;
+        at += length;
+    }
+    inner.retain(|(_, _, local)| declared.iter().filter(|d| *d == local).count() == 1);
+    if inner.is_empty() {
+        return None;
+    }
+    let mut moved: Vec<char> = vec![];
+    let mut rest: Vec<char> = vec![];
+    let mut from = 0;
+    for (start, end, _) in &inner {
+        let text: String = original[*start..*end].iter().collect();
+        moved.extend(format!("  {}\n", text.trim()).chars());
+        rest.extend_from_slice(&original[from..*start]);
+        from = *end;
+    }
+    rest.extend_from_slice(&original[from..]);
+    // after the line the opening brace ends
+    let split = rest.iter().position(|&c| c == '\n').map_or(0, |i| i + 1);
+    let mut out: Vec<char> = source[..first].to_vec();
+    out.extend_from_slice(&rest[..split]);
+    out.extend(moved);
+    out.extend_from_slice(&rest[split..]);
+    out.extend_from_slice(&source[last..]);
+    Some(out)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = sorted(source, name);
+    // The whole frame layout at once: inner `spXX` locals hoisted, and each record of a passed address made
+    // before sorting, since each half alone is worse (the members' scalar homes overlap the record's).
+    // An 843-instruction N64 loader went 1846 -> 2345 by the order alone and to 1695 with its `sp60` record.
+    let lifted = hoisted(source, name);
+    let base = lifted.clone().unwrap_or_else(|| source.to_vec());
+    let mut frames: Vec<Vec<char>> = super::addressed_frame_record::variants(&base, name).into_iter().map(|(_, c)| c).collect();
+    frames.extend(lifted);
+    for frame in frames.iter().take(LIMIT) {
+        if let Some(child) = sorted(frame, name).into_iter().next() {
+            if !out.contains(&child) {
+                out.push(child);
+            }
+        }
+    }
+    out
+}
+
+fn sorted(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((start, end)) = find(source, name) else {
         return vec![];
     };
@@ -402,6 +472,13 @@ u16 calc_bounds(f32 arg0, f32 arg1, void *arg2)
         assert!(!res.is_empty());
         let first: String = res[0].1.iter().collect();
         assert!(first.contains("    f32 sp38;\n    f32 sp34;\n") && !first.contains(", sp38;"), "{first}");
+    }
+
+    #[test]
+    fn makes_the_record_and_hoists_an_inner_local_before_sorting() {
+        let src = "void f(s32 *p)\n{\n    s32 sp30;\n    s32 sp60;\n    u8 sp65;\n    s32 sp70;\n\n    if (p) {\n        s32 sp34;\n\n        sp34 = 1;\n        sp30 = sp34;\n    }\n    g(p, &sp60);\n    sp70 = sp65 + sp30;\n}\n";
+        let all: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|(_, c)| c.iter().collect()).collect();
+        assert!(all.iter().any(|c| c.contains("Sp60Record sp60;") && c.contains("sp60.unk5") && c.find("sp34;").unwrap() < c.find("sp30;").unwrap()), "{all:#?}");
     }
 
     #[test]

@@ -393,15 +393,102 @@ fn same_value(a: &str, b: &str) -> bool {
     }
 }
 
+/// `spB4.mC = e` or `sp40 = e`: the frame slot's name, the statement's offset from `$sp`, and its value.
+fn frame_store(line: &str) -> Option<(String, i64, String)> {
+    let text = line.trim().strip_suffix(';')?;
+    if text.contains(';') || text.contains("==") || text.contains('{') || text.contains('}') || text.contains("++") || text.contains("--") || has_call(text) {
+        return None;
+    }
+    let (left, right) = text.split_once('=')?;
+    let (left, right) = (left.trim(), right.trim());
+    if left.ends_with(|c| "+-*/%&|^<>!".contains(c)) || right.is_empty() || right.contains('=') {
+        return None;
+    }
+    let (local, member) = left.split_once('.').map_or((left, None), |(l, m)| (l, Some(m)));
+    let hex = local.strip_prefix("sp").filter(|h| !h.is_empty() && h.len() <= 4 && h.chars().all(|c| c.is_ascii_hexdigit()))?;
+    let mut offset = i64::from_str_radix(hex, 16).ok()?;
+    if let Some(member) = member {
+        offset += field_offset(member).or_else(|| member.strip_prefix('m').and_then(|h| i64::from_str_radix(h, 16).ok()))?;
+    }
+    Some((local.to_string(), offset, right.to_string()))
+}
+
+/// A run of independent stores to frame records or `spXX` scalars, in the order of the target's `off($sp)` stores,
+/// then in rising offsets (where the C's frame is not the target's, only the order of the offsets is known). A
+/// 3x3 product stored in another order than the target's `swc1 0xB4..0xD4($sp)` went from 90 to 26.
+fn frame_variants(source: &[char], opening: usize, end: usize, body: &str, insns: &[Insn]) -> Vec<(Vec<char>, Vec<char>)> {
+    let original: String = source[opening + 1..end - 1].iter().collect();
+    let lines: Vec<&str> = original.split('\n').collect();
+    let clean: Vec<&str> = body.split('\n').collect();
+    let mut output = Vec::new();
+    if lines.len() != clean.len() {
+        return output;
+    }
+    let targets: Vec<i64> = insns
+        .iter()
+        .filter(|i| is_store(&i.op) && i.args.len() == 2)
+        .filter_map(|i| memory(&i.args[1]).filter(|(_, base)| base == "$sp").and_then(|(off, _)| parse_offset(&off)))
+        .collect();
+    let parsed: Vec<Option<(String, i64, String)>> = clean.iter().map(|l| frame_store(l)).collect();
+    let mut start = 0;
+    while start < parsed.len() {
+        // the longest run from here whose stores are to distinct slots and whose values read none of them
+        let mut run: Vec<&(String, i64, String)> = vec![];
+        for stmt in parsed[start..].iter() {
+            let Some(stmt) = stmt else { break };
+            let clashes = run.iter().any(|r| r.1 == stmt.1 || word_in(&stmt.2, &r.0) || word_in(&r.2, &stmt.0));
+            if clashes || word_in(&stmt.2, &stmt.0) || run.len() == MAX_STORES {
+                break;
+            }
+            run.push(stmt);
+        }
+        if run.len() < MIN_STORES {
+            start += 1;
+            continue;
+        }
+        let mut orders: Vec<Vec<usize>> = vec![];
+        let places: Vec<Option<usize>> = run.iter().map(|r| targets.iter().position(|&t| t == r.1)).collect();
+        if places.iter().all(Option::is_some) {
+            let mut order: Vec<usize> = (0..run.len()).collect();
+            order.sort_by_key(|&k| places[k]);
+            orders.push(order);
+        }
+        let mut rising: Vec<usize> = (0..run.len()).collect();
+        rising.sort_by_key(|&k| run[k].1);
+        orders.push(rising);
+        orders.dedup();
+        for order in orders {
+            if order.iter().enumerate().all(|(at, &k)| at == k) {
+                continue;
+            }
+            let mut all: Vec<&str> = lines.clone();
+            for (at, &k) in order.iter().enumerate() {
+                all[start + at] = lines[start + k];
+            }
+            let mut child: Vec<char> = source[..opening + 1].to_vec();
+            child.extend(all.join("\n").chars());
+            child.extend(source[end - 1..].iter());
+            output.push((cs(FAMILY), child));
+        }
+        start += run.len();
+    }
+    output
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let body: String = part.body().iter().collect();
-    if word_in(&body, "goto") || word_in(&body, "volatile") || word_in(&body, "asm") {
+    if word_in(&body, "volatile") || word_in(&body, "asm") {
         return vec![];
+    }
+    let insns = parse_asm(asm);
+    // a straight run stays one in a function with gotos (a label ends it), so only the pointer passes skip those
+    let framed = frame_variants(source, part.opening, part.end, &body, &insns);
+    if word_in(&body, "goto") {
+        return framed;
     }
     let head: String = source[..part.opening].iter().collect();
     let args = params(&head);
-    let insns = parse_asm(asm);
     let original: String = source[part.opening + 1..part.end - 1].iter().collect();
     let lines: Vec<&str> = original.split('\n').collect();
     let clean: Vec<&str> = body.split('\n').collect();
@@ -453,6 +540,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         }
     }
     output.extend(global_variants(source, name, &insns, &part, &args, &locals));
+    output.extend(framed);
     output
 }
 
@@ -913,6 +1001,15 @@ mod tests {
 /* 3c */ sw $zero, 0x10($s0)\n/* 40 */ sw $a2, 0x14($s0)\n/* 44 */ sw $v1, 0x78($s0)\n/* 48 */ lwc1 $f0, 0x4($v0)\n\
 /* 4c */ lwc1 $f2, 0x8($v0)\n/* 50 */ trunc.w.s $f4, $f2\n/* 54 */ swc1 $f4, 0x20($s0)\n/* 58 */ sw $v1, 0x94($s0)\n\
 /* 5c */ trunc.w.s $f0, $f0\n/* 60 */ swc1 $f0, 0x1C($s0)\n/* 64 */ jal g\n/* 68 */ addu $a0, $s0, $zero\n";
+
+    #[test]
+    fn frame_stores_follow_the_targets_slots_even_after_a_goto_label() {
+        let src = "void f(Obj *o) {\n    S spB4;\n\n    spB4.m4 = o->a * 2;\n    spB4.m0 = o->b;\n    spB4.m8 = o->c;\n    g(&spB4);\n}\n";
+        let asm = "glabel f\n  swc1 $f4, 0xB4($sp)\n  swc1 $f6, 0xB8($sp)\n  swc1 $f8, 0xBC($sp)\n";
+        let out = variants(&cs(src), &cs("f"), &cs(asm));
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("    spB4.m0 = o->b;\n    spB4.m4 = o->a * 2;\n    spB4.m8 = o->c;\n"), "{first}");
+    }
 
     const SAVED: &str = "void f(Obj *o) {\n    Obj *p;\n\n    o->x10 = 0;\n    o->x14 = -0x800;\n    o->x78 = 0x44C;\n    o->x78 = 0x1388;\n    o->x6C = 1;\n    p = gP;\n    o->x7C = 0xBB8;\n    o->x94 = 0x1388;\n    o->x1C = p->x4;\n    o->x20 = p->x8;\n    o->x70 = 0x44C;\n    g(o);\n}\n";
 
