@@ -1,0 +1,35 @@
+{
+ "schema": 1,
+ "id": "join_return_into_flipped_arms",
+ "description": "A two-arm `if (v == 0) { A } else { B }` followed by `return r;` (a result local each arm sets), written with the return at the end of each arm and the arms in the other order: `if (v != 0) { B return r; } else { A return r; }`. GCC 2.7.2 under -g then computes the result straight into $v0 in each arm and cross-jumps only the arms' last store, where the joined return keeps the result in a saved or argument register over the join. Either step alone is worse, so they are one child (a second child keeps the arm order). Case: an N64 pooled-object adder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 285 -> 0, after guard_return_inverted_tail_arm.",
+ "families": [
+  "join_return_into_flipped_arms",
+  "join_return_into_arms_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 93,
+ "sites": [
+  {
+   "match": "^[ \\t]*if \\((?P<c>@IDENT@) == 0\\) \\{\\n(?P<a>[^{}]*\\n)(?P<e>[ \\t]*)\\} else \\{\\n(?P<b>[^{}]*\\n)[ \\t]*\\}\\n(?P<r>[ \\t]*return @IDENT@;)\\n",
+   "replace": "{e}if ({c} != 0) {\n{b}{r}\n{e}} else {\n{a}{r}\n{e}}\n"
+  },
+  {
+   "match": "^[ \\t]*if \\((?P<c>@IDENT@) != 0\\) \\{\\n(?P<a>[^{}]*\\n)(?P<e>[ \\t]*)\\} else \\{\\n(?P<b>[^{}]*\\n)[ \\t]*\\}\\n(?P<r>[ \\t]*return @IDENT@;)\\n",
+   "replace": "{e}if ({c} == 0) {\n{b}{r}\n{e}} else {\n{a}{r}\n{e}}\n"
+  },
+  {
+   "match": "^[ \\t]*if \\((?P<c>@IDENT@) (?P<op>==|!=) 0\\) \\{\\n(?P<a>[^{}]*\\n)(?P<e>[ \\t]*)\\} else \\{\\n(?P<b>[^{}]*\\n)[ \\t]*\\}\\n(?P<r>[ \\t]*return @IDENT@;)\\n",
+   "replace": "{e}if ({c} {op} 0) {\n{a}{r}\n{e}} else {\n{b}{r}\n{e}}\n"
+  }
+ ],
+ "children": {
+  "all": "join_return_into_flipped_arms",
+  "each": {
+   "family": "join_return_into_arms_one",
+   "when_sites_over": 0,
+   "max": 4
+  }
+ }
+}
