@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "integer_sum_constant_before_cast_term",
+  "description": "An integer sum with a float conversion and a literal added last, `A + ((s32)(...) + K)` or `A + (s32)(...) + K`, written `A + K + (s32)(...)`. GCC 2.7.2 folds the written `(A + K) + B` back into `A + (B + K)`, so the instructions are the same, but A's temporary is numbered differently: A's product stays out of the outgoing argument register. Every value is the same (wrapping integer addition). Case: a KMC GCC 2.7.2 -g N64 animation update whose call argument is `id * 0x13A0 + 0xB287 + (s32)(sin * 1024.0f)`: the only rows left were `$a1`/`$a2` exchanged for two pointer-sized locals and the product's register, 290 -> 0.",
+  "families": [
+    "integer_sum_constant_before_cast_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\+\\s*)\\(\\s*(?P<c>\\((?:s32|int|u32)\\)\\s*@PARENS@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)(?=\\s*[,);])",
+      "replace": "{pre}{k} + {c}"
+    },
+    {
+      "match": "(?P<pre>\\+\\s*)(?P<c>\\((?:s32|int|u32)\\)\\s*@PARENS@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)(?=\\s*[,);])",
+      "replace": "{pre}{k} + {c}"
+    }
+  ],
+  "children": {
+    "all": "integer_sum_constant_before_cast_term"
+  }
+}
