@@ -770,6 +770,8 @@ fn row_table_retypes_the_extern_only_when_every_use_is_a_row_read() {
     for other in ["g(T)", "T[x]", "T[x * 4]", "sizeof(T)", "s->a > T"] {
         assert!(run(&m2c.replace("return ", &format!("return {other} + ")), "").is_empty(), "{other}");
     }
+    let floats = "extern f32 T[];\nf32 f(int k) {\n    return T[k * 3];\n}\n";
+    assert_eq!(run(floats, ""), vec!["extern f32 T[][3];\nf32 f(int k) {\n    return T[k][0];\n}\n".to_string()]);
 }
 
 #[test]

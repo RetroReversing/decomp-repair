@@ -13,9 +13,10 @@ const LIMIT: usize = 6;
 
 type Caps = Vec<Option<usize>>;
 
+/// One member store, also with the lvalue in parentheses, as m2c_field_record_view writes it: `(((Rec *) p)->m) = v;`.
 fn store_re() -> Regex {
     re(&format!(
-        r"^([ \t]*)([^;=\n]*?)(\.|->)\s*({IDENT})\s*(?:\[\s*(\d+|0[xX][0-9A-Fa-f]+)\s*\])?\s*=(?!=)\s*([^;\n]*);[ \t]*$"
+        r"^([ \t]*)([^;=\n]*?)(\.|->)\s*({IDENT})\s*(?:\[\s*(\d+|0[xX][0-9A-Fa-f]+)\s*\])?(?:\s*\))?\s*=(?!=)\s*([^;\n]*);[ \t]*$"
     ))
 }
 
@@ -194,5 +195,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_views_parenthesised_stores_are_sorted() {
+        let source = "typedef struct { f32 m0; f32 m4; f32 m8; } Rec;\nvoid f(void *p) {\n    (((Rec *) p)->m8) = 0.0f;\n    (((Rec *) p)->m0) = 1.0f;\n    (((Rec *) p)->m4) = 2.0f;\n}\n";
+        let got = variants(&cs(source), &cs("f"), &[]).unwrap();
+        let child: String = got[0].1.iter().collect();
+        assert!(child.contains("m0) = 1.0f;\n    (((Rec *) p)->m4) = 2.0f;\n    (((Rec *) p)->m8)"), "{child}");
     }
 }

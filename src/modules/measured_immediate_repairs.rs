@@ -277,6 +277,158 @@ fn unsigned_byte_store(part: &View, rows: &[Row], changes: &[Change]) -> Result<
     Ok(Some(edit(&part.source, &[(a, b, cs(&format!("*(unsigned char *)&{sym}")))])))
 }
 
+const MAX_SITES: usize = 8;
+
+/// The access width in bytes, whether it is a float, and whether it reads.
+fn access(op: &str) -> (usize, bool, bool) {
+    let width = match op {
+        "lb" | "lbu" | "sb" => 1,
+        "lh" | "lhu" | "sh" => 2,
+        "ldc1" | "sdc1" => 8,
+        _ => 4,
+    };
+    (width, op.ends_with("c1"), op.starts_with('l'))
+}
+
+fn type_names(width: usize, float: bool) -> &'static str {
+    match (width, float) {
+        (1, _) => r"s8|u8|char|signed\s+char|unsigned\s+char",
+        (2, _) => r"s16|u16|short|unsigned\s+short",
+        (8, true) => r"f64|double",
+        (_, true) => r"f32|float",
+        _ => r"s32|u32|int|unsigned\s+int",
+    }
+}
+
+fn closing_paren(t: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0;
+    for (i, &c) in t.iter().enumerate().skip(open) {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            ';' => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Every literal in the body that says one load or store's offset: `M2C_FIELD`, `*(T *)((s8 *)ANY + K)` with any base,
+/// and `p[K / N]` of a pointer to an N-byte element (func_801FF658 of request 5bcb: a float behind a nested deref;
+/// computeBoundsExtents of ecaa: a cursor read at the wrong subscript).
+fn offset_sites(part: &View, op: &str, old: i128, new: i128) -> Result<Vec<(Text, Edit)>, Fail> {
+    let (width, float, reads) = access(op);
+    let typ = type_names(width, float);
+    let clean = &part.clean;
+    let written = re(r"\s*(?:=(?!=)|(?:[-+*/%|^]|<<|>>)=)");
+    let wrong_way = |end: usize| reads == written.match_at(slice_from(clean, end), 0).is_some();
+    let mut edits = vec![];
+    let type_arg = full(&format!(r"\s*(?:{typ})\s*\*\s*"));
+    for (start, end) in calls(part, &cs("M2C_FIELD")) {
+        let args = split_args(slice(clean, start, end));
+        if args.len() != 3 || type_arg.match_at(slice(clean, start + args[1].0, start + args[1].1), 0).is_none() || wrong_way(end + 1) {
+            continue;
+        }
+        let (x, y) = args[2];
+        let arg = slice(clean, start + x, start + y);
+        let lead = arg.len() - lstrip(arg).len();
+        if let Some(p) = literal_change(strip(arg), start + x + lead, old, new)? {
+            edits.push((vec![], p));
+        }
+    }
+    let cast = re(&format!(r"\*\s*\(\s*(?:{typ})\s*\*\s*\)\s*\("));
+    let based = re(r"^\s*\(\s*(?:s8|u8|char|signed\s+char|unsigned\s+char)\s*\*\s*\)");
+    let tail = re(&format!(r"\+\s*({LITERAL})\s*\Z"));
+    for m in finditer(&cast, clean, part.opening + 1, part.end) {
+        let open = m[1].unwrap() - 1;
+        let Some(close) = closing_paren(clean, open) else { continue };
+        let inner = &clean[open + 1..close];
+        if based.search(inner, 0).is_none() || wrong_way(close + 1) {
+            continue;
+        }
+        let Some(t) = tail.search(inner, 0) else { continue };
+        let (a, b) = (open + 1 + t[2].unwrap(), open + 1 + t[3].unwrap());
+        if let Some(p) = literal_change(&clean[a..b], a, old, new)? {
+            edits.push((vec![], p));
+        }
+    }
+    let size = width as i128;
+    if old % size == 0 && new % size == 0 {
+        let pointer = re(&format!(r"\b(?:{typ})\s*\*\s*({IDENT})\s*(?=[;,)=])"));
+        let mut names: Vec<Text> = finditer(&pointer, clean, 0, part.end).iter().map(|m| clean[m[2].unwrap()..m[3].unwrap()].to_vec()).collect();
+        names.sort();
+        names.dedup();
+        for name in names {
+            let subscript = re(&format!(r"(?<![\w.>]){}\s*\[\s*({LITERAL})\s*\]", st(&escape(&name))));
+            for m in finditer(&subscript, clean, part.opening + 1, part.end) {
+                if wrong_way(m[1].unwrap()) {
+                    continue;
+                }
+                let (a, b) = (m[2].unwrap(), m[3].unwrap());
+                if let Some(p) = literal_change(&clean[a..b], a, old / size, new / size)? {
+                    edits.push((name.clone(), p));
+                }
+            }
+        }
+    }
+    edits.sort_by_key(|e| e.1 .0);
+    edits.dedup_by_key(|e| e.1 .0);
+    Ok(edits)
+}
+
+/// One child per literal that could be a wrong row's offset (the judge picks), and before them one with every row fixed
+/// through the same pointer, where that pointer has a single such literal per row (two rows of ecaa: 150 alone, 0
+/// together; two other pointers read the same offsets there).
+fn offset_children(part: &View, source: &[char], changes: &[Change]) -> Result<Vec<(String, Text)>, Fail> {
+    let memory = full(&format!(r"(lb|lbu|lh|lhu|lw|sb|sh|sw|lwc1|swc1|ldc1|sdc1)\s+({REG}),\s*(-?{NUMBER})?\(({REG})\)"));
+    let mut rows = vec![];
+    for (_, left, right) in changes {
+        let (Some(want), Some(have)) = (memory.match_at(left, 0), memory.match_at(right, 0)) else { return Ok(vec![]) };
+        let base = g(left, &want, 4);
+        if [1, 2, 4].iter().any(|&k| g(left, &want, k) != g(right, &have, k))
+            || ["$sp", "$fp", "$s8", "$gp"].iter().any(|b| cs(b) == base)
+        {
+            return Ok(vec![]);
+        }
+        let number = |t: &[char], m: &[Option<usize>]| if m[6].is_some() { int(g(t, m, 3)) } else { Ok(0) };
+        let (old, new) = (number(right, &have)?, number(left, &want)?);
+        if old == new || !(0..=32767).contains(&old) || !(0..=32767).contains(&new) {
+            return Ok(vec![]);
+        }
+        rows.push(offset_sites(part, &st(g(left, &want, 1)), old, new)?);
+    }
+    let mut out: Vec<(String, Text)> = vec![];
+    if rows.len() > 1 {
+        let mut keys: Vec<&Text> = rows[0].iter().map(|s| &s.0).collect();
+        keys.sort();
+        keys.dedup();
+        for key in keys {
+            let same: Vec<Vec<&Edit>> = rows.iter().map(|r| r.iter().filter(|s| s.0 == *key).map(|s| &s.1).collect()).collect();
+            if same.iter().any(|r| r.len() != 1) {
+                continue;
+            }
+            let mut all: Vec<Edit> = same.iter().map(|r| r[0].clone()).collect();
+            all.sort_by_key(|e| e.0);
+            all.dedup_by_key(|e| e.0);
+            if all.len() == rows.len() && out.len() < MAX_SITES {
+                out.push(("measured_byte_offset".to_string(), edit(source, &all)));
+            }
+        }
+    }
+    for (_, site) in rows.iter().flatten().take(MAX_SITES) {
+        let child = edit(source, std::slice::from_ref(site));
+        if out.iter().all(|(_, t)| *t != child) {
+            out.push(("measured_byte_offset".to_string(), child));
+        }
+    }
+    Ok(out)
+}
+
 /// `variants(source, name, rows)`; `rows` are `(marker, target, candidate)`. `None` where an integer passes 128 bits.
 pub fn variants(source: &[char], name: &[char], rows: &[Row]) -> Option<Vec<(String, Text)>> {
     let changes: Vec<Change> =
@@ -311,7 +463,7 @@ pub fn variants(source: &[char], name: &[char], rows: &[Row]) -> Option<Vec<(Str
             return Some(vec![("measured_byte_offset".to_string(), edit(source, &patches))]);
         }
     }
-    Some(vec![])
+    offset_children(&part, source, &changes).ok()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -329,5 +481,38 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str, rows: &[(&str, &str)]) -> Vec<String> {
+        let rows: Vec<Row> = rows.iter().map(|(t, c)| (cs("i"), cs(t), cs(c))).collect();
+        variants(&cs(source), &cs("f"), &rows).unwrap().into_iter().map(|(_, t)| st(&t)).collect()
+    }
+
+    #[test]
+    fn pointer_subscripts_follow_both_offset_rows() {
+        let source = "void f(f32 *a) {\n    f32 *p;\n    p = a;\n    a[0] = p[5] + p[1] + p[2];\n}\n";
+        let got = run(source, &[("lwc1 $f2, 0x18($a0)", "lwc1 $f2, 4($a0)"), ("lwc1 $f2, 0x1c($a0)", "lwc1 $f2, 8($a0)")]);
+        assert!(got[0].contains("p[5] + p[6] + p[7]"), "{got:?}");
+        assert_eq!(got.len(), 3);
+    }
+
+    #[test]
+    fn a_float_behind_a_nested_deref_gets_one_child_per_literal() {
+        let read = "*(f32 *) ((s8 *) *(void **) ((s8 *) a + 4) + 0xC)";
+        let source = format!("void f(void *a, f32 *o) {{\n    o[1] = {read};\n    o[2] = -{read};\n}}\n");
+        let got = run(&source, &[("lwc1 $f0, 8($v0)", "lwc1 $f0, 0xc($v0)")]);
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got.iter().all(|c| c.matches("+ 0x8)").count() == 1), "{got:?}");
+    }
+
+    #[test]
+    fn a_store_leaves_reads_alone() {
+        let got = run("void f(s32 *p) {\n    p[1] = p[1] + 1;\n}\n", &[("sw $t0, 8($a0)", "sw $t0, 4($a0)")]);
+        assert_eq!(got, ["void f(s32 *p) {\n    p[2] = p[1] + 1;\n}\n"]);
     }
 }
