@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "sentinel_cursor_beside_counter_index_for",
+  "description": "m2c's walk over a zero-terminated table beside a counter, `n = 0; if (*base != 0) { p = base; do { ..*p..; p += 1; goto next; ..; p += 1; next: n += 1; } while (*p != 0); }`, written as the loop it came from, indexed by the counter: `n = 0; for (; base[n] != 0; n++) { p = base + n; ..*p..; goto next; ..; next:; }`. GCC 2.7.2 makes the stepped cursor itself and sets it after the guard and its hoisted values. The body writes the cursor only by those steps. Case: a 179-instruction N64 HUD text drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 735 -> 125, then symbol records and byte_sum_index_shift to 0.",
+  "families": [
+    "sentinel_cursor_beside_counter_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<pre>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<mid>(?:(?!\\b(?P=n)\\b|\\b(?:if|for|while|do|switch|return|goto)\\b)[^{}])*?)^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*\\*[ \\t]*(?P<b>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P<p>(?!(?:(?P=n)|(?P=b))\\b)@IDENT@)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;\\s*do[ \\t]*\\{[ \\t]*\\n(?=(?:(?!\\bcontinue\\b)[\\s\\S])*?\\b(?P=p) \\+= 1;\\s*@IDENT@:\\s*(?P=n) \\+= 1;\\s*\\}\\s*while \\(\\*(?P=p) != 0\\);)",
+      "replace": "{pre}{n} = 0;{mid}{ind}for (; {b}[{n}] != 0; {n}++) {\n{ind}    {p} = {b} + {n};\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) \\+= 1;[ \\t]*\\n(?=[ \\t]*goto (?P<l>@IDENT@);)(?=[\\s\\S]*?\\b(?P=p) \\+= 1;\\s*(?P=l):\\s*@IDENT@ \\+= 1;\\s*\\}\\s*while \\(\\*(?P=p) != 0\\);)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) \\+= 1;\\s*^(?P<lin>[ \\t]*)(?P<l>@IDENT@):\\s*(?P<n>@IDENT@) \\+= 1;\\s*\\}\\s*while \\(\\*(?P=p) != 0\\);\\s*\\n(?P<ind>[ \\t]*)\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lin}{l}:;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_cursor_beside_counter_index_for",
+    "require_all_sites": true
+  }
+}
