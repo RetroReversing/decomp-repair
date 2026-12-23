@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_guard_condition_fences",
+  "description": "An `if (c) { ... }` with no else, written as a goto past the body with only the test inside one-shot loops: `{ do { if (!(c)) goto guard_skip; } while (0); { ... } guard_skip:; }`. GCC 2.x counts a reference inside a loop more, so this weighs what the condition reads (a pointer to a handle slot) without weighing the body, which a fence round the whole `if` also does. GBA, old_agbcc -mthumb-interwork -O2: an object handler that tests a link pointer before writing through a resolved handle, the pointer's and the handle's registers swapped with others until three and five levels, 115 -> 0 (the if form and a fence-free goto both score 115).",
+  "families": [
+    "thumb_guard_condition_fences"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]*)\\)[ \\t\\n]*\\{(?P<body>[^{}]*)\\}(?P<next>\\s*(?:[^e\\s]|e(?:[^l]|l(?:[^s]|s[^e]))))",
+      "replace": "{lead}{ do { do { do { do { do { if (!({cond})) goto guard_skip; } while (0); } while (0); } while (0); } while (0); } while (0); {{body}} guard_skip:; }{next}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guard_condition_fences",
+    "each": {
+      "family": "thumb_guard_condition_fences",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
