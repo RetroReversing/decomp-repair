@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "for_init_to_run_start",
+  "description": "A `for (i = 0; ...)` that follows a run of plain assignments, written with the counter's initialiser before the run: `i = 0; item = list->items; pos = D[0]; found = 0; for (; i < n; ...)`. The values are the same (no assignment of the run reads i). GCC 2.7.2 sets the registers up in source order, so a target that clears the counter in the prologue, before it builds the cursors, had the initialiser first. Case: an N64 sphere-against-plane loop of 198 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 455 -> 0.",
+  "families": [
+    "for_init_to_run_start"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<run>(?:^[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)(?:^[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)(?:^[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?(?:^[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?)(?P<lead>^[ \\t]*)for \\((?P<i>@IDENT@) = 0; ",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{run}{lead}for (; "
+    }
+  ],
+  "children": {
+    "all": "for_init_to_run_start"
+  }
+}
