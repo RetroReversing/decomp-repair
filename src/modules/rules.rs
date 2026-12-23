@@ -566,6 +566,8 @@ fn carried(source: &[char], clean: &[char], marks: &[Hidden], from: usize, to: u
 fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
     let decl = re(r"^[ \t]*(?:(?:struct|union|enum|unsigned|signed|const|volatile|register|static)\s+)*[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)?[\s*]+[A-Za-z_]\w*\s*(?:\[[^\]\n]*\]\s*)*(?:=[^;\n]*)?(?:,[\s*]*[A-Za-z_]\w*\s*(?:\[[^\]\n]*\]\s*)*(?:=[^;\n]*)?)*;[ \t]*$");
     let statement = re(r"^\s*(?:return|goto|break|continue|case|default|else|do|if|while|for|switch)\b");
+    // a declaration whose initializer list runs over several lines (`f32 t[8] = {` ... `};`)
+    let braced = re(r"^[ \t]*(?:(?:struct|union|enum|unsigned|signed|const|volatile|register|static)\s+)*[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)?[\s*]+[A-Za-z_]\w*\s*(?:\[[^\]\n]*\]\s*)*=\s*\{");
     let mut at = opening + 1;
     // the rest of the brace's own line
     while at < end && clean[at] != '\n' {
@@ -579,6 +581,36 @@ fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
         let stop = clean[at..end].iter().position(|&c| c == '\n').map_or(end, |p| at + p);
         let line = &clean[at..stop];
         let blank = line.iter().all(|c| c.is_whitespace());
+        if let Some(m) = braced.search(line, 0).filter(|_| statement.search(line, 0).is_none() && decl.search(line, 0).is_none()) {
+            // past the list's closing brace and the `;` after it, to the end of that line
+            let mut depth = 0i64;
+            let mut i = at + m[1].unwrap() - 1;
+            let mut closed = None;
+            while i < end {
+                match clean[i] {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            closed = Some(i);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            let Some(closed) = closed else { return at };
+            let mut j = closed + 1;
+            while j < end && clean[j] != '\n' && clean[j].is_whitespace() {
+                j += 1;
+            }
+            if j >= end || clean[j] != ';' {
+                return at;
+            }
+            at = clean[j..end].iter().position(|&c| c == '\n').map_or(end, |p| j + p) + 1;
+            continue;
+        }
         if !blank && (statement.search(line, 0).is_some() || decl.search(line, 0).is_none()) {
             return at;
         }

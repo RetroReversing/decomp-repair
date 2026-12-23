@@ -816,6 +816,12 @@ fn a_site_declares_a_local_at_the_head_of_the_body() {
     );
     // a child of one site carries that site's declaration only
     assert!(got.iter().any(|(_, c)| c.contains("u8 *__at_0x20 = a + 0x20;\n    g((a + 0x10));")), "{got:?}");
+    // a declaration whose initializer list runs over several lines is passed whole
+    let listed = "void f(u8 *a) {\n    f32 t[3] = {\n        1.0f, 2.0f,\n        3.0f\n    };\n    s32 i;\n\n    g((a + 0x10), t);\n}\n";
+    assert_eq!(
+        rule.apply(listed, "f", "", "")[0].1,
+        "void f(u8 *a) {\n    f32 t[3] = {\n        1.0f, 2.0f,\n        3.0f\n    };\n    s32 i;\n\n    u8 *__at_0x10 = a + 0x10;\n    g((__at_0x10), t);\n}\n"
+    );
     // a body that opens with a statement takes the declaration first
     let plain = rule.apply("void f(u8 *a) {\n    g((a + 0x10));\n}\n", "f", "", "");
     assert_eq!(plain[0].1, "void f(u8 *a) {\n    u8 *__at_0x10 = a + 0x10;\n    g((__at_0x10));\n}\n");

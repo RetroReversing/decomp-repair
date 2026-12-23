@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "consecutive_if_field_cache",
+  "description": "Two sibling ifs testing one field read against constants, `if (*(s16 *)(p + K) == A) { ... } if (*(s16 *)(p + K) == B)`, with the field read once into a local before the first, read again at the end of the first's body, and both conditions testing the local: `s32 __state; __state = F; if (__state == A) { ...; __state = F; } if (__state == B)`. IDO -O2 keeps the first read in a register for the not-taken path (`bnel $v0, $at, ...; addiu $at, $zero, B`) and reloads it only at the end of the first body; m2c's two reads load the field again on that path into a fresh register, and every register after it moves. Case: an N64 flight game's tilt animation (IDO 5.3 -O2 -mips2, 214 instructions): 765 -> 119 alone.",
+  "families": [
+    "consecutive_if_field_cache"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<f>\\*\\(\\s*(?:s8|u8|s16|u16|s32|u32) \\*\\)\\s*\\(\\s*@IDENT@\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))\\s*==\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{(?P<body>@BODY@)\\}(?P<ws>[ \\t]*\\n[ \\t]*)if \\((?P=f)\\s*==\\s*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+      "replace": "{ind}__state = {f};\n{ind}if (__state == {a}) {{body}    __state = {f};\n{ind}}{ws}if (__state == {b})",
+      "declare": "s32 __state;"
+    }
+  ],
+  "children": {
+    "all": "consecutive_if_field_cache"
+  }
+}
