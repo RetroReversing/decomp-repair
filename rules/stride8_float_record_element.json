@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stride8_float_record_element",
-  "description": "m2c's float read at a stride-8 table inside a record, `FLD(p + FLD(p, u32, N) * 8, f32, C)`, written as an element of a member array of a record with the table at offset C. GCC 2.7.2 then adds the base first (`addu $v0, $s0, $v0`), where the byte sum gives index first. Case: a 180-instruction N64 path follower (-O2 -g), four reads: 80 -> 60, and 0 with store_before_counter_step.",
+  "description": "A float read or written at a stride-8 or stride-12 table inside a record, m2c's `FLD(p + FLD(p, u32, N) * 8, f32, C)` or a byte sum `*(f32 *) (p + C + i * 0xC)` (also `(p + (C + i * 0xC))`), written as an element of a member array of a record with the table at offset C. GCC 2.7.2 then adds the base first (`addu $v0, $s0, $v0`, or a loop-hoisted `addu $s0, $s1, $v0`), where the byte sum gives index first. Cases: a 180-instruction N64 path follower (-O2 -g), four reads: 80 -> 60, and 0 with store_before_counter_step; a 650-instruction N64 collision responder (KMC GCC 2.7.2 -O2), a Vec3 array indexed by a parameter, six sites: 5 -> 0.",
   "families": [
     "stride8_float_record_element"
   ],
@@ -20,6 +20,22 @@
     {
       "match": "FLD\\((?P<p>@IDENT@) \\+ (?P<i>FLD\\((?P=p), u32, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)) \\* 8, f32, (?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)",
       "replace": "((struct { char pad[{c}]; struct { f32 v; f32 w; } e[1]; } *) {p})->e[{i}].v"
+    },
+    {
+      "match": "\\*\\(f32 \\*\\) \\((?P<p>@IDENT@) \\+ (?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+)) \\+ (?P<i>@IDENT@) \\* (?:8|0x8)\\)",
+      "replace": "((struct { char pad[{c}]; struct { f32 v; f32 w; } e[1]; } *) {p})->e[{i}].v"
+    },
+    {
+      "match": "\\*\\(f32 \\*\\) \\((?P<p>@IDENT@) \\+ \\((?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+)) \\+ (?P<i>@IDENT@) \\* (?:8|0x8)\\)\\)",
+      "replace": "((struct { char pad[{c}]; struct { f32 v; f32 w; } e[1]; } *) {p})->e[{i}].v"
+    },
+    {
+      "match": "\\*\\(f32 \\*\\) \\((?P<p>@IDENT@) \\+ (?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+)) \\+ (?P<i>@IDENT@) \\* (?:12|0xC|0xc)\\)",
+      "replace": "((struct { char pad[{c}]; struct { f32 v; f32 w; f32 x; } e[1]; } *) {p})->e[{i}].v"
+    },
+    {
+      "match": "\\*\\(f32 \\*\\) \\((?P<p>@IDENT@) \\+ \\((?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+)) \\+ (?P<i>@IDENT@) \\* (?:12|0xC|0xc)\\)\\)",
+      "replace": "((struct { char pad[{c}]; struct { f32 v; f32 w; f32 x; } e[1]; } *) {p})->e[{i}].v"
     }
   ],
   "children": {
