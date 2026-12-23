@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "id": "arm_block_locals_and_tail_into_arms",
+  "description": "A block that declares one to four scalars, runs an `if`/`else` that sets them and ends with plain statements using them (`{ s32 a; s32 b; if (c) { a = p->x; .. } else { a = p->x; .. } b = p->y; .. p->x = a; }`), written with the declarations at the head of each arm and the closing statements at the end of each arm. Same meaning. KMC GCC 2.7.2 -O2 -g then gives each arm's locals to local-alloc (block-local pseudos) instead of one global pseudo that conflicts with the a0 taken as the float conversion's scratch, and jump2 cross-jumps the copied tail back to the target's one run. Only together: the tail alone (block_tail_into_if_arms) is worse. A 133-instruction N64 voice-envelope approach update: 30 -> 0.",
+  "families": [
+    "arm_block_locals_and_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<d1>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v1>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<d2>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v2>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<d3>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v3>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<d4>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v4>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<i>[ \\t]*)if[ \\t]*(?P<c>\\([^;{}]*\\))[ \\t]*\\{[ \\t]*\\n(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>@BODY@)\\}[ \\t]*\\n(?P<tail>(?P=i)[^{}:]*;[ \\t]*\\n)(?=[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{open}{i}if {c} {\n{d1}{d2}{d3}{d4}{a}{tail}{i}} else {\n{d1}{d2}{d3}{d4}{b}{tail}{i}}\n"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<d1>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v1>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<d2>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v2>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<d3>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v3>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<i>[ \\t]*)if[ \\t]*(?P<c>\\([^;{}]*\\))[ \\t]*\\{[ \\t]*\\n(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>@BODY@)\\}[ \\t]*\\n(?P<tail>(?P=i)[^{}:]*;[ \\t]*\\n)(?=[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{open}{i}if {c} {\n{d1}{d2}{d3}{a}{tail}{i}} else {\n{d1}{d2}{d3}{b}{tail}{i}}\n"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<d1>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v1>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<d2>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v2>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<i>[ \\t]*)if[ \\t]*(?P<c>\\([^;{}]*\\))[ \\t]*\\{[ \\t]*\\n(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>@BODY@)\\}[ \\t]*\\n(?P<tail>(?P=i)[^{}:]*;[ \\t]*\\n)(?=[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{open}{i}if {c} {\n{d1}{d2}{a}{tail}{i}} else {\n{d1}{d2}{b}{tail}{i}}\n"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<d1>[ \\t]*(?:s32|u32|s16|u16|s8|u8|f32|f64|int|float)[ \\t]+(?P<v1>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<i>[ \\t]*)if[ \\t]*(?P<c>\\([^;{}]*\\))[ \\t]*\\{[ \\t]*\\n(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>@BODY@)\\}[ \\t]*\\n(?P<tail>(?P=i)[^{}:]*;[ \\t]*\\n)(?=[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{open}{i}if {c} {\n{d1}{a}{tail}{i}} else {\n{d1}{b}{tail}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "arm_block_locals_and_tail_into_arms"
+  }
+}
