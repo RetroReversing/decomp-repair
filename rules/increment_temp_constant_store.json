@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "increment_temp_constant_store",
+  "description": "A counter's increment split into a temporary around a constant store, `t = x + 1; y = 19; x = t;` (also inside a `do {} while (0)`), written as the constant through a block local and then `x++`: `{ s32 stored_constant = 19; y = stored_constant; } x++;`. agbcc loads the constant into a register before it takes the store's address (`movs r1, #0x13; mov r0, ip; adds r0, #0xe0`), and the address of `x` is taken afresh afterwards. Either edit alone is worse or no better. GBA, old_agbcc -mthumb-interwork -O2, a 38-instruction object state setter: 680 -> 0 (each alone: 820, no gain).",
+  "families": [
+    "increment_temp_constant_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do[ \\t]*\\{[ \\t]*)?(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?:\\(s32\\)[ \\t]*)?\\(?(?P<lv>[^;{}\\n]+?)[ \\t]*\\+[ \\t]*1\\)?;(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?[ \\t]*\\n[ \\t]*(?P<store>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*(?P=lv)[ \\t]*=[ \\t]*(?P=t);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "store",
+            "from": [
+              "lv"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{ s32 stored_constant = {k}; {store} = stored_constant; }\n{lead}{lv}++;"
+    }
+  ],
+  "children": {
+    "all": "increment_temp_constant_store"
+  }
+}
