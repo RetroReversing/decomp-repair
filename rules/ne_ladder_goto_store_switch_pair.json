@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ne_ladder_goto_store_switch_pair",
+  "description": "KMC GCC 2.7.2: a flag-guarded set half and a clear half, both m2c ladders `if (v != A) { if (v != 0) { if (v != C) return; .. } .. } ..` over one selector, where the set arms are `var = e; goto L;` into the store of the clear half's last arm (`var = x; L: G = var;`): both written as `switch ((u32) v)` with cases 0, A, C, each arm storing for itself (a set arm returns, as the shared store ended the function; a value outside the cases returns from the set half). Only at the function's tail. nested_ne_three_case_switch_gcc takes a plain `== C` ladder, m2c_shared_store_goto_arms a shared constant store. Case: a 51-instruction N64 flag setter, 1670 -> 0.",
+  "families": [
+    "ne_ladder_goto_store_switch_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beqz"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<f>[^;{}\\n]+)\\)\\s*\\{[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>0)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}\\s*(?P<var>var_\\w+)\\s*=\\s*(?P<ec>[^;{}\\n]+?)\\s*;\\s*goto\\s+(?P<lab>\\w+)\\s*;\\s*\\}\\s*(?P=var)\\s*=\\s*(?P<eb>[^;{}\\n]+?)\\s*;\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*(?P=var)\\s*=\\s*(?P<ea>[^;{}\\n]+?)\\s*;\\s*goto\\s+(?P=lab)\\s*;\\s*\\}\\s*(?P=lead)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=a)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=b)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=c)\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}[ \\t]*\\n(?P<pre>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=l2)\\})[\\s\\S])*)(?<![\\w.>])(?P=var)\\s*=\\s*(?P<x>[^;{}\\n]+?)\\s*;\\s*(?P=lab)\\s*:\\s*(?P<lhs>[^;{}\\n=]+?)\\s*=\\s*(?P=var)\\s*;(?P<post>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*^(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}(?=[\\s}]*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$zero, (?:0x)?0*{a}\\nbeq (?P<s>\\$\\w+), (?P=t), (?P<la>\\S+)\\n(?:nop\\n)?beqz (?P=s), (?P<lb>\\S+)\\n(?:nop\\n)?addiu (?P<u>\\$\\w+), \\$zero, (?:0x)?0*{c}\\nbeq (?P=s), (?P=u), (?P<lc>\\S+)\\n[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lc):"
+        }
+      ],
+      "replace": "{lead}if ({f}) {\n{lead}switch ((u32) {v}) {\n{lead}case {b}:\n{lead}    {lhs} = {eb};\n{lead}    return;\n{lead}case {a}:\n{lead}    {lhs} = {ea};\n{lead}    return;\n{lead}case {c}:\n{lead}    {lhs} = {ec};\n{lead}    return;\n{lead}}\n{lead}return;\n{lead}}\n{lead}switch ((u32) {v}) {\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {c}:\n{pre}{lhs} = {x};{post}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ne_ladder_goto_store_switch_pair"
+  }
+}
