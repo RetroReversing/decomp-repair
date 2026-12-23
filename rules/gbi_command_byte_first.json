@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "gbi_command_byte_first",
-  "description": "A display-list command word as the gbi macros write it: the command byte first, `0xED000000 | (x) | (y)`. m2c writes that constant last, and GCC 2.7.2 -g then joins the three terms in another order: the macro's order gives `or y, y, op` before `or x, x, y`. Case: a 51-instruction N64 scissor command built from float globals (KMC GCC 2.7.2 -O2 -g), 430 -> 0 in one child.",
+  "description": "A display-list command word as the gbi macros write it: the command byte first, `0xED000000 | (x) | (y)`. m2c writes that constant last, and GCC 2.7.2 -g then joins the three terms in another order: the macro's order gives `or y, y, op` before `or x, x, y`. Case: a 51-instruction N64 scissor command built from float globals (KMC GCC 2.7.2 -O2 -g), 430 -> 0 in one child. The listing drops the constant's leading zero (`lui $a0, (0x1000000 >> 16)` for a `0x01000000` G_VTX word), so the guard reads the constant without it. Case: an 83-instruction N64 vertex-batch draw (KMC GCC 2.7.2 -O2 -g), 681 -> 326.",
   "families": [
     "gbi_command_byte_first",
     "gbi_command_byte_first_one"
@@ -19,19 +19,19 @@
   ],
   "sites": [
     {
-      "match": "(?P<pre>(?:[(,]|(?<![=!<>])=|\\breturn\\b)\\s*)(?P<a>@PARENS@)\\s*\\|\\s*(?P<b>@PARENS@)\\s*\\|\\s*(?P<k>0x[0-9A-F]{2}000000)\\b(?=\\s*[,);])",
+      "match": "(?P<pre>(?:[(,]|(?<![=!<>])=|\\breturn\\b)\\s*)(?P<a>@PARENS@)\\s*\\|\\s*(?P<b>@PARENS@)\\s*\\|\\s*(?P<k>0x0*(?P<h>[0-9A-F]{1,2}000000))\\b(?=\\s*[,);])",
       "where": [
         {
-          "asm_matches": "^lui \\$\\w+, \\({k} >> 16\\)$"
+          "asm_matches": "^lui \\$\\w+, \\(0x{h} >> 16\\)$"
         }
       ],
       "replace": "{pre}{k} | {a} | {b}"
     },
     {
-      "match": "(?P<pre>(?:[(,]|(?<![=!<>])=|\\breturn\\b)\\s*)(?P<a>@PARENS@)\\s*\\|\\s*(?P<k>0x[0-9A-F]{2}000000)\\b(?=\\s*[,);])",
+      "match": "(?P<pre>(?:[(,]|(?<![=!<>])=|\\breturn\\b)\\s*)(?P<a>@PARENS@)\\s*\\|\\s*(?P<k>0x0*(?P<h>[0-9A-F]{1,2}000000))\\b(?=\\s*[,);])",
       "where": [
         {
-          "asm_matches": "^lui \\$\\w+, \\({k} >> 16\\)$"
+          "asm_matches": "^lui \\$\\w+, \\(0x{h} >> 16\\)$"
         }
       ],
       "replace": "{pre}{k} | {a}"
