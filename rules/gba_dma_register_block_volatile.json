@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "gba_dma_register_block_volatile",
+  "description": "A GBA/DS DMA transfer m2c wrote as three plain stores to a channel's registers from a plain stack temp: the SDK macro (DmaFill16/DmaCopy) stores a volatile temp's address, the destination and the control word through volatile registers and reads the control word back. The temp is declared volatile (a two-element array becomes a scalar), the three stores go through volatile pointers, and the discarded read is added, all in one child since each alone scores worse. A GBA allocator that zero-fills its block with DMA3 (old_agbcc -O2): 220 -> 25, then 0 with thumb_void_returns_call_result.",
+  "families": [
+    "gba_dma_register_block_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s16|u16|s32|u32)[ \\t]+(?P<tmp>@IDENT@)(?:\\[\\d+\\])?;(?P<mid>[\\s\\S]*?\\n)(?P<l2>[ \\t]*)(?P=tmp)(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^;{}]+);(?P<mid2>[\\s\\S]*?\\n)(?P<l3>[ \\t]*)M2C_FIELD\\((?P<a0>[^;{}]*?),[ \\t]*(?:s16|u16|s32|u32)[ \\t]*\\*\\*,[ \\t]*0\\)[ \\t]*=[ \\t]*&?(?P=tmp);(?P<mid3>[\\s\\S]*?\\n)(?P<l4>[ \\t]*)M2C_FIELD\\((?P<a1>[^;{}]*?),[ \\t]*s32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*=[ \\t]*(?P<dst>[^;{}]+);(?P<mid4>[\\s\\S]*?\\n)(?P<l5>[ \\t]*)M2C_FIELD\\((?P<a2>[^;{}]*?),[ \\t]*s32[ \\t]*\\*,[ \\t]*8\\)[ \\t]*=[ \\t]*(?P<ctl>0x[89A-Fa-f][0-9A-Fa-f]{7});",
+      "where": [
+        {
+          "asm_matches": "^str r\\d+, \\[(?P<b>r\\d+), #(?:0x0?)?8\\]\\nldr r\\d+, \\[(?P=b), #(?:0x0?)?8\\]$"
+        }
+      ],
+      "replace": "{lead}volatile {ty} {tmp};{mid}{l2}{tmp} = {val};{mid2}{l3}M2C_FIELD({a0}, volatile {ty} * volatile *, 0) = &{tmp};{mid3}{l4}M2C_FIELD({a1}, volatile s32 *, 4) = {dst};{mid4}{l5}M2C_FIELD({a2}, volatile s32 *, 8) = {ctl};\n{l5}M2C_FIELD({a2}, volatile s32 *, 8);"
+    }
+  ],
+  "children": {
+    "all": "gba_dma_register_block_volatile"
+  }
+}
