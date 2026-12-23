@@ -54,7 +54,7 @@ fn matching(clean: &[char], opening: usize) -> Option<usize> {
 
 pub fn after_declarations(clean: &[char], mut cursor: usize, end: usize) -> usize {
     let r = re(&format!(
-        r"\s*(?:typedef\b[^;]*?\{{[^{{}}]*\}}\s*{IDENT}\s*;|{TYPE}\s+\**\s*{IDENT}\b[^;(){{}}=]*(?:=[^;(){{}}]*)?;|{TYPE}\s*\(\s*\*\s*{IDENT}\s*\)\s*\([^;(){{}}]*\)\s*;)"
+        r"\s*(?:typedef\b[^;]*?\{{[^{{}}]*\}}\s*{IDENT}\s*;|{TYPE}\s+\**\s*{IDENT}\b[^;(){{}}=]*(?:=[^;{{}}]*)?;|{TYPE}\s*\(\s*\*\s*{IDENT}\s*\)\s*\([^;(){{}}]*\)\s*;)"
     ));
     let control = re(CONTROL);
     loop {
@@ -171,5 +171,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_initializer_that_starts_with_a_cast_is_still_a_declaration() {
+        let body: Vec<char> = "\n    u16 a = (u32) x * y;\n    s32 b;\n\n    b = 1;\n".chars().collect();
+        let end = after_declarations(&body, 0, body.len());
+        assert_eq!(body[end..].iter().collect::<String>().trim_start(), "b = 1;\n");
     }
 }

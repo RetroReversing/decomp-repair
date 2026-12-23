@@ -151,6 +151,44 @@ fn top_tested_ranges(part: &View) -> Vec<(usize, usize, usize)> {
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut out = merges(source, name);
     out.extend(suffix_pairs_together(source, name).map(|child| (FAMILY.to_string(), child)));
+    out.extend(goto_pairs(source, name).into_iter().map(|child| (FAMILY.to_string(), child)));
+    out
+}
+
+/// Two same-typed integer locals of a function made of `goto`s, written as one, in the place of the one declared
+/// first: IDO `-O1` gives register locals their registers in declaration order, so which declaration stays matters.
+/// The merges above read lives from the text's order, which gotos break (a length and the token it came from, one
+/// register in the target). Liveness over the jumps is not worked out: each local need only be set before the text
+/// first reads it, and the judge refuses a pair whose lives do cross.
+fn goto_pairs(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    if re(r"\bgoto\b").search(part.body(), 0).is_none() {
+        return vec![];
+    }
+    let declaration = re(r"(?<=[\n;{])[ \t]*((?:register[ \t]+)?(?:s8|u8|s16|u16|s32|u32|int))[ \t]+([A-Za-z_]\w*)[ \t]*;[ \t]*\n");
+    let mut locals: Vec<(Text, Text, (usize, usize))> = vec![];
+    for m in finditer(&declaration, &part.clean, part.opening + 1, part.end) {
+        let (kind, local) = (group(&part.clean, &m, 1).to_vec(), group(&part.clean, &m, 2).to_vec());
+        let mention = re(&format!(r"(?<![\w.>]){}\b", esc(&local)));
+        let uses: Vec<usize> = finditer(&mention, &part.clean, m[1].unwrap(), part.end).iter().map(|u| u[0].unwrap()).collect();
+        let written = uses.first().is_some_and(|&at| re(r"\w+\s*=(?!=)").match_at(&part.clean, at).is_some());
+        if written && !address_taken(part.body(), &local) {
+            locals.push((kind, local, span(&m, 0)));
+        }
+    }
+    let mut out = vec![];
+    for (i, (kind, keep, _)) in locals.iter().enumerate() {
+        for (other, gone, at) in &locals[i + 1..] {
+            if other != kind || out.len() >= HOIST_LIMIT {
+                continue;
+            }
+            let mut edits: Vec<Edit> = vec![(at.0, at.1, vec![])];
+            for u in finditer(&re(&format!(r"(?<![\w.>]){}\b", esc(gone))), &part.clean, at.1, part.end) {
+                edits.push((u[0].unwrap(), u[1].unwrap(), keep.clone()));
+            }
+            out.push(apply(source, &edits));
+        }
+    }
     out
 }
 
@@ -385,5 +423,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod goto_pair_tests {
+    use super::*;
+
+    #[test]
+    fn merges_register_locals_across_gotos_into_the_first_place() {
+        let src = "void f(u8 *s, u8 *d) {\n    register u32 cnt;\n    register u8 *ref;\n    register u32 tok;\n\nnext:\n    tok = *s++;\n    cnt = tok & 0x1F;\n    do {\n        *d++ = *s++;\n    } while (--cnt != 0);\n    if (*s) {\n        goto next;\n    }\n}\n";
+        let got: Vec<String> = variants(&src.chars().collect::<Vec<_>>(), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
+        assert!(got.iter().any(|c| c.contains("register u32 cnt;\n    register u8 *ref;\n\n") && c.contains("cnt = cnt & 0x1F;")), "{got:#?}");
     }
 }

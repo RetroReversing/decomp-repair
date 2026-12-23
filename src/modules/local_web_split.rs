@@ -491,6 +491,67 @@ pub fn apply(source: &[char], plans: &[&Plan], drop_register: bool, taken: &mut 
     out
 }
 
+/// A scratch pointer declared in an inner block, hoisted to the function's declarations with the locals nothing reads
+/// dropped (a pad array whose room the split's homes take, and names a declaration list leaves unmentioned), so the
+/// split can take it. Each of these is worse alone, so they only go with the split. `None`: no inner pointer.
+fn hoisted_scratch(source: &[char], name: &[char]) -> Option<Text> {
+    let sp = find(source, name)?;
+    let clean = blank(source);
+    let opening = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0)?;
+    let end = close(&clean, opening, '{', '}')?;
+    let pointer = re_m(r"^[ \t]*((?!(?:return|goto|else|case|default|break|continue)\b)[A-Za-z_]\w*[ \t]*\*+[ \t]*([A-Za-z_]\w*))[ \t]*;[ \t]*\n");
+    let mentions_of = |name: &[char]| re(&format!(r"(?<![\w.>]){}\b", esc(name))).find_all(slice(&clean, opening, end)).len();
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    let mut moved: Text = vec![];
+    for m in finditer(&pointer, &clean, opening + 1, end) {
+        let (start, stop) = (m[0].unwrap(), m[1].unwrap());
+        let before = &clean[opening + 1..start];
+        let depth = before.iter().filter(|&&c| c == '{').count() as i64 - before.iter().filter(|&&c| c == '}').count() as i64;
+        let local = group(&clean, &m, 2);
+        let declarations = re_m(&format!(r"^[ \t]*(?!(?:return|goto|else|case)\b)[A-Za-z_][\w \t]*[ \t*]{}[ \t]*[;=,\[]", esc(local)));
+        if depth < 1 || declarations.find_all(slice(&clean, opening, end)).len() != 1 {
+            continue;
+        }
+        moved.extend(t(&format!("    {};\n", s(group(source, &m, 1)))));
+        edits.push((start, stop, vec![]));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    // the function's own declarations: drop arrays nothing else mentions and scalars nothing mentions
+    let mut top = super::entry_parameter_copy_repairs::after_declarations(&clean, opening + 1, end);
+    // past the last declaration's newline, so its whole line is among the declarations
+    if clean.get(top) == Some(&'\n') {
+        top += 1;
+    }
+    let array = re_m(r"^[ \t]*[A-Za-z_]\w*[ \t]+([A-Za-z_]\w*)[ \t]*\[[^\]\n]*\][ \t]*;[ \t]*\n");
+    for m in finditer(&array, &clean, opening + 1, top) {
+        if mentions_of(group(&clean, &m, 1)) == 1 {
+            edits.push((m[0].unwrap(), m[1].unwrap(), vec![]));
+        }
+    }
+    let list = re_m(r"^([ \t]*(?:s8|u8|s16|u16|s32|u32|f32|int)[ \t]+)([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*)[ \t]*;[ \t]*\n");
+    for m in finditer(&list, &clean, opening + 1, top) {
+        let names: Vec<Text> = group(&clean, &m, 2).split(|&c| c == ',').map(|n| strip(n).to_vec()).collect();
+        let kept: Vec<String> = names.iter().filter(|n| mentions_of(n) > 1).map(|n| s(n)).collect();
+        if kept.len() < names.len() {
+            let line = if kept.is_empty() { vec![] } else { t(&format!("{}{};\n", s(group(source, &m, 1)), kept.join(", "))) };
+            edits.push((m[0].unwrap(), m[1].unwrap(), line));
+        }
+    }
+    edits.push((top, top, moved));
+    edits.sort_by_key(|e| (e.0, e.1));
+    let mut out: Text = vec![];
+    let mut at = 0;
+    for (start, stop, new) in edits {
+        out.extend_from_slice(&source[at..start]);
+        out.extend(new);
+        at = stop;
+    }
+    out.extend_from_slice(&source[at..]);
+    Some(out)
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let (_clean, plans) = plans_of(source, name, false);
@@ -512,7 +573,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let b = apply(source, &all, true, &mut identifiers(source));
         emit(b, &mut result);
     }
-    let _ = (strip as fn(&[char]) -> &[char], span as fn(&[Option<usize>], usize) -> (usize, usize));
+    if let Some(lifted) = hoisted_scratch(source, name) {
+        let plans = plans_of(&lifted, name, false).1;
+        if !plans.is_empty() {
+            let all: Vec<&Plan> = plans.iter().collect();
+            emit(apply(&lifted, &all, false, &mut identifiers(&lifted)), &mut result);
+        }
+    }
+    let _ = span as fn(&[Option<usize>], usize) -> (usize, usize);
     result
 }
 
@@ -533,5 +601,17 @@ mod loop_top_kill_tests {
         let src = "void f(s32 *p, s32 *q) {\n    s32 v;\n    s32 i;\n    do {\n        v = *p;\n        if (v != 0) {\n            for (i = 0; i < 2; i++) {\n                v = *q;\n                use(tbl[v], v);\n                v = 0;\n                if (find(i)) {\n                    v = 1;\n                }\n                if (v == 0) {\n                    continue;\n                }\n                hit();\n            }\n        }\n        p++;\n    } while (p < q);\n}\n";
         let got = variants(&src.chars().collect::<Vec<_>>(), &['f']);
         assert!(got.iter().any(|(_, t)| { let t: String = t.iter().collect(); t.contains("v_1 = *p;") && t.contains("v_2 = *q;") && t.contains("v_3 = 0;") }), "{:?}", got.iter().map(|(_, t)| t.iter().collect::<String>()).collect::<Vec<_>>());
+    }
+}
+
+#[cfg(test)]
+mod hoisted_scratch_tests {
+    use super::*;
+
+    #[test]
+    fn hoists_splits_and_drops_the_pad_in_one_child() {
+        let src = "void f(s32 **arg0, s32 a) {\n    s32 w0, n, h;\n    s32 tmp[50];\n\n    w0 = a;\n    if (w0) {\n        s32 *p;\n        h = 1;\n        p = *arg0;\n        *arg0 += 2;\n        p[0] = w0;\n        p = *arg0;\n        *arg0 += 2;\n        p[0] = h;\n    }\n}\n";
+        let got: Vec<String> = variants(&src.chars().collect::<Vec<_>>(), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
+        assert!(got.iter().any(|c| c.contains("s32 *p_1;\n    s32 *p_2;\n") && c.contains("s32 w0, h;") && !c.contains("tmp[50]")), "{got:#?}");
     }
 }

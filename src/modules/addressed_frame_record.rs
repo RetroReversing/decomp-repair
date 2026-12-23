@@ -155,7 +155,18 @@ fn address_taken_at(text: &[char], from: usize, at: usize) -> bool {
     while p > from && (text[p - 1] == ' ' || text[p - 1] == '\t') {
         p -= 1;
     }
-    p > from && text[p - 1] == '&' && !(p >= from + 2 && text[p - 2] == '&')
+    if !(p > from && text[p - 1] == '&' && !(p >= from + 2 && text[p - 2] == '&')) {
+        return false;
+    }
+    // `&sp40[i]` and `&sp40->m` are addresses reached through the pointer `sp40`, not the local's own.
+    let mut after = at;
+    while after < text.len() && word(text[after]) {
+        after += 1;
+    }
+    while after < text.len() && text[after].is_whitespace() {
+        after += 1;
+    }
+    !(text.get(after) == Some(&'[') || (text.get(after) == Some(&'-') && text.get(after + 1) == Some(&'>')))
 }
 
 /// The start of the function definition's first line (its return type's line when that stands alone above the name).
@@ -457,6 +468,12 @@ void f(void)
   g(sp20, sp24);
 }
 ";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn an_element_of_a_pointer_local_is_not_its_address() {
+        let src = "void f(void)\n{\n  s32 sp40;\n  s32 sp44;\n  g(&sp40[1], &sp40->m);\n  sp44 = 1;\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 
