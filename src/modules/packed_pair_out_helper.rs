@@ -250,7 +250,7 @@ fn mentions(clean: &[char], name: &str, from: usize, to: usize) -> Vec<(usize, u
 /// Whether the mention `at` writes the local or takes its address.
 fn writes(clean: &[char], at: (usize, usize)) -> bool {
     re(r"\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)").match_at(clean, at.1).is_some()
-        || re(r"(?:(?<!&)&|\+\+|--)\s*\(*\s*\Z").search(&clean[at.0.saturating_sub(8)..at.0], 0).is_some()
+        || re(r"(?:(?&)|\+\+|--)\s*\(*\s*\Z").search(&clean[at.0.saturating_sub(8)..at.0], 0).is_some()
 }
 
 /// The runs of a block that begin at statement `first`, one per length.
@@ -488,7 +488,7 @@ fn pair(clean: &[char], run: &Run, words: &[&String], end: usize) -> Option<(Cal
     for wanted in [&one, &two] {
         let names: Vec<&String> = live.iter().filter(|(_, v)| packed(v).as_ref() == Some(wanted)).map(|(n, _)| *n).collect();
         // the one whose address the function already takes is the frame word
-        let addressed = |n: &&String| re(&format!(r"&\s*{}\b", n)).search(&clean[run.to..end], 0).is_some();
+        let addressed = |n: &&String| re(&format!(r"(?&)\s*{}\b", n)).search(&clean[run.to..end], 0).is_some();
         let result = *names.iter().find(|n| addressed(n)).unwrap_or(&names[0]);
         if !words.contains(&result) {
             return None;
