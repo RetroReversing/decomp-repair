@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_call_after_if_tree",
+  "description": "A guarded call copied to every arm end of an if tree (`if (g) { if (h) {..} f(); }` in the deepest arm, `else if (g) { f(); }` on the others), written once after the tree with the deepest arm's guard joined by `&&`: GCC threads the second test of g and keeps one jal.",
+  "families": [
+    "guarded_call_after_if_tree"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "if \\((?P<c>[^{};]+)\\) \\{(?P<pre>[^{}]*?)if \\((?P<d>[^{};]+)\\) \\{\\s*if \\((?P<g>[^{};]+)\\) \\{\\s*if \\((?P<h>[^{};]+)\\) \\{(?P<body>@BODY@)\\}\\s*(?P<s>\\w+\\([^{};]*\\);)\\s*\\}\\s*\\} else if \\((?P=g)\\) \\{\\s*(?P=s)\\s*\\}\\s*\\} else if \\((?P=g)\\) \\{\\s*(?P=s)\\s*\\}",
+      "replace": "if ({c}) {{pre}if ({d}) {\nif (({g}) && ({h})) {{body}}\n}\n}\nif ({g}) {\n{s}\n}"
+    }
+  ],
+  "children": {
+    "all": "guarded_call_after_if_tree"
+  }
+}
