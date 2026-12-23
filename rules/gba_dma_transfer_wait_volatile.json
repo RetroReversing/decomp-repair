@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "gba_dma_transfer_wait_volatile",
+  "description": "A GBA DMA transfer with the interrupt master switch saved and restored (the AgbEEPROM library's DMA3 transfer shape): m2c writes the registers as plain `*(u16 *)0x04000208` and `*(s32 *)0x040000D4` accesses and the wait for the channel's enable bit as an `if` around an empty label and a backward `goto` (sometimes copying the saved switch into a second temporary inside it). The source waits with `while (*(volatile u16 *)0x040000DE & 0x8000) {}` and reads and writes every register through a volatile pointer, all in one child since each part alone scores worse. A 64-instruction GBA transfer under old_agbcc -mthumb-interwork -O1: 1070 -> 805 with the loop alone, 1855 with the volatile accesses alone, 0 with both (under -O2 no form of it is exact).",
+  "families": [
+    "gba_dma_transfer_wait_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh",
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*0x8000[ \\t]*&[ \\t]*M2C_FIELD\\(\\(void \\*\\)0x0?40000[B-Db-d][048Cc],[ \\t]*u16[ \\t]*\\*,[ \\t]*2\\)[ \\t]*\\)[ \\t]*\\{[\\s]*(?P<cp>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@);[\\s]*(?P<lb>@IDENT@):[ \\t]*(?:\\{[\\s]*\\})?[\\s]*if[ \\t]*\\([ \\t]*\\*\\(u16 \\*\\)(?P<a>0x0?4000[0-3][0-9A-Fa-f]{2})[ \\t]*&[ \\t]*0x8000[ \\t]*\\)[ \\t]*\\{?[\\s]*goto[ \\t]+(?P=lb);[\\s]*\\}?[ \\t]*\\n?[ \\t]*\\}(?P<gap>[\\s]*?\\n)(?P<l2>[ \\t]*)\\*\\(u16 \\*\\)(?P<ime>0x0?4000[0-3][0-9A-Fa-f]{2})[ \\t]*=[ \\t]*(?P=cp);",
+      "replace": "{lead}while (*(volatile u16 *){a} & 0x8000) {\n{lead}}{gap}{l2}*(volatile u16 *){ime} = {src};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*0x8000[ \\t]*&[ \\t]*M2C_FIELD\\(\\(void \\*\\)0x0?40000[B-Db-d][048Cc],[ \\t]*u16[ \\t]*\\*,[ \\t]*2\\)[ \\t]*\\)[ \\t]*\\{[\\s]*(?P<lb>@IDENT@):[ \\t]*(?:\\{[\\s]*\\})?[\\s]*if[ \\t]*\\([ \\t]*\\*\\(u16 \\*\\)(?P<a>0x0?4000[0-3][0-9A-Fa-f]{2})[ \\t]*&[ \\t]*0x8000[ \\t]*\\)[ \\t]*\\{?[\\s]*goto[ \\t]+(?P=lb);[\\s]*\\}?[ \\t]*\\n?[ \\t]*\\}",
+      "replace": "{lead}while (*(volatile u16 *){a} & 0x8000) {\n{lead}}"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)(?P<a>0x0?4000[0-3][0-9A-Fa-f]{2}),[ \\t]*(?P<t>u16|s16|u32|s32)[ \\t]*\\*,[ \\t]*0\\)",
+      "replace": "*(volatile {t} *){a}"
+    },
+    {
+      "match": "\\*\\((?P<t>u16|s16|u32|s32) \\*\\)(?P<a>0x0?4000[0-3][0-9A-Fa-f]{2})\\b",
+      "replace": "*(volatile {t} *){a}"
+    }
+  ],
+  "children": {
+    "all": "gba_dma_transfer_wait_volatile"
+  }
+}
