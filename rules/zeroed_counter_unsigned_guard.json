@@ -1,30 +1,27 @@
 {
   "schema": 1,
   "id": "zeroed_counter_unsigned_guard",
-  "description": "A guarded do-while whose counter was just cleared, `i = 0; if ((u32) n > 0U) { .. do { .. } while (i < n); }`, with the guard written as the loop's own first test, `if (i < (u32) n)`. GCC folds `> 0U` to a `beqz` on the bound; comparing the zeroed counter instead keeps the unsigned compare, `sltu $v0, zero-register, n; beqz $v0`, as a `for` loop's entry test does. The counter is 0 there, so both are the same program (a signed bound keeps its unsigned reading through the cast). zeroed_counter_guard covers the signed `> 0` guard only. Case: a 92-instruction N64 table loader (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 105 -> 0.",
+  "description": "A guarded do-while whose counter was just cleared, `i = 0; if ((u32) n > 0U) { .. do { .. } while (i < n); }`, with the guard written as the loop's own first test, `if (i < (u32) n)`. GCC folds `> 0U` to a `beqz` on the bound; comparing the zeroed counter instead keeps the unsigned compare, `sltu $v0, zero-register, n; beqz $v0`, as a `for` loop's entry test does. The counter is 0 there, so both are the same program (a signed bound keeps its unsigned reading through the cast). zeroed_counter_guard covers the signed `> 0` guard only. Case: a 92-instruction N64 table loader (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 105 -> 0. Thumb writes the same as `cmp r5, r6; bhs` where the folded `> 0U` is `cmp r6, #0; beq`; there the back test may still be m2c's `if (i < n) { goto loop; }`. Case: a 30-instruction GBA frame wait loop (old_agbcc -O2), with thumb_literal_bound_inline_value 700 -> 0.",
   "families": [
     "zeroed_counter_unsigned_guard"
   ],
   "archs": [
-    "mips"
+    "mips",
+    "arm"
   ],
   "order": 63,
-  "gate": [
-    {
-      "asm_has": [
-        "sltu"
-      ]
-    }
-  ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<mid>(?:(?!\\b(?P=i)\\b|[{}])[\\s\\S])*?\\n[ \\t]*)if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?(?P<e>\\([^;{}]*?\\)|[A-Za-z_]\\w*)[ \\t]*>[ \\t]*0[uU][ \\t]*\\)(?=[ \\t]*\\{[\\s\\S]*?\\bwhile[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<)",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<mid>(?:(?!\\b(?P=i)\\b|[{}])[\\s\\S])*?\\n[ \\t]*)if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?(?P<e>\\([^;{}]*?\\)|[A-Za-z_]\\w*)[ \\t]*>[ \\t]*0[uU][ \\t]*\\)(?=[ \\t]*\\{[\\s\\S]*?(?:\\bwhile[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<|\\bif[ \\t]*\\([ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*(?P=i)[ \\t]*<[^;{}]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*goto\\b))",
       "where": [
         {
           "declared_type": {
             "group": "i",
             "kind": "integer"
           }
+        },
+        {
+          "asm_matches": "^(?:sltu |cmp r\\d+, r\\d+\\nb(?:cs|hs) )"
         }
       ],
       "replace": "{lead}{i} = 0;{mid}if ({i} < (u32) {e})"
