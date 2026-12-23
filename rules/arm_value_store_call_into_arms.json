@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_value_store_call_into_arms",
+  "description": "A function ending `if (c) { .. v = A; .. } else { .. v = B; .. } G = v; f(..);` (a local each arm sets, stored once after the join and followed by a call) written with the store and the call at the end of both arms: same stores and calls on every path. Under KMC GCC 2.7.2 -g jump2 cross-jumps the arms' identical store and call back into one copy, while the call's argument setup (`lw $a0; addiu $a1; addiu $a2`) stays in each arm, ahead of its stores, as the target has it. call_into_each_arm declines it (the arms assign no argument) and join_call_into_both_arms needs a then-arm that is one call. It is neutral by itself when the arguments are read through casts (the arm's stores may alias them): const_read then walk_shape_chain (or a struct member read) finishes. Case: an N64 node draw callback that picks an alpha value (40 instructions, KMC GCC 2.7.2 -O2 -g): 815 -> 815, const_read 290, walk_shape_chain 0.",
+  "families": [
+    "arm_value_store_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>\\([^\\n{;]*\\))[ \\t]*\\{(?P<then>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?(?<![\\w.>])(?P<v>@IDENT@)[ \\t]*=(?!=)(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{(?P<body>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?(?<![\\w.>])(?P=v)[ \\t]*=(?!=)(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<store>[^\\n;{}=()]+=[ \\t]*(?P=v)[ \\t]*;)[ \\t]*\\n(?P=lead)(?P<call>@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)[ \\t]*(?=\\n\\})",
+      "replace": "{lead}if {cond} {{then}\n{lead}    {store}\n{lead}    {call}\n{lead}} else {{body}\n{lead}    {store}\n{lead}    {call}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_value_store_call_into_arms"
+  }
+}
