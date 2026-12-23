@@ -1,6 +1,9 @@
 //! member_width_local.py: a word local that only ever holds a byte or halfword struct member (and small constants),
 //! declared that narrow. `variants` answers `None` where Python raises (`int('08', 0)` on a constant written with a
 //! leading zero, or one beyond 128 bits): keep the Python there.
+//!
+//! The declaration may set the local (`s32 id = e->id;`): its value is one of the assignments read. A GBA function
+//! (old_agbcc -mthumb-interwork -O2) that kept a `u8` member that way: 560 -> 0.
 use super::csource::{blank, find, strip};
 use super::pattern_repairs::{close, IDENT};
 use super::wave3_m_util::{finditer, fullmatch, grp, int0, span};
@@ -118,7 +121,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
     let members = member_types(&joined);
     let s1c = s1.min(clean.len());
     let body = &clean[opening..s1c];
-    let word = rx(&[&cs(&format!(r"^([ \t]*)(s32|int|signed int)([ \t]+)({IDENT})[ \t]*;"))], MULTILINE);
+    let word = rx(&[&cs(&format!(r"^([ \t]*)(s32|int|signed int)([ \t]+)({IDENT})[ \t]*(?:;|=(?!=))"))], MULTILINE);
     let mut out: Vec<(String, Text)> = vec![];
     for d in finditer(&word, &clean, opening, s1c) {
         let kind = held(body, grp(&clean, &d, 4).unwrap(), &members).ok()?;
@@ -145,5 +148,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &[]).unwrap().iter().map(|(_, t)| string(t)).collect()
+    }
+
+    const HEAD: &str = "typedef struct { u8 pad0[2]; u8 id; s32 kind; } Ent;\n";
+
+    #[test]
+    fn a_local_set_in_its_declaration_takes_the_members_width() {
+        let src = format!("{HEAD}void f(Ent *e) {{\n    s32 id = e->id;\n    s32 kind = e->kind;\n    if (id != 0xFF) {{\n        g(id, kind);\n    }}\n}}\n");
+        assert_eq!(run(&src), vec![src.replace("s32 id =", "u8 id =")]);
+    }
+
+    #[test]
+    fn a_wider_value_a_step_or_a_second_declarator_keeps_the_word() {
+        for body in ["s32 id = e->id;\n    id = e->kind;", "s32 id = e->id;\n    id++;", "s32 id = e->id, n;", "s32 id = e->id + 1;", "s32 id = 0x1FF;\n    id = e->id;"] {
+            assert!(run(&format!("{HEAD}void f(Ent *e) {{\n    {body}\n    g(id);\n}}\n")).is_empty(), "{body}");
+        }
     }
 }
