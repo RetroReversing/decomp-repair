@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_range_diamond_to_value_helper",
+  "description": "A random-range diamond written out at each use (`if (a < b) v = F(G(), b - a) + a; else if (b < a) v = F(G(), a - b) + b; else v = a;`) beside a `static inline u32 R(u32 n) { return F(G(), n); }` wrapper: a second static inline with a `return` in each arm, called at every use. Only the helper form gives agbcc's registers.",
+  "families": [
+    "thumb_range_diamond_to_value_helper"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<wrapper>[ \\t]*static\\s+inline\\s+u32\\s+(?P<one>@IDENT@)\\(\\s*u32\\s+(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*return\\s+(?P<draw>@IDENT@)\\(\\s*(?P<seed>@IDENT@)\\(\\)\\s*,\\s*(?P=n)\\s*\\)\\s*;\\s*\\}[ \\t]*\\n)",
+      "replace": "{wrapper}static inline u32 repair_range_{draw}(u32 low, u32 high) { if (low < high) return {one}(high - low) + low; if (high < low) return {one}(low - high) + high; return low; }\n",
+      "required": true
+    },
+    {
+      "match": "\\{\\s*u32\\s+(?P<a>@IDENT@)\\s*=\\s*(?P<x>[\\w.>-]+)\\s*,\\s*(?P<b>@IDENT@)\\s*=\\s*(?P<y>[\\w.>-]+)\\s*;\\s*if\\s*\\(\\s*(?P=a)\\s*<\\s*(?P=b)\\s*\\)\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<draw>@IDENT@)\\(\\s*(?P<seed>@IDENT@)\\(\\)\\s*,\\s*(?P=b)\\s*-\\s*(?P=a)\\s*\\)\\s*\\+\\s*(?P=a);\\s*else if\\s*\\(\\s*(?P=b)\\s*<\\s*(?P=a)\\s*\\)\\s*(?P=v)\\s*=\\s*(?P=draw)\\(\\s*(?P=seed)\\(\\)\\s*,\\s*(?P=a)\\s*-\\s*(?P=b)\\s*\\)\\s*\\+\\s*(?P=b);\\s*else\\s+(?P=v)\\s*=\\s*(?P=a);\\s*\\}",
+      "replace": "{v} = repair_range_{draw}({x}, {y});",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_range_diamond_to_value_helper",
+    "require_all_sites": true
+  }
+}
