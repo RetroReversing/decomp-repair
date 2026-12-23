@@ -15,6 +15,12 @@
 //! at the written type and at each narrower type the target loads; and the symbol under the same byte arithmetic (a
 //! table read at an odd offset, or at two widths). With several tables, one child with all of them in each form.
 //!
+//! A read of one member of a record table is drafted at the member's own address (`0x083C46C0`, where the table is at
+//! `0x083C46B8`), which the target never loads: it loads the table's and adds the member's offset to that register before
+//! the scaled index (`ldr r1, =0x083C46B8; adds r1, #8; adds r0, r0, r1`). The table is then named at the target's own
+//! address, with the offset as the second subscript, `D_083C46B8[i][2]`, whether the draft still has the literal or an
+//! earlier child already declared `D_083C46C0[][3]` (a 60-instruction function, 360 -> 0).
+//!
 //! Measured with a GBA game's `old_agbcc -mthumb-interwork -O2`: a 12-instruction leaf 210 -> 0, a 28-instruction
 //! state change reading a 12-byte record table 220 -> 0, a 44-instruction one 220 -> 0 and a 28-instruction one reading
 //! a byte through an `s32` cast 865 -> 0.
@@ -273,17 +279,96 @@ fn narrower(written: &str, loads: &BTreeSet<&'static str>) -> Vec<&'static str> 
 /// (declaration, edits) writing one table's accesses as array elements of `element` (None: each at its written type,
 /// which must be one type).
 fn subscripts(address: u64, found: &[Access], element: Option<&str>) -> Option<(String, Vec<Edit>)> {
+    member_subscripts(address, 0, found, element)
+}
+
+/// `subscripts` for a member `offset` bytes into the rows of the table at `address`.
+fn member_subscripts(address: u64, offset: u64, found: &[Access], element: Option<&str>) -> Option<(String, Vec<Edit>)> {
     let kind = element.unwrap_or(&found[0].kind);
     let stride = found[0].stride;
     if found.iter().any(|a| a.stride != stride || (element.is_none() && a.kind != kind)) || stride % size(kind) != 0 {
         return None;
     }
+    if offset % size(kind) != 0 || offset >= stride {
+        return None;
+    }
     let row = stride / size(kind);
     let symbol = format!("D_{address:08X}");
     let declaration = if row == 1 { format!("extern {kind} {symbol}[];\n") } else { format!("extern {kind} {symbol}[][{row}];\n") };
-    let inner = if row == 1 { "" } else { "[0]" };
+    let inner = if row == 1 { String::new() } else { format!("[{}]", offset / size(kind)) };
     let edits = found.iter().map(|a| (a.from, a.to, cs(&format!("{symbol}[{}]{inner}", a.index)))).collect();
     Some((declaration, edits))
+}
+
+/// The `(table, offset)` pairs of the target: a literal-pool address with a constant added to its register before any
+/// other use, and no pool word of their sum (that one would be the table's own address).
+fn member_bases(asm: &str) -> Vec<(u64, u64)> {
+    let lower = asm.to_ascii_lowercase();
+    let word = re(r"(?:=|\.4byte\s+)(?:0x|d_)(0[238][0-9a-f]{6})\b");
+    let all: Vec<char> = lower.chars().collect();
+    let hex = |digits: &[char]| u64::from_str_radix(&text(digits), 16).ok();
+    let pool: BTreeSet<u64> = finditer(&word, &all, 0, all.len()).iter().filter_map(|m| hex(group(&all, m, 1))).collect();
+    let load = re(r"^\s*ldr\s+(r\d+)\s*,.*=(?:0x|d_)(0[238][0-9a-f]{6})\b");
+    let mut out = vec![];
+    let lines: Vec<Vec<char>> = lower.lines().map(|l| l.chars().collect()).collect();
+    for (at, line) in lines.iter().enumerate() {
+        let Some(m) = load.search(line, 0) else { continue };
+        let register = text(group(line, &m, 1));
+        let Some(address) = hex(group(line, &m, 2)) else { continue };
+        let add = re(&format!(r"^\s*adds?\s+{register}\s*,\s*(?:{register}\s*,\s*)?#\s*(0x[0-9a-f]+|\d+)\s*$"));
+        let named = re(&format!(r"\b{register}\b"));
+        // the first instruction that names the register says how it is used
+        let Some(first) = lines[at + 1..].iter().take(12).take_while(|l| !l.contains(&':')).find(|l| named.search(l, 0).is_some()) else { continue };
+        let Some(offset) = add.search(first, 0).and_then(|m| literal(&text(group(first, &m, 1)))) else { continue };
+        if offset > 0 && !pool.contains(&(address + offset)) && !out.contains(&(address, offset)) {
+            out.push((address, offset));
+        }
+    }
+    out
+}
+
+/// The table declared at a member's address (`extern s32 D_083C46C0[][3];`, `offset` bytes past `address`) declared at
+/// its own, every `D_083C46C0[i][n]` moved on by the member's place. None unless each mention is such an element.
+fn redeclared(source: &[char], clean: &[char], end: usize, address: u64, offset: u64) -> Option<Vec<char>> {
+    let (old, new) = (format!("D_{:08X}", address + offset), format!("D_{address:08X}"));
+    let whole = text(clean);
+    if whole.contains(&new) {
+        return None;
+    }
+    let declaration = re(&format!(r"\bextern\s+(?:const\s+)?(s8|u8|s16|u16|s32|u32)\s+({old})\s*\[\s*\]\s*\[\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\]\s*;"));
+    let m = declaration.search(clean, 0)?;
+    let width = size(&text(group(clean, &m, 1)));
+    let row = literal(&text(group(clean, &m, 3)))?;
+    if offset % width != 0 {
+        return None;
+    }
+    let mut edits: Vec<Edit> = vec![(m[4]?, m[5]?, cs(&new))];
+    let mention = re(&format!(r"\b{old}\b"));
+    let second = re(r"\s*\[\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\]");
+    for hit in finditer(&mention, clean, 0, clean.len()) {
+        let (from, to) = (hit[0]?, hit[1]?);
+        if from == m[4]? {
+            continue;
+        }
+        // another function's use, or the bare address: leave the table where it is
+        let open = to + clean[to..].iter().position(|c| !c.is_whitespace())?;
+        if from >= end || clean[open] != '[' {
+            return None;
+        }
+        let mut depth = 0i32;
+        let close = open + clean[open..].iter().position(|&c| {
+            depth += i32::from(c == '[') - i32::from(c == ']');
+            depth == 0
+        })?;
+        let n = second.match_at(clean, close + 1)?;
+        let place = literal(&text(group(clean, &n, 1)))? + offset / width;
+        if place >= row {
+            return None;
+        }
+        edits.push((from, to, cs(&new)));
+        edits.push((n[2]?, n[3]?, cs(&place.to_string())));
+    }
+    (edits.len() > 1).then(|| edit(source, &edits))
 }
 
 /// (declaration, edits) putting the table's symbol where its address stood.
@@ -302,10 +387,17 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
     let Some((start, _)) = find(source, name) else { return vec![] };
     let mut tables = accesses(&part.clean, part.opening, part.end);
     let whole = text(&part.clean);
+    let mut moved: Vec<(Vec<char>, Vec<char>)> = vec![];
+    let members = member_bases(&text(asm));
+    for &(base, offset) in &members {
+        if let Some(child) = redeclared(source, &part.clean, part.end, base, offset) {
+            moved.push((cs(FAMILY), child));
+        }
+    }
     // A table the source already declares is left to the families that read declarations.
     tables.retain(|address, _| !whole.contains(&format!("D_{address:08X}")));
     if tables.is_empty() {
-        return vec![];
+        return moved;
     }
     let mut line = start;
     while line > 0 && source[line - 1] != '\n' {
@@ -318,7 +410,14 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         edits.push((line, line, cs(&format!("{declarations}\n"))));
         (cs(FAMILY), edit(source, &edits))
     };
-    let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
+    let mut out = moved;
+    for &(base, offset) in &members {
+        if let Some(found) = tables.get(&(base + offset)).filter(|_| !whole.contains(&format!("D_{base:08X}"))) {
+            if let Some(typed) = member_subscripts(base, offset, found, None) {
+                out.push(child(std::slice::from_ref(&typed)));
+            }
+        }
+    }
     if tables.len() > 1 {
         let typed: Vec<_> = tables.iter().filter_map(|(&a, f)| subscripts(a, f, None)).collect();
         if typed.len() > 1 {
@@ -416,6 +515,22 @@ mod tests {
         let source = "void f(s32 i, s32 j) {\n    *(s32 *)(0x02000100 + (i * 8)) = *(s32 *)(0x02000100 + (j * 8));\n}\n";
         let out = children(source, "");
         assert_eq!(out[0], "extern s32 D_02000100[][2];\n\nvoid f(s32 i, s32 j) {\n    D_02000100[i][0] = D_02000100[j][0];\n}\n");
+    }
+
+    const MEMBER: &str = "ldr r1, _08009428 @ =0x083C46B8\nldrb r2, [r4, #0x0C]\nlsls r0, r2, #0x01\nadds r0, r0, r2\nlsls r0, r0, #0x02\nadds r1, #0x08\nadds r0, r0, r1\nldr r0, [r0, #0x00]\n_08009428: .4byte 0x083C46B8\n";
+
+    #[test]
+    fn a_members_address_is_the_tables_with_the_offset_as_a_subscript() {
+        let named = "extern s32 D_083C46C0[][3];\nvoid f(u8 *p) {\n    g(D_083C46C0[p[12]][0]);\n}\n";
+        assert_eq!(children(named, MEMBER), ["extern s32 D_083C46B8[][3];\nvoid f(u8 *p) {\n    g(D_083C46B8[p[12]][2]);\n}\n"]);
+        let drafted = "void f(u8 *p) {\n    g(*(s32 *)(0x083C46C0 + (p[12] * 0xC)));\n}\n";
+        assert_eq!(children(drafted, MEMBER)[0], "extern s32 D_083C46B8[][3];\n\nvoid f(u8 *p) {\n    g(D_083C46B8[p[12]][2]);\n}\n");
+        // past the row, the bare address, the pool holding the sum itself, or no such add: the table stays
+        assert!(children(&named.replace("][0]", "][1]"), MEMBER).is_empty());
+        assert!(children(&named.replace("g(", "h(D_083C46C0); g("), MEMBER).is_empty());
+        assert!(children(named, &format!("{MEMBER}_0800942C: .4byte 0x083C46C0\n")).is_empty());
+        assert!(children(named, &MEMBER.replace("adds r1, #0x08", "adds r1, #0x04")).is_empty());
+        assert!(children(named, &MEMBER.replace("adds r1, #0x08\n", "ldr r3, [r1, #0x00]\nadds r1, #0x08\n")).is_empty());
     }
 
     #[test]

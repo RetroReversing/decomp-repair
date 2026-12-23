@@ -3,7 +3,8 @@
 //! Never into an argument register the target reads before writing it: the parameters after it would move on, and the
 //! register the function works from would be one the C never reads. A two-parameter matrix converter whose phantom
 //! `f32` pushed the output pointer from `$a1` to `$a2` scored closer than the right signature, and every later search
-//! kept the wrong one.
+//! kept the wrong one. The same holds for ARM's `r0`-`r3`, where a float takes an integer register like any word: a GBA
+//! function with two output pointers went 55 -> 5 with a phantom `f32` before the second.
 use super::csource::strip as strip_ws;
 use super::hand_found_support::instructions;
 use super::integer_repair_support::{edit, view};
@@ -38,7 +39,48 @@ fn definition(clean: &[char], name: &[char], opening: usize) -> Option<(usize, u
     Some((end, close))
 }
 
-/// The MIPS integer argument registers (0-3) the code reads before it writes them, up to the first branch or call and
+/// Whether the listing is ARM or Thumb code: MIPS names its registers with a `$`, PowerPC and x86 have none of these.
+fn is_arm(code: &[(Text, Vec<Text>)]) -> bool {
+    let known = re(r"(?:push|pop|bx|ldrs?[bh]?|strs?[bh]?|stmfd|ldmfd|movs)\Z");
+    code.iter().any(|(op, _)| known.match_at(op, 0).is_some()) && !code.iter().any(|(_, args)| args.iter().any(|a| a.contains(&'$')))
+}
+
+/// `live_in_arguments` for ARM and Thumb: `r0`-`r3` read before they are written, up to the first branch or call.
+fn arm_live_in(code: &[(Text, Vec<Text>)]) -> BTreeSet<usize> {
+    let register = re(r"\br([0-3])\b");
+    let numbers = |arg: &[char]| -> Vec<usize> {
+        // a pool load's comment (`@ =0x03000000`) is no operand
+        let end = arg.iter().position(|&c| c == '@' || c == ';').unwrap_or(arg.len());
+        finditer(&register, arg, 0, end).iter().map(|m| arg[m[2].unwrap()].to_digit(10).unwrap() as usize).collect()
+    };
+    let (mut live, mut written) = (BTreeSet::new(), BTreeSet::new());
+    for (op, args) in code {
+        let op: String = op.iter().collect();
+        if op.starts_with('b') && !op.starts_with("bic") {
+            // `bx r1` and `blx r1` read their register, and a call's arguments are the caller's own business
+            break;
+        }
+        // stores, comparisons and register lists read every operand; `push {r0-r3}` homes them, which is no read
+        if op.starts_with("push") || op.starts_with("stm") {
+            continue;
+        }
+        let reads_first = op.starts_with("str") || op.starts_with("cmp") || op.starts_with("cmn") || op.starts_with("tst");
+        // `adds r1, #4` and `ands r1, r2` read their destination too; `movs`, `ldr`, `lsls r1, r2, #4` do not
+        let two = args.len() == 2 && !["mov", "mvn", "neg", "rsb", "ldr", "lds", "adr"].iter().any(|p| op.starts_with(p));
+        let home = op.starts_with("str") && args.get(1).is_some_and(|a| a.windows(2).any(|w| w == ['s', 'p']));
+        for (i, arg) in args.iter().enumerate() {
+            if i > 0 || (reads_first && !home) || two {
+                live.extend(numbers(arg).into_iter().filter(|n| !written.contains(n)));
+            }
+        }
+        if !reads_first {
+            written.extend(args.first().map(|a| numbers(a)).unwrap_or_default());
+        }
+    }
+    live
+}
+
+/// The integer argument registers (0-3) the code reads before it writes them, up to the first branch or call and (MIPS)
 /// its delay slot. Saving one to its home slot on the stack is no read: a compiler does that for a parameter the C
 /// never touches.
 fn live_in_arguments(asm: &[char]) -> BTreeSet<usize> {
@@ -97,7 +139,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         return vec![];
     }
     // each place with the argument word an insertion there takes, and whether only floats come before it
-    let live = live_in_arguments(asm);
+    let code = instructions(asm);
+    let arm = is_arm(&code);
+    let live = if arm { arm_live_in(&code) } else { live_in_arguments(asm) };
     let (wide, float) = (re(r"\b(?:f64|s64|u64|double|long\s+long)\b[^*]*$"), re(r"\b(?:f32|float|f64|double)\b[^*]*$"));
     let (mut ends, mut at) = (vec![], start);
     let (mut word, mut floats) = (0usize, true);
@@ -129,8 +173,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             if kind == "f32" && !f32_seen {
                 continue;
             }
-            // a float after only floats goes in $f14, not in an integer register
-            if live.contains(&word) && !(kind == "f32" && floats && word < 2) {
+            // a float after only floats goes in $f14, not in an integer register (MIPS)
+            if live.contains(&word) && !(!arm && kind == "f32" && floats && word < 2) {
                 continue;
             }
             let ins: Text = format!(", {kind} {UNUSED}").chars().collect();
@@ -183,5 +227,20 @@ mod tests {
         // written first, or only saved to its home: not read
         assert_eq!(inserts("li $a1, 1\nsw $a1, 0x0($a0)\njr $ra\nnop\n").len(), 2);
         assert_eq!(inserts("sw $a1, 0x4($sp)\njr $ra\nnop\n").len(), 2);
+    }
+
+    #[test]
+    fn keeps_an_arm_register_the_target_reads_on_its_parameter() {
+        let source = "typedef float f32;\nvoid f(void *m, s32 *out) {\n    *out = 0;\n}\n";
+        let run = |asm: &str| -> Vec<String> { variants(&cs(source), &cs("f"), &cs(""), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect() };
+        // moved to a saved register, stored through, or stepped: r1 is `out`, and no `f32` may take it
+        for read in ["adds r5, r1, #0", "str r0, [r1]", "adds r1, #4"] {
+            let out = run(&format!("push {{r4, r5, lr}}\nmovs r0, #0\n{read}\npop {{r4, r5, pc}}\n"));
+            assert!(!out.is_empty() && out.iter().all(|t| t.contains("s32 *out, ")), "{read}: {out:?}");
+        }
+        // written first, or never read: the phantom may stand before it
+        for other in ["ldr r1, _08000020 @ =0x03000000\nstr r0, [r1]", "movs r1, #0\nstr r1, [r0]", "bx lr"] {
+            assert!(run(&format!("push {{lr}}\n{other}\n")).iter().any(|t| t.contains("unused_parameter, s32 *out")), "{other}");
+        }
     }
 }
