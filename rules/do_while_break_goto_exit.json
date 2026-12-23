@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "do_while_break_goto_exit",
+  "families": [
+    "do_while_break_goto_exit"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:if[ \\t]*@PARENS@[ \\t]*)?do\\s*)\\{(?P<a>(?:(?!\\b(?:do|for|while|switch|break|break_exit)\\b)[\\s\\S])*?)\\bbreak\\s*;(?P<b>(?:(?!\\b(?:do|for|while|switch|break|break_exit)\\b)[\\s\\S])*?)\\bbreak\\s*;(?P<c>(?:(?!\\b(?:do|for|while|switch|break|break_exit)\\b)[\\s\\S])*?)\\}\\s*while\\s*(?P<cond>@PARENS@)\\s*;",
+      "replace": "{lead}{head}{{a}goto break_exit;{b}goto break_exit;{c}} while {cond};\n{lead}break_exit:;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:if[ \\t]*@PARENS@[ \\t]*)?do\\s*)\\{(?P<a>(?:(?!\\b(?:do|for|while|switch|break|break_exit)\\b)[\\s\\S])*?)\\bbreak\\s*;(?P<b>(?:(?!\\b(?:do|for|while|switch|break|break_exit)\\b)[\\s\\S])*?)\\}\\s*while\\s*(?P<cond>@PARENS@)\\s*;",
+      "replace": "{lead}{head}{{a}goto break_exit;{b}} while {cond};\n{lead}break_exit:;"
+    }
+  ],
+  "children": {
+    "all": "do_while_break_goto_exit"
+  }
+}
