@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_loop_block_split_unshared_constant",
+  "description": "IDO -O2, a loop whose constants and invariants sit in the wrong saved registers (register rows only) and whose target puts one literal in two saved registers before the loop (`lui $fp, (0x80000 >> 16)` and again `lui $s5, ...`). uopt shares a constant only when the types agree, so one of the two equal literals was unsigned (`0x80000u`); and it weighs each value by the basic blocks it lives in, so a block boundary the source had inside a straight run of the loop (an `if (1) {}` left by a macro) moves the whole colouring. Either half alone is worse or far from it, so the rule takes them crossed: one boundary between two plain statements of the loop, with one unsigned literal. The program is the same. Case: an N64 port's 122-instruction spawn loop, IDO 5.3 -O2 -mips2: 2200; the literal alone 2700, the block alone 920, both 0.",
+  "families": [
+    "ido_loop_block_split_unshared_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": ";(?P<gap>[ \\t]*\\n(?P<ind>[ \\t]*))(?=(?!(?:if|for|while|do|switch|return|goto|break|continue|else|case|default)\\b|@IDENT@[ \\t]+\\**@IDENT@|@IDENT@[ \\t]*:)[A-Za-z_*(][^;{}]*;)",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": ";\n{ind}if (1) {}{gap}"
+    },
+    {
+      "match": "(?<![\\w.])(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)(?![\\w.])(?=[\\s\\S]*?(?<![\\w.])(?P=k)(?![\\w.]))",
+      "where": [
+        {
+          "asm_matches": "^(?:lui \\$(?:s\\d|fp), \\(|addiu \\$(?:s\\d|fp), \\$zero, )(?P<h>0x\\w+)(?: >> 16\\))?$(?=[\\s\\S]*?^(?:lui \\$(?:s\\d|fp), \\(|addiu \\$(?:s\\d|fp), \\$zero, )(?P=h)(?: >> 16\\))?$)",
+          "holds": "h == k"
+        }
+      ],
+      "replace": "{k}u"
+    }
+  ],
+  "children": {
+    "cross": {
+      "family": "ido_loop_block_split_unshared_constant",
+      "max": 16
+    }
+  }
+}

@@ -27,6 +27,10 @@
 //! Also: arithmetic on captured numbers (`int_expr`): the guard `{"number_holds": "k0 - j0 == s / 2"}`, `"holds"` beside
 //! `"asm_matches"` (`"hex(symbol) == hex(base) + offset"`, which picks the match), and `{=expression}` / `{=expression:x}`
 //! in a template.
+//! Also: a site's `"spare_local": {"as": name, "type": regex}` lends the site a local the function already has and no
+//! longer needs there (`spare_local`), the guard `{"inside_loop": true}` asks that the site is in a loop's body, and
+//! `"children": {"cross": {"family", "max"}}` is one child for each choice of one edit of every site, for halves that
+//! only pay off together and stand at one of many places.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -230,6 +234,8 @@ pub struct Guard {
     pub derives: Option<String>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
+    /// `inside_loop`: the site stands in the braces of a `for`, `while` or `do`.
+    pub looped: bool,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
     /// `symbol_at`, beside `asm_matches`: (the site group naming a `D_XXXXXXXX` symbol, the asm group naming the base
@@ -452,6 +458,9 @@ pub struct SiteSpec {
     /// `"nearest"`: a pattern, `{group}` standing for the site's text, whose last match before the site lends it its
     /// named groups (`nearest_before`).
     pub nearest: Option<String>,
+    /// `"spare_local"`: (the group it is lent as, how its declaration reads), a local of the function that holds nothing
+    /// anybody reads at the site (`spare_local`).
+    pub spare_local: Option<(String, String)>,
     /// `"must_vanish"`: groups naming locals the rule takes apart; no child while the function still uses one.
     pub must_vanish: Vec<String>,
     /// `"inline_reads"`: (local group, value group). The site is the statement assigning the local; every later read of
@@ -603,6 +612,8 @@ pub struct RuleSpec {
     pub each: Option<(Text, usize, usize)>,
     /// `children.require_all_sites`: no child unless every site made an edit.
     pub require_all: bool,
+    /// `children.cross`: (family, max), one child for each choice of one edit of every site.
+    pub cross: Option<(Text, usize)>,
 }
 
 /// The parameter list of the function `part` holds: the text between the parentheses just before its opening brace, as
@@ -702,17 +713,10 @@ fn set_first_in_every_loop(clean: &[char], opening: usize, from: usize, name: &[
     true
 }
 
-/// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
-/// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
-/// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
-pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
-    let end = end.min(clean.len());
-    if name.is_empty() || from > end || opening > from {
-        return false;
-    }
-    // the site must not be inside a loop: the next pass would read what this one left
+/// `inside_loop`: whether a block open at `at` is the body of a `for`, `while` or `do`.
+fn inside_loop(clean: &[char], opening: usize, at: usize) -> bool {
     let mut blocks: Vec<bool> = vec![];
-    for at in opening..from {
+    for at in opening..at {
         match clean[at] {
             '{' => {
                 let head: String = clean[opening..at].iter().rev().take_while(|&&c| c != '{' && c != '}').collect::<Vec<_>>().into_iter().rev().collect();
@@ -724,12 +728,62 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
             _ => {}
         }
     }
+    blocks.contains(&true)
+}
+
+/// `spare_local`: where the name stands of a local declared at the head of the body, whose declaration reads as `wanted`
+/// (`declared_as`'s spelling), that can carry a value at the site `from..to` without a program change: the site does not
+/// mention it, nothing reads it afterwards before it is set again, and its address is never taken. A local the function
+/// already uses comes first: a value the original staged in one it had shares that local's stack home, where a new
+/// local would add one.
+fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, usize), wanted: &str) -> Option<(usize, usize)> {
+    let head = (opening + 1, body_head(clean, opening, end));
+    let declarations = slice(clean, head.0, head.1);
+    let body = slice(clean, opening, end);
+    let mut seen: Vec<&[char]> = vec![];
+    let mut unused = None;
+    for m in finditer(&re(r"(?<![\w.>])[A-Za-z_]\w*"), clean, head.0, head.1) {
+        let (a, b) = (m[0]?, m[1]?);
+        let name = &clean[a..b];
+        if seen.contains(&name) {
+            continue;
+        }
+        seen.push(name);
+        if declared_type_text(declarations, name).and_then(|reads| reads_as(wanted, &reads)).is_none() {
+            continue;
+        }
+        let statement = &declarations[declarations[..a - head.0].iter().rposition(|&c| c == ';').map_or(0, |i| i + 1)..a - head.0];
+        if re(r"\b(?:volatile|static|extern|const|register)\b").search(statement, 0).is_some() {
+            continue;
+        }
+        let n: String = escape(name).iter().collect();
+        let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+        let address = super::rx(&[&cs(&format!(r"(?:[^&\w)\]\s]|\breturn)\s*&\s*\(?\s*{n}(?!\w)"))], 0);
+        if word.search(slice(clean, from, to), 0).is_some() || address.search(body, 0).is_some() || !never_read_after(clean, opening, end, to, name) {
+            continue;
+        }
+        if finditer(&word, body, 0, body.len()).len() > 1 {
+            return Some((a, b));
+        }
+        unused = unused.or(Some((a, b)));
+    }
+    unused
+}
+
+/// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
+/// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
+/// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
+pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    if name.is_empty() || from > end || opening > from {
+        return false;
+    }
     let rest = &clean[from..end];
     if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
         return false;
     }
     // Inside a loop the next pass starts over at the body: it too must set the local before it reads it.
-    if blocks.contains(&true) && !set_first_in_every_loop(clean, opening, from, name) {
+    if inside_loop(clean, opening, from) && !set_first_in_every_loop(clean, opening, from, name) {
         return false;
     }
     let n: String = escape(name).iter().collect();
@@ -1248,6 +1302,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 names.to_mut().extend(p.names.iter().map(|(name, &k)| (name.clone(), own + k)));
                 hit.extend(found);
             }
+            if let Some((name, wanted)) = &site.spare_local {
+                let Some((a, b)) = spare_local(&part.clean, part.opening, part.end, (start, end), wanted) else { continue };
+                names.to_mut().insert(name.clone(), hit.len() / 2);
+                hit.extend([Some(a), Some(b)]);
+            }
             let names = names.as_ref();
             let mut captured: Vec<(String, Text)> = vec![];
             let mut types: Vec<(String, Text)> = vec![];
@@ -1288,6 +1347,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if let Some(condition) = &g.number {
                     return crate::int_expr::holds(condition, &|n: &str| group_or_capture(&code_text, &hit, names, &captured, n));
+                }
+                if g.looped {
+                    return inside_loop(&part.clean, part.opening, start);
                 }
                 if let Some(near) = &g.near {
                     let filled = fill_asm_slots(&cs(&near.pattern), |n| {
@@ -1566,6 +1628,27 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
         }
     }
+    if let Some((fam, most)) = &rule.cross {
+        // one edit of every site, the first site's edits outermost: half of it alone may only make things worse
+        let choices: Vec<Vec<&Edit>> = (0..compiled.len())
+            .map(|n| found.iter().filter(|e| taken_by.iter().any(|&(start, site)| site == n && start == e.0)).collect())
+            .collect();
+        let total = choices.iter().map(Vec::len).product::<usize>();
+        for number in 0..total.min(*most) {
+            let mut left = number;
+            let mut chosen: Vec<Edit> = vec![];
+            for list in choices.iter().rev() {
+                chosen.push(list[left % list.len()].clone());
+                left /= list.len();
+            }
+            let mut edits = chosen.clone();
+            edits.extend(heads(&chosen));
+            edits.extend(proto.iter().cloned());
+            edits.extend(followers.iter().filter(|f| chosen.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().cloned()));
+            edits.sort();
+            out.push((family(fam), without_unused(edit(source, &edits), name, &folded)));
+        }
+    }
     Some(out)
 }
 
@@ -1626,6 +1709,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     declare: None,
                     companion: false,
                     nearest: None,
+                    spare_local: None,
                     must_vanish: vec![],
                     inline_reads: None,
                 }
@@ -1638,6 +1722,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
             Some((text(p[0]), text(p[1])))
         },
         require_all: false,
+        cross: None,
         all_family: text(a[3]),
         each: if a[4] == "none" {
             None

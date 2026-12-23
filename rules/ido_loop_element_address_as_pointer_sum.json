@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_loop_element_address_as_pointer_sum",
+  "description": "An element's address passed to a call in a loop, `f(a, i, &G[i])`, written `G + i`. The two mean the same, but IDO's uopt turns `&G[i]` into a pointer it steps beside the counter (strength reduction), and works `G + i` out from the counter each time, as the target does (`lui`, `addiu` of G, `sll $t1, $s0, 5`, `addu $a2, $t1, $t2` inside the loop). Case: an N64 port's save manager of 780 instructions, IDO 5.3 -O2 -mips1: 1375 -> 0 on its last difference.",
+  "families": [
+    "ido_loop_element_address_as_pointer_sum",
+    "ido_loop_element_address_as_pointer_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[(,][ \\t]*)&(?P<g>@IDENT@)\\[(?P<i>@IDENT@)\\](?=[ \\t]*[,)])",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^lui (?P<b>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=b), (?P=b), %lo\\({g}\\)\\n[\\s\\S]{0,160}?^addu \\$a\\d, \\$\\w+, (?P=b)$"
+        }
+      ],
+      "replace": "{open}{g} + {i}"
+    }
+  ],
+  "children": {
+    "all": "ido_loop_element_address_as_pointer_sum",
+    "each": {
+      "family": "ido_loop_element_address_as_pointer_sum_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
