@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "countdown_end_pointer_subscript",
+  "description": "A count-down loop that walks a pointer back from one past the end, `p = base + n; do { p--; n--; ... *p ... } while (n != 0);` (also `p = &base[n];`, the steps in either order), written as the count indexing the base: `do { n--; ... base[n] ... } while (n != 0);`. old_agbcc strength-reduces `base[n]` into the same walked pointer, but sets it up after the loop's other invariant moves, where a hand-written pointer is set up before them: the rows left are only that order. Case: a GBA input-combo matcher (old_agbcc -mthumb-interwork -O2), 260 -> 0 (pointer_index_int_form alone reaches 120). A pointer declared with its start loses the declaration; one declared earlier stays, unused. Only when the loop reads `*p` once and nothing else in or after it names `p`.",
+  "families": [
+    "countdown_end_pointer_subscript"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*)?(?P<p>@IDENT@)\\s*=\\s*(?:(?P<base>@IDENT@)\\s*\\+\\s*(?P<n>@IDENT@))\\s*;(?P<gap>\\s*)do\\s*\\{\\s*(?:(?P=p)\\s*(?:--|-=\\s*1)\\s*;\\s*(?P=n)\\s*(?:--|-=\\s*1)|(?P=n)\\s*(?:--|-=\\s*1)\\s*;\\s*(?P=p)\\s*(?:--|-=\\s*1))\\s*;(?P<pre>[\\s\\S]*?)\\*[ \\t]*(?P=p)\\b(?P<post>[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P=n)\\s*(?:!=|>)\\s*0\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "base",
+              "n"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{ind}do {\n{ind}    {n}--;{pre}{base}[{n}]{post}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*)?(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<base>@IDENT@)\\s*\\[\\s*(?P<n>@IDENT@)\\s*\\]\\s*;(?P<gap>\\s*)do\\s*\\{\\s*(?:(?P=p)\\s*(?:--|-=\\s*1)\\s*;\\s*(?P=n)\\s*(?:--|-=\\s*1)|(?P=n)\\s*(?:--|-=\\s*1)\\s*;\\s*(?P=p)\\s*(?:--|-=\\s*1))\\s*;(?P<pre>[\\s\\S]*?)\\*[ \\t]*(?P=p)\\b(?P<post>[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P=n)\\s*(?:!=|>)\\s*0\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "base",
+              "n"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{ind}do {\n{ind}    {n}--;{pre}{base}[{n}]{post}"
+    }
+  ],
+  "children": {
+    "all": "countdown_end_pointer_subscript"
+  }
+}
