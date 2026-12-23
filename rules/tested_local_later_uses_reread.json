@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "tested_local_later_uses_reread",
+  "description": "A local loaded from a record or table (`mo = T[n].mo;`) and tested (`if (mo && mo->f == K) mo->g = 0;`) keeps only its null test: the later tests and stores read the place it was loaded from again. The compiler loads it once either way, but the value then has two names, so it takes the other register and the next loop's address can move above the branch (IDO 7.1 -O2, 260 -> 0 on a 190-instruction player spawn).",
+  "families": [
+    "tested_local_later_uses_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<place>[A-Za-z_][^;=\\n]*(?:\\[|->|\\.)[^;=\\n]*);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*&&[ \\t]*)(?P=v)(?P<arrow>->)",
+      "replace": "{head}{place:strip}{arrow}",
+      "inline_reads": {
+        "local": "v",
+        "value": "place"
+      }
+    }
+  ],
+  "children": {
+    "all": "tested_local_later_uses_reread",
+    "each": {
+      "family": "tested_local_later_uses_reread",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
