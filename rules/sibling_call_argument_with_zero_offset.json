@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "sibling_call_argument_with_zero_offset",
+  "description": "Two branches that are copies of one call, the first passing the base alone (`f(tex, ..)` while `row` is still 0) and the other `f(tex + row * width, ..)`: the first written like the second. The term folds to nothing, but the base then takes the register the target has (IDO 5.3 -O2, 1910 -> 0 on an N64 wall-patch drawer).",
+  "families": [
+    "sibling_call_argument_with_zero_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\([ \\t]*(?P<base>@IDENT@)[ \\t]*,(?=[\\s\\S]*?(?<![\\w.>])(?P=f)\\([ \\t]*(?P=base)[ \\t]*\\+[ \\t]*(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*(?P<w>@IDENT@)[ \\t]*,)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){v}[ \\t]*=[ \\t]*0[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "{f}({base} + {v} * {w},"
+    }
+  ],
+  "children": {
+    "all": "sibling_call_argument_with_zero_offset"
+  }
+}
