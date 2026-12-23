@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_clamp_bound_local_before_enclosing_if",
+  "description": "A float clamp's upper bound (`else if (v > 1.0f) { v = 1.0f; }`) written as a literal inside a guarded block, where the target makes it in a saved float register before the guarding branch (`mtc1 $at, $fs2; nop; bnez`) and copies it in the clamp (`mov.s $fs0, $fs2`): the bound was a local set before the `if`. Only the upper bound of an if/else-if clamp; the local is written once and read only by the clamp, so the program is the same. Case: a 287-instruction N64 draw function (KMC GCC 2.7.2 -g): 360 -> 20, then stack_local_size_adjust 0.",
+  "families": [
+    "float_clamp_bound_local_before_enclosing_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)if\\s*\\((?P<c>[^;{}]+)\\)\\s*\\{(?P<pre>(?:(?!^(?P=lead)\\})[\\s\\S])*?)(?P<ind>[ \\t]+)if\\s*\\((?P<v>@IDENT@) < (?P<lo>-?\\d+\\.\\d*f?)\\)\\s*\\{\\s*(?P=v) = (?P=lo);\\s*\\}\\s*else if\\s*\\((?P=v) > (?P<hi>\\d+\\.\\d*f)\\)\\s*\\{\\s*(?P=v) = (?P=hi);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$at, \\$fs\\d\\n(?:nop\\n)?b[a-z0-9]+ "
+        }
+      ],
+      "declare": "f32 __max_{v};",
+      "replace": "{lead}__max_{v} = {hi};\n{lead}if ({c}) {{pre}{ind}if ({v} < {lo}) {\n{ind}    {v} = {lo};\n{ind}} else if ({v} > __max_{v}) {\n{ind}    {v} = __max_{v};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "float_clamp_bound_local_before_enclosing_if"
+  }
+}
