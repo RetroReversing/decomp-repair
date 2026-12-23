@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "held_member_rmw_reread",
+  "description": "A member pointer held in a local (`t = o->m;`) and stored through, then read again for both halves of a read-modify-write (`((T *) (o->m))->f = (u8) (K & ((T *) (o->m))->f);`), with the local used for those two reads. Only plain constant stores through the local (no call, no assignment to the local) may stand between. old_agbcc reloads the pointer after a byte store, since a byte store may alias it; the target keeps it in one register, so the source read it once. Case: a GBA game (old_agbcc -mthumb-interwork -O2, 48 instructions), m2c's draft: 350 -> 0 together with byte_mask_bitfield; alone 390, the other alone 640.",
+  "families": [
+    "held_member_rmw_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<local>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>\\([^;=\\n{}]*->[ \\t]*@IDENT@\\))[ \\t]*;[ \\t]*\\n(?:[ \\t]*\\(\\(\\(@IDENT@ \\*\\) (?P=local)\\)->@IDENT@\\) = -?(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?(?:[ \\t]*\\(\\(\\(@IDENT@ \\*\\) (?P=local)\\)->@IDENT@\\) = -?(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?(?:[ \\t]*\\(\\(\\(@IDENT@ \\*\\) (?P=local)\\)->@IDENT@\\) = -?(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?(?:[ \\t]*\\(\\(\\(@IDENT@ \\*\\) (?P=local)\\)->@IDENT@\\) = -?(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?(?:[ \\t]*\\(\\(\\(@IDENT@ \\*\\) (?P=local)\\)->@IDENT@\\) = -?(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?(?:[ \\t]*\\(\\(\\(@IDENT@ \\*\\) (?P=local)\\)->@IDENT@\\) = -?(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?)(?P<a>[^;{}\\n=]*?)(?P=expr)(?P<b>[^;{}\\n]*?)(?P=expr)(?P<c>[^;{}\\n]*;)",
+      "replace": "{head}{a}{local}{b}{local}{c}"
+    }
+  ],
+  "children": {
+    "all": "held_member_rmw_reread"
+  }
+}
