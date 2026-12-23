@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "masked_part_stored_after_shift",
+  "description": "`out[i] = v & mask; v >>= n;` written with the part held in a local and stored after the shift (`part = v & mask; v >>= n; out[i] = part;`): agbcc then computes the store's address after the shift, as in a digit-splitting loop.",
+  "families": [
+    "masked_part_stored_after_shift"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 501,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^;\\n]*=[ \\t]*(?P<var>@IDENT@)[ \\t]*&)(?![^=\\n]*\\b(?P=var)\\b[^=\\n]*=)(?P<lhs>[^;={}\\n]*\\][ \\t]*|\\*[^;={}\\n]*)=[ \\t]*(?P=var)[ \\t]*&[ \\t]*(?P<mask>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P=var)[ \\t]*>>=[ \\t]*(?P<n>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 low_part = {var} & {mask:strip};\n{lead}    {var} >>= {n:strip};\n{lead}    {lhs:strip} = low_part;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "masked_part_stored_after_shift"
+  }
+}
