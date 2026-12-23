@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "endless_if_continue_break_head_test",
+  "description": "An endless loop whose whole pass is one `if` ending in a `continue`, followed by `break;`, with at most one reset of an inner counter ahead of the test: `for (;;) { j = 0; if (i < N) { BODY continue; } break; }`, written `while (1) { if (!(i < N)) { break; } j = 0; BODY }`. The same program when BODY has no `break`, `continue`, `goto` or label of its own and `j` is neither tested nor named after the loop. A `for` or `while` with the test in its header is rotated by GCC into a guarded do-while; this shape keeps the test at the loop's head with a `j` back to it, which is what m2c's `for (;;)` stands for. Case: a 144-instruction N64 save-stream serialiser with a four by two record loop (SN64 2.81 -G0 -mips3 -O2), 35 -> 0 after its stepped offsets were written as subscripts.",
+  "families": [
+    "endless_if_continue_break_head_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{[ \\t]*\\n(?P<reset>[ \\t]*(?P<j>@IDENT@)\\s*=\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n)?(?P<ind>[ \\t]*)if\\s*\\((?P<c>(?:(?!\\b(?P=j)\\b)[^;{}\\n])*)\\)\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|case|default)\\b|\\n(?P=ind)\\})[\\s\\S])*?\\n)(?P=ind)[ \\t]+continue\\s*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n[ \\t]*break\\s*;[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=j)\\b)",
+      "replace": "{lead}while (1) {\n{ind}if (!({c})) {\n{ind}    break;\n{ind}}\n{reset}{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "endless_if_continue_break_head_test"
+  }
+}
