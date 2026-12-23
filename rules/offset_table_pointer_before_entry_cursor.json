@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "offset_table_pointer_before_entry_cursor",
+  "description": "A table at `base + K1` indexed in a loop, after a cursor into the same table was set as `p = (T *)(base + K2);`: the table held in a pointer local set just before the cursor, `__table = (T *)(base + K1); p = ..;` and read as `__table[j]`. GCC 2.7.2 -O2 -g does not hoist the address itself (`lhu 0x200($a1)` in the loop); the target forms it once before the branch (`addiu $t3, $v1, 0x200`). Case: a 171-instruction N64 palette fade (KMC GCC 2.7.2 -O2 -g): 620 -> 0 on the otherwise finished source.",
+  "families": [
+    "offset_table_pointer_before_entry_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<a>(?P<ind>[ \\t]*)@IDENT@[ \\t]*=[ \\t]*\\((?P<T>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\((?P<b>@IDENT@)[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?)\\(\\((?P=T)[ \\t]*\\*\\)[ \\t]*\\((?P=b)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)\\)\\[",
+      "replace": "{ind}__table = ({T} *)({b} + {k});\n{a}{mid}__table[",
+      "declare": "{T} *__table;"
+    }
+  ],
+  "children": {
+    "all": "offset_table_pointer_before_entry_cursor"
+  }
+}
