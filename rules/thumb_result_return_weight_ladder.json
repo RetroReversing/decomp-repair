@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_result_return_weight_ladder",
-  "description": "The function's last block: `if (A) { if (B) { r = f(..); } else { r = g(..); } } return r;`, the block in one one-shot loop, each arm's assignment in three and the return in four. GCC 2.x counts a reference inside a loop more, so the result local outranks a pointer read before the block and they trade registers (`movs r3, #0` for the result, the pointer in r4, where ours has them the other way round). No single fence moves it: the greedy weight families (run_weight_scope, statement_scope_weight) find no step. GBA, old_agbcc -mthumb-interwork -O2, an object dispatch after a handle resolve: 65 -> 0 (475 -> 0 from the plain rewrite with thumb_handle_resolve_draft_staged).",
+  "description": "The function's last block: `if (A) { if (B) { r = f(..); } else { r = g(..); } } return r;`, the block in one one-shot loop, each arm's assignment in three and the return in four. GCC 2.x counts a reference inside a loop more, so the result local outranks a pointer read before the block and they trade registers (`movs r3, #0` for the result, the pointer in r4, where ours has them the other way round). No single fence moves it: the greedy weight families (run_weight_scope, statement_scope_weight) find no step. GBA, old_agbcc -mthumb-interwork -O2, an object dispatch after a handle resolve: 65 -> 0 (475 -> 0 from the plain rewrite with thumb_handle_resolve_draft_staged). Second site: m2c's form of the same, each arm setting a temporary that is then copied to the returned local (`t = f(..); .. else t = g(..); r = t;`): the arms set the returned local directly (from the machine draft, after ram_address_symbol_inline and thumb_handle_resolve_draft_staged: 0).",
   "families": [
     "thumb_result_return_weight_ladder"
   ],
@@ -19,6 +19,10 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]+)(?P<head>if[ \\t]*\\([^;{}\\n]*\\))[ \\t\\n]*\\{(?P<pre>[ \\t\\n]*)(?P<inner>if[ \\t]*\\([^;{}\\n]*\\))[ \\t\\n]*(?:\\{[ \\t\\n]*)?(?P<r>@IDENT@)(?P<a1>[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;)[ \\t\\n]*(?:\\}[ \\t\\n]*)?else[ \\t\\n]*(?:\\{[ \\t\\n]*)?(?P=r)(?P<a2>[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;)[ \\t\\n]*(?:\\}[ \\t\\n]*)?\\}[ \\t\\n]*return[ \\t]+(?P=r)[ \\t]*;(?P<tail>[ \\t\\n]*\\}[ \\t\\n]*)\\Z",
+      "replace": "{lead}do { {head} {\n{lead}    {inner}\n{lead}        do { do { do { {r}{a1} } while (0); } while (0); } while (0);\n{lead}    else\n{lead}        do { do { do { {r}{a2} } while (0); } while (0); } while (0);\n{lead}} } while (0);\n{lead}do { do { do { do { return {r}; } while (0); } while (0); } while (0); } while (0);{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<head>if[ \\t]*\\([^;{}\\n]*\\))[ \\t\\n]*\\{(?P<pre>[ \\t\\n]*)(?P<inner>if[ \\t]*\\([^;{}\\n]*\\))[ \\t\\n]*(?:\\{[ \\t\\n]*)?(?P<v>@IDENT@)(?P<a1>[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;)[ \\t\\n]*(?:\\}[ \\t\\n]*)?else[ \\t\\n]*(?:\\{[ \\t\\n]*)?(?P=v)(?P<a2>[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;)[ \\t\\n]*(?:\\}[ \\t\\n]*)?(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t\\n]*\\}[ \\t\\n]*return[ \\t]+(?P=r)[ \\t]*;(?P<tail>[ \\t\\n]*\\}[ \\t\\n]*)\\Z",
       "replace": "{lead}do { {head} {\n{lead}    {inner}\n{lead}        do { do { do { {r}{a1} } while (0); } while (0); } while (0);\n{lead}    else\n{lead}        do { do { do { {r}{a2} } while (0); } while (0); } while (0);\n{lead}} } while (0);\n{lead}do { do { do { do { return {r}; } while (0); } while (0); } while (0); } while (0);{tail}"
     }
   ],
