@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "call_store_zero_test_split",
+  "description": "A call's result stored and tested inside a condition, `|| (lv = (s32) f(..)) == 0)`, written as `|| (call_result = (s32) f(..), lv = call_result, lv == 0))`. In one expression GCC forms the lvalue's address before the call, in a register of its own; apart, the call's load and the store use one address, which strength reduction then keeps in one stepped pointer (`sw $v0, ($s4)`). KMC GCC 2.7.2 -g, a 135-instruction N64 entity-pool update with two loops: 9336 -> 0.",
+  "families": ["call_store_zero_test_split", "call_store_zero_test_split_one"],
+  "sites": [
+    {
+      "match": "(?P<or>\\|\\|[ \\t]*)\\((?P<lv>@IDENT@(?:->@IDENT@)?(?:\\[(?![^\\]\\n]*(?:\\+\\+|--))[^\\[\\]();{}=\\n]*\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<cast>\\([ \\t]*(?:s32|u32|int)[ \\t]*\\)[ \\t]*)(?P<call>@IDENT@@PARENS@)\\)[ \\t]*(?P<op>==|!=)[ \\t]*0(?=[ \\t]*\\))",
+      "declare": "s32 call_result;",
+      "replace": "{or}(call_result = {cast}{call}, {lv} = call_result, {lv} {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "call_store_zero_test_split",
+    "each": {"family": "call_store_zero_test_split_one", "when_sites_over": 1, "max": 6}
+  }
+}
