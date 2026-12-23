@@ -11,7 +11,7 @@
   "order": 100,
   "sites": [
     {
-      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>[\\s\\S]*?)^[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P<mid>[ \\t]*[^ \\te\\n][\\s\\S]*?)^(?P<lind>[ \\t]*)(?P=lab):[ \\t]*\\n",
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>[ \\t]*[^ \\t\\n}][\\s\\S]*?)^[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P<mid>[ \\t]*[^ \\te\\n][\\s\\S]*?)^(?P<lind>[ \\t]*)(?P=lab):[ \\t]*\\n",
       "replace": "{ind}if ({c}) {\n{ind}    goto outline_{lab};\n{ind}}\n{mid}{lind}goto {lab};\noutline_{lab}:\n{arm}{lind}{lab}:\n",
       "where": [
         {"group_lacks": {"group": "arm", "word": "break"}},
