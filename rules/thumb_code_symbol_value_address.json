@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_code_symbol_value_address",
-  "description": "A code symbol m2c declared as data (`extern M2C_UNK sub_0800EF54;`) and stored by value (`p->cb = sub_0800EF54;`, which reads the word at the function) where the target's pool holds the function's address: declared `void sub_0800EF54(void);`, so the name is its address (GBA, old_agbcc -mthumb-interwork -O2). Alone it can score worse (the old load hid how a later mask is built); with byte_mask_bitfield it was 350 -> 0.",
+  "description": "A code symbol m2c declared as data (`extern M2C_UNK sub_0800EF54;`) and stored by value (`p->cb = sub_0800EF54;`, which reads the word at the function) where the target's pool holds the function's address: declared `void sub_0800EF54(void);`, so the name is its address (GBA, old_agbcc -mthumb-interwork -O2). Alone it can score worse (the old load hid how a later mask is built); with byte_mask_bitfield it was 350 -> 0. A search may have retyped the declaration to a word integer (`extern s32 sub_0800BD7C;`), which reads the same word: taken too.",
   "families": [
     "thumb_code_symbol_value_address"
   ],
@@ -12,7 +12,7 @@
   "sites": [
     {
       "in": "declarations",
-      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK(?:8|16|32)?[ \\t]+(?P<sym>sub_[0-9A-Fa-f]{8})[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:M2C_UNK(?:8|16|32)?|s32|u32|int)[ \\t]+(?P<sym>sub_[0-9A-Fa-f]{8})[ \\t]*;",
       "where": [
         {
           "asm_matches": "\\.4byte[ \\t]+{sym}\\b"
