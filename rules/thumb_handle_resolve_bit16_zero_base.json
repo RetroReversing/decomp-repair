@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_resolve_bit16_zero_base",
+  "description": "The second spelling of thumb_handle_resolve_bit16_guard: the dead bit 16 test zeroes the base local instead of the handle (`p = *p; if (p & 0x10000) base = 0; p += base;`). Both compile to nothing, but the handle written in the dead arm makes old_agbcc give the handle another register than the one the game has. A GBA object's setup under -fno-cse-skip-blocks: `p = 0` 65, `base = 0` 0.",
+  "families": [
+    "thumb_handle_resolve_bit16_zero_base",
+    "thumb_handle_resolve_bit16_zero_base_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)\\b[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=var)[ \\t]*\\)[ \\t]*;[ \\t\\n]*(?P=var)[ \\t]*=[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*char[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\))?[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "replace": "{pre}{lead}{var} = (u16 *)(u32)*{var};\n{lead}if ((u32){var} & 0x10000) {base} = 0;\n{lead}{var} = (u16 *)((u32){var} + (u32){base});",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)\\b[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:void|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)?\\*[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)?[ \\t]*;",
+      "replace": "{pre}{lead}{var} = (u16 *)(u32)*{var};\n{lead}if ((u32){var} & 0x10000) {base} = 0;\n{lead}{var} = (u16 *)((u32){var} + (u32){base});",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)\\b[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:void|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)?\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=var)[ \\t]*\\)[ \\t]*\\)?[ \\t]*;",
+      "replace": "{pre}{lead}{var} = (u16 *)(u32)*{var};\n{lead}if ((u32){var} & 0x10000) {base} = 0;\n{lead}{var} = (u16 *)((u32){var} + (u32){base});",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_resolve_bit16_zero_base",
+    "each": {
+      "family": "thumb_handle_resolve_bit16_zero_base_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
