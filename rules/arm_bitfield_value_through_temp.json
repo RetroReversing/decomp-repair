@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "arm_bitfield_value_through_temp",
+  "description": "A member read into a local of its promoted type before it is stored or tested: `a->f = b->g;` as `{ __typeof__(b->g | 0) field_value = b->g | 0; a->f = field_value; }` and `if (b->g)` as `if (({ __typeof__(b->g | 0) field_value = b->g | 0; field_value; }))`. When g and f are bit-fields, old_agbcc then keeps the insert's constant one for a later bit set (`mov r8`) and tests the low bit with `lsls #31`, where the direct spellings mask with `ands`. `| 0` keeps the program: it rejects pointers and floats at compile time. Case: a GBA game (old_agbcc -mthumb-interwork -O2), an 82-instruction object setup: 1820 -> 535 -> 90, then a do-while wrap to 0.",
+  "families": [
+    "arm_bitfield_value_through_temp",
+    "arm_bitfield_value_through_temp_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    },
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    },
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)->(?P<f>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)->(?P<g>@IDENT@)\\s*;",
+      "replace": "{lead}{ __typeof__({src}->{g} | 0) field_value = {src}->{g} | 0; {dst}->{f} = field_value; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<src>@IDENT@)->(?P<g>@IDENT@)\\s*\\)\\s*\\{",
+      "replace": "{lead}if (({ __typeof__({src}->{g} | 0) field_value = {src}->{g} | 0; field_value; })) {"
+    }
+  ],
+  "children": {
+    "all": "arm_bitfield_value_through_temp",
+    "each": {
+      "family": "arm_bitfield_value_through_temp_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
