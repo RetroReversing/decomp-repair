@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "switch_goto_shared_store_copied_into_arms",
+  "description": "Switch arms that all jump to one shared statement (`case 1: ..; goto store;` with `store: actor->tint = tint; break;` further down), the statement copied, with its own `break`, into each arm whose last call argument differs from that of the arm falling into the label (the group that keeps the label). Cross-jumping then keeps the shared tail in the first arm of each identical group, not the last. KMC GCC 2.7.2 -O2, a 647-instruction N64 actor tint switch: 1840 -> 0.",
+  "families": [
+    "switch_goto_shared_store_copied_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>,[ \\t]*(?P<k>\\w+)[ \\t]*\\)[ \\t]*;[ \\t]*)goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;(?![\\s\\S]*?,[ \\t]*(?P=k)[ \\t]*\\)[ \\t]*;\\s*(?P=l):)(?=[\\s\\S]*?\\b(?P=l):\\s*(?P<st>[^;{}:\\n]*=[^;{}\\n]*;)\\s*break[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        }
+      ],
+      "replace": "{pre}{st} break;"
+    }
+  ],
+  "children": {
+    "all": "switch_goto_shared_store_copied_into_arms"
+  }
+}
