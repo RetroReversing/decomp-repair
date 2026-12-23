@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "column_read_from_row_read",
+  "description": "A 3x3 matrix loop adapted from a look-alike that reads its source a row at a time (`x = p[0]; y = p[1]; z = p[2]; ... p += 3;`) where this target reads a column: it loads 0xc and 0x18 off the source pointer and steps it by one float. Reads `p[0]`, `p[3]`, `p[6]` and `p++`. Case: a 66-instruction N64 3x3 matrix multiply (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1500 -> 1355 alone, then increment_ref_split twice to 0.",
+  "families": [
+    "column_read_from_row_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<x>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\[0\\];(?P<a>\\s*)(?P<y>@IDENT@)\\s*=\\s*(?P=p)\\[1\\];(?P<b>\\s*)(?P<z>@IDENT@)\\s*=\\s*(?P=p)\\[2\\];(?P<mid>[^{}]*?)\\b(?P=p)\\s*\\+=\\s*3;",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$f\\w+, 0x[cC]\\((?P<r>\\$\\w+)\\)$[\\s\\S]*?^lwc1 \\$f\\w+, 0x18\\((?P=r)\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), (?:0x)?4$"
+        }
+      ],
+      "replace": "{x} = {p}[0];{a}{y} = {p}[3];{b}{z} = {p}[6];{mid}{p}++;"
+    }
+  ],
+  "children": {
+    "all": "column_read_from_row_read"
+  }
+}
