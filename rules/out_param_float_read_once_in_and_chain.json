@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "out_param_float_read_once_in_and_chain",
+  "description": "A float local whose address a call takes in the first operand of an && chain, then compared twice (`f(.., &v, ..) && (v > K) && (v < best)`) and stored in the block (`best = v;`), where the target loads it once (`lwc1 $f2, 0xA4($sp)`), compares that register twice and copies it (`mov.s $f20, $f2`) where ours reloads it for the store. Read it once into a fresh float local in the first compare: `&& ((d = v) > K) && (d < best)` and `best = d;`. Case: KMC GCC 2.7.2 -O2, an N64 track-point search (1329 -> 1174; the hit block's order and the call's delay slot follow).",
+  "families": [
+    "out_param_float_read_once_in_and_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&[ \\t]*(?P<v>@IDENT@)\\b(?P<args>[^;{}]*?)&&[ \\t]*\\([ \\t]*(?P=v)[ \\t]*(?P<op1>[<>]=?)(?P<k>[ \\t]*-?[0-9]+\\.[0-9]*[fF]?[ \\t]*)\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?P=v)[ \\t]*(?P<op2>[<>]=?)[ \\t]*(?P<lim>@IDENT@)[ \\t]*\\)(?P<close>[ \\t]*\\)[ \\t]*)\\{(?P<pre>[^{}]*?\\n[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?P<post>@BODY@)\\}",
+      "declare": "f32 __read_{v};",
+      "replace": "&{v}{args}&& ((__read_{v} = {v}) {op1}{k}) && (__read_{v} {op2} {lim}){close}{{pre}{dst} = __read_{v};{post}}"
+    }
+  ],
+  "children": {
+    "all": "out_param_float_read_once_in_and_chain"
+  }
+}
