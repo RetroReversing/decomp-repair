@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_global_postdec_walk_while",
+  "description": "m2c's walk down a global stack count, `t = G; p = &A[t]; G = t - 1; if (t != 0) { do { p -= 1; ... u = G; G = u - 1; } while (u != 0); r = s; }` or the same as `loop: G = t - 1; if (t != 0) { ...; goto loop; }` (which also loses the reload of t on the way back), written as `p = &A[G]; while (G-- != 0) { ... }`. Only where the target stores the count less one and then branches on the old value. Case: a 149-instruction N64 collision query (KMC GCC 2.7.2 -O2 -g) with two such walks: its m2c draft, strides fixed, 1625 -> 350 for the goto walk alone.",
+  "families": [
+    "m2c_global_postdec_walk_while",
+    "m2c_global_postdec_walk_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?P<set>[ \\t]*(?P<p>@IDENT@) = &(?P<a>@IDENT@)\\[)(?P=t)\\];[ \\t]*\\n(?P<l>loop_\\w+):[ \\t]*\\n[ \\t]*(?P=g) = (?P=t) - 1;[ \\t]*\\n[ \\t]*if \\((?P=t) != 0\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:(?P=t)|(?P=g)|continue|break|return)\\b)[\\s\\S])*?\\n)[ \\t]*goto (?P=l);[ \\t]*\\n(?P<end>[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), (?P<o>\\$\\w+), -0x1\\nlui \\$at, %hi\\({g}\\)\\nsw (?P=n), %lo\\({g}\\)\\(\\$at\\)\\n(?:beqz|bnez|beqzl|bnezl) (?P=o), "
+        }
+      ],
+      "replace": "{set}{g}];\n{lead}while ({g}-- != 0) {\n{b}{end}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?P<mid>[^{}\\n]*;\\n)?(?P<set>[ \\t]*(?P<p>@IDENT@) = &(?P<a>@IDENT@)\\[)(?P=t)\\];[ \\t]*\\n[ \\t]*(?P=g) = (?P=t) - 1;[ \\t]*\\n(?P<r0>[ \\t]*(?P<r>@IDENT@) = 0;[ \\t]*\\n)[ \\t]*if \\((?P=t) != 0\\) \\{\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:(?P=t)|(?P=g)|continue|break|return|goto)\\b)[\\s\\S])*?\\n)[ \\t]*(?P<u>@IDENT@) = (?P=g);[ \\t]*\\n[ \\t]*(?P=g) = (?P=u) - 1;[ \\t]*\\n[ \\t]*\\} while \\((?P=u) != 0\\);[ \\t]*\\n[ \\t]*(?P=r) = (?P<s>@IDENT@);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), (?P<o>\\$\\w+), -0x1\\nlui \\$at, %hi\\({g}\\)\\nsw (?P=n), %lo\\({g}\\)\\(\\$at\\)\\n(?:beqz|bnez|beqzl|bnezl) (?P=o), "
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{s} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{s} (?:=(?! 0;)|\\|=|\\+=)(?!=)"
+          }
+        }
+      ],
+      "replace": "{mid}{set}{g}];\n{r0}{lead}while ({g}-- != 0) {\n{b}{lead}}\n{lead}{r} = {s};"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_postdec_walk_while",
+    "each": {
+      "family": "m2c_global_postdec_walk_while_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
