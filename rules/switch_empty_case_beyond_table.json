@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "switch_empty_case_beyond_table",
+  "description": "An empty final `case N: break;` that the target's jump table does not cover: with cases 1..N-1 the table guard is `addiu r, a, -1; sltiu $at, r, N-1`, and the empty case N makes the compiler size the table (or a compare ladder) for N cases instead. Dropping it leaves N to the default arm, which does nothing different when the default is empty or the same (a 4-entry table: IDO 6.0 tables4, 150 -> 0 with the empty `case 5: break;` removed). Sites for N = 3..9, lowest case 1.",
+  "families": [
+    "switch_empty_case_beyond_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "^[ \\t]*case 3:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?2$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*case 4:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?3$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*case 5:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?4$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*case 6:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?5$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*case 7:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?6$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*case 8:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?7$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*case 9:\\s*break;[ \\t]*\\n(?=\\s*(?:default:|\\}))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x)?1\\n[ -~\\n]{0,150}?sltiu \\$at, (?P=r), (?:0x)?8$"
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "switch_empty_case_beyond_table",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
