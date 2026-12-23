@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "switch_extra_case_above_first",
+  "description": "A two-case `switch` with a `default` whose target dispatch tests the middle case, then `bhi` to the default (`cmp #B; beq; cmp #B; bhi DEF; cmp #A; beq`): the source had a third case above the middle one sharing the default's body, which leaves no instruction of its own. Adds `case (K) + 1:` in front of `default:` for a case K (GBA old_agbcc -O2: 770 -> 0). switch_empty_case only fires on four or more cases. This one uses the first case label (source lists the highest case first).",
+  "families": [
+    "switch_extra_case_above_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "bhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bcase\\s+(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)\\s*:[\\s\\S]*?)(?P<def>\\bdefault\\s*:)",
+      "replace": "{pre}case ({k}) + 1:\n    {def}"
+    }
+  ],
+  "children": {
+    "all": "switch_extra_case_above_first"
+  }
+}
