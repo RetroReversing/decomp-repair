@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "allocation_byte_base_local",
+  "description": "A new record filled through byte offsets from a call's result, `e = alloc(n); e->a = (u8 *) e + K; e->b = (u8 *) e + n + K;`, where the target copies the result to a second register after the null test (`move $a3, $s0`) and adds to the copy: the source kept the call's result in a byte pointer of its own, `eBytes = (u8 *) alloc(n); e = eBytes;`, and took the offsets from it. An N64 entry list's allocator (KMC GCC 2.7.2 -O2 -g): 480 -> 135, then slot_default_store_arms and reassociate reach 0.",
+  "families": [
+    "allocation_byte_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\{(?P<decls>[^{}()=]*;)(?P<pre>[\\s\\S]*?)\\n(?P<lead>[ \\t]*)(?P<e>@IDENT@) = (?P<cast>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*)?)(?P<call>@IDENT@\\([^;{}]*\\));(?P<mid>[\\s\\S]*?=\\s*(?:\\(\\s*void\\s*\\*\\s*\\)\\s*\\()?)\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P=e)\\b(?P<mid2>[\\s\\S]*?=\\s*(?:\\(\\s*void\\s*\\*\\s*\\)\\s*\\()?)\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P=e)\\b",
+      "replace": "{{decls}\n    u8 *{e}Bytes;{pre}\n{lead}{e}Bytes = (u8 *) {call};\n{lead}{e} = {cast}{e}Bytes;{mid}{e}Bytes{mid2}{e}Bytes"
+    }
+  ],
+  "children": {
+    "all": "allocation_byte_base_local"
+  }
+}
