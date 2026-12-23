@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "unsigned_range_case_switch_head",
+  "description": "m2c's two-sided range test of a masked mode, `if ((x < 3U) && (x != 0)) { ... }` (or `< 4U`), written as the `switch` it came from with only its head changed: `switch (x) case 1: case 2: { ... }` (a switch body needs no braces of its own, so the arm's block and whatever follows it stay as they are). The `U` matters: only the unsigned compare means exactly the cases 1 .. N-1, for a signed or unsigned x alike. GCC 2.7.2 folds the `&&` of two cheap compares into `sltiu; sltu; and; beqz`, where the case range of a switch gives the target's two branches, `sltiu $v0, $a0, 3; beqz $v0, default; nop; beqz $a0, default`. Case: a 144-instruction N64 actor layout and blink handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 5151 -> 4666 (the rest of the draft is m2c's goto layout); the function matched by hand with `switch (... & 0xF) { case 1: case 2: ... }`.",
+  "families": [
+    "unsigned_range_case_switch_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*3[uU][ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?P=x)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{",
+      "replace": "{lead}switch ({x}) case 1: case 2: {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*4[uU][ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?P=x)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{",
+      "replace": "{lead}switch ({x}) case 1: case 2: case 3: {"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "unsigned_range_case_switch_head"
+    }
+  }
+}
