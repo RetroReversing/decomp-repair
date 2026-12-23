@@ -267,10 +267,10 @@ fn past(clean: &[char], opening: usize, left: char, right: char) -> Option<usize
 }
 
 /// One copy m2c spelled loosely: the lines it covers, both ends' first addresses, the cursors and the size.
-struct Copy { start: usize, stop: usize, dst: Text, src: Text, dinit: Option<Text>, sinit: Option<Text>, size: i128, tested: bool, after: Text }
+struct Copy { start: usize, stop: usize, dst: Text, src: Text, dinit: Option<Text>, sinit: Option<Text>, size: i128, tested: bool, after: Text, scratch: Vec<Text> }
 
 /// A 16-byte loop: the two cursors, how many bytes it moves, where it ends.
-struct Loop { dst: Text, src: Text, bytes: i128, stop: usize }
+struct Loop { dst: Text, src: Text, bytes: i128, stop: usize, scratch: Vec<Text> }
 
 /// The statements of a loop body or tail, through the fences searches leave round them (`{ s; }`, `do { s; } while (0);`).
 fn flat(text: &[char]) -> Vec<Text> {
@@ -322,7 +322,19 @@ fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<L
     };
     let (mut words, mut steps): (Vec<i128>, Vec<(Text, i128)>) = (vec![], vec![]);
     let mut ends: Option<(Text, Text)> = None;
-    for statement in flat(&clean[open + 1..close - 1]) {
+    // a word loaded into a scratch local first and stored from it later in the body
+    let (mut staged, mut scratch): (Vec<(Text, Text)>, Vec<Text>) = (vec![], vec![]);
+    for mut statement in flat(&clean[open + 1..close - 1]) {
+        if let Some(m) = full(&format!(r"({ID})\s*=\s*((?:\(\s*\w+\s*\)\s*)?(?:M2C_UNALIGNED32\(\s*)?M2C_FIELD\([^;]*)"), &statement) {
+            staged.push((g(&statement, &m, 1).to_vec(), g(&statement, &m, 2).to_vec()));
+            continue;
+        }
+        if let Some(m) = full(&format!(r"(M2C_FIELD\([^;=]*\)\s*=\s*)(?:\(\s*\w+\s*\)\s*)?({ID})"), &statement) {
+            let at = staged.iter().position(|x| x.0 == g(&statement, &m, 2))?;
+            let (word, load) = staged.remove(at);
+            statement = [g(&statement, &m, 1), &load].concat();
+            scratch.push(word);
+        }
         if let Some((d, s, offset, 4)) = moved(&statement) {
             if !steps.is_empty() || ends.get_or_insert((d.clone(), s.clone())) != &(d, s) { return None; }
             words.push(offset);
@@ -331,6 +343,7 @@ fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<L
             steps.push((g(&statement, &m, 1).to_vec(), num(g(&statement, &m, 2)).ok()?));
         }
     }
+    if !staged.is_empty() { return None; }
     let (dst, src) = ends?;
     let step = |name: &Text| steps.iter().find(|s| s.0 == *name).map(|s| s.1);
     // (4 is the same step counted in the words of an `M2C_UNK *`)
@@ -341,7 +354,7 @@ fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<L
     if full(ID, &bound).is_some() { bound = set_before(clean, opening, at, &bound)?.0; }
     let m = full(&format!(r"\(*[^;]*?\+\s*({NUM})\s*\)*"), &bound)?;
     let bytes = num(g(&bound, &m, 1)).ok()? * scale;
-    (bytes >= 16 && bytes % 16 == 0).then_some(Loop { dst, src, bytes, stop })
+    (bytes >= 16 && bytes % 16 == 0).then_some(Loop { dst, src, bytes, stop, scratch })
 }
 
 /// The block move at `at`: both arms of an alignment test or the one loop, and the words after it.
@@ -358,9 +371,10 @@ fn loose_copy(clean: &[char], opening: usize, at: usize, end: usize) -> Option<C
         let other = re(r"\s*else\s*\{").match_at(&clean[close..end], 0)?;
         let second = close + other[1]?;
         let shut = past(clean, second - 1, '{', '}')?;
-        let a = loose_loop(clean, opening, skip(open + 1), close)?;
+        let mut a = loose_loop(clean, opening, skip(open + 1), close)?;
         let b = loose_loop(clean, opening, skip(second), shut)?;
         if (&a.dst, &a.src, a.bytes) != (&b.dst, &b.src, b.bytes) { return None; }
+        a.scratch.extend(b.scratch);
         // what an arm does after its loop: the same in both, or in one of them a jump to where the other's is
         let tails = [strip(&clean[a.stop..close - 1]).to_vec(), strip(&clean[b.stop..shut - 1]).to_vec()];
         after = if tails[0] == tails[1] {
@@ -407,7 +421,7 @@ fn loose_copy(clean: &[char], opening: usize, at: usize, end: usize) -> Option<C
         start = from;
         if dinit.is_some() && sinit.is_some() { break; }
     }
-    Some(Copy { start, stop, dst: found.dst, src: found.src, dinit, sinit, size, tested, after })
+    Some(Copy { start, stop, dst: found.dst, src: found.src, dinit, sinit, size, tested, after, scratch: found.scratch })
 }
 
 /// Whether `jump` (`goto L;`) reaches the same statements as `tail`, which stands in the arm of an `if` that ends at `from`:
@@ -428,7 +442,7 @@ fn left_behind(clean: &[char], from: usize, end: usize, name: &[char]) -> bool {
     for m in re(&format!(r"(?<![\w.>]){}\b", txt(&escape(name)))).find_all(&clean[from..end]) {
         let (a, b) = (from + m[0].unwrap(), from + m[1].unwrap());
         if re(r"\s*=(?!=)").match_at(&clean[b..end], 0).is_some() { return true; }
-        if re(r",\s*\Z").search(&clean[from..a], 0).is_none() || re(r"\s*[,)]").match_at(&clean[b..end], 0).is_none() { return false; }
+        if re(r",\s*(?:\(\s*[\w ]+\**\s*\)\s*)?\Z").search(&clean[from..a], 0).is_none() || re(r"\s*[,)]").match_at(&clean[b..end], 0).is_none() { return false; }
     }
     true
 }
@@ -455,7 +469,7 @@ fn loose(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     for m in re(&format!(r"\bif\s*\(|\bdo\s*\{{|\b{ID}\s*:\s*\{{")).find_all(&clean[opening..end]) {
         let at = opening + m[0]?;
         if at < done { continue; }
-        let left = |c: &Copy| [&c.dst, &c.src].iter().all(|n| left_behind(&clean, c.stop, end, n));
+        let left = |c: &Copy| [&c.dst, &c.src].into_iter().chain(&c.scratch).all(|n| left_behind(&clean, c.stop, end, n));
         if let Some(found) = loose_copy(&clean, opening, at, end).filter(left) {
             done = found.stop;
             copies.push(found);
@@ -579,6 +593,15 @@ mod loose_tests {
         assert!(out[0].contains("typedef struct { u8 data[0x200]; } __repair_block200;") && out[0].contains("    *(__repair_block200 *)(&gBlock) = *(__repair_block200 *)(h());\n    goto out;\n }"), "{}", out[0]);
         assert!(children(&source.replace("goto out;", "x = 1;")).is_empty(), "the arms end differently");
         assert!(children(&source.replace("out:\n x = 0;", "out:\n x = 2;")).is_empty(), "the jump lands on something else");
+    }
+
+    #[test]
+    fn a_word_staged_through_a_scratch_local_is_part_of_the_copy() {
+        let arm = |text: String| text.replacen("M2C_FIELD(d, ", "w = M2C_FIELD(s, s32 *, 0xC);\n M2C_FIELD(d, ", 1);
+        let last = |text: String| { let at = text.find("(d, s32 *, 0xC) = ").or_else(|| text.find("(d, M2C_UNK *, 0xC) = ")).unwrap(); let eq = at + text[at..].find("= ").unwrap(); format!("{}= w;\n", &text[..eq]) };
+        let source = format!("void f(void) {{\n    s32 w;\n    s32 *d;\n    s32 *s;\n    d = &gD;\n    s = &gS;\n    if (((s32) d | (s32) s) & 3) {{\n do {{\n {} s += 0x10;\n d += 0x10;\n }} while (s != (&gS + 0x40));\n }} else {{\n do {{\n {} s += 0x10;\n d += 0x10;\n }} while (s != (&gS + 0x40));\n }}\n    g(1, w, (void *) s, d);\n}}\n", last(arm(unaligned())), last(arm(WORDS.into())));
+        assert!(children(&source)[0].contains("    *(__repair_block40 *)d = *(__repair_block40 *)s;\n    g(1, w, (void *) s, d);\n"), "{:?}", children(&source));
+        assert!(children(&source.replace("g(1, w, (void *) s, d)", "g(w)")).is_empty(), "the scratch word is read");
     }
 
     #[test]
