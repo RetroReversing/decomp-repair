@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "symbol_offset_pointer_member_read",
+  "description": "A pointer read at a fixed offset from a byte-array symbol, `*(void **)((s8 *)SYM + 0xC8)`, or through a local that holds the symbol (`base = SYM;`), written as a member of a record at the symbol: `((struct { char pad[0xC8]; void *p; } *)SYM)->p`. Pointer arithmetic folds the offset into the address (`lw %lo(SYM+0xC8)`, or keeps the local's saved register from the start); a member reference keeps the symbol's address in a temporary and the offset in the load (`lui; addiu; lw 0xc8($v1)`), which the loop optimizer then copies into a saved register (`move $s5, $v1`). Offsets that are not a multiple of 4 are left alone. Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2), with guarded_unsigned_do_member_bound_for and equal_arms_or_condition 110 -> 0.",
+  "families": [
+    "symbol_offset_pointer_member_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\*\\(\\s*(?P<t>(?:void|char|s8|u8)\\s*\\*)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P<sym>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]*[048Cc]|[1-9]\\d*)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        }
+      ],
+      "replace": "(((struct { char pad[{k}]; {t:strip} p; } *){sym})->p)"
+    },
+    {
+      "match": "\\*\\(\\s*(?P<t>(?:void|char|s8|u8)\\s*\\*)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P<l>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]*[048Cc]|[1-9]\\d*)\\s*\\)",
+      "nearest": "^[ \\t]*{l} = (?P<sym>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        }
+      ],
+      "replace": "(((struct { char pad[{k}]; {t:strip} p; } *){sym})->p)"
+    }
+  ],
+  "children": {
+    "all": "symbol_offset_pointer_member_read"
+  }
+}
