@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_return_local_plus_call_call_first",
+  "description": "A sum of a local and a call's result returned from the function or from one of its static inline helpers, `return a + RandN(b - a);`, written call first, `return RandN(b - a) + a;`, where the target adds the local to the result in the result's register (`bl ..; adds r0, r0, r5`). With the local first, old_agbcc builds the sum in another saved register and stores from there. Every such return in one child (a random-range helper has one per arm), then one child a site. The operands are a name and a call, and addition is unchanged, so the program is the same as long as the call does not write the named value; a site is taken only when the name is declared an integer in the function or in the file before it (a helper's parameter). Case: a 164-instruction GBA actor state chooser (old_agbcc -mthumb-interwork -O2), typed C 285 -> 20.",
+  "families": [
+    "thumb_return_local_plus_call_call_first",
+    "thumb_return_local_plus_call_call_first_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "\\breturn (?P<a>@IDENT@) \\+ (?P<call>@IDENT@@PARENS@);",
+      "where": [
+        {
+          "asm_matches": "bl [^\\n]*\\n\\s*adds r0, r0, r[1-7]\\b"
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u32|s32|unsigned int|int|u16|s16|u8|s8)"
+          }
+        }
+      ],
+      "replace": "return {call} + {a};"
+    },
+    {
+      "in": "helpers",
+      "match": "\\breturn (?P<a>@IDENT@) \\+ (?P<call>@IDENT@@PARENS@);",
+      "where": [
+        {
+          "asm_matches": "bl [^\\n]*\\n\\s*adds r0, r0, r[1-7]\\b"
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u32|s32|unsigned int|int|u16|s16|u8|s8)"
+          }
+        }
+      ],
+      "replace": "return {call} + {a};"
+    }
+  ],
+  "children": {
+    "all": "thumb_return_local_plus_call_call_first",
+    "each": {
+      "family": "thumb_return_local_plus_call_call_first_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
