@@ -105,6 +105,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(S, S)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
     let clean = blank(source);
     let mut edits: Vec<(usize, usize, S)> = vec![];
+    let mut labelled: Vec<Vec<(usize, usize, S)>> = vec![];
     for hit in finditer(&switch_re(), &clean, span.0, span.1) {
         let var = grp(&clean, &hit, 1).unwrap().to_vec();
         let open_at = hit[1].unwrap() - 1;
@@ -114,6 +115,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(S, S)>> {
         let assigned = rx(&[&cs(r"(?<![\w.])"), &v, &cs(r"\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*"), &v, &cs(r"\b|\b"), &v, &cs(r"\s*(?:\+\+|--)")], 0);
         if assigned.search(&clean[open_at..close], 0).is_some() { continue; }
         let list = arms(&clean, open_at + 1, close).ok()?;
+        labelled.extend(label_subscripts(&clean, &list, &var));
         let arms_t: Vec<(i128, Vec<(S, i128, usize, usize)>)> =
             list.iter().filter_map(|&(v, a, b)| v.map(|v| (v, terms(&clean, a, b)))).collect();
         let mut vals: Vec<i128> = arms_t.iter().map(|a| a.0).collect();
@@ -129,7 +131,23 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(S, S)>> {
             }
         }
     }
-    if edits.is_empty() { return Some(vec![]); }
+    let mut children = vec![];
+    if !edits.is_empty() {
+        children.push((cs(FAMILY), applied(source, edits)));
+    }
+    // the arms' own label in a typed subscript, every arm at once and then each alone
+    if !labelled.is_empty() {
+        children.push((cs(FAMILY), applied(source, labelled.concat())));
+        if labelled.len() > 1 {
+            children.extend(labelled.into_iter().take(ARMS_ALONE).map(|arm| (cs(FAMILY), applied(source, arm))));
+        }
+    }
+    Some(children)
+}
+
+const ARMS_ALONE: usize = 6; // arms offered one at a time besides all of them
+
+fn applied(source: &[char], mut edits: Vec<(usize, usize, S)>) -> S {
     edits.sort();
     edits.dedup();
     let mut out = source.to_vec();
@@ -139,7 +157,28 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(S, S)>> {
         n.extend_from_slice(&out[b..]);
         out = n;
     }
-    Some(vec![(cs(FAMILY), out)])
+    out
+}
+
+/// Per arm `case K:`, the typed subscripts `[K]` written `[v]` with the switch variable. GCC's cse records the jump's
+/// `v == K` in the arm and folds `v * size` to the constant itself, and loop.c then reduces the whole row-and-element
+/// offset per arm; written as the literal, the constant goes into the symbol's address and one giv is left. An N64
+/// game's per-wheel update (KMC GCC 2.7.2, `switch (j)` over four records of a row): 8596 -> 5230, and later 0.
+fn label_subscripts(clean: &[char], list: &[(Option<i128>, usize, usize)], var: &[char]) -> Vec<Vec<(usize, usize, S)>> {
+    let subscript = rx(&[&cs(r"(?<=[\w\]\)])\s*\[\s*(0[xX][0-9a-fA-F]+|\d+)\s*\]")], 0);
+    let mut out = vec![];
+    for &(value, a, b) in list {
+        let Some(value) = value else { continue };
+        let arm: Vec<(usize, usize, S)> = finditer(&subscript, clean, a, b)
+            .iter()
+            .filter(|h| int0(&clean[h[2].unwrap()..h[3].unwrap()]) == Some(value))
+            .map(|h| (h[2].unwrap(), h[3].unwrap(), var.to_vec()))
+            .collect();
+        if !arm.is_empty() {
+            out.push(arm);
+        }
+    }
+    out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -150,5 +189,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_the_arms_label_subscript_with_the_switch_variable() {
+        let src = "void f(void) {\n    s32 i;\n    s32 j;\n    for (j = 0; j < 2; j++) {\n        switch (j) {\n        case 0:\n            A[i][0].z = 1;\n            B[0] = 2;\n            break;\n        case 1:\n            A[i][1].z = 3;\n            A[i][0].z = 4;\n            break;\n        }\n    }\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert!(out[0].contains("A[i][j].z = 1;\n            B[j] = 2;") && out[0].contains("A[i][j].z = 3;\n            A[i][0].z = 4;"), "{}", out[0]);
+        assert!(out[1].contains("A[i][j].z = 1;") && out[1].contains("A[i][1].z = 3;"), "{}", out[1]);
+        assert!(out[2].contains("A[i][0].z = 1;") && out[2].contains("A[i][j].z = 3;"), "{}", out[2]);
+        assert!(variants(&cs(&src.replace("case 1:\n", "case 1:\n            j = 0;\n")), &cs("f")).unwrap().is_empty());
     }
 }
