@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_counter_bump_below_constant_store",
+  "description": "A counter member's step staged through a fence above a constant store (`do { t = (s32) ((p->n) + 1); } while (0); p->k = 0x10; p->n = t;`) written as the constant in a block local, stored, then `(p->n)++` (the constant takes r1 and the member's address r0, so the next member's address is built from the parameter again). The two members must differ and `t` must not be read after. GBA, old_agbcc -mthumb-interwork -O2: after literal_pointer_local_first, 740 -> 0 (alone 915 -> 1010).",
+  "families": [
+    "thumb_counter_bump_below_constant_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "(?:(?<=;\\n)|(?<=\\n\\n)|(?<=\\{\\n))^(?P<i>[ \\t]*)do[ \\t]*\\{[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?:\\(s32\\)[ \\t]*)?\\((?P<e>\\(\\(\\((?P<t>@IDENT@) \\*\\) (?P<b>@IDENT@)\\)->(?P<m>@IDENT@)\\))[ \\t]*\\+[ \\t]*1\\);[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n(?P<j>[ \\t]*)(?P<dst>\\(\\(\\((?P=t) \\*\\) (?P=b)\\)->(?!(?P=m)\\b)@IDENT@\\))[ \\t]*=[ \\t]*(?P<lit>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P=e)[ \\t]*=[ \\t]*(?P=x);",
+      "where": [
+        {
+          "never_read_after": "x"
+        }
+      ],
+      "replace": "{j}{ s32 staged_value = {lit}; {dst} = staged_value; }\n{j}{e}++;"
+    }
+  ],
+  "children": {
+    "all": "thumb_counter_bump_below_constant_store"
+  }
+}
