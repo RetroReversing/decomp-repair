@@ -1273,3 +1273,101 @@ fn a_later_site_agrees_with_what_an_earlier_one_captured() {
     refused(&with_site(r#"{"match": "@SAME:v@ = 1;", "replace": "x;"}"#), "earlier site");
     refused(&with_site(r#"{"match": "a = 1;", "replace": "{same:v};"}"#), "earlier site");
 }
+
+/// The sentences for the plus_one rule with some keys of its site and its `children` replaced.
+fn site_sentences(site: &str, children: &str) -> Vec<String> {
+    rf::problems(&rule_with(|m| {
+        if !site.is_empty() {
+            let Json::Array(mut sites) = site_with(site) else { unreachable!() };
+            // two sites when `children` crosses them
+            if children.contains("cross") {
+                sites.push(sites[0].clone());
+            }
+            m.iter_mut().find(|(k, _)| k == "sites").unwrap().1 = Json::Array(sites);
+        }
+        if !children.is_empty() {
+            set(m, "children", children);
+        }
+    }))
+}
+
+const STAGED: &str = "glabel f\nlui $a2, %hi(D_10)\nlui $a1, %hi(D_20)\nlw $a2, %lo(D_10)($a2)\naddiu $a1, $a1, %lo(D_20)\njal g\nor $a0, $zero, $zero\n";
+
+#[test]
+fn a_spare_local_carries_a_loaded_argument() {
+    let run = |source: &str| applied("ido_global_load_argument_spare_local", source, STAGED);
+    // `a` is read after the call and `p` is no word: `b`, used before and not again, is the one lent; `c` is never used
+    let source = "extern u8 D_10[];\nextern s32 D_20;\n\nvoid f(void) {\n    s32 *p;\n    s32 c;\n    s32 a;\n    s32 b;\n\n    b = h();\n    a = b + 1;\n    g(0, &D_20, *(s32 *) D_10);\n    h(a);\n}\n";
+    let out = run(source);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].1, source.replace("    g(0, &D_20, *(s32 *) D_10);", "    b = *(s32 *) D_10;\n    g(0, &D_20, b);"));
+    // with none in use, a declared one nothing uses; none when its address is taken, it is volatile, or the site reads it
+    assert!(run(&source.replace("s32 b;", "volatile s32 b;"))[0].1.contains("    c = *(s32 *) D_10;\n    g(0, &D_20, c);"));
+    let only_b = source.replace("    s32 c;\n", "");
+    assert_eq!(run(&only_b).len(), 1);
+    assert!(run(&only_b.replace("b = h();", "h(&b);")).is_empty());
+    assert!(run(&only_b.replace("s32 b;", "volatile s32 b;")).is_empty());
+    assert!(run(&only_b.replace("g(0,", "g(b,")).is_empty());
+    // a global that is a word already needs no cast, and one that is not is left alone
+    let bare = only_b.replace("*(s32 *) D_10", "D_10").replace("extern u8 D_10[];", "extern s32 D_10;");
+    assert!(run(&bare)[0].1.contains("    b = D_10;\n    g(0, &D_20, b);"));
+    assert!(run(&bare.replace("extern s32 D_10;", "extern u8 D_10[];")).is_empty());
+    // the addresses in our order: nothing to repair
+    assert!(applied("ido_global_load_argument_spare_local", source, &STAGED.replace("lui $a2, %hi(D_10)\nlui $a1, %hi(D_20)", "lui $a1, %hi(D_20)\nlui $a2, %hi(D_10)")).is_empty());
+}
+
+#[test]
+fn a_cross_takes_one_edit_of_every_site() {
+    let asm = "glabel f\nlui $fp, (0x80000 >> 16)\naddiu $s6, $zero, 0x1\nlui $s5, (0x80000 >> 16)\n";
+    let source = "s32 f(R *p) {\n    s32 n;\n    n = 0;\n    p->a = 1;\n    while (p != 0) {\n        if (p->k & 0x00080000) {\n            n++;\n        }\n        p->b = n;\n        p->c = 2;\n        h(p,\n            n);\n        if (p->m & 0x00080000) {\n            n += 2;\n        }\n        p = p->next;\n    }\n    return n;\n}\n";
+    let out = applied("ido_loop_block_split_unshared_constant", source, asm);
+    // two places inside a straight run of the loop (never the ones before it, or before an `if`), one literal unsigned
+    let split = |after: &str| source.replace(after, &format!("{after}\n        if (1) {{}}")).replacen("0x00080000", "0x00080000u", 1);
+    assert_eq!(out.iter().map(|c| c.1.clone()).collect::<Vec<_>>(), [split("p->b = n;"), split("p->c = 2;")]);
+    assert!(applied("ido_loop_block_split_unshared_constant", source, &asm.replace("lui $s5, (0x80000 >> 16)\n", "")).is_empty());
+    assert!(applied("ido_loop_block_split_unshared_constant", &source.replace("while (p != 0)", "if (p != 0)"), asm).is_empty());
+}
+
+#[test]
+fn the_new_keys_say_what_is_wrong_with_them() {
+    let cross = r#"{"cross": {"family": "plus_one", "max": 16}}"#;
+    let site = r#"{"spare_local": {"as": "n", "type": "s32"}, "where": [{"inside_loop": true}], "replace": "{lead}{n} = {v};"}"#;
+    assert_eq!(site_sentences(site, cross), Vec::<String>::new());
+    let has = |found: Vec<String>, words: &str| assert!(found.iter().any(|p| p.contains(words)), "{found:?}");
+    has(site_sentences(r#"{"spare_local": {"as": "v", "type": "s32"}}"#, ""), "\"spare_local\" is");
+    has(site_sentences(r#"{"spare_local": "s32"}"#, ""), "\"spare_local\" is");
+    has(site_sentences(r#"{"spare_local": {"as": "n", "type": "(s32"}}"#, ""), "\"spare_local\" is");
+    has(site_sentences(r#"{"spare_local": {"as": "n", "type": "s32"}, "in": "signature"}"#, ""), "in the body");
+    has(site_sentences(r#"{"replace": "{lead}{n};"}"#, ""), "has no group for");
+    has(site_sentences(r#"{"where": [{"inside_loop": false}]}"#, ""), "\"inside_loop\" is true");
+    has(site_sentences("", cross), "needs two sites");
+    has(site_sentences("{}", r#"{"cross": {"family": "plus_one"}}"#), "\"children.cross\" is");
+    has(site_sentences("{}", r#"{"cross": {"family": "plus_one", "max": 25}}"#), "\"children.cross\" is");
+    has(site_sentences("{}", r#"{"all": "plus_one", "cross": {"family": "plus_one", "max": 24}}"#), "at most 24 children");
+    has(site_sentences(r#"{"must_vanish": ["v"]}"#, cross), "has no");
+}
+
+#[test]
+fn a_loops_address_index_and_position_are_written_as_the_target_works_them_out() {
+    let asm = "lui $at, (0x80376F2C >> 16)\nori $at, $at, (0x80376F2C & 0xFFFF)\nsll $v0, $a1, 1\naddu $v0, $v0, $at\n";
+    let source = "void f(void) {\n    s32 i;\n    s32 j;\n    for (i = 0; i < 16; i++) {\n        for (j = 0; j < 48; j++) {\n            ((u16 *)0x80376F2C)[j + i * 640] = 0;\n        }\n    }\n}\n";
+    let out = applied("ido_absolute_table_index_block_local", source, asm);
+    assert_eq!(out[0].1, source.replace("            ((u16 *)0x80376F2C)[j + i * 640] = 0;", "            {\n                s32 table_index;\n                table_index = j + i * 640;\n                ((u16 *) 0x80376F2C)[table_index] = 0;\n            }"));
+    assert!(applied("ido_absolute_table_index_block_local", source, &asm.replace("6F2C", "7F2C")).is_empty());
+
+    let source = "void f(s32 a, s32 i) {\n    char b[4];\n    if (i < 16) {\n        P = (u16 *)(0x80300000 + (i * 20 + 56) * 1280 + 252);\n        g(b);\n        P = (u16 *)(0x80300000 + (i * 20 + 56) * 1280 + 812);\n    } else {\n        P = (u16 *)(0x80300000 + (i * 20 + 60) * 1280 + 188);\n    }\n}\n";
+    let out = applied("ido_repeated_row_position_head_local", source, "addiu $v0, $v0, 0x38\n");
+    assert_eq!(
+        out[0].1,
+        source.replace("(i * 20 + 56)", "row_position").replace("(i * 20 + 60)", "(row_position + (60 - 56))").replace("    char b[4];\n", "    char b[4];\n    s32 row_position = i * 20 + 56;\n")
+    );
+    // folded in the target too, or a counter of the function's own that no head initializer can read
+    assert!(applied("ido_repeated_row_position_head_local", source, "addiu $v0, $v0, 0x10\n").is_empty());
+    assert!(applied("ido_repeated_row_position_head_local", &source.replace("s32 a, s32 i", "s32 a").replace("char b[4];", "char b[4];\n    s32 i;"), "addiu $v0, $v0, 0x38\n").is_empty());
+    assert!(applied("ido_repeated_row_position_head_local", &source.replace("g(b);", "i++;"), "addiu $v0, $v0, 0x38\n").is_empty());
+
+    let source = "void f(void) {\n    s32 i;\n    g(&D_10[i]);\n    for (i = 0; i < 16; i++) {\n        D_20[i] = g(0, i, &D_10[i]);\n    }\n}\n";
+    let asm = "lui $t2, %hi(D_10)\naddiu $t2, $t2, %lo(D_10)\nsll $t1, $s0, 5\naddu $a2, $t1, $t2\njal g\n";
+    assert_eq!(applied("ido_loop_element_address_as_pointer_sum", source, asm)[0].1, source.replace("i, &D_10[i]", "i, D_10 + i"));
+    assert!(applied("ido_loop_element_address_as_pointer_sum", source, "jal g\n").is_empty());
+}

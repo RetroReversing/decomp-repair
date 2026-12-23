@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ido_absolute_table_index_block_local",
+  "description": "A loop's read or write of a table at a literal address through a subscript that is a sum, `((u16 *) 0x80376F2C)[j + i * 640] = 0;`, where the target scales the sum on its own and adds the address to it (`ori $at, $at, K`; `sll $v0, $a1, 1`; `addu $v0, $v0, $at`): the index in a local of its own, `{ s32 table_index; table_index = j + i * 640; ((u16 *) K)[table_index] = 0; }`. With the sum inside the subscript IDO's uopt folds the element size into the row's step (it counts by 0x500 with no `sll`); as a statement of its own the index keeps the row counter at 0x280. Case: an N64 port's 38-instruction counter redraw, IDO 5.3 -O2 -mips1: 405 -> 0, from `i * 640` and from m2c's `i += 640` counter alike.",
+  "families": [
+    "ido_absolute_table_index_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>(?:[\\w.>\\[\\]-]+ = )?)\\(\\((?P<t>[su](?:16|32) ?\\*)\\) ?(?P<k>0x[0-9A-Fa-f]+)(?P<u>[uU]?)\\)\\[(?P<e>[^\\[\\];{}\\n]*\\+[^\\[\\];{}\\n]*)\\](?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^ori (?P<b>\\$\\w+), (?P=b), \\((?P<h>0x\\w+) & 0xFFFF\\)\\nsll (?P<r>\\$\\w+), \\$\\w+, [12]\\naddu (?P=r), (?P=r), (?P=b)$",
+          "holds": "h == k"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 table_index;\n{lead}    table_index = {e};\n{lead}    {pre}(({t}) {k}{u})[table_index]{post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_absolute_table_index_block_local"
+  }
+}

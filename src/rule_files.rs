@@ -164,6 +164,15 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
     if agrees && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a rule with a \"@SAME:\" or \"{same:}\" site has no \"children.each\": that site would go without the one it agrees with".into());
     }
+    if rule.get("children").is_some_and(|c| c.get("cross").is_some()) {
+        let sites = rule.get("sites").and_then(Json::as_array).unwrap_or(&[]);
+        if sites.len() < 2 {
+            out.push("\"children.cross\" needs two sites or more: it takes one edit of each".into());
+        }
+        if agrees || whole("row_table") || whole("must_vanish") {
+            out.push("a rule with \"children.cross\" has no \"@SAME:\", \"{same:}\", \"row_table\" or \"must_vanish\" site: those need edits the choice may leave out".into());
+        }
+    }
     let has_rows = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("row_table").is_some()));
     if has_rows && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a \"row_table\" rule has no \"children.each\": one read alone would not fit the retyped table".into());
@@ -229,7 +238,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "must_vanish", "nearest", "inline_reads"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "must_vanish", "nearest", "inline_reads", "spare_local"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -272,6 +281,31 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         }
         if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
             nearest.push("\"nearest\" is for a site in the body".into());
+        }
+    }
+    if let Some(spec) = site.get("spare_local") {
+        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("");
+        let (name, wanted) = (text("as"), text("type"));
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["as", "type"])
+            && is_name(name)
+            && !compiled.names.contains_key(name)
+            && !wanted.is_empty()
+            && wanted.chars().count() <= MAX_PATTERN
+            && compile(wanted).is_ok()
+            && !rules::fail_on_repeated_group(&self::chars(wanted));
+        if !good {
+            nearest.push("\"spare_local\" is {\"as\": a lower-case name \"match\" has no group for, \"type\": regex}: the declaration of a local with its name taken out, as `s32`".into());
+        } else if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
+            nearest.push("\"spare_local\" is for a site in the body".into());
+        } else {
+            // as for `nearest`: only the names are asked for below
+            let mut names: Vec<(&String, &usize)> = compiled.names.iter().collect();
+            names.sort_by_key(|(_, &k)| k);
+            let lent: String = names.iter().map(|(n, _)| n.as_str()).chain([name]).map(|n| format!("(?P<{n}>)")).collect();
+            if let Ok(both) = compile(&format!("x{lent}")) {
+                compiled = both;
+            }
         }
     }
     let mut out: Vec<String> = nearest
@@ -503,6 +537,10 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return Some(out);
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["inside_loop"]) {
+        let fine = matches!(guard.get("inside_loop"), Some(Json::Bool(true)));
+        return Some(if fine { vec![] } else { vec!["\"inside_loop\" is true: the site stands in the body of a `for`, `while` or `do`".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["only_assigned"]) {
         let group = guard.get("only_assigned").unwrap();
         if !hashable(group) {
@@ -620,7 +658,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, derives_from, group_compares, group_lacks, only_assigned, number_holds", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -671,7 +709,7 @@ const PREPEND_SHAPE: &str = "\"prepend_unless_declared\" is {\"pattern\": regex,
 fn children_problems(children: Option<&Json>, families: &[&str]) -> Vec<String> {
     let shape = vec!["\"children\" is {\"all\": family, \"each\": {...}}".to_string()];
     let Some(children @ Json::Object(members)) = children else { return shape };
-    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "each", "require_all_sites"])) {
+    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "cross", "each", "require_all_sites"])) {
         return shape;
     }
     let mut out = vec![];
@@ -682,6 +720,18 @@ fn children_problems(children: Option<&Json>, families: &[&str]) -> Vec<String> 
     if let Some(all) = children.get("all") {
         if !in_families(Some(all)) {
             out.push("\"children.all\" must be one of \"families\"".into());
+        }
+    }
+    let mut crossed = 0;
+    if let Some(cross) = children.get("cross") {
+        let most = cross.get("max").and_then(|m| if let Json::Int(m) = m { Some(*m) } else { None });
+        let ok = matches!(cross, Json::Object(_)) && keys(cross) == BTreeSet::from(["family", "max"]) && in_families(cross.get("family"));
+        match most.filter(|m| ok && (1..=MAX_CHILDREN as i64).contains(m)) {
+            Some(m) => crossed = m,
+            None => out.push(format!("\"children.cross\" is {{\"family\": one of \"families\", \"max\": 1 to {MAX_CHILDREN}}}: one child for each choice of one edit of every site")),
+        }
+        if crossed + children.get("all").is_some() as i64 > MAX_CHILDREN as i64 {
+            out.push(format!("a rule makes at most {MAX_CHILDREN} children"));
         }
     }
     match children.get("each") {
@@ -704,7 +754,7 @@ fn children_problems(children: Option<&Json>, families: &[&str]) -> Vec<String> 
                 if !non_negative(over) || !non_negative(&most) || !most_in_range {
                     out.push(format!("\"when_sites_over\" must be a count and \"max\" between 1 and {MAX_EACH}"));
                 } else if let Json::Int(m) = most {
-                    if children.get("all").is_some() as i64 + m > MAX_CHILDREN as i64 {
+                    if children.get("all").is_some() as i64 + m + crossed > MAX_CHILDREN as i64 {
                         out.push(format!("a rule makes at most {MAX_CHILDREN} children"));
                     }
                 }
@@ -862,6 +912,9 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let member = Some(MemberOffset { record: text("record"), member: text("member"), from: text("from"), offset: text("offset"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
                         return Guard { member, ..Guard::default() };
                     }
+                    if g.get("inside_loop").is_some() {
+                        return Guard { looped: true, ..Guard::default() };
+                    }
                     if let Some(group) = g.get("only_assigned").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), assigned_only: true, ..Guard::default() };
                     }
@@ -891,6 +944,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             declare: site.get("declare").and_then(Json::as_str).map(chars),
             companion: matches!(site.get("companion"), Some(Json::Bool(true))),
             nearest: site.get("nearest").and_then(Json::as_str).map(str::to_string),
+            spare_local: site.get("spare_local").map(|spec| {
+                let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                (name("as"), name("type"))
+            }),
             must_vanish: texts(site.get("must_vanish").unwrap_or(&Json::Null)),
             inline_reads: site.get("inline_reads").map(|spec| {
                 let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
@@ -949,6 +1006,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             sites: spec_sites,
             prepend,
             require_all: matches!(children.get("require_all_sites"), Some(Json::Bool(true))),
+            cross: children.get("cross").map(|c| (chars(c.get("family").and_then(Json::as_str).unwrap_or("")), count(c.get("max"), MAX_CHILDREN))),
             all_family: chars(children.get("all").and_then(Json::as_str).unwrap_or("")),
             each,
         },

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "ido_global_load_argument_spare_local",
+  "description": "A call that passes a loaded global word and a symbol's address, `f(0, &X, *(s32 *) G);`, where the target opens with the global's `lui` and only then the address's (`lui $a2, %hi(G)`, `lui $a1, %hi(X)`, `lw $a2`, `addiu $a1`) while ours has the two `lui`s the other way round: the load was a statement of its own before the call, `n = *(s32 *) G; f(0, &X, n);`. The local has to be one the function already has and no longer needs (`spare_local`): a new one adds a stack home, 6 instead of 0. Case: an N64 port's boot routine of 60 instructions, IDO 7.1 -O2 -mips2: 20 -> 0.",
+  "families": [
+    "ido_global_load_argument_spare_local",
+    "ido_global_load_argument_spare_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*, )(?P<load>\\*\\((?:s32|u32|int|unsigned int) ?\\*\\) ?&?(?P<g>@IDENT@))(?P<rest>(?:, [^;{}\\n]*)?)\\);",
+      "spare_local": {
+        "as": "spare",
+        "type": "(?:s32|u32|int|unsigned int)"
+      },
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$a\\d), %hi\\({g}\\)\\nlui (?P<s>\\$a\\d), %hi\\(\\w+\\)\\nlw (?P=r), %lo\\({g}\\)\\((?P=r)\\)\\naddiu (?P=s), (?P=s), %lo\\(\\w+\\)\\n[\\s\\S]{0,160}?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{spare} = {load};\n{lead}{f}({a}{spare}{rest});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*, )(?P<load>(?P<g>@IDENT@))(?P<rest>(?:, [^;{}\\n]*)?)\\);",
+      "spare_local": {
+        "as": "spare",
+        "type": "(?:s32|u32|int|unsigned int)"
+      },
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$a\\d), %hi\\({g}\\)\\nlui (?P<s>\\$a\\d), %hi\\(\\w+\\)\\nlw (?P=r), %lo\\({g}\\)\\((?P=r)\\)\\naddiu (?P=s), (?P=s), %lo\\(\\w+\\)\\n[\\s\\S]{0,160}?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{spare} = {load};\n{lead}{f}({a}{spare}{rest});"
+    }
+  ],
+  "children": {
+    "all": "ido_global_load_argument_spare_local",
+    "each": {
+      "family": "ido_global_load_argument_spare_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

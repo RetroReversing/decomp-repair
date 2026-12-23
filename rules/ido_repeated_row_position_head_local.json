@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "ido_repeated_row_position_head_local",
+  "description": "A position worked out from a parameter and scaled again by a literal at every use, `BASE + (i * 20 + 56) * 1280 + x`, where the target adds the 56 before it scales (`addiu $r, $r, 0x38`): the position in a local set once at the head of the function, `s32 row_position = i * 20 + 56;`, and `row_position * 1280` at each use, with a use that adds another constant written from it too (`(row_position + (60 - 56)) * 1280`). Written in place, IDO's uopt folds the two products and the constant into one (`i * 25600 + 71680`). Case: an N64 port's list-row drawer of 180 instructions, IDO 5.3 -O2 -mips1: 8056 -> 0.",
+  "families": [
+    "ido_repeated_row_position_head_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "\\((?P<i>\\b@IDENT@) \\* (?P<a>\\d+) \\+ (?P<b>\\d+)\\) \\* (?P<k>\\d+)\\b(?=[\\s\\S]*\\((?P=i) \\* (?P=a) \\+ )(?![\\s\\S]*\\b(?P=i)\\b\\s*(?:\\+\\+|--|(?:[-+*/|&^]|<<|>>)?=(?!=)))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\({i} \\* {a} \\+ |\\b{i}\\b\\s*(?:\\+\\+|--|(?:[-+*/|&^]|<<|>>)?=(?!=))"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:unsigned|signed|int|short|char|[su](?:8|16|32))[ \\t]+(?:[^;()\\n]*,[ \\t]*)?{i}[ \\t]*[,;]"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, (?P<h>0x\\w+)$",
+          "holds": "h == b"
+        }
+      ],
+      "declare": "s32 row_position = {i} * {a} + {b};",
+      "replace": "row_position * {k}"
+    },
+    {
+      "match": "\\(@SAME:i@ \\* @SAME:a@ \\+ @SAME:b@\\) \\* ",
+      "replace": "row_position * "
+    },
+    {
+      "match": "\\(@SAME:i@ \\* @SAME:a@ \\+ (?P<c>\\d+)\\) \\* ",
+      "replace": "(row_position + ({c} - {same:b})) * "
+    }
+  ],
+  "children": {
+    "all": "ido_repeated_row_position_head_local"
+  }
+}
