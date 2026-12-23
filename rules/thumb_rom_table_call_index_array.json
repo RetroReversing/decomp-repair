@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_rom_table_call_index_array",
+  "families": [
+    "thumb_rom_table_call_index_array"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "description": "A byte read of a fixed ROM address plus a call's result (m2c's `(u8) *(s32 *)(0x08022B42 + (s32) f(g(), 3))`) written as the array the game declared there, `D_08022B42[f(g(), 3)]`: agbcc loads a symbol's address into a saved register before the call, as the target does, while an integer constant is added after it. `constant_address_table_symbol` covers a plain index local; this covers a call as the index. Case: a GBA game's object set-up (old_agbcc -O2), 245 -> 0 once the object pointer is loaded after the call (385 -> 0 with `pointer_load_after_call_statement`).",
+  "sites": [
+    {
+      "match": "(?:(?:\\(\\s*u8\\s*\\)\\s*)\\*\\s*\\(\\s*(?:s32|u32|u8)\\s*\\*\\s*\\)|\\*\\s*\\(\\s*u8\\s*\\*\\s*\\))\\s*\\(\\s*0[xX](?P<hex>0[89][0-9A-F]{6})\\s*\\+\\s*(?P<cast>(?:\\(\\s*s32\\s*\\)\\s*)?)(?P<call>@IDENT@\\s*@PARENS@)\\s*\\)",
+      "declare": "extern u8 D_{hex}[];",
+      "replace": "D_{hex}[{cast}{call}]"
+    }
+  ],
+  "children": {
+    "all": "thumb_rom_table_call_index_array"
+  }
+}

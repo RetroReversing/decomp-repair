@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_pointer_load_after_call_statement",
+  "families": [
+    "thumb_pointer_load_after_call_statement"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "description": "A pointer local loaded from a field just before a statement whose call does not name it (`p = *(void **)((s8 *)o + 0x18); v = f(g());`), the load moved below that statement: m2c puts it first, the game read the field where it stored through it, so the target's `ldr rX, [rY, #0x18]` comes after the `bl`. Any `} while (0);` between the two is left where it was. Only when the target loads that offset after a call. Case: a GBA game's object set-up (old_agbcc -O2), 385 -> 245, and 0 with `thumb_rom_table_call_index_array`.",
+  "sites": [
+    {
+      "match": "^(?P<load>[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?:\\*\\s*\\([^;()]*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8)\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+)\\s*\\))\\s*;[ \\t]*\\n)(?P<mid>(?:[ \\t]*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;[ \\t]*\\n)?)(?P<stmt>(?![ \\t]*(?:if|while|for|switch|return|do)\\b)(?:(?!\\b(?P=p)\\b)[^;{}])*?\\b@IDENT@\\s*\\((?:(?!\\b(?P=p)\\b)[^;{}])*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^bl \\w+$[\\s\\S]*?^ldr r\\d, \\[r\\d, #{k}\\]$"
+        }
+      ],
+      "replace": "{mid}{stmt}{load}"
+    },
+    {
+      "match": "^(?P<load>[ \\t]*(?P<p>@IDENT@)\\s*=\\s*M2C_FIELD\\s*\\(\\s*@IDENT@\\s*,[^;,()]*,\\s*(?P<k>0[xX][0-9A-Fa-f]+)\\s*\\)\\s*;[ \\t]*\\n)(?P<mid>(?:[ \\t]*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;[ \\t]*\\n)?)(?P<stmt>(?![ \\t]*(?:if|while|for|switch|return|do)\\b)(?:(?!\\b(?P=p)\\b)[^;{}])*?\\b@IDENT@\\s*\\((?:(?!\\b(?P=p)\\b)[^;{}])*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^bl \\w+$[\\s\\S]*?^ldr r\\d, \\[r\\d, #{k}\\]$"
+        }
+      ],
+      "replace": "{mid}{stmt}{load}"
+    }
+  ],
+  "children": {
+    "all": "thumb_pointer_load_after_call_statement"
+  }
+}
