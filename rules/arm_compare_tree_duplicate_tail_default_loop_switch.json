@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "id": "arm_compare_tree_duplicate_tail_default_loop_switch",
+  "archs": [
+    "arm"
+  ],
+  "description": "m2c's balanced compare tree for a three-case `switch` whose cases each set one local, then run the same statements, and whose default never returns, as old_agbcc lays it out: `t = E; if (t != B) { if ((s32) t <= B) { if (t != A) { goto D; } v = a; TAIL return; } if (t != C) { D: f(); L: goto L; } v = c; TAIL return; } v = b; TAIL` (m2c copies the join into each arm). Written back as `switch (t = E) { case A: v = a; break; case B: v = b; break; case C: v = c; break; default: f(); L: goto L; }` with TAIL once. Only where A < B < C and TAIL (1 to 8 plain statements) is the same text in all three arms. Case: a 42-instruction GBA animation-state advance (old_agbcc -mthumb-interwork -O2): m2c's draft 1365 -> 245, then inferred_record_layout 0.",
+  "families": [
+    "arm_compare_tree_duplicate_tail_default_loop_switch"
+  ],
+  "order": 200,
+  "gate": [
+    {
+      "asm_has": [
+        "bgt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n{lead}{s3}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*(?P<s4>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n{lead}{s3}\n{lead}{s4}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*(?P<s4>[^;{}]+;)\\s*(?P<s5>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n{lead}{s3}\n{lead}{s4}\n{lead}{s5}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*(?P<s4>[^;{}]+;)\\s*(?P<s5>[^;{}]+;)\\s*(?P<s6>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?P=s6)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?P=s6)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n{lead}{s3}\n{lead}{s4}\n{lead}{s5}\n{lead}{s6}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*(?P<s4>[^;{}]+;)\\s*(?P<s5>[^;{}]+;)\\s*(?P<s6>[^;{}]+;)\\s*(?P<s7>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?P=s6)\\s*(?P=s7)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?P=s6)\\s*(?P=s7)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n{lead}{s3}\n{lead}{s4}\n{lead}{s5}\n{lead}{s6}\n{lead}{s7}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?P=t)\\s*<=\\s*(?P=b)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*goto\\s+(?P<dflt>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<va>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*(?P<s4>[^;{}]+;)\\s*(?P<s5>[^;{}]+;)\\s*(?P<s6>[^;{}]+;)\\s*(?P<s7>[^;{}]+;)\\s*(?P<s8>[^;{}]+;)\\s*return\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=dflt)\\s*:\\s*(?P<call>[^;{}]+;)\\s*(?P<loop>@IDENT@)\\s*:\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vc>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?P=s6)\\s*(?P=s7)\\s*(?P=s8)\\s*return\\s*;\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<vb>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=s5)\\s*(?P=s6)\\s*(?P=s7)\\s*(?P=s8)\\s*(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t} = {e}) {\n{lead}case {a}:\n{lead}    {v} = {va};\n{lead}    break;\n{lead}case {b}:\n{lead}    {v} = {vb};\n{lead}    break;\n{lead}case {c}:\n{lead}    {v} = {vc};\n{lead}    break;\n{lead}default:\n{lead}    {call}\n{lead}{loop}:\n{lead}    goto {loop};\n{lead}}\n{lead}{s1}\n{lead}{s2}\n{lead}{s3}\n{lead}{s4}\n{lead}{s5}\n{lead}{s6}\n{lead}{s7}\n{lead}{s8}\n"
+    }
+  ],
+  "children": {
+    "all": "arm_compare_tree_duplicate_tail_default_loop_switch"
+  }
+}
