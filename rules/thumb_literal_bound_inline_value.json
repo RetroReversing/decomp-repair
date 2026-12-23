@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_literal_bound_inline_value",
+  "description": "A loop bounded by a small literal, `do { .. j++; } while ((u32) j < 1U);` or `for (j = 0; j < 1; j++)`, where the target keeps the test against that literal (`cmp r4, #1; bcc`). old_agbcc -O2 folds an unsigned `j < 1` to `j == 0` (`cmp r4, #0; beq`) however the loop is spelled; a bound that reaches the test through a static inline function's return value is folded too late for that, so the game's source passed the count to an inline (a wait-n-frames helper). The rule writes `j < inline_bound(1U)` with `static inline u32 inline_bound(u32 value) { return value; }` in front: the same program. Case: a 30-instruction GBA frame wait loop (old_agbcc -O2), 350 -> 0, and 700 -> 0 with zeroed_counter_unsigned_guard.",
+  "families": [
+    "thumb_literal_bound_inline_value"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<lead>\\b(?:while[ \\t]*\\([ \\t]*|for[ \\t]*\\([^;\\n]*;[ \\t]*)(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?)(?P<v>@IDENT@)[ \\t]*<[ \\t]*(?P<k>[1-9])(?P<suf>[uU]?)(?P<tail>[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "(?i)^cmp r\\d+, #(?:0x0*)?{k}\\nb(?:cc|lo) "
+        }
+      ],
+      "replace": "{lead}{v} < inline_bound({k}{suf}){tail}"
+    },
+    {
+      "match": "(?P<lead>\\b(?:while[ \\t]*\\([ \\t]*|for[ \\t]*\\([^;\\n]*;[ \\t]*)(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?)(?P<v>@IDENT@)[ \\t]*<[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+)(?P<suf>[uU]?)(?P<tail>[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "(?i)^cmp r\\d+, #{k}\\nb(?:cc|lo) "
+        }
+      ],
+      "replace": "{lead}{v} < inline_bound({k}{suf}){tail}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\binline_bound\\s*\\([^)]*\\)\\s*\\{",
+    "text": "static inline u32 inline_bound(u32 value) {\n    return value;\n}\n"
+  },
+  "children": {
+    "all": "thumb_literal_bound_inline_value"
+  }
+}
