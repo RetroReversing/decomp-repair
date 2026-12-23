@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_ordered_ladder_three_case_switch",
+  "description": "m2c's draft of a three-case `switch` whose third case shares the default (`cmp #A; beq; cmp #A; bhi DEF; cmp #B; beq; b DEF`), as `if (t != A) { if (t <= A) { if (t != B) goto def (or a lost jump: `v = D;`) .. v = E; } else { def: v = D; } } else { v = C; }`, written back as the `switch` with an extra case above A on the default (GBA old_agbcc -O2: 460 -> 0).",
+  "families": [
+    "m2c_ordered_ladder_three_case_switch"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "bhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<t>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*<=\\s*(?:(?P=a))U?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<d>[^;{}]+);\\s*\\}\\s*(?P=v)\\s*=\\s*(?P<e>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=d);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<c>[^;{}]+);\\s*\\}",
+      "replace": "switch ({t}) {\n    case {a}:\n        {v} = {c};\n        break;\n    case {b}:\n        {v} = {e};\n        break;\n    case ({a}) + 1:\n    default:\n        {v} = {d};\n        break;\n    }"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<t>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*<=\\s*(?:(?P=a))U?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*goto\\s+(?P<lab>@IDENT@)\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=lab)\\s*:\\s*(?P=v)\\s*=\\s*(?P<d>[^;{}]+);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<c>[^;{}]+);\\s*\\}",
+      "replace": "switch ({t}) {\n    case {a}:\n        {v} = {c};\n        break;\n    case {b}:\n        {v} = {e};\n        break;\n    case ({a}) + 1:\n    default:\n        {v} = {d};\n        break;\n    }"
+    }
+  ],
+  "children": {
+    "all": "m2c_ordered_ladder_three_case_switch"
+  }
+}
