@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "byte_array_offset_subscript_volatile",
+ "description": "A byte array read at a fixed offset with a scaled subscript, `(G + K)[i << 2] & M` (a field of a record array addressed through the bytes of the object that holds it: libultra's OSContStatus status and errno bytes inside a controller thread's state), or m2c's `*(G + off + K)` with the subscript strength-reduced into `off`, tested more than once in a block where the target loads it again each time (`lui; addu; lbu %lo(G+K)` before every test) and never merges two tests of one byte: the reads go through a volatile cast, `((volatile u8 *) G + K)[i << 2]`. Plain reads let cse share the first load and combine fold `!(s & 1) || (s & 2)` into one halfword test (`lhu; andi 3; beq`); with the cast every read stays. All such reads in one child. Case: a 675-instruction N64 controller pak poll (KMC GCC 2.7.2 -G0 -mips3 -O2), 8392 -> 4664 at that step, 0 at the end.",
+ "families": [
+  "byte_array_offset_subscript_volatile"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 63,
+ "gate": [
+  {
+   "asm_has": [
+    "lbu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?<![\\w)\\]])\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\[(?P<i>[^\\[\\]\\n;]+)\\]",
+   "where": [
+    {
+     "declared_type": {
+      "group": "g",
+      "kind": "byte_array"
+     }
+    }
+   ],
+   "replace": "((volatile u8 *) {g} + {k})[{i}]"
+  },
+  {
+   "match": "\\*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<x>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "g",
+      "kind": "byte_array"
+     }
+    }
+   ],
+   "replace": "*((volatile u8 *) {g} + {x} + {k})"
+  }
+ ],
+ "children": {
+  "all": "byte_array_offset_subscript_volatile"
+ }
+}
