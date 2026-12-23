@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "staged_block_base_rebase_unstage",
+  "description": "A rebase staged through a block local, `T *t; t = (void *) base; v = *v + (u32) t;`, written as the one sum `v = *v + base;`, which is the shape the inline handle-resolve helper rewrites (nullable_offset_resolve gives no child on the staged form). With a two-target literal chain beside it split in the same child, so the child scores better than the parent (GBA old_agbcc: 155 -> 85, then the helper to 0).",
+  "families": [
+    "staged_block_base_rebase_unstage"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u8|u16|u32|s32|void)[ \\t]*\\*[ \\t]*(?P<t>@IDENT@)[ \\t]*;\\s*(?P=t)[ \\t]*=[ \\t]*(?:\\([ \\t]*[\\w ]*\\*[ \\t]*\\)[ \\t]*)?(?P<base>@IDENT@)[ \\t]*;\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*(?P=t)[ \\t]*;",
+      "replace": "{lead}{v} = *{v} + {base};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<x>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<y>[^;\\n={}]*?[\\w\\])])[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)[ \\t]*;",
+      "replace": "{lead}{x:strip} = {k};\n{lead}{y:strip} = {k};"
+    }
+  ],
+  "children": {
+    "all": "staged_block_base_rebase_unstage"
+  }
+}
