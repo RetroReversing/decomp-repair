@@ -126,7 +126,7 @@ fn constant(x: &[char]) -> R<i128> {
 /// `changed` says one has on this path, and a condition that reads the variable after that is no test of the switch.
 fn boundaries(items: &[Item], var: &[char], found: &mut BTreeSet<i128>, tests: &mut Vec<Text>, changed: &mut bool) -> R<()> {
     let name = s(&escape(var));
-    let changes = re(&format!(r"\b{name}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?<!&)&\s*{name}\b"));
+    let changes = re(&format!(r"\b{name}\b\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--)|(?&)\s*{name}\b"));
     let reads = re(&format!(r"\b{name}\b"));
     for item in items {
         match item {
