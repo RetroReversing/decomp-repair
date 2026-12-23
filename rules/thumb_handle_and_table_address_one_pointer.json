@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_and_table_address_one_pointer",
+  "description": "A handle read through `u32 *h = (u32 *)&D;` and a byte table read through `u8 *p = (u8 *)T;`: the handle's address in a hard register passes its preference on and swaps the registers of a later compare. One function-scope `u8 *` holding first the handle's address, then the table's, is a global pseudo and leaves no preference.",
+  "families": [
+    "thumb_handle_and_table_address_one_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead0>[ \\t]*)u32 \\*(?P<h>@IDENT@)\\s*=\\s*\\(u32 \\*\\)\\s*&(?P<sym>@IDENT@);[ \\t]*\\n(?P<mid>[^\\0]*?)^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\*(?P=h);(?P<mid2>[^\\0]*?)\\{[ \\t]*u8 \\*(?P<q>@IDENT@)\\s*=\\s*\\(u8 \\*\\)\\s*(?P<tab>@IDENT@);(?P<decls>(?:\\s*(?:s32|u32)[ \\t]+\\w+;)?)",
+      "replace": "{lead0}u8 *{q} = (u8 *)&{sym};\n{mid}{lead}{t} = *(u32 *){q};{mid2}{ {decls}\n{lead}{q} = (u8 *){tab};",
+      "must_vanish": [
+        "h"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_and_table_address_one_pointer"
+  }
+}

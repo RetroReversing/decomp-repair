@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_toggle_staged_byte",
+  "description": "A one-bit field toggled from its byte's shift test (`if ((*((u8 *)o + K) << 0x1C) < 0) o->f = 0; else o->f = 1;`): agbcc masks into the loaded byte's register, where the target loads the mask (`movs r0,#9; rsbs; ands r0,r2`). The byte read once into a local, each arm building its mask before combining it, gives that order.",
+  "families": [
+    "thumb_bit_toggle_staged_byte"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x1F|0x1F|31)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x1F) < 0) {\n{lead}        repair_result = -2;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 1;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x1E|0x1E|30)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x1E) < 0) {\n{lead}        repair_result = -3;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 2;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x1D|0x1D|29)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x1D) < 0) {\n{lead}        repair_result = -5;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 4;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x1C|0x1C|28)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x1C) < 0) {\n{lead}        repair_result = -9;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 8;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x1B|0x1B|27)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x1B) < 0) {\n{lead}        repair_result = -17;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 16;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x1A|0x1A|26)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x1A) < 0) {\n{lead}        repair_result = -33;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 32;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x19|0x19|25)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x19) < 0) {\n{lead}        repair_result = -65;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 64;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*\\*\\(\\(u8 \\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*<<\\s*(?:0x18|0x18|24)\\)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=base)->(?P<f>\\w+)\\s*=\\s*0;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=f)\\s*=\\s*1;\\s*\\}",
+      "replace": "{lead}{\n{lead}    u8 *repair_byte = (u8 *){base} + {off};\n{lead}    s32 repair_value = *repair_byte;\n{lead}    s32 repair_result;\n{lead}    if ((repair_value << 0x18) < 0) {\n{lead}        repair_result = -129;\n{lead}        repair_result &= repair_value;\n{lead}    } else {\n{lead}        repair_result = 128;\n{lead}        repair_result |= repair_value;\n{lead}    }\n{lead}    *repair_byte = repair_result;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_toggle_staged_byte"
+  }
+}

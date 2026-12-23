@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_bit_set_inline_zero_xor",
+  "description": "A one-bit field set (`x->m->bN_3 = 1;` inside `u8 bN_lo:3; u8 bN_3:1; u8 bN_hi:4;`) as a byte through a static inline that ORs the bit in and XORs a zero argument: combine drops the XOR but the zero stays loaded, the target's dead `movs rN, #0` before the OR.",
+  "families": [
+    "thumb_byte_bit_set_inline_zero_xor"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_set_bits\\s*\\(",
+    "text": "typedef struct { u8 byte; } repair_byte_cell;\nstatic inline void repair_set_bits(repair_byte_cell *cell, u32 set, u32 flip) { cell->byte = (cell->byte | set) ^ flip; }\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?:\\(\\(@IDENT@ \\*\\)@IDENT@\\)|@IDENT@)->\\w+(?:->\\w+)?(?:->\\w+)?)->b(?P<n>\\d+)_3\\s*=\\s*1;",
+      "replace": "{lead}repair_set_bits((repair_byte_cell *)((u8 *){lv} + 0x{n}), 8, 0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_bit_set_inline_zero_xor"
+  }
+}

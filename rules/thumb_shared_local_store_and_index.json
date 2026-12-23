@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_shared_local_store_and_index",
+  "description": "A member stored through a pointer a call returns, and a later table index, both staged through one function-scope local: the local lives across blocks, so global allocation gives the value its own register and the store's address takes r0. Both sites are needed (a local used once changes nothing).",
+  "families": [
+    "thumb_shared_local_store_and_index"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "children": {
+    "all": "thumb_shared_local_store_and_index",
+    "require_all_sites": true
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?:\\(\\(@IDENT@\\s*\\*\\)\\s*)?@IDENT@\\([^;{}=\\n]*\\)\\)?->\\w+)\\s*=\\s*(?P<obj>@IDENT@)->(?P<m>\\w+);",
+      "replace": "{lead}{ __typeof__({lhs}) *repair_dest = &{lhs}; repair_shared = {obj}->{m}; *repair_dest = repair_shared; }",
+      "declare": "s32 repair_shared;",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<tab>@IDENT@)\\[(?P<o>@IDENT@)->(?P<k>\\w+)\\](?P<rest>\\.)",
+      "replace": "{lead}repair_shared = {o}->{k};\n{lead}if ({tab}[repair_shared]{rest}",
+      "companion": true
+    }
+  ]
+}

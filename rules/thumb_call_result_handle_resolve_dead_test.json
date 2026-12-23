@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_handle_resolve_dead_test",
+  "description": "A call's result resolved in place (`base = D; if (e) { e = (T *)(u32)*(u16 *)e; e = (T *)((u32)e + base); }`) as the SDK-style handle resolve: a dead 0x10000 test on the result, the anchor pointer set before the copy into a local halfword handle, the base read through it inside do-while(0), a second dead test after the halfword load, and the result assigned back.",
+  "families": [
+    "thumb_call_result_handle_resolve_dead_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)\\s*=\\s*(?P<anchor>D_\\w+);\\s*\\n[ \\t]*if\\s*\\(\\s*(?P<e>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=e)\\s*=\\s*\\((?P<T>@IDENT@)\\s*\\*\\)\\s*\\(u32\\)\\s*\\*\\(u16 \\*\\)\\s*(?P=e);\\s*(?P=e)\\s*=\\s*\\((?P=T)\\s*\\*\\)\\s*\\(\\(u32\\)\\s*(?P=e)\\s*\\+\\s*(?P=base)\\);\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "base"
+        }
+      ],
+      "replace": "{lead}{ u32 *repair_anchor; u16 *repair_handle; u32 {base};\n{lead}  if ((u16)(u32){e} & 0x10000) {e} = 0;\n{lead}  repair_anchor = &{anchor}; repair_handle = (u16 *){e};\n{lead}  do { {base} = *repair_anchor; } while (0);\n{lead}  if (repair_handle) { repair_handle = (u16 *)(u32)*repair_handle; if ((u16)(u32)repair_handle & 0x10000) repair_handle = 0; repair_handle = (u16 *)((u32)repair_handle + {base}); }\n{lead}  {e} = ({T} *)repair_handle; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_result_handle_resolve_dead_test"
+  }
+}
