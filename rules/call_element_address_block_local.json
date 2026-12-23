@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "call_element_address_block_local",
+  "description": "The address of a member reached through a pointer member of an indexed record, passed to a call (`d = f(&s->obj->pos, &T[D[j]].obj->pos);`), read through a block-local pointer to the record (`{ __typeof__(&T[0]) elem = &T[D[j]]; d = f(&s->obj->pos, &elem->obj->pos); }`). KMC GCC 2.7.2 -O2 -g then materializes the table base ahead of the other argument's load and reads the member off the element's register (`lui $a2; addiu $a2; lw $a0, 0x50($s0); ... addu $v0, $v0, $a2; lw $a1, 0x50($v0)`) instead of folding the member offset into `%lo(T+0x50)`. Case: an N64 boat racer's effect limiter, 455 -> 0.",
+  "families": [
+    "call_element_address_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:(?:@IDENT@[ \\t]*=[ \\t]*)?@IDENT@[ \\t]*\\((?:[^;{}\\n]*?,)?)[ \\t]*)&[ \\t]*(?P<a>@IDENT@)\\[(?P<i>[^();{}\\n]+?)\\]\\.(?P<chain>@IDENT@->@IDENT@[\\w.>-]*?)(?P<tail>[ \\t]*[,)][^;{}\\n]*;)[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), (?P=b), %lo\\(\\w+\\)\\nl\\w \\$a[0-3], [^\\n]+\\nsll [^\\n]+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__(&{a}[0]) elem = &{a}[{i:strip}];\n{lead}    {head}&elem->{chain}{tail}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:(?:@IDENT@[ \\t]*=[ \\t]*)?@IDENT@[ \\t]*\\((?:[^;{}\\n]*?,)?)[ \\t]*)&[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\+[ \\t]*(?P<i>[^();{}\\n]+?)[ \\t]*\\)->(?P<chain>@IDENT@->@IDENT@[\\w.>-]*?)(?P<tail>[ \\t]*[,)][^;{}\\n]*;)[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), (?P=b), %lo\\(\\w+\\)\\nl\\w \\$a[0-3], [^\\n]+\\nsll [^\\n]+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__(&{a}[0]) elem = &{a}[{i:strip}];\n{lead}    {head}&elem->{chain}{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_element_address_block_local"
+  }
+}
