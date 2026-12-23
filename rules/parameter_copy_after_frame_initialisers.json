@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_after_frame_initialisers",
+  "description": "The second parameter, a byte pointer the body steps, held in a local declared first and set after the last frame array or record that is block-copied from constant data: `f(u8 *a, u8 *s) { s32 n; u8 pad[16] = { .. }; .. s++; ..` becomes `f(u8 *a, u8 *s_in) { u8 *s; s32 n; u8 pad[16] = { .. }; s = s_in; ..`. The target stores `sw $a1, K($sp)` just after the last `swr` of the copies. When the spilled value is the parameter itself, GCC 2.7.2 stores it in the prologue, so $a1 is free and becomes the copies' source address: every row of them differs. The local must come first, because spill slots follow declaration order (declared after the arrays: 45). A printf core with two 16-byte pad arrays: 160 -> 0 (KMC GCC 2.7.2 -G0 -mips3 -O2). `entry_parameter_copy` (copy at the top of the function) did not improve it.",
+  "families": [
+    "parameter_copy_after_frame_initialisers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\bu8[ \\t]*\\*[ \\t]*(?P<p>@PARAM1@)\\b(?=[ \\t]*(?:,|\\)|$))",
+      "where": [
+        {
+          "asm_matches": "^swr \\$\\w+, \\w+\\(\\$sp\\)\\nsw \\$a1, \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "u8 *{p}_in"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=(?:const[ \\t]+)?(?!return\\b|goto\\b|else\\b)(?:(?:const|register|volatile|unsigned|signed|struct)[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@[ \\t]*(?:\\[[^\\]\\n;]*\\][ \\t]*)?[;=,])(?=[^\\x00]*?\\b(?P<p>@PARAM1@)(?:\\+\\+|[ \\t]*\\+=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^swr \\$\\w+, \\w+\\(\\$sp\\)\\nsw \\$a1, \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}u8 *{p};\n{lead}"
+    },
+    {
+      "match": "(?P<d>\\b(?:const[ \\t]+)?@IDENT@[ \\t]+@IDENT@[ \\t]*(?:\\[[^\\]\\n;]*\\][ \\t]*=[ \\t]*\\{[^{};]*\\}|=[ \\t]*\\*[ \\t]*\\([^;{}\\n]*);)(?![ \\t]*\\n\\s*(?!return\\b|goto\\b|else\\b)(?:(?:const|register|volatile|unsigned|signed|struct)[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@[ \\t]*(?:\\[[^\\]\\n;]*\\][ \\t]*)?[;=,])(?=[^\\x00]*?\\b(?P<p>@PARAM1@)(?:\\+\\+|[ \\t]*\\+=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "asm_matches": "^swr \\$\\w+, \\w+\\(\\$sp\\)\\nsw \\$a1, \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{d}\n    {p} = {p}_in;"
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_after_frame_initialisers",
+    "require_all_sites": true
+  }
+}
