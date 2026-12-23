@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "arm_global_literal_through_local",
+  "description": "A literal stored to a named integer global, `D_03000AA0 = 0xFF;`, written through a block local of the global's type, `{ __typeof__(D_03000AA0) v = 0xFF; D_03000AA0 = v; }`, where the target loads the constant before the global's address (`movs r1, #0xFF; ldr r0, =D; strb r1, [r0]`). Written directly, old_agbcc takes the address first and the constant second (`ldr r1, =D; movs r0, #0xFF`). Same value and store width. GBA, old_agbcc -mthumb-interwork -O2, a 40-instruction object shutdown: 255 -> 45 with the rest of the function still wrong, 45 -> 0 on the finished source after run_weight_scope.",
+  "families": [
+    "arm_global_literal_through_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_(?P<addr>[0-9A-Fa-f]{8}))[ \\t]*=[ \\t]*(?P<lit>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|u16|s16|u32|s32|int|short|char|unsigned char|unsigned short|unsigned int|signed char)"
+          }
+        },
+        {
+          "asm_matches": "^movs? (?P<r>r[0-7]), #[0-9A-Fa-fx]+\\nldr (?P<a>r[0-7]), [^\\n]*{addr}[^\\n]*\\nstr[bh]? (?P=r), \\[(?P=a)"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({g}) stored_literal = {lit}; {g} = stored_literal; }"
+    }
+  ],
+  "children": {
+    "all": "arm_global_literal_through_local",
+    "each": {
+      "family": "arm_global_literal_through_local",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
