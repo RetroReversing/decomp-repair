@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "member_compare_volatile",
+  "description": "A comparison of two record members through pointers, `a->x < b->x` or m2c's `(((T *) a)->x) < (u32) (((U *) b)->x)`, with both reads made volatile together: `*(volatile __typeof__(a->x) *)&a->x < ...`. The target reloads both members (and keeps them in the registers it just freed) where old_agbcc would keep the values or load them into others; each read alone scores no better. `thumb_member_read_volatile_typeof` takes only a plain `p->m` and one read or every read of the body. Only volatile qualifiers are added, so the program is the same. One child per comparison and one with all of them. old_agbcc -mthumb-interwork -O2, a 76-instruction GBA state callback, after its handle resolve: 1135 -> 225 (then two more families to 0).",
+  "families": [
+    "member_compare_volatile",
+    "member_compare_volatile_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "cmp",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&*])(?P<a>\\(\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)->@IDENT@|@IDENT@->@IDENT@)(?P<mid>\\s*\\)?\\s*(?:<=|>=|==|!=|<|>)\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?:\\(\\s*(?=\\(\\(|@IDENT@->))?)(?P<b>\\(\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)->@IDENT@|@IDENT@->@IDENT@)(?!\\w)(?!\\s*(?:->|\\.|\\[|\\())",
+      "replace": "*(volatile __typeof__({a}) *)&{a}{mid}*(volatile __typeof__({b}) *)&{b}"
+    }
+  ],
+  "children": {
+    "all": "member_compare_volatile",
+    "each": {
+      "family": "member_compare_volatile_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
