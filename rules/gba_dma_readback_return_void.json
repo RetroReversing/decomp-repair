@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "gba_dma_readback_return_void",
+  "description": "m2c wrote a GBA DMA channel's final control word read as the function's `return`: the SDK macro only reads it back and discards it, and the function returns nothing. The `return M2C_FIELD(channel, s32 *, 8);` that ends the body is dropped (the discarded read is already written by gba_dma_register_block_constant_base or gba_dma_register_block_volatile) and the return type becomes void. A GBA DMA3 fill leaf (old_agbcc -O2): 700 -> 0 after gba_dma_register_block_constant_base.",
+  "families": [
+    "gba_dma_readback_return_void"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<read>[ \\t]*(?:dmaRegs\\[2\\]|M2C_FIELD\\([^;{}]*,[ \\t]*volatile[ \\t]+s32[ \\t]*\\*,[ \\t]*8\\));[ \\t]*\\n(?:[ \\t]*\\}[ \\t]*\\n)?)[ \\t]*return[ \\t]+M2C_FIELD\\([^;{}]*0x0?40000[B-Db-d][0-9A-Fa-f],[ \\t]*s32[ \\t]*\\*,[ \\t]*8\\);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^str r\\d+, \\[(?P<b>r\\d+), #(?:0x0?)?8\\]\\nldr r\\d+, \\[(?P=b), #(?:0x0?)?8\\]\\n(?:add sp, [^\\n]*\\n)?bx lr"
+        }
+      ],
+      "replace": "{read}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bs32\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "void "
+    }
+  ],
+  "children": {
+    "all": "gba_dma_readback_return_void",
+    "require_all_sites": true
+  }
+}
