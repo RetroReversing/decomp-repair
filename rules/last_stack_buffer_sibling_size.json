@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "last_stack_buffer_sibling_size",
+  "description": "m2c sizes the last stack buffer of a run up to the saved registers, so it swallows the compiler's spill slots and the frame grows. When two or more byte buffers of one size are followed by a larger last one, the last takes their size. An N64 collision impulse with five 3x3 matrix buffers of 0x28 and a last one of 0x3C (frame 0x18 too large): 53 -> 0.",
+  "families": [
+    "last_stack_buffer_sibling_size"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*u8[ \\t]+sp\\w+\\[(?P<n>0x[0-9A-Fa-f]+)\\];[ \\t]*\\n[ \\t]*u8[ \\t]+sp\\w+\\[(?P=n)\\];[ \\t]*\\n)(?P<lead>[ \\t]*)u8[ \\t]+(?P<v>sp\\w+)\\[(?!(?P=n)\\])(?P<m>0x[0-9A-Fa-f]+)\\];(?![\\s\\S]*?\\n[ \\t]*u8[ \\t]+sp\\w+\\[)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "m",
+            "op": ">",
+            "than": "n"
+          }
+        }
+      ],
+      "replace": "{a}{lead}u8 {v}[{n}];"
+    }
+  ],
+  "children": {
+    "all": "last_stack_buffer_sibling_size"
+  }
+}
