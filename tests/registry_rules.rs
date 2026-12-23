@@ -199,3 +199,22 @@ fn a_void_thumb_function_returns_its_last_calls() {
     // r0 is not live at the end
     assert!(run(&asm.replace("r1}", "r0}").replace("bx r1", "bx r0")).is_empty());
 }
+
+#[test]
+fn a_calls_handle_is_resolved_by_a_helper_that_takes_its_address() {
+    use decomprepair_core::value::Value;
+    let src = "extern u32 D_1;\nu16 *spawn(s32, s32);\n\nvoid f(s32 a) {\n    u32 q;\n    u32 base;\n\n    q = (u32)spawn(1, (a >> 8) + 2);\n    base = D_1;\n    if (q) q = base + *(u16 *)q;\n    *(u8 *)(q + 0x28) = 1;\n}\n";
+    let asm = "\tbl spawn\n\tldr r1, _1 @ =0x03000000\n\tldr r1, [r1, #0x00]\n\tcmp r0, #0x00\n\tbeq _2\n\tldrh r0, [r0, #0x00]\n\tadds r0, r0, r1\n";
+    let run = |src: &str, asm: &str| registry::run("rule:thumb_call_handle_resolve_helper", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(src, asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("static inline u32 __repair_resolve_handle(u16 **slot, u32 *anchor) {"), "{}", out[0].1);
+    assert!(out[0].1.contains("        u16 *__repair_handle = (u16 *)spawn(1, (a >> 8) + 2);\n        q = __repair_resolve_handle(&__repair_handle, (u32 *)&D_1);\n"), "{}", out[0].1);
+    assert!(!out[0].1.contains("    u32 base;\n\n"), "{}", out[0].1);
+    let braces = src.replace("if (q) q = base + *(u16 *)q;", "if (q != 0) {\n        q = *(u16 *)q + base;\n    }");
+    assert_eq!(run(&braces, asm).len(), 1);
+    // the base read again, a target that copies the result away first, or a pointer (whose sum would be scaled)
+    assert!(run(&src.replace("= 1;\n}", "= base;\n}"), asm).is_empty());
+    assert!(run(src, &asm.replace("bl spawn\n", "bl spawn\n\tadds r2, r0, #0x0\n")).is_empty());
+    assert!(run(&src.replace("u32 q;", "u16 *q;"), asm).is_empty());
+}

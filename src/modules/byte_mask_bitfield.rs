@@ -80,9 +80,19 @@ fn byte_pointer(text: &str, name: &str) -> bool {
     })
 }
 
+/// `text` without the parentheses around the whole of it.
+fn peeled(mut text: &str) -> &str {
+    text = text.trim();
+    while text.starts_with('(') && closing(text) == Some(text.len() - 1) {
+        text = text[1..text.len() - 1].trim();
+    }
+    text
+}
+
 /// Whether `lv` reads one byte of memory and can be written twice: `M2C_FIELD(p, u8 *, K)`, `*(u8 *)(..)`, or `*p`
-/// for a byte pointer `p`.
+/// for a byte pointer `p`, in parentheses of its own or not (m2c's field macro written out keeps them).
 fn byte_lvalue(text: &str, lv: &str) -> bool {
+    let lv = peeled(lv);
     if lv.contains("++") || lv.contains("--") || lv.contains("volatile") || lv.contains('?') {
         return false;
     }
@@ -529,6 +539,13 @@ mod tests {
         assert_eq!(out[1], "typedef struct {\n    char pad0[0x29];\n    u8 m29;\n} R;\nvoid f(void *p) {\n    ((struct { u8 lo_:2; u8 f_:1; u8 hi_:5; } *) &(((R *) p)->m29))->f_ = 0;\n}\n");
         assert!(out[2].contains("    {\n        u8 *bytep0_ = &(((R *) p)->m29);\n        s32 bytek0_ = -5;\n        *bytep0_ = (u8) (bytek0_ &= *bytep0_);\n    }\n}"), "{}", out[2]);
         assert_eq!(out.len(), 3);
+    }
+
+    #[test]
+    fn a_byte_in_parentheses_is_the_same_byte() {
+        let out = run("void f(void *p) {\n    s32 k;\n    (*(u8 *)((s8 *)p + 0)) = (u8) (k = -2, k &= (*(u8 *)((s8 *)p + 0)));\n}\n");
+        assert_eq!(out[0], "void f(void *p) {\n    ((struct { u8 f_:1; u8 hi_:7; } *) &(*(u8 *)((s8 *)p + 0)))->f_ = 0;\n}\n");
+        assert!(run("void f(void *p) {\n    (*(u16 *)((s8 *)p + 0)) &= -2;\n}\n").is_empty());
     }
 
     #[test]

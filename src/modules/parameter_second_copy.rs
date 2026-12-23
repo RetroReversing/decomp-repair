@@ -7,10 +7,14 @@
 //! uses and leaves dereferenced pointers alone; `arm_pointer_parameter_copy` copies inside the arms of a test.
 //! Families:
 //! * `parameter_second_copy`: one child per use, at most 3 parameters and 8 uses of each.
+//! * `parameter_second_copy_more`: where the function already has such a copy, one more use after it reads the copy,
+//!   and the copy's assignment gets one more `do { } while (0)` around it. The second reader changes both pseudos'
+//!   weights, so alone it is worse; a 74-instruction GBA function (old_agbcc -mthumb-interwork -O2) went 5 -> 65
+//!   with the use, and 0 with the fence too. Both steps are one child, then the use alone.
 //!
 //! Same program: the parameter is never assigned, stepped or has its address taken, and no inner declaration reuses
 //! its name, so the copy holds its value everywhere.
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{dominates, edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, slice, Edit};
 use super::{cs, RustRepairMeta};
 
@@ -18,7 +22,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "parameter_second_copy",
-    families: &["parameter_second_copy"],
+    families: &["parameter_second_copy", "parameter_second_copy_more"],
     needs: &["source", "name"],
     order: 97,
     lanes: &["draft", "beam", "local"],
@@ -65,6 +69,45 @@ fn changed(body: &[char], p: &str) -> bool {
     stored || stepped || declared
 }
 
+/// One more use of `p` read through the copy the body already makes of it, `copy = p;`.
+fn more(source: &[char], clean: &[char], base: usize, body: &[char], p: &str, copy: &str) -> Vec<Text> {
+    let word = format!(r"(?<![\w.])(?<!->){copy}\b");
+    let set = re(&format!(r"(?<![\w.>*])((?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\*[\s*]*)?{copy}\s*=\s*{p}\s*;"));
+    let sets = finditer(&set, body, 0, body.len());
+    let [at] = &sets[..] else { return vec![] };
+    // The copy holds the parameter from there on: that is its one write, and nothing takes its address.
+    let assigned = re(&format!(r"{word}\s*(?:=(?!=)|\+\+|--|(?:[+\-*/%&|^]|<<|>>)=)"));
+    let own = |i: usize| at[0].unwrap() <= i && i < at[1].unwrap();
+    let again = finditer(&assigned, body, 0, body.len()).iter().any(|m| !own(m[0].unwrap()) && !through(body, m[0].unwrap()));
+    if again || re(&format!(r"(?:\+\+|--|(?<!&)&)\s*(?:\(\s*)?{copy}\b(?!\s*(?:->|\[|\.))")).search(body, 0).is_some() {
+        return vec![];
+    }
+    let (start, end) = (at[0].unwrap(), at[1].unwrap());
+    // Out of the one-shot loops around it: they run the statement once whatever follows.
+    let (mut from, mut to) = (start, end);
+    let (open, shut) = (re(r"\bdo\s*\{\s*\Z"), re(r"\s*\}\s*while\s*\(\s*0\s*\)\s*;"));
+    while let (Some(o), Some(c)) = (open.search(&body[..from], 0), shut.match_at(body, to)) {
+        (from, to) = (o[0].unwrap(), c[1].unwrap());
+    }
+    // A declaration can't go into a loop of its own.
+    let fence: Option<[Edit; 2]> = at[2].is_none().then(|| [(base + from, base + from, cs("do { ")), (base + to, base + to, cs(" } while (0);"))]);
+    let uses = re(&format!(r"(?<![\w.])(?<!->){p}\b"));
+    let found: Vec<Edit> = finditer(&uses, body, to, body.len())
+        .iter()
+        .filter(|m| dominates(clean, base + from, base + to, base + m[0].unwrap()))
+        .take(USES)
+        .map(|m| (base + m[0].unwrap(), base + m[1].unwrap(), cs(copy)))
+        .collect();
+    let mut out = vec![];
+    for one in &found {
+        if let Some([a, b]) = &fence {
+            out.push(edit(source, &[a.clone(), b.clone(), one.clone()]));
+        }
+        out.push(edit(source, &[one.clone()]));
+    }
+    out
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -74,13 +117,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let body = part.body();
     let base = part.opening + 1;
     let mut per: Vec<Vec<Text>> = vec![];
+    let mut further: Vec<(Text, Text)> = vec![];
     for (parameter, kind) in pointers(&part.clean, part.opening) {
         if per.len() >= PARAMETERS {
             break;
         }
         let p: String = parameter.iter().collect();
         let copy = format!("{p}_2");
-        if changed(body, &p) || re(&format!(r"\b{copy}\b")).search(&part.clean, 0).is_some() {
+        if changed(body, &p) {
+            continue;
+        }
+        if re(&format!(r"\b{copy}\b")).search(&part.clean, 0).is_some() {
+            if further.is_empty() {
+                further = more(source, &part.clean, base, body, &p, &copy).into_iter().map(|t| (cs("parameter_second_copy_more"), t)).collect();
+            }
             continue;
         }
         let uses = re(&format!(r"(?<![\w.])(?<!->){p}\b"));
@@ -106,6 +156,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     (0..longest)
         .flat_map(|i| per.iter().filter_map(move |children| children.get(i)))
         .map(|child| (cs("parameter_second_copy"), child.clone()))
+        .chain(further)
         .collect()
 }
 
@@ -171,6 +222,24 @@ mod tests {
         let out = run(&src);
         assert_eq!(out.len(), 24);
         assert!(out.iter().all(|c| !c.contains("d_2")));
+    }
+
+    #[test]
+    fn a_second_use_goes_through_the_copy_there_is() {
+        let src = "void f(Obj *obj) {\n    Obj *obj_2;\n    do { obj_2 = obj; } while (0);\n    if (g()) {\n        h(obj_2);\n    }\n    obj->a = 1;\n}\n";
+        assert_eq!(
+            run(src),
+            vec![
+                src.replace("do { obj_2 = obj; } while (0);", "do { do { obj_2 = obj; } while (0); } while (0);").replace("obj->a", "obj_2->a"),
+                src.replace("obj->a", "obj_2->a"),
+            ]
+        );
+        // a declaration's copy keeps its place
+        let set = src.replace("    Obj *obj_2;\n    do { obj_2 = obj; } while (0);\n", "    Obj *obj_2 = obj;\n");
+        assert_eq!(run(&set), vec![set.replace("obj->a", "obj_2->a")]);
+        // made in one arm, or written again: it is not the parameter at the use
+        assert!(run(&src.replace("do { obj_2 = obj; } while (0);\n    if (g()) {", "if (g()) {\n        obj_2 = obj;")).is_empty());
+        assert!(run(&src.replace("h(obj_2);", "obj_2 = h();")).is_empty());
     }
 
     #[test]
