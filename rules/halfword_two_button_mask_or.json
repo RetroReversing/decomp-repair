@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "halfword_two_button_mask_or",
+  "description": "A test of two neighbouring direction buttons with one mask, `if (G & 0x300)`, written as the two tests it came from, `if ((G & 0x200) || (G & 0x100))`. GCC joins the pair into one mask again, but the joined test reads the word anew, so a later `G & 0x200` in the body loads it again (`lhu; andi 0x300; beqz; nop; lhu; andi 0x200`) where one mask shares the load. Case: a menu's left and right handling, 440 to 0.",
+  "families": [
+    "halfword_two_button_mask_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*0x300\\s*\\)(?=\\s*\\{\\s*[^;{}]*\\b(?P=g)\\s*&\\s*0x[12]00\\b)",
+      "replace": "if (({g} & 0x200) || ({g} & 0x100))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*0xC00\\s*\\)(?=\\s*\\{\\s*[^;{}]*\\b(?P=g)\\s*&\\s*0x[48]00\\b)",
+      "replace": "if (({g} & 0x800) || ({g} & 0x400))"
+    }
+  ],
+  "children": {
+    "all": "halfword_two_button_mask_or"
+  }
+}
