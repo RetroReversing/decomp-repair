@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "cursor_parameter_walked_in_place",
+  "description": "A pointer local that only walks a pointer parameter from a fixed offset, `u8 *p = buf + 10; *p = 0; *--p = x;`, with `buf` read nowhere else, written as the parameter stepped itself: `buf += 10; *buf = 0; *--buf = x;`. GCC 2.7.2's cse knows a copy `p = buf + 10` as buf plus a constant and folds every `--p` into an offset from buf (`sb x, 9(a1)`); once the parameter's own register is overwritten there is no such base, and the target keeps `addiu -1` before each store. An N64 hexadecimal formatter, gcc-2.7.2-kmc -O2: 3015 -> 0.",
+  "families": [
+    "cursor_parameter_walked_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?:(?:s8|u8|char)[ \\t]*\\*[ \\t]*)?(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*\\b(?P=p)\\b)(?![ \\t]*\\n\\s*(?!return\\b)(?:(?:const|unsigned|signed|volatile|struct)[ \\t]+)?@IDENT@[ \\t*]+@IDENT@[ \\t]*[;=\\[])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(s8|u8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(s8|u8|char) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}{p} += {k};"
+    },
+    {
+      "match": "\\b(?P<c>@IDENT@)\\b",
+      "nearest": "^[ \\t]*(?:(?:s8|u8|char)[ \\t]*\\*[ \\t]*)?{c}[ \\t]*=[ \\t]*(?P<from>@IDENT@)[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*\\b(?P=from)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(s8|u8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{from}"
+    }
+  ],
+  "children": {
+    "all": "cursor_parameter_walked_in_place",
+    "require_all_sites": true
+  }
+}
