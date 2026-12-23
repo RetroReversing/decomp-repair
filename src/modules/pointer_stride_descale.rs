@@ -3,6 +3,9 @@
 //! m2c frequently emits byte deltas (`*arg1 += 4`, `ptr + byte_off`, `M2C_FIELD(arg, s32 **, 4) + byte_off`)
 //! on typed pointers (`s32 *`, `f32 *`, `u16 *`), causing the C compiler to multiply the offset a second time
 //! by `sizeof(T)` (`addiu 0x10` instead of `4`, `addiu 8` instead of `4`, or an extra `sll 2`).
+//!
+//! A cast decides the stride, not the variable's own type: `(s8 *)p + 0x5C` counts bytes whatever `p` is. Read as `u16 *p`
+//! it became `(s8 *)p + 0x2E`, another address, which a search then kept because it scored closer (755 -> 345).
 use super::adjacent_halfword_fields::int_base0;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re};
@@ -42,6 +45,43 @@ fn spell_num(orig: &[char], val: i128) -> Vec<char> {
 
 fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
+}
+
+/// What the text before a name makes of it in `name + N`.
+#[derive(PartialEq)]
+enum Before {
+    /// The name itself is the operand.
+    Bare,
+    /// A cast to a pointer whose elements are this many bytes.
+    Stride(i128),
+    /// Bytes, an integer, a loaded value (`*p + 4`) or another object's member (`q->p + 4`): not this pointer's stride.
+    Other,
+}
+
+fn before(clean: &[char], at: usize) -> Before {
+    let text = &clean[..at];
+    let end = text.iter().rposition(|c| !c.is_whitespace()).map_or(0, |i| i + 1);
+    match text[..end].last() {
+        Some('*' | '&' | '.') => return Before::Other,
+        Some('>') if end > 1 && text[end - 2] == '-' => return Before::Other,
+        Some(')') => {}
+        _ => return Before::Bare,
+    }
+    let mut depth = 0;
+    let open = text[..end].iter().rposition(|&c| {
+        depth += i32::from(c == ')') - i32::from(c == '(');
+        depth == 0
+    });
+    let Some(open) = open else { return Before::Other };
+    let kind = to_string(&text[open + 1..end - 1]);
+    let base = kind.trim_end().strip_suffix('*').map(|t| t.replace("const", " ").replace("volatile", " "));
+    base.and_then(|t| elem_size(&t.split_whitespace().collect::<Vec<_>>().join(" "))).map_or(Before::Other, Before::Stride)
+}
+
+/// Whether the name ending at `end` is only the start of a longer operand (`p->x`, `p[i]`, `p(x)`).
+fn goes_on(clean: &[char], end: usize) -> bool {
+    let rest: Vec<char> = clean[end..].iter().copied().skip_while(|c| c.is_whitespace()).take(2).collect();
+    matches!(rest.first(), Some('[' | '(' | '.')) || rest == ['-', '>']
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
@@ -105,7 +145,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let ptr_add_num_re = re(&format!(r"\b({IDENT})\s*([+-])\s*({NUM})\b"));
     for m in finditer(&ptr_add_num_re, clean, part.opening, part.end) {
         let var = to_string(group(clean, &m, 1));
-        if let Some(&sz) = ptr_sizes.get(&var) {
+        if let Some(&own) = ptr_sizes.get(&var) {
+            let sz = match before(clean, m[0].unwrap()) {
+                Before::Bare => own,
+                Before::Stride(cast) => cast,
+                Before::Other => continue,
+            };
             let num_s = group(clean, &m, 3);
             if let Some(n) = int_base0(num_s) {
                 if n >= sz && n % sz == 0 {
@@ -125,6 +170,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mf_ptr_re = re(&format!(r"M2C_FIELD\(([^,]+),\s*(s16|u16|s32|u32|f32|s64|u64|f64|int|M2C_UNK)\s*\*\*,\s*({NUM})\)\s*\+"));
     let mut all_mf_edits: Vec<(usize, usize, Vec<char>)> = vec![];
     for m in finditer(&mf_ptr_re, clean, part.opening, part.end) {
+        if before(clean, m[0].unwrap()) != Before::Bare {
+            continue;
+        }
         let (ts, te) = (m[4].unwrap(), m[5].unwrap());
         push(FAM_CAST, edit(source, &[(ts, te, cs("s8"))]));
         all_mf_edits.push((ts, te, cs("s8")));
@@ -143,9 +191,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let var = to_string(group(clean, &m, 1));
             if ptr_sizes.contains_key(&var) {
                 let (vs, ve) = (m[2].unwrap(), m[3].unwrap());
-                // Avoid double-casting if already preceded by `(s8 *)` or `(u8 *)`.
-                let before = to_string(&clean[vs.saturating_sub(8)..vs]);
-                if !before.contains("s8 *)") && !before.contains("u8 *)") {
+                if before(clean, vs) == Before::Bare {
                     by_var.entry(var.clone()).or_default().push((vs, ve, cs(&format!("(s8 *){var}"))));
                 }
             }
@@ -154,8 +200,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let var = to_string(group(clean, &m, 1));
             if ptr_sizes.contains_key(&var) {
                 let (vs, ve) = (m[2].unwrap(), m[3].unwrap());
-                let before = to_string(&clean[vs.saturating_sub(8)..vs]);
-                if !before.contains("s8 *)") && !before.contains("u8 *)") {
+                if !goes_on(clean, ve) {
                     by_var.entry(var.clone()).or_default().push((vs, ve, cs(&format!("(s8 *){var}"))));
                 }
             }
@@ -178,7 +223,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let addr_re = re(&format!(r"(?&)({IDENT})\s*\+\s*({NUM})\b"));
         for m in finditer(&addr_re, clean, part.opening, part.end) {
             let sym = to_string(group(clean, &m, 1));
-            if extern_sizes.contains_key(&sym) {
+            if extern_sizes.contains_key(&sym) && before(clean, m[0].unwrap()) != Before::Other {
                 let (ms, me) = (m[0].unwrap(), m[1].unwrap());
                 let num_s = to_string(group(clean, &m, 2));
                 push(FAM_CAST, edit(source, &[(ms, me, cs(&format!("((s8 *)&{sym} + {num_s})")))]));
@@ -216,6 +261,22 @@ mod tests {
         let src = cs("s32 func(void *arg0, u16 **arg1) {\n    M2C_FIELD(arg0, u16 *, 0x60) = (u16) **arg1;\n    *arg1 += 4;\n    return 1;\n}\n");
         let res = variants(&src, &cs("func"));
         assert!(res.iter().any(|(f, t)| to_string(f) == FAM_DESCALE && to_string(t).contains("*arg1 += 2;")));
+    }
+
+    #[test]
+    fn a_cast_sets_the_stride() {
+        let run = |expression: &str| -> Vec<String> {
+            let src = cs(&format!("extern s32 D_1;\nvoid f(u16 *p, S *q, s32 i) {{\n    g({expression});\n}}\n"));
+            variants(&src, &cs("f")).iter().map(|(_, t)| to_string(t).split_once("g(").unwrap().1.split_once(");\n").unwrap().0.to_string()).collect()
+        };
+        // already bytes, an integer, a loaded value, another object's member
+        for done in ["*(u32 *)((s8 *)p + 0x5C)", "(u8 *) p + 0x5C", "(void *)p - 4", "(s32)p + 4", "*p + 4", "q->p + 4", "(s8 *)p + i", "*p + i", "i + p[2]", "(s8 *)M2C_FIELD(q, s32 **, 4) + i", "(s8 *)&D_1 + 8"] {
+            assert!(run(done).is_empty(), "{done}: {:?}", run(done));
+        }
+        assert_eq!(run("p + 0x5C"), ["p + 0x2E", "((s8 *)p + 0x5C)", "(s8 *)p + 0x5C"]);
+        assert_eq!(run("(u32 *)p + 0x5C"), ["(u32 *)p + 0x17", "(u32 *)((s8 *)p + 0x5C)"]);
+        assert_eq!(run("p + i"), ["(s8 *)p + i"]);
+        assert_eq!(run("i + p"), ["i + (s8 *)p"]);
     }
 
     #[test]

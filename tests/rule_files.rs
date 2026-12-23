@@ -1104,7 +1104,7 @@ fn an_all_ones_byte_or_keeps_a_wide_element_whole() {
 
 #[test]
 fn a_declaration_stays_out_of_a_site_that_starts_above_it() {
-    let rule = with_sites(r#"{"match": "^    s32 (?P<v>\\w+);\\n(?P<rest>    s32 \\w+;\\n)?    (?P=v) = (?P<e>[^;]+);", "declare": "s32 *fresh_{v} = &{e};", "replace": "    s32 {v};\\n{rest}    {v} = *fresh_{v};"}"#);
+    let rule = with_sites(r#"{"match": "^    s32 (?P<v>\\w+);\\n(?P<rest>    s32 \\w+;\\n)?    (?P=v) = (?P<e>[^;]+);", "declare": "s32 *fresh_{v} = &{e};", "replace": "    s32 {v};\n{rest}    {v} = *fresh_{v};"}"#);
     let run = |before: &str| only_child(&rule, &format!("void f(S *p) {{\n{before}    s32 v;\n    s32 w;\n    v = p->a;\n    g(v);\n}}\n"), "").unwrap();
     // the match runs from a declaration past the head of the body, where the new one would have gone
     assert_eq!(run(""), "void f(S *p) {\n    s32 *fresh_v = &p->a;\n    s32 v;\n    s32 w;\n    v = *fresh_v;\n    g(v);\n}\n");
