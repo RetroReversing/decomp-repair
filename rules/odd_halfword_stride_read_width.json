@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "odd_halfword_stride_read_width",
+  "description": "A read m2c typed as a word (`x = *(f32 *)((i * 6) + base);`, sometimes `*(f32 *)(s32 *)(...)`, or `(f32) *(s32 *)` once another repair touched it) at a stride that is 2 modulo 4: every other element would be misaligned, so the element is a halfword, read by the `lh`/`lhu` the target converts with `mtc1; cvt.s.w`. Written `*(s16 *)` (or `u16`), the C conversion does the rest; as f32 it is another program. The table's base is a loaded pointer, which converted_table_read_type (a `%hi`/`%lo` symbol) does not take. Case: an 866-instruction N64 track-direction function's m2c draft (KMC GCC 2.7.2 -G0 -mips3 -O2), six reads of 6-byte points: 19244 -> 17504 with these reads alone.",
+  "families": [
+    "odd_halfword_stride_read_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[=(,+\\-*/)]\\s*)\\*\\s*\\(\\s*(?:f32|float|s32|u32|int)\\s*\\*\\s*\\)\\s*(?:\\(\\s*(?:f32|s32|u32|int)\\s*\\*\\s*\\)\\s*)?(?=\\(\\s*\\(\\s*(?:@IDENT@\\s*)?(?:@PARENS@)?\\s*\\*\\s*(?:6|10|14|18|22|26|30|34|38|42|46|50|54|58|62|0x6|0xA|0xE|0x12|0x16|0x1A|0x1E|0x22|0x26|0x2A|0x2E|0x32|0x36|0x3A|0x3E)\\s*\\)\\s*\\+)",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<v>\\$\\w+), (?:0x0|0)?\\(\\$\\w+\\)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?mtc1 (?P=v), (?P<f>\\$\\w+)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{pre}*(s16 *)"
+    },
+    {
+      "match": "(?P<pre>[=(,+\\-*/)]\\s*)\\*\\s*\\(\\s*(?:f32|float|s32|u32|int)\\s*\\*\\s*\\)\\s*(?:\\(\\s*(?:f32|s32|u32|int)\\s*\\*\\s*\\)\\s*)?(?=\\(\\s*\\(\\s*(?:@IDENT@\\s*)?(?:@PARENS@)?\\s*\\*\\s*(?:6|10|14|18|22|26|30|34|38|42|46|50|54|58|62|0x6|0xA|0xE|0x12|0x16|0x1A|0x1E|0x22|0x26|0x2A|0x2E|0x32|0x36|0x3A|0x3E)\\s*\\)\\s*\\+)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<v>\\$\\w+), (?:0x0|0)?\\(\\$\\w+\\)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?mtc1 (?P=v), (?P<f>\\$\\w+)\\n(?:(?!mtc1 |cvt|j|b)[^\\n]*\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{pre}*(u16 *)"
+    }
+  ],
+  "children": {
+    "all": "odd_halfword_stride_read_width"
+  }
+}
