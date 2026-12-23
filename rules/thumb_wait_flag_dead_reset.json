@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "thumb_wait_flag_dead_reset",
+  "description": "A wait loop on an int flag that the body clears (`running = -1; do { ..; if (key) running = 0; } while (running);`), followed by code that stores a literal zero where the target loads a fresh `movs rN, #0` and ours stores the flag's register: agbcc -O2's second cse knows the flag is zero after the loop. A dead re-clear, `if (running) running = 0;`, after the loop keeps the flag's register out of the later stores. The loop may hold no `break` or `goto`, so the flag is zero when it ends and the added statement changes nothing. A GBA screen-fade and button-wait routine (old_agbcc -mthumb-interwork -O2): 560 -> 0.",
+  "families": [
+    "thumb_wait_flag_dead_reset"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "bx"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<loop>do\\s*\\{(?P<body>@BODY@)\\}\\s*while\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?:!=\\s*0\\s*)?\\)\\s*;)(?!\\s*if\\s*\\(\\s*(?P=v)\\s*\\)\\s*(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{v}\\s*=\\s*0\\s*;"
+          }
+        }
+      ],
+      "replace": "{loop}\n    if ({v})\n        {v} = 0;"
+    }
+  ],
+  "children": {
+    "all": "thumb_wait_flag_dead_reset"
+  }
+}
