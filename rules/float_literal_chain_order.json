@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_literal_chain_order",
-  "description": "A chained store of a float literal to two places, `a = b = 38.59f;`, written with its two targets exchanged, `b = a = 38.59f;`. GCC 2.7.2 stores the inner target first, so the order of a run of such chains (a global mirror and a camera array, set member by member) is the order of the source's targets. Every chain in the function exchanged is one child, each chain alone another. Measured, not traced to a pass: each of three chains alone gained 40 to 210, all three 290. Restricted to float literals, where both targets are floats and exchanging them changes no conversion. Case: a 509-instruction N64 menu screen (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), `D_80153204[0] = cam[0] = 38.59f;` and two more: 395 -> 105, a step of a chain to 0; no library chain family made the child.",
+  "description": "A chained store of a float literal to two places, `a = b = 38.59f;`, written with its two targets exchanged, `b = a = 38.59f;`. GCC 2.7.2 stores the inner target first, so the order of a run of such chains (a global mirror and a camera array, set member by member) is the order of the source's targets. Every chain in the function exchanged is one child, each chain alone another. Measured, not traced to a pass: each of three chains alone gained 40 to 210, all three 290. Restricted to float literals, where both targets are floats and exchanging them changes no conversion. Case: a 509-instruction N64 menu screen (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), `D_80153204[0] = cam[0] = 38.59f;` and two more: 395 -> 105, a step of a chain to 0; no library chain family made the child. A chain of three, `a = b = c = 0.0f;`, has its two outer targets exchanged (`b = a = c = 0.0f;`), which leaves the first store where it is: under IDO 5.3 -O2 the order of a matrix's three cleared translation members, whose stores as1 then schedules round a loop's setup, on a 161-instruction N64 polygon clip setup after float_literal_store_triple_chain: 2 -> 0.",
   "families": [
     "float_literal_chain_order",
     "float_literal_chain_order_one"
@@ -24,6 +24,29 @@
         }
       ],
       "replace": "{ind}{b} = {a} = {v};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>(?:\\*[ \\t]*)?@IDENT@(?:\\[[^\\[\\]=;\\n]+\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<b>(?:\\*[ \\t]*)?@IDENT@(?:\\[[^\\[\\]=;\\n]+\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<c>(?:\\*[ \\t]*)?@IDENT@(?:\\[[^\\[\\]=;\\n]+\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<v>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?[fF])[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{b} = {a} = {c} = {v};"
     }
   ],
   "children": {

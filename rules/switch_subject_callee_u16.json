@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "switch_subject_callee_u16",
+  "description": "A called function declared to return a word, whose result the target tests as a `switch` right after the call (`jal f; ..; beqz $v0; addiu $at, $zero, 1; beq $v0, $at`), declared `u16`. The caller has no `andi` for it, so nothing in the instructions shows the narrow type, but under IDO 5.3 -O2 the word return leaves the locals and address temporaries that live across the call one register lower ($v1/$t0 for $t0/$t1, every $tN after them) and two spill slots 8 bytes higher. Case: a 161-instruction N64 polygon clip setup (ido-5.3 -O2 -mips2), 53 register rows: 287 -> 29, then 0 with switch_call_local_float_abs_ternary and the float_literal_store_triple_chain and float_literal_chain_order steps.",
+  "families": [
+    "switch_subject_callee_u16",
+    "switch_subject_callee_u16_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)(?:s32|u32|int)(?P<gap>[ \\t]+)(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}()]*)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\n(?:(?:lw|move|or|sw) [^\\n]+\\n|)(?:(?:lw|move|or|sw) [^\\n]+\\n|)beqz \\$v0, [^\\n]+\\n(?:(?!addiu \\$at)[^\\n]+\\n|)addiu \\$at, \\$zero, (?:0x)?1\\nbeq \\$v0, \\$at, "
+        }
+      ],
+      "replace": "{lead}u16{gap}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "switch_subject_callee_u16",
+    "each": {
+      "family": "switch_subject_callee_u16_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
