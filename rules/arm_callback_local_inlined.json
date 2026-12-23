@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "arm_callback_local_inlined",
+  "description": "A function-pointer local assigned and then called in the same block, `fn = TABLE; var_a3 = 0; fn(var_a0, x, var_a3);` (m2c's callback after its call was copied into each arm, call_into_each_arm), written as the call through the table read itself, `((void (*)()) (TABLE))(var_a0, x, var_a3);`, at every place at once, with the local's declaration dropped. Only a call whose result is unused, and only m2c's argument locals set from a literal may sit between. GCC 2.7.2 then keeps no register or frame word for the pointer and cross-jumps the two arms to one `jalr`. Case: hydro-thunder/func_801C5B40, 166 instructions (KMC GCC 2.7.2 -O2 -g): 515 -> 0.",
+  "families": [
+    "arm_callback_local_inlined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*[A-Za-z_]\\w* \\(\\*(?P<fn>@IDENT@)\\)\\([^;{}()\\n]*\\);\\n(?=[\\s\\S]*^[ \\t]*(?P=fn) = )",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<fn>@IDENT@) = (?P<e>(?:\\*|@IDENT@\\[)(?:(?!var_a)[^;{}\\n])+);\\n(?P<mid>(?:[ \\t]*var_a[0-3][_0-9]?[_0-9]? = -?[0-9A-Za-z]+;\\n)?(?:[ \\t]*var_a[0-3][_0-9]?[_0-9]? = -?[0-9A-Za-z]+;\\n)?)(?P<lead>[ \\t]*)(?P=fn)\\((?P<a>[^;{}\\n]*)\\);",
+      "replace": "{mid}{lead}((void (*)()) ({e}))({a});"
+    }
+  ],
+  "children": {
+    "all": "arm_callback_local_inlined"
+  }
+}
