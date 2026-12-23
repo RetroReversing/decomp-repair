@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "field_load_store_above_chained_constant_store",
+  "description": "A store of another record's fields (`p->x = q->a - q->b;`) written after a chained constant store through `p` (`p->c[0] = .. = 0.0f;`), moved above the chain and the local assignment before it. The scheduler cannot hoist a load through `q` above stores that may alias it, so the target's early loads come from this order. KMC GCC 2.7.2 -O2, a 317-instruction N64 racer setup: 3590 -> 1600.",
+  "families": [
+    "field_load_store_above_chained_constant_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<mid>(?:[ \\t]*[A-Za-z_]\\w*[ \\t]*=[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?)(?P<chain>[ \\t]*(?P<p>@IDENT@)->[^;{}=\\n]*=[ \\t]*[^;{}\\n]*=[ \\t]*\\d+(?:\\.\\d*)?f?;[ \\t]*\\n)(?P<load>[ \\t]*(?P=p)->@IDENT@[ \\t]*=[ \\t]*(?P<q>@IDENT@)->[^;{}\\n]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{load}{mid}{chain}"
+    }
+  ],
+  "children": {
+    "all": "field_load_store_above_chained_constant_store"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "compound_field_store_pair_moved_down",
+  "description": "In a run of cast-field stores, a store and the compound update after it (`*(s16 *)(p + 0x22) = x; *(s32 *)(p + 0x2C) &= M;`) moved below the two stores that follow, so the loads for those are scheduled with the stores before the pair. The four offsets differ, so the order of the stores does not change what they write. KMC GCC 2.7.2 -O2, a 163-instruction N64 menu label update: 900 -> 0.",
+  "families": [
+    "compound_field_store_pair_moved_down"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*\\*[ \\t]*\\((?:s8|s16|s32|u8|u16|u32) \\*\\)[ \\t]*\\([ \\t]*\\((?:s8|u8) \\*\\)[ \\t]*(?P<p>@IDENT@) \\+ (?P<k1>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[^;{}\\n]*;[ \\t]*\\n)(?P<b>[ \\t]*\\*[ \\t]*\\((?:s8|s16|s32|u8|u16|u32) \\*\\)[ \\t]*\\([ \\t]*\\((?:s8|u8) \\*\\)[ \\t]*(?P=p) \\+ (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*(?:&|\\||\\^|\\+|-)=[^;{}\\n]*;[ \t]*\n)(?P<c>[ \\t]*\\*[ \\t]*\\((?:s8|s16|s32|u8|u16|u32) \\*\\)[ \\t]*\\([ \\t]*\\((?:s8|u8) \\*\\)[ \\t]*(?P=p) \\+ (?P<k3>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[^;{}\\n]*;[ \t]*\n)(?P<d>[ \\t]*\\*[ \\t]*\\((?:s8|s16|s32|u8|u16|u32) \\*\\)[ \\t]*\\([ \\t]*\\((?:s8|u8) \\*\\)[ \\t]*(?P=p) \\+ (?P<k4>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[^;{}\\n]*;[ \t]*\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k3",
+            "from": [
+              "k1",
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k4",
+            "from": [
+              "k1",
+              "k2",
+              "k3"
+            ]
+          }
+        }
+      ],
+      "replace": "{c}{d}{a}{b}"
+    }
+  ],
+  "children": {
+    "all": "compound_field_store_pair_moved_down"
+  }
+}
