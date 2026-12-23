@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_result_preloaded_with_param",
+  "description": "m2c's handle resolve result (a `u16 *` local assigned from a `resolve...` helper call that doesn't read it) where the target loads the resolved handle into the parameter's register and ours keeps it elsewhere: the source gave the local the first parameter's value first (`p = (u16 *)obj; p = resolve_entry(..);`), a dead store that only changes register allocation (old_agbcc). A GBA object state: 445 -> 10, then thumb_handle_resolve_bit16_guard reaches 0.",
+  "families": [
+    "thumb_resolve_result_preloaded_with_param"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)[ \\t]*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?![^;\\n]*\\b(?P=var)\\b)(?P<call>(?:\\([ \\t]*[A-Za-z0-9_ \\t]+\\*[ \\t]*\\)[ \\t]*)?(?:__)?[A-Za-z0-9_]*[Rr]esolve[A-Za-z0-9_]*[ \\t]*\\([^;\\n]*\\))[ \\t]*;(?P<rest>[\\s\\S]*?\\b(?P<p>@PARAM0@)\\b)",
+      "replace": "{pre}{lead}{var} = (u16 *){p};\n{lead}{var} = {call};{rest}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)u16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?![^;\\n]*\\b(?P=var)\\b)(?P<call>(?:\\([ \\t]*[A-Za-z0-9_ \\t]+\\*[ \\t]*\\)[ \\t]*)?(?:__)?[A-Za-z0-9_]*[Rr]esolve[A-Za-z0-9_]*[ \\t]*\\([^;\\n]*\\))[ \\t]*;(?P<rest>[\\s\\S]*?\\b(?P<p>@PARAM0@)\\b)",
+      "replace": "{lead}u16 *{var} = (u16 *){p};\n{lead}{var} = {call};{rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_result_preloaded_with_param"
+  }
+}
