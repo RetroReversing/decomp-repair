@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "shared_source_pointer_record_copies",
+  "description": "Two record copies in a row, each from a record pointer loaded out of a call's result or another pointer (`A = **(T **)(E1); B = **(T **)(E2);`), written with one source pointer local that both copies reuse: `{ T *copy_src; copy_src = *(T **)(E1); A = *copy_src; copy_src = *(T **)(E2); B = *copy_src; }`. GCC 2.7.2's block move copies its source address into a register of its own; when that address is a local set twice, the loaded pointer stays in its own temporary (`lw $v1, 0x18($v0)` then `move $a2, $v1` in the alignment test's delay slot, the loop end `addiu $t0, $v1, 0x800` on both paths), which the loaded expression alone never gives (one local set once is folded away). Gated on the unaligned path of an unknown-alignment block move (`lwl`). Case: a 403-instruction N64 text-plate renderer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that copies two 0x800-byte plates: 225 -> 0 with this step, the rest of the function already exact.",
+  "families": [
+    "shared_source_pointer_record_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d1>[^;\\n={}]+?)\\s*=\\s*\\*\\s*\\*\\s*\\(\\s*(?P<ty>@IDENT@)\\s*\\*\\s*\\*\\s*\\)\\s*(?P<e1>@PARENS@)\\s*;[ \\t]*\\n[ \\t]*(?P<d2>[^;\\n={}]+?)\\s*=\\s*\\*\\s*\\*\\s*\\(\\s*(?P=ty)\\s*\\*\\s*\\*\\s*\\)\\s*(?P<e2>@PARENS@)\\s*;",
+      "replace": "{lead}{ {ty} *copy_src;\n{lead}    copy_src = *({ty} **) {e1};\n{lead}    {d1:strip} = *copy_src;\n{lead}    copy_src = *({ty} **) {e2};\n{lead}    {d2:strip} = *copy_src;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "shared_source_pointer_record_copies"
+  }
+}
