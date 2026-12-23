@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "thumb_helper_iwram_base_read_symbol",
+  "description": "A static inline helper that reads the heap base through a literal, `*(u32 *)0x03000000`, where the target loads the address from the literal pool (`ldr r0, =0x03000000`): old_agbcc builds the literal as `movs r0, #0xc0; lsls r0, r0, #0x12`, while a symbol is loaded from the pool. A helper local set from that read, `u32 base = *(u32 *)0x03000000;`, is set from `D_03000000`, declared `extern u32` just above it (the helper stands before the function, so a declaration in front of the function would come too late): the same address and type. Every such local in one child. Case: a 164-instruction GBA actor state chooser (old_agbcc -mthumb-interwork -O2) with a handle resolver written as a static inline, 1265 -> 285.",
+  "families": [
+    "thumb_helper_iwram_base_read_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]+)(?P<decl>u32[ \\t]+@IDENT@[ \\t]*=[ \\t]*)\\*[ \\t]*\\([ \\t]*u32[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0*3000000[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "=(?:0x03000000|D_03000000)\\b"
+        }
+      ],
+      "replace": "{lead}extern u32 D_03000000;\n{lead}{decl}D_03000000;"
+    }
+  ],
+  "children": {
+    "all": "thumb_helper_iwram_base_read_symbol"
+  }
+}
