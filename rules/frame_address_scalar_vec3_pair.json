@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "frame_address_scalar_vec3_pair",
+  "description": "Two stack vectors m2c typed by their first word and by the gap to the saved registers: a word scalar used only by its address (`void *sp18;`) and the float array above it, too long (`f32 sp28[5];`), declared as the three-float vectors they are (`f32 sp18[3]; f32 sp28[3];`), the two `&sp18` passed as `sp18`. Only both together give the target's slots and frame (an 83-instruction N64 ground-normal lookup, KMC GCC 2.7.2 -O2 -g: 5 -> 0 after guard_shape; either alone scores worse). The target must take the scalar's address.",
+  "families": [
+    "frame_address_scalar_vec3_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?:void[ \\t]*\\*[ \\t]*|s32[ \\t]+|M2C_UNK[ \\t]+)sp(?P<a>[0-9A-F]+)[ \\t]*;(?P<gap>\\s*)f32[ \\t]+sp(?P<b>[0-9A-F]+)[ \\t]*\\[[ \\t]*[45][ \\t]*\\][ \\t]*;(?P<mid>(?:(?!\\bsp(?P=a)\\b)[\\s\\S])*?)&sp(?P=a)\\b(?P<mid2>(?:(?!\\bsp(?P=a)\\b)[\\s\\S])*?)&sp(?P=a)\\b(?![\\s\\S]*?\\bsp(?P=a)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu +\\$\\w+, \\$sp, 0x{a}$"
+        }
+      ],
+      "replace": "f32 sp{a}[3];{gap}f32 sp{b}[3];{mid}sp{a}{mid2}sp{a}"
+    }
+  ],
+  "children": {
+    "all": "frame_address_scalar_vec3_pair"
+  }
+}
