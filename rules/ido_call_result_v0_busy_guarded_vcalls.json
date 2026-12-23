@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_call_result_v0_busy_guarded_vcalls",
+  "description": "IDO 7.1 -O2: two guarded virtual calls `if (c != NULL) { ...; vcall(vt...); }` after two calls on sub-objects, where the target loads each guarded call's vtable pointer into $v1 and ours into $v0 (6 register rows). uopt (uoptreg2.c) makes the $v0 return register a live range in every block that references a call result (a non-void call's successor block, or a read of a variable copy-propagated from one), and forbids $v0 to the other values there; nothing is emitted for it. Keeping the second call's result in a local and testing it in an empty `if` inside each guarded block (the first guarded call's result assigned to it again) makes $v0 busy in exactly those blocks, and the first sub-object call typed void keeps $v0 free in the second's block. An N64 object method (62 instructions): 30 -> 0. docs/learnings/finding/ido-empty-if-on-call-result-makes-v0-busy.md in decompdecomp.",
+  "families": [
+    "ido_call_result_v0_busy_guarded_vcalls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "lw",
+          "argc": 2,
+          "arg0": "$v1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*\\((?:s32|int) (?P<c1>\\(\\*\\*\\)[^;{}]*;)(?P<g1>[^{}]*?)(?P<c2>\\(\\*\\((?:s32|int) \\(\\*\\*\\)[^;{}]*;)(?P<g2>[^{}]*?)(?P<i1>if \\(@IDENT@ != (?:NULL|0)\\) \\{[^{}]*?)(?P<k1>\\(\\*\\((?:s32|int) \\(\\*\\*\\)[^;{}]*;)(?P<e1>\\s*\\})(?P<g3>[^{}]*?)(?P<i2>if \\(@IDENT@ != (?:NULL|0)\\) \\{[^{}]*?)(?P<k2>\\(\\*\\((?:s32|int) \\(\\*\\*\\)[^;{}]*;)(?P<e2>\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v1, 0x[0-9A-Fa-f]+\\(\\$a[0-3]\\)\\n.*\\n.*\\nlw \\$t9, 0x[0-9A-Fa-f]+\\(\\$v1\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 v0_result;\n\n{lead}(*(void {c1}{g1}v0_result = {c2}{g2}{i1}if (v0_result) {} v0_result = {k1}{e1}{g3}{i2}if (v0_result) {} {k2}{e2}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_result_v0_busy_guarded_vcalls"
+  }
+}
