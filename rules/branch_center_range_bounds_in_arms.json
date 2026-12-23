@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "branch_center_range_bounds_in_arms",
+  "description": "A centre picked by an `if`/`else` and then spread into a low and a high bound, where m2c merged the arms' identical tails into one run that reuses the centre's local as the high bound (`x = a - k; .. else x = a + k; .. lo = x - w; x += w;`, the width perhaps shifted in place first, `w <<= 8;`). Written as the source had it, each arm holding the centre in a local of its own and computing both bounds, so the compiler gives the centre and the high bound their own registers and cross-jumps the tail itself. Case: a 59-instruction GBA hit-box side test (old_agbcc -mthumb-interwork -O2), 70 -> 0 after m2c_byte_or_accumulator_compound.",
+  "families": [
+    "branch_center_range_bounds_in_arms"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 105,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<j>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e1>[^{};\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P<e2>[^{};\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*<<=\\s*(?P<k>\\w+)\\s*;[ \\t]*\\n[ \\t]*(?P<l>@IDENT@)\\s*=\\s*(?P=v)\\s*-\\s*(?P=p)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*(?:\\+=\\s*|=\\s*(?P=v)\\s*\\+\\s*)(?P=p)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "declare": "s32 __mid_{v};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}if ({c}) {\n{j}__mid_{v} = {e1};\n{j}{l} = __mid_{v} - ({p} << {k});\n{j}{v} = __mid_{v} + ({p} << {k});\n{i}} else {\n{j}__mid_{v} = {e2};\n{j}{l} = __mid_{v} - ({p} << {k});\n{j}{v} = __mid_{v} + ({p} << {k});\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<j>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e1>[^{};\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P<e2>[^{};\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<l>@IDENT@)\\s*=\\s*(?P=v)\\s*-\\s*(?P<d>@IDENT@|\\(\\s*@IDENT@\\s*<<\\s*\\w+\\s*\\))\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*(?:\\+=\\s*|=\\s*(?P=v)\\s*\\+\\s*)(?P=d)\\s*;",
+      "declare": "s32 __mid_{v};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}if ({c}) {\n{j}__mid_{v} = {e1};\n{j}{l} = __mid_{v} - {d};\n{j}{v} = __mid_{v} + {d};\n{i}} else {\n{j}__mid_{v} = {e2};\n{j}{l} = __mid_{v} - {d};\n{j}{v} = __mid_{v} + {d};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "branch_center_range_bounds_in_arms"
+  }
+}

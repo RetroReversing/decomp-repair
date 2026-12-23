@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_or_accumulator_compound",
+  "description": "A byte of flags built with `|=` from zero (`u8 flags = 0; if (a) flags |= 1; else if (b) flags |= 2; ... flags |= 8;`), which m2c writes as a `u32` local, a plain `flags = 1;` (the compiler knew it was zero) and `flags = (u32) (u8) (flags | k);`. The `orrs` with a known-zero register in the target is the `|=`. The local becomes `u8` and the first stores `|=`; nothing between `= 0` and them mentions the local. Case: a 59-instruction GBA hit-box side test (old_agbcc -mthumb-interwork -O2), 440 -> 70.",
+  "families": [
+    "m2c_byte_or_accumulator_compound"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u32(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\b(?P=v)\\s*=\\s*\\(u32\\)\\s*\\(u8\\)\\s*\\(\\s*(?P=v)\\s*\\|)",
+      "replace": "{lead}u8{sp}{v};"
+    },
+    {
+      "match": "(?P<a>\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?:(?!\\b(?P=v)\\b|\\b(?:for|while|do)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P<k1>(?:[1-9]\\d*|0x0?[1-9A-Fa-f]|0x[0-9A-Fa-f]+U?[ \\t]*>>[ \\t]*0x18))\\s*;(?P<m>\\s*\\}\\s*else\\s+if\\s*\\((?:(?!\\b(?P=v)\\b)[^{};])*\\)\\s*\\{\\s*)(?P=v)\\s*=\\s*(?P<k2>(?:[1-9]\\d*|0x0?[1-9A-Fa-f]|0x[0-9A-Fa-f]+U?[ \\t]*>>[ \\t]*0x18))\\s*;(?=[\\s\\S]*\\b(?P=v)\\s*=\\s*\\(u32\\)\\s*\\(u8\\)\\s*\\(\\s*(?P=v)\\s*\\|)",
+      "replace": "{a}{v} |= {k1};{m}{v} |= {k2};"
+    },
+    {
+      "match": "(?P<a>\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?:(?!\\b(?P=v)\\b|\\b(?:for|while|do)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*(?P<k1>(?:[1-9]\\d*|0x0?[1-9A-Fa-f]|0x[0-9A-Fa-f]+U?[ \\t]*>>[ \\t]*0x18))\\s*;(?=[\\s\\S]*\\b(?P=v)\\s*=\\s*\\(u32\\)\\s*\\(u8\\)\\s*\\(\\s*(?P=v)\\s*\\|)",
+      "replace": "{a}{v} |= {k1};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_or_accumulator_compound"
+  }
+}
