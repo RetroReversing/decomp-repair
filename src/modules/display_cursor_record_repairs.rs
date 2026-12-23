@@ -76,11 +76,14 @@ pub fn store_of(text: &[char], records: &BTreeMap<Text, (Text, i128)>) -> R<Opti
         return Ok(Some(Store { pointer: group(text, &s, 1).to_vec(), offset: number(group(text, &s, 2))?, value: group(text, &s, 3).to_vec() }));
     }
     let member = format!(
-        r"(?:\(\s*\(\s*({IDENT})\s*\*\s*\)\s*({IDENT})\s*\)\s*->|\(\s*\*\s*\(\s*\(\s*({IDENT})\s*\*\s*\)\s*({IDENT})\s*\)\s*\)\s*\.)\s*({IDENT})\s*=(?!=)\s*([^;]+?)\s*;\Z"
+        r"(?:\(\s*(?=\(\s*\())?(?:\(\s*\(\s*({IDENT})\s*\*\s*\)\s*({IDENT})\s*\)\s*->|\(\s*\*\s*\(\s*\(\s*({IDENT})\s*\*\s*\)\s*({IDENT})\s*\)\s*\)\s*\.)\s*({IDENT})(?:\s*\))?\s*=(?!=)\s*([^;]+?)\s*;\Z"
     );
     if let Some(m) = re(&member).match_at(text, 0) {
         let (kind, pointer) = if m[2].is_some() { (group(text, &m, 1), group(text, &m, 2)) } else { (group(text, &m, 3), group(text, &m, 4)) };
-        if let Some((mem, off)) = records.get(kind) {
+        let mut keyed = kind.to_vec();
+        keyed.push('.');
+        keyed.extend_from_slice(group(text, &m, 5));
+        if let Some((mem, off)) = records.get(&keyed).or_else(|| records.get(kind)) {
             if mem.as_slice() == group(text, &m, 5) {
                 return Ok(Some(Store { pointer: pointer.to_vec(), offset: *off, value: group(text, &m, 6).to_vec() }));
             }
@@ -97,6 +100,23 @@ pub fn records_of(clean: &[char]) -> R<BTreeMap<Text, (Text, i128)>> {
     for m in r.find_all(clean) {
         let pad = if m[2].is_some() { number(group(clean, &m, 1))? } else { 0 };
         out.insert(group(clean, &m, 3).to_vec(), (group(clean, &m, 2).to_vec(), pad));
+    }
+    // A struct view of m2c's offsets names each member for its offset (`m0`, `m4`, ...): every word-sized one is kept
+    // under `Record.member`.
+    let whole = re(&format!(r"typedef\s+struct\s*\{{([^{{}}]*)\}}\s*({IDENT})\s*;"));
+    let word = re(r"(?:\b(?:s32|u32|int|long)\s+|\*\s*)m([0-9A-Fa-f]+)\s*;");
+    for m in whole.find_all(clean) {
+        let (body, kind) = (group(clean, &m, 1).to_vec(), group(clean, &m, 2).to_vec());
+        for w in word.find_all(&body) {
+            let hex = group(&body, &w, 1);
+            let Some(off) = py_int(hex, 16) else { continue };
+            let mut member = vec!['m'];
+            member.extend_from_slice(hex);
+            let mut key = kind.clone();
+            key.push('.');
+            key.extend_from_slice(&member);
+            out.insert(key, (member, off));
+        }
     }
     Ok(out)
 }
