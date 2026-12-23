@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "thumb_local_array_index_first",
+  "description": "An element address in a stack array plus a constant, `p = buffer + cfg->width + 1;`, adds the frame base first (`adds r2, r4, r0`). Where the target adds the scaled index first (`adds r2, r0, r4; adds r2, #2`), the source summed integers through a named offset: `off = width * sizeof(*buffer); p = (u16 *)(off + (u32) buffer) + 1;`. A GBA SDK EEPROM read (old_agbcc -O1): 5 -> 0, the last row of a typed rewrite; pointer_index_int_form makes no child there.",
+  "families": [
+    "thumb_local_array_index_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mov"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>[A-Za-z_]\\w*)\\s*=\\s*(?P<arr>[A-Za-z_]\\w*)\\s*\\+\\s*(?P<idx>[A-Za-z_](?:\\w|\\.|->)*)\\s*\\+\\s*(?P<k>\\d+)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<elem>u16|s16|u32|s32) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^mov r\\d+, sp$"
+        }
+      ],
+      "declare": "unsigned int __off_{ptr};",
+      "replace": "{lead}__off_{ptr} = ({idx}) * sizeof(*{arr});\n{lead}{ptr} = ({type_of:elem} *)(__off_{ptr} + (unsigned int){arr}) + {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>[A-Za-z_]\\w*)\\s*=\\s*&\\s*(?P<arr>[A-Za-z_]\\w*)\\s*\\[\\s*(?P<idx>[A-Za-z_](?:\\w|\\.|->)*)\\s*\\]\\s*\\+\\s*(?P<k>\\d+)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<elem>u16|s16|u32|s32) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^mov r\\d+, sp$"
+        }
+      ],
+      "declare": "unsigned int __off_{ptr};",
+      "replace": "{lead}__off_{ptr} = ({idx}) * sizeof(*{arr});\n{lead}{ptr} = ({type_of:elem} *)(__off_{ptr} + (unsigned int){arr}) + {k};"
+    }
+  ],
+  "children": {
+    "all": "thumb_local_array_index_first"
+  }
+}

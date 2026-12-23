@@ -87,7 +87,26 @@ fn declared(clean: &[char], callee: &str) -> bool {
     re(&format!(r"(?<![\w.>]){}\s*\(", st(&escape(&cs(callee))))).search(clean, 0).is_some()
 }
 
+/// What a trailing argument is judged by: the text of the call's last argument, seen from the function.
+pub(super) struct Stray<'a> {
+    pub callee: &'a str,
+    pub value: &'a str,
+    pub count: usize,
+    /// The prototype's parameter list, comments blanked.
+    pub parameters: &'a [char],
+    pub body: &'a [char],
+    pub parameter_names: &'a BTreeSet<String>,
+    pub globals: &'a BTreeSet<String>,
+    /// Whether the function declares `value` itself.
+    pub local: bool,
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String, Text)> {
+    drop_trailing(source, name, header, FAMILY, |s| s.globals.contains(s.value) && !s.parameter_names.contains(s.value) && !s.local)
+}
+
+/// Every call of a callee whose last argument is one and the same value `stray` accepts, without it, the prototype too.
+pub(super) fn drop_trailing(source: &[char], name: &[char], header: &[char], family: &str, stray_value: impl Fn(&Stray) -> bool) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let header_clean = blank(header);
@@ -142,7 +161,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
         }
         let vc = cs(&value);
         let shadow = re(&format!(r"(?m)^[ \t]*(?:{IDENT}[ \t*]+)+{}\s*(?:\[[^\]]*\])?\s*[;=,]", st(&escape(&vc))));
-        if fullmatch(&[&cs(IDENT)], 0, &vc).is_none() || !globals_.contains(&value) || params.contains(&value) || shadow.search(body, 0).is_some() {
+        let ps = &proto.2;
+        if fullmatch(&[&cs(IDENT)], 0, &vc).is_none() {
+            continue;
+        }
+        let facts = Stray {
+            callee,
+            value: &value,
+            count,
+            parameters: sl(clean, proto.0, proto.1),
+            body,
+            parameter_names: &params,
+            globals: &globals_,
+            local: shadow.search(body, 0).is_some(),
+        };
+        if !stray_value(&facts) {
             continue;
         }
         let mut edits: Vec<(usize, usize, Text)> = vec![];
@@ -151,15 +184,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String,
             let begin = if count > 1 { spans[count - 2].1 } else { spans[count - 1].0 };
             edits.push((begin, spans[count - 1].1, vec![]));
         }
-        let ps = &proto.2;
         let begin = if count > 1 { ps[count - 2].1 } else { ps[count - 1].0 };
         edits.push((begin, ps[count - 1].1, if count > 1 { vec![] } else { cs("void") }));
         per_callee.push(edits);
     }
-    let mut out: Vec<(String, Text)> = per_callee.iter().map(|e| (FAMILY.to_string(), edit(source, e))).collect();
+    let mut out: Vec<(String, Text)> = per_callee.iter().map(|e| (family.to_string(), edit(source, e))).collect();
     if per_callee.len() > 1 {
         let all: Vec<_> = per_callee.iter().flatten().cloned().collect();
-        out.push((FAMILY.to_string(), edit(source, &all)));
+        out.push((family.to_string(), edit(source, &all)));
     }
     let mut seen: Vec<(String, Text)> = vec![];
     for o in out {

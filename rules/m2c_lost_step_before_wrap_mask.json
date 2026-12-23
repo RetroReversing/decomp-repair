@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_lost_step_before_wrap_mask",
+  "description": "A loop's `i += 1` that m2c drops because the splitter pairs `addiu $r, $r, 1` with an earlier `lui 0x8000` of another register and prints it as `%lo(D_80000001)`: the draft keeps `i &= -((u32) i < N);` with nothing stepping the index. Puts the step back before the mask. Only where the target has that addiu right before the sltiu/negu of the same register. Case: a KMC GCC 2.7.2 -g N64 particle spawner, 172 instructions; needed for the match.",
+  "families": [
+    "m2c_lost_step_before_wrap_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)\\s*&=\\s*-\\s*\\(\\s*\\(u32\\)\\s*(?P=v)\\s*<\\s*(?P<n>0x[0-9A-Fa-f]+U?|\\d+U?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_80000001\\)\\nsltiu (?P<t>\\$\\w+), (?P=r), \\w+\\nnegu (?P=t), (?P=t)$"
+        }
+      ],
+      "replace": "{ind}{v} += 1;\n{ind}{v} &= -((u32) {v} < {n});"
+    }
+  ],
+  "children": {
+    "all": "m2c_lost_step_before_wrap_mask"
+  }
+}

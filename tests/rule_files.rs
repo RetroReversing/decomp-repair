@@ -897,6 +897,12 @@ fn never_read_after_lets_an_assignment_go_only_when_nothing_reads_it() {
     assert!(!holds("{ x = 0|; t = t + 1; }"));
     assert!(!holds("{ switch (x|) { case 1: t = 1; break; case 2: g(t); } }"));
     assert!(!holds("{ while (x) { g(t); t = a|; } }"));
+    // the next pass sets it again before anything reads it
+    assert!(holds("{ for (i = 0; i < 4; i++) { t = a; g(t|); } }"));
+    assert!(!holds("{ for (i = 0; i < 4; i++) { if (i) { t = a; } g(t|); } }"));
+    assert!(!holds("{ while (t) { t = a; g(t|); } }"));
+    assert!(holds("{ for (i = 0; i < 4; i++) { if (i) { for (j = 0; j < 4; j++) { t = a; g(t|); } } } }"));
+    assert!(!holds("{ for (i = 0; i < 4; i++) { g(t); while (x) { t = a; g(t|); } } }"));
     assert!(!holds("{ x = 0|; goto out; out: t = 1; }"));
 }
 
@@ -1138,4 +1144,72 @@ fn a_declared_type_lends_its_named_groups_to_the_edit() {
     assert!(only_child(&rule, "void f(s16 *p) {\n    p[0] = 0;\n}\n", "").unwrap().contains("*(s16 *) p = 0;"));
     refused(&with_site(r#"{"replace": "{type_of:elem} {v};"}"#), "{type_of:elem}");
     refused(&with_site(r#"{"declare": "{type_of:elem} x;"}"#), "{type_of:elem}");
+}
+
+#[test]
+fn a_class_in_the_file_does_not_silence_a_rule() {
+    let rule = rf::compile_rule(&json::parse(PLUS_ONE).unwrap(), "").unwrap();
+    for record in ["", "struct A { int a; };\n", "class A { public: int a; };\n", "class A;\n"] {
+        assert_eq!(rule.apply(&format!("{record}void f(int i) {{\n    i = i + 1;\n}}\n"), "f", "", "").len(), 1, "{record}");
+    }
+}
+
+#[test]
+fn a_class_lends_its_base_to_the_replacement() {
+    let rule = |base: &str| {
+        let text = r#"{"schema": 1, "id": "x", "description": "d", "families": ["x"], "archs": ["mips"], "sites": [{"match": "(?P<class>@IDENT@) \\*(?P<v>@IDENT@);", "replace": "{type_of:base} *{v};", "where": [{"derives_from": {"group": "class", "base": "BASE"}}]}], "children": {"all": "x"}}"#;
+        json::parse(&text.replace("BASE", base)).unwrap()
+    };
+    let read = rf::compile_rule(&rule(r"(?P<base>\\w+)"), "").unwrap();
+    for head in ["struct D : B {", "class D : public B {", "struct D : B, C {"] {
+        let out = read.apply(&format!("{head} int a; }};\nvoid f(void) {{\n    D *v;\n    g(v);\n}}\n"), "f", "", "");
+        assert!(out.len() == 1 && out[0].1.contains("    B *v;\n"), "{head} {out:?}");
+    }
+    assert!(read.apply("struct D { int a; };\nvoid f(void) {\n    D *v;\n    g(v);\n}\n", "f", "", "").is_empty());
+    let other = rf::compile_rule(&rule("(?P<base>Q)"), "").unwrap();
+    assert!(other.apply("struct D : B { int a; };\nvoid f(void) {\n    D *v;\n    g(v);\n}\n", "f", "", "").is_empty());
+}
+
+fn applied(id: &str, source: &str, asm: &str) -> Vec<(String, String)> {
+    shipped(id).apply(source, "f", asm, "")
+}
+
+#[test]
+fn spill_names_assigned_twice_and_never_read_all_go_in_one_child() {
+    let source = "void f(s32 a) {\n    s32 sp54;\n    s32 sp58;\n    s32 var_t0;\n\n    for (;;) {\n        var_t0 = g(a);\n        sp54 = var_t0;\n        sp58 = (s32) var_t0;\n        h(var_t0);\n    }\n    sp54 = a;\n    sp58 = (s32) a;\n}\n";
+    let got = applied("unread_spill_assignments_drop", source, "");
+    assert_eq!(got[0].1, "void f(s32 a) {\n    s32 var_t0;\n\n    for (;;) {\n        var_t0 = g(a);\n        h(var_t0);\n    }\n}\n");
+    // a name that is read, or whose address leaves, stays
+    let read = "void f(s32 a) {\n    s32 sp54;\n\n    sp54 = a;\n    g(&sp54);\n}\n";
+    assert!(applied("unread_spill_assignments_drop", read, "").is_empty());
+}
+
+#[test]
+fn a_store_past_a_table_is_written_off_the_table_the_target_addresses() {
+    let asm = "lui $t7, %hi(D_800D5180)\naddiu $t7, $t7, %lo(D_800D5180)\nli $t6, 5\nsw $t6, 0x1C8($t7)\n";
+    let source = "void f(void) {\n    D_800D5348[0] = 5;\n    D_800D9999 = 5;\n}\n";
+    let got = applied("symbol_past_table_store", source, asm);
+    assert_eq!(got[0].1, "void f(void) {\n    (*(s32 *)((s8 *)D_800D5180 + 0x1C8)) = 5;\n    D_800D9999 = 5;\n}\n");
+    // a symbol the target names itself is the store's own
+    assert!(applied("symbol_past_table_store", source, &format!("{asm}lui $at, %hi(D_800D5348)\n")).is_empty());
+}
+
+#[test]
+fn a_record_pointer_held_in_a_local_is_read_again_at_each_use() {
+    let source = "#define FLD(p, t, o) (*(t *)((u8 *)(p) + (o)))\nvoid f(u8 *s) {\n    u8 *blk;\n\n    blk = FLD(s, u8 *, 0xC);\n    FLD(blk, f32, 0xB0) = FLD(blk, f32, 0xB0) * 16.0f;\n    g(blk + 0x80);\n}\n";
+    let got = applied("field_pointer_local_read_again", source, "");
+    assert_eq!(got[0].1, "#define FLD(p, t, o) (*(t *)((u8 *)(p) + (o)))\nvoid f(u8 *s) {\n\n    FLD(FLD(s, u8 *, 0xC), f32, 0xB0) = FLD(FLD(s, u8 *, 0xC), f32, 0xB0) * 16.0f;\n    g(FLD(s, u8 *, 0xC) + 0x80);\n}\n");
+    // the pointer it is read through is stepped before a later use: the value would be another record's
+    let stepped = source.replace("    g(blk + 0x80);", "    s += 4;\n    g(blk + 0x80);");
+    assert!(applied("field_pointer_local_read_again", &stepped, "").is_empty());
+    // a call that is not one of the file's macros must not run again
+    let called = source.replace("blk = FLD(s, u8 *, 0xC);", "blk = next(s);");
+    assert!(applied("field_pointer_local_read_again", &called, "").is_empty());
+}
+
+#[test]
+fn a_parameter_copy_is_declared_after_the_other_locals() {
+    let source = "void f(u8 *arg0_in) {\n    u8 *arg0;\n    s32 p;\n    s32 q = (s32) 3;\n    arg0 = arg0_in;\n    g(arg0, p, q);\n}\n";
+    let got = applied("parameter_copy_declared_last", source, "");
+    assert_eq!(got[0].1, "void f(u8 *arg0_in) {\n    s32 p;\n    s32 q = (s32) 3;\n    u8 *arg0;\n    arg0 = arg0_in;\n    g(arg0, p, q);\n}\n");
 }

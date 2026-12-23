@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_lerp_run_differences_first",
+  "description": "A run of float lerp stores through a record pointer, `p->x = a.x + (b.x - a.x) * t;` (3 or 6 of them, a plain store allowed between), with every difference read into an `f32` local before the first store. GCC 2.7.2 cannot move a load from a stack or aliasable operand above a store through a pointer, so the written-in-place form reloads each endpoint after the previous store; the target computes all the differences from the registers it just loaded and keeps them live (more saved float registers, a larger frame). Case: an N64 ribbon-strip emitter, 219 instructions, KMC GCC 2.7.2 -O2 -g: 3807 -> 0 on the otherwise finished source, 5502 -> 2240 on the first typed rewrite.",
+  "families": [
+    "float_lerp_run_differences_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "sdc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<l0>[^=;{}\\n]+?) = (?P<a0>[^=;{}\\n()+*]+?) \\+ \\((?P<d0>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P<t>@IDENT@);[ \\t]*\\n(?P<g1>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i1>[ \\t]*)(?P<l1>[^=;{}\\n]+?) = (?P<a1>[^=;{}\\n()+*]+?) \\+ \\((?P<d1>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n(?P<g2>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i2>[ \\t]*)(?P<l2>[^=;{}\\n]+?) = (?P<a2>[^=;{}\\n()+*]+?) \\+ \\((?P<d2>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n(?P<g3>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i3>[ \\t]*)(?P<l3>[^=;{}\\n]+?) = (?P<a3>[^=;{}\\n()+*]+?) \\+ \\((?P<d3>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n(?P<g4>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i4>[ \\t]*)(?P<l4>[^=;{}\\n]+?) = (?P<a4>[^=;{}\\n()+*]+?) \\+ \\((?P<d4>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n(?P<g5>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i5>[ \\t]*)(?P<l5>[^=;{}\\n]+?) = (?P<a5>[^=;{}\\n()+*]+?) \\+ \\((?P<d5>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n",
+      "replace": "{i0}__ld0 = {d0};\n{i0}__ld1 = {d1};\n{i0}__ld2 = {d2};\n{i0}__ld3 = {d3};\n{i0}__ld4 = {d4};\n{i0}__ld5 = {d5};\n{i0}{l0} = {a0} + __ld0 * {t};\n{g1}{i1}{l1} = {a1} + __ld1 * {t};\n{g2}{i2}{l2} = {a2} + __ld2 * {t};\n{g3}{i3}{l3} = {a3} + __ld3 * {t};\n{g4}{i4}{l4} = {a4} + __ld4 * {t};\n{g5}{i5}{l5} = {a5} + __ld5 * {t};\n",
+      "declare": "f32 __ld0, __ld1, __ld2, __ld3, __ld4, __ld5;"
+    },
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<l0>[^=;{}\\n]+?) = (?P<a0>[^=;{}\\n()+*]+?) \\+ \\((?P<d0>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P<t>@IDENT@);[ \\t]*\\n(?P<g1>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i1>[ \\t]*)(?P<l1>[^=;{}\\n]+?) = (?P<a1>[^=;{}\\n()+*]+?) \\+ \\((?P<d1>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n(?P<g2>(?:[ \\t]*[^=;{}\\n]+ = @IDENT@;[ \\t]*\\n)?)(?P<i2>[ \\t]*)(?P<l2>[^=;{}\\n]+?) = (?P<a2>[^=;{}\\n()+*]+?) \\+ \\((?P<d2>[^;{}\\n()*+]+? - [^;{}\\n()*+]+?)\\) \\* (?P=t);[ \\t]*\\n",
+      "replace": "{i0}__ld0 = {d0};\n{i0}__ld1 = {d1};\n{i0}__ld2 = {d2};\n{i0}{l0} = {a0} + __ld0 * {t};\n{g1}{i1}{l1} = {a1} + __ld1 * {t};\n{g2}{i2}{l2} = {a2} + __ld2 * {t};\n",
+      "declare": "f32 __ld0, __ld1, __ld2;"
+    }
+  ],
+  "children": {
+    "all": "float_lerp_run_differences_first"
+  }
+}

@@ -94,6 +94,25 @@ fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &B
         return Ok(None);
     }
     let inside: Vec<i128> = declared.keys().copied().filter(|&s| base <= s && s < base + longest).collect();
+    // One array already declared wide enough for every run: only the element copies change, and whatever else the body
+    // does with the array stays (a transform whose copied vector is overwritten by element afterwards: 6220 -> 4618).
+    let declaration = &declared[&base];
+    let count = declaration.g(clean, 4).and_then(|c| super::pattern_repairs::py_int(c, 10));
+    if inside.len() == 1 && count.is_some_and(|n| n * size_of(declaration.g(clean, 1).unwrap()) >= longest) {
+        let local: String = declaration.g(clean, 2).unwrap().iter().chain(declaration.g(clean, 3).unwrap()).collect();
+        let edits = runs
+            .iter()
+            .map(|r| {
+                let (size, run) = (r.1, &r.2);
+                let mut text = run[0].g(clean, 1).unwrap().to_vec();
+                text.extend(cs(&format!("__builtin_memcpy({local}, &")));
+                text.extend_from_slice(run[0].g(clean, 4).unwrap());
+                text.extend(cs(&format!(", {size});\n")));
+                (run[0].s, run.last().unwrap().e, text)
+            })
+            .collect();
+        return Ok(Some(edits));
+    }
     let copies: Vec<&M> = runs.iter().flat_map(|r| r.2.iter()).collect();
     let mut uses: Vec<Edit> = vec![];
     let region = slice(clean, low, high);
@@ -168,8 +187,58 @@ fn triple(clean: &[char], head: Option<&M>, runs: &[&Run]) -> R<Option<Vec<Edit>
     Ok(Some(edits))
 }
 
+/// Whether every path through `rest` sets `name` before it can read it: its first mention is an assignment in a block that
+/// `rest` starts in, with no jump or label before it. (`never_read_after` refuses a function with any later `goto`.)
+fn set_first(rest: &[char], name: &[char]) -> bool {
+    let n: String = escape(name).iter().collect();
+    let Some(m) = re(&format!(r"(?<![\w.>]){n}\b")).search(rest, 0) else { return false };
+    let (a, b) = (m[0].unwrap(), m[1].unwrap());
+    let before = &rest[..a];
+    let (mut depth, mut least) = (0i64, 0i64);
+    for &c in before {
+        depth += i64::from(c == '{') - i64::from(c == '}');
+        least = least.min(depth);
+    }
+    let value: Text = rest[b..].iter().copied().take_while(|&c| c != ';').collect();
+    depth == least
+        && before.iter().rev().find(|c| !c.is_whitespace()).is_some_and(|c| matches!(c, ';' | '{' | '}'))
+        && re(r"\b(?:goto|break|continue|case|default)\b|[;{}]\s*[A-Za-z_]\w*\s*:").search(before, 0).is_none()
+        && re(r"\s*=(?!=)").match_at(&value, 0).is_some()
+        && re(&format!(r"(?<![\w.>]){n}\b")).search(&value, 0).is_none()
+}
+
+/// The function with each `t = M2C_FIELD(&S, T *, 0); sp18 = t;` as `sp18 = M2C_FIELD(&S, T *, 0);`, for a `t` not read again:
+/// a search can have taken the copy's first word through a temporary, and joining it alone scores worse.
+fn joined(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let ty = type_alt();
+    let staged = re_m(&format!(
+        r"^([ \t]*)({IDENT})\s*=\s*((?:\([^()\n]*\)\s*)?M2C_FIELD\(&{IDENT},\s*(?:{ty})\s*\*,\s*{NUMBER}\));[ \t]*\n[ \t]*((?:unk)?sp[0-9A-F]+(?:\[\d+\])?)\s*=\s*\2;[ \t]*\n"
+    ));
+    let mut edits: Vec<Edit> = vec![];
+    for m in ms(&part.clean, &staged, part.opening, part.end) {
+        let temporary = m.g(&part.clean, 2)?;
+        if set_first(&part.clean[m.e..part.end], temporary) || super::rules::never_read_after(&part.clean, part.opening, part.end, m.e, temporary) {
+            let t = |k: usize| m.g(source, k).unwrap().iter().collect::<String>();
+            edits.push((m.s, m.e, cs(&format!("{}{} = {};\n", t(1), t(4), t(3)))));
+        }
+    }
+    (!edits.is_empty()).then(|| edit(source, &edits))
+}
+
 /// `variants(source, name)`; `None`: Python raises here, keep it.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
+    let found = block_copy(source, name)?;
+    if !found.is_empty() {
+        return Some(found);
+    }
+    match joined(source, name) {
+        Some(text) => block_copy(&text, name),
+        None => Some(found),
+    }
+}
+
+fn block_copy(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let _ = (escape, SIZES_LEN);
     let part = view(source, name);
     let Some(part) = part else { return Some(vec![]) };
@@ -232,5 +301,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(f), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod joined_tests {
+    use super::*;
+
+    const SOURCE: &str = "void f(void) {\n    s32 t;\n    s32 sp18;\n    s32 sp1C;\n    s16 sp20;\n    t = M2C_FIELD(&gName, s32 *, 0);\n    sp18 = t;\n    sp1C = M2C_FIELD(&gName, s32 *, 4);\n    sp20 = M2C_FIELD(&gName, s16 *, 8);\n    t = g(&sp18);\n    h(t);\n}\n";
+
+    #[test]
+    fn a_first_word_through_a_temporary_is_part_of_the_copy() {
+        let children = |x: &str| variants(&cs(x), &['f']).unwrap().into_iter().map(|(_, t)| t.iter().collect::<String>()).collect::<Vec<_>>();
+        let out = children(SOURCE);
+        assert!(out.len() == 1 && out[0].contains("    __builtin_memcpy(sp18, &gName, 10);\n    t = g(sp18);\n"), "{out:?}");
+        assert!(children(&SOURCE.replace("t = g(&sp18)", "g(&sp18)")).is_empty(), "the temporary is read");
+        // set again before a later jump, after the arm the copy stands in
+        let arm = SOURCE.replace("    t = M2C", "    if (a) {\n    t = M2C").replace("    t = g", "    } else {\n        k();\n    }\n    t = g").replace("    h(t);", "    if (t) {\n        goto out;\n    }\n    h(t);\nout:\n    k();");
+        assert_eq!(children(&arm).len(), 1);
+        assert!(children(&arm.replace("        k();\n    }", "        goto out;\n    }")).is_empty(), "a path past the assignment");
     }
 }

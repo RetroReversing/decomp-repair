@@ -45,7 +45,8 @@ impl View {
 }
 
 /// `view(source, name)`: the function's `View`, `None` when it is absent, has no plain body, contains `#` in its body,
-/// or the file has C++ markers (`::`, `class`, `template`, `namespace`).
+/// or the file has C++ markers (`::`, `template`, `namespace`). `class` is none: a C++ candidate that spells its records so is
+/// read as one that says `struct`, and refusing it gave such a file no rule at all.
 pub fn view(source: &[char], name: &[char]) -> Option<View> {
     let key: String = std::iter::once("integer_repair_support.view\u{0}").flat_map(|s| s.chars()).chain(name.iter().copied()).collect();
     crate::index::cached(source, &key, || view_uncached(source, name))
@@ -60,7 +61,7 @@ fn view_uncached(source: &[char], name: &[char]) -> Option<View> {
         Some(d) => span_.0 + d[1].unwrap() - 1,
         None => return None,
     };
-    if slice(&clean, opening, span_.1).contains(&'#') || re(r"::|\b(?:class|template|namespace)\b").search(&clean, 0).is_some() {
+    if slice(&clean, opening, span_.1).contains(&'#') || re(r"::|\b(?:template|namespace)\b").search(&clean, 0).is_some() {
         return None;
     }
     Some(View { source: source.to_vec(), clean, opening, end: span_.1 })
@@ -111,7 +112,7 @@ fn view_with_defines_uncached(source: &[char], name: &[char]) -> Option<(View, V
     let region = slice(&clean, span_.0, span_.1);
     let definition = re(&format!(r"\b{}\s*\([^{{}};]*\)\s*{{", escape(name).iter().collect::<String>())).search(region, 0)?;
     let opening = span_.0 + definition[1].unwrap() - 1;
-    if re(r"::|\b(?:class|template|namespace)\b").search(&clean, 0).is_some() {
+    if re(r"::|\b(?:template|namespace)\b").search(&clean, 0).is_some() {
         return None;
     }
     let mut defines = Vec::new();

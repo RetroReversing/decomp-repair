@@ -130,16 +130,34 @@ fn singles(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     result
 }
 
+/// Every `u8`/`s8`/`u16`/`s16` parameter of `name` declared `s32`.
+fn widened(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let head = slice(&part.clean, 0, part.opening);
+    let sig = re(r"\(([^()]*)\)\s*$").search(head, 0)?;
+    let (start, end) = (sig[2]?, sig[3]?);
+    let narrow = re(&format!(r"(?<![\w])(?:u8|s8|u16|s16)\b(?=\s+{IDENT}\s*(?:,|$))"));
+    let edits: Vec<Edit> = finditer(&narrow, &head[start..end], 0, end - start)
+        .iter()
+        .map(|m| (start + m[0].unwrap(), start + m[1].unwrap(), cs("s32")))
+        .collect();
+    (!edits.is_empty()).then(|| edit(source, &edits))
+}
+
 /// `variants(source, name, header='')`.
 pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Vec<(Text, Text)> {
     let mut result = singles(source, name);
     if result.len() > 1 {
         let mut text = source.to_vec();
-        for _ in 0..result.len() {
+        // Every copy, not only the three offered alone: a function that copies all its parameters at entry needs all
+        // of them gone before the judge sees any gain.
+        for _ in 0..8 {
             let offered = singles(&text, name);
             if offered.is_empty() { break; }
             text = offered[0].1.clone();
         }
+        // A narrow parameter the copies hid is often a word in the target (stored, never re-extended): offer both.
+        if let Some(wide) = widened(&text, name) { result.insert(0, (cs(FAMILY), wide)); }
         if result.iter().all(|i| text != i.1) { result.insert(0, (cs(FAMILY), text)); }
     }
     result
@@ -150,5 +168,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "parameter_copy_drop_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drops_all_four_entry_copies_and_offers_the_narrow_parameter_as_a_word() {
+        let source = cs("void f(u32 a, u8 b, f32 c, f32 d, f32 e) {\n    f32 x;\n    f32 y;\n    f32 z;\n    u32 i;\n\n    x = e;\n    y = c;\n    z = d;\n    i = a;\n    G = x + y + z + i + b;\n}\n");
+        let found: Vec<String> = variants(&source, &cs("f"), &cs("")).iter().map(|(_, t)| g(t)).collect();
+        assert!(found[0].contains("G = e + c + d + a + b;"), "{}", found[0]);
+        assert!(found[0].contains("u8 b"));
+        assert!(found[1].contains("G = e + c + d + a + b;") && found[1].contains("void f(u32 a, s32 b,"), "{}", found[1]);
     }
 }

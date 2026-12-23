@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "string_default_into_else",
+  "description": "A string literal default set just before an `if` that overrides it with another string literal, `v = \"A\"; if (c) { v = \"B\"; }`, written with both in arms, `if (c) { v = \"B\"; } else { v = \"A\"; }`, c not naming v. GCC emits the literals in source order, so the arms' order is also the order of the two strings in .rodata, and join_store_into_leaves can then take the call that follows into each arm. default_into_else reads a blanked copy of the source and never takes a string literal as the value. Case: an N64 loading screen that picks a picture name by which slots are finished (189 instructions, KMC GCC 2.7.2 -O2 -g): 515 -> 95 here, then join_store_into_leaves reaches 0.",
+  "families": [
+    "string_default_into_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) =(?P<d>[ \\t]{2,});[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^{};\\n])+)\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P=v) =(?P<s>[ \\t]{2,});[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "replace": "{lead}if ({c}) {\n{ind}{v} ={s};\n{lead}} else {\n{ind}{v} ={d};\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "string_default_into_else"
+  }
+}

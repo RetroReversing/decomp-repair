@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "call_result_chain_order",
+  "description": "A call's result stored to two places, written as the chain the target stores in order: `p = f(); o->data = p;` as `p = o->data = f();`, and a chain of two members `a->x = b->y = f();` with its targets exchanged, `b->y = a->x = f();`. GCC 2.7.2 stores the chain's inner target first: the split form stores the local's register (`move $s0, $v0; sw $s0, 0x5C($s2)`) where the target stores `$v0` itself after the move, and a chain the wrong way round swaps the two `sw $v0`. Both targets of an exchanged chain must hold the value unconverted, which the judge's compile does not check: the two members of the shipped case are the same pointer type. Case: an N64 racing game's jet object set-up (180 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), one split call store and three model chains, after case_guard_arm_swap, unsigned_switch and branch_orientation: 105 -> 0.",
+  "families": [
+    "call_result_chain_order",
+    "call_result_chain_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<v>@IDENT@[ \\t]*\\([^;\\n]*\\))[ \\t]*;\\n[ \\t]*(?P<b>@IDENT@(?:\\.|->)@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=(?!=)[ \\t]*(?P=a)[ \\t]*;",
+      "replace": "{lead}{a} = {b} = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@(?:\\.|->)@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=(?!=)[ \\t]*(?P<b>@IDENT@(?:\\.|->)@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=(?!=)[ \\t]*(?P<v>@IDENT@[ \\t]*\\([^;\\n]*\\))[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {a} = {v};"
+    }
+  ],
+  "children": {
+    "all": "call_result_chain_order",
+    "each": {
+      "family": "call_result_chain_order_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

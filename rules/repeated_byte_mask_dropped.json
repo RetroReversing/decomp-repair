@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "repeated_byte_mask_dropped",
+  "description": "A mask m2c wrote twice over one value, `(((k + 0xA) & 0xFF) & 0xFF)`, written once. IDO -O2 emits one `andi` either way but the second mask takes a temporary number, so every `$tN` after it is one off. Case: a 123-instruction N64 triangle-strip sender (ido-5.3 -O2 -mips2 -G 0 -non_shared), a packet's last vertex index: 80 -> 20, sixteen register rows down to four.",
+  "families": [
+    "repeated_byte_mask_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\((?P<v>@PARENS@) & (?P<k>0xFF|0xFFFF)\\) & (?P=k)(?!\\w)",
+      "replace": "{v} & {k}"
+    }
+  ],
+  "children": {
+    "all": "repeated_byte_mask_dropped"
+  }
+}

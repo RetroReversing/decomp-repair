@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "member_load_through_later_result_local",
+  "description": "A member read into an integer local (`flags = o->state;`) that the function tests several times, where a later integer local only takes a call's result: the game read the member into that later local and copied it (`r = o->state; flags = r;`), so the two tests' registers come out as the target's. Case: a GBA actor wander tick (old_agbcc -O2), 10 -> 0.",
+  "families": [
+    "member_load_through_later_result_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<load>@IDENT@->@IDENT@);(?P<mid>[\\s\\S]*?\\n)(?=[ \\t]*(?!(?P=v)\\b)(?P<r>@IDENT@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\((?:(?!\\b(?P=r)\\b)[^;\\n])*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|u32|int)[ \\t]+{r};"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|u32|int)[ \\t]+{v};"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{r}[ \\t]*[-+*/|&^]?=[^=]|&[ \\t]*{r}\\b|\\b(?:for|while|do)\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        }
+      ],
+      "replace": "{lead}{r} = {load};\n{lead}{v} = {r};{mid}"
+    }
+  ],
+  "children": {
+    "all": "member_load_through_later_result_local"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "split_u64_libcall_operator",
+  "description": "m2c's Thumb draft of a 64-bit division: the helper called with each operand's two words (`t = __udivdi3(0, 1, x, 0); u = SECOND_REG(t);`) and its two result words stored to adjacent words, written as one 64-bit store of the operator, `*(u64 *)&dst = ((u64)1 << 32 | (u32)0) / (u32)(x);`. The divisor's high word must be 0 and both dividend words literals. Case: a 68-instruction old_agbcc -O2 GBA routine setting a fixed-point period, 2^32 / rate (1125 with the call spelled out, 10 as the operator before the helper was named).",
+  "families": [
+    "split_u64_libcall_operator"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<lead>(?<![\\w.>])(?P<t>@IDENT@))\\s*=\\s*(?P<f>__udivdi3)\\s*\\(\\s*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<hi>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<b>[^;,]+(?:,\\s*@INTEGER@\\s*\\*\\s*,\\s*[^;,()]+\\))?)\\s*,\\s*0\\s*\\)\\s*;\\s*(?P<u>@IDENT@)\\s*=\\s*SECOND_REG\\s*\\(\\s*(?P=t)\\s*\\)\\s*;\\s*(?P<d>M2C_FIELD\\((?P<a>[^;]+?),\\s*(?:s32|u32)\\s*\\*,\\s*0\\))\\s*=\\s*(?P=t)\\s*;\\s*M2C_FIELD\\((?P=a),\\s*(?:s32|u32)\\s*\\*,\\s*4\\)\\s*=\\s*(?P=u)\\s*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        }
+      ],
+      "replace": "*(u64 *)&{d} = ((u64){hi} << 32 | (u32){lo}) / (u32)({b:strip});"
+    },
+    {
+      "match": "(?P<lead>(?<![\\w.>])(?P<t>@IDENT@))\\s*=\\s*(?P<f>__udivdi3)\\s*\\(\\s*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<hi>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<b>[^;,]+(?:,\\s*@INTEGER@\\s*\\*\\s*,\\s*[^;,()]+\\))?)\\s*,\\s*0\\s*\\)\\s*;\\s*(?P<u>@IDENT@)\\s*=\\s*SECOND_REG\\s*\\(\\s*(?P=t)\\s*\\)\\s*;\\s*(?P<d>\\(\\(\\(struct (?P<r>@IDENT@) \\*\\)\\s*(?P<a>0x[0-9A-Fa-f]+)\\)->m0\\))\\s*=\\s*(?P=t)\\s*;\\s*\\(\\(\\(struct (?P=r) \\*\\)\\s*(?P=a)\\)->m4\\)\\s*=\\s*(?P=u)\\s*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        }
+      ],
+      "replace": "*(u64 *)&{d} = ((u64){hi} << 32 | (u32){lo}) / (u32)({b:strip});"
+    },
+    {
+      "match": "(?P<lead>(?<![\\w.>])(?P<t>@IDENT@))\\s*=\\s*(?P<f>__umoddi3)\\s*\\(\\s*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<hi>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<b>[^;,]+(?:,\\s*@INTEGER@\\s*\\*\\s*,\\s*[^;,()]+\\))?)\\s*,\\s*0\\s*\\)\\s*;\\s*(?P<u>@IDENT@)\\s*=\\s*SECOND_REG\\s*\\(\\s*(?P=t)\\s*\\)\\s*;\\s*(?P<d>M2C_FIELD\\((?P<a>[^;]+?),\\s*(?:s32|u32)\\s*\\*,\\s*0\\))\\s*=\\s*(?P=t)\\s*;\\s*M2C_FIELD\\((?P=a),\\s*(?:s32|u32)\\s*\\*,\\s*4\\)\\s*=\\s*(?P=u)\\s*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        }
+      ],
+      "replace": "*(u64 *)&{d} = ((u64){hi} << 32 | (u32){lo}) % (u32)({b:strip});"
+    },
+    {
+      "match": "(?P<lead>(?<![\\w.>])(?P<t>@IDENT@))\\s*=\\s*(?P<f>__umoddi3)\\s*\\(\\s*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<hi>0x[0-9A-Fa-f]+|\\d+)\\s*,\\s*(?P<b>[^;,]+(?:,\\s*@INTEGER@\\s*\\*\\s*,\\s*[^;,()]+\\))?)\\s*,\\s*0\\s*\\)\\s*;\\s*(?P<u>@IDENT@)\\s*=\\s*SECOND_REG\\s*\\(\\s*(?P=t)\\s*\\)\\s*;\\s*(?P<d>\\(\\(\\(struct (?P<r>@IDENT@) \\*\\)\\s*(?P<a>0x[0-9A-Fa-f]+)\\)->m0\\))\\s*=\\s*(?P=t)\\s*;\\s*\\(\\(\\(struct (?P=r) \\*\\)\\s*(?P=a)\\)->m4\\)\\s*=\\s*(?P=u)\\s*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        }
+      ],
+      "replace": "*(u64 *)&{d} = ((u64){hi} << 32 | (u32){lo}) % (u32)({b:strip});"
+    }
+  ],
+  "children": {
+    "all": "split_u64_libcall_operator"
+  }
+}

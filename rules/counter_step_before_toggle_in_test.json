@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "counter_step_before_toggle_in_test",
+  "description": "m2c's counted do/while whose body ends with the counter's step and then one other local's update, `i += 1; flag = (flag ^ 1) & 0xFF; } while (i < n);`, with the step moved into the test, `flag = (flag ^ 1) & 0xFF; } while (++i < n);`, where a `for (..; i < n; i++)` puts it. IDO -O2 hands out temporaries in statement order, so with the step first the flag's and the counter's `$tN` are exchanged though the scheduler prints the step's instructions first; the two statements swapped inside the body are no substitute (60). Any bound, unlike counted_do_while_step_for (a literal). Case: a 123-instruction N64 triangle-strip sender (ido-5.3 -O2 -mips2 -G 0 -non_shared), 20 -> 0.",
+  "families": [
+    "counter_step_before_toggle_in_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>[A-Za-z_]\\w*)(?: \\+= 1|\\+\\+|\\s*=\\s*(?P=i) \\+ 1);[ \\t]*\\n(?P<u>[ \\t]*(?P<f>(?!(?P=i)\\b)[A-Za-z_]\\w*) (?:=|\\^=|\\+=|-=) (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}\\s*while \\()(?P=i) (?P<op><|!=) (?P<n>\\w+)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{u}++{i} {op} {n});"
+    }
+  ],
+  "children": {
+    "all": "counter_step_before_toggle_in_test"
+  }
+}

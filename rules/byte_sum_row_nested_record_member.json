@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "byte_sum_row_nested_record_member",
+  "description": "A row reached by a byte sum under a cast, `((E *) (p + (g * K + C)))[i].m`: the same address as a member of nested records with the strides as sizes, `rows[g].e[i].m`. The store is then to a member of a record, which GCC 2.7.2 knows cannot change a scalar global, so the global's load leaves the loop. An N64 standings routine (KMC GCC 2.7.2 -O2).",
+  "families": [
+    "byte_sum_row_nested_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(\\((?P<elem>\\w+) \\*\\) ?\\((?P<base>@IDENT@) \\+ \\((?P<row>@IDENT@) \\* (?P<stride>\\w+) \\+ (?P<skip>0x\\w+|\\d+)\\)\\)\\)\\[",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{skip}]; struct { {elem} e[{stride} / sizeof({elem})]; } rows[1]; } *) {base})->rows[{row}].e["
+    }
+  ],
+  "children": {
+    "all": "byte_sum_row_nested_record_member"
+  }
+}

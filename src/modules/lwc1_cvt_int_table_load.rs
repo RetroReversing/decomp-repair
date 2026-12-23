@@ -38,6 +38,62 @@ fn declares(found: &[Option<usize>], declaration: &[Option<usize>]) -> bool {
     declaration[0].unwrap() <= at && at < declaration[1].unwrap()
 }
 
+/// Whether the operand beginning at `from` (just after `*(f32 *)`) is the left side of an assignment.
+fn stored(clean: &[char], from: usize, end: usize) -> bool {
+    let mut at = from;
+    while at < end && clean[at].is_whitespace() {
+        at += 1;
+    }
+    // The operand: a parenthesized expression, or a name with its indexes and members.
+    let mut depth = 0i64;
+    while at < end {
+        let c = clean[at];
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' if depth > 0 => depth -= 1,
+            _ if depth > 0 => {}
+            c if c.is_alphanumeric() || c == '_' || c == '.' => {}
+            '-' if clean.get(at + 1) == Some(&'>') => at += 1,
+            _ => break,
+        }
+        at += 1;
+    }
+    // Parentheses around the whole dereference.
+    while at < end && (clean[at].is_whitespace() || clean[at] == ')') {
+        at += 1;
+    }
+    let rest: String = clean[at.min(end)..(at + 3).min(end)].iter().collect();
+    rest.starts_with('=') && !rest.starts_with("==")
+        || ["+=", "-=", "*=", "/=", "|=", "&=", "^=", "<<=", ">>="].iter().any(|op| rest.starts_with(op))
+}
+
+/// Whether every integer the target converts to float came from an `lh`: no `lwc1` or `lw` feeds a `cvt.s.w`.
+fn converts_halfwords(asm: &str) -> bool {
+    let rows: Vec<Vec<&str>> = asm
+        .lines()
+        .map(|l| l.rsplit("*/").next().unwrap_or(l).split([' ', '\t', ',']).filter(|w| !w.is_empty()).collect())
+        .collect();
+    let loaded = |register: &str, before: usize| {
+        rows[..before].iter().rev().find(|r| r.len() > 1 && r[1] == register && r[0].starts_with('l')).map(|r| r[0])
+    };
+    let mut halves = false;
+    let mut words = false;
+    for (i, row) in rows.iter().enumerate() {
+        match row[..] {
+            ["mtc1", register, ..] => match loaded(register, i) {
+                Some("lh") => halves = true,
+                Some("lw") => words = true,
+                _ => {}
+            },
+            ["lwc1", register, ..] => {
+                words |= rows[i + 1..].iter().take(6).any(|r| matches!(r[..], ["cvt.s.w", _, from] if from == register));
+            }
+            _ => {}
+        }
+    }
+    halves && !words
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -56,17 +112,15 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
     if asm_str.is_empty() || asm_str.contains("cvt.s.w") {
         let f32_deref_re = re(r"\*\s*\(\s*f32\s*\*\s*\)");
         let mut all_edits = vec![];
+        // The width is the load's: an `lh` moved to the FPU and converted is a halfword table.
+        let halfword = converts_halfwords(&asm_str);
         for m in finditer(&f32_deref_re, clean, part.opening, part.end) {
             let (ms, me) = (m[0].unwrap(), m[1].unwrap());
-            // Skip LHS of an assignment (`*(f32 *)(...) = ...`).
-            let rest = to_string(&clean[me..(me + 80).min(part.end)]);
-            if let Some(eq) = rest.find('=') {
-                let before_eq = &rest[..eq];
-                if !before_eq.contains(';') && !before_eq.contains(')') {
-                    continue;
-                }
+            // A read that is assigned to is a store: converting it would convert the value on the way in.
+            if stored(clean, me, part.end) {
+                continue;
             }
-            let repl = cs("(f32)*(s32 *)");
+            let repl = cs(if halfword { "(f32)*(s16 *)" } else { "(f32)*(s32 *)" });
             push(FAM_CVT, edit(source, &[(ms, me, repl.clone())]));
             all_edits.push((ms, me, repl));
         }
@@ -134,6 +188,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_a_store_and_reads_a_halfword_table_as_s16() {
+        let src = cs("void func(char *p, f32 v) {\n    (*(f32 *)((s8 *)p + 0x12C)) = v;\n    *(f32 *)p += v;\n    g(*(f32 *)((i * 4) + base));\n}\n");
+        let asm = cs("lh $v0, 0x0($v0)\nmtc1 $v0, $f4\ncvt.s.w $f4, $f4\n");
+        let res = variants(&src, &cs("func"), &asm);
+        assert_eq!(res.len(), 1, "{}", res.len());
+        let t = to_string(&res[0].1);
+        assert!(t.contains("(f32)*(s16 *)((i * 4) + base)"), "{t}");
+        assert!(t.contains("(*(f32 *)((s8 *)p + 0x12C)) = v;") && t.contains("*(f32 *)p += v;"), "{t}");
+    }
 
     #[test]
     fn rewrites_f32_table_deref_to_cvt_s_w() {

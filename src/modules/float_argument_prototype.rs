@@ -171,13 +171,15 @@ struct Group {
     texts: Vec<Text>,
     unlisted: bool,
     positions: Vec<(i64, Vec<(usize, usize, Text)>, bool)>,
+    /// Integer parameters that only ever get 0: they are `f32` only when another argument of the call is one.
+    zeros: Vec<(i64, Vec<(usize, usize, Text)>, bool)>,
 }
 
 fn apply(source: &[char], chosen: &[(&Group, BTreeSet<i64>)]) -> Text {
     let mut edits: Vec<(usize, usize, Text)> = vec![];
     for (g, indexes) in chosen {
-        let retyped: BTreeSet<i64> = g.positions.iter().filter(|(i, _, a)| indexes.contains(i) && !*a).map(|p| p.0).collect();
-        for (i, changes, _) in &g.positions {
+        let retyped: BTreeSet<i64> = g.positions.iter().chain(&g.zeros).filter(|(i, _, a)| indexes.contains(i) && !*a).map(|p| p.0).collect();
+        for (i, changes, _) in g.positions.iter().chain(&g.zeros) {
             if indexes.contains(i) {
                 edits.extend(changes.iter().cloned());
             }
@@ -257,7 +259,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
         if calls.iter().any(|a| a.len() != texts.len()) {
             continue;
         }
-        let mut positions = vec![];
+        let (mut positions, mut zeros) = (vec![], vec![]);
         for index in 1..=3i64 {
             let iu = index as usize;
             if iu >= texts.len() || (index == 1 && floating.search(&texts[0], 0).is_some()) {
@@ -288,14 +290,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
             }
             if !broke && useful {
                 positions.push((index, changes, already));
+            } else if !broke && !already {
+                // Not useful means every call passes 0 here.
+                zeros.push((index, changes, already));
             }
         }
         if !positions.is_empty() {
-            groups.push((callee, Group { low, high, params, texts, unlisted, positions }));
+            groups.push((callee, Group { low, high, params, texts, unlisted, positions, zeros }));
         }
     }
     let whole: Vec<(&Group, BTreeSet<i64>)> = groups.iter().map(|(_, g)| (g, g.positions.iter().map(|p| p.0).collect())).collect();
     let (mut result, mut singles): (Vec<Text>, Vec<Text>) = (vec![], vec![]);
+    // A float zero passed in an integer register beside a float one: `setVec3(out, 0, 0, 1.0f)` compiles `move $a1, $zero`
+    // where the target has `mtc1 $zero; mfc1 $a1`.
+    if whole.iter().any(|(g, _)| !g.zeros.is_empty()) {
+        let all: Vec<(&Group, BTreeSet<i64>)> =
+            whole.iter().map(|(g, indexes)| (*g, indexes.iter().copied().chain(g.zeros.iter().map(|p| p.0)).collect())).collect();
+        result.push(apply(source, &all));
+    }
     if whole.len() > 1 {
         result.push(apply(source, &whole));
     }
@@ -329,5 +341,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1]), &text(a[2]), arch.as_deref(), &text(a[4]), &flags).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zeros_beside_a_float_argument_become_float_too() {
+        let source = cs("void *setVec3(s32 *, s32, s32, s32);\n\nvoid f(s32 *out) {\n    setVec3(out, 0, 0, 0x3F800000);\n}\n");
+        let asm = cs("glabel f\n/* 0 */  lui     $a3, 0x3f80\n/* 4 */  jal     setVec3\n/* 8 */  nop\n");
+        let found = variants(&source, &cs("f"), &cs(""), Some(&cs("mips")), &asm, &[cs("-mgp32")]).unwrap();
+        let first: String = found[0].1.iter().collect();
+        assert!(first.contains("setVec3(s32 *, f32, f32, f32);"), "{first}");
+        assert!(first.contains("setVec3(out, 0.0f, 0.0f, 1.0f);"), "{first}");
     }
 }

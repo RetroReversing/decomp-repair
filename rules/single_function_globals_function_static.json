@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "single_function_globals_function_static",
+  "description": "Scalar and pointer globals only this function uses (counters, cursors), declared `extern` above it: declared as function-scope `static`s of the same names and types, all in one child, and each mention written `(G)` (the same code; a site has to change something for its declaration to be added). IDO -O2's uopt lets a store through any pointer alias an extern or a file-scope static, so each is loaded and stored again round such a store; a function-scope static whose address is not taken is kept in a register and written back before calls. Each one alone is often worse. A 1065-instruction N64 function (ido-5.3 -O2 -mips2): 54617 -> 0 on exact C.",
+  "families": [
+    "single_function_globals_function_static"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<g>D_[0-9A-F]{8})\\b(?![ \\t]*[(\\[.])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>(?:[us](?:8|16|32)|f32|[A-Z]\\w*)(?: \\*+)?)"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\bstatic\\b[^;{}\\n]*\\bD_"
+          }
+        }
+      ],
+      "replace": "({g})",
+      "declare": "static {type_of:t} {g};"
+    }
+  ],
+  "children": {
+    "all": "single_function_globals_function_static"
+  }
+}

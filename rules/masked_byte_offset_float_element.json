@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "masked_byte_offset_float_element",
+  "description": "A 4096-entry float table (a sine table indexed by a 16-bit angle) read at a masked byte offset, m2c's `*(f32 *)((s8 *)&T + ((a >> 2) & 0x3FFC))`, written as the element the source named: `((f32 *) &T)[((a) >> 4) & 0xFFF]`. The same bytes are read, but KMC GCC 2.7.2 sizes the frame and allocates the saved float registers as the target does only for the element form. Case: an N64 rotation-matrix builder (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 30 -> 0, and with it field_fill_sum_stage and void_parameter_return reach 0 from the machine draft's form.",
+  "families": [
+    "masked_byte_offset_float_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<sym>&?[ \\t]*@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*\\((?P<e>(?:\\(s32\\)[ \\t]*)?(?:@PARENS@|@IDENT@))[ \\t]*>>[ \\t]*2[ \\t]*\\)[ \\t]*&[ \\t]*0x3FFC[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)",
+      "replace": "((f32 *) {sym})[(({e}) >> 4) & 0xFFF]"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<sym>&?[ \\t]*@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*\\((?P<e>(?:\\(s32\\)[ \\t]*)?(?:@PARENS@|@IDENT@))[ \\t]*>>[ \\t]*2[ \\t]*\\)[ \\t]*&[ \\t]*0x3FFC[ \\t]*\\)[ \\t]*\\)",
+      "replace": "((f32 *) {sym})[(({e}) >> 4) & 0xFFF]"
+    }
+  ],
+  "children": {
+    "all": "masked_byte_offset_float_element"
+  }
+}

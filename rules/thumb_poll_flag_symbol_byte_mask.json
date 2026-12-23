@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_poll_flag_symbol_byte_mask",
+  "description": "A status poll with an interrupt-set timeout flag read at a literal IWRAM address, `while (!(*(volatile u16 *)REG & 1)) { if (*(volatile u8 *)0x03000000) { if (!(*(volatile u16 *)REG & 1)) ...`: the flag as a plain byte symbol (`extern u8 D_03000000;` in the loop body), whose address old_agbcc loads once outside the loop into its own register, and the second masked test under a `(u8)` cast, which keeps its `1` a fresh constant instead of the hoisted one. A GBA EEPROM write routine under old_agbcc -O1: 580 -> 0 (each site alone 385 and 215).",
+  "families": [
+    "thumb_poll_flag_symbol_byte_mask",
+    "thumb_poll_flag_symbol_byte_mask_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<body>[\\s\\S]*?\\bwhile[ \\t]*\\([^\\n{}]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*)if[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?:volatile[ \\t]+)?u8[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<addr>03[0-9A-F]{6})[ \\t]*\\)",
+      "replace": "{open}    extern u8 D_{addr};\n{body}if (D_{addr})"
+    },
+    {
+      "match": "if[ \\t]*\\([ \\t]*!\\([ \\t]*(?P<read>\\*[ \\t]*\\([ \\t]*volatile[ \\t]+u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?:0x[0-9A-Fa-f]+|@IDENT@)[ \\t]*&[ \\t]*(?:1|2|4|8))[ \\t]*\\)[ \\t]*\\)",
+      "replace": "if (!(u8)({read}))"
+    }
+  ],
+  "children": {
+    "all": "thumb_poll_flag_symbol_byte_mask",
+    "each": {
+      "family": "thumb_poll_flag_symbol_byte_mask_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_product_prefix_staged_arguments",
+  "description": "m2c's two locals set just before a call and passed to it, the first an integer conversion of a float product by two literals whose first factor calls a function, `t = (s32) ((K - f(x)) * A * B); ..; u = (u32) v; g(a, b, t, u & 0xFF, c);`, written with the product by the first literal in a block float local and both values converted in the argument list: `{ f32 staged_product = (K - f(x)) * A; ..; g(a, b, (s32) (staged_product * B), (u32) v & 0xFF, c); }`. Same value (the product associates from the left either way). Under KMC GCC 2.7.2 -O2 -g the two locals cost a delay nop before a `mul.s`; the staged partial product with inline conversions emits it as the target has it, and neither half does alone. An N64 boat-racing game's sound update (79 instructions): 100 -> 0.",
+  "families": [
+    "float_product_prefix_staged_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\((?P<x>[^;{}\\n]*@IDENT@\\([^;{}\\n]*\\)[^;{}\\n]*?)[ \\t]*\\*[ \\t]*(?P<k1>[0-9][0-9.]*(?:[eE][+-]?[0-9]+)?f)[ \\t]*\\*[ \\t]*(?P<k2>[0-9][0-9.]*(?:[eE][+-]?[0-9]+)?f)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@[ \\t]*=[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\((?:u32|s32|u8|u16)\\))[ \\t]*(?P<src>@IDENT@);[ \\t]*\\n(?P<lead>[ \\t]*)(?P<head>(?:@IDENT@[ \\t]*=[ \\t]*)?@IDENT@\\([^;{}\\n]*?,[ \\t]*)(?P<v2>@IDENT@)(?P<sep>[ \\t]*,[ \\t]*)(?P<w2>@IDENT@)(?P<tail>(?:[ \\t]*&[ \\t]*0x[0-9A-Fa-f]+)?[ \\t]*[,)][^;{}\\n]*;)[ \\t]*$",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v2",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "w2",
+            "of": [
+              "w"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "w"
+        }
+      ],
+      "replace": "{ind}{ f32 staged_product = {x:strip} * {k1};\n{mid}{lead}{head}(s32) (staged_product * {k2}){sep}{cast} {src}{tail} }"
+    }
+  ],
+  "children": {
+    "all": "float_product_prefix_staged_arguments"
+  }
+}

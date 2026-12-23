@@ -172,7 +172,7 @@ fn inlined(body: &[char], from: usize, local: &Local, others: &[Local]) -> Optio
         return None;
     }
     let written = |w: &str| re(&format!(r"(?<![\w.>])(?:(?:\+\+|--)\s*{w}\b|{w}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=)))")).search(between, 0).is_some();
-    let taken = |w: &str| re(&format!(r"(?<!&)&\s*{w}\b")).search(body, 0).is_some_and(|m| m[0].is_some_and(|a| body[..a].iter().rev().find(|c| !c.is_whitespace()).is_none_or(|c| "(,=".contains(*c))));
+    let taken = |w: &str| re(&format!(r"(?&)\s*{w}\b")).search(body, 0).is_some_and(|m| m[0].is_some_and(|a| body[..a].iter().rev().find(|c| !c.is_whitespace()).is_none_or(|c| "(,=".contains(*c))));
     if words.iter().any(|w| others.iter().any(|o| o.name == *w) && (written(w) || taken(w))) || written(&local.name) || taken(&local.name) {
         return None;
     }

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_named_resolve_open_to_helper",
+  "description": "A typed rewrite resolves a named heap handle in place (`u16 *h = curHandle; u32 base = bank; if (h != 0) h = (u16 *)(*h + base);`) where the source used a static inline resolver taking both globals' addresses: the target loads the two addresses first, then both words, and adds the offset in the handle's own register. Written as that resolver, with the never-true bit 16 test of the halfword and the base load in a `do { } while (0)`. The parts are each worse alone (the helper without the test 550, the test written in place 305). A GBA actor state chooser (old_agbcc -mthumb-interwork -O2): 570 -> 0. thumb_handle_resolve_bit16_guard adds the test in place only.",
+  "families": ["thumb_named_resolve_open_to_helper"],
+  "archs": ["arm"],
+  "order": 121,
+  "gate": [{"asm_has": ["ldrh"]}],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)u16[ \\t]*\\*[ \\t]*(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<slot>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?:u32|s32)[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<anchor>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?:(?:u8|s8|u16|s16|u32|s32)[ \\t]+@IDENT@[ \\t]*;)?[ \\t]*\\n)?(?:[ \\t]*(?:(?:u8|s8|u16|s16|u32|s32)[ \\t]+@IDENT@[ \\t]*;)?[ \\t]*\\n)?(?:[ \\t]*(?:(?:u8|s8|u16|s16|u32|s32)[ \\t]+@IDENT@[ \\t]*;)?[ \\t]*\\n)?)[ \\t]*if[ \\t]*\\([ \\t]*(?P=h)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\)[ \\t\\n]*(?:\\{[ \\t\\n]*(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\*[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?P=b)|(?P=b)[ \\t]*\\+[ \\t]*\\*[ \\t]*(?P=h))[ \\t]*\\)[ \\t]*;[ \\t\\n]*\\}|(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\*[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?P=b)|(?P=b)[ \\t]*\\+[ \\t]*\\*[ \\t]*(?P=h))[ \\t]*\\)[ \\t]*;)(?![ \\t\\n]*else\\b)",
+      "where": [{"group_differs": {"group": "b", "from": ["h"]}}],
+      "must_vanish": ["b"],
+      "replace": "{lead}u16 *{h} = (u16 *)__repair_resolve_named_handle((u16 **)&{slot}, (u32 *)&{anchor});\n{mid}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_resolve_named_handle\\s*\\(",
+    "text": "static inline void *__repair_resolve_named_handle(u16 **slot, u32 *anchor) {\n    u16 *entry;\n    u32 base;\n    entry = *slot;\n    do { base = *anchor; } while (0);\n    if (entry) {\n        entry = (u16 *)(u32)*entry;\n        if ((u32)entry & 0x10000) entry = 0;\n        entry = (u16 *)((u32)entry + base);\n    }\n    return entry;\n}\n"
+  },
+  "children": {"all": "thumb_named_resolve_open_to_helper"}
+}

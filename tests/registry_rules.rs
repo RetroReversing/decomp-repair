@@ -218,3 +218,102 @@ fn a_calls_handle_is_resolved_by_a_helper_that_takes_its_address() {
     assert!(run(src, &asm.replace("bl spawn\n", "bl spawn\n\tadds r2, r0, #0x0\n")).is_empty());
     assert!(run(&src.replace("u32 q;", "u16 *q;"), asm).is_empty());
 }
+
+#[test]
+fn a_resolved_pointers_guarded_member_is_read_by_an_inline_getter() {
+    use decomprepair_core::value::Value;
+    let src = "s32 f(void) {\n    Obj *o = resolve_entry(&D_1, &D_2);\n    return o ? o->m20 : 0;\n}\n";
+    let asm = "\tadds r0, r1, #0x0\n\tcmp r0, #0x00\n\tbne _1\n\tmovs r0, #0x00\n\tb _2\n";
+    let run = |src: &str, asm: &str| registry::run("rule:thumb_guarded_member_inline_getter", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(src, asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, "s32 f(void) {\n    return ({ __inline__ __typeof__(((Obj *)0)->m20) get_(void *p_) { Obj * o_ = p_; if (o_ == 0) return 0; return o_->m20; } get_(resolve_entry(&D_1, &D_2)); });\n}\n");
+    let early = "s32 f(void) {\n    Obj *o;\n\n    o = resolve_entry(&D_1, &D_2);\n    if (o == NULL) {\n        return 0;\n    }\n    return o->m20;\n}\n";
+    assert!(run(early, asm)[0].1.contains("get_(void *p_) { __typeof__(o) o_ = p_;"));
+    // the read in line, or another value for a null pointer
+    assert!(run(src, &asm.replace("bne", "beq")).is_empty());
+    assert!(run(&src.replace(": 0;", ": 1;"), asm).is_empty());
+}
+
+#[test]
+fn a_typed_resolve_keeps_handle_and_object_in_one_pointer() {
+    use decomprepair_core::value::Value;
+    let src = "extern u16 *D_1;\nextern u8 *D_2;\nvoid f(Obj *self) {\n    u16 *h = D_1;\n    u8 *base = D_2;\n    Obj *other = (Obj *)h;\n    u32 dy, dx;\n\n    if (h != 0)\n        other = (Obj *)(base + *h);\n    g(self, other);\n}\n";
+    let run = |src: &str| registry::run("rule:thumb_typed_resolve_one_pointer", &Context::new(src, "f").with("asm", Value::str("\tldrh r4, [r4, #0x00]\n"))).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("    Obj *other = (Obj *)*slot_;\n    u32 base_;\n    u32 dy, dx;\n    do { base_ = *anchor_; } while (0);\n    if (other != 0) {\n        other = (Obj *)(u32)*(u16 *)other;\n        if ((u32)other & 0x10000) base_ = 0;\n        other = (Obj *)((u32)other + base_);\n    }\n    g(self, other);\n"), "{}", out[0].1);
+    // the base read again, a halfword base (whose sum is scaled), or an object made from something else
+    assert!(run(&src.replace("g(self, other)", "g(base, other)")).is_empty());
+    assert!(run(&src.replace("u8 *base", "u16 *base")).is_empty());
+    assert!(run(&src.replace("(Obj *)h;", "(Obj *)self;")).is_empty());
+}
+
+#[test]
+fn a_free_slot_search_returns_from_an_inline_function() {
+    use decomprepair_core::value::Value;
+    let src = "void f(void) {\n    u8 *r;\n    u8 *p;\n    s32 n;\n    s32 i;\n    void *t;\n\n    t = g();\n    n = (*(u8 *)((s8 *)t + 2));\n    if (n == 0) {\n        r = NULL;\n    } else {\n        p = t + 0xC;\n        i = 0;\n        for (;;) {\n            if (*p == 0) {\n                r = p;\n            } else {\n                i += 1;\n                p += 5;\n                if ((u32) i >= (u32) n) {\n                    r = NULL;\n                } else {\n                    continue;\n                }\n            }\n            break;\n        }\n    }\n    h(r);\n}\n";
+    let run = |src: &str| registry::run("rule:thumb_free_slot_search_inline", &Context::new(src, "f").with("asm", Value::str("\tldrb r3, [r0, #0x02]\n"))).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("    r = ({ __inline__ u8 *find_(__typeof__(t) t_) {\n") && out[0].1.contains("n_ = (*(u8 *)((s8 *)t_ + 2));\n") && out[0].1.contains("p_ = (u8 *)(t_ + 0xC);\n"), "{}", out[0].1);
+    assert!(out[0].1.contains("} find_(t); });\n    h(r);\n") && !out[0].1.contains("s32 n;"), "{}", out[0].1);
+    // with it, the draft's second name for the first parameter goes and its literal addresses are named
+    let named = src.replace("f(void) {", "f(void *arg0) {\n    void *arg0_2 = arg0;").replace("g();", "g(0x03004B20, arg0_2);").replace("h(r);", "h(r, *(u16 *)0x03003DF4);");
+    let out = run(&named);
+    assert!(out[0].1.contains("    extern u8 D_03004B20[];\n") && out[0].1.contains("    extern u16 D_03003DF4;\n") && out[0].1.contains("g((s32)D_03004B20, arg0);"), "{}", out[0].1);
+    assert!(out[0].1.contains("h(r, D_03003DF4);") && !out[0].1.contains("arg0_2"), "{}", out[0].1);
+    // written in between, the second name stays without its declaration: that child doesn't compile
+    assert!(run(&named.replace("    t = g(", "    arg0 = 0;\n    t = g("))[0].1.contains("g((s32)D_03004B20, arg0_2);"));
+    // the counter read afterwards, a word count, or a walk that isn't of bytes
+    assert!(run(&src.replace("h(r)", "h(i)")).is_empty());
+    assert!(run(&src.replace("(*(u8 *)((s8 *)t + 2))", "(*(s32 *)((s8 *)t + 2))")).is_empty());
+    assert!(run(&src.replace("u8 *p;", "u16 *p;")).is_empty());
+}
+
+#[test]
+fn two_halfword_globals_are_shifted_then_subtracted() {
+    use decomprepair_core::value::Value;
+    let src = "void f(void) {\n    u16 a;\n    u16 c;\n    u16 d;\n    u16 v;\n\n    if (*(u8 *)0x03000B50 == 3) {\n        a = *(u16 *)0x03000B54;\n        c = *(u16 *)0x03000B52 - ((u16) *(u16 *)0x03000B52 >> 7);\n        *(u16 *)0x03000B52 = c;\n        d = a - (a >> 7);\n        *(u16 *)0x03000B54 = d;\n        M2C_FIELD(M2C_FIELD((void *)0x03003E30, M2C_UNK **, 0xC), u16 *, 0x1C) = c;\n        M2C_FIELD(M2C_FIELD((void *)0x03003E30, M2C_UNK **, 0x18), u16 *, 0x1C) = d;\n    }\n    if (2 & t) {\n        v = *(u16 *)0x03000B54;\n    } else {\n        v = *(u16 *)0x03000B54 + t;\n    }\n    M2C_FIELD(M2C_FIELD((void *)0x03003E30, M2C_UNK **, 0x18), u16 *, 0x1C) = v;\n}\n";
+    let run = |src: &str| registry::run("rule:thumb_halfword_pair_shift_subtract", &Context::new(src, "f").with("asm", Value::str("\tlsrs r0, r0, #7\n"))).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(!out[0].1.contains("0x0300"), "{}", out[0].1);
+    assert!(out[0].1.contains("            u32 low_ = D_03000B52 >> 7;\n            u32 high_ = D_03000B54 >> 7;\n            D_03000B52 -= low_;\n            D_03000B54 -= high_;\n        }\n        M2C_FIELD(M2C_FIELD(D_03003E30, M2C_UNK **, 0xC), u16 *, 0x1C) = D_03000B52;\n"), "{}", out[0].1);
+    assert!(out[0].1.contains("= D_03000B54;\n    } else {\n        M2C_FIELD(M2C_FIELD(D_03003E30, M2C_UNK **, 0x18), u16 *, 0x1C) = D_03000B54 + t;\n    }\n}\n"), "{}", out[0].1);
+    // the same with the globals named already
+    let named = src.replace("*(u16 *)0x0", "D_0").replace("(void *)0x0", "D_0");
+    let out = run(&named);
+    assert!(out[0].1.contains("u32 low_ = D_03000B52 >> 7;") && out[0].1.contains("        M2C_FIELD(M2C_FIELD(D_03003E30, M2C_UNK **, 0x18), u16 *, 0x1C) = D_03000B54;\n    } else {"), "{}", out[0].1);
+    // the arms alone are no reason, a copy read later, and one global twice
+    assert!(run(&src.replace("d = a - (a >> 7);", "d = a - 7;")).is_empty());
+    assert!(run(&src.replace("    if (2 & t)", "    if (c & t)")).is_empty());
+    assert!(run(&src.replace("0x03000B54", "0x03000B52")).is_empty());
+}
+
+#[test]
+fn a_tested_global_is_the_next_calls_argument() {
+    use decomprepair_core::value::Value;
+    let src = "void f(void) {\n    a = key(*(u16 *)0x03003E64);\n    if ((*(u16 *)0x03003DF4 != 0) && (put(key(), 1) != 0)) {\n        b = 1;\n    }\n}\n";
+    let asm = "\tldrh r0, [r1, #0x00]\n\tcmp r0, #0x00\n\tbeq _1\n\tbl key\n";
+    let run = |src: &str, asm: &str| registry::run("rule:thumb_tested_global_call_argument", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(src, asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, src.replace("key()", "key(*(u16 *)0x03003DF4)"));
+    // r0 set again before the call, or a callee that never takes an argument
+    assert!(run(src, &asm.replace("\tbl key", "\tmovs r0, #0x01\n\tbl key")).is_empty());
+    assert!(run(&src.replace("key(*(u16 *)0x03003E64)", "0"), asm).is_empty());
+}
+
+#[test]
+fn a_member_argument_is_loaded_before_the_address() {
+    use decomprepair_core::value::Value;
+    let src = "void f(void *arg0) {\n    void *t;\n\n    t = find((s32)D_1, (*(s32 **)((s8 *)arg0 + 0x18)));\n    use(t);\n}\n";
+    let asm = "\tldr r1, [r4, #0x18]\n\tldr r0, _1 @ =0x03004B20\n\tbl find\n";
+    let run = |src: &str, asm: &str| registry::run("rule:thumb_member_argument_before_address", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(src, asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("t_arg = (*(s32 **)((s8 *)arg0 + 0x18));\n        t = find((s32)D_1, t_arg);\n    }\n"), "{}", out[0].1);
+    assert_eq!(run("void f(Rec *o) {\n    Rec *t = find(&D_1, o->m18);\n}\n", asm).len(), 1);
+    assert!(run(src, "\tldr r0, _1 @ =0x03004B20\n\tldr r1, [r4, #0x18]\n\tbl find\n").is_empty());
+}

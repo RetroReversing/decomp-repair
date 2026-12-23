@@ -18,7 +18,12 @@
 //! named groups join the site's (`nearest_before`), and the guard `{"member_offset": {"record", "member", "from",
 //! "offset"}}`: `offset` is `from` plus the member's place in the record type; `{"member_declared_as": {"base", "member",
 //! "type"}}`: the record `base` points at declares `member` with that type, as `declared_as` asks of a variable. What a
-//! named group of either's `type` read is `{type_of:name}` in `replace` and `declare`: a fresh local of a member's element type.
+//! `{"derives_from": {"group", "base"}}`: `group` names a C++ class whose first base reads as `base` does. What a
+//! named group of one of these reads is `{type_of:name}` in `replace` and `declare`: a fresh local of a member's element type.
+//! Also: a site's `"inline_reads": {"local": g, "value": g}` marks a site that is the statement assigning a local from a
+//! read of memory: every later use of the local in its block becomes the read itself (`inlined_reads` says when it may).
+//! Also: the guard `{"only_assigned": group}`, a local nothing reads, and `"symbol_at"` beside `asm_matches`, a `D_`
+//! symbol that lies at the captured base symbol plus offset.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -214,8 +219,15 @@ pub struct Guard {
     pub near: Option<BodyGuard>,
     /// `member_declared_as`: the groups naming a record (or a pointer to one) and its member, and the type wanted.
     pub member_declared: Option<(String, String, String)>,
+    /// `derives_from`: the group naming a C++ class or struct, and how its first base's name reads.
+    pub derives: Option<String>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
+    /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
+    pub assigned_only: bool,
+    /// `symbol_at`, beside `asm_matches`: (the site group naming a `D_XXXXXXXX` symbol, the asm group naming the base
+    /// symbol, the asm group holding the offset). Only a match whose base plus offset is the symbol's address counts.
+    pub symbol_at: Option<(String, String, String)>,
 }
 
 /// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
@@ -375,6 +387,9 @@ pub struct SiteSpec {
     pub nearest: Option<String>,
     /// `"must_vanish"`: groups naming locals the rule takes apart; no child while the function still uses one.
     pub must_vanish: Vec<String>,
+    /// `"inline_reads"`: (local group, value group). The site is the statement assigning the local; every later read of
+    /// it in that block is replaced by the value, which reads memory again, as the target does.
+    pub inline_reads: Option<(String, String)>,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -571,6 +586,55 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
+/// Whether every loop around `from` sets `name` before it can read it again: the first mention in the innermost
+/// loop's body is a plain store at the body's own depth, every loop outside it mentions the name first at that same
+/// store, and no loop header names it.
+fn set_first_in_every_loop(clean: &[char], opening: usize, from: usize, name: &[char]) -> bool {
+    let n: String = escape(name).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let mut open: Vec<usize> = vec![];
+    for at in opening..from {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let mut store: Option<usize> = None;
+    for &brace in open.iter().rev() {
+        let head: String = clean[opening..brace].iter().rev().take_while(|&&c| c != '{' && c != '}').collect::<Vec<_>>().into_iter().rev().collect();
+        let head = cs(head.trim_end());
+        let Some(looped) = re(r"(?:\bdo\s*|\b(?:for|while)\s*\(.*\)\s*)$").search(&head, 0) else { continue };
+        if word.search(&head[looped[0].unwrap()..], 0).is_some() {
+            return false;
+        }
+        let body = &clean[brace + 1..from];
+        let Some(first) = word.search(body, 0) else { return false };
+        let (a, b) = (first[0].unwrap(), first[1].unwrap());
+        if let Some(at) = store {
+            if brace + 1 + a != at {
+                return false;
+            }
+            continue;
+        }
+        let depth = body[..a].iter().fold(0i64, |d, &c| d + (c == '{') as i64 - (c == '}') as i64);
+        let after = strip(&body[b..body.len().min(b + 8)]);
+        let value = body[b..].split(|&c| c == ';').next().unwrap_or(&[]);
+        if depth != 0
+            || after.first() != Some(&'=')
+            || after.get(1) == Some(&'=')
+            || !matches!(strip(&body[..a]).last(), None | Some(';' | '{' | '}'))
+            || word.search(value, 0).is_some()
+        {
+            return false;
+        }
+        store = Some(brace + 1 + a);
+    }
+    true
+}
+
 /// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
 /// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
 /// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
@@ -594,7 +658,11 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
         }
     }
     let rest = &clean[from..end];
-    if blocks.contains(&true) || re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+    if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+        return false;
+    }
+    // Inside a loop the next pass starts over at the body: it too must set the local before it reads it.
+    if blocks.contains(&true) && !set_first_in_every_loop(clean, opening, from, name) {
         return false;
     }
     let n: String = escape(name).iter().collect();
@@ -752,6 +820,12 @@ fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usi
     reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member))?)
 }
 
+/// The first base of the C++ class or struct `record`: `B` of `struct D : public B {`.
+fn base_of(text: &[char], record: &[char]) -> Option<String> {
+    let head = re(&format!(r"\b(?:struct|class)\s+{}\s*:\s*(?:(?:public|protected|private|virtual)\s+)*([A-Za-z_]\w*)\s*[,{{]", escape(record).iter().collect::<String>()));
+    head.search(text, 0).map(|m| slice(text, m[2].unwrap(), m[3].unwrap()).iter().collect())
+}
+
 /// The type of `member` in the struct or union whose tag or typedef name is `record`, its nested records left out.
 fn record_member(text: &[char], record: &[char], member: &[char]) -> Option<String> {
     let (opening, named) = (re(r"\b(?:struct|union)\s*([A-Za-z_]\w*)?\s*\{"), re(r"\s*([A-Za-z_]\w*)"));
@@ -798,6 +872,135 @@ fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
     let pattern = format!(r"\b{types}\s+{earlier}{}\s*[;,=)\[]", escape(name).iter().collect::<String>());
     super::rx(&[&cs(&pattern)], 0).search(slice(&part.clean, top, part.end), 0).is_some()
+}
+
+/// `symbol_at`: `symbol` is a `D_XXXXXXXX` name the target never names, and it lies `offset` bytes past `base`.
+fn symbol_at(code: &[char], symbol: &[char], base: &[char], offset: &[char]) -> bool {
+    let address = |t: &[char]| {
+        let t: String = t.iter().collect();
+        t.strip_prefix("D_").filter(|h| h.len() == 8).and_then(|h| i64::from_str_radix(h, 16).ok())
+    };
+    let text: String = offset.iter().collect();
+    let (negative, digits) = text.strip_prefix('-').map_or((false, text.as_str()), |d| (true, d));
+    let value = match digits.strip_prefix("0x") {
+        Some(hex) => i64::from_str_radix(hex, 16).ok(),
+        None => digits.parse().ok(),
+    };
+    let (Some(at), Some(from), Some(value)) = (address(symbol), address(base), value) else { return false };
+    let word = super::rx(&[&cs(&format!(r"\b{}\b", escape(symbol).iter().collect::<String>()))], 0);
+    at == from + if negative { -value } else { value } && word.search(code, 0).is_none()
+}
+
+/// `only_assigned`: the body declares the local `name` (not `volatile`, `static` or `extern`) and every other mention
+/// is the target of a plain assignment statement, so the value is never read.
+fn only_assigned(part: &View, name: &[char]) -> bool {
+    if name.is_empty() || !name.iter().all(|c| c.is_alphanumeric() || *c == '_') {
+        return false;
+    }
+    let body = slice(&part.clean, part.opening, part.end);
+    let n: String = escape(name).iter().collect();
+    let declaration = super::rx(&[&cs(&format!(r"^[ \t]*(?!(?:return|volatile|static|extern)\b)(?:(?:register|const|unsigned|signed|struct)\s+)*[A-Za-z_]\w*[ \t*]+{n}[ \t]*;"))], MULTILINE);
+    if declaration.search(body, 0).is_none() {
+        return false;
+    }
+    let declared = finditer(&declaration, body, 0, body.len()).len();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let assigned = finditer(&word, body, 0, body.len())
+        .iter()
+        .filter(|m| {
+            let (a, b) = (m[0].unwrap(), m[1].unwrap());
+            let after = strip(&body[b..]);
+            let starts = matches!(strip(&body[..a]).last(), Some(';' | '{' | '}' | ':'));
+            let value = body[b..].split(|&c| c == ';').next().unwrap_or(&[]);
+            starts && after.first() == Some(&'=') && after.get(1) != Some(&'=') && word.search(value, 0).is_none()
+        })
+        .count();
+    declared == 1 && finditer(&word, body, 0, body.len()).len() == assigned + 1
+}
+
+/// The reads `inline_reads` rewrites: `local` is assigned once (at `statement`, from `value`), every other mention is a
+/// read after it in the same block, the value writes nothing and calls only the file's function-like macros, and no name
+/// it reads is changed before the last read. `None` when any of that fails.
+fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], statement: (usize, usize)) -> Option<Vec<Edit>> {
+    let body_end = part.end.min(part.clean.len());
+    let body = &part.clean[part.opening..body_end];
+    let text: String = value.iter().collect();
+    if local.is_empty() || value.is_empty() || re(r"\+\+|--|(?<![=!<>])(?:<<|>>|[-+*/%|&^])?=(?!=)").search(value, 0).is_some() {
+        return None;
+    }
+    for m in finditer(&re(r"\b([A-Za-z_]\w*)\s*\("), value, 0, value.len()) {
+        let callee: String = value[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let defined = super::rx(&[&cs(&format!(r"^[ \t]*#[ \t]*define[ \t]+{callee}\("))], MULTILINE);
+        if !matches!(callee.as_str(), "M2C_FIELD" | "sizeof") && defined.search(&part.source, 0).is_none() {
+            return None;
+        }
+    }
+    let n: String = escape(local).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let declaration = super::rx(&[&cs(&format!(r"^[ \t]*(?:(?:register|const|unsigned|signed|struct)\s+)*(?P<t>[A-Za-z_]\w*)[ \t]*(?P<s>\**)[ \t]*{n}[ \t]*;"))], MULTILINE);
+    let declared = declaration.search(body, 0)?;
+    let group = |g: &str| declaration.names.get(g).and_then(|&k| Some(body[declared[2 * k]?..declared[2 * k + 1]?].iter().collect::<String>()));
+    let (kind, stars) = (group("t")?, group("s")?);
+    // pointer arithmetic on the value steps by its type: it must be the local's
+    let same_type = !stars.is_empty() && {
+        let cast = format!(r"\b{}\s*{}", kind, r"\*".repeat(stars.len()));
+        super::rx(&[&cs(&cast)], 0).search(value, 0).is_some()
+    };
+    let (from, to) = (statement.0 - part.opening, statement.1 - part.opening);
+    // the end of the block the statement is in
+    let mut depth = 0i64;
+    let mut close = body.len();
+    for (at, &c) in body.iter().enumerate().skip(to) {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => {
+                close = at;
+                break;
+            }
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    let mut reads = vec![];
+    for m in finditer(&word, body, 0, body.len()) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        if (from..to).contains(&a) || (declared[0].unwrap()..declared[1].unwrap()).contains(&a) {
+            continue;
+        }
+        if a < to || a >= close {
+            return None;
+        }
+        let after = strip(&body[b..body.len().min(b + 8)]);
+        let after: String = after.iter().collect();
+        let before: String = body[..a].iter().rev().filter(|c| !c.is_whitespace()).take(2).collect();
+        let stored = re(r"^(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%|&^])=)").match_at(&cs(&after), 0).is_some();
+        let address = before.starts_with('&') && !before.starts_with("&&");
+        let arithmetic = after.starts_with('+') || after.starts_with('-') && !after.starts_with("->") || after.starts_with('[') || before.starts_with('+') || before.starts_with('-');
+        if stored || address || before == "++" || before == "--" || arithmetic && !same_type {
+            return None;
+        }
+        // a cast or dereference in the value binds looser than the postfix operator after the read
+        let wrap = (text.starts_with('*') || text.starts_with('(')) && (after.starts_with("->") || after.starts_with('[') || after.starts_with('.'));
+        let mut put = written.to_vec();
+        if wrap {
+            put.insert(0, '(');
+            put.push(')');
+        }
+        reads.push((part.opening + a, part.opening + b, put));
+    }
+    let last = reads.last()?.1 - part.opening;
+    let between = &body[to..last];
+    if re(r"\b(?:case|default|goto)\b").search(between, 0).is_some() {
+        return None;
+    }
+    for m in finditer(&re(r"(?<![\w.>])[A-Za-z_]\w*"), value, 0, value.len()) {
+        let used: String = value[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        let changed = format!(r"(?<![\w.>]){used}\s*(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%|&^])=)|(?:\+\+|--)\s*{used}\b|(?&)\s*{used}\b(?!\s*(?:->|\[))");
+        if super::rx(&[&cs(&changed)], 0).search(between, 0).is_some() {
+            return None;
+        }
+    }
+    Some(reads)
 }
 
 fn group_text<'a>(t: &'a [char], hit: &[Option<usize>], names: &std::collections::HashMap<String, usize>, group: &str) -> Option<&'a [char]> {
@@ -934,6 +1137,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     // (the edit's start, its site), and the locals the sites fold away
     let mut taken_by: Vec<(usize, usize)> = vec![];
     let mut folded: Vec<Text> = vec![];
+    // (the edit's start, the reads an `inline_reads` edit rewrites with it)
+    let mut followers: Vec<(usize, Vec<Edit>)> = vec![];
     // (the edit's start, the declaration its site adds at the head of the body)
     let mut declared: Vec<(usize, Text)> = vec![];
     // (the edit's start, a local the function must not use afterwards)
@@ -975,7 +1180,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let body = slice(&code_text, part.opening, part.end);
                     let found_match = p.find_all(&code).into_iter().find(|m| {
-                        g.unnamed.as_ref().is_none_or(|wanted| {
+                        g.symbol_at.as_ref().is_none_or(|(symbol, base, offset)| {
+                            let symbol = strip(group_text(&code_text, &hit, names, symbol).unwrap_or(&[]));
+                            match (group_text(&code, m, &p.names, base), group_text(&code, m, &p.names, offset)) {
+                                (Some(base), Some(offset)) => symbol_at(&code, symbol, base, offset),
+                                _ => false,
+                            }
+                        }) && g.unnamed.as_ref().is_none_or(|wanted| {
                             group_text(&code, m, &p.names, wanted).is_some_and(|value| {
                                 let word = format!(r"(?<![\w.>]){}\b", escape(value).iter().collect::<String>());
                                 !value.is_empty() && super::rx(&[&cs(&word)], 0).search(body, 0).is_none()
@@ -1019,6 +1230,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     types.extend(read.iter().flatten().cloned());
                     return read.is_some();
                 }
+                if let Some(wanted) = &g.derives {
+                    let base = if value.is_empty() { None } else { [&part.clean[..], &blank(header)[..]].iter().find_map(|text| base_of(text, value)) };
+                    let read = base.and_then(|base| reads_as(wanted, &base));
+                    types.extend(read.iter().flatten().cloned());
+                    return read.is_some();
+                }
                 if let Some(m) = &g.member {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
                     let place = member_place(&part.clean, header, text(&m.record), text(&m.member), m.kind.as_deref().map(text));
@@ -1039,6 +1256,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if let Some(plus) = g.apart {
                     let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])));
                     literal(value).zip(literal(than)).is_some_and(|(a, b)| b.checked_add(plus) == Some(a))
+                } else if g.assigned_only {
+                    only_assigned(&part, value)
                 } else if g.unread {
                     never_read_after(&part.clean, part.opening, part.end, end, value)
                 } else if g.kept {
@@ -1102,6 +1321,18 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let Some(named_at) = names.get(&rows.table).and_then(|&k| hit[2 * k]) else { continue };
                 let element = rows.element.as_deref().map(text).unwrap_or_default();
                 row_reads.push(RowRead { start, named_at, table: text(&rows.table), stride: text(&rows.row), element });
+            }
+            if let Some((local, value)) = &site.inline_reads {
+                let group = |g: &str| names.get(g).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
+                let (Some((la, lb)), Some((va, vb))) = (group(local), group(value)) else { continue };
+                let local = strip(&part.clean[la..lb]).to_vec();
+                let text = carried(source, &part.clean, &marks, va, vb);
+                let Some(reads) = inlined_reads(&part, &local, strip(&part.clean[va..vb]), strip(&text), (start, hit[1].unwrap())) else { continue };
+                if reads.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
+                    continue;
+                }
+                taken.extend(reads.iter().map(|r| (r.0, r.1)));
+                followers.push((start, reads));
             }
             taken_by.push((start, number));
             for group in &site.drop_unused {
@@ -1217,6 +1448,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         edits.extend(heads(&found));
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
+        edits.extend(followers.iter().filter(|f| found.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().cloned()));
         edits.sort();
         let child = edit(source, &edits);
         vanishing.retain(|(start, _)| found.iter().any(|e| e.0 == *start));
@@ -1230,6 +1462,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let mut edits = vec![site.clone()];
                 edits.extend(heads(std::slice::from_ref(site)));
                 edits.extend(proto.iter().cloned());
+                edits.extend(followers.iter().filter(|f| f.0 == site.0).flat_map(|f| f.1.iter().cloned()));
+                edits.sort();
                 out.push((family(fam), without_unused(edit(source, &edits), name, &folded)));
             }
         }
@@ -1295,6 +1529,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     companion: false,
                     nearest: None,
                     must_vanish: vec![],
+                    inline_reads: None,
                 }
             })
             .collect(),

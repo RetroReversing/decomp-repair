@@ -69,13 +69,33 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let decl_rx = re_m(
         r"^extern\s+((?:(?:unsigned|signed|volatile)\s+)*(?:u8|s8|u16|s16|u32|s32|f32|f64|int|short|char|long|float|double))\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
     );
+    // A pointer global is a scalar too: a store through it, declared plainly, leaves the loaded pointer cached where
+    // the game loads it again (a 904-instruction KMC GCC 2.7.2 N64 menu handler: 4133 -> 0 with `extern T *G[];`).
+    let pointer_rx = re_m(
+        r"^extern\s+((?:(?:const|unsigned|signed|volatile|struct|union)\s+)*[A-Za-z_][A-Za-z0-9_]*\s*\*[\s*]*)\b([A-Za-z_][A-Za-z0-9_]*)\s*;",
+    );
+    // The pointer globals first, those stored through ahead of the rest: only MAX_CHILDREN are offered.
+    let mut pointers: Vec<(bool, usize, Vec<Option<usize>>)> = finditer(&pointer_rx, &masked, 0, fs)
+        .into_iter()
+        .map(|m| {
+            let sym = group(source, &m, 2).to_vec();
+            let uses = occurrences(&masked, &sym, m[1].unwrap());
+            let stored = uses.iter().any(|&u| {
+                masked[u + sym.len()..].iter().collect::<String>().trim_start().starts_with("->")
+            });
+            (!stored, usize::MAX - uses.len(), m)
+        })
+        .collect();
+    pointers.sort_by_key(|p| (p.0, p.1));
+    let declarations = pointers.into_iter().map(|p| (true, p.2)).chain(finditer(&decl_rx, &masked, 0, fs).into_iter().map(|m| (false, m)));
     let mut out = Vec::new();
-    for m in finditer(&decl_rx, &masked, 0, fs) {
+    for (pointer, m) in declarations {
         if out.len() >= MAX_CHILDREN {
             break;
         }
         let (ds, de) = (m[0].unwrap(), m[1].unwrap());
         let ty: String = group(source, &m, 1).iter().collect();
+        let ty = ty.trim_end();
         let sym: Vec<char> = group(source, &m, 2).to_vec();
         let uses = occurrences(&masked, &sym, de);
         if !uses.iter().any(|&u| u >= fs && u < fe) {
@@ -86,14 +106,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let p = prev_non_space(&masked, u);
             let q = next_non_space(&masked, u + sym.len());
             let arrow = masked[..u].iter().rposition(|c| !c.is_whitespace()).is_some_and(|k| k >= 1 && masked[k] == '>' && masked[k - 1] == '-');
-            p != Some('.') && !arrow && q != Some('(') && q != Some('[')
+            // A pointer's address taken is the variable itself, which `G[0]` under `&` would not change: leave it.
+            let before: String = masked[..u].iter().rev().filter(|c| !c.is_whitespace()).take(2).collect();
+            let taken = before.starts_with('&') && before != "&&" && q != Some('-');
+            p != Some('.') && !arrow && q != Some('(') && q != Some('[') && !(pointer && taken)
         });
         if !plain {
             continue;
         }
         let symbol: String = sym.iter().collect();
         let mut next: Vec<char> = source[..ds].to_vec();
-        next.extend(format!("extern {ty} {symbol}[];").chars());
+        let gap = if ty.ends_with('*') { "" } else { " " };
+        next.extend(format!("extern {ty}{gap}{symbol}[];").chars());
         let mut at = de;
         for &u in &uses {
             next.extend_from_slice(&source[at..u + sym.len()]);
@@ -114,6 +138,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::*;
+
+    #[test]
+    fn views_a_pointer_global_as_an_array_of_one() {
+        let src = "extern Save *gSave;\nvoid func(void) {\n    gSave->coins = 1;\n    use(gSave, gSave->coins);\n    keep(&gSave->coins);\n}\n";
+        let got: Vec<String> = variants(&cs(src), &cs("func")).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("extern Save *gSave[];"), "{}", got[0]);
+        assert!(got[0].contains("gSave[0]->coins = 1;\n    use(gSave[0], gSave[0]->coins);"), "{}", got[0]);
+        let taken = src.replace("use(gSave, ", "use(&gSave, ");
+        assert!(variants(&cs(&taken), &cs("func")).is_empty());
     }
 }
 

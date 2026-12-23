@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "display_list_packet_copied_as_dword",
+  "description": "A display-list packet copied as a record, `*gdl = T[i];`: written through the union's 64-bit member, `gdl->force_structure_alignment = T[i].force_structure_alignment;`. IDO moves a record a word at a time, load and store in turn, and a 64-bit member with both loads before both stores. An N64 scene routine (IDO -O2): 8625 -> 0.",
+  "families": [
+    "display_list_packet_copied_as_dword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<p>@IDENT@)(?P<step>(?:\\+\\+)?) = (?P<from>@IDENT@(?:\\[[^;=\\n]*\\])?);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "Gfx \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{p}{step}->force_structure_alignment = {from}.force_structure_alignment;"
+    }
+  ],
+  "children": {
+    "all": "display_list_packet_copied_as_dword"
+  }
+}

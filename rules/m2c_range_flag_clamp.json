@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_range_flag_clamp",
+  "description": "m2c's range clamp carried in a flag set both as a comma operand and at the end of the guarded body, `if (A || (v = x < K, B)) { f(); g(); v = x < K; } if (v == 0) { x = K1; }`, written as `if (A || B) { f(); g(); } if (x >= K) { x = K1; }` when v is not read again. Case: an N64 boat racing game's three-component setter (KMC GCC 2.7.2 -g, 151 instructions): 1240 -> 520 after m2c_literal_clamp_comma_chain.",
+  "families": [
+    "m2c_range_flag_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if \\((?P<c1>[^\\n]+?) \\|\\| \\((?P<v>@IDENT@) = (?P<x>@IDENT@) < (?P<k>0x[0-9A-Fa-f]+|[0-9]+)(?P<u>U), (?P<c2>[^\\n]+?)\\)\\) \\{\\n(?P<b1>[ \\t]*@IDENT@\\([^;\\n]*\\);\\n)(?P<b2>[ \\t]*@IDENT@\\([^;\\n]*\\);\\n)[ \\t]*(?P=v) = (?P=x) < (?P=k)U;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=v) == 0\\) \\{\\n[ \\t]*(?P=x) = (?P<y>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{il}if ({c1} || {c2}) {\n{b1}{b2}{il}}\n{il}if ({x} >= {k}{u}) {\n{il}    {x} = {y};\n{il}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_range_flag_clamp"
+  }
+}

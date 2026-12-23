@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "field_pointer_local_read_again",
+  "description": "A local that holds a pointer read from a record (`blk = FLD(s, u8 *, 0xC);`, `q = p->data;`, `q = *(T **)((u8 *)p + 0xC);`) and is used by several statements, where the target loads it again for each: every use becomes the read itself, the assignment and declaration go. Only a local assigned once and read after it in its block, with a value that calls nothing but the file's own macros. A 304-instruction N64 model updater (ido-5.3 -O2 -mips2): 3486 -> 1032 with three such locals.",
+  "families": [
+    "field_pointer_local_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<e>(?:[A-Za-z_]\\w*\\(|\\*[ \\t]*\\(|[A-Za-z_]\\w*->)[^;\\n=]*);[ \\t]*\\n",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "field_pointer_local_read_again",
+    "each": {
+      "family": "field_pointer_local_read_again",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "range_checked_switch_with_outlier_case",
+  "description": "`t = x; if (t < n) { switch (t) {..} } else { if (t != k) return; body }` is one `switch (x)` with `case k:`: IDO lays a sparse switch out as a range test for the table and a beq for the outlier.",
+  "families": [
+    "range_checked_switch_with_outlier_case"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<x>[^;\\n]+);\\s*if \\((?P=t) < (?P<n>\\d+)\\) \\{\\s*switch \\((?P=t)\\) \\{(?P<cases>@BODY@)\\}\\s*\\} else \\{\\s*if \\((?P=t) != (?P<k>\\w+)\\) (?:\\{\\s*return;\\s*\\}|return;)(?P<rest>@BODY@)\\}",
+      "replace": "{i}switch ({x}) {{cases}case {k}:{rest}break;\n{i}}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "range_checked_switch_with_outlier_case"
+  }
+}

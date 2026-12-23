@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "else_load_tested_in_guard",
-  "description": "A field loaded into a local in an `else` and tested there (`} else { p = l->head; if (p == NULL) { A } else { B } }`), written as a test of the field itself with the local set only in the arm that uses it: `} else if (l->head != 0) { p = l->head; B } else { A }`. With the one local the compiler loads straight into its saved register and branches on that (`lw $s1; bnel $s1`); the field tested by itself is a value of its own that cse hands to the local, so the target loads a scratch register, branches on it and copies it in the delay slot (`lw $a1; beqz $a1; move $s1, $a1`). A captured body holding a string or character literal is left alone: the engine blanks literals. Case: an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 1045 -> 765, the first of the steps to 0. The third site is the same load tested by an early return with nothing in an `else` (`p = G; if (p == NULL) { return K; }`, K not naming p), written as `if (G == 0) { return K; } p = G;`: the target branches on the scratch register with the return value in a likely slot and copies the load into the saved register after (`lw $v0; beql $v0, $zero, exit; move $v0, $zero; move $s0, $v0`). Case: a node allocator that recycles the farthest active node of an N64 game (140 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2), 315 -> 0 after exit_run_outline's 895 -> 315.",
+  "description": "A field loaded into a local in an `else` and tested there (`} else { p = l->head; if (p == NULL) { A } else { B } }`), written as a test of the field itself with the local set only in the arm that uses it: `} else if (l->head != 0) { p = l->head; B } else { A }`. With the one local the compiler loads straight into its saved register and branches on that (`lw $s1; bnel $s1`); the field tested by itself is a value of its own that cse hands to the local, so the target loads a scratch register, branches on it and copies it in the delay slot (`lw $a1; beqz $a1; move $s1, $a1`). A captured body holding a string or character literal is left alone: the engine blanks literals. Case: an audio DMA callback of an N64 game (120 instructions, SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 1045 -> 765, the first of the steps to 0. The third site is the same load tested by an early return with nothing in an `else` (`p = G; if (p == NULL) { return K; }`, K not naming p), written as `if (G == 0) { return K; } p = G;`: the target branches on the scratch register with the return value in a likely slot and copies the load into the saved register after (`lw $v0; beql $v0, $zero, exit; move $v0, $zero; move $s0, $v0`). Case: a node allocator that recycles the farthest active node of an N64 game (140 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2), 315 -> 0 after exit_run_outline's 895 -> 315. The fourth site is the same for a numeric bound (`n = r->count; if (n >= 3) { return K; }` written `if ((__typeof__(n)) r->count >= 3) { return K; } n = r->count;`, the cast keeping the comparison's signedness): the target tests a scratch register and copies it into the saved register in the branch's slot (`lw $v1; sltiu $v0, $v1, 3; beqz $v0; move $s2, $v1`). Case: an 83-instruction sound-cue starter of an N64 game (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 25 -> 0.",
   "families": [
     "else_load_tested_in_guard"
   ],
@@ -51,6 +51,18 @@
         }
       ],
       "replace": "{lead}if ({load} == 0) {\n{lead}    {ret}\n{lead}}\n{lead}{var} = {load};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?!(?P=var)\\b)(?P<load>@IDENT@(?:->|\\.)[\\w.>\\-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op><=|>=|<|>)\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+)[uU]?)\\s*\\)\\s*\\{\\s*(?P<ret>return\\b(?:(?!\\b(?P=var)\\b)[^;{}])*;)\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ((__typeof__({var})) {load} {op} {k}) {\n{lead}    {ret}\n{lead}}\n{lead}{var} = {load};"
     }
   ],
   "children": {

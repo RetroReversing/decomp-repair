@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "member_argument_through_later_loop_local",
+  "description": "A member of a pointer member passed by address (`f(&a, &p->owner->vel);`) in a first loop, with a local of the owner's type that only a later loop assigns (`e = &set->emitters[i];`): the game read the owner into that same local (`e = p->owner; f(&a, &e->vel);`), so both loops' pointer share one register and every saved register after it lands as the target's. Case: a 316-instruction N64 particle emitter update (KMC GCC 2.7.2 -O2 -g), 355 -> 0.",
+  "families": [
+    "member_argument_through_later_loop_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*(?P<l>@IDENT@);[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\((?P<a>[^;,()\\n]+), &(?P<o>@IDENT@)->(?P<m>@IDENT@)->(?P<f>@IDENT@)\\);(?P<mid>[\\s\\S]*?\\n[ \\t]*(?P=l)[ \\t]*=[ \\t]*&)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "m",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{l}[ \\t]*(=|->|\\[)"
+          }
+        }
+      ],
+      "replace": "{head}{lead}{l} = {o}->{m};\n{lead}{call}({a}, &{l}->{f});{mid}"
+    }
+  ],
+  "children": {
+    "all": "member_argument_through_later_loop_local"
+  }
+}

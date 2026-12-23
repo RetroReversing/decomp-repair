@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "float_unsigned_arms_common_copy",
+  "description": "m2c's float-to-u32 ladder whose two arms also copy the result into a second local (`if (f >= 2147483648.0f) { a = (s32) (f - 2147483648.0f) | (s32) &D_80000001; b = a; } else { a = (s32) f; b = a; }`, or the `<` test with the arms exchanged) written `a = (u32) f; b = a;`. The splitter may name the top bit's lui as an address just past 0x80000000, so the mask is accepted as that symbol too. float_unsigned_arms_common_addend takes only an addend and unsigned_conversion_repairs only bare arms. Case: a KMC GCC 2.7.2 -g N64 particle spawner, 172 instructions: 2626 -> 1946.",
+  "families": [
+    "float_unsigned_arms_common_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?P<f>@IDENT@)\\s*>=\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*\\(?\\s*\\(s32\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\|\\s*(?:0x80000000|\\(\\s*s32\\s*\\)\\s*&\\s*D_8000000[0-9A-F])\\s*\\)?\\s*;\\s*(?P<w>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(s32\\)\\s*(?P=f)\\s*;\\s*(?P=w)\\s*=\\s*(?P=v)\\s*;\\s*\\}",
+      "replace": "{v} = (u32) {f};\n    {w} = {v};"
+    },
+    {
+      "match": "if\\s*\\(\\s*(?P<f>@IDENT@)\\s*<\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*\\(s32\\)\\s*(?P=f)\\s*;\\s*(?P<w>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(?\\s*\\(s32\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\|\\s*(?:0x80000000|\\(\\s*s32\\s*\\)\\s*&\\s*D_8000000[0-9A-F])\\s*\\)?\\s*;\\s*(?P=w)\\s*=\\s*(?P=v)\\s*;\\s*\\}",
+      "replace": "{v} = (u32) {f};\n    {w} = {v};"
+    }
+  ],
+  "children": {
+    "all": "float_unsigned_arms_common_copy"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_or_chain_held_zero_local",
+  "description": "A zero stored between two flag sets of one byte (`p->flags |= 4; p->state = 0; p->flags |= 8;`), where the target loads the zero into its register before the first constant (`movs r1, #0; movs r0, #4; ldrb ...; orrs; str r1; movs r1, #8; orrs; strb`): the zero is held in a local declared before the staged flags, so it is materialised first. thumb_or_chain_around_zero_store's staged form keeps the store's literal 0, which is loaded after the first OR (GBA old_agbcc -mthumb-interwork -O2: 210 -> 0 with the member read through a slot local).",
+  "families": [
+    "thumb_or_chain_held_zero_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<f>(?P<base>@IDENT@)->(?P<member>@IDENT@))[ \\t]*\\|=[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<store>(?P=base)->(?P<other>@IDENT@))[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P=f)[ \\t]*\\|=[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "other",
+            "from": [
+              "member"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^movs r\\d, #0x00\\nmovs r\\d, #0x0*[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{lead}{ s32 held_zero = 0; __typeof__({f}) held_flags = {a};\n{lead}held_flags |= {f};\n{lead}{store} = held_zero;\n{lead}held_flags |= {b};\n{lead}{f} = held_flags; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_or_chain_held_zero_local"
+  }
+}

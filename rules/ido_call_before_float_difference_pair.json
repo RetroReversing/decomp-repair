@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ido_call_before_float_difference_pair",
+  "description": "Two float statements in front of a call that neither feeds, `v = a - p->t; w = v + K; r = f(..);`, written after it, `r = f(..); v = a - p->t; w = v + K;`. m2c places them where their registers were first written; before the call IDO -O2 must save both over it (extra `swc1`/`lwc1` pairs and a larger frame), where the target computes them right after the `jal` in $fv1 and $fa0. Taken only when the target's subtraction follows the call in a caller-saved register. An N64 C++ method (ido-7.1-ncc -O2 -mips2): 1747 -> 1197 alone.",
+  "families": [
+    "ido_call_before_float_difference_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?:[^;{}()=+/*-]|->)+-(?!>)(?:[^;{}()=+/*-]|->)+);[ \\t]*\\n(?P<two>[ \\t]*(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*[0-9]+\\.[0-9]+f?[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<call>(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)[ \\t]*\\((?:(?!\\b(?:(?P=v)|(?P=w))\\b)[^;{}])*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^jal [^\\n]*\\n[^\\n]*\\nlwc1 [^\\n]*\\n(?:lwc1 [^\\n]*\\n)?(?:lwc1 [^\\n]*\\n)?sub\\.s \\$f[vat]\\w*, "
+        }
+      ],
+      "replace": "{lead}{call}\n{lead}{v} = {e:strip};\n{two}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_before_float_difference_pair"
+  }
+}

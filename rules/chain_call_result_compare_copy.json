@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "chain_call_result_compare_copy",
+  "description": "A call's result compared with constants in an `if` / `else if` chain of three arms or more, the last one also naming it: the first two tests read the result's own local and `v = roll;` hands a copy to the rest (`bl; adds r1, r0, #0; cmp r0; ... cmp r1` under old_agbcc). Case: a GBA object AI picking an animation from a random roll (110 instructions, old_agbcc -mthumb-interwork -O2), 1580 -> 0.",
+  "families": [
+    "chain_call_result_compare_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>s32|int)[ \\t]+(?P<v>@IDENT@);[ \\t]*\\n(?P<mid>(?:[^{}]*?\\n)?)(?P<lead>[ \\t]*)(?P=v)\\s*=\\s*(?P<call>@IDENT@\\([^;{}]*\\));[ \\t]*\\n(?P<gap>\\n*)(?P=lead)if\\s*\\(\\s*(?P=v)(?P<c1>\\s*(?:<=|>=|<|>)\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?\\s*\\)\\s*\\{)(?P<b1>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n(?P=lead)\\})\\s*else\\s+if\\s*\\(\\s*(?P=v)(?P<c2>\\s*(?:<=|>=|<|>)\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?\\s*\\)\\s*\\{)(?P<b2>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n(?P=lead)\\})(?P<next>\\s*else\\s+if\\s*\\(\\s*(?P=v)\\b)",
+      "replace": "{dl}{type} {v};\n{dl}{type} {v}_roll;\n{mid}{lead}{v}_roll = {call};\n{lead}{v} = {v}_roll;\n{gap}{lead}if ({v}_roll{c1}{b1} else if ({v}_roll{c2}{b2}{next}"
+    }
+  ],
+  "children": {
+    "all": "chain_call_result_compare_copy"
+  }
+}

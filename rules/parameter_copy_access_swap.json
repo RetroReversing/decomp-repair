@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_access_swap",
+  "description": "A draft holds a parameter under two names (`void *arg0; arg0 = arg0_in;`) and the game read some field through the other one: each access through either name is offered through the other, one child an access, so a chain moves them one by one. Which name a field is read through decides which saved register holds the base (`ldr r0, [r5, #0x18]` for the target's `[r4, #0x18]`). Only where neither name is assigned or has its address taken after the access, and the copy reaches it. GBA old_agbcc -mthumb-interwork -O2, a 74-instruction timed wait: 10 -> 5 -> 0 with two reads of one member. The two names may also be a declared copy (`Obj *obj = arg0;`, neither assigned afterwards): the last `->` access through the copy is offered through the parameter (GBA, a 76-instruction idle-step setter: the last store, 450 -> 20; thumb_handle_resolve_bit16_zero_base then offers the dead bit 16 test).",
+  "families": [
+    "parameter_copy_access_swap"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<q>(?P<p>@IDENT@)_in)(?=\\)->|->|, [\\w ]+\\*+, )(?![\\s\\S]*?(?:\\b(?P=p)(?:_in)?[ \\t]*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--|&)[ \\t]*(?P=p)(?:_in)?\\b(?![ \\t]*->)))",
+      "nearest": "^[ \\t]*{p} = {q};",
+      "replace": "{p}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@IDENT@)(?=\\)->|->|, [\\w ]+\\*+, )(?![\\s\\S]*?(?:\\b(?P=p)(?:_in)?[ \\t]*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--|&)[ \\t]*(?P=p)(?:_in)?\\b(?![ \\t]*->)))",
+      "nearest": "^[ \\t]*{p} = (?P<q>{p}_in);",
+      "replace": "{q}"
+    },
+    {
+      "match": "(?P<decl>^[ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*+[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;)(?![\\s\\S]*?(?:\\b(?:(?P=p)|(?P=q))[ \\t]*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--|&)[ \\t]*(?:(?P=p)|(?P=q))\\b(?![ \\t]*->)))(?P<mid>[\\s\\S]*)(?<![\\w.>])(?P=q)(?=->)",
+      "replace": "{decl}{mid}{p}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "parameter_copy_access_swap",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

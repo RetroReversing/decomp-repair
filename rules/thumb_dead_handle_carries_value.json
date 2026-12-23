@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "id": "thumb_dead_handle_carries_value",
- "description": "A resolved heap handle that was copied into a second pointer (`p = (Ent *)e;`) and is not named again: the source went on using that variable for later values. A later byte compare is staged through it (`e = s->state; if (e != 8)`), and a zero kept in its own local for a later member store is written through it too. The extra uses give the handle's pseudo the register the target has for it (`ldr rX, [r2, #0x18]` through the handle, the later reads through the copy in r3) where ours keeps everything in one register or swaps the two. A GBA animation release, old_agbcc -mthumb-interwork -O2: 630 -> 160 for the compare alone, -> 20 with the zero.",
+ "description": "A resolved heap handle that was copied into a second pointer (`p = (Ent *)e;`) and is not named again: the source went on using that variable for later values. A later byte compare is staged through it (`e = s->state; if (e != 8)`), and a zero kept in its own local for a later member store is written through it too. The extra uses give the handle's pseudo the register the target has for it (`ldr rX, [r2, #0x18]` through the handle, the later reads through the copy in r3) where ours keeps everything in one register or swaps the two. A GBA animation release, old_agbcc -mthumb-interwork -O2: 630 -> 160 for the compare alone, -> 20 with the zero. A third site writes the constant stored right after the copy through the dead handle (`p = (Obj *)o; obj->timer = 0x14;` as `o = 0x14; obj->timer = o;`): the target loads it into the handle's register and keeps the resolved pointer in ip (a GBA object callback, old_agbcc: 2630 -> 1030; with the veneer call and a store pair chain, 0).",
  "families": [
   "thumb_dead_handle_carries_value"
  ],
@@ -33,6 +33,10 @@
     }
    ],
    "replace": "{lead}{e2} = 0;{mid}(s32) {e2};{rest}"
+  },
+  {
+   "match": "(?P<head>\\b@IDENT@[ \\t]*=[ \\t]*\\([^()\\n]*\\*\\)[ \\t]*(?P<e>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<m>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P<k>[1-9][0-9]*|0x[0-9A-Fa-f]+)[ \\t]*;(?=(?:(?!\\b(?P=e)\\b)[\\s\\S])*\\Z)",
+   "replace": "{head}{lead}{e} = (__typeof__({e})) {k};\n{lead}{m} = (s32) {e};"
   }
  ],
  "children": {

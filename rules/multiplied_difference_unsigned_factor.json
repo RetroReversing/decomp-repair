@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "multiplied_difference_unsigned_factor",
+  "description": "`a * (b - c)` written `(int) (a * (unsigned) (b - c))`: the low word is the same, but IDO loads the operands in the other order, so a t0/t1 swap on a multu goes away (the signed divide around it stays signed).",
+  "families": [
+    "multiplied_difference_unsigned_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\]])(?P<a>@IDENT@) ?\\* ?\\((?P<b>[^();{}*]+ ?[-+] ?[^();{}*]+)\\)",
+      "replace": "(int) ({a} * (unsigned) ({b}))"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "multiplied_difference_unsigned_factor",
+      "max": 6
+    }
+  }
+}

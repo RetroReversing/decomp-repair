@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "array_base_pointer_local_head",
+  "families": [
+    "array_base_pointer_local_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1610,
+  "description": "An element's address `&G[p]` stored after other statements of its block, with the target taking G's base (`la`) before the block's next global read: the base held in a pointer local set there, `e = G; i = D_X; .. &e[p]`. A 265-instruction N64 menu handler under KMC GCC 2.7.2 -O2: 485 -> 50.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>(?P<i>@IDENT@)[ \\t]*=[ \\t]*D_\\w+;[ \\t]*\\n)(?P<between>[ \\t]*[^;{}\\n]*?)&[ \\t]*(?P<g>D_\\w+)\\[",
+      "replace": "{lead}{i}_base = {g};\n{lead}{first}{between}&{i}_base[",
+      "declare": "__typeof__(&{g}[0]) {i}_base;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "array_base_pointer_local_head",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

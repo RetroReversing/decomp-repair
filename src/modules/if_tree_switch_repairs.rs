@@ -141,7 +141,7 @@ pub fn statements(source: &[char], clean: &[char], start: usize, end: usize, dep
     Ok(items)
 }
 
-fn compare(op: &[char], a: i128, b: i128) -> bool {
+pub fn compare(op: &[char], a: i128, b: i128) -> bool {
     match s(op).as_str() {
         "==" => a == b,
         "!=" => a != b,
