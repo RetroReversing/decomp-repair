@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "void_result_held_over_allocation",
+  "description": "A mark-and-release pair where the draft keeps the allocation in the variable it later releases: `f(); x = g(..); y = x; ... release(x);` with f declared void, while the target saves f's result in a saved register in g's delay slot. Rewrites to `held_result = f(); y = g(..); ... release(held_result);`, adds that s32 local and declares f s32. Companion of void_result_saved_across_next_call, which needs the value to be unset. Case: an N64 loader that keeps a heap mark to restore when a ROM read fails (KMC GCC 2.7.2 -O2 -g, 700 -> 0 with product_inline).",
+  "families": [
+    "void_result_held_over_allocation"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\(\\);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P<g>@IDENT@)\\((?P<args>[^;{}()]*)\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = (?P=x);(?P<mid>(?:(?!\\b(?P=x) =)[\\s\\S])*?\\b@IDENT@\\()(?P=x)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n.*\\n(?:.*\\n)?(?:.*\\n)?jal {g}\\naddu \\$s\\d, \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{ind}held_result = {f}();\n{ind}{y} = {g}({args});{mid}held_result);"
+    },
+    {
+      "match": "(?P<last>\\n(?P<ind>[ \\t]*)@IDENT@ \\*?@IDENT@;)(?P<blank>\\n[ \\t]*\\n)",
+      "replace": "{last}\n{ind}s32 held_result;{blank}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)void (?P<f>@IDENT@)\\((?P<args>(?:void)?)\\);",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n.*\\n(?:.*\\n)?(?:.*\\n)?jal \\w+\\naddu \\$s\\d, \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{ind}s32 {f}({args});"
+    }
+  ],
+  "children": {
+    "all": "void_result_held_over_allocation",
+    "require_all_sites": true
+  }
+}
