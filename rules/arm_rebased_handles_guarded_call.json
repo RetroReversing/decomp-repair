@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arm_rebased_handles_guarded_call",
+  "description": "Thumb (old_agbcc -O2): two heap handles rebased on one base word, then a guard chain ending in a member compare and a call followed by two stores; register rows only, where each part alone scores worse. All written at once: the table address kept in the handle's own local, both rebases with the dead bit 16 test, the base local reused to hold the compared member, and do-while(0) loop weights on the first rebase, the whole guard and each store (three deep on the first). A GBA animation starter: 90 -> 0.",
+  "families": [
+    "arm_rebased_handles_guarded_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{|\\{|[ \\t\\n])*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\*\\(u16 \\*\\*\\)(?P<addr>0x[0-9A-Fa-f]+);(?:\\} while \\(0\\);|\\}|[ \\t\\n])*?[ \\t]*\\n[ \\t]*(?:do \\{|\\{|[ \\t\\n])*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@);(?:\\} while \\(0\\);|\\}|[ \\t\\n])*?[ \\t]*\\n[ \\t]*(?:do \\{|\\{|[ \\t\\n])*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=t);[ \\t\\n]*if \\((?P=v) != NULL\\) \\{[ \\t\\n]*(?P=v) = \\*(?P=v) \\+ (?P=b);[ \\t\\n]*\\}(?:\\} while \\(0\\);|\\}|[ \\t\\n])*?[ \\t\\n]*(?:do \\{|\\{|[ \\t\\n])*(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P<wsrc>[^;{}]+);[ \\t\\n]*if \\((?P=w) != NULL\\) \\{[ \\t\\n]*(?P=w) = \\*(?P=w) \\+ (?P=b);[ \\t\\n]*\\}(?:\\} while \\(0\\);|\\}|[ \\t\\n])*?[ \\t\\n]*if[ \\t]*\\((?P<cond>[^;{}]*?)&&[ \\t]*\\((?P<left>@PARENS@)[ \\t]*!=[ \\t]*(?P<right>@PARENS@)\\)\\)[ \\t]*\\{[ \\t\\n]*(?P<call>@IDENT@\\([^;{}]*\\);)[ \\t\\n]*(?P<first>[^;{}\\n]+=[^;{}\\n]+;)[ \\t\\n]*(?P<second>[^;{}\\n]+=[^;{}\\n]+;)[ \\t\\n]*\\}",
+      "replace": "{lead}{v} = (u16 *){addr};\n{lead}{b} = {g};\n{lead}{v} = *(u16 **){v};\n{lead}do {\n{lead}if ({v} != NULL) {\n{lead}    {v} = (u16 *)(u32)*{v};\n{lead}    if ((u32){v} & 0x10000) {v} = 0;\n{lead}    {v} = (u16 *)((u32){v} + (u32){b});\n{lead}}\n{lead}} while (0);\n{lead}{w} = {wsrc};\n{lead}if ({w} != NULL) {\n{lead}    {w} = (u16 *)(u32)*{w};\n{lead}    if ((u32){w} & 0x10000) {w} = 0;\n{lead}    {w} = (u16 *)((u32){w} + (u32){b});\n{lead}}\n{lead}do {\n{lead}if ({cond}&& (({b} = {left}) != {right})) {\n{lead}    {call}\n{lead}    do { do { do { {first} } while (0); } while (0); } while (0);\n{lead}    do { {second} } while (0);\n{lead}}\n{lead}} while (0);"
+    }
+  ],
+  "children": {
+    "all": "arm_rebased_handles_guarded_call"
+  }
+}
