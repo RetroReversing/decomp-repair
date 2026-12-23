@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "unsigned_double_ladder_into_read",
+  "description": "An unsigned argument or local converted to float by hand: `d = (f64) x; if (x < 0) { d += K; }` followed by the one statement that reads `(f32) d` (K is the 2^32 constant the target loads with ldc1) is `(f32) (u32) x` written where it is read, the double temporary no longer assigned. unsigned_double_bias_fold keeps the temporary, which scores the same and stops a greedy chain. Case: a 136-instruction KMC GCC 2.7.2 -O2 -g effect target placement, both ladders folded: 4547 -> 2445. Then stack_value_run_array and two more families reached 0.",
+  "families": [
+    "unsigned_double_ladder_into_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<x>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@)\\s*;\\s*\\}[ \\t]*\\n(?P<before>[^;{}]*?)\\(f32\\)\\s*(?P=d)\\b(?P<after>[^;{}]*;)(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "before",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{before}(f32) (u32) {x}{after}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_double_ladder_into_read"
+  }
+}
