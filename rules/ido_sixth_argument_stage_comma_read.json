@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_sixth_argument_stage_comma_read",
+  "description": "IDO -O2, a call whose sixth argument is a global staged through a local, `f(a, b, c, d, T[0], (v = G), T[1], T[2]);`, where the target loads the fifth argument first and stores the sixth in the call's delay slot (`sw r, 0x10($sp); jal f; sw v, 0x14($sp)`) and ours has the two the other way round: the staged value read again after the assignment, `(v = G, v)`.",
+  "families": [
+    "ido_sixth_argument_stage_comma_read",
+    "ido_sixth_argument_stage_comma_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<head>[^(),;]+,[^(),;]+,[^(),;]+,[^(),;]+,[^(),;]+, *)\\((?P<v>@IDENT@) = (?P<g>@IDENT@)\\)(?=\\s*[,)])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x10\\(\\$sp\\)\\njal {f}\\nsw \\$\\w+, 0x14\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({head}({v} = {g}, {v})"
+    }
+  ],
+  "children": {
+    "all": "ido_sixth_argument_stage_comma_read",
+    "each": {
+      "family": "ido_sixth_argument_stage_comma_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

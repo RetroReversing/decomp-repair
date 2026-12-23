@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_two_constant_dispatch_goto",
+  "description": "IDO -O2, a ladder on two constants with a last else, `if (v == A) { a } else if (v == B) { b } else { c }`, where the target tests both with `beq` and then branches to the last arm (`beq v, A; beq v, B; b c`, the arms in the order a, b, c): written as that dispatch with gotos. IDO turns the second test of a ladder into a `bne`, and tests a two-case switch in ascending order, so with A above B neither spelling gives the target's order.",
+  "families": [
+    "ido_two_constant_dispatch_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<one>@BODY@)\\}\\s*else if \\((?P=v) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<two>@BODY@)\\}\\s*else \\{(?P<three>@BODY@)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$at, \\$zero, (?:0x)?{a}\\nbeq (?P<r>\\$\\w+), \\$at, \\S+\\n.+\\naddiu \\$at, \\$zero, (?:0x)?{b}\\nbeq (?P=r), \\$at, \\S+\\n.+\\nb \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "a",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}if ({v} == {a}) goto {v}_is_{a};\n{lead}if ({v} != {b}) goto {v}_is_other;\n{lead}goto {v}_is_{b};\n{lead}{v}_is_{a}:\n{lead}{{{one}}}\n{lead}goto {v}_done;\n{lead}{v}_is_{b}:\n{lead}{{{two}}}\n{lead}goto {v}_done;\n{lead}{v}_is_other:\n{lead}{{{three}}}\n{lead}{v}_done:;"
+    }
+  ],
+  "children": {
+    "all": "ido_two_constant_dispatch_goto"
+  }
+}
