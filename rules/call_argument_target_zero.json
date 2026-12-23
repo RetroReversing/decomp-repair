@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "call_argument_target_zero",
+  "description": "A call's nonzero integer literal argument written as 0 where the target passes `$zero` in that argument's register at the call (`jal f; move $a3, $zero`, or the move just before the `jal`), while ours loads the number (`addiu $a3, $zero, 1`): C adapted from a look-alike keeps the other function's constants, and target_constant only swaps constants above 1. KMC GCC 2.7.2 -O2 -g: a sound-effect call of an N64 racing game, with target_constant's other constant and -g: 1170 -> 0.",
+  "families": [
+    "call_argument_target_zero",
+    "call_argument_target_zero_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\(\\s*)(?P<k>[1-9]\\d*|0[xX]0*[1-9a-fA-F][0-9a-fA-F]*)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\n(?:move \\$a0, \\$zero|addu \\$a0, \\$zero, \\$zero|or \\$a0, \\$zero, \\$zero)|(?:move \\$a0, \\$zero|addu \\$a0, \\$zero, \\$zero|or \\$a0, \\$zero, \\$zero)\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{h}0"
+    },
+    {
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\([^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?,\\s*)(?P<k>[1-9]\\d*|0[xX]0*[1-9a-fA-F][0-9a-fA-F]*)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\n(?:move \\$a1, \\$zero|addu \\$a1, \\$zero, \\$zero|or \\$a1, \\$zero, \\$zero)|(?:move \\$a1, \\$zero|addu \\$a1, \\$zero, \\$zero|or \\$a1, \\$zero, \\$zero)\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{h}0"
+    },
+    {
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\([^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?,[^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?,\\s*)(?P<k>[1-9]\\d*|0[xX]0*[1-9a-fA-F][0-9a-fA-F]*)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\n(?:move \\$a2, \\$zero|addu \\$a2, \\$zero, \\$zero|or \\$a2, \\$zero, \\$zero)|(?:move \\$a2, \\$zero|addu \\$a2, \\$zero, \\$zero|or \\$a2, \\$zero, \\$zero)\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{h}0"
+    },
+    {
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\([^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?,[^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?,[^(),;{}]*(?:\\([^()]*\\)[^(),;{}]*)?,\\s*)(?P<k>[1-9]\\d*|0[xX]0*[1-9a-fA-F][0-9a-fA-F]*)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\n(?:move \\$a3, \\$zero|addu \\$a3, \\$zero, \\$zero|or \\$a3, \\$zero, \\$zero)|(?:move \\$a3, \\$zero|addu \\$a3, \\$zero, \\$zero|or \\$a3, \\$zero, \\$zero)\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{h}0"
+    }
+  ],
+  "children": {
+    "all": "call_argument_target_zero",
+    "each": {
+      "family": "call_argument_target_zero_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
