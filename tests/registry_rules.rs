@@ -317,3 +317,48 @@ fn a_member_argument_is_loaded_before_the_address() {
     assert_eq!(run("void f(Rec *o) {\n    Rec *t = find(&D_1, o->m18);\n}\n", asm).len(), 1);
     assert!(run(src, "\tldr r0, _1 @ =0x03004B20\n\tldr r1, [r4, #0x18]\n\tbl find\n").is_empty());
 }
+
+#[test]
+fn a_pivot_tree_with_the_code_after_it_copied_is_a_switch() {
+    let src = "void f(void) {\n    if (0x6C == v) {\n        g(0x20);\n        p->a = 1;\n    } else {\n        if (v <= 0x6CU) {\n            if (v != 0x6B) {\n                goto block_8;\n            }\n            g(0x1F);\n        } else if (v == 0x6D) {\n            g(0x20);\n        } else {\nblock_8:\n            g(0x1F);\n        }\n        p->a = 1;\n    }\n}\n";
+    let run = |src: &str| registry::run("rule:pivot_tree_goto_default_shared_tail_switch", &Context::new(src, "f")).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, "void f(void) {\n    switch (v) {\n    case 0x6B:\n        g(0x1F);\n        break;\n    case 0x6C:\n        g(0x20);\n        break;\n    case 0x6D:\n        g(0x20);\n        break;\n    default:\n        g(0x1F);\n        break;\n    }\n    p->a = 1;\n}\n");
+    // another end in the pivot's arm, a pivot that is not between the others, an arm that leaves a loop
+    assert!(run(&src.replacen("p->a = 1;", "p->a = 2;", 1)).is_empty());
+    assert!(run(&src.replace("0x6D", "0x60")).is_empty());
+    assert!(run(&src.replace("            g(0x20);", "            break;")).is_empty());
+}
+
+#[test]
+fn a_member_callback_gets_the_name_it_was_read_through() {
+    let src = "void f(void *a) {\n    void *q;\n    void *m;\n    void *p = a;\n    m = a;\n    a = 0;\n    q = m;\n    g();\n    ((void (*)()) ((*(s32 **)((s8 *)p + 0x20))))(q);\n}\n";
+    let run = |src: &str| registry::run("rule:member_callback_argument_parameter_alias", &Context::new(src, "f")).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, src.replace("(q);", "(p);"));
+    assert_eq!(run(&src.replace("    m = a;\n    a = 0;\n    q = m;", "    q = a;")).len(), 1);
+    // either name set again, or the parameter written between the copies
+    assert!(run(&src.replace("g();", "q = g();")).is_empty());
+    assert!(run(&src.replace("    m = a;\n    a = 0;", "    a = 0;\n    m = a;")).is_empty());
+}
+
+#[test]
+fn a_resolved_handles_local_holds_the_slots_address_and_the_member() {
+    let src = "void f(Obj *a) {\n    Obj *o;\n    u8 *h; u32 base; u16 **s; u32 *b;\n    b = &D_1;\n    do { s = &D_2; } while (0);\n    base = *b;\n    h = (u16 *)*(u32 *)s;\n    if (h) h = (u16 *)(*(u16 *)h + (u32)base);\n    o = (Obj *)h;\n    if (a->m < o->m)\n        g();\n}\n";
+    let run = |src: &str| registry::run("rule:thumb_handle_resolve_slot_address_in_handle", &Context::new(src, "f")).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("    u32 h; u32 base; u16 **s; u32 *b;\n    do { s = &D_2; } while (0);\n    h = (u32)s;\n    b = &D_1;\n    h = *(u32 *)h;\n    base = *b;\n    if (h) {\n        h = *(u16 *)h;\n        if (h & 0x10000) h = 0;\n        h += base;\n    }\n    o = (Obj *)h;\n    h = a->m;\n    if (h < o->m)\n"), "{}", out[0].1);
+    // the handle is read again
+    assert!(run(&src.replace("g();", "g(h);")).is_empty());
+}
+
+#[test]
+fn a_flag_pair_is_split_around_a_null_store() {
+    let src = "void f(void *p) {\n    (((Rec_f_p *) p)->m20) = NULL;\n    (((Rec_f_p *) p)->m0) = (u8) (4 | (((Rec_f_p *) p)->m0) | 8);\n}\n";
+    let out = registry::run("rule:or_pair_split_around_member_store", &Context::new(src, "f")).expect("the rule runs");
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("m0) | 4;\n    (((Rec_f_p *) p)->m20) = NULL;\n"), "{}", out[0].1);
+}

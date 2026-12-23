@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_resolve_slot_address_in_handle",
+  "description": "A heap handle resolved inline through address locals and compared by one member: the target loads the slot's address before the heap base's, into the register that then holds the handle, its offset and the member compared (`ldr r0, =SLOT; ldr r1, =BASE; ldr r0, [r0]`). The handle's local is a `u32` that holds each in turn: the slot's address, the handle, the offset (with the dead bit 16 test, which compiles to nothing and keeps the load in that register) and, after the object pointer is copied from it, the member. Only together (GBA, old_agbcc -mthumb-interwork -O2, a follow-state setter: 215 -> 0; without the slot's address 50, without the order 20, without the test 10). thumb_handle_reused_for_compare is its last step alone.",
+  "families": [
+    "thumb_handle_resolve_slot_address_in_handle"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?P<pt>u8|u16|void)[ \\t]*\\*[ \\t]*(?P<h>@IDENT@)[ \\t]*;(?P<gap>[^{}]*?\\n)(?P<lead>[ \\t]*)(?P<b>@IDENT@) = &(?P<reloc>@IDENT@);\\s*(?P<fence>(?:do \\{ )*(?P<s>@IDENT@) = &(?P<slot>@IDENT@);(?: \\} while \\(0\\);)*)\\s*(?P<base>@IDENT@) = \\*(?P=b);\\s*(?P=h) = (?:\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*)?\\*[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P=s);\\s*if \\((?P=h)\\) (?:\\{ )?(?P=h) = \\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h) \\+ (?:\\(u32\\)[ \\t]*)?(?P=base)\\);(?: \\})?\\s*(?P<obj>@IDENT@) = \\([ \\t]*(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h);\\s*if \\((?P<lhs>@IDENT@->@IDENT@) (?P<op><=|>=|<|>) (?P=obj)->(?P<m>@IDENT@)\\)(?![\\s\\S]*(?<![\\w.>])(?P=h)\\b)",
+      "replace": "{dlead}u32 {h};{gap}{lead}{fence}\n{lead}{h} = (u32){s};\n{lead}{b} = &{reloc};\n{lead}{h} = *(u32 *){h};\n{lead}{base} = *{b};\n{lead}if ({h}) {\n{lead}    {h} = *(u16 *){h};\n{lead}    if ({h} & 0x10000) {h} = 0;\n{lead}    {h} += {base};\n{lead}}\n{lead}{obj} = ({type} *){h};\n{lead}{h} = {lhs};\n{lead}if ({h} {op} {obj}->{m})"
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_resolve_slot_address_in_handle"
+  }
+}

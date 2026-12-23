@@ -12,6 +12,13 @@
 //!   weights, so alone it is worse; a 74-instruction GBA function (old_agbcc -mthumb-interwork -O2) went 5 -> 65
 //!   with the use, and 0 with the fence too. Both steps are one child, then the use alone.
 //!
+//! Past the first 8 uses only the member stores are offered (`p->m = ..;`), each alone, and a run of them on
+//! consecutive lines as one child: the original wrote the last fields of an object through its second name. In a
+//! 92-instruction GBA function (old_agbcc -mthumb-interwork -O2) it was the 16th use: 380 -> 0. A copy the function already has
+//! counts whatever its name is, and there the last stores are offered in pairs too: a 102-instruction object setup went
+//! 615 -> 0 with the store of a switch's default arm and the one after the switch, where the best single use (25) led
+//! away from it.
+//!
 //! Same program: the parameter is never assigned, stepped or has its address taken, and no inner declaration reuses
 //! its name, so the copy holds its value everywhere.
 use super::integer_repair_support::{dominates, edit, view, IDENT};
@@ -33,6 +40,10 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const PARAMETERS: usize = 3;
 const USES: usize = 8;
+/// Member stores past those, and runs of them, offered per parameter.
+const LATE: usize = 16;
+/// The last member stores tried two at a time where the function already has its copy.
+const PAIRED: usize = 6;
 
 /// `(name, type)` of each pointer parameter of the definition whose `{` is at `opening`.
 fn pointers(clean: &[char], opening: usize) -> Vec<(Text, Text)> {
@@ -92,19 +103,63 @@ fn more(source: &[char], clean: &[char], base: usize, body: &[char], p: &str, co
     // A declaration can't go into a loop of its own.
     let fence: Option<[Edit; 2]> = at[2].is_none().then(|| [(base + from, base + from, cs("do { ")), (base + to, base + to, cs(" } while (0);"))]);
     let uses = re(&format!(r"(?<![\w.])(?<!->){p}\b"));
-    let found: Vec<Edit> = finditer(&uses, body, to, body.len())
+    let found: Vec<(usize, usize)> = finditer(&uses, body, to, body.len())
         .iter()
         .filter(|m| dominates(clean, base + from, base + to, base + m[0].unwrap()))
-        .take(USES)
-        .map(|m| (base + m[0].unwrap(), base + m[1].unwrap(), cs(copy)))
+        .map(|m| (m[0].unwrap(), m[1].unwrap()))
         .collect();
     let mut out = vec![];
-    for one in &found {
+    for &(start, end) in found.iter().take(USES) {
+        let one: Edit = (base + start, base + end, cs(copy));
         if let Some([a, b]) = &fence {
             out.push(edit(source, &[a.clone(), b.clone(), one.clone()]));
         }
         out.push(edit(source, &[one.clone()]));
     }
+    let late = late_stores(body, &found, USES);
+    let last: Vec<(usize, usize)> = late.iter().filter(|s| s.len() == 1).map(|s| s[0]).take(PAIRED).collect();
+    let pairs = last.iter().enumerate().flat_map(|(i, &a)| last[i + 1..].iter().map(move |&b| vec![b, a]));
+    for stores in late.iter().cloned().chain(pairs.filter(|pair| !late.contains(pair))) {
+        let edits: Vec<Edit> = stores.iter().map(|&(a, b)| (base + a, base + b, cs(copy))).collect();
+        out.push(edit(source, &edits));
+    }
+    out
+}
+
+/// The local the body copies `p` into with a plain `q = p;` or `T *q = p;`, when there is one: `p_2` first.
+fn existing(body: &[char], p: &str) -> Option<String> {
+    let set = re(&format!(r"(?<![\w.>*])(?:(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\*[\s*]*)?({IDENT})\s*=\s*{p}\s*;"));
+    let own = format!("{p}_2");
+    // A word that holds the pointer (m2c's `s32 q = p;`) can't stand where the parameter is dereferenced.
+    let pointer = |q: &String| re(&format!(r"[A-Za-z_]\w*\s*\*[\s*]*{q}\s*[;,=]")).search(body, 0).is_some();
+    let names: Vec<String> =
+        finditer(&set, body, 0, body.len()).iter().map(|m| group(body, m, 1).iter().collect()).filter(pointer).collect();
+    names.iter().find(|n| **n == own).or(names.first()).cloned()
+}
+
+/// The uses that are member stores after the first `skip` uses, as groups of uses that read the copy together: each
+/// store alone, then every run of two or more on consecutive lines.
+fn late_stores(body: &[char], found: &[(usize, usize)], skip: usize) -> Vec<Vec<(usize, usize)>> {
+    let store = re(r"\s*->[^;{}=]*?(?:[+\-*/|&^]|<<|>>)?=(?!=)[^;{}]*;");
+    let mut runs: Vec<(Vec<(usize, usize)>, usize)> = vec![];
+    for &(start, end) in found {
+        let begins = body[..start].iter().rev().find(|c| !c.is_whitespace()).is_none_or(|c| matches!(c, ';' | '{' | '}'));
+        let Some(m) = store.match_at(body, end).filter(|_| begins) else { continue };
+        match runs.last_mut() {
+            Some((run, stop)) if body[*stop..start].iter().all(|c| c.is_whitespace()) => {
+                run.push((start, end));
+                *stop = m[1].unwrap();
+            }
+            _ => runs.push((vec![(start, end)], m[1].unwrap())),
+        }
+    }
+    let early = &found[..skip.min(found.len())];
+    let mut out: Vec<Vec<(usize, usize)>> =
+        runs.iter().flat_map(|(run, _)| run).filter(|u| !early.contains(u)).map(|&u| vec![u]).collect();
+    // The last stores of the function are the ones the second name was kept for.
+    out.reverse();
+    out.extend(runs.into_iter().rev().map(|(run, _)| run).filter(|run| run.len() > 1));
+    out.truncate(LATE);
     out
 }
 
@@ -127,10 +182,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if changed(body, &p) {
             continue;
         }
+        if let Some(held) = existing(body, &p).filter(|_| further.is_empty()) {
+            further = more(source, &part.clean, base, body, &p, &held).into_iter().map(|t| (cs("parameter_second_copy_more"), t)).collect();
+        }
         if re(&format!(r"\b{copy}\b")).search(&part.clean, 0).is_some() {
-            if further.is_empty() {
-                further = more(source, &part.clean, base, body, &p, &copy).into_iter().map(|t| (cs("parameter_second_copy_more"), t)).collect();
-            }
             continue;
         }
         let uses = re(&format!(r"(?<![\w.])(?<!->){p}\b"));
@@ -142,11 +197,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let kind: String = kind.iter().collect();
         let gap = if kind.ends_with('*') { "" } else { " " };
         let declaration = cs(&format!("\n    {kind}{gap}{copy} = {p};"));
+        let found: Vec<(usize, usize)> = found.iter().map(|m| (m[0].unwrap(), m[1].unwrap())).collect();
         let children = found
             .iter()
             .take(USES)
-            .map(|m| {
-                let edits: Vec<Edit> = vec![(base, base, declaration.clone()), (base + m[0].unwrap(), base + m[1].unwrap(), cs(&copy))];
+            .map(|&one| vec![one])
+            .chain(late_stores(body, &found, USES))
+            .map(|uses| {
+                let mut edits: Vec<Edit> = vec![(base, base, declaration.clone())];
+                edits.extend(uses.iter().map(|&(a, b)| (base + a, base + b, cs(&copy))));
                 edit(source, &edits)
             })
             .collect();
@@ -240,6 +299,35 @@ mod tests {
         // made in one arm, or written again: it is not the parameter at the use
         assert!(run(&src.replace("do { obj_2 = obj; } while (0);\n    if (g()) {", "if (g()) {\n        obj_2 = obj;")).is_empty());
         assert!(run(&src.replace("h(obj_2);", "obj_2 = h();")).is_empty());
+    }
+
+    #[test]
+    fn late_member_stores_and_runs_of_them_read_the_copy() {
+        let reads = "    g(o->a);\n".repeat(9);
+        let src = format!("void f(Obj *o) {{\n{reads}    if (g(0)) {{\n        o->b = 1;\n        o->c |= 2;\n    }}\n    h(o->d == 1);\n    o->e = 3;\n}}\n");
+        let late: Vec<String> = run(&src).split_off(8);
+        let copy = |uses: &[&str]| {
+            let mut out = src.replacen("{\n", "{\n    Obj *o_2 = o;\n", 1);
+            for u in uses {
+                out = out.replace(&format!(" o->{u}"), &format!(" o_2->{u}"));
+            }
+            out
+        };
+        assert_eq!(late, vec![copy(&["e"]), copy(&["c"]), copy(&["b"]), copy(&["b", "c"])]);
+    }
+
+    #[test]
+    fn a_copy_of_another_name_takes_one_more_use() {
+        let src = "void f(Obj *arg0) {\n    Obj *obj = arg0;\n    arg0->a = 1;\n    g(arg0);\n}\n";
+        let out = run(src);
+        assert!(out.contains(&src.replace("arg0->a", "obj->a")), "{out:?}");
+        assert!(out.contains(&src.replace("g(arg0)", "g(obj)")));
+        // two late stores at once
+        let reads = "    g(arg0->r);\n".repeat(8);
+        let long = src.replace("    g(arg0);\n", &format!("{reads}    if (g(0)) {{\n        arg0->b = 0;\n    }}\n    g(1);\n    arg0->c = 0;\n"));
+        assert!(run(&long).contains(&long.replace("arg0->b", "obj->b").replace("arg0->c", "obj->c")));
+        // a word is not a pointer
+        assert!(run(&src.replace("Obj *obj", "s32 obj")).iter().all(|c| !c.contains("obj->a") && !c.contains("g(obj)")));
     }
 
     #[test]

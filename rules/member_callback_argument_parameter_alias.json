@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "member_callback_argument_parameter_alias",
+  "description": "A callback read from a member and called with the object: the draft reads it through one name of the parameter and passes another (`((void (*)()) (*(s32 **)((s8 *)p + 0x20)))(q)`, `p` and `q` both copied from the parameter, `q` perhaps through one more local). The argument is written with the name the callback was read through, so the second copy no longer keeps a register across the calls. It can pay only once the function's control flow is right: on a GBA handler (old_agbcc -mthumb-interwork -O2) 1940 -> 2305 before its compare tree was a switch (pivot_tree_goto_default_shared_tail_switch) and 235 -> 0 after.",
+  "families": [
+    "member_callback_argument_parameter_alias"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>\\(\\([ \\t]*\\w+ \\(\\*\\)\\([^()]*\\)[ \\t]*\\)[ \\t]*\\(*\\*[ \\t]*\\([ \\t]*\\w+[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*[su]8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@) \\+ (?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)+[ \\t]*\\([ \\t]*)(?P<q>@IDENT@)(?=[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{p} = (?P<arg>\\w+);(?:(?!\\b(?P=arg) = )[\\s\\S])*?(?:\\b{q} = (?P=arg);|\\b(?P<mid>\\w+) = (?P=arg);(?:(?!\\b(?P=mid) = )[\\s\\S])*?\\b{q} = (?P=mid);)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>])(?P<w>{p}|{q})[ \\t]*[+\\-]?=(?!=)[\\s\\S]*(?<![\\w.>])(?P=w)[ \\t]*(?:[+\\-]?=(?!=)|\\+\\+|--)"
+          }
+        }
+      ],
+      "replace": "{head}{p}"
+    }
+  ],
+  "children": {
+    "all": "member_callback_argument_parameter_alias"
+  }
+}

@@ -1,6 +1,6 @@
 //! idle_arm_local_merge.py: merge a local used only in one `if`/`else` arm into an earlier same-typed local idle there.
 use super::csource::{find_char, rfind_char, strip, sub};
-use super::integer_repair_support::{edit, locals_for, view, IDENT};
+use super::integer_repair_support::{edit, locals_for, split_plain_declarations, view, IDENT};
 use super::pattern_repairs::{close, group, re, rstrip, slice, Edit};
 use super::{cs, escape};
 use crate::pyre::Regex;
@@ -119,7 +119,19 @@ fn unread_after(clean: &[char], arm: (usize, usize, usize), mentions: &[usize]) 
     stop.is_some_and(|s| later.iter().all(|&at| at < s))
 }
 
+/// `variants(source, name)`: a function whose locals share declarations (`u32 hi, lo;`) and that has no such pair as it stands is
+/// read with a declaration each. In a GBA random-walk routine (old_agbcc -mthumb-interwork -O2) a resolved handle's local,
+/// dead by then, held the low bound of the ranges in a later arm: 65 -> 35.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let out = merges(source, name);
+    if !out.is_empty() {
+        return out;
+    }
+    let split = split_plain_declarations(source, name, &[]);
+    if split == source { out } else { merges(&split, name) }
+}
+
+fn merges(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let decls = locals_for(&part);
