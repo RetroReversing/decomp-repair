@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "split_u64_elapsed_accumulate",
+  "description": "A 64-bit `total += f() - start;` written out by hand in 32-bit halves (`lo = (u32) now; hi = (u32) (now >> 32); dlo = lo - START_LO; dhi = hi - START_HI - (lo < START_LO); sum = TOT_LO + dlo; TOT_HI = TOT_HI + dhi + (sum < dlo); TOT_LO = sum;`) rejoined as one u64 compound assignment on the high words' symbols: `TOT_HI += f() - START_HI;`, with the two high words' externs declared `u64` (a cast at the use takes an address register and is not exact). The halves load each global apart, through registers in another order, so no spelling of them is exact. Case: an N64 routine adding the elapsed OS time to a tick total (KMC GCC 2.7.2): saved best 1370, the one statement over the retyped externs 160, and 0 with -g (the profile carries the last step).",
+  "families": [
+    "split_u64_elapsed_accumulate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<now>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([ \\t]*\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*(?P=now)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*\\([ \\t]*(?P=now)[ \\t]*>>[ \\t]*32[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<dlo>@IDENT@)[ \\t]*=[ \\t]*(?P=lo)[ \\t]*-[ \\t]*(?P<b1>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<dhi>@IDENT@)[ \\t]*=[ \\t]*(?P=hi)[ \\t]*-[ \\t]*(?P<b0>@IDENT@)[ \\t]*-[ \\t]*\\([ \\t]*(?P=lo)[ \\t]*<[ \\t]*(?P=b1)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<sum>@IDENT@)[ \\t]*=[ \\t]*(?P<t1>@IDENT@)[ \\t]*\\+[ \\t]*(?P=dlo)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t0>@IDENT@)[ \\t]*=[ \\t]*(?P=t0)[ \\t]*\\+[ \\t]*(?P=dhi)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=sum)[ \\t]*<[ \\t]*(?P=dlo)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=t1)[ \\t]*=[ \\t]*(?P=sum)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=now)|(?P=lo)|(?P=hi)|(?P=dlo)|(?P=dhi)|(?P=sum))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b0",
+            "from": [
+              "b1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t0",
+            "from": [
+              "t1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{t0} += {call} - {b0};",
+      "drop_unused": [
+        "now",
+        "lo",
+        "hi",
+        "dlo",
+        "dhi",
+        "sum"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<now>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([ \\t]*\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*\\([ \\t]*(?P=now)[ \\t]*>>[ \\t]*32[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*(?P=now)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<dlo>@IDENT@)[ \\t]*=[ \\t]*(?P=lo)[ \\t]*-[ \\t]*(?P<b1>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<dhi>@IDENT@)[ \\t]*=[ \\t]*(?P=hi)[ \\t]*-[ \\t]*(?P<b0>@IDENT@)[ \\t]*-[ \\t]*\\([ \\t]*(?P=lo)[ \\t]*<[ \\t]*(?P=b1)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<sum>@IDENT@)[ \\t]*=[ \\t]*(?P<t1>@IDENT@)[ \\t]*\\+[ \\t]*(?P=dlo)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t0>@IDENT@)[ \\t]*=[ \\t]*(?P=t0)[ \\t]*\\+[ \\t]*(?P=dhi)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=sum)[ \\t]*<[ \\t]*(?P=dlo)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=t1)[ \\t]*=[ \\t]*(?P=sum)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=now)|(?P=lo)|(?P=hi)|(?P=dlo)|(?P=dhi)|(?P=sum))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b0",
+            "from": [
+              "b1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t0",
+            "from": [
+              "t1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{t0} += {call} - {b0};",
+      "drop_unused": [
+        "now",
+        "lo",
+        "hi",
+        "dlo",
+        "dhi",
+        "sum"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:u32|s32)[ \\t]+@SAME:t0@(?=[ \\t]*;)",
+      "replace": "extern u64 {same:t0}",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:u32|s32)[ \\t]+@SAME:b0@(?=[ \\t]*;)",
+      "replace": "extern u64 {same:b0}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "split_u64_elapsed_accumulate"
+  }
+}
