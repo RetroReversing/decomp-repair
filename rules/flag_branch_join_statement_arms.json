@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "flag_branch_join_statement_arms",
+  "description": "A flag set to a constant before an `if` with no `else` (`v = A; if (c) { v = B; }`) and followed by one plain assignment (`w = e;`), written as an `if`/`else` that sets the flag and then makes that assignment in each arm (`if (c) { v = B; w = e; } else { v = A; w = e; }`): the same statements on every path. GCC 2.7.2's jump pass turns `v = A; if (c) v = B;` (and an if/else with one set in each arm) into a branchless store-flag (`slti`), where the target keeps the branch with one constant set in its delay slot and the other right after it (`slti; beqz; move $t2, $zero; addiu $t2, $zero, 1`). With a second statement in each arm no store-flag is made, and after reload cross-jumping merges the two copies of `w = e;` back into one (here a load read once through its own strength-reduced pointer, as the target has it). When the flag is declared `s16`/`u16`/`s8`/`u8` in the function and assigned nowhere else, the first site also declares it `s32` (only constants are stored in it, so its values are unchanged): the narrow flag took the argument register it is later copied to. Taken only where the target has the kept branch. Case: a 627-instruction N64 race-setup state handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a ring-slot loop choosing a player side: 2231 -> 495 with the arms alone, 0 with the `s32` flag.",
+  "archs": [
+    "mips"
+  ],
+  "families": [
+    "flag_branch_join_statement_arms"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?:s16|u16|s8|u8|short|char|unsigned char|unsigned short|signed char)(?P<ds>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=v)[ \\t]?(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b(?P=v)[ \\t]?(?:\\+\\+|--)|(?:\\+\\+|--)(?P=v)\\b|&[ \\t]?(?P=v)\\b)[\\s\\S])*?)(?P<pre>[;{}][ \\t]*\\n)(?P<ind>[ \\t]*)(?P=v)\\s*=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^;{}])*)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+);(?P<tail>(?:(?!\\b(?P=v)[ \\t]?(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b(?P=v)[ \\t]?(?:\\+\\+|--)|(?:\\+\\+|--)(?P=v)\\b|&[ \\t]?(?P=v)\\b)[\\s\\S])*)\\Z",
+      "replace": "{dl}s32{ds}{v};{mid}{pre}{ind}if ({c:strip}) {\n{ind}    {v} = {b};\n{ind}    {w} = {e:strip};\n{ind}} else {\n{ind}    {v} = {a};\n{ind}    {w} = {e:strip};\n{ind}}{tail}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|blez|bgtz|bltz|bgez) [^\\n]+\\n(?:addu|addiu|or|ori) (?P<r>\\$\\w+), \\$zero, [^\\n]+\\n(?:addu|addiu|or|ori) (?P=r), \\$zero, [^\\n]+$"
+        }
+      ]
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<ind>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^;{}])*)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+);",
+      "replace": "{pre}{ind}if ({c:strip}) {\n{ind}    {v} = {b};\n{ind}    {w} = {e:strip};\n{ind}} else {\n{ind}    {v} = {a};\n{ind}    {w} = {e:strip};\n{ind}}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|blez|bgtz|bltz|bgez) [^\\n]+\\n(?:addu|addiu|or|ori) (?P<r>\\$\\w+), \\$zero, [^\\n]+\\n(?:addu|addiu|or|ori) (?P=r), \\$zero, [^\\n]+$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_branch_join_statement_arms"
+  }
+}
