@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "found_else_step_forever_counted_for",
+  "description": "A walk of a table written as `c = 0; p = &G; for (;;) { if (found) { ..; return X; } else { c += 1; p += N; if (c >= K) { return E; } continue; } break; }`, written as the counted `for (c = 0; c < K; c++) { p = &G + c * N; if (found) { ..; return X; } } return E;` it came from. The loop only leaves by the two returns, so it is the same program. The indexed form lets loop.c build the pointer and the hoisted constants in the target's order. Case: m2c's draft of a 65-instruction N64 free-record claim (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g) over a 25-entry table, 805 -> 230 alone, 0 with m2c_single_word_copy_loop_for.",
+  "families": [
+    "found_else_step_forever_counted_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<base>&\\s*@IDENT@)\\s*;\\s*for\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{\\s*if\\s*\\((?P<cond>[^{};]+)\\)\\s*\\{(?P<body>@BODY@)\\breturn\\s+(?P<x>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P=p)\\s*\\+=\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*>=\\s*(?P<k>0x[0-9A-Fa-f]+U?|\\d+U?)\\s*\\)\\s*\\{\\s*return\\s+(?P<e>[^;{}]+);\\s*\\}\\s*continue\\s*;\\s*\\}\\s*break\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}for ({c} = 0; {c} < {k}; {c}++) {\n{ind}    {p} = {base} + {c} * {n};\n{ind}    if ({cond:strip}) {{body}return {x};\n{ind}    }\n{ind}}\n{ind}return {e};"
+    }
+  ],
+  "children": {
+    "all": "found_else_step_forever_counted_for"
+  }
+}
