@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "loop_step_saved_copy_forward",
+  "families": [
+    "loop_step_saved_copy_forward"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@)\\s*=\\s*\\(\\s*s16\\s*\\)\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<pre>[\\s\\S]*?)^[ \\t]*(?P=v)\\s*=\\s*(?P<s>@IDENT@)\\s*;[ \\t]*\\n(?P<head>[\\s\\S]*?)\\(\\s*s16\\s*\\)\\s*(?P=v)\\b(?P<tail>[\\s\\S]*?)(?P=s)\\s*\\+=\\s*(?P=c)\\s*;(?P<after>[\\s\\S]*)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": "{pre}{head}(s16) {s}{tail}{s} += {v};{after}"
+    }
+  ],
+  "children": {
+    "all": "loop_step_saved_copy_forward"
+  }
+}
