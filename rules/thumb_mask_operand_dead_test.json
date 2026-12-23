@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "id": "thumb_mask_operand_dead_test",
+ "description": "A u8/u16 value loaded into a local and ANDed into a mask (`t = *(u8 *)(q + 0xC); base &= t;`), where the target keeps it in a register of its own that the local's later life also uses (`ldrb r3, [r2, #0xc]; ands r1, r3; movs r3, #0`) and ours folds the load into the `ands` and gives the local's other value another register: the source tested a bit above the value in between (`if (t & 0x10000) base = 0;`), which is never true for a byte or halfword and compiles to nothing, but the two uses keep cse from dropping the local, so it dies twice and global.c allocates it. A GBA animation setter, old_agbcc -mthumb-interwork -O2: 800 -> 0 from the typed source.",
+ "families": [
+  "thumb_mask_operand_dead_test"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 121,
+ "gate": [
+  {
+   "asm_has": [
+    "ands"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?P<pre>\\b(?:u8|u16|u32|s32|int)[ \\t]+(?:[^;*(){}=\\n]*,[ \\t]*)?(?P<t>@IDENT@)[ \\t]*[;,=][\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=t)[ \\t]*=[ \\t]*(?P<read>\\*[ \\t]*\\([ \\t]*(?:u8|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?:@PARENS@|@IDENT@)|M2C_FIELD\\([^,;()\\n]+,[ \\t]*(?:u8|u16)[ \\t]*\\*[ \\t]*,[^,;()\\n]+\\))[ \\t]*;[ \\t\\n]*(?P<m>@IDENT@)[ \\t]*&=[ \\t]*(?P=t)[ \\t]*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "m",
+      "from": [
+       "t"
+      ]
+     }
+    },
+    {
+     "declared_type": {
+      "group": "m",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{pre}{lead}{t} = {read};\n{lead}if ({t} & 0x10000) {m} = 0;\n{lead}{m} &= {t};"
+  }
+ ],
+ "children": {
+  "all": "thumb_mask_operand_dead_test"
+ }
+}
