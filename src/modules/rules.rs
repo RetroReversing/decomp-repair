@@ -4,6 +4,8 @@
 //! `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
 //! Added since: `"row_table": {"table", "row", "element"?}` on a body site, one read of a flat table at `row * K`: the
 //! table's `extern T NAME[];` becomes `NAME[][K]` when every mention of it is such a read (`row_declaration`).
+//! Also: a site's `"declare": text` adds a local declaration (its `{group}`s filled) at the head of the body, after the
+//! leading declarations, for a value the site's replacement names (a fresh local a rewrite introduces).
 //! Also: a site's `"drop_unused": [group]` removes a folded local's declaration once nothing else names it,
 //! `"children": {"require_all_sites": true}` makes no child unless every site edited, and `declared_type` kind
 //! `"byte_array"` is an `extern u8 name[];` above the function.
@@ -240,6 +242,9 @@ pub struct SiteSpec {
     pub drop_unused: Vec<String>,
     /// `"required"`: the other sites only make sense beside this one, so no child unless it made an edit.
     pub required: bool,
+    /// `"declare"`: a local declaration, `{group}`s filled from the site's match, put at the head of the function's body
+    /// after its leading declarations (once, however many matches name the same text).
+    pub declare: Option<Text>,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -556,6 +561,32 @@ fn carried(source: &[char], clean: &[char], marks: &[Hidden], from: usize, to: u
 }
 
 /// `apply(rule, source, name, asm, header)`: `[(family, source)]`; `None` when a pattern is one pyre cannot compile.
+/// Where a declaration goes at the head of a body: the start of its first line that is not blank and does not declare a
+/// local (`T name;`, `T *a, b[4];`, `T name = value;`), so it follows the leading declarations, as C89 asks.
+fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
+    let decl = re(r"^[ \t]*(?:(?:struct|union|enum|unsigned|signed|const|volatile|register|static)\s+)*[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)?[\s*]+[A-Za-z_]\w*\s*(?:\[[^\]\n]*\]\s*)*(?:=[^;\n]*)?(?:,[\s*]*[A-Za-z_]\w*\s*(?:\[[^\]\n]*\]\s*)*(?:=[^;\n]*)?)*;[ \t]*$");
+    let statement = re(r"^\s*(?:return|goto|break|continue|case|default|else|do|if|while|for|switch)\b");
+    let mut at = opening + 1;
+    // the rest of the brace's own line
+    while at < end && clean[at] != '\n' {
+        if !clean[at].is_whitespace() {
+            return opening + 1;
+        }
+        at += 1;
+    }
+    at += 1;
+    while at < end {
+        let stop = clean[at..end].iter().position(|&c| c == '\n').map_or(end, |p| at + p);
+        let line = &clean[at..stop];
+        let blank = line.iter().all(|c| c.is_whitespace());
+        if !blank && (statement.search(line, 0).is_some() || decl.search(line, 0).is_none()) {
+            return at;
+        }
+        at = stop + 1;
+    }
+    opening + 1
+}
+
 pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
     let mut compiled: Vec<(Regex, &SiteSpec)> = vec![];
     for site in &rule.sites {
@@ -596,6 +627,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     // (the edit's start, its site), and the locals the sites fold away
     let mut taken_by: Vec<(usize, usize)> = vec![];
     let mut folded: Vec<Text> = vec![];
+    // (the edit's start, the declaration its site adds at the head of the body)
+    let mut declared: Vec<(usize, Text)> = vec![];
     for (number, (pattern, site)) in compiled.iter().enumerate() {
         let spans: Vec<(usize, usize)> = match site.place {
             Place::Body => vec![(part.opening, part.end)],
@@ -699,6 +732,20 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     folded.push(name);
                 }
             }
+            if let Some(declare) = &site.declare {
+                let mut text: Text = vec![];
+                let mut at = 0;
+                for t in finditer(&template_re, declare, 0, declare.len()) {
+                    text.extend_from_slice(&declare[at..t[0].unwrap()]);
+                    let gname: String = declare[t[2].unwrap()..t[3].unwrap()].iter().collect();
+                    if let Some((a, b)) = pattern.names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
+                        text.extend_from_slice(strip(&carried(source, &part.clean, &marks, a, b)));
+                    }
+                    at = t[1].unwrap();
+                }
+                text.extend_from_slice(&declare[at..]);
+                declared.push((start, text));
+            }
             found.push((start, hit[1].unwrap(), out));
             first_captured.push((start, captured));
             taken.push((start, hit[1].unwrap()));
@@ -742,10 +789,36 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             proto.push((top, top, fill_captures(text, captured)));
         }
     }
+    declared.retain(|(start, _)| found.iter().any(|e| e.0 == *start));
+    let head = if declared.is_empty() { part.opening + 1 } else { body_head(&part.clean, part.opening, part.end) };
+    let indent: Text = {
+        let line = part.clean[head..].iter().take_while(|&&c| c == ' ' || c == '\t').count();
+        if line == 0 { cs("    ") } else { part.clean[head..head + line].to_vec() }
+    };
+    // The declarations of a set of edits, each text once, as one insertion at the head of the body.
+    let heads = |starts: &[usize]| -> Vec<Edit> {
+        let mut texts: Vec<&Text> = vec![];
+        for (start, text) in &declared {
+            if starts.contains(start) && !texts.contains(&text) {
+                texts.push(text);
+            }
+        }
+        if texts.is_empty() {
+            return vec![];
+        }
+        let mut lines: Text = vec![];
+        for text in texts {
+            lines.extend_from_slice(&indent);
+            lines.extend_from_slice(text);
+            lines.push('\n');
+        }
+        vec![(head, head, lines)]
+    };
     let family = |t: &Text| t.iter().collect::<String>();
     let mut out = vec![];
     if !rule.all_family.is_empty() {
         let mut edits = found.clone();
+        edits.extend(heads(&found.iter().map(|e| e.0).collect::<Vec<_>>()));
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
         edits.sort();
@@ -755,6 +828,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         if found.len() > *over {
             for site in found.iter().take(*most) {
                 let mut edits = vec![site.clone()];
+                edits.extend(heads(&[site.0]));
                 edits.extend(proto.iter().cloned());
                 out.push((family(fam), without_unused(edit(source, &edits), name, &folded)));
             }
@@ -820,6 +894,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     row_table: None,
                     required: false,
                     drop_unused: vec![],
+                    declare: None,
                 }
             })
             .collect(),

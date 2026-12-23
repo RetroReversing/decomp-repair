@@ -215,7 +215,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -254,6 +254,21 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .collect();
     if site.get("required").is_some_and(|v| !matches!(v, Json::Bool(_))) {
         out.push("\"required\" is true or false".into());
+    }
+    if let Some(declare) = site.get("declare") {
+        match declare.as_str() {
+            Some(text) if !text.trim().is_empty() && text.trim_end().ends_with(';') && !text.contains('\n') => {
+                let names: Vec<String> = template_names(&text.chars().collect::<Vec<char>>())
+                    .into_iter()
+                    .filter(|name| !compiled.names.contains_key(name))
+                    .collect();
+                out.extend(names.into_iter().map(|name| format!("\"declare\" names {{{name}}}, which \"match\" has no group for")));
+                if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
+                    out.push("\"declare\" is for a site in the body".into());
+                }
+            }
+            _ => out.push("\"declare\" is one line declaring a local, ending in `;` (`u8 *p = {base} + {k};`)".into()),
+        }
     }
     if let Some(drop) = site.get("drop_unused") {
         let groups = drop.as_array().filter(|g| !g.is_empty() && g.iter().all(|g| group_known(g, &compiled)));
@@ -590,6 +605,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             }),
             drop_unused: texts(site.get("drop_unused").unwrap_or(&Json::Null)),
             required: matches!(site.get("required"), Some(Json::Bool(true))),
+            declare: site.get("declare").and_then(Json::as_str).map(chars),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
