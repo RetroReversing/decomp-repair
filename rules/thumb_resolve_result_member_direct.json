@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_result_member_direct",
+  "description": "m2c's handle resolve of a call's result (`r = f(); r = resolve_entry((u16 **)&r, &base); M2C_FIELD(r, u8 *, N) |= K;`) where the target updates the byte through the resolve's own result register (`adds r0, r0, r1; adds r0, #N; ldrb`): the source never stored the resolved handle back; it wrote one member update through the helper's result (`((Obj *)resolve(..))->m |= K;`). Only for an m2c local that is not read afterwards, in a source with no `for`, `goto` or looping `while`. A GBA object's spawn state (old_agbcc): 655 -> 10, then thumb_handle_resolve_bit16_guard reaches 0.",
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    },
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "families": [
+    "thumb_resolve_result_member_direct"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*u16[ \\t]*\\*[ \\t]*(?P<var>(?:temp|var)_\\w+)[ \\t]*;(?![\\s\\S]*(?:\\bfor\\b|\\bgoto\\b|\\bwhile[ \\t\\n]*\\([ \\t]*(?:[^0 \\t]|0[^) \\t])))[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([ \\t]*(?:\\([ \\t]*u16[ \\t]*\\*\\*[ \\t]*\\)[ \\t]*)?&(?P=var)[ \\t]*,[^;{}]*\\))[ \\t]*;[ \\t\\n]*M2C_FIELD[ \\t]*\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*(?P<type>u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?P=type)[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*(?P<op>[|&^])[ \\t]*M2C_FIELD[ \\t]*\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*(?P=type)[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b(?P=var)\\b)",
+      "replace": "{head}{lead}((struct { u8 rr_pad[{off}]; {type} rr_field; } *){call})->rr_field {op}= {k};"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*u16[ \\t]*\\*[ \\t]*(?P<var>(?:temp|var)_\\w+)[ \\t]*;(?![\\s\\S]*(?:\\bfor\\b|\\bgoto\\b|\\bwhile[ \\t\\n]*\\([ \\t]*(?:[^0 \\t]|0[^) \\t])))[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([ \\t]*(?:\\([ \\t]*u16[ \\t]*\\*\\*[ \\t]*\\)[ \\t]*)?&(?P=var)[ \\t]*,[^;{}]*\\))[ \\t]*;[ \\t\\n]*M2C_FIELD[ \\t]*\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*(?P<type>u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?P=type)[ \\t]*\\)[ \\t]*)?\\([ \\t]*M2C_FIELD[ \\t]*\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*(?P=type)[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)[ \\t]*(?P<op>[|&^])[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b(?P=var)\\b)",
+      "replace": "{head}{lead}((struct { u8 rr_pad[{off}]; {type} rr_field; } *){call})->rr_field {op}= {k};"
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_result_member_direct"
+  }
+}
