@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_bitwise_float_word_temp",
+  "description": "m2c holds a float field read as a word in an `s32` temp and bit-casts it at every use (`t = M2C_FIELD(p, s32 *, K); if (!(M2C_BITWISE(f32, t) <= x)) M2C_FIELD(p, s32 *, K) = M2C_BITWISE(s32, (M2C_BITWISE(f32, t) - x));`), which with the draft's macro converts the integer instead: the temp and both accesses written as `f32`. Case: an N64 racing game's sound slot tick (KMC GCC 2.7.2 -O2 -g), a countdown of each slot's remaining life.",
+  "families": [
+    "m2c_bitwise_float_word_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\) = M2C_BITWISE\\(s32, \\(M2C_BITWISE\\(f32, (?P<t>@IDENT@)\\) (?P<op>[-+*]) (?P<x>@IDENT@)\\)\\);",
+      "replace": "M2C_FIELD({p}, f32 *, {k}) = {t} {op} {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<t>temp_\\w+);(?P<mid>[\\s\\S]*?\\b(?P=t) = M2C_FIELD\\((?:@IDENT@), )s32 \\*(?P<tail>, \\w+\\);\\s*if \\(!?\\(?)M2C_BITWISE\\(f32, (?P=t)\\)",
+      "replace": "{lead}f32 {t};{mid}f32 *{tail}{t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_bitwise_float_word_temp",
+    "require_all_sites": true
+  }
+}
