@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "or_simple_compare_tail_group",
+  "description": "An `if (A || B || x == K || (C && D))` whose last two disjuncts are a comparison of plain operands and a parenthesised `&&`, written with those two grouped: `if (A || B || (x == K || (C && D)))`. Same program. GCC 2.7.2's fold_truthop (fold-const.c, BRANCH_COST >= 2) evaluates the right-hand comparison of an `||` unconditionally when its operands are simple (a parameter or local and a constant), so the left-nested chain folds `B || x == K` into `sltiu`/`xori`/`or` and one branch, where the target branches on each test (`beq $v1, $v0, ..` then `beql $v0, $zero, ..`). Grouped, the right-hand side of every `||` is another `||` or an `&&`, never a comparison, and each test keeps its own branch. The `&&` twin is branch_shape_repairs' andif_simple_compare_nest. Case: a 200-instruction N64 palette loader (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 940 -> 0 as the last step.",
+  "families": [
+    "or_simple_compare_tail_group"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<pre>\\|\\|[ \\t]*)(?P<c>@IDENT@[ \\t]*(?:==|!=|<=|>=|<|>)[ \\t]*(?:@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)))[ \\t]*\\|\\|[ \\t]*\\((?P<d>[^(){};|\\n]*&&[^(){};|\\n]*)\\)(?P<post>[ \\t]*\\))",
+      "replace": "{pre}({c} || ({d})){post}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "or_simple_compare_tail_group",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
