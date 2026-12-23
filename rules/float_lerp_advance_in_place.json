@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "float_lerp_advance_in_place",
+  "description": "A lerp written inside a larger expression, `(s32)((x + ((y - x) * t)) * K)`, with `x` an f32 local nothing reads afterwards, written as `x += (y - x) * t;` on its own line and `x` used in the expression. GCC then adds into `x`'s own float register. Case: a 171-instruction N64 palette fade (KMC GCC 2.7.2 -O2 -g), three channels packed into one halfword: all three 80 -> 0 (one alone 30, 105 and 80).",
+  "families": [
+    "float_lerp_advance_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>[^\\n;{}]*=[^\\n;{}]*?)\\((?P<x0>@IDENT@)[ \\t]*\\+[ \\t]*\\(\\((?P<y0>@IDENT@)[ \\t]*-[ \\t]*(?P=x0)\\)[ \\t]*\\*[ \\t]*(?P<t0>@IDENT@)\\)\\)(?P<g1>[^\\n;{}]*?)\\((?P<x1>@IDENT@)[ \\t]*\\+[ \\t]*\\(\\((?P<y1>@IDENT@)[ \\t]*-[ \\t]*(?P=x1)\\)[ \\t]*\\*[ \\t]*(?P<t1>@IDENT@)\\)\\)(?P<g2>[^\\n;{}]*?)\\((?P<x2>@IDENT@)[ \\t]*\\+[ \\t]*\\(\\((?P<y2>@IDENT@)[ \\t]*-[ \\t]*(?P=x2)\\)[ \\t]*\\*[ \\t]*(?P<t2>@IDENT@)\\)\\)(?P<tail>(?:(?!\\b(?:(?P=x0)|(?P=x1)|(?P=x2))\\b)[^\\n;{}])*;)(?=(?:(?!\\b(?:(?P=x0)|(?P=x1)|(?P=x2))\\b)[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x0",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x1",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x2",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{ind}{x0} += ({y0} - {x0}) * {t0};\n{ind}{x1} += ({y1} - {x1}) * {t1};\n{ind}{x2} += ({y2} - {x2}) * {t2};\n{ind}{head}{x0}{g1}{x1}{g2}{x2}{tail}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>[^\\n;{}]*=[^\\n;{}]*?)\\((?P<x0>@IDENT@)[ \\t]*\\+[ \\t]*\\(\\((?P<y0>@IDENT@)[ \\t]*-[ \\t]*(?P=x0)\\)[ \\t]*\\*[ \\t]*(?P<t0>@IDENT@)\\)\\)(?P<tail>(?:(?!\\b(?:(?P=x0))\\b)[^\\n;{}])*;)(?=(?:(?!\\b(?:(?P=x0))\\b)[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x0",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{ind}{x0} += ({y0} - {x0}) * {t0};\n{ind}{head}{x0}{tail}"
+    }
+  ],
+  "children": {
+    "all": "float_lerp_advance_in_place"
+  }
+}

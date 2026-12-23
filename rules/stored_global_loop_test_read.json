@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "stored_global_loop_test_read",
+  "description": "A value stored to a global and then tested inside a loop (`G = v; .. for (..) { if (v > 0)`), with no call and no other naming of either between, written with the test reading the global, `if (G > 0)`. GCC 2.7.2 forwards the stored value, hoists it out of the loop and keeps a second register copy of it (`move $a1, $a0` at entry, `move $t2, $a1` before the loop), where the plain parameter has one. Case: a 171-instruction N64 palette fade (KMC GCC 2.7.2 -O2 -g): 190 -> 0 on the finished source, 270 -> 80 on the source before the lerp step.",
+  "families": [
+    "stored_global_loop_test_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?:(?!\\b(?:(?P=g)|(?P=p))\\b|\\w\\()[\\s\\S])*?\\bfor[ \\t]*\\([^\\n]*\\{[ \\t]*\\n(?:(?!\\b(?:(?P=g)|(?P=p))\\b|\\w\\()[\\s\\S])*?\\bif[ \\t]*\\([ \\t]*)(?P=p)(?=[ \\t]*(?:<=|>=|==|!=|<|>)[^\\n]*\\{)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{g}"
+    }
+  ],
+  "children": {
+    "all": "stored_global_loop_test_read"
+  }
+}
