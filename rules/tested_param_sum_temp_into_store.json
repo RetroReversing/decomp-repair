@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "tested_param_sum_temp_into_store",
+  "description": "m2c's float temporary for a parameter plus a constant, computed early, stored to a global later and then tested (`t = arg0 + 0.045f; ...; G = t; if (t > 1.0f) { G = 1.0f; }`), written as the game did: the sum computed in the store and the global tested (`G = arg0 + 0.045f; if (G > 1.0f)`). Offered only when no call, loop or jump lies between, the parameter is not reassigned, the global is not named between the store and the test, and the temporary is not read after it. Offered for the first such temporary only, so a greedy chain takes the channels of a multi-channel clamp in their order (a later channel alone leaves the chain at a worse step). An N64 racing game's colour setter (KMC GCC 2.7.2, -O2 -g): 1255 -> 950 -> 40 -> 0 over its three channels.",
+  "families": [
+    "tested_param_sum_temp_into_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>arg\\d+ [-+*] \\d+\\.\\d+f?);[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|\\b(?:for|while|goto|return|switch|case)\\b|\\barg\\d ?(?:[-+*/]?=(?!=)|\\+\\+|--))[^\\0])*?)(?:do \\{ )?(?P<g>D_[0-9A-Fa-f]+) = (?P=t);(?: \\} while \\(0\\);)?(?P<m1>(?:(?!\\b(?P=t)\\b|\\b(?P=g)\\b|\\b(?:for|while|do|goto|return|switch|case)\\b|(?<!\\bif )\\()[^\\0])*?)(?P<head>\\bif \\()(?P=t)(?P<cmp> [<>]=? )(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}{g} = {e};{m1}{head}{g}{cmp}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "tested_param_sum_temp_into_store",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
