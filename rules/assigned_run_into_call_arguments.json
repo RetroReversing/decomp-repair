@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "assigned_run_into_call_arguments",
+  "families": [
+    "assigned_run_into_call_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 900,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<x>(?:F|M2C_FIELD)@PARENS@|[\\w.>\\[\\]-]+);\\n[ \\t]*(?P<b>@IDENT@) = (?P<y>(?:F|M2C_FIELD)@PARENS@|[\\w.>\\[\\]-]+);\\n[ \\t]*(?P<c>@IDENT@) = (?P<z>(?:F|M2C_FIELD)@PARENS@|[\\w.>\\[\\]-]+);\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=a), (?P=b), (?P=c)(?=[,)])",
+      "replace": "{lead}{fn}({x}, {y}, {z}",
+      "must_vanish": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<x>(?:F|M2C_FIELD)@PARENS@|[\\w.>\\[\\]-]+);\\n[ \\t]*(?P<b>@IDENT@) = (?P<y>(?:F|M2C_FIELD)@PARENS@|[\\w.>\\[\\]-]+);\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=a), (?P=b)(?=[,)])",
+      "replace": "{lead}{fn}({x}, {y}",
+      "must_vanish": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "assigned_run_into_call_arguments"
+  }
+}
