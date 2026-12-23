@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "unknown_symbol_byte_offset_float",
+  "description": "m2c declares a table it can't type `extern M2C_UNK X;` and writes an indexed float read as `*(&X + off)` with `off` in bytes, but the pointer arithmetic on the declared word scales it by four (`sll $v0, $v0, 8` where the target has `sll $v0, $v0, 6`), also after `unknown_extern_float_load` retypes it f32. When the target loads it with lwc1 through `%lo(X)($reg)`, the offset is added to the address in bytes: `*(f32 *)((u8 *)&X + off)`. All sites in one child, since each scaled index keeps the score high by itself. Case: a 104-instruction N64 effect placement (KMC GCC 2.7.2 -O2 -g) reading a sine table and two offset tables; five reads, then store_value_before_stores reaches 0.",
+  "families": [
+    "unknown_symbol_byte_offset_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<sym>@IDENT@) \\+ (?P<off>[A-Za-z_]\\w*|\\([^;\\n]*?\\))\\)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(f32 *)((u8 *)&{sym} + {off})"
+    }
+  ],
+  "children": {
+    "all": "unknown_symbol_byte_offset_float"
+  }
+}
