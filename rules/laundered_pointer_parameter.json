@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "laundered_pointer_parameter",
+  "description": "A pointer parameter an earlier search typed as a narrow integer and laundered back into a pointer local (`do { p = (void *)(u16)x; } while (0);`, `p = (T *)x;`): the parameter is the pointer, so the narrowing `andi $a0, $a0, 0xffff` the target lacks goes away, and the old name becomes a plain local where the body reuses it. A second child also reads the u16/s16 at byte 2 of it as an element (`((u16 *)p)[1]`). Case: an N64 display-list rectangle filler (SN GCC 2.8.1 -G0 -mips3 -O2): 100 -> 235 with the pointer alone, 100 with the element read alone, 0 together.",
+  "families": [
+    "laundered_pointer_parameter",
+    "laundered_pointer_parameter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:do\\s*\\{\\s*)?(?P<x>@IDENT@)\\s*=\\s*\\(\\s*(?P<ptr>\\w+)\\s*\\*\\s*\\)\\s*(?:\\(\\s*(?:u16|u32|s32)\\s*\\)\\s*)?(?P<p>@PARAM0@)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<narrow>u16|s16|u8|s8)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "declare": "{type_of:narrow} {p};",
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "(?P<narrow>u16|s16|u8|s8)\\s+@SAME:p@(?=\\s*[,)])",
+      "replace": "void *{same:x}"
+    },
+    {
+      "match": "^[ \\t]*\\w+\\s*\\*\\s*@SAME:x@\\s*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>u16|s16)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*@SAME:x@\\s*\\+\\s*2\\s*\\)",
+      "replace": "(({t} *){same:x})[1]"
+    }
+  ],
+  "children": {
+    "all": "laundered_pointer_parameter"
+  }
+}
