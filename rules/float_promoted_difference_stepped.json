@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_promoted_difference_stepped",
+  "description": "m2c's one-expression reading of a float local stepped three times, the last step against a double, `v = (f32) ((f64) (((f32) x * K) - y) - D);`, written as the statements it was, `v = (f32) x * K; v -= y; v -= D;`. The float operations and their widths are unchanged. KMC GCC 2.7.2 (-O2 -g) keeps the whole chain in `v`'s register (`mul.s $f4, $f0, $f2; sub.s $f4, $f4, $f20; ...; cvt.s.d $f4, $f0`), where the one expression takes a fresh register for the product and the difference and shifts every float register after it. An N64 racing game's countdown fade went 200 -> 50 with this edit alone, and the library's chain then reaches 0.",
+  "families": [
+    "float_promoted_difference_stepped",
+    "float_promoted_difference_stepped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.d",
+        "add.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(f32\\)\\s*\\(\\s*\\(f64\\)\\s*\\(\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<a>\\(\\s*\\(f32\\)\\s*@IDENT@\\s*\\*\\s*[\\w.]+\\s*\\)|@IDENT@)\\s*(?P<o1>[-+])\\s*(?P<b>@IDENT@)\\s*\\)\\s*(?P<o2>[-+])\\s*(?P<c>@IDENT@|[0-9]+\\.[0-9]+)\\s*\\)\\s*;",
+      "replace": "{lead}{v} = {a:strip};\n{lead}{v} {o1}= {b};\n{lead}{v} {o2}= {c};"
+    }
+  ],
+  "children": {
+    "all": "float_promoted_difference_stepped",
+    "each": {
+      "family": "float_promoted_difference_stepped_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
