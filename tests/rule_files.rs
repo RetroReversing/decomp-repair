@@ -1240,3 +1240,17 @@ fn an_asm_match_is_chosen_by_what_holds_of_it() {
     assert_eq!(rule.apply(source, "f", asm, ""), [("off_table".to_string(), "void f(void) {\n    AT(D_80002000, 0x24) = 1;\n}\n".to_string())]);
     assert!(rule.apply("void f(void) {\n    D_80002028 = 1;\n}\n", "f", asm, "").is_empty());
 }
+
+#[test]
+fn a_store_the_draft_lost_beside_a_table_is_written_back() {
+    let asm = "addiu $t1, $t1, %lo(D_800D42B4)\nli $t0, 8\nsh $t0, 0xCC($t1)\naddiu $t7, $t7, %lo(D_800D42B4)\nli $t9, 8\nsh $t9, 0x104($t7)\n";
+    let got = applied("symbol_store_table_offset_lost_twin", "void f(void) {\n    D_800D43B8 = 8;\n}\n", asm);
+    assert_eq!(got[0].1, "void f(void) {\n    (*(s16 *)((s8 *)D_800D42B4 + 0xCC)) = 8;\n    (*(s16 *)((s8 *)D_800D42B4 + 0x104)) = 8;\n}\n");
+}
+
+#[test]
+fn two_literal_counters_and_two_bodies_become_one_unit_counter_loop() {
+    let source = "void f(u8 *p) {\n    s32 j;\n    s32 k;\n    u8 v;\n    for (j = -16, k = -14; k != 18; j += 4, k += 4) {\n        v = g(j);\n        *p++ = v;\n        v = g(k);\n        *p++ = v;\n    }\n}\n";
+    let got = applied("unrolled_twice_literal_counters_unit_for", source, "");
+    assert!(got[0].1.contains("for (j = 0; j < 16; j++, p++) {\n        v = g(") && got[0].1.contains("*p = v;") && !got[0].1.contains("k"), "{}", got[0].1);
+}
