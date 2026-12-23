@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "resolve_entry_second_branch_copy",
+  "description": "A loop over a table of handles, m2c's draft: `h = resolve_entry((u16 **)&t, (u32 *)&BASE); if (f(h, ..)) { .. } else if (g(h, ..)) { *(u8 *)h |= K; .. }`. The target keeps the resolved value in two registers: the first call and its store use one, the second call and the flag the other. The helper is opened at the call, with the base's address in its own local, the second branch reads a copy, and a later `h = 0;` keeps the first name the value's own; the slot's address is summed from the scaled index and the stepped base. The four only pay together (the first alone scores 1712, the second 1727; GBA, old_agbcc -mthumb-interwork -O2 -fno-gcse -fno-cse-follow-jumps -fno-cse-skip-blocks, 1992 -> 0; under the default flags it scores worse than the draft).",
+  "families": [
+    "resolve_entry_second_branch_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@PARAM0@)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\+[ \\t]*\\((?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4\\);[ \\t]*$",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 offset = {i} * 4;\n{lead}    u32 word = (u32){p};\n{lead}    word += {k};\n{lead}    {t} = (void *)(word + offset);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do\\s*\\{\\s*)?(?P<v>@IDENT@)[ \\t]*=[ \\t]*resolve_entry\\(\\(u16 \\*\\*\\)[ \\t]*&(?P<r>@IDENT@),[ \\t]*\\(u32 \\*\\)[ \\t]*&(?P<base>@IDENT@)\\);\\s*(?:\\}\\s*while\\s*\\(0\\);\\s*)?(?P<first>if[ \\t]*\\(@IDENT@\\([ \\t]*(?P=v)\\b[^;{}]*\\{[^{}]*\\}\\s*else if[ \\t]*\\(@IDENT@\\([ \\t]*)(?P=v)\\b(?P<mid>[^;{}]*\\{[^{}]*?)\\b(?P=v)\\b(?P<last>[^{}]*\\})(?P<close>\\s*\\})(?![\\s\\S]*\\b(?P=v)\\b)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "last",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\b(?![ \\t]*[;,])|[=(,][^;{}\\n]*\\b{v}\\b"
+          }
+        }
+      ],
+      "declare": "u16 *{v}_kept;",
+      "replace": "{lead}{\n{lead}    u32 *anchor = (u32 *)&{base};\n{lead}    u32 word;\n{lead}    {v} = {r};\n{lead}    word = *anchor;\n{lead}    if ({v}) {\n{lead}        {v} = (u16 *)(u32)*{v};\n{lead}        if ((u32){v} & 0x10000) {v} = 0;\n{lead}        {v} = (u16 *)((u32){v} + word);\n{lead}    }\n{lead}}\n{lead}{v}_kept = {v};\n{lead}{first}{v}_kept{mid}{v}_kept{last}\n{lead}{v} = 0;{close}"
+    },
+    {
+      "in": "helpers",
+      "match": "(?P<load>entry = \\*slot;\\s*)do \\{ base = \\*anchor; \\} while \\(0\\);(?P<rest>\\s*if \\(entry\\) \\{\\s*entry = \\(u16 \\*\\)\\(u32\\)\\*entry;\\s*if \\(\\(u32\\)entry & 0x10000\\) entry = 0;\\s*entry = \\(u16 \\*\\)\\(\\(u32\\)entry \\+ base\\);\\s*\\}\\s*return entry;)",
+      "required": true,
+      "replace": "{load}base = *anchor;{rest}"
+    }
+  ],
+  "children": {
+    "all": "resolve_entry_second_branch_copy"
+  }
+}

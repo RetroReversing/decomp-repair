@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "split_value_sign_pair_shared_scratch",
+  "description": "Two values split over a halfword and a byte of one record, each stored negated when its flag bit is set (`x = (p->hi << 8) | p->lo; if (p->flags << 31) *a = -x; else *a = x; y = ..; if ((s32)(p->flags << 30) < 0) *b = -y; else *b = y;`), with the byte loads, the flags and then a copy of the record's pointer all kept in one word local, and the first halfword and test in the second value's own. GCC 2.x gives a register to the value with the most weighted references, so the merged value only takes the first scratch register when the short-lived loads share theirs across blocks; each reuse alone is worse (285 to 565 from 445). The two one-shot loops are thumb_split_word_merge_nested_fence's, needed at the same time (GBA, old_agbcc -mthumb-interwork -O2, 445 -> 0).",
+  "families": [
+    "split_value_sign_pair_shared_scratch"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<p>@IDENT@)->(?P<ah>\\w+)[ \\t]*<<[ \\t]*(?P<as>\\d+)\\)?[ \\t]*\\|[ \\t]*(?P=p)->(?P<al>\\w+);\\s*if[ \\t]*\\([ \\t]*(?P=p)->(?P<f>\\w+)[ \\t]*<<[ \\t]*(?P<at>\\d+)[ \\t]*\\)\\s*(?:\\{\\s*)?(?P<s1>[^;={}\\n]+?)[ \\t]*=[ \\t]*-(?P=x);\\s*(?:\\}\\s*)?else\\s*(?:\\{\\s*)?(?P=s1)[ \\t]*=[ \\t]*(?P=x);\\s*(?:\\}\\s*)?(?P<y>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P=p)->(?P<bh>\\w+)[ \\t]*<<[ \\t]*(?P<bs>\\d+)\\)?[ \\t]*\\|[ \\t]*(?P=p)->(?P<bl>\\w+);\\s*if[ \\t]*\\(\\(s32\\)[ \\t]*\\((?P=p)->(?P=f)[ \\t]*<<[ \\t]*(?P<bt>\\d+)\\)[ \\t]*<[ \\t]*0[ \\t]*\\)\\s*(?:\\{\\s*)?(?P<s2>[^;={}\\n]+?)[ \\t]*=[ \\t]*-(?P=y);\\s*(?:\\}\\s*)?else\\s*(?:\\{\\s*)?(?P=s2)[ \\t]*=[ \\t]*(?P=y);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "s32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "declare": "u32 {p}_word;",
+      "replace": "{lead}do {\n{lead}    {y} = {p}->{ah};\n{lead}    {x} = {y} << {as};\n{lead}    do {\n{lead}        {p}_word = {p}->{al};\n{lead}        {x} |= {p}_word;\n{lead}        {p}_word = {p}->{f};\n{lead}    } while (0);\n{lead}} while (0);\n{lead}{y} = {p}_word << {at};\n{lead}{p}_word = (u32){p};\n{lead}if ({y})\n{lead}    {s1} = -{x};\n{lead}else\n{lead}    {s1} = {x};\n{lead}{y} = (((__typeof__({p})) {p}_word)->{bh} << {bs}) | ((__typeof__({p})) {p}_word)->{bl};\n{lead}if ((s32)(((__typeof__({p})) {p}_word)->{f} << {bt}) < 0)\n{lead}    {s2} = -{y};\n{lead}else\n{lead}    {s2} = {y};"
+    }
+  ],
+  "children": {
+    "all": "split_value_sign_pair_shared_scratch"
+  }
+}

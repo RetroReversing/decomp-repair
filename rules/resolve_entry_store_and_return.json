@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "resolve_entry_store_and_return",
+  "description": "m2c's `h = f(); h = resolve_entry((u16 **)&h, (u32 *)&BASE); h->m = K;` at the end of a `void` function, where the handle is really returned: the resolve written out with one local that holds the base's address, then the base, then the constant stored, and the call's handle kept in its own variable and returned. Each step alone is worse (20, 590 and 575 from 50): the constant only leaves the first scratch register when the local it shares is live across blocks, and the returned handle only then takes the next one (GBA, old_agbcc -mthumb-interwork -O1, 50 -> 0). The helper loses the one-shot loop it no longer needs.",
+  "families": [
+    "resolve_entry_store_and_return"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;{}]*\\));[ \\t]*\\n[ \\t]*(?P=h)[ \\t]*=[ \\t]*resolve_entry\\(\\(u16 \\*\\*\\)[ \\t]*&(?P=h),[ \\t]*\\(u32 \\*\\)[ \\t]*&(?P<base>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<a>[^;={}\\n]*)\\b(?P=h)\\b(?P<b>[^;={}\\n]*)[ \\t]=[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+);\\s*(?P<close>\\}\\s*)\\Z",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{h}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{h}"
+          }
+        }
+      ],
+      "replace": "{lead}{h} = {call};\n{lead}{\n{lead}    u16 **slot = &{h};\n{lead}    u32 word = (u32)&{base};\n{lead}    u16 *entry = *slot;\n{lead}    word = *(u32 *)word;\n{lead}    if (entry) entry = (u16 *)(*entry + word);\n{lead}    word = {k};\n{lead}    {a}entry{b} = word;\n{lead}}\n{lead}return {h};\n{close}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid(?P<gap>[ \\t]+)",
+      "required": true,
+      "replace": "u16 *"
+    },
+    {
+      "in": "helpers",
+      "match": "(?P<load>entry = \\*slot;\\s*)do \\{ base = \\*anchor; \\} while \\(0\\);(?P<rest>\\s*if \\(entry\\) (?:\\{\\s*)?entry = \\(u16 \\*\\)\\(\\*entry \\+ base\\);\\s*(?:\\}\\s*)?return entry;)",
+      "required": true,
+      "replace": "{load}base = *anchor;{rest}"
+    }
+  ],
+  "children": {
+    "all": "resolve_entry_store_and_return"
+  }
+}
