@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "indexed_load_cursor_skip_split",
+  "description": "A header byte read at a constant offset from a cursor that is then stepped past it, `b = p[4]; ... p = p + 5;`, written as the three steps the game had: `p += 4; b = *p; p += 5 - 4;`. The indexed read folds the offset into the load (`lbu 4($v0)` and one `addiu 5`); KMC GCC 2.7.2 -g on an N64 display-model decoder keeps the cursor register, loads at 0 and steps by one after the load (`addiu $a1, 4; lbu 0($a1); addiu $a1, 1`), 400 -> 0 from a one-edit neighbour.",
+  "families": [
+    "indexed_load_cursor_skip_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<b>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*\\[\\s*(?P<k>(?:0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*))\\s*\\]\\s*;\\n(?P<mid>(?:[ \\t]*(?P<d>@IDENT@)\\s*=\\s*(?:\\([^()\\n]*\\))?\\s*\\*\\s*(?P<x>@IDENT@)\\s*;\\n)?)[ \\t]*(?P=p)\\s*(?:=\\s*(?P=p)\\s*\\+|\\+=)\\s*(?P<m>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "p",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "p",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p} += {k};\n{lead}{b} = *{p};\n{mid}{lead}{p} += {m} - {k};"
+    }
+  ],
+  "children": {
+    "all": "indexed_load_cursor_skip_split"
+  }
+}
