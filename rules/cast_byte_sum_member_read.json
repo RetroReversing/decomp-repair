@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "cast_byte_sum_member_read",
+  "description": "A byte read through a cast pointer sum on the right of a commutative operator, `x ^ *((u8 *)p + K)` (also `|`, `==`, `!=`), written as a read of a record's named member, `x ^ ((struct { u8 pad[K]; u8 b; } *)p)->b`. IDO (5.3 -O2 seen) puts the cast sum's load first in the operation whichever way round it is written (`xor $v1, $t7, $t6`: `lbu $t7` first), and `((u8 *)p)[K]` changes nothing; a member read keeps the written order (`xor $v1, $t6, $t7`). The stores through the same sum may stay. byte_compare_member_read is the IDO -O1 form for a local `u8 *` compared with `p[k]`. Case: an 8-instruction N64 music-track setter (`s32 diff = arg1 ^ *((u8 *)arg0 + 4); *((u8 *)arg0 + 4) = arg1; return (diff != 0) & 0xFF;`, ido-5.3 -O2 -mips2 -G 0): 5 -> 0.",
+  "families": [
+    "cast_byte_sum_member_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<op>(?<![\\^|&=!<>+\\-*/%])(?:\\^|\\||[!=]=))(?P<sp>[ \\t]*)\\*[ \\t]*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>[1-9][0-9]*|0x0*[1-9A-Fa-f][0-9A-Fa-f]*)[ \\t]*\\)(?![ \\t]*(?:\\[|=[^=]|\\+\\+|--))",
+      "replace": "{op}{sp}((struct { u8 pad[{k}]; u8 b; } *){p})->b"
+    }
+  ],
+  "children": {
+    "all": "cast_byte_sum_member_read"
+  }
+}
