@@ -304,13 +304,13 @@ fn element_type(text: &[char]) -> String {
 }
 
 /// Where `[K]` goes into the table's declaration, and `K` as the first read writes it. `None` unless the file declares
-/// it once as `extern <integer> NAME[];` before the function, the header never names it, and every other mention of the
+/// it once as `extern T NAME[];` (an integer, float or named record type: a float table of 12-byte rows) before the function, the header never names it, and every other mention of the
 /// name in the file is one of `reads`, all with one literal stride above 1 and no cast of another type: any other use
 /// (`&NAME`, `sizeof`, another stride, the address passed on) would mean something else with rows.
 fn row_declaration(clean: &[char], header: &[char], top: usize, name: &[char], reads: &[&RowRead]) -> Option<(usize, Text)> {
     let stride = literal(&reads[0].stride).filter(|&k| k > 1)?;
     let n: String = escape(name).iter().collect();
-    let declaration = format!(r"^[ \t]*extern\s+(?:(?:const|volatile)\s+)*(?P<type>{INTEGER})\s+{n}\s*(?P<open>\[)\s*\]\s*;");
+    let declaration = format!(r"^[ \t]*extern\s+(?:(?:const|volatile)\s+)*(?P<type>{INTEGER}|f32|f64|float|double|[A-Z]\w*)\s+{n}\s*(?P<open>\[)\s*\]\s*;");
     let declaration = super::rx(&[&cs(&declaration)], MULTILINE);
     let found = declaration.search(slice(clean, 0, top), 0)?;
     let group = |g: &str| declaration.names.get(g).and_then(|&k| Some((found[2 * k]?, found[2 * k + 1]?)));
