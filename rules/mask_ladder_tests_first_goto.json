@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "mask_ladder_tests_first_goto",
+  "description": "A three-arm ladder on two bit tests of one value, `if (v & A) { X } else if (v & B) { Y } else { Z }` (or m2c's `if (!(v & A)) { if (v & B) { Y } else { Z } } else { X }`), written with both tests ahead of the arms: `if (v & A) { goto x; } if (v & B) { goto y; } goto z; x: X goto end; y: Y goto end; z: Z end:;`. The target has `bnez -> X; beqz -> Z; j Y` and the arms in the order X, Y, Z, where the structured ladder gives `beqz` around X. The last test must jump to Y and fall to `goto z`: written `if (!(v & B)) { goto z; }` GCC inverts it back. Every such ladder of the body in one child (the constants name the labels). Case: an N64 racing game's stick-and-button axis reader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 175 instructions), two ladders: 2210 -> 400.",
+  "families": [
+    "mask_ladder_tests_first_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\(!\\((?P<v>@IDENT@) & (?P<a>\\w+)\\)\\) \\{\\n[ \\t]*if \\((?P=v) & (?P<b>\\w+)\\) \\{\\n(?P<y>[^{}]*?)\\n[ \\t]*\\} else \\{\\n(?P<z>[^{}]*?)\\n[ \\t]*\\}\\n(?P=ind)\\} else \\{\\n(?P<x>[^{}]*?)\\n(?P=ind)\\}$",
+      "replace": "{ind}if ({v} & {a}) {\n{ind}    goto {v}_x_{a};\n{ind}}\n{ind}if ({v} & {b}) {\n{ind}    goto {v}_y_{b};\n{ind}}\n{ind}goto {v}_z_{a};\n{v}_x_{a}:\n{x}\n{ind}goto {v}_end_{a};\n{v}_y_{b}:\n{y}\n{ind}goto {v}_end_{a};\n{v}_z_{a}:\n{z}\n{v}_end_{a}:;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<v>@IDENT@) & (?P<a>\\w+)\\) \\{\\n(?P<x>[^{}]*?)\\n(?P=ind)\\} else if \\((?P=v) & (?P<b>\\w+)\\) \\{\\n(?P<y>[^{}]*?)\\n(?P=ind)\\} else \\{\\n(?P<z>[^{}]*?)\\n(?P=ind)\\}$",
+      "replace": "{ind}if ({v} & {a}) {\n{ind}    goto {v}_x_{a};\n{ind}}\n{ind}if ({v} & {b}) {\n{ind}    goto {v}_y_{b};\n{ind}}\n{ind}goto {v}_z_{a};\n{v}_x_{a}:\n{x}\n{ind}goto {v}_end_{a};\n{v}_y_{b}:\n{y}\n{ind}goto {v}_end_{a};\n{v}_z_{a}:\n{z}\n{v}_end_{a}:;"
+    }
+  ],
+  "children": {
+    "all": "mask_ladder_tests_first_goto"
+  }
+}

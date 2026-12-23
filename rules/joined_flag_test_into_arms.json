@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "joined_flag_test_into_arms",
+  "description": "m2c's flag joined out of two arms and tested once after them, `if (c) { .. v = t & A; } else { .. v = t & B; if (t & K) { y = L; } } if (v != 0) { x = M; }`, written with the test and the store at the end of each arm (`if (t & A) { x = M; }` / `.. if (t & B) { x = M; }`): the same stores on every path. GCC 2.7.2 cross-jumps the two tests back into one `beqz` that keeps the mask in `$v0`, where the joined local takes another register. Case: an N64 racing game's stick-and-button axis reader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 175 instructions): 15 -> 10, then cross_jump_join_tail 0.",
+  "families": [
+    "joined_flag_test_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*)(?P<v>@IDENT@) = (?P<t>@IDENT@) & (?P<a>\\w+);\\n(?P<ind>[ \\t]*)\\} else \\{\\n(?P<pre>(?:[ \\t]*(?P=t) = [^\\n]*;\\n)?)(?P<body>[ \\t]*)(?P=v) = (?P=t) & (?P<b>\\w+);\\n(?P<mid>[ \\t]*if \\((?P=t) & \\w+\\) \\{\\n[ \\t]*(?P<y>@IDENT@) = [\\w.+-]+;\\n[ \\t]*\\}\\n)(?P=ind)\\}\\n(?P=ind)if \\((?P=v) != 0\\) \\{\\n[ \\t]*(?P<x>@IDENT@) = (?P<m>[\\w.+-]+);\\n(?P=ind)\\}",
+      "replace": "{head}if ({t} & {a}) {\n{head}    {x} = {m};\n{head}}\n{ind}} else {\n{pre}{mid}{body}if ({t} & {b}) {\n{body}    {x} = {m};\n{body}}\n{ind}}",
+      "where": [
+        {"group_differs": {"group": "y", "from": ["t", "v"]}},
+        {"group_differs": {"group": "x", "from": ["t", "v"]}}
+      ]
+    }
+  ],
+  "children": {
+    "all": "joined_flag_test_into_arms"
+  }
+}
