@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "packed_conversions_into_dead_parameters",
+  "description": "Three float-to-int conversions packed into the returned word (`return ((ri << 11) | (gi << 6) | (bi << 1)) & 0xFFFE;`, or the casts written in the return) kept in the function's three parameters once nothing reads those again: `arg0 = r * 32.0; arg1 = g * 32.0; arg2 = b * 32.0;`. The target converts into $v1, $a0, $a1 and builds the result in $v0, where fresh locals take $v0, $v1, $a0. All three together: one alone or two stay worse. One N64 colour packing function (KMC GCC 2.7.2 -g): 35 -> 0. A draft with the casts written in the return gets the same three statements.",
+  "families": [
+    "packed_conversions_into_dead_parameters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?![\\s\\S]*\\b(?:@PARAM0@|@PARAM1@|@PARAM2@)\\b)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<ea>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<eb>[^;{}\\n]+?);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<ec>[^;{}\\n]+?);[ \\t]*\\n(?P<m0>[ \\t]*return\\b[^;{}\\n]*?)\\b(?P=a)\\b(?P<m1>[^;{}\\n]*?)\\b(?P=b)\\b(?P<m2>[^;{}\\n]*?)\\b(?P=c)\\b(?P<m3>[^;{}\\n]*;)(?P<z>[\\s}]*)\\Z",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}@PARAM0@ = {ea};\n{i}@PARAM1@ = {eb};\n{i}@PARAM2@ = {ec};\n{m0}@PARAM0@{m1}@PARAM1@{m2}@PARAM2@{m3}{z}",
+      "drop_unused": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)return\\b(?P<m0>[ \\t]*[( \\t]*)\\(s32\\)[ \\t]*(?P<ea>@PARENS@)(?P<m1>[^;{}]*?)\\(s32\\)[ \\t]*(?P<eb>@PARENS@)(?P<m2>[^;{}]*?)\\(s32\\)[ \\t]*(?P<ec>@PARENS@)(?P<m3>[^;{}]*;)(?P<z>[\\s}]*)\\Z",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "eb",
+            "word": "arg0"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ec",
+            "word": "arg0"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ec",
+            "word": "arg1"
+          }
+        }
+      ],
+      "replace": "{i}@PARAM0@ = {ea};\n{i}@PARAM1@ = {eb};\n{i}@PARAM2@ = {ec};\n{i}return{m0}@PARAM0@{m1}@PARAM1@{m2}@PARAM2@{m3}{z}"
+    }
+  ],
+  "children": {
+    "all": "packed_conversions_into_dead_parameters"
+  }
+}
