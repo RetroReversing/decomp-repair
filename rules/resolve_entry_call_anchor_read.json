@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "resolve_entry_call_anchor_read",
+  "description": "The library's own `static inline T *resolve_entry(T **slot, u32 *anchor)` call written out as a block that reads the anchor global directly. Passing `&global` to the helper loads its address as a call argument, before the previous call's result is moved into the entry's register; read directly, the address load follows it, as in the target (GBA, old_agbcc -mthumb-interwork -O2: 210 -> 0 on a loop that resolves a handle after each call).",
+  "families": [
+    "resolve_entry_call_anchor_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*resolve_entry[0-9]*\\(\\s*\\((?P<elem>@IDENT@)\\s*\\*\\*\\)\\s*&(?P<slot>\\(\\s*@IDENT@\\s*\\)|@IDENT@)\\s*,\\s*\\(u32\\s*\\*\\)\\s*&(?P<anchor>@IDENT@)\\s*\\)\\s*;",
+      "replace": "{lead}{\n{lead}    u32 base_;\n{lead}    {v} = *({elem} **)&{slot};\n{lead}    base_ = *(u32 *)&{anchor};\n{lead}    if ({v}) {\n{lead}        {v} = ({elem} *)(u32)*{v};\n{lead}        if ((u32){v} & 0x10000) {v} = 0;\n{lead}        {v} = ({elem} *)((u32){v} + base_);\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "resolve_entry_call_anchor_read"
+  }
+}
