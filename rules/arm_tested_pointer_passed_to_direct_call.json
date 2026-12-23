@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "arm_tested_pointer_passed_to_direct_call",
+  "description": "A pointer tested against null before a call that the target makes directly (bl sub_X), where the draft calls through the pointer (the decompiler or a thunk-call repair guessed sub_X is a libgcc _call_via_rN thunk) or drops the pointer: the pointer is the call's extra last argument, still held in the register it was tested in. Case: a GBA game (old_agbcc -mthumb-interwork -O2): a 34-instruction object routine, 10 -> 0 (the callee is a 116-byte function, not a thunk); the direct call without the argument also scored 10 (ldr r0 for ldr r1).",
+  "families": [
+    "arm_tested_pointer_passed_to_direct_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cmp"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<p>@IDENT@(?:@PARENS@|->@IDENT@)?)(?P<tail>\\s*!=\\s*(?:0|NULL)\\s*\\)+\\s*\\{\\s*)(?P<sym>sub_[0-9A-Fa-f]+)\\(\\s*(?P<a0>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r1, \\[[^\\]]+\\]\\ncmp r1, #0x0+\\nbeq \\S+\\n(?:adds r[0-3], r[4-7], #0x0\\n)?(?:adds r[0-3], r[0-7], #0x0\\n)?bl {sym}$"
+        }
+      ],
+      "replace": "{p}{tail}((void (*)()) {sym})({a0}, {p});"
+    },
+    {
+      "match": "(?P<p>@IDENT@(?:@PARENS@|->@IDENT@)?)(?P<tail>\\s*!=\\s*(?:0|NULL)\\s*\\)+\\s*\\{\\s*)(?P<sym>sub_[0-9A-Fa-f]+)\\(\\s*(?P<a0>@IDENT@),\\s*(?P<a1>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r2, \\[[^\\]]+\\]\\ncmp r2, #0x0+\\nbeq \\S+\\n(?:adds r[0-3], r[4-7], #0x0\\n)?(?:adds r[0-3], r[0-7], #0x0\\n)?bl {sym}$"
+        }
+      ],
+      "replace": "{p}{tail}((void (*)()) {sym})({a0}, {a1}, {p});"
+    },
+    {
+      "match": "\\(\\(\\s*void\\s*\\(\\s*\\*\\s*\\)\\s*\\([^()]*\\)\\s*\\)\\s*(?P<ptr>@PARENS@)\\s*\\)\\s*\\(\\s*(?P<a0>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr r1, \\[[^\\]]+\\]\\ncmp r1, #0x0+\\nbeq \\S+\\n(?:adds r[0-3], r[4-7], #0x0\\n)?(?:adds r[0-3], r[0-7], #0x0\\n)?bl (?P<sym>sub_[0-9A-Fa-f]+)$"
+        }
+      ],
+      "replace": "((void (*)()) {asm:sym})({a0}, {ptr:strip})"
+    },
+    {
+      "match": "\\(\\(\\s*void\\s*\\(\\s*\\*\\s*\\)\\s*\\([^()]*\\)\\s*\\)\\s*(?P<ptr>@PARENS@)\\s*\\)\\s*\\(\\s*(?P<a0>@IDENT@),\\s*(?P<a1>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr r2, \\[[^\\]]+\\]\\ncmp r2, #0x0+\\nbeq \\S+\\n(?:adds r[0-3], r[4-7], #0x0\\n)?(?:adds r[0-3], r[0-7], #0x0\\n)?bl (?P<sym>sub_[0-9A-Fa-f]+)$"
+        }
+      ],
+      "replace": "((void (*)()) {asm:sym})({a0}, {a1}, {ptr:strip})"
+    }
+  ],
+  "children": {
+    "all": "arm_tested_pointer_passed_to_direct_call"
+  }
+}
