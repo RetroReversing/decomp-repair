@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "shared_step_label_to_else_arms",
+  "description": "m2c's `goto` form of nested guards around one cursor step: the deepest arm works and `goto`s a label, its siblings (`else { goto L; }`) do too, the last `else` holds `L: q += S;`, and the deepest fall-through ends in its own `q += S;` (the same step twice): written as the deepest `if`/`else` (a negated test turned round, the arms swapped) and one step after the guards. Case: an N64 racing game's sound slot tick (KMC GCC 2.7.2 -O2 -g): with the other rows exact this left 2 reordered rows, and it lets lockstep_pointer_fold see one step per cursor.",
+  "families": [
+    "shared_step_label_to_else_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "if \\(!\\((?P<c>[^{}\\n]+)\\)\\) \\{(?P<x>[^{}]*?)\\s*goto (?P<l>\\w+);\\s*\\}(?P<y>[^{}]*?)\\s*(?P<q>@IDENT@) \\+= (?P<s>\\w+);\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):;?\\s*(?P=q) \\+= (?P=s);\\s*\\}",
+      "replace": "if ({c}) {{y}\n} else {{x}\n}\n}\n}\n{q} += {s};"
+    },
+    {
+      "match": "if \\(!\\((?P<c>[^{}\\n]+)\\)\\) \\{(?P<x>[^{}]*?)\\s*goto (?P<l>\\w+);\\s*\\}(?P<y>[^{}]*?)\\s*(?P<q>@IDENT@) \\+= (?P<s>\\w+);\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):;?\\s*(?P=q) \\+= (?P=s);\\s*\\}",
+      "replace": "if ({c}) {{y}\n} else {{x}\n}\n}\n}\n}\n{q} += {s};"
+    },
+    {
+      "match": "if \\(!\\((?P<c>[^{}\\n]+)\\)\\) \\{(?P<x>[^{}]*?)\\s*goto (?P<l>\\w+);\\s*\\}(?P<y>[^{}]*?)\\s*(?P<q>@IDENT@) \\+= (?P<s>\\w+);\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):;?\\s*(?P=q) \\+= (?P=s);\\s*\\}",
+      "replace": "if ({c}) {{y}\n} else {{x}\n}\n}\n}\n}\n}\n{q} += {s};"
+    },
+    {
+      "match": "if \\((?P<c>[^{}\\n]+)\\) \\{(?P<x>[^{}]*?)\\s*goto (?P<l>\\w+);\\s*\\}(?P<y>[^{}]*?)\\s*(?P<q>@IDENT@) \\+= (?P<s>\\w+);\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):;?\\s*(?P=q) \\+= (?P=s);\\s*\\}",
+      "replace": "if ({c}) {{x}\n} else {{y}\n}\n}\n}\n{q} += {s};"
+    },
+    {
+      "match": "if \\((?P<c>[^{}\\n]+)\\) \\{(?P<x>[^{}]*?)\\s*goto (?P<l>\\w+);\\s*\\}(?P<y>[^{}]*?)\\s*(?P<q>@IDENT@) \\+= (?P<s>\\w+);\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):;?\\s*(?P=q) \\+= (?P=s);\\s*\\}",
+      "replace": "if ({c}) {{x}\n} else {{y}\n}\n}\n}\n}\n{q} += {s};"
+    },
+    {
+      "match": "if \\((?P<c>[^{}\\n]+)\\) \\{(?P<x>[^{}]*?)\\s*goto (?P<l>\\w+);\\s*\\}(?P<y>[^{}]*?)\\s*(?P<q>@IDENT@) \\+= (?P<s>\\w+);\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l):;?\\s*(?P=q) \\+= (?P=s);\\s*\\}",
+      "replace": "if ({c}) {{x}\n} else {{y}\n}\n}\n}\n}\n}\n{q} += {s};"
+    }
+  ],
+  "children": {
+    "all": "shared_step_label_to_else_arms"
+  }
+}

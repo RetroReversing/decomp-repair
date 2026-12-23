@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "word_cursor_byte_offset_from_first",
+  "description": "m2c starts a second word cursor a few bytes into the symbol of a first one and writes the byte distance as word arithmetic (`u = &S; .. v = &S + 0x24;` with `s32 *` cursors, or `v = (void *)((s32) &S + 0x24)`): written as words from the first (`v = u + 9`), which is what lockstep_pointer_fold reads to make the two cursors one. Case: an N64 racing game's sound slot tick (KMC GCC 2.7.2 -O2 -g), where lockstep_pointer_fold then turned the best source's two cursors into one and, with float_unsigned_conversion, a float temp and deref_member_store, reached 0.",
+  "families": [
+    "word_cursor_byte_offset_from_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x4|4)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x4|4)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 1;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x8|8)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x8|8)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 2;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0xC|12)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0xC|12)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 3;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x10|16)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x10|16)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 4;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x14|20)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x14|20)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 5;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x18|24)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x18|24)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 6;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x1C|28)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x1C|28)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 7;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x20|32)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x20|32)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 8;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x24|36)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x24|36)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 9;"
+    },
+    {
+      "match": "(?P<u>@IDENT@) = &(?P<sym>@IDENT@);(?P<mid>[^{}]*?)\\b(?P<v>@IDENT@) = (?:&(?P=sym) \\+ (?:0x28|40)|\\(void \\*\\)\\(\\(s32\\) &(?P=sym) \\+ (?:0x28|40)\\));",
+      "replace": "{u} = &{sym};{mid}{v} = {u} + 10;"
+    }
+  ],
+  "children": {
+    "all": "word_cursor_byte_offset_from_first"
+  }
+}
