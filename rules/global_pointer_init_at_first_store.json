@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_pointer_init_at_first_store",
+  "description": "A pointer local set to a global's address where it is declared (`s8 *p = (s8 *)&SYM;`), first used by a later store whose value is a call, is set in that store instead (`*(u16 *)((p = (s8 *)&SYM) + K) = f();`): initialised at the top, the `lui`/`addiu` is scheduled before the call, where the target materialises the address after it. Only when no brace lies between the declaration and that store, so every path that reads the pointer still sets it. An N64 80-instruction method dispatch (SN GCC 2.8.1 -G0 -mips3 -O2): 160 -> 100, and 0 with wide_cast_vtable_delta_byte_add.",
+  "families": [
+    "global_pointer_init_at_first_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@\\s*\\*)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<init>\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*&\\s*@IDENT@)\\s*;(?P<mid>[ \\t]*\\n(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<open>\\(\\s*\\*\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*\\(\\s*)\\b(?P=p)\\b(?P<rest>\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*=\\s*(?:\\(\\s*\\*\\s*\\([^;\\n]*?\\(\\s*\\*\\s*\\*\\s*\\)|@IDENT@\\s*\\())",
+      "replace": "{lead}{type}{p};{mid}{open}({p} = {init}){rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@\\s*\\*)\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<init>\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*&\\s*@IDENT@)\\s*;(?P<mid>[ \\t]*\\n(?:(?!\\b(?P=p)\\b)[^{}])*?^[ \\t]*)\\b(?P=p)\\b(?P<rest>\\s*->\\s*@IDENT@\\s*=\\s*@IDENT@\\s*\\()",
+      "replace": "{lead}{type}{p};{mid}({p} = {init}){rest}"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_init_at_first_store"
+  }
+}
