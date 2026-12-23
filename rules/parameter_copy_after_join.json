@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_after_join",
+  "description": "After an if/else (or a loop, or a block), the last statements of a function reach through a second register that holds a copy of the first parameter, and only the very last one goes back to the parameter's own: `p->a = 1; p->b = x; p->c = f;` becomes `p_after->a = 1; p_after->b = x; p->c = f;` with `T *p_after = p;` at the top. entry_parameter_copy renames by whole block or not at all and stops at 130 (GBA, old_agbcc -mthumb-interwork -O2, 2075 -> 0; the copy used in the last statement too scores 2075, in the first alone 5).",
+  "families": [
+    "parameter_copy_after_join"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "(?<=\\}\\n)(?P<lead>[ \\t]*)(?P<p>@PARAM0@)->(?P<s1>[^;{}]*;)[ \\t]*\\n[ \\t]*(?P=p)->(?P<s2>[^;{}]*;)[ \\t]*\\n[ \\t]*(?P=p)->(?P<s3>[^;{}]*;)[ \\t]*\\n[ \\t]*(?P=p)->(?P<s4>[^;{}]*;)[ \\t]*\\n(?=[ \\t]*(?P=p)->[^;{}]*;\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}[ \\t]*(?:=(?!=)|[-+|&^*/]=|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{p}\\b|&[ \\t]*{p}\\b(?![ \\t]*(?:->|\\[))"
+          }
+        }
+      ],
+      "declare": "__typeof__({p}) {p}_after = {p};",
+      "replace": "{lead}{p}_after->{s1}\n{lead}{p}_after->{s2}\n{lead}{p}_after->{s3}\n{lead}{p}_after->{s4}\n"
+    },
+    {
+      "match": "(?<=\\}\\n)(?P<lead>[ \\t]*)(?P<p>@PARAM0@)->(?P<s1>[^;{}]*;)[ \\t]*\\n[ \\t]*(?P=p)->(?P<s2>[^;{}]*;)[ \\t]*\\n[ \\t]*(?P=p)->(?P<s3>[^;{}]*;)[ \\t]*\\n(?=[ \\t]*(?P=p)->[^;{}]*;\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}[ \\t]*(?:=(?!=)|[-+|&^*/]=|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{p}\\b|&[ \\t]*{p}\\b(?![ \\t]*(?:->|\\[))"
+          }
+        }
+      ],
+      "declare": "__typeof__({p}) {p}_after = {p};",
+      "replace": "{lead}{p}_after->{s1}\n{lead}{p}_after->{s2}\n{lead}{p}_after->{s3}\n"
+    },
+    {
+      "match": "(?<=\\}\\n)(?P<lead>[ \\t]*)(?P<p>@PARAM0@)->(?P<s1>[^;{}]*;)[ \\t]*\\n[ \\t]*(?P=p)->(?P<s2>[^;{}]*;)[ \\t]*\\n(?=[ \\t]*(?P=p)->[^;{}]*;\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}[ \\t]*(?:=(?!=)|[-+|&^*/]=|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{p}\\b|&[ \\t]*{p}\\b(?![ \\t]*(?:->|\\[))"
+          }
+        }
+      ],
+      "declare": "__typeof__({p}) {p}_after = {p};",
+      "replace": "{lead}{p}_after->{s1}\n{lead}{p}_after->{s2}\n"
+    },
+    {
+      "match": "(?<=\\}\\n)(?P<lead>[ \\t]*)(?P<p>@PARAM0@)->(?P<s1>[^;{}]*;)[ \\t]*\\n(?=[ \\t]*(?P=p)->[^;{}]*;\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}[ \\t]*(?:=(?!=)|[-+|&^*/]=|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{p}\\b|&[ \\t]*{p}\\b(?![ \\t]*(?:->|\\[))"
+          }
+        }
+      ],
+      "declare": "__typeof__({p}) {p}_after = {p};",
+      "replace": "{lead}{p}_after->{s1}\n"
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_after_join"
+  }
+}
