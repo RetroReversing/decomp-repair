@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_shared_call_tail_into_returning_arms",
+  "description": "m2c writes two arms of a top-level if chain that end in the same store-and-call as `v = X; goto L;` in one and `v = Z; L: g = v; f(); } else ...` in the other, with `return r;` right after the chain. Each arm gets its own copy, `g = X; f(); return r;`: the same program, and GCC 2.7.2 -O2 -g cross-jumps the two itself, keeping the first arm's copy and jumping back to it, as the target does. A 191-instruction N64 boat-racing game's contact handler (KMC GCC 2.7.2 -G0 -mips3 -O2 -g): 1970 -> 960.",
+  "families": [
+    "goto_shared_call_tail_into_returning_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;\\n]+);\\s*?\\n(?P<g>[ \\t]*)goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\bgoto\\b)[\\s\\S])*?)\\n(?P=l):[ \\t]*\\n(?P<bi>[ \\t]*)(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;\\s*?\\n[ \\t]*(?P<call>@IDENT@\\([^;\\n]*\\)[ \\t]*;)(?P<rest>\\n    \\}[ \\t]*else\\b(?:(?!\\n    \\}\\n)[\\s\\S])*?\\n    \\}[ \\t]*\\n    return[ \\t]+(?P<r>@IDENT@)[ \\t]*;)",
+      "replace": "{y} = {x};\n{g}{call}\n{g}return {r};{mid}\n{bi}{y} = {v};\n{bi}{call}\n{bi}return {r};{rest}"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_call_tail_into_returning_arms"
+  }
+}
