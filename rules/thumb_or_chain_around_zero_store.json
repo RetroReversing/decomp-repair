@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_or_chain_around_zero_store",
-  "description": "A zero store followed by a flag byte ORed with two constants in one expression (`p->x = 0; p->flags = (u8)(4 | p->flags | 8);`): the target loads the zero first, ORs the first constant into the flags, stores the zero, then ORs the second. Written with the zero held in a local and the flags staged in another, one combined child (GBA old_agbcc -mthumb-interwork -O2, 445 -> 20). held_zero_store_between_ors reads only the form that already stages the first OR in a temporary. Also the staged form a draft keeps (`t = (u8)(4 | p->flags | 8); p->x = 0; p->flags = t;`): written back as two compound ORs around the store, with the offset-0 member `m0` read through `*(u8 *)p` because the member access leaves the zero loaded too early (520 -> 0; member spelling 70).",
+  "description": "A zero store followed by a flag byte ORed with two constants in one expression (`p->x = 0; p->flags = (u8)(4 | p->flags | 8);`): the target loads the zero first, ORs the first constant into the flags, stores the zero, then ORs the second. Written with the zero held in a local and the flags staged in another, one combined child (GBA old_agbcc -mthumb-interwork -O2, 445 -> 20). held_zero_store_between_ors reads only the form that already stages the first OR in a temporary. Also the staged form a draft keeps (`t = (u8)(4 | p->flags | 8); p->x = 0; p->flags = t;`): written back as two compound ORs around the store, with the offset-0 member `m0` read through `*(u8 *)p` because the member access leaves the zero loaded too early (520 -> 0; member spelling 70). And the same set written as two compound ORs with another member's store between them (`p->f |= A; p->other = 0; p->f |= B;`): the flags are staged in an accumulator of the member's own type, one read and one write, so the constants' register is the OR's destination (GBA old_agbcc -mthumb-interwork -O2 -fno-rerun-cse-after-loop, 30 -> 0).",
   "families": [
     "thumb_or_chain_around_zero_store"
   ],
@@ -28,6 +28,20 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(u8\\) ?)?\\((?P<a>0x[0-9A-Fa-f]+|\\d+) \\| (?P<f>(?:M2C_FIELD\\([^=;{}\\n]+?, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\*\\(u8 \\*\\) ?@IDENT@)) \\| (?P<b>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<z>[^=;{}\\n]+?) = 0;[ \\t]*\\n[ \\t]*(?P=f) = (?P=t);",
       "replace": "{lead}{f} |= {a};\n{lead}{z} = 0;\n{lead}{f} |= {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>(?P<base>@IDENT@)->(?P<member>@IDENT@)) \\|= (?P<a>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<store>(?P=base)->(?P<other>@IDENT@) = (?:0x[0-9A-Fa-f]+|\\d+|held\\d+_);)[ \\t]*\\n[ \\t]*(?P=f) \\|= (?P<b>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "other",
+            "from": [
+              "member"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ __typeof__({f}) held_flags = {a};\n{lead}held_flags |= {f};\n{lead}{store}\n{lead}held_flags |= {b};\n{lead}{f} = held_flags; }"
     }
   ],
   "children": {
