@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_two_constant_ladder_switch",
+  "description": "IDO -O2, a ladder that reads one memory value for two constants with a last else, `if (p->f == A) { a } else if (p->f == B) { b } else { c }`, where the target loads it once and tests it with `beq` twice before branching to the last arm (`lw v; beq v, A; beq v, B; b c`): the `switch (p->f)` it was, its arms in the same order.",
+  "families": [
+    "ido_two_constant_ladder_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<e>[^;{}=&|!<>?]+?) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<one>@BODY@)\\}\\s*else if \\((?P=e) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<two>@BODY@)\\}\\s*else \\{(?P<three>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|lhu?|lbu?) (?P<r>\\$\\w+), \\S+\\naddiu \\$at, \\$zero, (?:0x)?{a}\\nbeql? (?P=r), \\$at, \\S+\\n(?:.+\\n)?addiu \\$at, \\$zero, (?:0x)?{b}\\nbeql? (?P=r), \\$at, \\S+\\n.+\\nb \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "one",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "two",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "three",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({e}) {\n{lead}case {a}: {{one}}\n{lead}break;\n{lead}case {b}: {{two}}\n{lead}break;\n{lead}default: {{three}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_two_constant_ladder_switch"
+  }
+}
