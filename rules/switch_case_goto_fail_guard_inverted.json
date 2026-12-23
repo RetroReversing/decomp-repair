@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "switch_case_goto_fail_guard_inverted",
+  "description": "Two `case` arms that each open with `if (p == NULL) { goto fail; }` before their last statements and `break;`, where `fail:` is an earlier block that stores and returns, written as `if (p != NULL) { ...; break; }` followed by the block's own statements and `return;`. GCC 2.7.2 -g then cross-jumps the two arms' call and keeps one failure block after the second arm's test (`bnez` over `j; sh $zero`), instead of branching back to the labelled block. One arm alone leaves the call unmerged, so one child holds both. Case: a 161-instruction N64 vehicle part constructor (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 530 -> 0.",
+  "families": ["switch_case_goto_fail_guard_inverted"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lab>[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n)(?P<fb>[^{}:]*?\\breturn[ \\t]*;[ \\t]*\\n)(?P<mid>[\\s\\S]*?)^(?P<i1>[ \\t]*)if[ \\t]*\\((?P<p1>[^{};\\n|&]+?)[ \\t]*==[ \\t]*(?P<z1>NULL|0)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<t1>[^{}:]*?;[ \\t]*\\n)[ \\t]*break[ \\t]*;[ \\t]*\\n(?P<mid2>[\\s\\S]*?)^(?P<i2>[ \\t]*)if[ \\t]*\\((?P<p2>[^{};\\n|&]+?)[ \\t]*==[ \\t]*(?P<z2>NULL|0)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<t2>[^{}:]*?;[ \\t]*\\n)[ \\t]*break[ \\t]*;[ \\t]*\\n",
+      "replace": "{lab}{fb}{mid}{i1}if ({p1} != {z1}) {\n{t1}{i1}    break;\n{i1}}\n{fb}{mid2}{i2}if ({p2} != {z2}) {\n{t2}{i2}    break;\n{i2}}\n{fb}"
+    }
+  ],
+  "children": {"all": "switch_case_goto_fail_guard_inverted"}
+}
