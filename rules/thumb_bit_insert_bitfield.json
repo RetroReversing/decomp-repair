@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_insert_bitfield",
+  "description": "m2c's hand insert of one bit into a byte, `f = (u8) ((-9 & f) | ((1 & x) * 8));` (also the constant staged in its own local, `(k = -9, k &= f)`, and `<< 3`), written as the bit-field store the source had, the bit held in a u32 local: `{ u32 bit_ = x & 1; ((struct { u8 lo_:3; u8 f_:1; u8 hi_:4; } *) &f)->f_ = bit_; }`. old_agbcc then builds the byte's address before it loads the source and ands, as a bit-field store does; assigning `x & 1` without the local scores 120. A GBA object setup (old_agbcc -mthumb-interwork -O2): 480 -> 0 in one child from the autopilot's searched best, after 226 children of the library found nothing.",
+  "families": [
+    "thumb_bit_insert_bitfield"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xFE|0xfe|-2|~1|~0x01|~0x01)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xFE|0xfe|-2|~1|~0x01|~0x01)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xFE|0xfe|-2|~1|~0x01|~0x01)\\s*\\))\\s*\\|\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xFD|0xfd|-3|~2|~0x02|~0x02)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xFD|0xfd|-3|~2|~0x02|~0x02)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xFD|0xfd|-3|~2|~0x02|~0x02)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*2|<<\\s*1)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:1; u8 f_:1; u8 hi_:6; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xFB|0xfb|-5|~4|~0x04|~0x04)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xFB|0xfb|-5|~4|~0x04|~0x04)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xFB|0xfb|-5|~4|~0x04|~0x04)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*4|<<\\s*2)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:2; u8 f_:1; u8 hi_:5; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xF7|0xf7|-9|~8|~0x08|~0x08)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xF7|0xf7|-9|~8|~0x08|~0x08)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xF7|0xf7|-9|~8|~0x08|~0x08)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*8|<<\\s*3)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:3; u8 f_:1; u8 hi_:4; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xEF|0xef|-17|~16|~0x10|~0x10)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xEF|0xef|-17|~16|~0x10|~0x10)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xEF|0xef|-17|~16|~0x10|~0x10)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*16|<<\\s*4)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:4; u8 f_:1; u8 hi_:3; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xDF|0xdf|-33|~32|~0x20|~0x20)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xDF|0xdf|-33|~32|~0x20|~0x20)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xDF|0xdf|-33|~32|~0x20|~0x20)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*32|<<\\s*5)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:5; u8 f_:1; u8 hi_:2; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0xBF|0xbf|-65|~64|~0x40|~0x40)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0xBF|0xbf|-65|~64|~0x40|~0x40)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0xBF|0xbf|-65|~64|~0x40|~0x40)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*64|<<\\s*6)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:6; u8 f_:1; u8 hi_:1; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|@PARENS@))\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?:\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?:0x7F|0x7f|-129|~128|~0x80|~0x80)\\s*,\\s*(?P=k)\\s*&=\\s*(?P=lv)\\s*\\)|\\(\\s*(?:0x7F|0x7f|-129|~128|~0x80|~0x80)\\s*&\\s*(?P=lv)\\s*\\)|\\(\\s*(?P=lv)\\s*&\\s*(?:0x7F|0x7f|-129|~128|~0x80|~0x80)\\s*\\))\\s*\\|\\s*\\(\\s*\\(\\s*(?:1\\s*&\\s*(?P<a>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))|(?P<b>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@PARENS@|@PARENS@))\\s*&\\s*1)\\s*\\)\\s*(?:\\*\\s*128|<<\\s*7)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = {a}{b} & 1; ((struct { u8 lo_:7; u8 f_:1; } *) &{lv})->f_ = bit_; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_insert_bitfield"
+  }
+}
