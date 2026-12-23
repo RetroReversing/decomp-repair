@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "strided_cast_subscript_row",
-  "description": "m2c's element of a table of rows read through a cast, `((f32 *) D)[i * 11]`, written as the row's first element, `((f32 (*)[11]) D)[i][0]` (the same address). IDO -O1 then multiplies the index by the row's size in bytes in one register (`sll; subu; sll; subu; sll` for 0x2C), where `[i * 11]` multiplies by 11 and shifts the result into a new register, so every later temporary moves. Every such subscript in the function at once (a loop's two stores, two loops). One N64 menu layout setter (IDO 5.3 -g3 -O1 -mips1): 695 -> 0.",
+  "description": "m2c's element of a table of rows read through a cast, `((f32 *) D)[i * 11]`, written as the row's first element, `((f32 (*)[11]) D)[i][0]` (the same address). IDO -O1 then multiplies the index by the row's size in bytes in one register (`sll; subu; sll; subu; sll` for 0x2C), where `[i * 11]` multiplies by 11 and shifts the result into a new register, so every later temporary moves. Every such subscript in the function at once (a loop's two stores, two loops). One N64 menu layout setter (IDO 5.3 -g3 -O1 -mips1): 695 -> 0. With a constant added, `[-i * 11 + 25]` (a row table walked downwards) or `[i * N + K]`, it is the row `[-i]` (or `[i]`) and the column `[K]`, the same address: an N64 racer's update (IDO 5.3 -g3 -O1 -mips1), three sites at once 675 -> 375, then the plain site above 0.",
   "families": [
     "strided_cast_subscript_row",
     "strided_cast_subscript_row_one"
@@ -24,6 +24,20 @@
         }
       ],
       "replace": "(({ty} (*)[{n}]) {d})[{i}][0]"
+    },
+    {
+      "match": "\\(\\([ \\t]*(?P<ty>(?:unsigned[ \\t]+|signed[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<d>@IDENT@)[ \\t]*\\)[ \\t]*\\[[ \\t]*(?P<neg>-?)[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\]",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "d"
+            ]
+          }
+        }
+      ],
+      "replace": "(({ty} (*)[{n}]) {d})[{neg}{i}][{k}]"
     }
   ],
   "children": {
