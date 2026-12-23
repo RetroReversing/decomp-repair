@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_single_word_copy_loop_for",
+  "description": "m2c's copy of a one-word array into a record, `k = 0; w = p; do { t = *(&G + k); k += 1; M2C_FIELD(w, s32 *, O) = t; w += 1; } while (k == 0);`, written as the loop it came from, `for (k = 0; k < 1; k++) { ((s32 *) ((s8 *) p + O))[k] = (&G)[k]; }`, with `k` retyped `u32`: the target's `beqz` is `k < 1` unsigned (a signed counter gives `blez`). Only when nothing reads the walker or the temporary after the loop. Case: m2c's draft of a 65-instruction N64 free-record claim (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g) over a 25-entry table, 230 -> 0 after found_else_step_forever_counted_for.",
+  "families": [
+    "m2c_single_word_copy_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<k>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*;\\s*do\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*&\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P=k)\\s*\\)\\s*;\\s*(?P=k)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=w)\\s*,\\s*(?P<ty>(?:s32|u32|f32)\\s*\\*)\\s*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P=t)\\s*;\\s*(?P=w)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=k)\\s*==\\s*0\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=w)|(?P=t))\\b)",
+      "replace": "{ind}for ({k} = 0; {k} < 1; {k}++) {\n{ind}    (({ty}) ((s8 *) {p} + {off}))[{k}] = (&{g})[{k}];\n{ind}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?\\bdo\\s*\\{[^{}]*?\\}\\s*while\\s*\\(\\s*(?P=v)\\s*==\\s*0\\s*\\)\\s*;)",
+      "replace": "{lead}u32 {v};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_single_word_copy_loop_for"
+  }
+}
