@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "m2c_split_remainder_table_arms",
+  "description": "A table read at a remainder, chosen by an `if`/`else`, that m2c split where GCC's jump2 had merged the two arms' last instructions: `if (C) { p = E1; a = *p; q = *p / 21; t = T1; m = q * 20; } else { p2 = E2; a = *p2; q = *p2 / 21; m = q * 20; t = T2; } v = *(t + (a - (m + q)));`, written as the whole read in each arm: `if (C) { v = T1[*E1 % 21 + (21 - 1 - 20) * (*E1 / 21)]; } else { v = T2[..]; }`. The second term is a constant zero that folds away when the multiplier is the divisor less one, and keeps the child the same program when it isn't. Tables are taken only as a name or a row of one, without a cast (m2c writes a cast where the types differ), and the split's locals only when nothing else reads them. Case: a 982-instruction N64 menu input handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the last of three `switch` cases that share one call: m2c's draft 41186 -> 39162 alone; in the otherwise typed source 11258 -> 5025, and goto_shared_tail, join_tail_arm_split and branch_call, which stall at 1380 without it, then reach 10 with narrow_widening (0 with the read's `*&` view written as the member).",
+  "families": [
+    "m2c_split_remainder_table_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<p1>@IDENT@)\\s*=\\s*(?P<e1>[^{};]+);\\s*(?P<a>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*/\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<t1>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*(?P<m>@IDENT@)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P<w>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P<p2>@IDENT@)\\s*=\\s*(?P<e2>[^{};]+);\\s*(?P=a)\\s*=\\s*\\*\\s*(?P=p2)\\s*;\\s*(?P=q)\\s*=\\s*\\*\\s*(?P=p2)\\s*/\\s*(?P=n)\\s*;\\s*(?P=m)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P=w)\\s*;\\s*(?P=t)\\s*=\\s*(?P<t2>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*\\}\\s*(?P<v>(?!(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\+\\s*\\(\\s*(?P=a)\\s*-\\s*\\(\\s*(?P=m)\\s*\\+\\s*(?P=q)\\s*\\)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(,+\\-*/&|<>!\\[?]\\s*(?:{a}|{q}|{t}|{m})\\b(?!\\s*[;,]\\s*$)"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {v} = {t1:strip}[*(__typeof__({p1})) ({e1:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p1})) ({e1:strip}) / {n})];\n{lead}} else {\n{lead}    {v} = {t2:strip}[*(__typeof__({p2})) ({e2:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p2})) ({e2:strip}) / {n})];\n{lead}}",
+      "drop_unused": [
+        "p1",
+        "p2",
+        "a",
+        "q",
+        "t",
+        "m"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<p1>@IDENT@)\\s*=\\s*(?P<e1>[^{};]+);\\s*(?P<a>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*/\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<t1>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*(?P<m>@IDENT@)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P<w>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P<p2>@IDENT@)\\s*=\\s*(?P<e2>[^{};]+);\\s*(?P=a)\\s*=\\s*\\*\\s*(?P=p2)\\s*;\\s*(?P=q)\\s*=\\s*\\*\\s*(?P=p2)\\s*/\\s*(?P=n)\\s*;\\s*(?P=t)\\s*=\\s*(?P<t2>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*(?P=m)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P=w)\\s*;\\s*\\}\\s*(?P<v>(?!(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\+\\s*\\(\\s*(?P=a)\\s*-\\s*\\(\\s*(?P=m)\\s*\\+\\s*(?P=q)\\s*\\)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(,+\\-*/&|<>!\\[?]\\s*(?:{a}|{q}|{t}|{m})\\b(?!\\s*[;,]\\s*$)"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {v} = {t1:strip}[*(__typeof__({p1})) ({e1:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p1})) ({e1:strip}) / {n})];\n{lead}} else {\n{lead}    {v} = {t2:strip}[*(__typeof__({p2})) ({e2:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p2})) ({e2:strip}) / {n})];\n{lead}}",
+      "drop_unused": [
+        "p1",
+        "p2",
+        "a",
+        "q",
+        "t",
+        "m"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<p1>@IDENT@)\\s*=\\s*(?P<e1>[^{};]+);\\s*(?P<a>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*/\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<m>@IDENT@)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P<w>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<t1>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*\\}\\s*else\\s*\\{\\s*(?P<p2>@IDENT@)\\s*=\\s*(?P<e2>[^{};]+);\\s*(?P=a)\\s*=\\s*\\*\\s*(?P=p2)\\s*;\\s*(?P=q)\\s*=\\s*\\*\\s*(?P=p2)\\s*/\\s*(?P=n)\\s*;\\s*(?P=t)\\s*=\\s*(?P<t2>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*(?P=m)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P=w)\\s*;\\s*\\}\\s*(?P<v>(?!(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\+\\s*\\(\\s*(?P=a)\\s*-\\s*\\(\\s*(?P=m)\\s*\\+\\s*(?P=q)\\s*\\)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(,+\\-*/&|<>!\\[?]\\s*(?:{a}|{q}|{t}|{m})\\b(?!\\s*[;,]\\s*$)"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {v} = {t1:strip}[*(__typeof__({p1})) ({e1:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p1})) ({e1:strip}) / {n})];\n{lead}} else {\n{lead}    {v} = {t2:strip}[*(__typeof__({p2})) ({e2:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p2})) ({e2:strip}) / {n})];\n{lead}}",
+      "drop_unused": [
+        "p1",
+        "p2",
+        "a",
+        "q",
+        "t",
+        "m"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<p1>@IDENT@)\\s*=\\s*(?P<e1>[^{};]+);\\s*(?P<a>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*\\*\\s*(?P=p1)\\s*/\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<m>@IDENT@)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P<w>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<t1>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*\\}\\s*else\\s*\\{\\s*(?P<p2>@IDENT@)\\s*=\\s*(?P<e2>[^{};]+);\\s*(?P=a)\\s*=\\s*\\*\\s*(?P=p2)\\s*;\\s*(?P=q)\\s*=\\s*\\*\\s*(?P=p2)\\s*/\\s*(?P=n)\\s*;\\s*(?P=m)\\s*=\\s*(?P=q)\\s*\\*\\s*(?P=w)\\s*;\\s*(?P=t)\\s*=\\s*(?P<t2>@IDENT@(?:\\[[^\\[\\]{};()]+\\])?);\\s*\\}\\s*(?P<v>(?!(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\+\\s*\\(\\s*(?P=a)\\s*-\\s*\\(\\s*(?P=m)\\s*\\+\\s*(?P=q)\\s*\\)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=q)|(?P=t)|(?P=m)|(?P=p1)|(?P=p2))\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(,+\\-*/&|<>!\\[?]\\s*(?:{a}|{q}|{t}|{m})\\b(?!\\s*[;,]\\s*$)"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {v} = {t1:strip}[*(__typeof__({p1})) ({e1:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p1})) ({e1:strip}) / {n})];\n{lead}} else {\n{lead}    {v} = {t2:strip}[*(__typeof__({p2})) ({e2:strip}) % {n} + ({n} - 1 - {w}) * (*(__typeof__({p2})) ({e2:strip}) / {n})];\n{lead}}",
+      "drop_unused": [
+        "p1",
+        "p2",
+        "a",
+        "q",
+        "t",
+        "m"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_split_remainder_table_arms"
+  }
+}
