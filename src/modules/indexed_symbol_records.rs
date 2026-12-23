@@ -513,9 +513,45 @@ fn run(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Result<
     Ok(vec![(FAMILY.to_string(), out)])
 }
 
+/// A neighbour member read through a typed array beside the byte spelling (`D_8026926C[i * 0x53 + v * 3]` for
+/// `extern f32 D_8026926C[];`) written the byte way, so it folds into the same records; left flat it is strength reduced
+/// on its own. `None` when there is no such read.
+fn typed_subscripts(source: &[char], name: &[char]) -> Option<Text> {
+    let span = find(source, name)?;
+    let clean = blank(source);
+    let declared = pr_m(r"^[ \t]*extern[ \t]+([suf](?:8|16|32))[ \t]+(D_[0-9A-Fa-f]{8})[ \t]*\[[ \t]*\][ \t]*;");
+    let mut text = source[span.0..span.1].to_vec();
+    let mut changed = false;
+    for m in declared.find_all(&clean[..span.0]) {
+        let (kind, symbol) = (st(&g(&clean, &m, 1)?), st(&g(&clean, &m, 2)?));
+        let each = size(&kind)?;
+        let read = pr(&format!(r"(?<![\w.>&]){symbol}\[[ \t]*($ID)[ \t]*\*[ \t]*(0[xX][0-9A-Fa-f]+|\d+)[ \t]*(?:\+[ \t]*($ID)[ \t]*\*[ \t]*(0[xX][0-9A-Fa-f]+|\d+)[ \t]*)?\]"));
+        loop {
+            let hidden = blank(&text);
+            let Some(hit) = read.search(&hidden, 0) else { break };
+            let mut address = format!("(u8 *)&{symbol} + {} * 0x{:X}", st(&g(&text, &hit, 1)?), value(&g(&text, &hit, 2)?).ok()?.checked_mul(each)?);
+            if let Some(index) = g(&text, &hit, 3) {
+                address.push_str(&format!(" + {} * 0x{:X}", st(&index), value(&g(&text, &hit, 4)?).ok()?.checked_mul(each)?));
+            }
+            let written = cs(&format!("*({kind} *)({address})"));
+            text = join(&[&text[..hit[0]?], &written, &text[hit[1]?..]]);
+            changed = true;
+        }
+    }
+    changed.then(|| join(&[&source[..span.0], &text, &source[span.1..]]))
+}
+
 /// `variants(source, name, header='', asm='')`; `None` where Python raises (see the module doc).
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Option<Vec<(String, Text)>> {
-    run(source, name, header, asm).ok()
+    let mut out = run(source, name, header, asm).ok()?;
+    if let Some(spelled) = typed_subscripts(source, name) {
+        for child in run(&spelled, name, header, asm).ok()? {
+            if !out.contains(&child) {
+                out.push(child);
+            }
+        }
+    }
+    Some(out)
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -529,3 +565,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &['f'], &[], &[]).unwrap().into_iter().map(|(_, t)| st(&t)).collect()
+    }
+
+    #[test]
+    fn a_typed_subscript_of_a_neighbour_joins_the_records() {
+        let source = "extern s32 D_80269260;\nextern s32 D_80269264;\nextern f32 D_80269268;\nextern f32 D_8026926C[];\nvoid f(s32 i, s32 v) {\n    g(*(s32 *)((u8 *)&D_80269260 + i * 0x14C));\n    g(*(s32 *)((u8 *)&D_80269264 + i * 0x14C + v * 12));\n    h(*(f32 *)((u8 *)&D_80269268 + i * 0x14C + v * 12));\n    h(D_8026926C[i * 0x53 + v * 3]);\n}\n";
+        let all = children(source);
+        assert!(all.iter().any(|c| c.contains("IndexedRow D_80269260[];") && !c.contains("D_8026926C")), "{all:?}");
+        // without the typed read the answer is the one the module already gave
+        let byte = source.replace("h(D_8026926C[i * 0x53 + v * 3]);", "h(0.0f);");
+        assert_eq!(typed_subscripts(&cs(&byte), &['f']), None);
+        assert!(!children(&byte).is_empty());
+    }
+}
