@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_handle_resolve_bit16_zero_base",
-  "description": "The second spelling of thumb_handle_resolve_bit16_guard: the dead bit 16 test zeroes the base local instead of the handle (`p = *p; if (p & 0x10000) base = 0; p += base;`). Both compile to nothing, but the handle written in the dead arm makes old_agbcc give the handle another register than the one the game has. A GBA object's setup under -fno-cse-skip-blocks: `p = 0` 65, `base = 0` 0. Also the integer-handle spelling `u32 p; if (p) { p = *(u16 *)p; p += base; }`, where the dead test keeps the halfword load in the handle's register (10 -> 0).",
+  "description": "The second spelling of thumb_handle_resolve_bit16_guard: the dead bit 16 test zeroes the base local instead of the handle (`p = *p; if (p & 0x10000) base = 0; p += base;`). Both compile to nothing, but the handle written in the dead arm makes old_agbcc give the handle another register than the one the game has. A GBA object's setup under -fno-cse-skip-blocks: `p = 0` 65, `base = 0` 0. Also the integer-handle spelling `u32 p; if (p) { p = *(u16 *)p; p += base; }`, where the dead test keeps the halfword load in the handle's register (10 -> 0). The add may carry the offset through a cast, `p = (u16 *)((u32)*p + base);` (a GBA object state change, typed by hand: 10 -> 0).",
   "families": [
     "thumb_handle_resolve_bit16_zero_base",
     "thumb_handle_resolve_bit16_zero_base_one"
@@ -31,7 +31,7 @@
       ]
     },
     {
-      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)\\b[\\s\\S]*?[;{}]\\s*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:void|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)?\\*[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)?[ \\t]*;",
+      "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)\\b[\\s\\S]*?[;{}]\\s*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:void|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)?(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?\\*[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)?[ \\t]*;",
       "replace": "{pre}{lead}{var} = (u16 *)(u32)*{var};\n{lead}if ((u32){var} & 0x10000) {base} = 0;\n{lead}{var} = (u16 *)((u32){var} + (u32){base});",
       "where": [
         {
