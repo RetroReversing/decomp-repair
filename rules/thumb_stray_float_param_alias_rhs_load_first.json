@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_stray_float_param_alias_rhs_load_first",
+  "description": "A GBA Thumb draft with a float parameter the target never passes (`f32 unused_parameter`) between two pointer arguments, a `p_2 = p` pointer alias, a difference whose right member the target loads first (`ax = q->x; dx = p->x - ax;`), and a kind switch whose decrement the target keeps as `subs rN, #1` (an emptied debug macro, `do { } while (0);`, in the arm; needs old_agbcc -O1, where -O2's second cse folds it into `result - 1`). Case: a GBA hit-side test (old_agbcc): saved best 50; the float parameter, alias and load order together 10 (the float parameter alone 60); with the arm statement as one child 10 under -O2 and 0 under -O1.",
+  "families": [
+    "thumb_stray_float_param_alias_rhs_load_first",
+    "thumb_stray_float_param_alias_rhs_load_first_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "in": "signature",
+      "match": ",\\s*f32\\s+unused_parameter(?=\\s*[,)])",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>s32|int)[ \\t]+(?P<v>@IDENT@)\\s*=\\s*(?P<a>[A-Za-z_]\\w*)->(?P<am>[A-Za-z_]\\w*)\\s*-\\s*(?P<b>[A-Za-z_]\\w*?)(?:_2)?->(?P<bm>[A-Za-z_]\\w*)\\s*;",
+      "replace": "{lead}{type} {v}_rhs = {b}->{bm};\n{lead}{type} {v} = {a}->{am} - {v}_rhs;"
+    },
+    {
+      "match": "^[ \\t]*[A-Za-z_]\\w*\\s*\\*\\s*(?P<p>[A-Za-z_]\\w*?)_2\\s*=\\s*(?P=p)\\s*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<p>[A-Za-z_]\\w*?)_2(?=->)",
+      "replace": "{p}"
+    },
+    {
+      "match": "(?P<lead>\\bcase\\s+\\w+\\s*:[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<v>@IDENT@)--\\s*;",
+      "replace": "{lead}{ind}do { } while (0);\n{ind}{v}--;"
+    }
+  ],
+  "children": {
+    "all": "thumb_stray_float_param_alias_rhs_load_first",
+    "each": {
+      "family": "thumb_stray_float_param_alias_rhs_load_first_one",
+      "when_sites_over": 1,
+      "max": 5
+    }
+  }
+}
