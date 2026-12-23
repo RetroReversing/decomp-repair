@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "stepped_element_pointer_as_subscript",
+  "description": "An element pointer stepped beside a `for` counter over an array and only read (`p = g.idx; for (i = 0; ..) { .. *p ..; p++; }`), every read written `g.idx[i]`. A loop starting at element k with `p = &g.idx[k]` reads the same `g.idx[i]`. KMC GCC 2.7.2 -O2, a 314-instruction N64 results printer: 790 -> 0.",
+  "families": [
+    "stepped_element_pointer_as_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&?[A-Za-z_][\\w.]*(?:\\[\\d+\\])?;[ \\t]*\\n(?=\\s*for[ \\t]*\\([\\s\\S]*?\\b(?P=p)\\+\\+;)",
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "(?<=[\\[(=,!|&+?:])(?P<sp>[ \\t]*)\\*(?P<p>@IDENT@)\\b(?![ \\t]*=[^=])",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*&?(?P<b>[A-Za-z_][\\w.]*?)(?:\\[\\d+\\])?;\\s*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[^{}\\n]*\\{",
+      "replace": "{sp}{b}[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\+\\+;[ \\t]*\\n",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*&?(?P<b>[A-Za-z_][\\w.]*?)(?:\\[\\d+\\])?;\\s*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[^{}\\n]*\\{",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "stepped_element_pointer_as_subscript"
+  }
+}

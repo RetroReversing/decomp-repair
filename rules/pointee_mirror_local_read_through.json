@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "pointee_mirror_local_read_through",
+  "description": "A local that only mirrors `*out` (`v = a + b; *x = y; *out = v; while (v >= t) { v = *out - t + k; *out = v; }`): every value stored straight to `*out` and the loop tests read `*out`. KMC GCC 2.7.2 -O2, a 94-instruction N64 track position walk: 160 -> 5.",
+  "families": [
+    "pointee_mirror_local_read_through"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<mid>(?:[ \\t]*\\*@IDENT@[ \\t]*=[ \\t]*@IDENT@;[ \\t]*\\n)?)[ \\t]*\\*(?P<o>@IDENT@)[ \\t]*=[ \\t]*(?P=v);(?=\\s*(?:if[ \\t]*\\([^{};]*\\)[ \\t]*\\{\\s*)?while[ \\t]*\\([ \\t]*(?P=v)\\b)",
+      "replace": "{mid}{lead}*{o} = {e};"
+    },
+    {
+      "match": "(?P<head>\\bwhile[ \\t]*\\([ \\t]*)(?P<v>@IDENT@)(?P<cmp>[ \\t]*(?:>=|<=|!=|==|<|>))(?=[^{};]*\\)\\s*\\{[^{}]*?\\*(?P<o>@IDENT@)[ \\t]*=)",
+      "replace": "{head}*{o}{cmp}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n]*\\*(?P<o>@IDENT@)\\b[^;{}\\n]*);[ \\t]*\\n[ \\t]*\\*(?P=o)[ \\t]*=[ \\t]*(?P=v);",
+      "replace": "{lead}*{o} = {e};"
+    }
+  ],
+  "children": {
+    "all": "pointee_mirror_local_read_through",
+    "require_all_sites": true
+  }
+}
