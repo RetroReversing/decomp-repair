@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "member_run_element_record_view",
+  "description": "A record's x, y, z stored from locals into one element of a member array, `p->a[i].x = x; p->a[i].y = y; p->a[i].z = z;`, after the statements that compute them: the element is reached through a record view moved on by whole elements, `v = (T *) ((E *) p + i);` set before those statements, and stored as `v->a[0].x`. The element's address is then an induction variable of its own, found before the other members', so it takes the second argument register and the narrow members' walking pointer keeps the record's (KMC GCC 2.7.2 -O2 -g; an N64 spinner update: 80 -> 0).",
+  "families": ["member_run_element_record_view"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<vals>[ \\t]*@IDENT@ = [^;{}\\n]+;\\n[ \\t]*@IDENT@ = [^;{}\\n]+;\\n[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<a>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m1>@IDENT@) = (?P<v1>@IDENT@);\\n[ \\t]*(?P=p)->(?P=a)\\[(?P=i)\\]\\.(?P<m2>@IDENT@) = (?P<v2>@IDENT@);\\n[ \\t]*(?P=p)->(?P=a)\\[(?P=i)\\]\\.(?P<m3>@IDENT@) = (?P<v3>@IDENT@);",
+      "where": [
+        {"declared_as": {"group": "p", "type": "(?P<rec>\\w+) \\*"}},
+        {"member_declared_as": {"base": "p", "member": "a", "type": "(?P<elem>\\w+) \\[\\w+\\]"}}
+      ],
+      "declare": "{type_of:rec} *{p}__view;",
+      "replace": "{lead}{p}__view = ({type_of:rec} *) (({type_of:elem} *) {p} + {i});\n{vals}{lead}{p}__view->{a}[0].{m1} = {v1};\n{lead}{p}__view->{a}[0].{m2} = {v2};\n{lead}{p}__view->{a}[0].{m3} = {v3};"
+    }
+  ],
+  "children": {"all": "member_run_element_record_view"}
+}

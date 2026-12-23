@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "constant_minus_element_negated_add",
+  "description": "A constant less a field or element, `(0x4000 - p->angle[i]) >> 4`, written as the negation plus the constant, `(-p->angle[i] + 0x4000) >> 4`: GCC 2.7.2 then negates and adds the immediate (`negu; addiu`), where the subtraction first loads the constant into a register of its own and `subu`s from it, which also moves the other registers (the cosine arm of an N64 spinner update: 410 -> 0).",
+  "families": ["constant_minus_element_negated_add"],
+  "archs": ["mips"],
+  "order": 100,
+  "gate": [{"asm_has": ["negu"]}],
+  "sites": [
+    {
+      "match": "\\((?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*) - (?P<v>@IDENT@(?:->@IDENT@|\\.@IDENT@)?(?:\\[@IDENT@\\])?)\\)",
+      "replace": "(-{v} + {k})"
+    }
+  ],
+  "children": {"all": "constant_minus_element_negated_add"}
+}
