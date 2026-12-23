@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "chained_assignment_outer_first",
+  "description": "A chained assignment `a = b = v;` written as the outer store first, `a = v; b = a;` (the same stores the other way round: `chained_assignment_split` writes `b = v; a = b;`). GCC stores the chain's inner target first; the target storing the outer one first came from two statements in that order. A sound-rate updater of an N64 game (KMC GCC 2.7.2 -O2, 321 instructions): `C[id].step = C[id].time = 0x10000 / n;` with the target storing `step` then `time` from one register: 1180 -> 0 (the split the other way: 40).",
+  "families": [
+    "chained_assignment_outer_first",
+    "chained_assignment_outer_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@(?:\\[[^\\[\\]=;\\n]*\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=(?!=)[ \\t]*(?P<b>@IDENT@(?:\\[[^\\[\\]=;\\n]*\\])?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;=\\n{}]+?)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {e};\n{lead}{b} = {a};"
+    }
+  ],
+  "children": {
+    "all": "chained_assignment_outer_first",
+    "each": {
+      "family": "chained_assignment_outer_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
