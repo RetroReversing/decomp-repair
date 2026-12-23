@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "ido_byte_global_integer_address_store_order",
+  "description": "IDO -O2: a constant flag stored in a global byte block, then a call whose arguments are bytes of another global: `*(u8 *)(G + 0x68) = 1; f(.., T[0], T[1], T[2]);` where the target keeps the `sb` above the `lbu`s and ours moves the loads over it. ugen tells the assembler `.noalias` for two registers that hold the addresses of different symbols, so as1 may reorder them; a base reached through an integer, `*(s32 *)((u32) G + 0x28)` for the loads and `*(u8 *)((s32) G + 0x68)` for the stores, gets no such line and keeps its register. The two integer types differ on purpose: with one type for both, uopt shares the address differently and the registers move. Loads and stores are written in one child: either alone changes nothing.",
+  "families": [
+    "ido_byte_global_integer_address_store_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?:[SUF](?:8|16|32)\\w*|M2C_FIELD)\\(\\s*|\\*\\s*\\(\\s*(?:volatile\\s+)?\\w+\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*u8\\s*\\*\\s*\\)\\s*)?)(?P<g>@IDENT@)(?P<post>\\s*(?:,\\s*\\w+\\s*\\*\\s*,|,|\\+)\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\))(?P<eq>\\)*\\s*=(?!=))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^sb (?P<v>\\$\\w+), {k}\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, (?:0x[0-9A-Fa-f]+)?\\((?!(?P=b)\\)|\\$sp\\))"
+        }
+      ],
+      "replace": "{pre}(s32) {g}{post}{eq}"
+    },
+    {
+      "match": "(?P<pre>\\b(?:[SUF](?:8|16|32)\\w*|M2C_FIELD)\\(\\s*|\\*\\s*\\(\\s*(?:volatile\\s+)?\\w+\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*u8\\s*\\*\\s*\\)\\s*)?)(?P<g>@IDENT@)(?P<post>\\s*(?:,\\s*\\w+\\s*\\*\\s*,|,|\\+)\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\))(?!\\)*\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, {k}\\(\\$(?!sp)\\w+\\)$"
+        }
+      ],
+      "replace": "{pre}(u32) {g}{post}"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_global_integer_address_store_order",
+    "require_all_sites": true
+  }
+}
