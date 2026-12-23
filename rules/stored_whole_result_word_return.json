@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "stored_whole_result_word_return",
+  "description": "A callee declared with a narrow return type (`u8 f(s32);`) whose result the target stores as a whole word without extending it (`jal f; ...; sw $v0, K($at)`, nothing writing `$v0` between): the caller was compiled against a prototype, or none, that returns `int`. GCC 2.7.2 extends a narrow result again in the caller (`andi $v0, $v0, 0xff` before the store), whatever the definition's own return type is, so the prototype this file sees says `s32`; the callee has already extended the value, so nothing else changes. The other way round from `callee_narrow_return` and `masked_call_argument_u16_return`. Case: a 567-instruction N64 table-entry initialiser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that keeps a matched `u8` callee's result in an `s32` member: 625 -> 525 alone, 0 with struct_copy_shared_destination_local.",
+  "families": [
+    "stored_whole_result_word_return",
+    "stored_whole_result_word_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)(?:u8|s8|u16|s16)[ \\t]+(?P<f>@IDENT@)[ \\t]*(?P<a>\\([^;{}()]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!\\n(?:jal|jalr|jr|j) |[a-z0-9] \\$v0,)[\\s\\S])*?\\nsw \\$v0, "
+        }
+      ],
+      "replace": "{lead}s32 {f}{a}"
+    }
+  ],
+  "children": {
+    "all": "stored_whole_result_word_return",
+    "each": {
+      "family": "stored_whole_result_word_return_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
