@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "matrix_rows_goto_scale_nested_for",
+  "description": "The upper part of a 4x4 float matrix multiplied in place, which m2c writes as a do/while over rows with a labelled goto loop inside, both walked by pointers (`i = 0; if (s != 1.0f) { r = &M; do { j = 0; p = r; loop: j += 1; *p *= s; p += 4; if (j < 3) { goto loop; } i += 1; r += 0x10; } while (i < 3); }`), written as two counted `for` loops over a record member, `((ScaledMatrix *) &M)->m[i][j] *= s;`. m2c's steps are the target's bytes on an `f32 *`, so its C also walks the wrong elements. GCC reduces the two subscripts to the target's pointers itself. The member matters: a store through a plain `(f32 (*)[4])` cast may change the scale for all GCC knows, so it is read again each pass (725), while a store into a record leaves it read once above both loops (0). Taken when the target stores through a pointer it steps by 4 in the inner branch's slot and steps the row by 0x10. Case: a 689-instruction N64 camera set-up in a racing game (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 510 -> 0 in this step (m2c's loop with its steps put right 210).",
+  "families": [
+    "matrix_rows_goto_scale_nested_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bScaledMatrix;",
+    "text": "typedef struct { f32 m[4][4]; } ScaledMatrix;\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>[A-Za-z_]\\w*) = 0;\\n(?P<ind>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P<r>[A-Za-z_]\\w*) = (?P<m>&[A-Za-z_]\\w*|\\(f32 \\*\\) [A-Za-z_]\\w*);\\n[ \\t]*do \\{\\n[ \\t]*(?P<j>[A-Za-z_]\\w*) = 0;\\n[ \\t]*(?P<p>[A-Za-z_]\\w*) = (?P=r);\\n[ \\t]*(?P<lab>[A-Za-z_]\\w*):;?\\n[ \\t]*(?P=j) \\+= 1;\\n[ \\t]*\\*(?P=p) (?P<op>[*/+-]=) (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P=p) \\+= (?:4|1);\\n[ \\t]*if \\((?P=j) < (?P<n>3|4)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=r) \\+= (?:0x10|16|4);\\n[ \\t]*\\} while \\((?P=i) < (?P<k>3|4)\\);\\n",
+      "where": [
+        {
+          "asm_matches": "^swc1 (?P<f>\\$\\w+), 0x0\\((?P<q>\\$\\w+)\\)\\nbnez \\$\\w+, [^\\n]*\\naddiu (?P=q), (?P=q), 0x4\\n[\\s\\S]{0,200}?addiu \\$\\w+, \\$\\w+, 0x10$"
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{p}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "r",
+        "p"
+      ],
+      "must_vanish": [
+        "r",
+        "p"
+      ],
+      "replace": "{ind}if ({c}) {\n{ind}    for ({i} = 0; {i} < {k}; {i}++) {\n{ind}        for ({j} = 0; {j} < {n}; {j}++) {\n{ind}            ((ScaledMatrix *) {m})->m[{i}][{j}] {op} {e};\n{ind}        }\n{ind}    }\n"
+    }
+  ],
+  "children": {
+    "all": "matrix_rows_goto_scale_nested_for"
+  }
+}
