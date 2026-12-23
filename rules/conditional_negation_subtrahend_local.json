@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "conditional_negation_subtrahend_local",
+  "families": [
+    "conditional_negation_subtrahend_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A float picked with its negation inside a subtraction, `x - (c ? -d : d)`, written with the negated arm assigned to a local of its own, `x - (c ? (negated_d = -d) : d)`: GCC's fold distributes the subtraction over the `?:` and turns `x - -d` into `x + d`, so the written negation compiles to `add.d` where the target keeps `neg.d` and the shared `sub.d` after it; an assignment in the arm is not folded, and a local of its own leaves `d` unchanged for any later read. When `d` was set by the statement just before (`d = cosineF(a) * K; p->x = v - (c ? -d : d);`), the assignment moves into the subtraction as a comma operand, so the store's address is computed before the call, as the target's callee-saved copy of it shows. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 558-instruction N64 racing-game carousel update: 565 -> 265 with the arm alone, 0 with both.",
+  "gate": [
+    {
+      "asm_has": [
+        "neg.d",
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>[\\w\\[\\]. >*-]+?)\\s*=\\s*(?P<x>[\\w\\[\\]. >*-]+?)\\s*-\\s*\\(\\s*(?P<c>[^;{}?:\\n]+?)\\s*\\?\\s*-\\s*(?P=v)\\s*:\\s*(?P=v)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "asm_matches": "^neg\\.d (?P<n>\\$\\w+), \\$\\w+\\n[\\s\\S]*?^sub\\.d \\$\\w+, \\$\\w+, (?P=n)$"
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = {x:strip} - ({v} = {e:strip}, {c:strip} ? (negated_{v} = -{v}) : {v});",
+      "declare": "f64 negated_{v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>[\\w\\[\\]. >*-]+?)\\s*=\\s*(?P<x>[\\w\\[\\]. >*-]+?)\\s*-\\s*\\(\\s*(?P<c>[^;{}?:\\n]+?)\\s*\\?\\s*-\\s*(?P=v)\\s*:\\s*(?P=v)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "asm_matches": "^neg\\.s (?P<n>\\$\\w+), \\$\\w+\\n[\\s\\S]*?^sub\\.s \\$\\w+, \\$\\w+, (?P=n)$"
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = {x:strip} - ({v} = {e:strip}, {c:strip} ? (negated_{v} = -{v}) : {v});",
+      "declare": "f32 negated_{v};"
+    },
+    {
+      "match": "-\\s*\\(\\s*(?P<c>[^;{}?:\\n]+?)\\s*\\?\\s*-\\s*(?P<v>@IDENT@)\\s*:\\s*(?P=v)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "asm_matches": "^neg\\.d (?P<n>\\$\\w+), \\$\\w+\\n[\\s\\S]*?^sub\\.d \\$\\w+, \\$\\w+, (?P=n)$"
+        }
+      ],
+      "replace": "- ({c:strip} ? (negated_{v} = -{v}) : {v})",
+      "declare": "f64 negated_{v};"
+    },
+    {
+      "match": "-\\s*\\(\\s*(?P<c>[^;{}?:\\n]+?)\\s*\\?\\s*-\\s*(?P<v>@IDENT@)\\s*:\\s*(?P=v)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "asm_matches": "^neg\\.s (?P<n>\\$\\w+), \\$\\w+\\n[\\s\\S]*?^sub\\.s \\$\\w+, \\$\\w+, (?P=n)$"
+        }
+      ],
+      "replace": "- ({c:strip} ? (negated_{v} = -{v}) : {v})",
+      "declare": "f32 negated_{v};"
+    }
+  ],
+  "children": {
+    "all": "conditional_negation_subtrahend_local",
+    "each": {
+      "family": "conditional_negation_subtrahend_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
