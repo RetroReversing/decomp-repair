@@ -75,7 +75,7 @@ fn assigned_call(b: &[char], at: usize, v: &str) -> Option<String> {
 fn drop_declaration(line: &str, v: &str) -> String {
     let ind = &line[..line.len() - line.trim_start().len()];
     let t = line.trim().trim_end_matches(';');
-    let sp = t.find(char::is_whitespace).unwrap();
+    let Some(sp) = t.find(char::is_whitespace) else { return line.to_string() };
     let rest: Vec<&str> = t[sp..].split(',').map(|x| x.trim()).filter(|x| *x != v).collect();
     if rest.is_empty() {
         return String::new();
@@ -164,10 +164,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 t2.splice(p..p + x.chars().count(), y.chars());
             }
             let renamed: String = t2.iter().collect();
-            let rl: Vec<String> = renamed.split_inclusive('\n').map(|q| q.to_string()).collect();
-            let mut dropped = rl.clone();
-            dropped[*xline] = drop_declaration(&rl[*xline], x);
-            for text in [renamed.clone(), dropped.concat()] {
+            // Every renamed word is after the declarations, so they are still `lines[..b]`: an entry can span a blank
+            // line (`declaration_block`), so its index is not a line number of the renamed text.
+            let mut kept = lines[..b].to_vec();
+            kept[*xline] = drop_declaration(&lines[*xline], x);
+            let dropped = kept.concat() + &t2[decl_end..].iter().collect::<String>();
+            for text in [renamed, dropped] {
                 let mut t: Vec<char> = source[..s].to_vec();
                 t.extend(text.chars());
                 t.extend_from_slice(&source[e..]);
@@ -208,6 +210,18 @@ mod tests {
         assert!(out[0].contains("    speed = sqrtf(y);\n    if (speed != 0.0f) {\n        h(speed);"));
         assert!(out[0].contains("f32 a, b;"));
         assert!(out[1].contains("    f32 a;\n    f32 speed;\n"));
+    }
+
+    #[test]
+    fn a_blank_line_among_the_declarations_does_not_shift_the_dropped_one() {
+        // a search that deleted a local left a blank line; the entry index then named a statement, and the drop panicked
+        let src = SRC.replace("    f32 a, b;\n", "    s32 n;\n    \n    f32 a, b;\n").replace("\n\n    speed", "\n    speed");
+        let out = all(&src);
+        assert_eq!(out.len(), 2);
+        assert!(out[1].contains("    s32 n;\n    \n    f32 a;\n    f32 speed;\n    speed = sqrtf(x);\n"), "{}", out[1]);
+        // where a statement stood at the entry's index, the `;`-less line made the drop unwrap nothing
+        let brace = "void f(void)\n{\n    s32 n;\n\n    f32 a;\n\n    f32 b;\n    if (n) {\n        a = sqrtf(x);\n        g(a);\n    }\n    b = sqrtf(y);\n    h(b);\n}\n";
+        assert!(all(brace)[1].contains("    f32 a;\n\n    if (n) {\n"), "{}", all(brace)[1]);
     }
 
     #[test]

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_tested_global_call_argument",
+  "description": "A global tested and then still in r0 at the next call (`ldrh r0, [r1]; cmp r0, #0; beq ..; bl callee`), where m2c writes the call with no argument: `(G != 0) && (outer(callee(), ..` with `callee(G)`. The callee is called with an argument elsewhere in the function, or its own code would not read r0. A GBA object placement (old_agbcc -mthumb-interwork -O2): 20 -> 0.",
+  "families": [
+    "thumb_tested_global_call_argument"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<test>\\(\\s*(?P<g>D_\\w+|\\*\\s*\\(\\s*u(?:8|16|32)\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+)\\s*!=\\s*0\\s*\\)\\s*&&\\s*\\(+\\s*(?:@IDENT@\\(\\s*)?)(?P<callee>@IDENT@)\\(\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr[bh]? r0, \\[[^\\n]*\\]\\ncmp r0, #(?:0x)?0+\\nbeq [^\\n]*\\nbl {callee}$"
+        },
+        {
+          "body_before": {
+            "has": "\\b{callee}\\(\\s*[^)\\s]"
+          }
+        }
+      ],
+      "replace": "{test}{callee}({g})"
+    }
+  ],
+  "children": {
+    "all": "thumb_tested_global_call_argument"
+  }
+}
