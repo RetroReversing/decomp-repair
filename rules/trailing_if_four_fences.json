@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "trailing_if_four_fences",
+  "description": "The function's last statement, an `if (...) { ... }` without an else, inside four one-shot loops. GCC 2.x counts a reference inside a loop more, so four levels move a value used in the block (a parameter the block passes on and stores through) ahead of one that only lives up to it, swapping their registers. statement_scope_weight stops at depth 3 (GBA, old_agbcc -mthumb-interwork -O2, a handle resolve then a spawn-and-set-callback block: registers of the parameter and the resolved pointer swapped, 45 -> 0 after thumb_handle_resolve_draft_staged; depths 1 to 3 score 45).",
+  "families": [
+    "trailing_if_four_fences"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<head>if[ \\t]*\\([^;{}\\n]*\\))[ \\t\\n]*\\{(?P<body>@BODY@)\\}(?P<tail>[ \\t\\n}]*)\\Z",
+      "replace": "{lead}do { do { do { do {\n{lead}{head} {{body}}\n{lead}} while (0); } while (0); } while (0); } while (0);{tail}"
+    }
+  ],
+  "children": {
+    "all": "trailing_if_four_fences"
+  }
+}
