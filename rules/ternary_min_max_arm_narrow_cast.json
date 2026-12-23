@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ternary_min_max_arm_narrow_cast",
+  "description": "A minimum or maximum written `x > 0 ? x : 0` or `x < n ? x : n` whose first arm is narrowed (`? (s16)x :`). old_agbcc turns a two-armed assignment into `v = b; if (c) v = a;` whenever each arm is one instruction; the cast leaves the first arm two shifts until combine deletes them, after that pass has run, so the branch keeps both arms (`cmp; ble; adds rX, rY; b; movs rX, #0`). On a tile-strip redraw (old_agbcc -mthumb-interwork -O2) dropping either cast from the matched source scored 1785 (maximum) and 860 (minimum) against 0. The cast changes the value only where the value does not fit 16 bits, so the judge's verdict on the bytes is the check: use it on a value known to be small.",
+  "families": [
+    "ternary_min_max_arm_narrow_cast",
+    "ternary_min_max_arm_narrow_cast_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>(?:\\((?:\\([^()?:;=]*\\))?[^()?:;=]*\\)|\\b@IDENT@))(?P<mid>\\s*[<>]=?\\s*[^?;={}\\n]+?\\?\\s*)(?P<then>(?:\\((?:\\([^()?:;=]*\\))?[^()?:;=]*\\)|\\b@IDENT@))(?P<rest>\\s*:)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "then",
+            "of": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{a}{mid}(s16){then}{rest}"
+    },
+    {
+      "match": "(?P<a>(?:\\((?:\\([^()?:;=]*\\))?[^()?:;=]*\\)|\\b@IDENT@)\\s*[-+]\\s*\\d+)(?P<mid>\\s*[<>]=?\\s*[^?;={}\\n]+?\\?\\s*)\\((?P<then>(?:\\((?:\\([^()?:;=]*\\))?[^()?:;=]*\\)|\\b@IDENT@)\\s*[-+]\\s*\\d+)\\)(?P<rest>\\s*:)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "then",
+            "of": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{a}{mid}(s16)({then}){rest}"
+    }
+  ],
+  "children": {
+    "all": "ternary_min_max_arm_narrow_cast",
+    "each": {
+      "family": "ternary_min_max_arm_narrow_cast_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
