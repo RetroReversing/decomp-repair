@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "record_copy_source_global_read_once",
+  "description": "A record copied out of a global buffer pointer, `*(T *)(dst) = *(T *)((u8 *)(G) + K);` (unaligned_word_memcpy's spelling of m2c's `M2C_UNALIGNED32` run) or `memcpy(dst, G + K, n);`, followed at once by a cursor set from the same global, `t = G + K2;`: the global read once into the cursor, which then walks past the copy: `t = G + K; *(T *)(dst) = *(T *)((u8 *)(t)); t = t + (K2 - K);`. GCC inlines the copy as stores that may alias the global, so a second read of it loads it again (`lui; lw`) after the copy; the target builds the cursor from the copy's own base register (`addiu $t, $base, K2`), which the guard checks. Reading the global into the cursor without the offset (`t = G; ...; t += K2;`) was worse (565 where this is 455). Case: a 255-instruction N64 track-data parser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that copies a 16-byte header with `lwl`/`lwr` and then walks the buffer: its typed source 1765 -> 1355 alone, 455 with the halfword count copied as one block (then 0 by loop_role_rename), and the library's chain of m2c's draft 10350 -> 10150 (9890 with m2c_byte_pair_record_copy).",
+  "families": [
+    "record_copy_source_global_read_once",
+    "record_copy_source_global_read_once_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<copy>\\*\\((?P<ty>@IDENT@) \\*\\)(?P<dst>[^;\\n=]+?) = \\*\\((?P=ty) \\*\\)\\(\\(u8 \\*\\)\\()(?P<g>@IDENT@)(?P<mid>\\) \\+ )(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);\\n[ \\t]*(?P<t>@IDENT@) = (?P=g) \\+ (?P<k2>(?:0x[0-9A-Fa-f]+|[0-9]+));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lwl\\s+\\$\\w+, {k}\\((?P<b>\\$\\w+)\\)[\\s\\S]*?\\baddiu\\s+\\$\\w+, (?P=b), {k2}\\n"
+        }
+      ],
+      "replace": "{lead}{t} = {g} + {k};\n{lead}{copy}{t}));\n{lead}{t} = {t} + ({k2} - {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)memcpy\\((?P<dst>[^;\\n]+?), (?P<g>@IDENT@) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+)), (?P<n>[^;\\n]+?)\\);\\n[ \\t]*(?P<t>@IDENT@) = (?P=g) \\+ (?P<k2>(?:0x[0-9A-Fa-f]+|[0-9]+));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lwl\\s+\\$\\w+, {k}\\((?P<b>\\$\\w+)\\)[\\s\\S]*?\\baddiu\\s+\\$\\w+, (?P=b), {k2}\\n"
+        }
+      ],
+      "replace": "{lead}{t} = {g} + {k};\n{lead}memcpy({dst}, {t}, {n});\n{lead}{t} += {k2} - {k};"
+    }
+  ],
+  "children": {
+    "all": "record_copy_source_global_read_once",
+    "each": {
+      "family": "record_copy_source_global_read_once_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
