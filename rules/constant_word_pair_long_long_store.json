@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "constant_word_pair_long_long_store",
+  "families": [
+    "constant_word_pair_long_long_store"
+  ],
+  "description": "A double's bit pattern written as two word stores, `((s32 *) &y)[0] = 0xFFF00000; ((s32 *) &y)[1] = 0;` (or `sp20[2] = 0xFFF00000; sp20[3] = 0;`), where the target builds both halves in a register pair before storing either (`lui $v0, 0xFFF0; addiu $v1, $zero, 0x0; sw $v0; sw $v1`): one 64-bit store, `*(long long *) &y = 0xFFF0000000000000LL;`. Two word statements store the zero from $zero. A libm log that returns minus infinity for zero (KMC GCC 2.7.2 -O1) went 175 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\((?:s32|u32) \\*\\)[ \\t]*&(?P<v>@IDENT@)\\)\\[0\\] = 0x(?P<h>[0-9A-Fa-f]{8});\\s*\\(\\((?:s32|u32) \\*\\)[ \\t]*&(?P=v)\\)\\[1\\] = 0;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0x{h} >> 16\\)\\n(?:addiu \\$\\w+, \\$zero, 0x0|li \\$\\w+, 0x0)$"
+        }
+      ],
+      "replace": "{lead}*(long long *) &{v} = 0x{h}00000000LL;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\[0\\] = 0x(?P<h>[0-9A-Fa-f]{8});\\s*(?P=v)\\[1\\] = 0;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0x{h} >> 16\\)\\n(?:addiu \\$\\w+, \\$zero, 0x0|li \\$\\w+, 0x0)$"
+        }
+      ],
+      "replace": "{lead}*(long long *) &{v}[0] = 0x{h}00000000LL;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\[2\\] = 0x(?P<h>[0-9A-Fa-f]{8});\\s*(?P=v)\\[3\\] = 0;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0x{h} >> 16\\)\\n(?:addiu \\$\\w+, \\$zero, 0x0|li \\$\\w+, 0x0)$"
+        }
+      ],
+      "replace": "{lead}*(long long *) &{v}[2] = 0x{h}00000000LL;"
+    }
+  ],
+  "children": {
+    "all": "constant_word_pair_long_long_store"
+  }
+}

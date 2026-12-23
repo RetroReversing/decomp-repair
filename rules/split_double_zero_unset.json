@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "split_double_zero_unset",
-  "description": "A double compared with 0.0 under -mips1: the constant is two `mtc1 $zero` moves, the odd half first and a load between them, and m2c loses the pair and reads an unset register (`f32 unset_f9; ... if ((f64) x < unset_f9)`). The literal 0.0 back, with the local dropped so that it takes no frame word. Only where the target clears both halves. One N64 car-state routine (IDO 5.3 -g3 -O1 -mips1): 575 -> 22 alone, and 0 with the frame's unused words.",
+  "description": "A double compared with 0.0 under -mips1: the constant is two `mtc1 $zero` moves, the odd half first and a load between them, and m2c loses the pair and reads an unset register (`f32 unset_f9; ... if ((f64) x < unset_f9)`; $f1 with $f0 for a double compared in $f0, also when two tests read it, as `log` does with `x < 0.0` and `x == 0.0`). The literal 0.0 back, with the local dropped so that it takes no frame word. Only where the target clears both halves. One N64 car-state routine (IDO 5.3 -g3 -O1 -mips1): 575 -> 22 alone, and 0 with the frame's unused words.",
   "families": [
     "split_double_zero_unset"
   ],
@@ -10,6 +10,24 @@
   ],
   "order": 40,
   "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f1;[ \\t]*\\n(?P<mid>(?:(?!\\bunset_f1\\b)[\\s\\S])*?)(?<!\\w)unset_f1\\b(?![\\s\\S]*\\bunset_f1\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:fv0f|f1)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:fv0|f0)$|^mtc1 \\$zero, \\$(?:fv0|f0)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:fv0f|f1)$"
+        }
+      ],
+      "replace": "{mid}0.0"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f1;[ \\t]*\\n(?P<mid>(?:(?!\\bunset_f1\\b)[\\s\\S])*?)(?<!\\w)unset_f1\\b(?P<next>(?:(?!\\bunset_f1\\b)[\\s\\S])*?)(?<!\\w)unset_f1\\b(?![\\s\\S]*\\bunset_f1\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?:fv0f|f1)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:fv0|f0)$|^mtc1 \\$zero, \\$(?:fv0|f0)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$zero, \\$(?:fv0f|f1)$"
+        }
+      ],
+      "replace": "{mid}0.0{next}0.0"
+    },
     {
       "match": "^[ \\t]*(?:f32|f64|M2C_UNK) unset_f5;[ \\t]*\\n(?P<mid>[^\\\"]*?)(?<!\\w)unset_f5\\b(?![\\s\\S]*\\bunset_f5\\b)",
       "where": [
