@@ -60,6 +60,43 @@ pub fn scalar(ty_re: &str, text: &[char], context: &[char], named: bool) -> Opti
 
 fn count_char(t: &[char], c: char) -> usize { t.iter().filter(|&&x| x == c).count() }
 
+/// `s32 f();` as the definition has it: its result and every parameter type, when all are integers and one is narrow. A
+/// `void` definition only where no caller uses the result.
+#[allow(clippy::too_many_arguments)]
+fn whole_prototype(
+    ty: &str, context: &[char], params: &(usize, usize), proto: &[Option<usize>], clean: &[char], body: &[char],
+    callee: &[char], selected: &[char], definition: &[Option<usize>], actual: &[&[char]],
+) -> Option<Vec<Edit>> {
+    let types: Vec<&str> = actual.iter().map(|p| scalar(ty, p, context, true).map(|s| s.spelling)).collect::<Option<_>>()?;
+    if !types.iter().any(|t| t.contains("char") || t.contains("short")) {
+        return None;
+    }
+    let mut changes: Vec<Edit> = vec![(params.0, params.1, cs(&types.join(", ")))];
+    let result = group(selected, definition, 1);
+    let declared = group(clean, proto, 1);
+    let (rs, re_) = span(proto, 1);
+    if result == &cs("void")[..] {
+        if declared != &cs("void")[..] {
+            let word = callee.iter().collect::<String>();
+            let uses = finditer(&re(&format!(r"\b{word}\b")), body, 0, body.len()).len();
+            let statements = finditer(&re(&format!(r"(?:^|(?<=[;{{}}]))\s*{word}\s*\(")), body, 0, body.len()).len();
+            if uses != statements {
+                return None;
+            }
+            changes.push((rs, re_, cs("void")));
+        }
+    } else if declared == &cs("void")[..] {
+        return None;
+    } else {
+        let spelled = scalar(ty, result, context, false)?.spelling;
+        if scalar(ty, declared, context, false)?.spelling != spelled {
+            changes.push((rs, re_, cs(spelled)));
+        }
+    }
+    changes.sort_by_key(|c| c.0);
+    Some(changes)
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     if source.len().max(header.len()).max(callees.len()) > 64000 { return vec![] }
@@ -92,6 +129,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
     let header_blank = blank(header);
     let body = part.body();
     let mut groups: Vec<Vec<Edit>> = vec![];
+    // An `f();` whose matched definition takes narrow values: the callers may have extended each argument after all
+    // (`sll 16; sra 16` before the `jal`), which only the whole prototype writes. Offered beside the result-only child.
+    let mut narrowed: Vec<Vec<Edit>> = vec![];
     for proto in finditer(&proto_re, clean, 0, part.opening) {
         let callee = group(clean, &proto, 2);
         let (pstart, pend) = span(&proto, 0);
@@ -127,6 +167,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
             && !(actual.len() == 1 && actual[0].iter().copied().filter(|c| !py_isspace(*c)).eq("void".chars()));
         if !unprototyped && !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= 8) { continue }
         if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != actual.len()) { continue }
+        if unprototyped {
+            if let Some(change) = whole_prototype(&ty, &context, &proto_params_span, &proto, clean, body, callee, selected_text, &definition, &actual) {
+                narrowed.push(change);
+            }
+        }
         let (declared, actual) = if unprototyped { (vec![], vec![]) } else { (declared, actual) };
         let mut old: Vec<Option<Scalar>> = declared.iter().map(|p| scalar(&ty, p, &context, false)).collect();
         let mut new: Vec<Option<Scalar>> = actual.iter().map(|p| scalar(&ty, p, &context, true)).collect();
@@ -175,6 +220,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         let all: Vec<Edit> = groups.iter().flatten().cloned().collect();
         push(edit(source, &all));
     }
+    if !narrowed.is_empty() {
+        let all: Vec<Edit> = narrowed.into_iter().take(LIMIT).flatten().collect();
+        let text = edit(source, &all);
+        if !proposals.contains(&text) {
+            proposals.push(text);
+        }
+    }
     proposals.into_iter().map(|t| (cs(FAMILY), t)).collect()
 }
 
@@ -201,14 +253,27 @@ mod tests {
         let callee = cs("s32 probe(s16 x, s16 y, s16 z) {\n    return x < y;\n}\n");
         let out = variants(&source, &cs("grid"), &cs(HEADER), &callee);
         let texts: Vec<String> = out.into_iter().map(|(_, t)| t.into_iter().collect()).collect();
-        assert_eq!(texts.len(), 1, "{texts:?}");
+        assert_eq!(texts.len(), 2, "{texts:?}");
         assert!(texts[0].starts_with("int probe();\n"), "{}", texts[0]);
+        assert!(texts[1].starts_with("int probe(short, short, short);\n"), "{}", texts[1]);
     }
 
     #[test]
-    fn unprototyped_declaration_with_the_same_result_is_left_alone() {
+    fn an_unprototyped_call_statement_takes_a_narrow_void_definition_whole() {
+        let source = cs("s32 apply();\nvoid grid(s32 x) {\n    apply(x, x);\n}\n");
+        let callee = cs("void apply(s16 value, s32 index) {\n    g = value + index;\n}\n");
+        let out = variants(&source, &cs("grid"), &cs(HEADER), &callee);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.starts_with("void apply(short, int);\n"), "{text}");
+    }
+
+    #[test]
+    fn unprototyped_declaration_with_the_same_result_offers_only_the_whole_prototype() {
         let source = cs("s32 probe();\nvoid grid(s32 x) {\n    probe(x, 0, x);\n}\n");
         let callee = cs("s32 probe(s16 x, s16 y, s16 z) {\n    return x < y;\n}\n");
-        assert!(variants(&source, &cs("grid"), &cs(HEADER), &callee).is_empty());
+        let out = variants(&source, &cs("grid"), &cs(HEADER), &callee);
+        assert_eq!(out.len(), 1);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.starts_with("s32 probe(short, short, short);\n"), "{text}");
     }
 }

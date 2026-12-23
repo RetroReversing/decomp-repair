@@ -40,6 +40,10 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const SITE: &str = r"\*[ \t]*\([ \t]*(volatile[ \t]+)?(s8|u8|s16|u16|s32|u32|f32)[ \t]*\*[ \t]*\)[ \t]*0[xX]([0-9A-Fa-f]{7,8})\b";
+/// A pointer table read through its raw address: `(void **)0x..` is the table itself (a cursor's start),
+/// `*(void **)0x..` its first element. Declared `extern void *D_..[];`, so GCC keeps the symbol's address.
+const TABLE_SITE: &str = r"(\*[ \t]*)?\([ \t]*void[ \t]*\*[ \t]*\*[ \t]*\)[ \t]*0[xX]([0-9A-Fa-f]{7,8})\b";
+const TABLE: &str = "void *[]";
 /// Several distinct addresses make one child per address as well as the child with all of them, up to this many.
 const MAX_EACH: usize = 4;
 
@@ -49,6 +53,8 @@ struct Site {
     volatile: bool,
     ty: String,
     address: String,
+    /// A pointer table's element (`*D_..`) rather than the table.
+    element: bool,
 }
 
 fn text_of(t: &[char], (a, b): (usize, usize)) -> String {
@@ -209,7 +215,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let address = text_of(clean, span(&hit, 3)).to_uppercase();
         // A literal with 7 digits is padded: the data symbols the app names always have eight.
         let address = format!("{address:0>8}");
-        sites.push(Site { start, end, volatile, ty: text_of(clean, span(&hit, 2)), address });
+        sites.push(Site { start, end, volatile, ty: text_of(clean, span(&hit, 2)), address, element: false });
+    }
+    for hit in finditer(&re_m(TABLE_SITE), clean, part.opening, part.end) {
+        let (start, end) = span(&hit, 0);
+        let address = text_of(clean, span(&hit, 2)).to_uppercase();
+        let address = format!("{address:0>8}");
+        sites.push(Site { start, end, volatile: false, ty: TABLE.to_string(), address, element: hit[2].is_some() });
     }
     let Some((function_start, _)) = find(source, name) else { return vec![] };
     let layout = if clean[part.opening..part.end].contains(&'>') {
@@ -220,7 +232,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let (mut local, removed) = local_members(&part, &layout);
     let cast = cast_members(&part, &layout);
     for member in cast {
-        sites.push(Site { start: member.start, end: member.end, volatile: false, ty: member.ty, address: member.address });
+        sites.push(Site { start: member.start, end: member.end, volatile: false, ty: member.ty, address: member.address, element: false });
     }
     // One declared type per address; two spellings of one address would need two incompatible declarations.
     let mut types: BTreeMap<String, (String, bool)> = BTreeMap::new();
@@ -257,7 +269,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if only.is_some_and(|o| o != address) || taken(address) {
                 continue;
             }
-            declared += &format!("extern {}{} D_{};\n", if *volatile { "volatile " } else { "" }, ty, address);
+            declared += &if ty == TABLE {
+                format!("extern void *D_{address}[];\n")
+            } else {
+                format!("extern {}{} D_{};\n", if *volatile { "volatile " } else { "" }, ty, address)
+            };
         }
         if declared.is_empty() {
             return None;
@@ -266,7 +282,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             if only.is_some_and(|o| o != site.address) || taken(&site.address) {
                 continue;
             }
-            edits.push((site.start, site.end, cs(&format!("D_{}", site.address))));
+            let star = if site.element { "*" } else { "" };
+            edits.push((site.start, site.end, cs(&format!("{star}D_{}", site.address))));
         }
         if with_local {
             for member in &local {
@@ -308,6 +325,12 @@ mod tests {
 
     fn run(source: &str, header: &str) -> Vec<(String, String)> {
         variants(&cs(source), &cs("f"), &cs(header)).into_iter().map(|(a, b)| (a.iter().collect(), b.iter().collect())).collect()
+    }
+
+    #[test]
+    fn a_pointer_tables_raw_address_becomes_an_extern_array() {
+        let got = run("void f(void **p) {\n    p = (void **)0x8014B7B0;\n    g(*(void **)0x8014B7B0);\n}\n", "");
+        assert_eq!(got[0].1, "extern void *D_8014B7B0[];\nvoid f(void **p) {\n    p = D_8014B7B0;\n    g(*D_8014B7B0);\n}\n");
     }
 
     #[test]
