@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "negated_scale_unary_minus",
+  "description": "A parenthesised value scaled by a negative constant (`(strLen(buf) % 8) * -8`) written with the minus on the value instead, `-(strLen(buf) % 8) * 8`. IDO -O2 negates the remainder in a register of its own for the second spelling (`negu $a0, $a0; sll $t3, $a0, 3`) and in `$at` for the first (`negu $at, $a0; sll $t3, $at, 3`), so every later register is the same but one operand. A 1195-instruction N64 result screen drawing a right-aligned string (`drawTextAt(0x108 - (len % 8) * 8, ...)`) under ido-5.3 -O2 -mips2: 20 -> 0 (with its frame homes, two word locals declared before the 8-byte buffer).",
+  "families": [
+    "negated_scale_unary_minus"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[(\\s=,+\\-*/<>&|?:\\[])\\(\\s*(?P<inner>[^;{}()]*(?:\\([^;{}()]*\\))?[^;{}()]*)\\s*\\)\\s*\\*\\s*-\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)(?![\\w.])",
+      "replace": "{pre}-({inner:strip}) * {k}"
+    }
+  ],
+  "children": {
+    "all": "negated_scale_unary_minus",
+    "each": {
+      "family": "negated_scale_unary_minus",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
