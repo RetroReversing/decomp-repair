@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "struct_copy_shared_destination_local",
+  "description": "Record assignments of unknown alignment into destinations loaded from memory, `**(Blk **) ((char *) f(..) + 0x14) = *src;` (or `*(Blk *) (E) = *(Blk *) (S);`), each written through one pointer local of the function that every copy assigns again: `dst = *(Blk **) (..); *dst = *src;`. GCC 2.7.2 expands such a copy (mips.c, expand_block_move: a run-time `(src | dst) & 3` test, an `lwl`/`swl` loop and a `lw`/`sw` loop) with its own cursor copied from the destination's address. Written inline, or with a block-local pointer set once, the address is a block-local pseudo that local-alloc ties to the cursor, so the load goes straight to the cursor's register (`lw $a3, 0x14($v0)`); a local assigned by several copies lives across blocks, goes to global allocation and keeps its own register, and the target copies it (`lw $v0, 0x14($v0); move $a3, $v0`), except at the last copy, where the cursor takes its register. Gated on the unaligned arm (`swl`). Case: an N64 entry-table initialiser of 567 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with six 0x200-byte copies: inline 525, a block-local pointer per copy 525, one function local for all six 0.",
+  "families": [
+    "struct_copy_shared_destination_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\*\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\*\\s*\\)\\s*(?P<e>@PARENS@)\\s*=\\s*(?P<s>\\*\\s*(?:\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*)?(?:@PARENS@|@IDENT@))\\s*;[ \\t]*$",
+      "declare": "{t} *staged_dst_{t};",
+      "replace": "{lead}staged_dst_{t} = *({t} **) {e};\n{lead}*staged_dst_{t} = {s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*(?P<e>@PARENS@)\\s*=\\s*(?P<s>\\*\\s*\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*(?:@PARENS@|@IDENT@))\\s*;[ \\t]*$",
+      "declare": "{t} *staged_dst_{t};",
+      "replace": "{lead}staged_dst_{t} = ({t} *) {e};\n{lead}*staged_dst_{t} = {s};"
+    }
+  ],
+  "children": {
+    "all": "struct_copy_shared_destination_local"
+  }
+}
