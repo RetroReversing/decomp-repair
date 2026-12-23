@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "const_pointer_parameter",
-  "description": "A pointer parameter the body only reads through, as `const T *`, where the target takes a load before a store through another register: GCC 2.7.2 marks what a const pointer reads unchanging, so the load passes the store (an N64 string copy's loop test, 995 -> 275). The same marking lets loads pass the prologue's register saves: a target that reads through $a0..$a3 before `sw $ra` (a delayed prologue) wants const parameters or const cast reads (an N64 2D distance, -g, 180 -> 0). A cast read of a pointer (`*(T **)(p + off)`) is likewise read as `*(T *const *)` (an N64 key-list copy, -g, 740 -> 450). A parameter read by subscript through a cast, `((T *)p)[k]`, is likewise read as `((const T *)p)[k]` (an N64 vector normalize, KMC GCC 2.7.2 -g, 450 -> 0).",
+  "description": "A pointer parameter the body only reads through, as `const T *`, where the target takes a load before a store through another register: GCC 2.7.2 marks what a const pointer reads unchanging, so the load passes the store (an N64 string copy's loop test, 995 -> 275). The same marking lets loads pass the prologue's register saves: a target that reads through $a0..$a3 before `sw $ra` (a delayed prologue) wants const parameters or const cast reads (an N64 2D distance, -g, 180 -> 0). A cast read of a pointer (`*(T **)(p + off)`) is likewise read as `*(T *const *)` (an N64 key-list copy, -g, 740 -> 450). A parameter read by subscript through a cast, `((T *)p)[k]`, is likewise read as `((const T *)p)[k]` (an N64 vector normalize, KMC GCC 2.7.2 -g, 450 -> 0). The early read may go through the saved register the prologue copied the parameter to (`lwc1 $f20, ($s3)` above `sw $ra`; an N64 basis-matrix builder, -g, 300 -> 0).",
   "families": [
     "const_pointer_parameter",
     "const_pointer_parameter_one"
@@ -19,7 +19,7 @@
           "never_written_through": "name"
         },
         {
-          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)|^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)|^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
         }
       ],
       "replace": "{space}const {ty}{mid}{name}"
@@ -28,7 +28,7 @@
       "match": "\\*\\((?P<space>\\s*)(?P<ty>f32|f64|s8|u8|s16|u16|s32|u32)(?P<mid>\\s*\\*\\s*)\\)(?P<addr>@PARENS@)(?!\\s*(?:(?:<<|>>|[-+*/%|&^])?=(?!=)|\\+\\+|--))",
       "where": [
         {
-          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
         }
       ],
       "replace": "*({space}const {ty}{mid}){addr}"
@@ -37,7 +37,7 @@
       "match": "\\*\\((?P<space>\\s*)(?P<ty>(?:(?:struct|unsigned|signed)\\s+)?(?!const\\b|volatile\\b)@IDENT@)(?P<mid>\\s*\\*)(?P<mid2>\\s*)\\*\\s*\\)(?P<gap>\\s*)(?P<addr>@PARENS@)(?!\\s*(?:(?:<<|>>|[-+*/%|&^])?=(?!=)|\\+\\+|--))",
       "where": [
         {
-          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
         }
       ],
       "replace": "*({space}{ty}{mid}{mid2}const *){gap}{addr}"
@@ -46,10 +46,25 @@
       "match": "\\((?P<space>\\s*)\\((?P<ty>f32|f64|s8|u8|s16|u16|s32|u32)(?P<mid>\\s*\\*\\s*)\\)(?P<gap>\\s*)(?P<name>@IDENT@)(?P<close>\\s*)\\)(?P<sub>\\s*\\[[^\\[\\]\\n]*\\])(?!\\s*(?:(?:<<|>>|[-+*/%|&^])?=(?!=)|\\+\\+|--|\\[|\\.|->))",
       "where": [
         {
-          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
         }
       ],
       "replace": "({space}(const {ty}{mid}){gap}{name}{close}){sub}"
+    },
+    {
+      "match": "(?P<lead>(?<![=!<>+*/%|&^-])=\\s*)(?P<name>@IDENT@)\\[(?P<k>[0-9])\\](?=\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "name",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}((const f32 *){name})[{k}]"
     }
   ],
   "children": {
