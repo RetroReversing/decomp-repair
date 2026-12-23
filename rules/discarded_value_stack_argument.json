@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "discarded_value_stack_argument",
+  "description": "A value computed as a statement of its own whose result nothing reads (`F(x);`, an expression with no assignment) just before a four-argument call, where the target stores a fifth argument at `0x10($sp)` in a `jal`'s delay slot: m2c (or a search) lost the call's stack argument and left the computation behind. The discarded value is that argument: `f(a, b, c, d, F(x));`. Case: a 368-instruction N64 colour blend whose second five-byte setter call lost its last byte (KMC GCC 2.7.2 -O2 -mips3), 6470 -> 3235.",
+  "families": [
+    "discarded_value_stack_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<e>(?!(?:return|break|continue|goto)\\b)[^;{}=\\n]*?@PARENS@[^;{}=\\n]*?|(?!(?:return|break|continue|goto)\\b)@IDENT@(?:[.\\[][^;{}=\\n]*?)?)\\s*;[ \\t]*\\n(?:[ \\t]*\\n)?(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\s*\\(\\s*(?P<args>[^;{}(),=]*(?:@PARENS@[^;{}(),=]*)?,[^;{}(),=]*(?:@PARENS@[^;{}(),=]*)?,[^;{}(),=]*(?:@PARENS@[^;{}(),=]*)?,[^;{}(),=]*(?:@PARENS@[^;{}(),=]*)?)\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+\\nsw \\$\\w+, 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{ind}{f}({args:strip}, {e:strip});"
+    }
+  ],
+  "children": {
+    "all": "discarded_value_stack_argument"
+  }
+}
