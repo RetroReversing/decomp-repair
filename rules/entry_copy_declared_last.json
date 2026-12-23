@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "entry_copy_declared_last",
+  "description": "Locals copied from parameters at entry (T x; x = x_in;), declared before the others: declare them after the existing locals, which moves their frame homes",
+  "families": [
+    "entry_copy_declared_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 200,
+  "sites": [
+    {
+      "match": "(?P<one>^[ \\t]*@IDENT@\\b[ \\t*]+\\b(?P<a>@IDENT@);\\n)(?=(?s:.*?)\\b(?P=a) = (?P=a)_in;)(?:(?P<two>^[ \\t]*@IDENT@\\b[ \\t*]+\\b(?P<b>@IDENT@);\\n)(?=(?s:.*?)\\b(?P=b) = (?P=b)_in;))?(?P<rest>[^{}]*?;[ \\t]*\\n)(?=[ \\t]*@IDENT@ = @IDENT@_in;)",
+      "replace": "{rest}{one}{two}"
+    }
+  ],
+  "children": {
+    "all": "entry_copy_declared_last"
+  }
+}

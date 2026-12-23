@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_global_step_temps_cleanup",
+  "description": "A large draft's leftovers cleaned in one child: a global's sum or step staged through temps written as += on the global, a counted do loop testing the stepped local, an address constant compared as its symbol, a search's float zero local as the literal, unread temps dropped",
+  "families": [
+    "m2c_global_step_temps_cleanup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 200,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = \\((?P<b>D_\\w+) \\+ (?P<a>D_\\w+)\\);\\n(?P<m>[^{}]*?)[ \\t]*(?P<u>temp_\\w+) = (?P=t);\\n[ \\t]*(?P=a) = (?P=u);\\n(?P<n>[^{}]*?\\bif \\((?:\\(f64\\) )?)(?P=t)\\b",
+      "replace": "{i}{a} += {b};\n{m}{n}{a}",
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>D_\\w+) \\+ 1;\\n[ \\t]*(?P<h>D_\\w+ = 1;)\\n[ \\t]*(?P=g) = (?P=t);\\n[ \\t]*if \\((?P=t) (?P<op>[=!]=) ",
+      "replace": "{i}{h}\n{i}{g} += 1;\n{i}if ({g} {op} ",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<x>sp[0-9A-F]+) \\+ 1;\\n[ \\t]*(?P=x) = (?P=t);\\n(?P<m>[^{}]*?\\} while \\()(?P=t) <",
+      "replace": "{i}{x} += 1;\n{m}{x} <",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\b0x(?P<a>80[0-9A-F]{6})(?=[ \\t]*[=!]= \\(s32\\))",
+      "replace": "(s32) &D_{a}",
+      "where": [
+        {
+          "asm_matches": "%lo\\(D_{a}\\)"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*f32 __repair_fzero = 0\\.0f;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>&])__repair_fzero\\b(?![ \\t]*=[^=])",
+      "replace": "0.0f"
+    },
+    {
+      "match": "^[ \\t]*(?:s8|u8|s16|u16|s32|u32|f32|void[ \\t]*\\*)[ \\t]+(?P<v>temp\\w*)[ \\t]*;[ \\t]*\\n(?!(?s:.*?)\\b(?P=v)\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_global_step_temps_cleanup"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "field_pointer_local_read_in_place",
+  "description": "A local holding a pointer read from a field (a macro, member chain or cast read) and used over stores: every pointer use reads the field again, as the source wrote it",
+  "families": [
+    "field_pointer_local_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 200,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<v>(?!(?:temp|var)_s\\d)@IDENT@)(?=\\s*(?:\\+\\s*0x|->|,\\s*@IDENT@[ \\t]*\\**\\s*,\\s*0x))",
+      "nearest": "^[ \\t]*{v} = (?P<load>(?:[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|@IDENT@(?:->|\\.)[\\w.>\\-]*));",
+      "replace": "{load}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<v>(?!(?:temp|var)_s\\d)@IDENT@)(?=\\s*(?:\\+\\s*0x|->|,\\s*@IDENT@[ \\t]*\\**\\s*,\\s*0x))",
+      "nearest": "^[ \\t]*{v} = (?P<load>\\*[ \\t]*\\([^;=\\n]*\\)(?:\\([^;=\\n]*\\)|@IDENT@));",
+      "replace": "({load})"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>(?!(?:temp|var)_s\\d)@IDENT@) = (?:(?:[A-Z][A-Z0-9_]*\\([^;=\\n]*\\)|@IDENT@(?:->|\\.)[\\w.>\\-]*)|\\*[ \\t]*\\([^;=\\n]*\\)(?:\\([^;=\\n]*\\)|@IDENT@));[ \\t]*\\n(?=(?s:.*?)(?<![\\w.>])(?P=v)(?=\\s*(?:\\+\\s*0x|->|,\\s*@IDENT@[ \\t]*\\**\\s*,\\s*0x)))",
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "field_pointer_local_read_in_place"
+  }
+}
