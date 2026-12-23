@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "switch_call_local_float_abs_ternary",
+  "description": "Two edits that only pay off together: m2c's float abs local (`if (E > 0.0f) { v = E; } else { v = -E; } if (v <= K) {`) written as a ternary inside the comparison, its local dropped, and the `switch (f(..))` in the arm below given a word local of its own (`s = f(..); switch (s) {`). One local goes and one comes, so the frame keeps its size while the other locals' homes and the $f0/$f2 pair of the abs change places. IDO 5.3 -O2: with a `u16` callee (switch_subject_callee_u16) 25 for both where each alone is worse (29 -> 60 and 29 -> 56), then 2 with the three zero stores before it as one chain (float_literal_store_triple_chain) and 0 with that chain's order (float_literal_chain_order). The new local takes the float's declaration: declared last instead it gives 56. Case: a 161-instruction N64 polygon clip setup (ido-5.3 -O2 -mips2).",
+  "families": [
+    "switch_call_local_float_abs_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 159,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s",
+        "neg.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)f32[ \\t]+(?P<var>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<expr>[^;{}]+?)\\s*(?P<cmp>>=?)\\s*(?P<zero>0(?:\\.0f?)?)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P<pos>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*-\\s*(?P<neg>[^;{}]+?)\\s*;\\s*\\}\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op><=?|>=?|==|!=)\\s*(?P<rhs>[^;{}]+?)\\s*\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)switch[ \\t]*\\([ \\t]*(?P<call>@IDENT@[ \\t]*@PARENS@)[ \\t]*\\)[ \\t]*\\{",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "pos",
+            "of": [
+              "expr"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "neg",
+            "of": [
+              "expr"
+            ]
+          }
+        }
+      ],
+      "replace": "{dind}s32 __switch_result;\n{mid}{lead}if ((({expr:strip} {cmp} {zero}) ? {expr:strip} : -{expr:strip}) {op} {rhs:strip}) {\n{ind}__switch_result = {call};\n{ind}switch (__switch_result) {",
+      "must_vanish": [
+        "var"
+      ]
+    }
+  ],
+  "children": {
+    "all": "switch_call_local_float_abs_ternary"
+  }
+}
