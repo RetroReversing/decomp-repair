@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "member_sum_first_term_block_local",
+  "description": "A pointer built from a word member read through a pointer, a word member of a stack record and a literal, `q = (T *) (p->data + info.size + 0x24);`, with the pointer's member held in a `u32` of a block of its own and added second: `{ u32 sum_data = p->data; q = (T *) (info.size + sum_data + 0x24); }`. KMC GCC 2.7.2 -O2 -g then loads the pointer's member into $v1 before the record's into $v0 and adds `$v0, $v0, $v1`; in one expression it loads them the other way round or into the other registers. Both members are integers, so the sum is the same value. Case: an N64 racing game's save-entry loader, 178 instructions, 10 -> 0.",
+  "families": [
+    "member_sum_first_term_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@[ \\t]*=[ \\t]*(?:\\([^()\\n]*\\*[ \\t]*\\)[ \\t]*)?)\\((?P<p>@IDENT@)->(?P<m>@IDENT@)[ \\t]*\\+[ \\t]*(?P<r>@IDENT@)\\.(?P<f>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "[su]32"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "r",
+            "member": "f",
+            "type": "[su]32"
+          }
+        }
+      ],
+      "replace": "{lead}{ u32 sum_{m} = {p}->{m};\n{lead}    {lhs:strip} ({r}.{f} + sum_{m} + {k}); }"
+    }
+  ],
+  "children": {
+    "all": "member_sum_first_term_block_local",
+    "require_all_sites": false
+  }
+}
