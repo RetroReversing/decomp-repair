@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_member_read_through_slot_local",
+  "description": "A pointer member read once and written back later (`h = obj->handle; ... obj->handle = 0;`): the member's address is held in a local that both use (`h = *(slot = &obj->handle); ... *slot = 0;`), as the target computes it once into a saved register (`adds r4, r0, #0; adds r4, #0x84; ldr r1, [r4]; ... str r1, [r4]`). The plain member spelling recomputes the address for the store. The local is declared at the head of the function. GBA old_agbcc -mthumb-interwork -O2, a handle release: 820 -> 210 alone, 0 with thumb_or_chain_held_zero_local.",
+  "families": [
+    "thumb_member_read_through_slot_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "adds",
+        "ldr",
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]+(?:(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*+[ \\t]*)?)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<place>(?P<o>@IDENT@)->(?P<m>@IDENT@));(?P<mid>[\\s\\S]*?[;{}]\\s*)(?P=place)(?P<eq>[ \\t]*=)(?!=)",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<x>r[4-7]), #0x[0-9A-Fa-f]+\\nldr r\\d, \\[(?P=x), #0x00\\]"
+        }
+      ],
+      "declare": "__typeof__({place}) *{m}_slot;",
+      "replace": "{lead}{h} = *({m}_slot = &{place});{mid}*{m}_slot{eq}"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_read_through_slot_local"
+  }
+}
