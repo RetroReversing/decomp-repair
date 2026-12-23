@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "unsigned_ladder_field_use_inline",
+  "description": "m2c's expansion of u32 fields converted to float, spread over other statements: `temp = p->f; a = (f64) temp; stores; if (temp < 0) { a += K; }` for two fields and a third, their difference `(f32) a - (f32) b` in a store that sits between the third's conversion and its `if`, and `(f32) c` after. K is the 2^32 constant the target loads with ldc1. Each is the conversion written where it is used, `(f32) (u32) p->f`, the temporaries no longer assigned (a `*(vs32 *)&` read of the field goes with them). unsigned_double_bias_fold wants each `if` straight after its conversion, and folding the ladders alone scores worse, since the temporaries stay. Case: a 96-instruction KMC GCC 2.7.2 -O2 -g sound slot retarget, 900 -> 150 -> 0 (then allocation_lever).",
+  "families": [
+    "unsigned_ladder_field_use_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t1>@IDENT@)\\s*=\\s*(?:\\*\\(vs32 \\*\\)&)?(?P<x1>@IDENT@->@IDENT@)\\s*;\\s*(?P<d1>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=t1)\\s*;(?P<m1>[^{}]*?)\\s*if\\s*\\(\\s*(?P=t1)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d1)\\s*\\+=\\s*(?P<k1>@IDENT@)\\s*;\\s*\\}\\s*(?P<t2>@IDENT@)\\s*=\\s*(?:\\*\\(vs32 \\*\\)&)?(?P<x2>@IDENT@->@IDENT@)\\s*;\\s*(?P<d2>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=t2)\\s*;(?P<m2>[^{}]*?)\\s*if\\s*\\(\\s*(?P=t2)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d2)\\s*\\+=\\s*(?P<k2>@IDENT@)\\s*;\\s*\\}\\s*(?P<t3>@IDENT@)\\s*=\\s*(?:\\*\\(vs32 \\*\\)&)?(?P<x3>@IDENT@->@IDENT@)\\s*;\\s*(?P<d3>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=t3)\\s*;(?P<m3>[^{}]*?)\\(f32\\)\\s*(?P=d1)\\s*-\\s*\\(f32\\)\\s*(?P=d2)\\b(?P<m4>[^{}]*?)\\s*if\\s*\\(\\s*(?P=t3)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d3)\\s*\\+=\\s*(?P<k3>@IDENT@)\\s*;\\s*\\}(?P<m5>[^{}]*?)\\(f32\\)\\s*(?P=d3)\\b",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k1}\\)"
+        },
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k2}\\)"
+        },
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k3}\\)"
+        }
+      ],
+      "replace": "{m1}{m2}{m3}(f32) (u32) {x1} - (f32) (u32) {x2}{m4}{m5}(f32) (u32) {x3}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_ladder_field_use_inline"
+  }
+}
