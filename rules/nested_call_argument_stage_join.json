@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "nested_call_argument_stage_join",
+  "description": "A random-in-range pick as m2c writes it, `v = scale(seed(), hi - lo);` then `v = v + lo;`, written as the inlined helper compiled it: the difference in a block local of its own before the nullary call (`{ s32 n = hi - lo; v = scale(seed(), n) + lo; }`), the sum joined to the call, and the u16 temporary the draft compares as (u32) widened to s32. Under old_agbcc the difference must be computed into a saved register ahead of `bl seed`; a local shared between arms or a plain argument expression puts the values in other registers. Offered as one child with every site, and each site alone. Measured on one GBA function picking x and y between two bounds (74 instructions, old_agbcc -O2): 520 -> 0 only with all three together (245, 805 and 1865 with any one left out).",
+  "families": [
+    "nested_call_argument_stage_join",
+    "nested_call_argument_stage_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\(\\s*(?P<g>@IDENT@)\\(\\s*\\)\\s*,\\s*(?P<a>@IDENT@)\\s*(?P<op>[-+*])\\s*(?P<b>@IDENT@)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=v)\\s*\\+\\s*(?P<c>@IDENT@)\\s*;",
+      "replace": "{lead}{ s32 nested_arg = {a} {op} {b}; {v} = {f}({g}(), nested_arg) + {c}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\(\\s*(?P<g>@IDENT@)\\(\\s*\\)\\s*,\\s*(?P<a>@IDENT@)\\s*(?P<op>[-+*])\\s*(?P<b>@IDENT@)\\s*\\)\\s*;",
+      "replace": "{lead}{ s32 nested_arg = {a} {op} {b}; {v} = {f}({g}(), nested_arg); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u16\\s+(?P<t>temp_\\w+)\\s*;(?=[\\s\\S]*\\(u32\\)\\s*(?P=t)\\b)",
+      "replace": "{lead}s32 {t};"
+    }
+  ],
+  "children": {
+    "all": "nested_call_argument_stage_join",
+    "each": {
+      "family": "nested_call_argument_stage_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
