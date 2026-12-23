@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "call_argument_from_following_copy",
+  "description": "m2c calls a callee it declared `f(void)` with nothing, then copies the value that was still in $a0 into a local (`release(); var_a0 = (void *) sp30[0];`). Where the target loads that frame word into $a0 before the `jal` and loads it again after, the value is the argument: `release(sp30[0]);`, the prototype left unprototyped. KMC GCC 2.7.2 -g, a sound-voice allocator that frees a slot before filling it.",
+  "families": ["call_argument_from_following_copy", "call_argument_from_following_copy_one"],
+  "archs": ["mips"],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\);(?P<mid>[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?:\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*)?)(?P<e>sp(?P<slot>[0-9A-F]+)\\[0\\]);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, 0x{slot}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jal {f}\\nnop\\nlw \\$a0, 0x{slot}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{f}({e});{mid}{e};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[^\\n;{}()]*\\b)(?P<f>@IDENT@)\\(void\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nnop\\nlw \\$a0, "
+        }
+      ],
+      "replace": "{lead}{f}();"
+    }
+  ],
+  "children": {
+    "all": "call_argument_from_following_copy"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "stack_word_read_past_array_deref",
+  "description": "m2c's read through a pointer kept in a stack word, written as arithmetic on the array's own address (`*(u32 *) ((s8 *) sp28 + 0x20)` with `s32 sp28[2];`), so it reads far past the array. Where the target loads the word at that frame slot and reads at the same offset from it, the word is the pointer: `((s8 *) sp28[0] + 0x20)`. KMC GCC 2.7.2 -g, a sound-voice allocator with the callee-filled records left as word arrays.",
+  "families": ["stack_word_read_past_array_deref", "stack_word_read_past_array_deref_one"],
+  "archs": ["mips"],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\(\\s*s8\\s*\\*\\s*\\)\\s*(?P<v>sp(?P<slot>[0-9A-F]+))\\s*\\+\\s*(?P<off>0x[0-9A-F]+)\\b",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$[a-z][0-9]), 0x{slot}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:lw|lh|lhu|lb|lbu|lwc1) \\$[a-z]*[0-9]+, {off}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(s8 *) {v}[0] + {off}"
+    }
+  ],
+  "children": {
+    "all": "stack_word_read_past_array_deref",
+    "each": {"family": "stack_word_read_past_array_deref_one", "when_sites_over": 1, "max": 6}
+  }
+}
