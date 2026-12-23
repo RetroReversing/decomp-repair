@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "scissor_corner_sums_u16_locals",
+  "description": "A scissor packet whose four corners are a rectangle's halfword members plus an unsigned halfword offset, which m2c writes where the packet uses them, `(s32) ((f32) ((r->x0 + ofs_x) & 0xFFFF) * 4.0f) & 0xFFF`: the four sums in `u16` locals set right after the rectangle's pointer is read, before the tests and stores that stand between, and the packet's floats made from the locals. The mask is what the local's width leaves, so the values are the same (nothing between writes the rectangle or the offsets when the target reads them there). GCC sums the corners once at the top and keeps them in registers across the packets, with the `andi` at each use; summed in the packet, the reads move below them and most registers after change. All four in one child, in the packet's order. Taken when the target masks a halfword straight before converting it. Case: a 689-instruction N64 camera set-up in a racing game (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 9820 -> 0 in this step from the source with only the sums back in the packet; it also takes the shape in the m2c draft.",
+  "families": [
+    "scissor_corner_sums_u16_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<t>[A-Za-z_]\\w*) = [^;{}\\n]+;\\n)(?P<m1>[^\\0]*?\\(f32\\) )\\(\\((?P<e1>(?:M2C_FIELD\\((?P=t), u16 \\*, \\w+\\)|(?P=t)(?:->|\\.)[A-Za-z_][\\w.>-]*) \\+ (?:M2C_FIELD\\([^(){};\\n]*?, u16 \\*, \\w+\\)|[A-Za-z_]\\w*))\\) & 0xFFFF\\)(?P<m2>[^\\0]*?\\(f32\\) )\\(\\((?P<e2>(?:M2C_FIELD\\((?P=t), u16 \\*, \\w+\\)|(?P=t)(?:->|\\.)[A-Za-z_][\\w.>-]*) \\+ (?:M2C_FIELD\\([^(){};\\n]*?, u16 \\*, \\w+\\)|[A-Za-z_]\\w*))\\) & 0xFFFF\\)(?P<m3>[^\\0]*?\\(f32\\) )\\(\\((?P<e3>(?:M2C_FIELD\\((?P=t), u16 \\*, \\w+\\)|(?P=t)(?:->|\\.)[A-Za-z_][\\w.>-]*) \\+ (?:M2C_FIELD\\([^(){};\\n]*?, u16 \\*, \\w+\\)|[A-Za-z_]\\w*))\\) & 0xFFFF\\)(?P<m4>[^\\0]*?\\(f32\\) )\\(\\((?P<e4>(?:M2C_FIELD\\((?P=t), u16 \\*, \\w+\\)|(?P=t)(?:->|\\.)[A-Za-z_][\\w.>-]*) \\+ (?:M2C_FIELD\\([^(){};\\n]*?, u16 \\*, \\w+\\)|[A-Za-z_]\\w*))\\) & 0xFFFF\\)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0xFFFF\\nmtc1 (?P=r), \\$\\w+\\nnop[^\\n]*\\ncvt\\.s\\.w "
+        }
+      ],
+      "declare": "u16 rect_x0, rect_y0, rect_x1, rect_y1;",
+      "replace": "{lead}{head}{lead}rect_x0 = {e1};\n{lead}rect_y0 = {e2};\n{lead}rect_x1 = {e3};\n{lead}rect_y1 = {e4};\n{m1}rect_x0{m2}rect_y0{m3}rect_x1{m4}rect_y1"
+    }
+  ],
+  "children": {
+    "all": "scissor_corner_sums_u16_locals"
+  }
+}
