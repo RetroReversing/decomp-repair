@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "countdown_fill_postdec_subscript",
+  "description": "A countdown fill of an array, `for (v = K; v >= 0; v--) { A[v] = c; }` (c a constant or a plain name other than the counter), written with the step in the subscript: `v = K; while (v >= 0) { A[v--] = c; }`. Same stores. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) strength-reduces the post-decremented subscript into a pointer stepped down beside the counter (`lui $v0, %hi(A+K); addiu $v0, $v0, %lo(A+K); sb $zero, 0x0($v0); addiu $s1, $s1, -0x1; bgez $s1, ..; addiu $v0, $v0, -0x1`), where the `for` keeps the counter as the index (`lui $at; addu $at, $at, $s1; sb $zero, %lo(A)($at)`, the branch slot empty). Case: a 751-instruction N64 race-setup routine clearing an eight-byte flag array: 710 -> 0 with the rest of the function in place. The counter keeps its final value (-1) either way.",
+  "families": [
+    "countdown_fill_postdec_subscript",
+    "countdown_fill_postdec_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[^;{}\\n]+?)[ \\t]*;[ \\t]*(?P=v)[ \\t]*>=[ \\t]*0[ \\t]*;[ \\t]*(?:(?P=v)[ \\t]*--|--[ \\t]*(?P=v)|(?P=v)[ \\t]*-=[ \\t]*1)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<arr>@IDENT@)\\[[ \\t]*(?P=v)[ \\t]*\\][ \\t]*=[ \\t]*(?P<val>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*|@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "val",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "arr",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {k:strip};\n{lead}while ({v} >= 0) {\n{lead}    {arr}[{v}--] = {val};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "countdown_fill_postdec_subscript",
+    "each": {
+      "family": "countdown_fill_postdec_subscript_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
