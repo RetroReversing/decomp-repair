@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_reused_for_compare",
+  "description": "A resolved handle copied into its object pointer, then the integer local that held the handle reused for the member compared against the object: `o = (Obj *)h; if (self->y < o->y)` to `o = (Obj *)h; h = self->y; if (h < o->y)`. Because h is written again while o lives, old_agbcc keeps the copy (`adds r0, r1`) and reads the member into the handle's register.",
+  "families": [
+    "thumb_handle_reused_for_compare"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)\\s*=\\s*\\(\\s*(?P<type>@IDENT@)\\s*\\*\\s*\\)\\s*(?P<handle>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<lhs>@IDENT@\\s*->\\s*@IDENT@)\\s*(?P<op><=|>=|<|>)\\s*(?P=obj)\\s*->\\s*(?P<member>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "handle",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "handle"
+        }
+      ],
+      "replace": "{lead}{obj} = ({type} *){handle};\n{lead}{handle} = {lhs};\n{lead}if ({handle} {op} {obj}->{member})"
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_reused_for_compare"
+  }
+}
