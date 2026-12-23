@@ -129,7 +129,7 @@ fn block_reads(body: &[char], clean: &[char], pointers: &BTreeSet<Text>) -> Opti
         }
         let changed = |what: &[char], text: &[char]| {
             let n: String = escape(what).iter().collect();
-            re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?<!&)&\s*{n}\b")).search(text, 0).is_some()
+            re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?&)\s*{n}\b")).search(text, 0).is_some()
         };
         let until = slice(clean, to, uses.last().unwrap().1);
         let index = if m[8].is_some() { group(clean, &m, 4) } else { &[] };

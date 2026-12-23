@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "dead_debug_call_argument_area",
+  "families": [
+    "dead_debug_call_argument_area"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1600,
+  "description": "IDO frame room below the saved registers that nothing touches is the outgoing argument area: a call the front end sees and ugen drops still sizes it, so a compiled-out debug print of N argument words (`if (0) DebugPrintf(\"\", 1, ..);`) puts $ra and the saved registers where the target has them. A pad array only grows the locals above them. One child per size, N = 6 to 20 words (8 to 0x40 bytes more than the default area). A 548-instruction N64 function under ido-7.1 -g3 -O1: 14 -> 0.",
+  "sites": [
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17);\n"
+    },
+    {
+      "match": "(?<=[\\w\\]];\\n\\n)",
+      "replace": "    if (0) DebugPrintf(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19);\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "dead_debug_call_argument_area",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bDebugPrintf\\s*\\(\\s*const\\b",
+    "text": "void DebugPrintf(const char *, ...);\n"
+  }
+}

@@ -91,7 +91,7 @@ fn declared_of(clean: &[char], part: &View) -> Option<(BTreeSet<Text>, usize)> {
     }
     found.remove(&t("void"));
     let mut position = part.opening + 1;
-    let decl = re(&format!(r"\s*(?:const\s+)?(?:struct\s+\w+|unsigned\s+\w+|{IDENT})[\s*]+({IDENT})(?:\[[^\]]*\])?\s*;"));
+    let decl = re(&format!(r"\s*(?:const\s+)?(?:(?:struct|union)\s*\{{[^{{}}]*\}}|struct\s+\w+|unsigned\s+\w+|{IDENT})[\s*]+({IDENT})(?:\[[^\]]*\])?\s*;"));
     loop {
         let Some(hit) = decl.match_at(clean, position) else { break };
         let ident = group(clean, &hit, 1).to_vec();
@@ -150,7 +150,42 @@ fn candidates(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize, Te
             found.push((h0, stop, k, clean[h0..stop].to_vec()));
         }
     }
+    float_candidates(clean, start, end, &mut found);
     found
+}
+
+/// The outermost parenthesized float expressions of literals, `(f32)` casts and names: `(((f32) n * 2.0f) / 100.0f)`.
+/// GCC 2.7.2 leaves such a value in the loop body where the source had it in a local before the loop, and then has no
+/// room to hoist the loop's other invariants (a 131-instruction N64 fade loop: 1982 -> 0).
+fn float_candidates(clean: &[char], start: usize, end: usize, found: &mut Vec<(usize, usize, Text, Text)>) {
+    let token = format!(r"(?:\s|\(\s*f(?:32|64)\s*\)|[-+*/()]|\d+\.\d*f?|\b{IDENT})+");
+    let literal = re(r"\d\.\d*f");
+    let call = re(&format!(r"\b{IDENT}\s*\("));
+    let mut covered = start;
+    for at in start..end {
+        if clean[at] != '(' || at < covered {
+            continue;
+        }
+        // a cast or an argument list is not a parenthesized value
+        let before = rstrip(&clean[..at]);
+        if before.last().is_some_and(|c| c.is_alphanumeric() || *c == '_' || *c == ')') {
+            continue;
+        }
+        let Some(stop) = close_paren(clean, at) else { continue };
+        if stop > end {
+            continue;
+        }
+        let inside = &clean[at + 1..stop - 1];
+        if fullmatch(&[&cs(&token)], 0, inside).is_none()
+            || literal.search(inside, 0).is_none()
+            || !inside.iter().any(|&c| c == '*' || c == '/')
+            || call.search(inside, 0).is_some()
+        {
+            continue;
+        }
+        found.push((at, stop, t("f32"), clean[at..stop].to_vec()));
+        covered = stop;
+    }
 }
 
 fn open_before(clean: &[char], at: usize, low: usize) -> Option<usize> {
@@ -175,7 +210,8 @@ fn statement_top(clean: &[char], at: usize, part: &View) -> Option<usize> {
     let mut opening = open_before(clean, at, part.opening);
     while let Some(o) = opening {
         outer = Some(o);
-        opening = open_before(clean, o, part.opening);
+        // the function's own brace is not a statement around the loop
+        opening = open_before(clean, o, part.opening + 1);
     }
     let outer = outer?;
     let mut back = outer;
@@ -242,16 +278,20 @@ fn hoists(source: &[char], part: &View) -> Option<Vec<Hoist>> {
         let text = &clean[ls..end];
         let calls: Vec<Text> = calls_in(text).into_iter().filter(|c| !is_pure(c) && !is_integer(c) && !is_kw(c)).collect();
         for (_, _, kind, expression) in candidates(clean, ls, end) {
+            let float = kind == t("f32") && re(r"\d\.\d*f").search(&expression, 0).is_some();
+            // the casts of a float expression are not names it reads
+            let read = if float { sub(&re(r"\(\s*f(?:32|64)\s*\)"), &expression, &[' ']) } else { expression.clone() };
             let tag = (ls, sub(&re(r"\s+"), &expression, &[]));
             if seen.contains(&tag) {
                 continue;
             }
             seen.push(tag);
-            let Some(names) = names_of(&declared, &expression) else { continue };
+            let Some(names) = names_of(&declared, &read) else { continue };
             if names.is_empty() || writes(&names, text) {
                 continue;
             }
-            let reads_memory = re(r"M2C_FIELD|->|\*|\[").search(&expression, 0).is_some();
+            // a float expression's `*` multiplies: it holds no dereference
+            let reads_memory = !float && re(r"M2C_FIELD|->|\*|\[").search(&expression, 0).is_some();
             if reads_memory && !calls.is_empty() {
                 continue;
             }
@@ -424,5 +464,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }),
         "loop_invariant_expression_hoist.unwrap_fences" => Some(opt(unwrap_fences(&text(a[0]), &text(a[1]), boolean(a[2])), |x| fs(&x))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod float_tests {
+    use super::*;
+
+    #[test]
+    fn hoists_a_float_expression_past_an_anonymous_record() {
+        let src = "void f(s32 n, Node *p) {\n    struct { u32 a : 8; u32 b : 24; } rec;\n    f32 x;\n    do {\n        x = p->time / (((2.0f * (f32) n) / 100.0f) + 2.0f);\n        p = p->next;\n    } while (p != NULL);\n}\n";
+        let got = variants(&src.chars().collect::<Vec<_>>(), &t("f")).unwrap();
+        assert!(got.iter().any(|(_, c)| {
+            let c = s(c);
+            c.contains("f32 key;") && c.contains("key = (((2.0f * (f32) n) / 100.0f) + 2.0f);\n    do {") && c.contains("p->time / key;")
+        }), "{}", got.len());
+        // inside a guard, the value can also be written above the `if`
+        let guarded = src.replace("    do {", "    if (p != NULL) {\n    do {").replace("p != NULL);\n}", "p != NULL);\n    }\n}");
+        let got = variants(&guarded.chars().collect::<Vec<_>>(), &t("f")).unwrap();
+        assert!(got.iter().any(|(_, c)| s(c).contains("2.0f);\n    if (p != NULL) {")), "{}", got.len());
     }
 }

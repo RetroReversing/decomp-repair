@@ -508,7 +508,7 @@ fn loose(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
                 let named = txt(&escape(local));
                 let decl = re_m(&format!(r"^[ \t]*((?:M2C_UNK(?:8|16|32)?|[su](?:8|16|32)|char|int))[ \t]+{named}[ \t]*;")).search(&clean[opening..end], 0);
                 if let Some(m) = decl {
-                    let taken = re(&format!(r"(?<!&)&\s*{named}\b")).find_all(&clean[opening..end]);
+                    let taken = re(&format!(r"(?&)\s*{named}\b")).find_all(&clean[opening..end]);
                     let named_at = re(&format!(r"\b{named}\b")).find_all(&clean[opening..end]);
                     if named_at.len() != taken.len() + 1 { return None; }
                     let own = txt(g(&clean[opening..end], &m, 1));
