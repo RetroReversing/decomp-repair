@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "twice_stored_globals_volatile_subscript_stores",
+  "description": "Words stored into one record from globals the target loads once per store (`*(s32 *) (p + 0x30) = A; .. *(s32 *) (p + 0x44) = A;`), written as subscript stores with the sources `volatile`. Each read is then its own load, and a store through an array reference lets the first scheduler move the scalar loads above the stores. Both edits are needed. KMC GCC 2.7.2 -O2, a 511-instruction N64 frame start display list function: 980 -> 0.",
+  "families": [
+    "twice_stored_globals_volatile_subscript_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\(s32 \\*\\)[ \\t]*\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*(?P<g>@IDENT@);",
+      "replace": "((s32 *) {p})[{k} / 4] = {g};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)s32(?P<rest>[ \\t]+(?P<g>@IDENT@)[ \\t]*;)",
+      "companion": true,
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$[\\s\\S]*?^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}volatile s32{rest}"
+    }
+  ],
+  "children": {
+    "all": "twice_stored_globals_volatile_subscript_stores",
+    "require_all_sites": true
+  }
+}

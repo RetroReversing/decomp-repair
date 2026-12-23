@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "converted_local_operation_folded",
+  "description": "A local holding a converted value whose every read applies one unsigned quotient or remainder (`v = (u32) x; a = v / 60U; b = (v / 60U) / 10U;`), the operation moved into its assignment. m2c's 2^31 ladder for the unsigned conversion is written back as the cast. The operation is then made right after the conversion. KMC GCC 2.7.2 -O2, a 184-instruction N64 timer formatter: 5755 -> 450.",
+  "families": [
+    "converted_local_operation_folded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\(!\\((?P<x>@IDENT@) >= 2\\.1474836e9f\\)\\)[ \\t]*\\{\\s*(?P<v>@IDENT@) = \\(s32\\) (?P=x);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=v) = \\(s32\\) \\((?P=x) - 2\\.1474836e9f\\) \\| 0x80000000;\\s*\\}(?=[\\s\\S]*?\\((?P=v)[ \\t]*(?P<op>[/%])[ \\t]*(?P<k>\\d+U)\\))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b(?![ \\t]*(?P=op)[ \\t]*(?P=k)\\b))",
+      "replace": "{lead}{v} = (u32) {x} {op} {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\(u32\\) (?P<x>@IDENT@);(?=[\\s\\S]*?\\((?P=v)[ \\t]*(?P<op>[/%])[ \\t]*(?P<k>\\d+U)\\))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b(?![ \\t]*(?P=op)[ \\t]*(?P=k)\\b))",
+      "replace": "{lead}{v} = (u32) {x} {op} {k};"
+    },
+    {
+      "match": "\\((?P<v>@IDENT@)[ \\t]*(?P<op>[/%])[ \\t]*(?P<k>\\d+U)\\)",
+      "nearest": "(?<![\\w.>]){v} = (?:\\(u32\\) @IDENT@|\\(s32\\) \\([^;{}]*\\) \\| 0x80000000);(?:\\s*\\})?(?![\\s\\S]*?(?<![\\w.>]){v}\\b(?![ \\t]*{op}[ \\t]*{k}\\b))",
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "converted_local_operation_folded"
+  }
+}
