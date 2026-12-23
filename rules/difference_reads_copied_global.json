@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "difference_reads_copied_global",
+  "description": "m2c's local copy of a global subtracted from another, `a = G; d = H - a;` (or through a temporary of its own, `{ t = G; } a = t; d = H - a;`), written with the difference reading both globals and the copy taken after it: `d = H - G; a = G;` (a temporary keeps its value, assigned last). old_agbcc then loads H's address before G's while still reading G's byte first. Case: a 62-instruction GBA cursor step (old_agbcc -mthumb-interwork -O2), 70 -> 0; all 1019 children of the existing families scored 70 or worse.",
+  "families": [
+    "difference_reads_copied_global"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "subs",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\{[ \\t]*)?(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;(?:[ \\t]*\\})?[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<h>@IDENT@)[ \\t]*-[ \\t]*(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "g",
+              "h",
+              "r",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "h",
+            "from": [
+              "r",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g",
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {h} - {g};\n{lead}{r} = {g};\n{lead}{t} = {g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<h>@IDENT@)[ \\t]*-[ \\t]*(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "g",
+              "h",
+              "r"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "h",
+            "from": [
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {h} - {g};\n{lead}{r} = {g};"
+    }
+  ],
+  "children": {
+    "all": "difference_reads_copied_global"
+  }
+}
