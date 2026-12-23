@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "comma_default_override_or_guard",
+  "families": [
+    "comma_default_override_or_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "m2c's two-test default with an override, `if (A || (v = K, B)) { v = X; if (D) { v = K; } }` (K and X literals; the outer if has no else, B and D don't name v): v is K unless A or B holds and D does not. m2c put the default in the comma because GCC set it in the delay slot of the branch on B, and kept the override inside the arm. Written as the one test it was, `if (!(A || B) || (D)) { v = K; } else { v = X; }`, the operands kept as m2c wrote them. The comma made v a pseudo set on three paths, which changes the order the loop below it allocates its saved registers. Case: an N64 racing game's per-frame update of each player's slot objects (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 265 instructions): with the rest exact, 600 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>[^;{}]+?)\\s*\\|\\|\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)\\s*,\\s*(?P<b>(?:(?!\\b(?P=v)\\b)[^;{}])+?)\\s*\\)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]*)(?P=v)\\s*=\\s*(?P<x>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<d>(?:(?!\\b(?P=v)\\b)[^;{}])+?)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]*)(?P=v)\\s*=\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}(?![ \\t]*\\n?[ \\t]*else\\b)",
+      "replace": "{lead}if (!({a} || {b}) || ({d})) {\n{l2}{v} = {k};\n{lead}} else {\n{l2}{v} = {x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "comma_default_override_or_guard"
+  }
+}
