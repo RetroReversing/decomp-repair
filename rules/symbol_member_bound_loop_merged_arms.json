@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "symbol_member_bound_loop_merged_arms",
+  "description": "Three edits that are each worse alone and exact together: pointer reads at an offset from a byte-array symbol (or a local holding it) as record members (symbol_offset_pointer_member_read), the guarded `do { .. } while (i < (u32) E);` under `if (E != 0)` as `for (; i < (u32) E; i++)` (guarded_unsigned_do_member_bound_for, here as separate head and foot edits so E's reads are rewritten too), and two arms storing the same statement under one `||`. Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2), 110 -> 0.",
+  "families": [
+    "symbol_member_bound_loop_merged_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<i>@IDENT@)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*(?P<e>[^\\n]+?)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){i} = 0;(?:[ \\t]*\\n[ \\t]*(?!{i}\\b)\\w+ = [^;{}\\n]+;)?(?:[ \\t]*\\n[ \\t]*(?!{i}\\b)\\w+ = [^;{}\\n]+;)?[ \\t]*\\n[ \\t]*if\\s*\\(\\s*{e}\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{"
+          }
+        }
+      ],
+      "replace": "}"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?=(?P<e>[^\\n]+?)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?:(?!\\bcontinue\\b)[\\s\\S])*?(?<![\\w.>])(?P<i>@IDENT@)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*(?P=e)\\s*\\)\\s*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){i} = 0;(?:[ \\t]*\\n[ \\t]*(?!{i}\\b)\\w+ = [^;{}\\n]+;)?(?:[ \\t]*\\n[ \\t]*(?!{i}\\b)\\w+ = [^;{}\\n]+;)?[ \\t]*\\n[ \\t]*\\Z"
+          }
+        }
+      ],
+      "replace": "for (; {i} < (u32) "
+    },
+    {
+      "match": "\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?=(?:(?!\\bcontinue\\b)[\\s\\S])*?(?<![\\w.>])(?P<i>@IDENT@)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){i} = 0;(?:[ \\t]*\\n[ \\t]*(?!{i}\\b)\\w+ = [^;{}\\n]+;)?(?:[ \\t]*\\n[ \\t]*(?!{i}\\b)\\w+ = [^;{}\\n]+;)?[ \\t]*\\n[ \\t]*if\\s*\\(\\s*[^\\n]+\\Z"
+          }
+        }
+      ],
+      "replace": "; {i}++) {"
+    },
+    {
+      "match": "\\*\\(\\s*(?P<t>(?:void|char|s8|u8)\\s*\\*)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P<sym>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]*[048Cc]|[1-9]\\d*)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        }
+      ],
+      "replace": "(((struct { char pad[{k}]; {t:strip} p; } *){sym})->p)"
+    },
+    {
+      "match": "\\*\\(\\s*(?P<t>(?:void|char|s8|u8)\\s*\\*)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P<l>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]*[048Cc]|[1-9]\\d*)\\s*\\)",
+      "nearest": "^[ \\t]*{l} = (?P<sym>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        }
+      ],
+      "replace": "(((struct { char pad[{k}]; {t:strip} p; } *){sym})->p)"
+    },
+    {
+      "match": "\\bif[ \\t]*\\((?P<a>[^{};\\n]+)\\)\\s*\\{\\s*(?P<s>[^{};\\n]+;)\\s*\\}\\s*else\\s+if[ \\t]*\\((?P<b>[^{};\\n]+)\\)\\s*\\{\\s*(?P=s)\\s*\\}(?!\\s*else\\b)",
+      "replace": "if (({a}) || ({b})) {\n{s}\n}"
+    }
+  ],
+  "children": {
+    "all": "symbol_member_bound_loop_merged_arms"
+  }
+}

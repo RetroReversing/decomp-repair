@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "guarded_unsigned_do_member_bound_for",
+  "description": "m2c's guarded loop whose bound is re-read at the foot, `i = 0; if (E != 0) { do { ..; i += 1; } while (i < (u32) E); }`, written as the `for` it came from, `i = 0; for (; i < (u32) E; i++) { .. }` (only other locals' assignments may stand between `i = 0;` and the guard; the body never says `continue`). Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2): 230 once the member reads and merged arms are in, 110 -> 0 together.",
+  "families": [
+    "guarded_unsigned_do_member_bound_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;(?P<mid>(?:[ \\t]*\\n[ \\t]*(?!(?P=i)\\b)@IDENT@ = [^;{}\\n]+;)?(?:[ \\t]*\\n[ \\t]*(?!(?P=i)\\b)@IDENT@ = [^;{}\\n]+;)?)[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<e>[^\\n]+?)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?P<body>@BODY@)[ \\t]*(?<![\\w.>])(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*(?P=e)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;{mid}\n{lead}for (; {i} < (u32) {e}; {i}++) {{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_unsigned_do_member_bound_for"
+  }
+}
