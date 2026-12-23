@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "wide_cast_vtable_delta_byte_add",
+  "description": "A virtual call's `this` adjustment added to a receiver cast to a wide pointer, m2c's `((void **)(obj)) + (*(s16 *)(vt + K))`: the compiler scales the delta by the pointer's size (an extra `sll $a0, $a0, 2`) where the target adds it in bytes (`addu $a0, $a2, $a0`). The cast becomes `(s8 *)`. An N64 80-instruction C++ method dispatch (SN GCC 2.8.1 -G0 -mips3 -O2): 160 -> 60.",
+  "families": [
+    "wide_cast_vtable_delta_byte_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(void \\*\\*\\)(?=(?:(?!void \\*\\*\\))[^;\\n])*?\\)\\s*\\+\\s*\\(\\s*\\*\\s*\\(\\s*s16\\s*\\*\\s*\\)[^;\\n]*)",
+      "replace": "(s8 *)"
+    }
+  ],
+  "children": {
+    "all": "wide_cast_vtable_delta_byte_add"
+  }
+}
