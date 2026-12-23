@@ -1213,3 +1213,30 @@ fn a_parameter_copy_is_declared_after_the_other_locals() {
     let got = applied("parameter_copy_declared_last", source, "");
     assert_eq!(got[0].1, "void f(u8 *arg0_in) {\n    s32 p;\n    s32 q = (s32) 3;\n    u8 *arg0;\n    arg0 = arg0_in;\n    g(arg0, p, q);\n}\n");
 }
+
+// arithmetic on captured numbers and addresses
+
+#[test]
+fn a_number_guard_accepts_refuses_and_computes_the_template() {
+    let text = r#"{"schema": 1, "id": "halve", "families": ["halve"], "children": {"all": "halve"},
+      "sites": [{"match": "step\\((?P<a>-?[0-9]+), (?P<b>-?[0-9]+)\\);", "where": [{"number_holds": "b - a == 2 && b % 2 == 0"}], "replace": "half({=b / 2}, {=a - b:x});"}]}"#;
+    let rule = rf::parse_rule(text, "x").unwrap();
+    assert_eq!(rule.apply("void f(void) {\n    step(2, 4);\n}\n", "f", "", ""), [("halve".to_string(), "void f(void) {\n    half(2, -0x2);\n}\n".to_string())]);
+    assert!(rule.apply("void f(void) {\n    step(1, 3);\n}\n", "f", "", "").is_empty());
+    refused(&with_site(r#"{"where": [{"number_holds": "nope == 1"}]}"#), "number_holds");
+    refused(&with_site(r#"{"where": [{"number_holds": "v +"}]}"#), "number_holds");
+    refused(&with_site(r#"{"replace": "{=nope + 1}"}"#), "not arithmetic");
+}
+
+#[test]
+fn an_asm_match_is_chosen_by_what_holds_of_it() {
+    let text = r#"{"schema": 1, "id": "off_table", "families": ["off_table"], "children": {"all": "off_table"},
+      "sites": [{"match": "D_(?P<g>[0-9A-F]{8}) = 1;",
+        "where": [{"asm_matches": "%lo\\(D_(?P<b>[0-9A-F]{8})\\)\\n[\\s\\S]{0,60}?, (?P<off>0x[0-9A-F]+)\\(", "holds": "hex(g) == hex(b) + off"}],
+        "replace": "AT(D_{asm:b}, {asm:off}) = 1;"}]}"#;
+    let rule = rf::parse_rule(text, "x").unwrap();
+    let asm = "addiu $t1, $t1, %lo(D_80001000)\nsw $t0, 0x10($t1)\naddiu $t2, $t2, %lo(D_80002000)\nsw $t0, 0x24($t2)\n";
+    let source = "void f(void) {\n    D_80002024 = 1;\n}\n";
+    assert_eq!(rule.apply(source, "f", asm, ""), [("off_table".to_string(), "void f(void) {\n    AT(D_80002000, 0x24) = 1;\n}\n".to_string())]);
+    assert!(rule.apply("void f(void) {\n    D_80002028 = 1;\n}\n", "f", asm, "").is_empty());
+}

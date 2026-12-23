@@ -24,6 +24,9 @@
 //! read of memory: every later use of the local in its block becomes the read itself (`inlined_reads` says when it may).
 //! Also: the guard `{"only_assigned": group}`, a local nothing reads, and `"symbol_at"` beside `asm_matches`, a `D_`
 //! symbol that lies at the captured base symbol plus offset.
+//! Also: arithmetic on captured numbers (`int_expr`): the guard `{"number_holds": "k0 - j0 == s / 2"}`, `"holds"` beside
+//! `"asm_matches"` (`"hex(symbol) == hex(base) + offset"`, which picks the match), and `{=expression}` / `{=expression:x}`
+//! in a template.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -199,6 +202,10 @@ pub struct Guard {
     pub asm: Option<String>,
     /// `unnamed_in_body`, beside `asm_matches`: the first match whose group of this name the body never names.
     pub unnamed: Option<String>,
+    /// `holds`, beside `asm_matches`: the first match whose groups, with the site's, make this condition true.
+    pub holds: Option<String>,
+    /// `number_holds`: a condition over the site's groups and what its earlier `asm_matches` captured (`int_expr`).
+    pub number: Option<String>,
     /// `never_written_through`: `group` names a pointer whose pointee the body cannot change.
     pub kept: bool,
     /// `never_read_after`: the local `group` names is not read after the site before it is assigned again.
@@ -252,6 +259,21 @@ pub struct MemberOffset {
     pub kind: Option<String>,
 }
 
+/// What an expression's `name` stands for: an `asm_matches` capture, else the site's group.
+fn group_or_capture(
+    code_text: &[char],
+    hit: &[Option<usize>],
+    names: &std::collections::HashMap<String, usize>,
+    captured: &[(String, Text)],
+    name: &str,
+) -> Option<String> {
+    let value = match captured.iter().find(|(n, _)| n == name) {
+        Some((_, value)) => &value[..],
+        None => group_text(code_text, hit, names, name)?,
+    };
+    Some(value.iter().collect())
+}
+
 /// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
 /// `{asm:name:f32}` writes the word it captured (`0x41800000`) as the float literal it is (`16.0f`).
 pub const ASM_CAPTURE: &str = r"\{asm:([A-Za-z_]\w*)(:f32)?\}";
@@ -297,6 +319,27 @@ fn fill_types(text: &[char], types: &[(String, Text)]) -> Option<Text> {
         let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
         out.extend_from_slice(&text[at..m[0].unwrap()]);
         out.extend_from_slice(&types.iter().find(|(n, _)| *n == name)?.1);
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&text[at..]);
+    Some(out)
+}
+
+/// `{=expression}` in a template: the value it works out to (`int_expr`), `{=expression:x}` as `0x` hexadecimal.
+pub const COMPUTED: &str = r"\{=([^{}:]+)(:x)?\}";
+
+/// `text` with each `{=expression}` worked out; none when one has no value, so the site makes no edit.
+fn fill_computed(text: &[char], lookup: &crate::int_expr::Lookup) -> Option<Text> {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(COMPUTED), text, 0, text.len()) {
+        let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let value = crate::int_expr::value(&expression, lookup)?;
+        out.extend_from_slice(&text[at..m[0].unwrap()]);
+        out.extend(cs(&match m[4] {
+            Some(_) if value < 0 => format!("-0x{:X}", value.unsigned_abs()),
+            Some(_) => format!("0x{value:X}"),
+            None => value.to_string(),
+        }));
         at = m[1].unwrap();
     }
     out.extend_from_slice(&text[at..]);
@@ -1180,7 +1223,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let body = slice(&code_text, part.opening, part.end);
                     let found_match = p.find_all(&code).into_iter().find(|m| {
-                        g.symbol_at.as_ref().is_none_or(|(symbol, base, offset)| {
+                        g.holds.as_ref().is_none_or(|condition| {
+                            crate::int_expr::holds(condition, &|n: &str| {
+                                group_text(&code, m, &p.names, n)
+                                    .or_else(|| group_text(&code_text, &hit, names, n))
+                                    .map(|t| t.iter().collect())
+                            })
+                        }) && g.symbol_at.as_ref().is_none_or(|(symbol, base, offset)| {
                             let symbol = strip(group_text(&code_text, &hit, names, symbol).unwrap_or(&[]));
                             match (group_text(&code, m, &p.names, base), group_text(&code, m, &p.names, offset)) {
                                 (Some(base), Some(offset)) => symbol_at(&code, symbol, base, offset),
@@ -1200,6 +1249,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         }
                     }
                     return true;
+                }
+                if let Some(condition) = &g.number {
+                    return crate::int_expr::holds(condition, &|n: &str| group_or_capture(&code_text, &hit, names, &captured, n));
                 }
                 if let Some(near) = &g.near {
                     let filled = fill_asm_slots(&cs(&near.pattern), |n| {
@@ -1282,6 +1334,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             // (a type that did not take part would leave a declaration without one: no edit)
             let Some(template) = fill_types(&fill_captures(site_template, &captured), &types) else { continue };
+            let Some(template) = fill_computed(&template, &|n: &str| group_or_capture(&code_text, &hit, names, &captured, n)) else { continue };
             let declare = match site.declare.as_ref().map(|text| fill_types(text, &types)) {
                 Some(None) => continue,
                 filled => filled.flatten(),

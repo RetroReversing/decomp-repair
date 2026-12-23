@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "unrolled_twice_literal_counters_unit_for",
+  "description": "A loop IDO unrolled by two, left as two literal counters and two copies of the body, `for (j = -16, k = -14; k != 18; j += 4, k += 4) { BODY(j) BODY(k) }`, each copy storing through `*p++`: one body on a unit counter, `for (j = 0; j < 16; j++, p++) { BODY(j * 2 - 16) }`. uopt gives the second copy its own counter only when the value is a product of a unit counter, so `j += 2` with one body is not enough. The counters must differ by half their step and reach the end exactly; the body may use the counter once. Case: a 183-instruction N64 texture builder (ido-5.3 -O2), 1410 -> 0.",
+  "families": [
+    "unrolled_twice_literal_counters_unit_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "for \\((?P<j>@IDENT@) = (?P<j0>-?[0-9]+), (?P<k>@IDENT@) = (?P<k0>-?[0-9]+); (?P=k) != (?P<end>-?[0-9]+); (?P=j) \\+= (?P<s>[0-9]+), (?P=k) \\+= (?P=s)\\) \\{(?P<a>[^{}]*?)(?<![\\w.>])(?P=j)(?!\\w)(?P<b>[\\s\\S]*?)\\*(?P<p>@IDENT@)\\+\\+ = (?P<e>[^;\\n]+);\\s*?(?P=a)(?P=k)(?P=b)\\*(?P=p)\\+\\+ = (?P=e);(?P<c>\\s*)\\}",
+      "where": [
+        {
+          "number_holds": "k0 - j0 == s / 2 && end > k0 && (end - k0) % s == 0 && j0 < 0"
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{k}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "for ({j} = 0; {j} < {=2 * (end - k0) / s}; {j}++, {p}++) {{a}({j} * {=s / 2} - {=-j0}){b}*{p} = {e};{c}}",
+      "drop_unused": [
+        "k"
+      ]
+    },
+    {
+      "match": "for \\((?P<j>@IDENT@) = (?P<j0>-?[0-9]+), (?P<k>@IDENT@) = (?P<k0>-?[0-9]+); (?P=k) != (?P<end>-?[0-9]+); (?P=j) \\+= (?P<s>[0-9]+), (?P=k) \\+= (?P=s)\\) \\{(?P<a>[^{}]*?)(?<![\\w.>])(?P=j)(?!\\w)(?P<b>[\\s\\S]*?)\\*(?P<p>@IDENT@)\\+\\+ = (?P<e>[^;\\n]+);\\s*?(?P=a)(?P=k)(?P=b)\\*(?P=p)\\+\\+ = (?P=e);(?P<c>\\s*)\\}",
+      "where": [
+        {
+          "number_holds": "k0 - j0 == s / 2 && end > k0 && (end - k0) % s == 0 && j0 > 0"
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{k}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "for ({j} = 0; {j} < {=2 * (end - k0) / s}; {j}++, {p}++) {{a}({j} * {=s / 2} + {j0}){b}*{p} = {e};{c}}",
+      "drop_unused": [
+        "k"
+      ]
+    }
+  ],
+  "children": {
+    "all": "unrolled_twice_literal_counters_unit_for"
+  }
+}

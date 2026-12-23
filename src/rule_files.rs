@@ -330,6 +330,24 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     for guard in guards {
         out.extend(guard_problems(guard, &compiled)?);
     }
+    let number = |name: &str| {
+        compiled.names.contains_key(name)
+            || guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
+    };
+    for condition in guards.iter().filter_map(|g| g.get("number_holds").and_then(Json::as_str)) {
+        for name in crate::int_expr::names(condition, true).unwrap_or_default() {
+            if !number(&name) {
+                out.push(format!("\"number_holds\" names {name}, which the site does not capture"));
+            }
+        }
+    }
+    let text = &template;
+    for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), &text, 0, text.len()) {
+        let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(|n| number(n))) {
+            out.push(format!("\"replace\" has {{={expression}}}, which is not arithmetic on groups the site captures"));
+        }
+    }
     for m in crate::modules::pattern_repairs::re(rules::ASM_CAPTURE).find_all(&template) {
         let name: String = template[m[2].unwrap()..m[3].unwrap()].iter().collect();
         let captured = guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))));
@@ -463,6 +481,26 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return Some(if group_known(group, compiled) { vec![] } else { vec!["\"only_assigned\" names a group of the pattern: a local nothing reads".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && (k == BTreeSet::from(["asm_matches", "holds"]) || k == BTreeSet::from(["asm_matches", "holds", "unnamed_in_body"])) {
+        let pattern = guard.get("asm_matches").unwrap();
+        let mut out = asm_matches_problems(pattern, compiled);
+        let names = guard.get("holds").and_then(Json::as_str).and_then(|c| crate::int_expr::names(c, true));
+        let known = |n: &String| compiled.names.contains_key(n.as_str()) || pattern.as_str().is_some_and(|p| p.contains(&format!("(?P<{n}>")));
+        if !names.is_some_and(|names| names.iter().all(known)) {
+            out.push("\"holds\" is a condition such as \"hex(symbol) == hex(base) + offset\" over groups of the site or of its \"asm_matches\" pattern".into());
+        }
+        if let Some(group) = guard.get("unnamed_in_body") {
+            if !group.as_str().is_some_and(|g| pattern.as_str().is_some_and(|p| p.contains(&format!("(?P<{g}>")))) {
+                out.push("\"unnamed_in_body\" names a (?P<name>...) group of its \"asm_matches\" pattern".into());
+            }
+        }
+        return Some(out);
+    }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["number_holds"]) {
+        // the names are checked with the site's captures, after its guards
+        let fine = guard.get("number_holds").and_then(Json::as_str).and_then(|c| crate::int_expr::names(c, true)).is_some();
+        return Some(if fine { vec![] } else { vec!["\"number_holds\" is a condition such as \"k0 - j0 == step / 2 && end > k0\" over groups that capture numbers".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["never_written_through"]) {
         let group = guard.get("never_written_through").unwrap();
         if !hashable(group) {
@@ -553,7 +591,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, derives_from, group_compares, group_lacks, only_assigned", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, derives_from, group_compares, group_lacks, only_assigned, number_holds", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -748,7 +786,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                             let name = |key: &str| s.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                             (name("symbol"), name("base"), name("offset"))
                         });
-                        return Guard { asm: Some(pattern.to_string()), unnamed, symbol_at, ..Guard::default() };
+                        let holds = g.get("holds").and_then(Json::as_str).map(str::to_string);
+                        return Guard { asm: Some(pattern.to_string()), unnamed, symbol_at, holds, ..Guard::default() };
+                    }
+                    if let Some(condition) = g.get("number_holds").and_then(Json::as_str) {
+                        return Guard { number: Some(condition.to_string()), ..Guard::default() };
                     }
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), kept: true, ..Guard::default() };
