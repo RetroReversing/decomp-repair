@@ -13,7 +13,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "hex_float_bits_to_f32_literal",
     families: &["hex_float_bits_to_f32_literal"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 174,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -40,33 +40,63 @@ fn format_f32_literal(bits: u32) -> Option<String> {
     }
 }
 
-pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// Whether the target stores a float register at `offset` of a register: `swc1 $f0, 0x8($a0)`.
+fn float_store_at(asm: &[char], offset: i64) -> bool {
+    let rx = re(r"\bswc1\s+\$f\w+\s*,\s*(0[xX][0-9a-fA-F]+|\d+)\s*\(");
+    finditer(&rx, asm, 0, asm.len())
+        .iter()
+        .any(|m| number(&group(asm, m, 1).iter().collect::<String>()) == Some(offset))
+}
+
+fn number(text: &str) -> Option<i64> {
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(hex) => i64::from_str_radix(hex, 16).ok(),
+        None => text.parse().ok(),
+    }
+}
+
+/// `*(u32 *)((u8 *) p + 8) = 0xBFE0E560;` where the target stores offset 8 with `swc1`: the value is a float constant
+/// (the lui/ori/mtc1 pair), so the store is `*(f32 *)(..) = -1.757f;`.
+fn integer_cast_stores(source: &[char], asm: &[char]) -> Vec<(usize, usize, Vec<char>)> {
+    let rx = re(
+        r"\*\(\s*([su]32)\s*\*\)\s*\(\s*\(\s*[su]8\s*\*\s*\)\s*\w+\s*\+\s*(0[xX][0-9a-fA-F]+|\d+)\s*\)\s*=\s*(0x[0-9A-Fa-f]{8})\s*;",
+    );
+    let mut edits = vec![];
+    for m in &finditer(&rx, source, 0, source.len()) {
+        let offset = number(&group(source, m, 2).iter().collect::<String>());
+        let value: String = group(source, m, 3).iter().collect();
+        let Some(literal) = u32::from_str_radix(&value[2..], 16).ok().and_then(format_f32_literal) else { continue };
+        if offset.map_or(false, |o| float_store_at(asm, o)) {
+            edits.push((m[2].unwrap(), m[3].unwrap(), cs("f32")));
+            edits.push((m[6].unwrap(), m[7].unwrap(), cs(&literal)));
+        }
+    }
+    edits
+}
+
+pub fn variants(source: &[char], _name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let rx = re(
         r"(?:M2C_FIELD\([^;]+,\s*f32\s*\*\s*,[^)]+\)|\(\*\(\s*f32\s*\*\)\([^;]+\)\))\s*=\s*(0x[0-9A-Fa-f]{8})\s*;",
     );
-    let matches = finditer(&rx, source, 0, source.len());
-    if matches.is_empty() {
-        return vec![];
-    }
-
-    let mut patched: Vec<char> = Vec::with_capacity(source.len());
-    let mut cursor = 0;
-    let mut changed = false;
-    for m in &matches {
-        let hex_s = m[2].unwrap();
-        let hex_e = m[3].unwrap();
+    let mut edits = integer_cast_stores(source, asm);
+    for m in &finditer(&rx, source, 0, source.len()) {
         let hex_str: String = group(source, m, 1).iter().collect();
         if let Ok(bits) = u32::from_str_radix(hex_str.trim_start_matches("0x").trim_start_matches("0X"), 16) {
             if let Some(lit) = format_f32_literal(bits) {
-                patched.extend_from_slice(&source[cursor..hex_s]);
-                patched.extend_from_slice(&cs(&lit));
-                cursor = hex_e;
-                changed = true;
+                edits.push((m[2].unwrap(), m[3].unwrap(), cs(&lit)));
             }
         }
     }
-    if !changed {
+    if edits.is_empty() {
         return vec![];
+    }
+    edits.sort();
+    let mut patched: Vec<char> = Vec::with_capacity(source.len());
+    let mut cursor = 0;
+    for (start, end, text) in edits {
+        patched.extend_from_slice(&source[cursor..start]);
+        patched.extend_from_slice(&text);
+        cursor = end;
     }
     patched.extend_from_slice(&source[cursor..]);
     if patched == source {
@@ -79,7 +109,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "hex_float_bits_to_f32_literal.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -93,9 +123,19 @@ mod tests {
     #[test]
     fn rewrites_m2c_field_hex_float_bits_to_f32_literal() {
         let src = cs("void f(void *p) {\n    M2C_FIELD(p, f32 *, 0x11C) = 0xC28C0000;\n}\n");
-        let res = variants(&src, &cs("f"));
+        let res = variants(&src, &cs("f"), &cs(""));
         assert_eq!(res.len(), 1);
         let txt: String = res[0].1.iter().collect();
         assert!(txt.contains("M2C_FIELD(p, f32 *, 0x11C) = -70.0f;"));
+    }
+
+    #[test]
+    fn retypes_an_integer_cast_store_the_target_makes_from_a_float_register() {
+        let src = cs("void f(void *p) {\n    *(u32 *)((u8 *)p + 8) = 0xBFE0E560;\n}\n");
+        let asm = cs("/* 0 */  swc1       $f0, 0x8($a0)\n");
+        let res = variants(&src, &cs("f"), &asm);
+        let txt: String = res[0].1.iter().collect();
+        assert!(txt.contains("*(f32 *)((u8 *)p + 8) = -1.757f;"), "{txt}");
+        assert!(variants(&src, &cs("f"), &cs("/* 0 */  sw         $v0, 0x8($a0)\n")).is_empty());
     }
 }
