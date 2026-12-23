@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_repeated_flag_test_inline",
+  "description": "A mask test GCC computed in a delay slot and again at the end of the previous `if`, which m2c keeps as a local set on both paths, `v = x & K; if (c) { ..; v = x & K; } if (v == 0)`, written as the test it is, `if (!(x & K))` (the arm does not assign `x` or `v` elsewhere and has no blocks of its own). Case: a 315-instruction N64 rigid-body step (KMC GCC 2.7.2 -O2 -g), the last of three per-axis flag tests.",
+  "families": [
+    "m2c_repeated_flag_test_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@) & (?P<k>\\w+);[ \\t]*\\n(?P<a>[ \\t]*if \\([^\\n]*\\) \\{[ \\t]*\\n(?:(?!(?:\\b(?P=x)|\\b(?P=v))\\b ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=))|\\bgoto\\b)[^{}])*?)[ \\t]*(?P=v) = (?P=x) & (?P=k);[ \\t]*\\n(?P<c>[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\()(?P=v) == 0\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{a}{c}!({x} & {k}))"
+    }
+  ],
+  "children": {
+    "all": "m2c_repeated_flag_test_inline"
+  }
+}
