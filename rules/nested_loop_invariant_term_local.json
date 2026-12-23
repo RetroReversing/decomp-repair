@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "nested_loop_invariant_term_local",
+  "description": "The invariant product that ends a nested loop's table subscript (`T[row * 480 + col + glyph * 13]`) computed into a local before the outer loop. The product is then made before the loop counters are cleared and added last as its own invariant register. KMC GCC 2.7.2 -O2, a 403-instruction N64 text plate renderer: 95 -> 0.",
+  "families": [
+    "nested_loop_invariant_term_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[^;{}]*;[^;{}]*;[^(){}]*\\)\\s*\\{\\s*for[ \\t]*\\([ \\t]*(?P<j>@IDENT@)[ \\t]*=[^;{}]*;[^;{}]*;[^(){}]*\\)\\s*\\{)(?P<pre>[^{}]*?\\[[^\\[\\]{}]*?\\+[ \\t]*)(?P<g>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>\\d+|0[xX][0-9a-fA-F]+)(?P<post>[ \\t]*\\])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "i",
+              "j"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 __inv_{g}_{k};",
+      "replace": "{lead}__inv_{g}_{k} = {g} * {k};\n{lead}{head}{pre}__inv_{g}_{k}{post}"
+    }
+  ],
+  "children": {
+    "all": "nested_loop_invariant_term_local"
+  }
+}

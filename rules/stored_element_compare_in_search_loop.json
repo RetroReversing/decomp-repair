@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "stored_element_compare_in_search_loop",
+  "description": "A call result kept in a u8 local, stored to a record element and compared with the other elements in the loop that follows (`v = f(); A[i].m = v; for (..) { if (v == A[j].m) ..`), stored to the element directly and compared through it, the local reloaded after the loop for its later reads. cse replaces the element's reload by the call's own result register, where the local is a second pseudo (an extra move and andi). KMC GCC 2.7.2 -O2, a 429-instruction N64 racer slot loader: 370 -> 100.",
+  "families": [
+    "stored_element_compare_in_search_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>@IDENT@[ \\t]*\\([^;{}]*\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lv>(?P<a>@IDENT@)\\[@IDENT@\\]\\.(?P<m>@IDENT@))[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?P<pre>\\s*for[ \\t]*\\([^(){}]*\\)\\s*\\{\\s*if[ \\t]*\\()(?P=v)(?P<post>[ \\t]*==[^{}]*\\)\\s*\\{[^{}]*\\}\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$v0, (?:0x[fF][fF]|255)$"
+        }
+      ],
+      "replace": "{lead}{lv} = {expr};{pre}{lv}{post}\n{lead}{v} = {lv};"
+    }
+  ],
+  "children": {
+    "all": "stored_element_compare_in_search_loop"
+  }
+}
