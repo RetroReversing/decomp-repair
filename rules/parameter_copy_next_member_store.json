@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_next_member_store",
+  "description": "m2c's `void *copy = obj;` used for one member store while the very next store goes through `obj` again. The original stored both through the copy: old_agbcc reloads the copy from its high register once (`mov r1, r8`) and uses it for both `str`s (5 -> 0 on a random-range setter). The two names hold one value: neither is reassigned or has its address taken.",
+  "families": ["parameter_copy_next_member_store"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "match": "(?m)^(?P<decl>[ \\t]*void \\*(?P<c>\\w+) = (?P<p>\\w+);)(?P<mid>[\\s\\S]*?)\\n(?P<s1>[ \\t]*M2C_FIELD\\((?P=c), [^\\n]*;)\\n(?P<s2>[ \\t]*M2C_FIELD\\()(?P=p), (?![\\s\\S]*?\\b(?:(?P=c)|(?P=p))\\s*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))",
+      "where": [
+        {"body_through": {"lacks": "\\b{p}\\s*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=)|(?:\\+\\+|--|&)\\s*(?:{p}|{c})\\b|\\b{c}\\s*(?:\\+\\+|--|[-+*/%|&^]=|<<=|>>=)|\\b{c} =[^=][\\s\\S]*?\\b{c} =[^=]"}}
+      ],
+      "replace": "{decl}{mid}\n{s1}\n{s2}{c}, "
+    }
+  ],
+  "children": {"all": "parameter_copy_next_member_store"}
+}

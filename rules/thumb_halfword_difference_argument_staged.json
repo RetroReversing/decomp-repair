@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_difference_argument_staged",
+  "description": "m2c writes `v = f(g(), hi - a) + a;` with `hi` a u16 local read from a member. The original was an inline random-range helper, `RandN(b - a) + a` with s32 parameters: old_agbcc keeps the loaded halfword in a second register (`adds r6, r4, #0`), computes the difference before the call to g and moves it into the argument afterwards. An s32 copy taken right after the load and `s32 diff = copy - a;` ahead of the call give the same code (610 -> 0 after the untruncated store, on a random-range setter). The copy holds the local's value: the local is assigned once.",
+  "families": ["thumb_halfword_difference_argument_staged"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)u16 (?P<x>\\w+);(?P<mid>[\\s\\S]*?)\\n(?P<i2>[ \\t]*)(?P=x) = (?P<load>[^;\\n]*->\\w+\\)*);(?P<mid2>[\\s\\S]*?)\\n(?P<i3>[ \\t]*)(?P<v>\\w+) = (?P<f>sub_\\w+)\\((?P<g>sub_\\w+)\\(\\), (?P=x) - (?P<a>\\w+)\\) \\+ (?P=a);(?![\\s\\S]*?\\b(?P=x)\\s*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))",
+      "where": [
+        {"body_through": {"lacks": "\\b{x} = [\\s\\S]*?\\b{x} = |\\b{x}\\s*(?:\\+\\+|--|[-+*/%|&^]=|<<=|>>=)|(?:\\+\\+|--|&)\\s*{x}\\b"}}
+      ],
+      "replace": "{ind}u16 {x};\n{ind}s32 {x}_word;{mid}\n{i2}{x}_word = {x} = {load};{mid2}\n{i3}{ s32 diff = {x}_word - {a}; {v} = {f}({g}(), diff) + {a}; }"
+    }
+  ],
+  "children": {"all": "thumb_halfword_difference_argument_staged"}
+}
