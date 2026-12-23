@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "masked_word_local_halfword_copy",
+  "description": "A word local assigned once from a small mask, `s32 v; ... v = E & 0xF;`, declared `s16`. The value is the same (the mask keeps it under 0x100), but GCC then holds the masked word and the halfword local in two registers, joined by a copy, which the target shows as `andi $a0, $v0, 0xF` followed at once by `addu $a1, $a0, $zero`; uses that read the local take the copy, and an expression the compiler reuses from the mask takes the original. Taken only when the target has that copy and the local has no other write, increment or address taken. KMC GCC 2.7.2 -O2, a 466-instruction N64 actor marker update that picks one of two position tables by a slot nibble: 2080 -> 1820 alone; from there the library's branch_value_run_sink and temporary_hoist_block reach 0, where without it they stop at 145.",
+  "families": [
+    "masked_word_local_halfword_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]+)(?:s32|int) (?P<v>@IDENT@);$(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*?^[ \\t]+(?P=v) = [^;\\n]+&[ \\t]*0x[0-9A-Fa-f][0-9A-Fa-f]?;$(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=[^=])(?![\\s\\S]*(?:\\+\\+|--)[ \\t]*(?P=v)\\b)(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*&[ \\t]*(?P=v)\\b))",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0x[0-9A-Fa-f]+\\n(?:addu \\$\\w+, (?P=r), \\$zero|move \\$\\w+, (?P=r))$"
+        }
+      ],
+      "replace": "{l1}s16 {v};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "masked_word_local_halfword_copy",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
