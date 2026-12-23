@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "void_returns_last_stored_global",
+  "description": "A void draft of a function whose target's last store before `jr $ra` writes `$v0` to a global: the function returns that global (its new value is in $v0 at the exit), though no caller need read it. The return type becomes `s32` and `return G;` is added before the closing brace. With the return, $v0 is wanted for the global, and the values computed before it take the other registers. Case: a 22-instruction N64 matrix stack pop (KMC GCC 2.7.2 -G0 -mips3 -O2 -g): 965 -> 0.",
+  "families": [
+    "void_returns_last_stored_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<last>^[ \\t]*(?!return\\b)[^{}\\n]*;[ \\t]*\\n)\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:jr \\$ra\\n)?sw \\$v0, %lo\\((?P<g>[A-Za-z_]\\w*)\\)\\(\\$at\\)\\n(?:jr \\$ra\\n|endlabel|nop)"
+        }
+      ],
+      "replace": "{last}    return {asm:g};\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)",
+      "replace": "s32"
+    }
+  ],
+  "children": {
+    "all": "void_returns_last_stored_global",
+    "require_all_sites": true
+  }
+}
