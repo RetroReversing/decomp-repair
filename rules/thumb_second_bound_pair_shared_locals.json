@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_second_bound_pair_shared_locals",
+  "description": "Two bounded-random blocks back to back, each loading a low and a high bound into locals and picking `f(g(), hi - lo) + lo` (either way round, else the low one). m2c reuses the first block's high-bound local as the second block's low bound and invents a new local for the second high bound; the source read the second pair into the first block's two locals, with the difference staged in a block local in every arm. Both changes go in one child: each alone is worse (old_agbcc -O2: 305 -> 565 and 305 -> 835, both 0).",
+  "families": [
+    "thumb_second_bound_pair_shared_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "(?P<head>if\\s*\\(\\s*\\(u32\\)\\s*(?P<a>@IDENT@)\\s*<\\s*\\(u32\\)\\s*(?P<b>@IDENT@)\\s*\\)\\s*\\{[\\s\\S]*?)(?P<lead>^[ \\t]*)(?P=b)[ \\t]*=[ \\t]*(?P<e1>[^;{}]+);\\s*\\n[ \\t]*(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}]+);\\s*\\n[ \\t]*if\\s*\\(\\s*\\(u32\\)\\s*(?P=b)\\s*<\\s*\\(u32\\)\\s*(?P=d)\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\(\\s*(?P<g>@IDENT@)\\(\\)\\s*,\\s*(?P=d)\\s*-\\s*(?P=b)\\s*\\)\\s*\\+\\s*(?P=b)\\s*;\\s*\\}\\s*else\\s+if\\s*\\(\\s*\\(u32\\)\\s*(?P=d)\\s*<\\s*\\(u32\\)\\s*(?P=b)\\s*\\)\\s*\\{\\s*(?:int\\s+(?P<t>@IDENT@)\\s*;\\s*(?P=t)\\s*=\\s*(?P=b)\\s*-\\s*(?P=d)\\s*;\\s*(?P=r)\\s*=\\s*(?P=f)\\(\\s*(?P=g)\\(\\)\\s*,\\s*(?P=t)\\s*\\)\\s*\\+\\s*(?P=d)\\s*;|(?P=r)\\s*=\\s*(?P=f)\\(\\s*(?P=g)\\(\\)\\s*,\\s*(?P=b)\\s*-\\s*(?P=d)\\s*\\)\\s*\\+\\s*(?P=d)\\s*;)\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P=b)\\s*;\\s*\\}",
+      "replace": "{head}{lead}{a} = {e1};\n{lead}{b} = {e2};\n{lead}if ((u32) {a} < (u32) {b}) {\n{lead}    int bound_span; bound_span = {b} - {a};\n{lead}    {r} = {f}({g}(), bound_span) + {a};\n{lead}} else if ((u32) {b} < (u32) {a}) {\n{lead}    int bound_span; bound_span = {a} - {b};\n{lead}    {r} = {f}({g}(), bound_span) + {b};\n{lead}} else {\n{lead}    {r} = {a};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_second_bound_pair_shared_locals"
+  }
+}
