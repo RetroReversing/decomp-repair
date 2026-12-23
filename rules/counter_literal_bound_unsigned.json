@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "counter_literal_bound_unsigned",
+  "description": "A comparison of a `for` counter started at zero with a small literal, `&& j < 1` inside `for (j = 0; j < n; j++)`, written `j < 1U` where the target compares with `sltu`. The counter keeps its signed type, so the loop's own test stays `slt`; retyping it (sltiu_loop_counter_unsigned) would turn both unsigned. KMC GCC 2.7.2 strength-reduces the counter into a pointer and rewrites the literal test as a pointer compare against the row's second element, `sltu $v1, $s0, $s4` where the signed spelling gives `slt`. The values are the same because the counter is never negative (it starts at zero and is not counted down). Case: a 167-instruction N64 ribbon drawing loop (-G0 -mips3 -mgp32 -mfp32 -O2 -g), 200 -> 0.",
+  "families": [
+    "counter_literal_bound_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "(?<=&& |\\|\\| )(?P<v>@IDENT@) < (?P<k>[1-9])(?=\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bfor \\({v} = 0;[^\\n]*\\b{v}\\+\\+\\)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\s*(?:--|-=)|--\\s*{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "^sltu "
+        }
+      ],
+      "replace": "{v} < {k}U"
+    }
+  ],
+  "children": {
+    "all": "counter_literal_bound_unsigned"
+  }
+}
