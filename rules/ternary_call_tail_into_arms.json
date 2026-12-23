@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ternary_call_tail_into_arms",
+  "description": "A call whose first argument is a `?:` of two names, followed by one to three plain call statements (`x = f(c ? A : B, r); y = g(x); h(..); T;`), with the call and those statements written whole in both arms (`if (c) { x = f(A, r); y = g(x); h(..); } else { x = f(B, r); y = g(x); h(..); } T;`). GCC cross-jumps the equal tails back together, so only one argument load differs, but the join label now stands after them: cse starts afresh there, and the addresses and float constants used after it are loaded again (`lui $s0; addiu $s0; lh $a0, 0($s0)`) where the `?:` keeps them in saved registers across the whole block. The longest run of up to three statements moves; where the target reloads after it is where the arms ended. ternary_call_arms moves the call alone. The program is the same: each path runs the same statements in the same order. KMC GCC 2.7.2 -O2, an N64 menu setup of 3,483 instructions: 18715 -> 10940 with three statements.",
+  "families": [
+    "ternary_call_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<call>(?:[^\\n;{}=()]+ = )?@IDENT@\\()(?P<c>[^\\n;{}?:,=]+(?:[=!<>]=[^\\n;{}?:,=]+)?) \\? (?P<a>@IDENT@) : (?P<b>@IDENT@)(?P<rest>(?:, [^;{}\\n?]*)?)\\);[ \\t]*\\n(?P<t1>(?P=lead)(?:[^\\n;{}=()]+ = )?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)(?P<t2>(?P=lead)(?:[^\\n;{}=()]+ = )?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)(?P<t3>(?P=lead)(?:[^\\n;{}=()]+ = )?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)",
+      "replace": "{lead}if ({c}) {\n{lead}    {call}{a}{rest});\n    {t1}    {t2}    {t3}{lead}} else {\n{lead}    {call}{b}{rest});\n    {t1}    {t2}    {t3}{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<call>(?:[^\\n;{}=()]+ = )?@IDENT@\\()(?P<c>[^\\n;{}?:,=]+(?:[=!<>]=[^\\n;{}?:,=]+)?) \\? (?P<a>@IDENT@) : (?P<b>@IDENT@)(?P<rest>(?:, [^;{}\\n?]*)?)\\);[ \\t]*\\n(?P<t1>(?P=lead)(?:[^\\n;{}=()]+ = )?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)(?P<t2>(?P=lead)(?:[^\\n;{}=()]+ = )?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)",
+      "replace": "{lead}if ({c}) {\n{lead}    {call}{a}{rest});\n    {t1}    {t2}{lead}} else {\n{lead}    {call}{b}{rest});\n    {t1}    {t2}{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<call>(?:[^\\n;{}=()]+ = )?@IDENT@\\()(?P<c>[^\\n;{}?:,=]+(?:[=!<>]=[^\\n;{}?:,=]+)?) \\? (?P<a>@IDENT@) : (?P<b>@IDENT@)(?P<rest>(?:, [^;{}\\n?]*)?)\\);[ \\t]*\\n(?P<t1>(?P=lead)(?:[^\\n;{}=()]+ = )?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)",
+      "replace": "{lead}if ({c}) {\n{lead}    {call}{a}{rest});\n    {t1}{lead}} else {\n{lead}    {call}{b}{rest});\n    {t1}{lead}}\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ternary_call_tail_into_arms",
+      "max": 9
+    }
+  }
+}
