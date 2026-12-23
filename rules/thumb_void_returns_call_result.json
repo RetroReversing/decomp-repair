@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_void_returns_call_result",
+  "description": "m2c wrote void for a Thumb function whose target pops the return address into r1 (`pop {r1}; bx r1`, so r0 is live) with nothing writing r0 after its one call: it returns the call's result. The return type becomes the result local's `s32` and `return x;` is added before the closing brace. A GBA allocator that clears its block and returns it (old_agbcc -O2): 25 -> 0.",
+  "families": [
+    "thumb_void_returns_call_result"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<callee>sub_[0-9A-Fa-f]+)(?P<args>@PARENS@);(?P<rest>(?:(?!\\breturn\\b|\\bsub_)[\\s\\S])*?)^\\}",
+      "where": [
+        {
+          "asm_matches": "^bl [^\\n]*(?:(?!\\nbl |\\n(?:mov|movs|ldr|ldrh|ldrb|add|adds|sub|subs|lsl|lsls|lsr|lsrs|asr|asrs|neg|negs|and|ands|orr|orrs) r0,)[\\s\\S])*?\\npop \\{r1\\}\\nbx r1$"
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {callee}{args};{rest}    return {x};\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "s32 "
+    }
+  ],
+  "children": {
+    "all": "thumb_void_returns_call_result",
+    "require_all_sites": true
+  }
+}
