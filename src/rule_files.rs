@@ -380,7 +380,25 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return Some(if group_known(group, compiled) { vec![] } else { vec!["\"never_read_after\" names a group of the pattern: a local not read again before its next assignment".to_string()] });
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches, never_written_through, never_read_after", guard.repr())])
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_compares"]) {
+        let spec = guard.get("group_compares").unwrap();
+        let fine = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["group", "op", "than"])
+            && matches!(spec.get("op").and_then(Json::as_str), Some(">" | ">="))
+            && ["group", "than"].iter().all(|k| group_known(spec.get(k).unwrap(), compiled));
+        let bad = "\"group_compares\" is {\"group\": g, \"op\": \">\" or \">=\", \"than\": g} with groups that capture integer literals";
+        return Some(if fine { vec![] } else { vec![bad.to_string()] });
+    }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_lacks"]) {
+        let spec = guard.get("group_lacks").unwrap();
+        let fine = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["group", "word"])
+            && group_known(spec.get("group").unwrap(), compiled)
+            && spec.get("word").and_then(Json::as_str).is_some_and(|w| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_'));
+        let bad = "\"group_lacks\" is {\"group\": g, \"word\": w} with a group the pattern has and one word";
+        return Some(if fine { vec![] } else { vec![bad.to_string()] });
+    }
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches, never_written_through, never_read_after, group_compares, group_lacks", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -571,13 +589,22 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .map(|g| {
                     if let Some(pattern) = g.get("asm_matches").and_then(Json::as_str) {
                         let unnamed = g.get("unnamed_in_body").and_then(Json::as_str).map(str::to_string);
-                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()), unnamed, kept: false, unread: false };
+                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()), unnamed, kept: false, unread: false, compare: None, lacks: None };
                     }
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
-                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: true, unread: false };
+                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: true, unread: false, compare: None, lacks: None };
                     }
                     if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
-                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: false, unread: true };
+                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: false, unread: true, compare: None, lacks: None };
+                    }
+                    if let Some(spec) = g.get("group_compares") {
+                        let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        let compare = Some(name("op") == ">");
+                        return Guard { equals_any: false, differs: false, group: name("group"), others: vec![name("than")], asm: None, unnamed: None, kept: false, unread: false, compare, lacks: None };
+                    }
+                    if let Some(spec) = g.get("group_lacks") {
+                        let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { equals_any: false, differs: false, group: name("group"), others: vec![], asm: None, unnamed: None, kept: false, unread: false, compare: None, lacks: Some(name("word")) };
                     }
                     let equals_any = g.get("group_equals_any").is_some();
                     let differs = g.get("group_differs").is_some();
@@ -595,6 +622,8 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         unnamed: None,
                         kept: false,
                         unread: false,
+                        compare: None,
+                        lacks: None,
                     }
                 })
                 .collect(),

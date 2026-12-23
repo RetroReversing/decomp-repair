@@ -891,3 +891,30 @@ fn never_read_after_lets_an_assignment_go_only_when_nothing_reads_it() {
     assert!(!holds("{ while (x) { g(t); t = a|; } }"));
     assert!(!holds("{ x = 0|; goto out; out: t = 1; }"));
 }
+
+#[test]
+fn group_compares_and_group_lacks_gate_a_rewrite_on_its_constants() {
+    let rule = rf::bundled().into_iter().find(|f| f.path.ends_with("rotated_while_skip_for.json")).unwrap();
+    let rule = rf::compile_rule(&json::parse(&rule.text.unwrap()).unwrap(), "").unwrap();
+    let run = |source: &str| rule.apply(source, "f", "", "").into_iter().map(|c| c.1).collect::<Vec<_>>();
+    let source = "void f(void) {\n    s32 j;\n    j = 0;\n    while (j != 0x1000) {\n        g(j);\n        j++;\n        if (j >= 0x10) {\n            break;\n        }\n    }\n}\n";
+    let wanted = "void f(void) {\n    s32 j;\n    for (j = 0; j < 0x10; j++) {\n        if (j == 0x1000) {\n            continue;\n        }\n        g(j);\n        }\n}\n";
+    assert_eq!(run(source), vec![wanted.to_string()]);
+    assert!(run(&source.replace("0x1000", "8")).is_empty(), "the while would stop at 8");
+    assert!(run(&source.replace("g(j);", "if (j) continue;")).is_empty());
+    assert!(run(&source.replace("j = 0;", "j = 0x20;")).is_empty(), "the while body runs once, the for never");
+    let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_compares": {"group": "t", "op": "<", "than": "t"}}]}]"#;
+    refused(&rule_with(|m| set(m, "sites", bad)), "\"group_compares\" is {");
+    let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_lacks": {"group": "t", "word": "a b"}}]}]"#;
+    refused(&rule_with(|m| set(m, "sites", bad)), "\"group_lacks\" is {");
+}
+
+#[test]
+fn a_range_ladder_is_written_from_its_upper_bound() {
+    let rule = rf::bundled().into_iter().find(|f| f.path.ends_with("range_ladder_from_upper_bound.json")).unwrap();
+    let rule = rf::compile_rule(&json::parse(&rule.text.unwrap()).unwrap(), "").unwrap();
+    let source = "void f(void) {\n    if (c < 0x1B) {\n        c += 9;\n    } else if (c < 0x1E) {\n        c = 1;\n    } else {\n        c = 2;\n    }\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    assert_eq!(got[0].1, "void f(void) {\n    if (c >= 0x1E) {\n        c = 2;\n    } else if (c >= 0x1B) {\n        c = 1;\n    } else {\n        c += 9;\n    }\n}\n");
+    assert!(rule.apply(&source.replace("0x1E", "0x10"), "f", "", "").is_empty());
+}

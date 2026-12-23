@@ -24,6 +24,53 @@ fn written(text: &[char], name: &[char]) -> bool {
     .is_some()
 }
 
+/// A block's own element pointer made by arithmetic, `T *p = (T *) &R.a[0] + i;`, read and written only as `p[K]`,
+/// written as `((T *) &R.a[0] + i)[K]`: no spelling of the pointer gave a corner-smoothing pass its `addu` order (10 -> 0).
+fn block_elements(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<(String, Text)> {
+    let made = re_m(r"^[ \t]*([A-Za-z_]\w*)\s*\*\s*([A-Za-z_]\w*)\s*=\s*(\(\s*\1\s*\*\s*\)[^;\n]*?\+\s*[A-Za-z_]\w*)\s*;[ \t]*\n");
+    let ident = re(r"(?<![\w.>])[A-Za-z_]\w*");
+    let bracket = re(r"\s*\[");
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    for hit in finditer(&made, clean, opening + 1, end) {
+        let (hs, he) = span(&hit, 0);
+        let var: String = group(clean, &hit, 2).iter().collect();
+        let value = group(clean, &hit, 3).to_vec();
+        let mut depth = 0i64;
+        let stop = (he..end).find(|&k| {
+            match clean[k] {
+                '{' => depth += 1,
+                '}' if depth == 0 => return true,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            false
+        });
+        let Some(stop) = stop else { continue };
+        let rest = &clean[he..stop];
+        let uses = finditer(&re(&format!(r"(?<![\w.>]){var}\b")), rest, 0, rest.len());
+        if uses.is_empty() || uses.iter().any(|u| bracket.match_at(&rest[u[1].unwrap()..], 0).is_none()) {
+            continue;
+        }
+        if finditer(&ident, &value, 0, value.len()).iter().any(|m| written(rest, group(&value, m, 0))) {
+            continue;
+        }
+        let mut spelled = vec!['('];
+        spelled.extend_from_slice(&value);
+        spelled.push(')');
+        edits.push((hs, he, vec![]));
+        edits.extend(uses.iter().map(|u| (he + u[0].unwrap(), he + u[1].unwrap(), spelled.clone())));
+    }
+    if edits.is_empty() {
+        return vec![];
+    }
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0));
+    let mut child = source.to_vec();
+    for (a, b, new) in edits {
+        child.splice(a..b, new);
+    }
+    vec![(FAMILY.to_string(), child)]
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
@@ -90,7 +137,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             found.push((FAMILY.to_string(), candidate));
         }
     }
-    let _ = cs;
+    found.extend(block_elements(source, &clean, opening, end));
     found
 }
 
@@ -99,5 +146,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "row_pointer_inline.variants" => Some(answer(Some(variants(&text(a[0]), &text(a[1]))))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blocks_element_pointer_is_written_inline() {
+        let source = "void f(void) {\n    Rec r;\n    for (i = 0; i < 3; i++) {\n        f32 *p = (f32 *) &r.a[0] + i;\n        p[0] += p[3];\n    }\n}\n";
+        let got: String = variants(&cs(source), &cs("f")).pop().unwrap().1.iter().collect();
+        assert_eq!(got, "void f(void) {\n    Rec r;\n    for (i = 0; i < 3; i++) {\n        ((f32 *) &r.a[0] + i)[0] += ((f32 *) &r.a[0] + i)[3];\n    }\n}\n");
     }
 }
