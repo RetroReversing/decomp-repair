@@ -109,3 +109,93 @@ fn a_suffixed_float_local_staged_into_its_base() {
     let ctx = Context::new(&read, "g").with("asm", Value::str("mul.s $f0, $f0, $f2\n"));
     assert!(registry::run("rule:m2c_suffix_stage_into_product", &ctx).unwrap().is_empty());
 }
+
+#[test]
+fn a_goto_into_a_flag_tail_gets_the_constant_the_target_loads() {
+    use decomprepair_core::value::Value;
+    let src = "void f(Rec *a, s32 *p) {\n    if (a->x < 5) {\n        a->x = 5;\n        goto block_4;\n    }\n    if (a->x > 9) {\n        a->x = 9;\nblock_4:\n        *p |= 2;\n        a->y = 0;\n    }\n}\n";
+    let asm = "\tstr r2, [r4, #0x5C]\n\tldr r0, [r5, #0x00]\n\tmovs r1, #0x04\n\tb _1\n\tstr r0, [r4, #0x5C]\n\tldr r0, [r5, #0x00]\n\tmovs r1, #0x02\n_1:\n\torrs r0, r1\n\tstr r0, [r5, #0x00]\n";
+    let run = |src: &str, asm: &str| registry::run("rule:thumb_goto_or_tail_arm_constant", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(src, asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    let want = src
+        .replace("        goto block_4;\n    }\n    if", "        *p |= 0x04;\n        a->y = 0;\n    } else if")
+        .replace("block_4:\n", "");
+    assert_eq!(out[0].1, want);
+    // the second arm's constant is not the target's, or the second test has an `else`
+    assert!(run(&src.replace("|= 2", "|= 8"), asm).is_empty());
+    assert!(run(&src.replace("a->y = 0;\n    }", "a->y = 0;\n    } else {\n        g();\n    }"), asm).is_empty());
+}
+
+#[test]
+fn two_spellings_of_a_range_pick_share_a_helper() {
+    use decomprepair_core::value::Value;
+    let arm = |lo: &str, body: &str| format!("        {lo} = M2C_FIELD(p, u8 *, 2);\n        if ((v >= (s32) {lo}) && (v <= (s32) M2C_FIELD(p, u8 *, 3))) {{\n{body}        }}\n");
+    let src = format!(
+        "s32 f(u8 *p, s32 v, s32 key) {{\n    s32 r;\n    u8 lo;\n    u8 lo2;\n\n    r = -1;\n    if (*p) {{\n{}    }} else {{\n{}    }}\n    return r;\n}}\n",
+        arm("lo", "            r = M2C_FIELD(p, u8 *, 4);\n            r = r - lo;\n"),
+        arm("lo2", "            r = key - lo2;\n")
+    );
+    let run = |src: &str| registry::run("rule:range_test_pick_inline_helper", &Context::new(src, "f").with("asm", Value::str("bx lr\n"))).expect("the rule runs");
+    let out = run(&src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.starts_with("static inline void repair_pick_in_range("), "{}", out[0].1);
+    assert!(out[0].1.contains("do { repair_pick_in_range(&r, v, M2C_FIELD(p, u8 *, 4), M2C_FIELD(p, u8 *, 2), M2C_FIELD(p, u8 *, 3)); } while (0);"), "{}", out[0].1);
+    assert!(out[0].1.contains("repair_pick_in_range(&r, v, key, M2C_FIELD(p, u8 *, 2), M2C_FIELD(p, u8 *, 3));") && !out[0].1.contains("u8 lo"), "{}", out[0].1);
+    // one arm alone is no pair
+    assert!(run(&src.replace("r = key - lo2;", "r = key;")).is_empty());
+}
+
+#[test]
+fn a_table_parameter_is_walked_in_place() {
+    use decomprepair_core::value::Value;
+    let src = "s32 f(s32 arg0, s32 arg1_in, s32 arg2) {\n    s32 arg1;\n    s32 t;\n    s32 x;\n    u8 *var_r4;\n    s32 u;\n    u32 w;\n\n    t = arg2;\n    arg1 = arg1_in;\n    arg1_in = 0;\n    u = (s32) (t << 5) >> 0x10;\n    t = u;\n    w = arg1 & 0xFF00;\n    x = (s32) ((arg2 + w) << 8);\n    arg1 = -1;\n    var_r4 = arg0 + M2C_FIELD(arg0, s16 *, 2);\n    while (*var_r4 != t) var_r4 += x;\n    return arg1;\n}\n";
+    let run = |src: &str| registry::run("rule:thumb_parameter_walked_in_place", &Context::new(src, "f").with("asm", Value::str("bx lr\n"))).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, "s32 f(u8 *arg0, s32 arg1_in, s32 arg2) {\n    s32 arg1;\n    s32 t;\n    s32 x;\n\n    t = (s32) (arg2 << 5) >> 0x10;\n    x = (s32) ((arg2 + (arg1_in & 0xFF00)) << 8);\n    arg1 = -1;\n    arg0 += M2C_FIELD(arg0, s16 *, 2);\n    while (*arg0 != t) arg0 += x;\n    return arg1;\n}\n");
+    // a pointer already, or a walk of another type
+    assert!(run(&src.replace("(s32 arg0", "(u8 *arg0")).is_empty());
+    assert!(run(&src.replace("u8 *var_r4", "s16 *var_r4")).is_empty());
+}
+
+#[test]
+fn a_stale_first_argument_and_a_float_filler_go_together() {
+    use decomprepair_core::value::Value;
+    let src = "s32 cb(void *, void *, void *, u8);\nextern s8 D_1[];\nextern u8 D_2;\n\nvoid f(void *arg0_in, f32 unused_parameter, void *arg1) {\n    s8 *__base_D_1;\n    void * arg0;\n    void *arg0_2 = arg0_in;\n    arg0 = arg0_in;\n    if (((Rec_a *) arg1)->m1 == 3) {\n        __base_D_1 = D_1;\n        cb(arg0_in, arg1, arg0, *(s32 *)(__base_D_1 + D_2));\n    }\n    ((Rec_b *) arg0_2)->m20 = 0;\n}\n";
+    let asm = "\tpush {r4, lr}\n\tadds r4, r0, #0x0\n\tadds r3, r1, #0x0\n\tldrb r2, [r0, #0x00]\n\tadds r0, r3, #0x0\n\tadds r1, r4, #0x0\n\tbl cb\n";
+    let run = |asm: &str| registry::run("rule:thumb_stale_first_argument_float_filler", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, "s32 cb(void *, void *, u8);\nextern u8 D_1[];\nextern u8 D_2;\n\nvoid f(void *arg0, void *arg1) {\n    if (((Rec_a *) arg1)->m1 == 3) {\n        cb(arg1, arg0, D_1[D_2]);\n    }\n    ((Rec_b *) arg0)->m20 = 0;\n}\n");
+    // the target passes the parameters the other way round
+    assert!(run(&asm.replace("adds r0, r3", "adds r0, r4").replace("adds r1, r4", "adds r1, r3")).is_empty());
+}
+
+#[test]
+fn a_copied_index_is_shifted_and_the_dead_arm_reads_the_scratch() {
+    use decomprepair_core::value::Value;
+    let src = "void f(Rec *o, u16 *handle, u8 idx) {\n    u32 p;\n    u32 base;\n    u32 n;\n    u8 i;\n\n    n = idx;\n    i = n;\n    p = (u32)handle;\n    base = D_1;\n    if (p != 0) { p = *(u16 *)p; if (p & 0x10000) p = 0; p += base; }\n    n <<= 2;\n    o->m0 = n + i + p;\n}\n";
+    let run = |src: &str| registry::run("rule:thumb_index_copy_shift_dead_arm_scratch", &Context::new(src, "f").with("asm", Value::str("lsls r2, r5, #2\n"))).expect("the rule runs");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].1, src.replace("p = 0;", "base = n;").replace("n <<= 2;", "n = i << 2;"));
+    // a word index, whose copy narrows it; or a pointer read from a word, whose bit 16 can be set
+    assert!(run(&src.replace("u8 idx", "s32 idx")).is_empty());
+    assert!(run(&src.replace("*(u16 *)p", "*(u32 *)p")).is_empty());
+}
+
+#[test]
+fn a_void_thumb_function_returns_its_last_calls() {
+    use decomprepair_core::value::Value;
+    let src = "void f(s32 a) {\n    s32 t;\n\n    t = a;\n    if (t < 4) {\n        sub_1(a);\n        return;\n    }\n    sub_2(a);\n}\n";
+    let asm = "\tbl sub_1\n\tb _1\n\tbl sub_2\n_1:\n\tpop {r1}\n\tbx r1\n";
+    let run = |asm: &str| registry::run("rule:thumb_void_returns_last_calls", &Context::new(src, "f").with("asm", Value::str(asm))).expect("the rule runs");
+    let out = run(asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.starts_with("s32 f(s32 a) {\n    s32 t;\n"), "{}", out[0].1);
+    assert!(out[0].1.contains("    s32 call_result;\n"), "{}", out[0].1);
+    assert!(out[0].1.ends_with("        call_result = sub_1(a);\n    } else {\n        call_result = sub_2(a);\n    }\n    return call_result;\n}\n"), "{}", out[0].1);
+    // r0 is not live at the end
+    assert!(run(&asm.replace("r1}", "r0}").replace("bx r1", "bx r0")).is_empty());
+}

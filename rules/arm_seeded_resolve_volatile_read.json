@@ -47,7 +47,7 @@
       "replace": "{pre}{v} = 0; {v} = {call};{mid}((volatile __typeof__(*{v}) *) {v})->{m}"
     },
     {
-      "match": "(?P<seed>\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;[^{}]*?\\b(?P=v)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;[^{}]*?)\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=v)\\s*\\+\\s*@INTEGER@\\s*\\))",
+      "match": "(?P<seed>\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;[^{}]*?\\b(?P=v)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;[^{}]*?)\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=v)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))",
       "where": [
         {
           "group_differs": {
@@ -61,7 +61,7 @@
       "replace": "{seed}*(volatile {t} *){addr}"
     },
     {
-      "match": "(?P<pre>[;{}]\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;(?P<mid>[^{}]*?)\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=v)\\s*\\+\\s*@INTEGER@\\s*\\))",
+      "match": "(?P<pre>[;{}]\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;(?P<mid>[^{}]*?)\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=v)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))",
       "where": [
         {
           "group_differs": {

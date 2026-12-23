@@ -366,23 +366,89 @@ fn subscript(tk: &Tokens, attempt: usize) -> Option<Edits> {
     Some(vec![(tk.starts[start], "(s32)(".to_string()), (tk.starts[close], ")".to_string())])
 }
 
-fn read_type(source: &[char], line_text: &[char]) -> String {
-    if let Some(m) = re(r"\s*(\w+)\s*=[^=]").match_at(line_text, 0) {
-        let target: Vec<char> = group(line_text, &m, 1).to_vec();
-        let pat = format!(r"^[ \t]+({})[ \t]+{}\b", SCALARS.join("|"), escape(&target).iter().collect::<String>());
-        if let Some(d) = re_m(&pat).search(source, 0) {
-            return group(source, &d, 1).iter().collect();
+/// The `*(` reads whose operand has no type, in the order the attempts take them.
+fn untyped_places(tk: &Tokens) -> Vec<usize> {
+    unary_operators(tk, "*").into_iter().filter(|&at| tk.eq_at(at + 1, &["("])).collect()
+}
+
+/// Whether the value read by the `*` at `at` is itself an address: `**(p + 8)`, `*(*(p + 8) + 4)`,
+/// `M2C_FIELD(*(p + 8), T *, 4)`, `(*(p + 8))[i]` or `(*(p + 8))->m`. An address is a word, whatever the line assigns.
+fn reads_address(tk: &Tokens, at: usize) -> bool {
+    let Some(mut end) = matching(tk, at + 1) else { return false };
+    let mut start = at;
+    loop {
+        // A cast of the value (`*(s8 *)(*(p + 8) + 4)`, the outer read typed first) changes nothing here.
+        while start > 0 && tk.at(start - 1) == ")" && is_cast(tk, start - 1) {
+            let Some(open) = matching(tk, start - 1) else { return false };
+            start = open;
         }
+        if start == 0 {
+            return false;
+        }
+        let before = tk.at(start - 1);
+        if before == "*" && !operand_end(tk, start - 1) && !in_type(tk, start - 1) {
+            return true;
+        }
+        // The base after its scaled index: `(i * 4) + *(p + 8)`.
+        if before == "+" && start > 1 && tk.at(start - 2) == ")" {
+            let Some(index) = matching(tk, start - 2) else { return false };
+            let scaled = (index + 1..start - 2).any(|i| tk.at(i) == "<<" || (tk.at(i) == "*" && operand_end(tk, i)));
+            if scaled && index > 0 && tk.at(index - 1) == "(" {
+                start = index;
+                continue;
+            }
+        }
+        if before != "(" {
+            return false;
+        }
+        let open = start - 1;
+        if open > 0 && tk.at(open - 1) == "M2C_FIELD" {
+            return true;
+        }
+        let Some(close) = matching(tk, open) else { return false };
+        // Alone in its parentheses, or the first term of a sum: a scaled or masked value is an index, not a base.
+        let after = tk.at(end + 1);
+        if (after != ")" && after != "+" && after != "-") || (open > 0 && is_name(tk.at(open - 1))) {
+            return false;
+        }
+        if close + 1 < tk.len() && (tk.at(close + 1) == "->" || tk.at(close + 1) == "[") {
+            return true;
+        }
+        (start, end) = (open, close);
     }
-    "u8".to_string()
+}
+
+/// The type a local or parameter declared on its own line is read or written with: its scalar, a word for a pointer or
+/// `M2C_UNK`.
+fn local_type(source: &[char], name: &[char]) -> Option<String> {
+    let name: String = escape(name).iter().collect();
+    if let Some(d) = re_m(&format!(r"^[ \t]+({})[ \t]+{name}\b", SCALARS.join("|"))).search(source, 0) {
+        return Some(group(source, &d, 1).iter().collect());
+    }
+    let word = format!(r"^[ \t]+(?:(?:struct[ \t]+)?\w+[ \t]*\*[ \t*]*|M2C_UNK(?:32)?[ \t]+){name}[ \t]*[;=]");
+    re_m(&word).search(source, 0).map(|_| "s32".to_string())
+}
+
+/// The type an untyped read is given: a word when what it reads is an address (dereferenced again), else the type of
+/// the local the line assigns or stores, else a byte. A pointer read as a byte compiles and is another program, and
+/// every search after it starts from that program.
+fn read_type(source: &[char], line_text: &[char], tk: &Tokens, attempt: usize) -> String {
+    let at = untyped_places(tk).get(attempt).copied();
+    if at.is_some_and(|at| reads_address(tk, at)) {
+        return "s32".to_string();
+    }
+    let local = match re(r"\s*(\w+)\s*=[^=]").match_at(line_text, 0) {
+        Some(m) => Some(group(line_text, &m, 1)),
+        // `*(p + 8) = held;`: the store itself, at the start of the line
+        None if at == Some(0) => re(r"[^=]=\s*([A-Za-z_]\w*)\s*;\s*$").search(line_text, 0).map(|m| group(line_text, &m, 1)),
+        None => None,
+    };
+    local.and_then(|name| local_type(source, name)).unwrap_or_else(|| "u8".to_string())
 }
 
 fn untyped_read(tk: &Tokens, attempt: usize, kind: &str) -> Option<Edits> {
-    let places: Vec<usize> = unary_operators(tk, "*").into_iter().filter(|&at| tk.eq_at(at + 1, &["("])).collect();
-    if attempt >= places.len() {
-        return None;
-    }
-    Some(vec![(tk.starts[places[attempt] + 1], format!("({kind} *)"))])
+    let at = *untyped_places(tk).get(attempt)?;
+    Some(vec![(tk.starts[at + 1], format!("({kind} *)"))])
 }
 
 fn float_conversion(tk: &Tokens, attempt: usize) -> Option<Edits> {
@@ -746,7 +812,7 @@ pub fn repair(source: &[char], line: i128, message: &[char], attempt: i64) -> Re
     } else if msg.contains("array subscript is not an integer") {
         edits = subscript(&tk, a);
     } else if msg.contains("void value not ignored") || msg.contains("invalid use of void expression") {
-        edits = untyped_read(&tk, a, &read_type(source, code));
+        edits = untyped_read(&tk, a, &read_type(source, code, &tk, a));
     } else if msg.contains("pointer value used where a floating point value was expected") {
         edits = float_conversion(&tk, a);
     } else if msg.contains("invalid type argument of `unary *") {
@@ -794,5 +860,51 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VOID: &str = "void value not ignored as it ought to be";
+
+    /// Line 5 of a function with one local of each kind, after a repair of the diagnostic `VOID`.
+    fn fixed(statement: &str, attempt: i64) -> String {
+        let src = format!("s32 f(void *p) {{\n    s8 small;\n    void *held;\n    M2C_UNK raw;\n    {statement}\n}}\n");
+        let out = repair(&cs(&src), 5, &cs(VOID), attempt).unwrap().expect("a repair");
+        out.iter().collect::<String>().lines().nth(4).unwrap().trim().to_string()
+    }
+
+    #[test]
+    fn a_read_that_is_dereferenced_again_is_a_word() {
+        assert_eq!(fixed("raw = **(p + (i * 4));", 0), "raw = **(s32 *)(p + (i * 4));");
+        assert_eq!(fixed("small = ***(p + 8);", 0), "small = ***(s32 *)(p + 8);");
+        assert_eq!(fixed("small = *(*(p + 8) + 4);", 1), "small = *(*(s32 *)(p + 8) + 4);");
+        assert_eq!(fixed("small = *(s8 *)(*(p + 8) + 4);", 1), "small = *(s8 *)(*(s32 *)(p + 8) + 4);");
+        assert_eq!(fixed("M2C_FIELD(*(p + 8), s8 *, 0x20) = 1;", 0), "M2C_FIELD(*(s32 *)(p + 8), s8 *, 0x20) = 1;");
+        assert_eq!(fixed("small = M2C_FIELD(**(p + 8), s8 *, 4);", 0), "small = M2C_FIELD(**(s32 *)(p + 8), s8 *, 4);");
+        assert_eq!(fixed("M2C_FIELD(((i * 4) + *(p + 8)), s8 *, 4) = 1;", 0), "M2C_FIELD(((i * 4) + *(s32 *)(p + 8)), s8 *, 4) = 1;");
+        assert_eq!(fixed("small = (*(p + 8))[2];", 0), "small = (*(s32 *)(p + 8))[2];");
+    }
+
+    #[test]
+    fn a_read_kept_in_a_pointer_or_untyped_local_is_a_word() {
+        assert_eq!(fixed("held = *(p + 8);", 0), "held = *(s32 *)(p + 8);");
+        assert_eq!(fixed("raw = *(p + 8);", 0), "raw = *(s32 *)(p + 8);");
+    }
+
+    #[test]
+    fn a_store_takes_the_type_of_the_local_it_stores() {
+        assert_eq!(fixed("*(p + 8) = held;", 0), "*(s32 *)(p + 8) = held;");
+        assert_eq!(fixed("*(p + 8) = small;", 0), "*(s8 *)(p + 8) = small;");
+        assert_eq!(fixed("*(p + 8) = 1;", 0), "*(u8 *)(p + 8) = 1;");
+    }
+
+    #[test]
+    fn a_plain_read_keeps_the_width_of_its_local() {
+        assert_eq!(fixed("small = *(p + 8);", 0), "small = *(s8 *)(p + 8);");
+        assert_eq!(fixed("g(*(p + 8));", 0), "g(*(u8 *)(p + 8));");
+        assert_eq!(fixed("small = *(*(p + 8) * 4 + p);", 1), "small = *(*(s8 *)(p + 8) * 4 + p);");
     }
 }

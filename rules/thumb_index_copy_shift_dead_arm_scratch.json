@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_index_copy_shift_dead_arm_scratch",
+  "description": "A byte index copied through a shared scratch (`n = idx; i = n;`) whose shift the target reads from the copy (`lsls r2, r5, #2`, not `lsls r2, r2, #2`): `n <<= 2;` becomes `n = i << 2;`, and the bit 16 test of a handle resolve, which no halfword passes, clears the pointer by reading the scratch (`base = n;` for `p = 0;`), which keeps the scratch's first value alive past the copy so combine does not merge the two. Only together: the shift alone leaves 775 to 1010, the arm alone 5. The arm never runs (the pointer was just read from a halfword) and the copy holds the index unchanged (both are u8), so the program is the same. old_agbcc -mthumb-interwork -O2, a 48-instruction GBA slot store with two running maxima: 5 -> 0.",
+  "families": [
+    "thumb_index_copy_shift_dead_arm_scratch"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}]\\s*(?P<n>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*(?P=n)\\s*;(?:(?!\\b(?:(?P=n)|(?P=i))\\b)[\\s\\S])*?\\b(?P<h>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?:u16|unsigned short)\\s*\\*\\s*\\)\\s*\\(?\\s*@IDENT@\\s*\\)?\\s*;\\s*if\\s*\\(\\s*(?P=h)\\s*&\\s*0x10000\\s*\\)\\s*\\{?\\s*)(?P=h)\\s*=\\s*0\\s*;(?P<mid>\\s*\\}?\\s*(?P=h)\\s*\\+=\\s*(?P<b>@IDENT@)\\s*;(?:(?!\\b(?:(?P=n)|(?P=i))\\b)[\\s\\S])*?)\\b(?P=n)\\s*<<=\\s*(?P<k>\\d+)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:u8|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:u8|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u32|s32|int|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u32|s32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "{pre}{b} = {n};{mid}{n} = {i} << {k};"
+    }
+  ],
+  "children": {
+    "all": "thumb_index_copy_shift_dead_arm_scratch"
+  }
+}

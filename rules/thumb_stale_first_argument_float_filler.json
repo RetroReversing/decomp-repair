@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "thumb_stale_first_argument_float_filler",
+  "description": "A callback draft with a float parameter the target never passes (`void *a_in, f32 unused_parameter, void *b`), m2c's copies of the first parameter (`a_2 = a_in; a = a_in;`), and a call `callee(a_in, b, a, *(s32 *)(base + I))` whose r0 m2c took as the caller's own: the target sets r0 and r1 from the second and first parameter's registers and r2 from a byte of the table (`ldrb r2; adds r0, rQ, #0; adds r1, rP, #0; bl callee`). Written as the target passes them, `callee(b, a, TABLE[I])` with the table's bytes unsigned, the filler parameter and the copies gone, in one child, with a byte's two OR constants around a member store split as or_pair_split_around_member_store does: the draft is a different program, so the edits before that split score worse than it (1265 for 700). old_agbcc -mthumb-interwork -O2, a 36-instruction GBA callback: 700 -> 70, then byte_mask_bitfield 0.",
+  "families": [
+    "thumb_stale_first_argument_float_filler"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bvoid\\s*\\*\\s*(?P<a>@IDENT@)_in\\s*,\\s*f32\\s+unused_parameter\\s*,",
+      "required": true,
+      "replace": "void *{a},"
+    },
+    {
+      "match": "^[ \\t]*void[ \\t]*\\*[ \\t]*(?P<a>arg\\d+)(?:_\\d+[ \\t]*=[ \\t]*(?P=a)_in)?[ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<a>arg\\d+)[ \\t]*=[ \\t]*(?P=a)_in[ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\(\\((?P<type>Rec_@IDENT@) \\*\\) (?P<a>arg\\d+)(?:_\\d+)?\\)->(?P<other>@IDENT@)\\) = (?P<v>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<lv>\\(\\(\\((?P=type) \\*\\) (?P=a)\\)->(?P<member>@IDENT@)\\)) = \\(u8\\) \\((?P<k1>0x[0-9A-Fa-f]+|\\d+) \\| (?P=lv) \\| (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "other",
+            "from": [
+              "member"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lv} = {lv} | {k1};\n{lead}((({type} *) {a})->{other}) = {v};\n{lead}{lv} = (u8) ({lv} | {k2});"
+    },
+    {
+      "match": "\\b(?P<a>arg\\d+)_\\d+\\b(?=[ \\t]*\\)*[ \\t]*->)",
+      "replace": "{a}"
+    },
+    {
+      "match": "^[ \\t]*s8[ \\t]*\\*[ \\t]*__base_\\w+[ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>__base_\\w+)[ \\t]*=[ \\t]*(?P<table>@IDENT@)[ \\t]*;\\s*(?P<callee>@IDENT@)\\([ \\t]*(?P<a>arg\\d+)_in[ \\t]*,[ \\t]*(?P<b>arg\\d+)[ \\t]*,[ \\t]*(?P=a)[ \\t]*,[ \\t]*\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=base)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<p>r\\d+), r0, #0x0+\\nadds (?P<q>r\\d+), r1, #0x0+\\n[\\s\\S]*?^ldrb r2, \\[[^\\n]*\\nadds r0, (?P=q), #0x0+\\nadds r1, (?P=p), #0x0+\\nbl {callee}$"
+        }
+      ],
+      "required": true,
+      "replace": "{lead}{callee}({b}, {a}, {table}[{i}]);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)s8(?P<tail>[ \\t]+D_\\w+\\[\\][ \\t]*;)",
+      "replace": "{lead}u8{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t*]+@IDENT@\\([ \\t]*void[ \\t]*\\*[ \\t]*,[ \\t]*void[ \\t]*\\*[ \\t]*,)[ \\t]*void[ \\t]*\\*[ \\t]*,(?=[ \\t]*u8[ \\t]*\\)[ \\t]*;)",
+      "required": true,
+      "replace": "{lead}"
+    }
+  ],
+  "children": {
+    "all": "thumb_stale_first_argument_float_filler"
+  }
+}
