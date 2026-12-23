@@ -574,6 +574,55 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
+/// Whether every loop around `from` sets `name` before it can read it again: the first mention in the innermost
+/// loop's body is a plain store at the body's own depth, every loop outside it mentions the name first at that same
+/// store, and no loop header names it.
+fn set_first_in_every_loop(clean: &[char], opening: usize, from: usize, name: &[char]) -> bool {
+    let n: String = escape(name).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let mut open: Vec<usize> = vec![];
+    for at in opening..from {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let mut store: Option<usize> = None;
+    for &brace in open.iter().rev() {
+        let head: String = clean[opening..brace].iter().rev().take_while(|&&c| c != '{' && c != '}').collect::<Vec<_>>().into_iter().rev().collect();
+        let head = cs(head.trim_end());
+        let Some(looped) = re(r"(?:\bdo\s*|\b(?:for|while)\s*\(.*\)\s*)$").search(&head, 0) else { continue };
+        if word.search(&head[looped[0].unwrap()..], 0).is_some() {
+            return false;
+        }
+        let body = &clean[brace + 1..from];
+        let Some(first) = word.search(body, 0) else { return false };
+        let (a, b) = (first[0].unwrap(), first[1].unwrap());
+        if let Some(at) = store {
+            if brace + 1 + a != at {
+                return false;
+            }
+            continue;
+        }
+        let depth = body[..a].iter().fold(0i64, |d, &c| d + (c == '{') as i64 - (c == '}') as i64);
+        let after = strip(&body[b..body.len().min(b + 8)]);
+        let value = body[b..].split(|&c| c == ';').next().unwrap_or(&[]);
+        if depth != 0
+            || after.first() != Some(&'=')
+            || after.get(1) == Some(&'=')
+            || !matches!(strip(&body[..a]).last(), None | Some(';' | '{' | '}'))
+            || word.search(value, 0).is_some()
+        {
+            return false;
+        }
+        store = Some(brace + 1 + a);
+    }
+    true
+}
+
 /// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
 /// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
 /// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
@@ -597,7 +646,11 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
         }
     }
     let rest = &clean[from..end];
-    if blocks.contains(&true) || re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+    if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+        return false;
+    }
+    // Inside a loop the next pass starts over at the body: it too must set the local before it reads it.
+    if blocks.contains(&true) && !set_first_in_every_loop(clean, opening, from, name) {
         return false;
     }
     let n: String = escape(name).iter().collect();

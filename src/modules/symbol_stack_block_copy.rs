@@ -94,6 +94,25 @@ fn buffer(source: &[char], clean: &[char], low: usize, high: usize, declared: &B
         return Ok(None);
     }
     let inside: Vec<i128> = declared.keys().copied().filter(|&s| base <= s && s < base + longest).collect();
+    // One array already declared wide enough for every run: only the element copies change, and whatever else the body
+    // does with the array stays (a transform whose copied vector is overwritten by element afterwards: 6220 -> 4618).
+    let declaration = &declared[&base];
+    let count = declaration.g(clean, 4).and_then(|c| super::pattern_repairs::py_int(c, 10));
+    if inside.len() == 1 && count.is_some_and(|n| n * size_of(declaration.g(clean, 1).unwrap()) >= longest) {
+        let local: String = declaration.g(clean, 2).unwrap().iter().chain(declaration.g(clean, 3).unwrap()).collect();
+        let edits = runs
+            .iter()
+            .map(|r| {
+                let (size, run) = (r.1, &r.2);
+                let mut text = run[0].g(clean, 1).unwrap().to_vec();
+                text.extend(cs(&format!("__builtin_memcpy({local}, &")));
+                text.extend_from_slice(run[0].g(clean, 4).unwrap());
+                text.extend(cs(&format!(", {size});\n")));
+                (run[0].s, run.last().unwrap().e, text)
+            })
+            .collect();
+        return Ok(Some(edits));
+    }
     let copies: Vec<&M> = runs.iter().flat_map(|r| r.2.iter()).collect();
     let mut uses: Vec<Edit> = vec![];
     let region = slice(clean, low, high);

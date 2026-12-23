@@ -133,6 +133,9 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
     let src: String = source.iter().collect();
     let lines: Vec<&str> = src.split_inclusive('\n').collect();
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
+    if let Some(all) = globals_from_the_start(&src) {
+        out.push((cs(FAMILY), cs(&all)));
+    }
     for i in 0..lines.len() {
         let Some((indent, temp, rhs)) = assignment(lines[i]) else { continue };
         if !words(rhs, temp).is_empty() {
@@ -184,6 +187,74 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
     out
 }
 
+/// Every temporary that is set, read, and later stored into a global not named in between, written as the global from
+/// the start, all in one child: each alone scored worse (a leaf KMC GCC 2.7.2 N64 function: 960 -> 1650, then on to 0).
+/// Each temporary and global is set once, and nothing between the set and the last use calls.
+fn globals_from_the_start(source: &str) -> Option<String> {
+    let mut text = source.to_string();
+    let mut taken = 0;
+    loop {
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
+        let mut next = None;
+        'sets: for i in 0..lines.len() {
+            let Some((indent, temp, rhs)) = assignment(lines[i]) else { continue };
+            if !words(rhs, temp).is_empty() || calls(rhs) {
+                continue;
+            }
+            for j in i + 1..lines.len() {
+                let Some((_, global, value)) = assignment(lines[j]) else { continue };
+                if value != temp || global == temp {
+                    continue;
+                }
+                let between: String = lines[i + 1..j].concat();
+                let rest: String = lines[j + 1..].concat();
+                let upto: String = match words(&rest, temp).last() {
+                    Some(&last) => rest.chars().take(last).collect(),
+                    None => String::new(),
+                };
+                let all: String = lines.concat();
+                // a temporary only stored is the ordinary search's child
+                if words(&between, temp).is_empty() && words(&rest, temp).is_empty() {
+                    continue 'sets;
+                }
+                if !words(&between, global).is_empty()
+                    || calls(&between)
+                    || calls(&upto)
+                    || assigned(&between, temp)
+                    || assigned(&rest, temp)
+                    || assigned(&rest, global)
+                    || all.matches(&format!("{temp} =")).count() != 1
+                {
+                    continue 'sets;
+                }
+                let head: String = lines[..i].concat();
+                let newline = if lines[i].ends_with('\n') { "\n" } else { "" };
+                let joined = format!(
+                    "{head}{indent}{global} = {rhs};{newline}{}{}",
+                    replace_word(&between, temp, global),
+                    replace_word(&rest, temp, global)
+                );
+                next = Some(
+                    joined
+                        .split_inclusive('\n')
+                        .filter(|l| {
+                            let t = l.trim();
+                            !(t.ends_with(';') && words(t, temp).len() == 1 && !t.contains('=') && t.split_whitespace().count() == 2)
+                        })
+                        .collect::<String>(),
+                );
+                break 'sets;
+            }
+        }
+        match next {
+            Some(t) => text = t,
+            None => break,
+        }
+        taken += 1;
+    }
+    (taken > 1).then_some(text)
+}
+
 /// The first whole-word occurrence of `word` replaced (the temporary's last use).
 fn replace_word_first(text: &str, word: &str, by: &str) -> String {
     match words(text, word).first() {
@@ -221,6 +292,13 @@ mod tests {
         let texts: Vec<String> = res.iter().map(|(_, t)| t.iter().collect()).collect();
         let want = "f32 f(void)\n{\n  u32 r;\n  D_80250900 = D_80250900 * 0x41C64E6D + 0x3039;\n  r = (D_80250900 >> 0x10) & 0x7FFF;\n  return r / D_802553B4;\n}\n";
         assert!(texts.iter().any(|t| t == want), "{texts:?}");
+    }
+
+    #[test]
+    fn writes_every_read_temporary_as_its_global() {
+        let src = "s32 f(P *p)\n{\n  s32 a;\n  f32 b;\n  a = p->y - 1;\n  b = a * p->k;\n  D_A = a;\n  D_F = b;\n  if (b < 0.0f) { return 0; }\n  return 1;\n}\n";
+        let got: String = variants(&cs(src), &cs("f"))[0].1.iter().collect();
+        assert_eq!(got, "s32 f(P *p)\n{\n  D_A = p->y - 1;\n  D_F = D_A * p->k;\n  if (D_F < 0.0f) { return 0; }\n  return 1;\n}\n");
     }
 
     #[test]

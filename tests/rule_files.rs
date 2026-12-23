@@ -897,6 +897,12 @@ fn never_read_after_lets_an_assignment_go_only_when_nothing_reads_it() {
     assert!(!holds("{ x = 0|; t = t + 1; }"));
     assert!(!holds("{ switch (x|) { case 1: t = 1; break; case 2: g(t); } }"));
     assert!(!holds("{ while (x) { g(t); t = a|; } }"));
+    // the next pass sets it again before anything reads it
+    assert!(holds("{ for (i = 0; i < 4; i++) { t = a; g(t|); } }"));
+    assert!(!holds("{ for (i = 0; i < 4; i++) { if (i) { t = a; } g(t|); } }"));
+    assert!(!holds("{ while (t) { t = a; g(t|); } }"));
+    assert!(holds("{ for (i = 0; i < 4; i++) { if (i) { for (j = 0; j < 4; j++) { t = a; g(t|); } } } }"));
+    assert!(!holds("{ for (i = 0; i < 4; i++) { g(t); while (x) { t = a; g(t|); } } }"));
     assert!(!holds("{ x = 0|; goto out; out: t = 1; }"));
 }
 
