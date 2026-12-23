@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "logical_or_flag_chain_bitwise",
+  "description": "An `if ((a || b || c || d) && E)` over three or four integer flag locals, written as one bitwise chain, `if ((a | b | c | d) && E)`. GCC 2.7.2's fold_truthop merges only two plain comparisons into a non-short-circuit OR, so a `||` chain of three or more flags always keeps a branch between its pairs (`or; bnez; or`), where a source that wrote `|` gives one `or` chain and one `beqz` (`or $v0, $t4, $t2; or $v0, $t1, $v0; or $v0, $a2, $v0; beqz`). Equivalent for any integers in a truth context. Kept in source order: an original written with `|` keeps its order. Case: a 531-instruction N64 sound-level update (KMC GCC 2.7.2 -O2 -G0 -mips3), 265 -> 65 (60 with the first pair the other way round).",
+  "families": [
+    "logical_or_flag_chain_bitwise"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bif[ \\t]*\\([ \\t]*\\([ \\t]*)(?P<a>@IDENT@)[ \\t]*\\|\\|[ \\t]*(?P<b>@IDENT@)[ \\t]*\\|\\|[ \\t]*(?P<c>@IDENT@)[ \\t]*\\|\\|[ \\t]*(?P<d>@IDENT@)(?P<post>[ \\t]*\\)[ \\t]*&&)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "d",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{a} | {b} | {c} | {d}{post}"
+    },
+    {
+      "match": "(?P<pre>\\bif[ \\t]*\\([ \\t]*\\([ \\t]*)(?P<a>@IDENT@)[ \\t]*\\|\\|[ \\t]*(?P<b>@IDENT@)[ \\t]*\\|\\|[ \\t]*(?P<c>@IDENT@)(?P<post>[ \\t]*\\)[ \\t]*&&)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{a} | {b} | {c}{post}"
+    }
+  ],
+  "children": {
+    "all": "logical_or_flag_chain_bitwise"
+  }
+}
