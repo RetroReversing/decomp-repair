@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "arm_global_address_scratch_staging",
+  "description": "Thumb (old_agbcc) code that reads a global by putting its address in a register and loading through that same register, where the draft reads the global directly. Two parts, each no help alone: in an inlined helper, two loads through pointer parameters (`a = *p; b = *q;`) written as the address in the local first and then the load through it; and in the body, a product of a parameter and a global stored through a nested field, with one scratch local holding the global's address, its value and then the member pointer. Case: a GBA game (old_agbcc -mthumb-interwork -O2), a 24-instruction volume setter: the helper part alone 30 -> 60, the body part alone 220, together 0.",
+  "families": [
+    "arm_global_address_scratch_staging"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "muls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@);\\n(?P<sp>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<q>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^ldr r[0-7], [^\\n\\[]+\\nldr r[0-7], [^\\n\\[]+\\nldr r[0-7], \\[r[0-7](?:, #(?:0x)?0+)?\\]\\nldr r[0-7], \\[r[0-7](?:, #(?:0x)?0+)?\\]$"
+        }
+      ],
+      "replace": "{a} = (__typeof__({a})){p};\n{sp}{b} = (__typeof__({b})){q};\n{sp}{a} = *(__typeof__({a}) *){a};\n{sp}{b} = *(__typeof__({b}) *){b};"
+    },
+    {
+      "match": "(?:do \\{ )*(?P<v>@IDENT@)\\s*=\\s*(?:\\(s8\\)\\s*)?\\(\\s*\\(\\(u32\\)\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\*\\s*(?P<g>@IDENT@)\\s*\\)\\)\\s*>>\\s*(?P<n>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\);(?: \\} while \\(0\\);)*\\s*M2C_FIELD\\(\\s*(?P<inner>M2C_FIELD@PARENS@),\\s*(?P<ty>[^,()]+),\\s*(?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\s*=\\s*(?P=v);",
+      "where": [
+        {
+          "asm_matches": "^ldr r(?:[0-7]), [^\\n]+\\nldrh r[0-7], \\[r[0-7](?:, #(?:0x)?0+)?\\]\\nmuls r[0-7], r[0-7](?:, r[0-7])?\\nlsrs r[0-7], r[0-7], #"
+        }
+      ],
+      "replace": "{\n        u32 __repair_scratch;\n        u32 __repair_value;\n        __repair_scratch = (u32)&{g};\n        __repair_scratch = *(__typeof__({g}) *)__repair_scratch;\n        __repair_value = ({a} * __repair_scratch) >> {n};\n        __repair_scratch = (u32){inner};\n        M2C_FIELD(__repair_scratch, {ty}, {off}) = __repair_value;\n    }"
+    }
+  ],
+  "children": {
+    "all": "arm_global_address_scratch_staging"
+  }
+}
