@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "masked_bit_inner_if_local",
+  "description": "A flag test joined to a bit test, `if (A && !(M & (1 << x)))`, written as the outer `if (A)` around `s32 x_bit = 1 << x; if (!(M & x_bit))`. GCC folds the joined form into a shift and `andi 1` of the mask (`srav $v0,$v0,$a2; andi $v0,$v0,1`), while the target shifts the constant 1 (`sllv $v1,$t1,$a2; and $v0,$v0,$v1`), taking it from a hoisted register. The local keeps the shifted bit. KMC GCC 2.7.2 -g, a 39-instruction N64 slot search: the typed for loop was 625 (also a saved m2c goto loop) and 0 with this.",
+  "families": ["masked_bit_inner_if_local", "masked_bit_inner_if_local_one"],
+  "archs": ["mips"],
+  "order": 101,
+  "gate": [{"asm_has": ["sllv"]}, {"asm_has": ["and"]}],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>[^\\n{};|?]+?) && !\\((?P<m>[^\\n{};|?&]+?) & \\(1 << (?P<x>@IDENT@)\\)\\)\\) \\{\\n(?P<body>[^{}]*?)\\n(?P=l)\\}(?![ \\t\\n]*else)",
+      "replace": "{l}if ({a}) {\n{l}    s32 {x}_bit = 1 << {x};\n\n{l}    if (!({m} & {x}_bit)) {\n{body}\n{l}    }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "masked_bit_inner_if_local",
+    "each": {"family": "masked_bit_inner_if_local_one", "when_sites_over": 1, "max": 7}
+  }
+}
