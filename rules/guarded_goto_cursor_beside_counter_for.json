@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_cursor_beside_counter_for",
+  "description": "m2c's guarded goto loop with a cursor over fixed-size records stepped beside an unsigned counter, `n = 0; if (count != 0) { p = &table; loop: { ..p..; n += 1; ..; p += K; } if (n < count) goto loop; }`, written as the `for` loop with the cursor computed from the counter, `for (n = 0; n < count; n++) { p = &table + n * K; ..p..; }`. The counter is declared u32, so `count != 0` is the loop's own first test; the body steps the counter once, ends with the cursor's step, has no jump, and the cursor is not named after the loop. GCC 2.7.2's loop optimiser then makes the cursor itself, initialised after the entry guard. Case: a 42-instruction N64 range-curve evaluation over a slot table (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 0 after out_vector_scalar_homes and pointer_byte_step.",
+  "families": [
+    "guarded_goto_cursor_beside_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*u32 (?P<n>@IDENT@);[ \\t]*\\n[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P=n) = 0;[ \\t]*\\n\\s*if \\((?P<lim>@IDENT@) != 0\\) \\{\\s*(?P<p>(?!(?P=n)\\b)@IDENT@) = (?P<base>&@IDENT@);\\s*(?P<l>@IDENT@):\\s*\\{[ \\t]*\\n(?P<a>(?:(?!\\b(?:goto|continue|break|return|case|default)\\b|\\b(?:(?P=n)|(?P=p)) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?:(?P=n)|(?P=p))\\b)[\\s\\S])*?)[ \\t]*(?P=n) (?:\\+= 1|= (?P=n) \\+ 1);[ \\t]*\\n(?P<b>(?:(?!\\b(?:goto|continue|break|return|case|default|(?P=n))\\b|\\b(?P=p) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=p)\\b)[\\s\\S])*?)[ \\t]*(?P=p) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*\\}\\s*if \\((?P=n) < (?P=lim)\\) (?:\\{\\s*goto (?P=l);\\s*\\}|goto (?P=l);)\\s*\\}(?![\\s\\S]*\\b(?:(?P=p)|(?P=l))\\b)",
+      "replace": "{pre}{lead}for ({n} = 0; {n} < {lim}; {n}++) {\n{lead}    {p} = {base} + {n} * {k};\n{a}{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_cursor_beside_counter_for"
+  }
+}
