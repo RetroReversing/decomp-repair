@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "loop_counter_set_before_lead_read",
+  "description": "A loop whose counter starts from a member that the statement just before the loop also reads, written with the counter set first and that statement reading the counter: a rotation's saved end element, `t = a[p->hi]; for (i = p->hi - 1; ..; i--)` (or `a[p->lo]` and `p->lo + 1`, `i++`), as `i = p->hi; t = a[i]; for (i--; ..; i--)`, and a count read before a walk from the range's start, `n = p->hi - p->lo + ..; for (i = p->lo; ..)`, as `i = p->lo; n = p->hi - i + ..; for (; ..)`. Under KMC GCC 2.7.2 -O2 the member is then loaded first into the counter's register (`lh $a1, 2($s0)` before the other bound's `lh $v1`), where the plain spelling loads it last and every register after it is exchanged. Case: a 460-instruction N64 palette-animation walker, two rotations and two swap loops (KMC GCC 2.7.2 -O2 -G0 -mips3): rotations alone 480 -> 400, counts alone 480 -> 410, all four 480 -> 330.",
+  "families": [
+    "loop_counter_set_before_lead_read",
+    "loop_counter_set_before_lead_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\[\\s*(?P<e>[^\\[\\]\\n;]+?)\\s*\\]\\s*;[ \\t]*\\n(?P=lead)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*(?P=e)\\s*-\\s*1\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = {e};\n{lead}{t} = {a}[{i}];\n{lead}for ({i}--;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*\\[\\s*(?P<e>[^\\[\\]\\n;]+?)\\s*\\]\\s*;[ \\t]*\\n(?P=lead)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*(?P=e)\\s*\\+\\s*1\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = {e};\n{lead}{t} = {a}[{i}];\n{lead}for ({i}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<pre>[^;\\n]*?)(?P<e>\\b@IDENT@\\s*->\\s*@IDENT@)(?P<post>[^;\\n]*);[ \\t]*\\n(?P=lead)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*(?P=e)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = {e};\n{lead}{n} = {pre}{i}{post};\n{lead}for (;"
+    }
+  ],
+  "children": {
+    "all": "loop_counter_set_before_lead_read",
+    "each": {
+      "family": "loop_counter_set_before_lead_read_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

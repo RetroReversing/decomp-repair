@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "difference_plus_incremented_term",
+  "description": "A difference plus a term that carries its own `+ 1`, `n = hi - lo + (step + 1);` (m2c: `(hi - lo) + (step + 1)`), written with the one added to the difference first, `n = hi - lo + 1 + step;`: the count of a range plus a gap. KMC GCC 2.7.2 -O2 keeps the two spellings apart: `(step + 1)` in parentheses comes out as `subu; addiu 1; addu` on the difference ((hi - lo) + 1, then + step), while `hi - lo + 1 + step` gives the target's `subu $a0` beside `addiu $v1, $v1, 1` on the loaded byte and one `addu` of the two (fold-const's reassociation turns each spelling into the other's tree). Case: a 460-instruction N64 palette-animation walker with two swap loops (KMC GCC 2.7.2 -O2 -G0 -mips3), 30 -> 0 as the last step, both loops' sums in one child.",
+  "families": [
+    "difference_plus_incremented_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<pre>=\\s*)(?P<x>(?:M2C_FIELD\\([^()\\n]*\\)|[A-Za-z_]\\w*(?:->\\w+)?))\\s*-\\s*(?P<y>(?:M2C_FIELD\\([^()\\n]*\\)|[A-Za-z_]\\w*(?:->\\w+)?))\\s*\\+\\s*\\(\\s*(?P<z>(?:M2C_FIELD\\([^()\\n]*\\)|[A-Za-z_]\\w*(?:->\\w+)?))\\s*\\+\\s*1\\s*\\)(?P<post>\\s*;)",
+      "replace": "{pre}{x} - {y} + 1 + {z}{post}"
+    },
+    {
+      "match": "(?P<pre>=\\s*)\\(\\s*(?P<x>(?:M2C_FIELD\\([^()\\n]*\\)|[A-Za-z_]\\w*(?:->\\w+)?))\\s*-\\s*(?P<y>(?:M2C_FIELD\\([^()\\n]*\\)|[A-Za-z_]\\w*(?:->\\w+)?))\\s*\\)\\s*\\+\\s*\\(\\s*(?P<z>(?:M2C_FIELD\\([^()\\n]*\\)|[A-Za-z_]\\w*(?:->\\w+)?))\\s*\\+\\s*1\\s*\\)(?P<post>\\s*;)",
+      "replace": "{pre}{x} - {y} + 1 + {z}{post}"
+    }
+  ],
+  "children": {
+    "all": "difference_plus_incremented_term"
+  }
+}
