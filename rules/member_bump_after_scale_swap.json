@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "member_bump_after_scale_swap",
+  "description": "A member counter's `p->age++;` written before the compound multiply that follows it (`p->spin *= k;`), the two in the other order: GCC 2.7.2 -O2 -g schedules the loads and the delay-slot store from the source order. Case: a 316-instruction N64 particle emitter update (KMC), 1040 -> 355.",
+  "families": [
+    "member_bump_after_scale_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@->@IDENT@)\\+\\+;[ \\t]*\\n(?P<next>[ \\t]*(?P<d>@IDENT@->@IDENT@)[ \\t]*\\*=[ \\t]*[^;\\n]+;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "d"
+            ]
+          }
+        }
+      ],
+      "replace": "{next}\n{lead}{c}++;"
+    }
+  ],
+  "children": {
+    "all": "member_bump_after_scale_swap"
+  }
+}
