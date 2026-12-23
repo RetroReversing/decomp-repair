@@ -46,7 +46,7 @@ fn s(t: &[char]) -> String {
 fn writes(body: &[char], name: &str) -> Vec<usize> {
     let n = s(&escape(&cs(name)));
     let pattern = re(&format!(
-        r"(?<![\w.>*]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?<!&)&\s*{n}\b"
+        r"(?<![\w.>*]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--)|(?&)\s*{n}\b"
     ));
     finditer(&pattern, body, 0, body.len()).iter().map(|m| m[0].unwrap()).collect()
 }
