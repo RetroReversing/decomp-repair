@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "xor_mask_staged_in_load_temp",
+  "description": "A newly-set bit mask, `t = G[i]; D[i] |= (b ^ t) & b;`, with the XOR staged into the temporary that holds the old value: `t = b ^ G[i]; D[i] |= t & b;`. Both set D's bits that are set in b and were clear in G[i]. KMC GCC 2.7.2 -O2 orders the `and` operands by which pseudo is newer: with the XOR staged in t the target's `and $v1, $v1, $a2` (XOR result first), with it written in the `|=` ours `and $v1, $a2, $v1`. Only when t and b are declared with the same integer type (so storing the XOR in t truncates nothing) and t is named nowhere but these two statements (not between its declaration and them, and not read after them before it is set again). Case: a 328-instruction N64 controller-latch loop (KMC GCC 2.7.2 -G0 -mips3 -O2), the last register row: 5 -> 0.",
+  "families": [
+    "xor_mask_staged_in_load_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "xor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decls>[ \\t]*(?P<ty>u8|u16|u32|s8|s16|s32|int|unsigned short|unsigned char|unsigned int)[ \\t]+(?P<b>@IDENT@)[ \\t]*;[\\s\\S]*?^[ \\t]*(?P=ty)[ \\t]+(?P<t>@IDENT@)[ \\t]*;)(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P=t)\\s*=\\s*(?P<load>[^;\\n]+?)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dst>[^;\\n=|]+?)\\s*\\|=\\s*\\(\\s*(?P=b)\\s*\\^\\s*(?P=t)\\s*\\)\\s*&\\s*(?P=b)\\s*;(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t)\\s*=(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{decls}{mid}{lead}{t} = {b} ^ {load:strip};\n{lead2}{dst:strip} |= {t} & {b};"
+    },
+    {
+      "match": "^(?P<decls>[ \\t]*(?P<ty>u8|u16|u32|s8|s16|s32|int|unsigned short|unsigned char|unsigned int)[ \\t]+(?P<t>@IDENT@)[ \\t]*;[\\s\\S]*?^[ \\t]*(?P=ty)[ \\t]+(?P<b>@IDENT@)[ \\t]*;)(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P=t)\\s*=\\s*(?P<load>[^;\\n]+?)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dst>[^;\\n=|]+?)\\s*\\|=\\s*\\(\\s*(?P=b)\\s*\\^\\s*(?P=t)\\s*\\)\\s*&\\s*(?P=b)\\s*;(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t)\\s*=(?!=)|(?![\\s\\S])))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{decls}{mid}{lead}{t} = {b} ^ {load:strip};\n{lead2}{dst:strip} |= {t} & {b};"
+    }
+  ],
+  "children": {
+    "all": "xor_mask_staged_in_load_temp"
+  }
+}
