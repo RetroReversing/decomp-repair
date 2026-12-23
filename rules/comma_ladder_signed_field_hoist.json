@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "comma_ladder_signed_field_hoist",
+  "description": "m2c's else-if ladder that loads two signed halfword fields inside comma conditions into u16 temporaries, written as two s16 locals loaded before the ladder, where the target loads both first and sign-extends them.",
+  "families": [
+    "comma_ladder_signed_field_hoist"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    },
+    {
+      "asm_has": [
+        "asrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<ind>[ \\t]*)u16 (?P<n>@IDENT@);(?=[\\s\\S]*?\\b(?P=n) = \\(s16\\) \\(\\*\\(u16 \\*\\))",
+      "replace": "{ind}s16 {n};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:\\{[ \\t]*)?)if[ \\t]*\\((?P<pre>[\\s\\S]*?)else if \\(\\((?P<x1>@IDENT@) = (?P<e1>\\(\\*\\(u16 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)), (?P<t1>@IDENT@) = \\(s16\\) \\(\\*\\(u16 \\*\\)\\(\\(s8 \\*\\)(?P<b>@IDENT@) \\+ (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\), (?P<mid>[\\s\\S]*?)else if \\(\\((?P<x2>@IDENT@) = (?P<e2>\\(\\*\\(u16 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)), (?P<t2>@IDENT@) = \\(s16\\) \\(\\*\\(u16 \\*\\)\\(\\(s8 \\*\\)(?P=b) \\+ (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\), ",
+      "where": [
+        {
+          "asm_matches": "^ldrh \\w+, \\[(?P<p>\\w+), #{k1}\\]\\nldrh \\w+, \\[(?P=p), #{k2}\\]$"
+        }
+      ],
+      "replace": "    {t1} = *(s16 *)((s8 *){b} + {k1});\n    {t2} = *(s16 *)((s8 *){b} + {k2});\n{lead}if ({pre}else if (({x1} = {e1}, {mid}else if (({x2} = {e2}, "
+    }
+  ],
+  "children": {
+    "all": "comma_ladder_signed_field_hoist",
+    "require_all_sites": true
+  }
+}
