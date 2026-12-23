@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_later_use",
+  "description": "A typed local copy of an m2c parameter (`T *obj = arg0;`) while a later call argument or bare use still spells `arg0`: the use written as the copy, so the parameter is not kept alive in a saved register of its own (an extra `move $s3,$s1`, a frame 8 bytes larger). Neither name may be assigned, stepped or have its address taken in between; one use per child (a chain takes the next). KMC GCC 2.7.2 -O2 -g, a 231-instruction N64 kite update: 603 -> 0.",
+  "families": [
+    "parameter_copy_later_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<decl>\\b@IDENT@\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*)?(?P<a>arg[0-9]+)\\s*;)(?P<mid>(?:(?!\\b(?:(?P=p)|(?P=a))\\s?(?:[-+*/%|&^]|<<|>>)?=(?!=)|(?:\\+\\+|--)\\s?(?:(?P=p)|(?P=a))\\b|\\b(?:(?P=p)|(?P=a))\\s?(?:\\+\\+|--)|&\\s?(?:(?P=p)|(?P=a))\\b)[\\s\\S])*?)(?P<open>[(,]\\s*)(?P=a)\\b(?P<close>\\s*[,)])",
+      "replace": "{decl}{mid}{open}{p}{close}"
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_later_use"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "float_pair_buffer_extent",
+  "description": "A local `f32 buf[4|8|16|32];` that a call fills and whose only subscripts are [0] and [1]: written `f32 buf[2];`, the size a two-float out-buffer has. A guessed size leaves every stack slot and the frame too large (stack rows only). KMC GCC 2.7.2 -O2 -g, a 231-instruction N64 kite update: 10 -> 0.",
+  "families": [
+    "float_pair_buffer_extent"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<decl>\\bf32\\s+(?P<n>@IDENT@)\\s*\\[)\\s*(?:4|8|16|32)\\s*(?P<rest>\\]\\s*;(?:(?!\\b(?P=n)\\b(?!\\s?(?:\\[\\s?[01]\\s?\\]|,|\\))))[\\s\\S])*?\\b(?P=n)\\s?\\[\\s?1\\s?\\](?:(?!\\b(?P=n)\\b(?!\\s?(?:\\[\\s?[01]\\s?\\]|,|\\))))[\\s\\S])*\\n\\})",
+      "replace": "{decl}2{rest}"
+    }
+  ],
+  "children": {
+    "all": "float_pair_buffer_extent"
+  }
+}
