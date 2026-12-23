@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "void_result_next_call_argument",
+  "description": "A callee declared void whose `$v0` the target computes on before the next call: `f(); g(a, (unset_v0 << 10) & 0x7FFF);` becomes `unset_v0 = f(); g(...)` with `f` declared `s32`. void_call_unset_v0_capture only covers `x = unset_v0;` right after the call, and void_result_saved_across_next_call a result kept in a saved register. Case: an N64 effect spawner that turns a random seed into an angle (KMC GCC 2.7.2 -O2 -g): after the three-case switch, 315 -> 300, then 0 with nested_guard.",
+  "families": [
+    "void_result_next_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\(\\);[ \\t]*\\n(?P<next>[ \\t]*(?:@IDENT@ = )?@IDENT@\\([^;{}\\n]*\\b(?P<u>unset_v0)\\b[^;{}\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nnop\\n(?:(?:addiu|addu|lui|move) .*\\n)?(?:(?:addiu|addu|lui|move) .*\\n)?(?:sll|sra|srl|andi) \\$\\w+, \\$v0, "
+        }
+      ],
+      "replace": "{ind}{u} = {f}();\n{next}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)void (?P<f>@IDENT@)\\((?P<args>(?:void)?)\\);",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nnop\\n(?:(?:addiu|addu|lui|move) .*\\n)?(?:(?:addiu|addu|lui|move) .*\\n)?(?:sll|sra|srl|andi) \\$\\w+, \\$v0, "
+        }
+      ],
+      "replace": "{ind}s32 {f}({args});"
+    }
+  ],
+  "children": {
+    "all": "void_result_next_call_argument",
+    "require_all_sites": true
+  }
+}
