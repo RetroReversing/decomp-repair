@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "rodata_local_copy_read_in_place",
+  "description": "A rodata word copied into a local and read after a call (`n = D_800D87A0; a -= n; f(); b += n * 3;`), the extern declared const and read at each use in place of the local. An unchanging load is made once, kept in a saved register across the call and placed after the address setup, where the local's copy is loaded first. Both edits are needed: const alone changes nothing and the reads alone reload after the call. KMC GCC 2.7.2 -O2, a 627-instruction N64 race setup state handler: 2771 -> 2231.",
+  "families": [
+    "rodata_local_copy_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>s32|int|u32)(?P<rest>[ \\t]+(?P<g>D_800[C-F][0-9A-F]{4})[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$s\\d), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}const {type}{rest}",
+      "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<g>D_800[C-F][0-9A-F]{4})[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$s\\d), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>])(?P<v>@IDENT@)\\b(?![ \\t]*(?:[-+*/&|^%]|<<|>>)?=(?!=))(?![ \\t]*(?:\\+\\+|--|\\())",
+      "nearest": "^[ \\t]*{v}[ \\t]*=[ \\t]*(?P<load>D_800[C-F][0-9A-F]{4})[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$s\\d), %lo\\({load}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{load}"
+    }
+  ],
+  "children": {
+    "all": "rodata_local_copy_read_in_place"
+  }
+}

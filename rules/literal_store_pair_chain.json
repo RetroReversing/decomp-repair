@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "literal_store_pair_chain",
-  "description": "Two stores of the same literal on consecutive lines, `T[i] = 1;\\n v = 1;`, written as one chain, `T[i] = v = 1;` (the shape a twin arm of the same function often already has). IDO -O1 numbers the literal's temporaries differently for a chain and two statements, so only register rows move. The first target is any lvalue expression, the second a plain variable. One N64 input-recording run-length encoder (IDO 5.3 -g3 -O1 -mips1), after materialized_global_store_split: 100 -> 0.",
+  "description": "Two stores of the same literal on consecutive lines, `T[i] = 1;\\n v = 1;`, written as one chain, `T[i] = v = 1;` (the shape a twin arm of the same function often already has). IDO -O1 numbers the literal's temporaries differently for a chain and two statements, so only register rows move. The first target is any lvalue expression, the second a plain variable. One N64 input-recording run-length encoder (IDO 5.3 -g3 -O1 -mips1), after materialized_global_store_split: 100 -> 0. A second site takes two stores of 0 or 1 through subscripted lvalues that share an index read from memory (`A[T[i].slot].x = 0;\\n B[T[i].slot].y = 0;`), written `B[..].y = A[..].x = 0;`: the same store order with the index byte loaded once instead of again after the first store (KMC GCC 2.7.2 -O2, a 751-instruction N64 race setup: 125 -> 0).",
   "families": [
     "literal_store_pair_chain",
     "literal_store_pair_chain_one"
@@ -24,6 +24,20 @@
         }
       ],
       "replace": "{lead}{x:strip} = {y} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@\\[(?P<idx>@IDENT@\\[[^\\]\\[;=\\n]*\\][^\\]\\[;=\\n]*)\\][^;={}\\n]*?)[ \\t]*=[ \\t]*(?P<k>[01])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@\\[(?P=idx)\\][^;={}\\n]*?)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{y:strip} = {x:strip} = {k};"
     }
   ],
   "children": {
@@ -31,7 +45,7 @@
     "each": {
       "family": "literal_store_pair_chain_one",
       "when_sites_over": 1,
-      "max": 6
+      "max": 12
     }
   }
 }
