@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "nibble_repeat_multiply_shift_sum",
+  "description": "`x *= 0x1111;` (0x111, 0x11) written as the sum of shifts the game used, `x += (x << 4) + (x << 8) + (x << 12);`: agbcc's own multiply sequence is shorter, so the two compile differently.",
+  "families": [
+    "nibble_repeat_multiply_shift_sum"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*\\*=[ \\t]*0x1111[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += ({v} << 4) + ({v} << 8) + ({v} << 12);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*\\*=[ \\t]*0x111[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += ({v} << 4) + ({v} << 8);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*\\*=[ \\t]*0x11[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += ({v} << 4);"
+    }
+  ],
+  "children": {
+    "all": "nibble_repeat_multiply_shift_sum"
+  }
+}
