@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "store_into_next_call_argument",
+  "description": "A store to a global (or a global record's member) written as its own statement right before a call that passes the stored place back as an argument, `G.e = E; f(p->s, G.e, -1);`, written as an assignment inside that argument: `f(p->s, G.e = E, -1);`. Written apart, the call reads the stored place after the store, so a load of another argument through a pointer (`lh $a0, 0x15E($s3)`) has to wait below the `sw` (the pointer may alias the global); inside the argument list the arguments are expanded before the assignment is stored, so the target loads that argument first and stores the value from the argument register it already sits in (`lh $a0; ...; sw $a1, %lo(G)($at); jal f`). The guard asks for a store from an argument register just before a `jal` (or in its delay slot). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, a 608-instruction N64 vehicle-model setup that stores a sound-bank entry pointer and hands it to a slot setter: 240 -> 180 alone, and with const_extern_read_table's row tables 60 -> 0, the last step of the match.",
+  "families": [
+    "store_into_next_call_argument",
+    "store_into_next_call_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?P<base>@IDENT@)(?:\\.@IDENT@|->@IDENT@)?)[ \\t]*=[ \\t]*(?P<e>[^=;{}\\n][^;{}\\n]*?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<call>(?!if\\b|while\\b|for\\b|switch\\b|return\\b|sizeof\\b)@IDENT@)(?P<pre>\\([^;{}\\n]*?,[ \\t]*|\\([ \\t]*)(?P=lv)(?P<post>[ \\t]*[,)][^;{}\\n]*);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{base}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{base}"
+          }
+        },
+        {
+          "asm_matches": "^s[bhw] \\$a[0-3], %lo\\(\\w+\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?jal "
+        }
+      ],
+      "replace": "{lead}{call}{pre}{lv} = {e:strip}{post};"
+    }
+  ],
+  "children": {
+    "all": "store_into_next_call_argument",
+    "each": {
+      "family": "store_into_next_call_argument_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
