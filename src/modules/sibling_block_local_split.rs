@@ -61,6 +61,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let labels = if jumps.is_empty() { vec![] } else { finditer(&label, clean, lo, hi) };
     let decl_re = re_m(&format!(r"^([ \t]*)((?:(?:struct|union|const|volatile|unsigned|signed)\s+)*{IDENT})\s*(\**)\s*({IDENT})\s*;[ \t]*\n"));
     let mut found: Vec<(usize, Text)> = vec![];
+    let mut every: Vec<Text> = vec![];
     for d in finditer(&decl_re, clean, lo, hi) {
         let (d_start, d_end) = span(&d, 0);
         let depth = clean[lo..d_start].iter().fold(0i64, |n, &c| n + (c == '{') as i64 - (c == '}') as i64);
@@ -77,6 +78,42 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let assign = re_m(&format!(r"^[ \t]*{v}\s*=(?!=)\s*([^;{{}}]*);[ \t]*\n"));
+        // every block at once: each assignment starts a span to its block's end, the spans apart and holding every
+        // mention (an N64 update loop whose four clamps shared one f32: 1750 with one block split, 1175 with all)
+        let mut spans: Vec<(usize, usize)> = vec![];
+        for a in finditer(&assign, clean, d_end, hi) {
+            let (a_start, _) = span(&a, 0);
+            if mention.search(group(clean, &a, 1), 0).is_some() || spans.last().is_some_and(|s| a_start < s.1) {
+                continue;
+            }
+            let mut depth = 0i64;
+            let open = (lo..a_start).rev().find(|&k| {
+                match clean[k] {
+                    '}' => depth += 1,
+                    '{' if depth == 0 => return true,
+                    '{' => depth -= 1,
+                    _ => {}
+                }
+                false
+            });
+            if let Some(end) = open.and_then(|o| close(clean, o, '{', '}')) {
+                spans.push((a_start, end));
+            }
+        }
+        if spans.len() >= 3 && jumps.is_empty() && mentions.iter().all(|m| spans.iter().any(|s| (s.0..s.1).contains(&m.0))) {
+            let mut edits: Vec<Edit> = vec![];
+            let mut declarations = String::new();
+            let mut number = 1;
+            for s in &spans[1..] {
+                let fresh = (number + 1..20).map(|n| (n, format!("{var}_{n}"))).find(|c| re(&format!(r"(?<![\w.>]){}\b", esc(&c.1))).search(clean, 0).is_none());
+                let Some((n, fresh)) = fresh else { break };
+                number = n;
+                edits.extend(mentions.iter().filter(|m| (s.0..s.1).contains(&m.0)).map(|m| (m.0, m.1, cs(&fresh))));
+                declarations += &format!("{indent}{ty} {stars}{fresh};\n");
+            }
+            edits.push((d_end, d_end, cs(&declarations)));
+            every.push(edit(source, &edits));
+        }
         for a in finditer(&assign, clean, d_end, hi) {
             let (a_start, _) = span(&a, 0);
             if mention.search(group(clean, &a, 1), 0).is_some() {
@@ -125,7 +162,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
     }
     found.sort_by(|a, b| b.0.cmp(&a.0));
-    found.into_iter().take(LIMIT).map(|(_, t)| (cs(FAMILY), t)).collect()
+    every.into_iter().take(2).chain(found.into_iter().take(LIMIT).map(|f| f.1)).map(|t| (cs(FAMILY), t)).collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -153,6 +190,15 @@ mod tests {
         assert!(t.contains("    s32 n;\n    s32 n_2;\n    s32 k;\n"), "{t}");
         assert!(t.contains("n = a();\n        while (n != 0) {\n            n -= 3;"), "{t}");
         assert!(t.contains("n_2 = b();\n        if (n_2 != 0) {\n            k = n_2 * 3;\n            n_2 -= k;"), "{t}");
+    }
+
+    #[test]
+    fn splits_every_block_at_once() {
+        let block = "    {\n        m = p[0];\n        g(m);\n    }\n";
+        let src = format!("void f(f32 *p) {{\n    f32 m;\n{block}{block}{block}}}\n");
+        let got = s(&variants(&cs(&src), &cs("f"))[0].1);
+        assert!(got.contains("f32 m;\n    f32 m_2;\n    f32 m_3;\n"), "{got}");
+        assert!(got.contains("g(m_2);") && got.contains("g(m_3);"), "{got}");
     }
 
     #[test]

@@ -149,6 +149,12 @@ pub struct Guard {
     pub kept: bool,
     /// `never_read_after`: the local `group` names is not read after the site before it is assigned again.
     pub unread: bool,
+    /// `group_compares`: the integer literal `group` captured is above (`true`) or at least (`false`) the one `others`
+    /// names. A rewrite can be equivalent only for some constants: a `while (j != K)` leaving at `j >= N` is a `for`
+    /// skipping `K` only when `K >= N`.
+    pub compare: Option<bool>,
+    /// `group_lacks`: the text `group` captured never says this word (a loop body with no `continue`).
+    pub lacks: Option<String>,
 }
 
 /// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
@@ -701,7 +707,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
-                if g.unread {
+                if let Some(word) = &g.lacks {
+                    let pattern = format!(r"(?<![\w.>]){}(?!\w)", escape(&cs(word)).iter().collect::<String>());
+                    super::rx(&[&cs(&pattern)], 0).search(value, 0).is_none()
+                } else if let Some(above) = g.compare {
+                    let number = |text: &[char]| literal(text);
+                    let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])));
+                    number(value).zip(number(than)).is_some_and(|(a, b)| if above { a > b } else { a >= b })
+                } else if g.unread {
                     never_read_after(&part.clean, part.opening, part.end, end, value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
@@ -908,11 +921,13 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                             let kind: String = text(p[0]).iter().collect();
                             if kind == "asm_matches" {
                                 let asm = Some(text(p[1]).iter().collect());
-                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None, kept: false, unread: false };
+                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None, kept: false, unread: false, compare: None, lacks: None };
                             }
                             Guard {
                                 kept: false,
                                 unread: false,
+                                compare: None,
+                                lacks: None,
                                 unnamed: None,
                                 asm: None,
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",

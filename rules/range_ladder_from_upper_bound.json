@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "range_ladder_from_upper_bound",
+  "description": "if (v < A) X else if (v < B) Y else Z with A <= B, written from the upper bound: if (v >= B) Z else if (v >= A) Y else X. GCC 2.7.2 lays an if chain out in source order, so a target whose compares run from the upper bound down was written that way (a name-entry cursor key: 1160 -> 810).",
+  "families": [
+    "range_ladder_from_upper_bound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<v>[A-Za-z_][\\w.]*(?:->[\\w.]+)?(?:\\[[^\\[\\]\\n]*\\])?)\\s*<\\s*(?P<a>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\{(?P<x>@BODY@)\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<b>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\{(?P<y>@BODY@)\\}\\s*else\\s*\\{(?P<z>@BODY@)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">=",
+            "than": "a"
+          }
+        }
+      ],
+      "replace": "if ({v} >= {b}) {{z}} else if ({v} >= {a}) {{y}} else {{x}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "range_ladder_from_upper_bound",
+      "when_sites_over": 0,
+      "max": 6
+    }
+  }
+}

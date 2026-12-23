@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "rotated_while_skip_for",
+  "description": "j = A; while (j != K) { BODY j++; if (j >= N) { break; } } with A < N <= K is for (j = A; j < N; j++) { if (j == K) { continue; } BODY }: the head test is never true in the range, and KMC GCC 2.7.2 rotates the source's for with a skip into this loop (a racer input update skipping the START bit, 4966 -> 4051). Refused when K < N (the while would stop at K) or the body says continue.",
+  "families": [
+    "rotated_while_skip_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@)\\s*=\\s*(?P<init>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*while\\s*\\(\\s*(?P=j)\\s*!=\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\{(?P<body>@BODY@)(?P=j)\\+\\+;\\s*if\\s*\\(\\s*(?P=j)\\s*>=\\s*(?P<n>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\{\\s*break;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k",
+            "op": ">=",
+            "than": "n"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "n",
+            "op": ">",
+            "than": "init"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}for ({j} = {init}; {j} < {n}; {j}++) {\n{lead}    if ({j} == {k}) {\n{lead}        continue;\n{lead}    }{body}}"
+    }
+  ],
+  "children": {
+    "all": "rotated_while_skip_for"
+  }
+}
