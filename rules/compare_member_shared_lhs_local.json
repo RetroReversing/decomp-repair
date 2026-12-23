@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "compare_member_shared_lhs_local",
+  "description": "Two (or more, in pairs) `if (p->f < q[i].g) {` tests in different blocks, each comparing a member read with another memory read, written through one function-level `s32` local: `cmp_lhs = p->f; if (cmp_lhs < q[i].g) {`. A member read compared directly is a block-local pseudo that dies in the `slt`, so local-alloc ties the result to it (`lh $v0, K($s2); lh $v1, ($s0); slt $v0, $v0, $v1`). One local assigned in several blocks is global (local-alloc gives up on a pseudo that dies more than once), so the result ties to the other operand instead: `lh $v1, K($s2); lh $v0, ($s0); slt $v0, $v1, $v0`, the target's shape, which the site asks for (`slt rd, rs, rd`). `s16` for the local was no better. Case: a 531-instruction N64 sound-level update (KMC GCC 2.7.2 -O2 -G0 -mips3), four threshold tests in two arms, 60 -> 0.",
+  "families": [
+    "compare_member_shared_lhs_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<l1>@IDENT@->@IDENT@)[ \\t]*(?P<o1><=?|>=?)[ \\t]*(?P<r1>[^;{}()\\n]*?(?:->|\\.|\\[)[^;{}()\\n]*?)[ \\t]*\\)[ \\t]*\\{(?P<m1>[\\s\\S]*?)^(?P<i2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<l2>@IDENT@->@IDENT@)[ \\t]*(?P<o2><=?|>=?)[ \\t]*(?P<r2>[^;{}()\\n]*?(?:->|\\.|\\[)[^;{}()\\n]*?)[ \\t]*\\)[ \\t]*\\{",
+      "where": [
+        {
+          "asm_matches": "^slt (?P<d>\\$\\w+), \\$\\w+, (?P=d)$"
+        }
+      ],
+      "declare": "s32 cmp_lhs;",
+      "replace": "{i1}cmp_lhs = {l1};\n{i1}if (cmp_lhs {o1} {r1}) {{m1}{i2}cmp_lhs = {l2};\n{i2}if (cmp_lhs {o2} {r2}) {"
+    }
+  ],
+  "children": {
+    "all": "compare_member_shared_lhs_local"
+  }
+}
