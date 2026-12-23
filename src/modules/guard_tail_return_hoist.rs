@@ -15,6 +15,8 @@ const UNIFY: &str = "guard_join_local_unify";
 const BOTH: &str = "guard_join_unify_hoist";
 const VALUE: &str = r"(?:[A-Za-z_]\w*|-?\s*\d+|0[xX][0-9A-Fa-f]+)";
 
+const LEVELS: usize = 8; // nesting levels the all-levels child hoists at most
+
 fn esc(t: &[char]) -> String {
     escape(t).iter().collect()
 }
@@ -231,7 +233,20 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
         out.push((UNIFY.to_string(), u.clone()));
     }
     if let Some(h) = hoist(source, name)?.filter(|t| !t.is_empty()) {
-        out.push((HOIST.to_string(), h));
+        // and hoisted again at every level it still fires: the inner levels' early returns only pay together (an N64
+        // game's 148-instruction updater, KMC GCC 2.7.2 -g: once 1160, twice 1160, three times 100), so a chain that
+        // keeps what scores better never took the first two
+        let mut deepest = h.clone();
+        for _ in 0..LEVELS {
+            match hoist(&deepest, name) {
+                Some(Some(next)) if !next.is_empty() && next != deepest => deepest = next,
+                _ => break,
+            }
+        }
+        out.push((HOIST.to_string(), h.clone()));
+        if deepest != h {
+            out.push((HOIST.to_string(), deepest));
+        }
     }
     if let Some(u) = &unified {
         if let Some(b) = hoist(u, name)?.filter(|t| !t.is_empty()) {
@@ -270,5 +285,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1]), &text(a[2])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hoists_every_level_in_one_child_too() {
+        let src = "s32 f(s32 a, s32 t) {\n    if (a) {\n        g();\n        if (t != 0xFF) {\n            h();\n            if (t) {\n                k();\n            }\n        }\n    }\n    return 0;\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs("")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[0].contains("return 0;\n    }\n    g();\n    if (t != 0xFF) {"), "{}", out[0]);
+        let all = &out[1];
+        assert_eq!(all.matches("return 0;").count(), 4, "{all}");
+        assert!(all.contains("    h();\n    if (") && all.contains("        return 0;\n    }\n    k();\n    return 0;\n}"), "{all}");
     }
 }
