@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "selected_symbol_tail_into_arms",
+  "families": [
+    "selected_symbol_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "description": "Both arms aim a pointer at a symbol and store a first value; the second store and the call follow the if. Written in each arm on the symbol itself (cross-jumping rejoins them), the value locals made s32 and a staged copy before them made through the same two locals.",
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&(?P<g1>@IDENT@);[ \\t]*\\n(?P<a1>[^{}]*?)[ \\t]*(?:(?:do[ \\t]*)?\\{[ \\t]*)?(?P<l1>[^;=\\n{}]*?)\\b(?P=p)\\b(?P<r1>[^;=\\n{}]*)=[ \\t]*(?P<v>@IDENT@);(?:[ \\t]*\\}(?:[ \\t]*while[ \\t]*\\(0\\);)?)?[ \\t]*\\n(?P<els>[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n)(?P<a2>[^{}]*?)(?P<i2>[ \\t]*)(?P=p)[ \\t]*=[ \\t]*&(?P<g2>@IDENT@);[ \\t]*\\n(?P<b2>[^{}]*?)[ \\t]*(?:(?:do[ \\t]*)?\\{[ \\t]*)?(?P<l2>[^;=\\n{}]*?)\\b(?P=p)\\b(?P<r2>[^;=\\n{}]*)=[ \\t]*(?P=v);(?:[ \\t]*\\}(?:[ \\t]*while[ \\t]*\\(0\\);)?)?[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)[ \\t]*(?P<tl>[^;=\\n{}]*?)\\b(?P=p)\\b(?P<tr>[^;=\\n{}]*)=[ \\t]*(?P<w>@IDENT@);[ \\t]*\\n[ \\t]*(?P<call>@IDENT@)\\((?P<cast>[ \\t]*\\([^();]*\\)[ \\t]*)?(?P=p)\\);",
+      "replace": "{a1}{i1}{l1}(&{g1}){r1}= {v};\n{i1}{tl}(&{g1}){tr}= {w};\n{i1}{call}({cast}&{g1});\n{els}{a2}{b2}{i2}{l2}(&{g2}){r2}= {v};\n{i2}{tl}(&{g2}){tr}= {w};\n{i2}{call}({cast}&{g2});\n{close}",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*\\n[ \\t]*__typeof__\\([^;{}\\n]*\\)[ \\t]+(?P<ca>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<s0>@IDENT@\\.@IDENT@)[ \\t]*=[ \\t]*(?P<e0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<s1>@IDENT@\\.@IDENT@)[ \\t]*=[ \\t]*(?P=ca);[ \\t]*\\n[ \\t]*\\}[ \\t]*$",
+      "companion": true,
+      "replace": "{lead}{same:v} = {e0};\n{lead}{same:w} = {e1};\n{lead}{s0} = {same:v};\n{lead}{s1} = {same:w};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u16|s16)[ \\t]+@SAME:w@;",
+      "companion": true,
+      "replace": "{lead}s32 {same:w};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u16|s16)[ \\t]+@SAME:v@;",
+      "companion": true,
+      "replace": "{lead}s32 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "selected_symbol_tail_into_arms"
+  }
+}
