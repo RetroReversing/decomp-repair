@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "global_as_function_local_static",
+  "description": "A halfword or byte global that only this function uses, declared again inside it as a static (`static s16 D_8014A742;`): IDO -O2 then reaches it by %hi/%lo pairs where an extern's address is kept in a register (1955 -> 645 on an N64 menu responder, IDO 7.1). A file-scope static does not do it.",
+  "families": [
+    "global_as_function_local_static",
+    "global_as_function_local_static_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?<!s16 )(?<!u16 )(?<!s8 )(?<!u8 )(?P<v>D_[0-9A-Fa-f]{8})\\b(?![ \\t]*[\\[.(]|[ \\t]*->)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<ty>[su](?:8|16))"
+          }
+        }
+      ],
+      "declare": "static {type_of:ty} {v};",
+      "replace": "{v}/* static */"
+    }
+  ],
+  "children": {
+    "all": "global_as_function_local_static",
+    "each": {
+      "family": "global_as_function_local_static_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
