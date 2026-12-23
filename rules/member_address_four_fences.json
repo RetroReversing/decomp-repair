@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "member_address_four_fences",
+  "description": "A member's address kept in a pointer local, `slot = &obj->member;`, inside four one-shot loops. GCC 2.x counts a reference inside a loop more, so the loops move the address ahead of a longer-used value in global allocation and swap their registers (the address in the lower one). The assignment alone takes the extra weight, so nothing else in the function changes. trailing_if_four_fences is the same weighting around a last `if`. GBA, old_agbcc -mthumb-interwork -O2, a 172-instruction object-state routine whose handle resolve goes through `&obj->handle` with the dead bit 16 test: 40 -> 0.",
+  "families": [
+    "member_address_four_fences"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<set>(?P<slot>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<obj>@IDENT@)[ \\t]*->[ \\t]*(?P<mem>@IDENT@))[ \\t]*;",
+      "replace": "{lead}do { do { do { do { {set}; } while (0); } while (0); } while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "all": "member_address_four_fences"
+  }
+}
