@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_byte_param_empty_second_test",
+  "description": "`if (arg == K) { ... }` on a byte parameter where the target masks it into a temporary and keeps it in a frame word nothing reads (`andi $t6, $a1, 0xff; sw $a0, 0x20($sp); sw $a1, 0x24($sp); bne $t6, $at; sw $t6, 0x1c($sp)`, frame one word larger than ours). That word is uopt's CSE slot for the promoted byte, made only when the masked value is compared twice: an empty `if (arg == K) { }` after the block is a second comparison whose branch is deleted while the slot stays. Case: a 27-instruction N64 animation trigger (ido-5.3 -O2 -mips2, u8 parameter): 157 -> 0 (any constant in the empty test; `else if (arg == K2) {}` 157, `&&` forms 338-594, array or home-pointer scaffolds 20).",
+  "families": [
+    "ido_byte_param_empty_second_test",
+    "ido_byte_param_empty_second_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<test>if[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*==[ \\t]*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)\\s*\\{@BODY@\\})(?!\\s*else\\b)(?![ \\t]*if[ \\t]*\\()",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a[0-3], 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{lead}{test} if ({a} == {k}) { }"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_param_empty_second_test",
+    "each": {
+      "family": "ido_byte_param_empty_second_test_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
