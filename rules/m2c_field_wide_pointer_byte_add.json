@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_field_wide_pointer_byte_add",
+  "description": "m2c's `M2C_FIELD(obj, f32 **, 0xE0) + 0xC` (a pointer to 2- or 4-byte elements read from a field, plus the constant the target adds) scales the constant by the element size, so the call gets `addiu $a1, $a1, 0x30` where the target has `0xC`: written `(u8 *)M2C_FIELD(obj, f32 **, 0xE0) + 0xC`, when the target adds that constant to an argument register. An N64 224-instruction impulse function (gcc-2.7.2-kmc) took this as the first step from its m2c draft to exact: five call arguments.",
+  "families": [
+    "m2c_field_wide_pointer_byte_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<args>\\s*@IDENT@\\s*,\\s*(?:f32|f64|s32|u32|s16|u16)\\s*\\*\\*\\s*,\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*)\\)\\s*\\+\\s*(?P<k>0x[0-9A-F]+)(?=\\s*[,)])",
+      "replace": "(u8 *)M2C_FIELD({args}) + {k}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$a\\d, {k}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_field_wide_pointer_byte_add"
+  }
+}
