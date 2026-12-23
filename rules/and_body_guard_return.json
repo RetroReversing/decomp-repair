@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "and_body_guard_return",
+  "description": "A function whose whole tail is `if (A && B) { BODY } return V;` written as a guard that returns first, `if (!(A && B)) { return V; } { BODY } return V;`. KMC GCC 2.7.2 -g lays the two differently once BODY has its own returns: the guard form keeps the failure return apart from the body's tail (Found matching a boat targeting function of an N64 racing game, 200 -> 0 as the last of three edits).",
+  "families": [
+    "and_body_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "(?m)^    if \\((?P<cond>[^\\n{};]+&&[^\\n{};]+)\\) \\{\\n(?P<body>(?s:.)+?\\n)    \\}\\n    return (?P<ret>[\\w.]+);\\n\\}",
+      "replace": "    if (!({cond})) {\n        return {ret};\n    }\n    {\n{body}    }\n    return {ret};\n}"
+    }
+  ],
+  "children": {
+    "all": "and_body_guard_return"
+  }
+}
