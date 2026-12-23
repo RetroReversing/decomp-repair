@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_rom_fill_value_before_loop",
+  "description": "A fill loop (backward goto or do) that stores one word read from a literal cartridge ROM address (0x08/0x09......) through its pointer on every pass, with the read made once into a local between the counter's clear and the pointer's set: `i = 0; p = ...; loop: { *p = *(s32 *)0x08022640;` -> `i = 0; v = *(s32 *)0x08022640; p = ...; loop: { *p = v;`. The store may alias any address as far as old_agbcc knows, so it reads again each pass unless the source read it first; ROM cannot be written, so the program is the same. GBA old_agbcc -O2, a 46-instruction 256-word buffer clear: with the zero-store chain split and the passed-on parameter, the last step to 0.",
+  "families": [
+    "thumb_rom_fill_value_before_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<ptr>(?P=lead)(?P<p>@IDENT@) = [^;{}\\n]+;[ \\t]*\\n)(?P<head>(?P=lead)?[ \\t]*@IDENT@:[ \\t]*\\{?[ \\t]*\\n[ \\t]*)\\*(?P=p)(?P<inc>\\+\\+)? = \\*\\((?:const )?(?P<t>s32|u32|s16|u16|s8|u8) \\*\\)(?P<k>0x0[89][0-9A-Fa-f]{6});",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto\\b"
+          }
+        }
+      ],
+      "declare": "{t} __rom_{p};",
+      "replace": "{lead}{i} = 0;\n{lead}__rom_{p} = *({t} *){k};\n{ptr}{head}*{p}{inc} = __rom_{p};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<ptr>(?P=lead)(?P<p>@IDENT@) = [^;{}\\n]+;[ \\t]*\\n)(?P<head>(?P=lead)do[ \\t]*\\{[ \\t]*\\n[ \\t]*)\\*(?P=p)(?P<inc>\\+\\+)? = \\*\\((?:const )?(?P<t>s32|u32|s16|u16|s8|u8) \\*\\)(?P<k>0x0[89][0-9A-Fa-f]{6});",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto\\b"
+          }
+        }
+      ],
+      "declare": "{t} __rom_{p};",
+      "replace": "{lead}{i} = 0;\n{lead}__rom_{p} = *({t} *){k};\n{ptr}{head}*{p}{inc} = __rom_{p};"
+    }
+  ],
+  "children": {
+    "all": "thumb_rom_fill_value_before_loop"
+  }
+}
