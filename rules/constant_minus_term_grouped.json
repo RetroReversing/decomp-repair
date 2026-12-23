@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "constant_minus_term_grouped",
+  "description": "An integer sum written `x + K - y` (a literal K added to one name, another name taken away), written `x + (K - y)`. GCC 2.7.2's fold turns `(x + K) - y` round into `x - (y - K)`, which comes out as `addiu $a1, $a1, -K; subu $v1, $v1, $a1` (the constant taken from the subtrahend); with `K - y` grouped the constant stays on the first name, as the target has it: `addiu $v1, $v1, K; subu $v1, $v1, $a1`. `K - y + x` gives the same code; `K + x - y` does not. Both names must be declared as integers (a float sum rounds differently grouped another way), and the target must add a constant and then subtract from that register. Case: an N64 frame-start display list that fills the screen borders from stick-trim offsets (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 511 instructions): `gStickTrimY + 240 - gStickTrimLimitY` and its x twin, both sites at once 630 -> 0 as the last step (1890 -> 1460 at the first compile).",
+  "families": [
+    "constant_minus_term_grouped",
+    "constant_minus_term_grouped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<x>@IDENT@)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|[1-9]\\d*))\\s*-\\s*(?P<y>@IDENT@)(?!\\s*(?:[*/%\\[(.]|->|\\+\\+|--))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:(?:un)?signed )?(?:s8|u8|s16|u16|s32|u32|int|short|char|long|unsigned|signed|unsigned int|unsigned short|short int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:(?:un)?signed )?(?:s8|u8|s16|u16|s32|u32|int|short|char|long|unsigned|signed|unsigned int|unsigned short|short int)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), (?:0x[0-9A-Fa-f]+|\\d+)\\nsubu \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{x} + ({k} - {y})"
+    }
+  ],
+  "children": {
+    "all": "constant_minus_term_grouped",
+    "each": {
+      "family": "constant_minus_term_grouped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
