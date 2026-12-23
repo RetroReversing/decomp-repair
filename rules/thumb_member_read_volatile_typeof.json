@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_member_read_volatile_typeof",
+  "description": "A read of a record member through a pointer (`p->phase`, `p->vib->speed`) that the target loads into another register than ours does, or reloads, written `*(volatile __typeof__(p->phase) *)&p->phase`: a volatile read keeps old_agbcc from tying the load to the pointer it kills. `__typeof__` keeps the member's own type, so no width is guessed; writes, `&p->m` and members used as pointers or arrays are left alone. One child per read and one with all of them: three reads of a 36-instruction GBA vibrato updater, each needed (40 -> 25 -> 20 -> 0).",
+  "families": [
+    "thumb_member_read_volatile_typeof",
+    "thumb_member_read_volatile_typeof_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr",
+        "ldrh",
+        "ldrb",
+        "ldrsh",
+        "ldrsb",
+        "ldsh",
+        "ldsb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.&>])(?<!\\+\\+)(?<!--)(?P<m>@IDENT@->@IDENT@(?:->@IDENT@)?)(?!\\w)(?![ \\t]*(?:=(?!=)|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<=|>>=|\\+\\+|--|->|\\.|\\[|\\())",
+      "replace": "*(volatile __typeof__({m}) *)&{m}"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_read_volatile_typeof",
+    "each": {
+      "family": "thumb_member_read_volatile_typeof_one",
+      "when_sites_over": 1,
+      "max": 15
+    }
+  }
+}
