@@ -74,7 +74,7 @@ fn copy_folds(body: &[char]) -> Vec<Edit> {
         }
         // `v` is not named after the block, `w` not written in what is left of it
         if mention.search(&body[close..], 0).is_some()
-            || re(&format!(r"(?<![\w.>&]){w}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{w}\b|\b{w}\s*(?:\+\+|--)|&\s*{w}\b"))
+            || re(&format!(r"(?<![\w.>&]){w}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{w}\b|\b{w}\s*(?:\+\+|--)|(?&)\s*{w}\b"))
                 .search(rest, 0)
                 .is_some()
         {
@@ -132,7 +132,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if stmts[line_start..a].iter().any(|c| !c.is_whitespace()) || re(r"^\s*=(?!=)").search(&stmts[b..], 0).is_none() {
             continue;
         }
-        if re(&format!(r"&\s*{l}\b")).search(stmts, 0).is_some() {
+        if re(&format!(r"(?&)\s*{l}\b")).search(stmts, 0).is_some() {
             continue;
         }
         locals.push(l);
