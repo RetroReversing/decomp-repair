@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ne_ge_ladder_empty_zero_case_switch",
+  "description": "m2c's compare tree for `switch (v) { case 0: break; case A: a break; case A+1: b break; }` with A = 2 or more, written `if (v != A) { if (v >= A+1) { if (v != A+1) { return; } b } } else { a }` as the last statement of a void function, back to the switch. The empty case 0 matters: with only the two cases GCC emits two `beq`s, while the target also has `slti v, A+1`. Case: a 108-instruction N64 state update (KMC GCC 2.7.2 -g), exact from 1650 with its float constants written as literals.",
+  "families": [
+    "ne_ge_ladder_empty_zero_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>[2-9])\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<b>[3-9])\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=b)\\s*\\)\\s*\\{\\s*return;\\s*\\}[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*?)[ \\t]*\\}\\s*^(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\}(?=[\\s}]*\\Z)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": "==",
+            "than": "a",
+            "plus": 1
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case 0:\n{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{cb}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ne_ge_ladder_empty_zero_case_switch"
+  }
+}
