@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_flag_local_store_fences",
+  "description": "An integer flag local set to a constant (`stop = 0;`) and later ORed with another (`stop |= 2;`), both statements written as one-shot `do { } while (0)` loops in one child. GCC 2.x counts a reference inside a loop more, so the flag outranks a longer-lived pointer in global allocation and takes the lower saved register; either fence alone changes nothing. The program is the same. GBA, old_agbcc -mthumb-interwork -O2: an actor state handler whose flag and resolved handle had exchanged r6/r7 (9 register rows), 45 -> 0.",
+  "families": [
+    "thumb_flag_local_store_fences"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<first>\\d+);(?P<mid>[\\s\\S]*?)\\n(?P<lead2>[ \\t]*)(?P=var)[ \\t]*\\|=[ \\t]*(?P<bit>\\d+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do { {var} = {first}; } while (0);{mid}\n{lead2}do { {var} |= {bit}; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_flag_local_store_fences"
+  }
+}
