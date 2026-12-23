@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "arm_step_delta_reused_locals",
+  "families": [
+    "arm_step_delta_reused_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "description": "m2c reads an old per-frame delta inline (`t = -(o->dx) + o->x;`) and puts the new one in fresh temps that are stored back later; the source read the old values into the same two locals that then hold the new ones, the wrapped step counter is s32 (`n = 0x7F & i;` compared with i needs no u8 narrowing) and the last store through the first parameter goes through a second name (`adds r5, r0; mov ip, r5 ... mov r1, ip`). Each of the three alone scores worse than the draft (1190, 1195, or 470 for the reused locals) so a greedy search never takes them all. A 66-instruction GBA animation step (old_agbcc -mthumb-interwork -O2): 700 -> 60, then linear_subscript_view -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "mov"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<di>[ \\t]*)u8 (?P<n>@IDENT@);(?![\\s\\S]*?\\b(?P=n)[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)[\\s\\S]*?\\b(?P=n)[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=))(?![\\s\\S]*?(?:\\+\\+|--)[ \\t]*(?P=n)\\b)(?![\\s\\S]*?\\b(?P=n)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*?[(,=][ \\t]*&[ \\t]*(?P=n)\\b)(?P<decls>[^{}()=]*?\\n)(?P<head>(?P<hi>[ \\t]*)@IDENT@ = @PARENS@;)\\n[ \\t]*(?P<t>@IDENT@) = -\\((?P<o1>@PARENS@)\\) \\+ (?P<c1>@PARENS@);\\n[ \\t]*(?P<s1>(?P=c1) = (?P=t);)\\n[ \\t]*(?P<u>@IDENT@) = (?P<c2>@PARENS@) - (?P<o2>@PARENS@);(?P<gap>(?:\\n[ \\t]*@IDENT@ = @IDENT@ \\* 4;)?)\\n[ \\t]*(?P<s2>(?P=c2) = (?P=u);)\\n[ \\t]*(?P<v1>@IDENT@) = (?P<r1>[^;{}=\\n]+);\\n[ \\t]*(?P<v2>@IDENT@) = (?P<r2>[^;{}=\\n]+);(?P<rest>[^{}]*?\\n[ \\t]*(?P=n) = (?:0x[0-7]?[0-9A-Fa-f]|[0-9]{1,2}) & @IDENT@;[\\s\\S]*?)\\(\\(\\((?P<ty>@IDENT@) \\*\\) (?P<p>@PARAM0@)\\)->(?P<f>@IDENT@)\\) = &(?P<fn>sub_[0-9A-Fa-f]{8});",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o2",
+            "from": [
+              "c1"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v1",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v2",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{di}s32 {n};{decls}{hi}void *{p}_again = {p};\n{head}\n{hi}{v1} = {o1:strip};\n{hi}{v2} = {o2:strip};\n{hi}{t} = {c1:strip} - {v1};\n{hi}{s1}\n{hi}{u} = {c2:strip} - {v2};{gap}\n{hi}{s2}\n{hi}{v1} = {r1};\n{hi}{v2} = {r2};{rest}((({ty} *) {p}_again)->{f}) = &{fn};"
+    }
+  ],
+  "children": {
+    "all": "arm_step_delta_reused_locals"
+  }
+}
