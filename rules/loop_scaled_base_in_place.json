@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "loop_scaled_base_in_place",
+  "families": [
+    "loop_scaled_base_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "sllv",
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>\\d+); (?P<step>(?P=i)\\+\\+|\\+\\+(?P=i))\\) \\{(?=(?:(?!\\n(?P=lead)\\}).|\\n(?!(?P=lead)\\}))*?\\((?P<p>@IDENT@) \\* \\d+ \\+ (?P=i)\\))(?P<pre>(?:(?!\\b(?P=p)\\b|\\n(?P=lead)\\})[\\s\\S])*?)\\((?P=p) \\* (?P<k>\\d+) \\+ (?P=i)\\)(?P<post>(?:(?!\\b(?P=p)\\b|\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}{p} *= {k};\n{lead}for ({i} = 0; {i} < {n}; {step}) {{pre}({p} + {i}){post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_scaled_base_in_place"
+  },
+  "description": "A counted loop whose only use of a variable is `(v * K + i)`, the variable dead after the loop: written `v *= K;` before the loop and `(v + i)` inside. GCC 2.7.2 otherwise hoists `v * K` into a new pseudo (the variable and the product in two registers: `move $s2, $a1; sll $s6, $s2, 1`), where the target scales one register in place (`move $s6, $a1; sll $s6, $s6, 1`). Case: an N64 racing game's three-entry setup loop (89 insns, KMC GCC 2.7.2 -O2 -g), 10 -> 0 on the last two register rows."
+}
