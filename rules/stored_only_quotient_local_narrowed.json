@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "stored_only_quotient_local_narrowed",
+  "description": "A word local that only takes quotient-plus-constant values and is only stored to members (`v = c / 31 + K; .. a->m = v;`), declared `s16`. KMC GCC 2.7.2 then divides by the signed magic number with no sign correction and adds no mask; the member stored to is a halfword, so it gets the same value. KMC GCC 2.7.2 -O2, a 647-instruction N64 actor tint switch: 1325 -> 0.",
+  "families": [
+    "stored_only_quotient_local_narrowed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<v>@IDENT@);(?![\\s\\S]*?[;{}:\\n][ \\t]*[A-Za-z_]\\w*[ \\t]*=[ \\t]*(?P=v)[ \\t]*;)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b(?![ \\t]*(?:=[^=]|;)))(?=[\\s\\S]*?->[ \\t]*[A-Za-z_]\\w*[ \\t]*=[ \\t]*(?P=v)[ \\t]*;)",
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "stored_only_quotient_local_narrowed"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ]
+}
