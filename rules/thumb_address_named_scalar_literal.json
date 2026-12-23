@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_address_named_scalar_literal",
+  "description": "A scalar `extern u16 D_03000B32;` as `*(u16 *)0x03000B32`: under agbcc and old_agbcc a `D_X = f();` of a symbol takes the address before the call into a saved register, where a literal address is loaded after it, so the arms of a switch that each store a call's result cross-jump into one store.",
+  "families": [
+    "thumb_address_named_scalar_literal",
+    "thumb_address_named_scalar_literal_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+(?P<type>u8|s8|u16|s16|u32|s32)[ \\t]+D_(?P<addr>0[0-9A-F]{7})[ \\t]*;",
+      "replace": "#define D_{addr} (*({type} *)0x{addr})"
+    }
+  ],
+  "children": {
+    "all": "thumb_address_named_scalar_literal",
+    "each": {
+      "family": "thumb_address_named_scalar_literal_one",
+      "when_sites_over": 1,
+      "max": 10
+    }
+  }
+}
