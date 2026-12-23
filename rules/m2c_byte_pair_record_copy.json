@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_pair_record_copy",
+  "description": "m2c's two signed byte copies between the same pair of pointers at offsets 0 and 1, `M2C_FIELD(d, s8 *, 0) = (s8) M2C_FIELD(s, s8 *, 0); M2C_FIELD(d, s8 *, 1) = (s8) M2C_FIELD(s, s8 *, 1);`, written as the one two-byte copy they came from: `*(__repair_sbyte2_t *)(d) = *(__repair_sbyte2_t *)(s);` (the source had `memcpy(&count, p, sizeof(count))`). KMC GCC 2.7.2 moves a block with no alignment as both loads first (`lb; lb`) and then both stores (`sb; sb`); two statements put a store between the loads and move the registers after them. Taken only where the target loads the two bytes from one base at 0x0 and 0x1 one after the other. Case: a 255-instruction N64 track-data parser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that copies a halfword count out of an unaligned buffer: from the library's own chain of m2c's draft (unaligned_word_memcpy, m2c_shifted_counter_shadow) 10350 -> 10095, and 9890 with record_copy_source_global_read_once; in the typed source the same copy took 1765 -> 865 alone and 455 with the other rule's edit.",
+  "families": [
+    "m2c_byte_pair_record_copy",
+    "m2c_byte_pair_record_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "lb"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<d>[^;\\n]+?), (?:s8|M2C_UNK8|char) \\*, 0\\) = (?:\\((?:s8|M2C_UNK8|char)\\) )?M2C_FIELD\\((?P<s>[^;\\n]+?), (?:s8|M2C_UNK8|char) \\*, 0\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s8|M2C_UNK8|char) \\*, 1\\) = (?:\\((?:s8|M2C_UNK8|char)\\) )?M2C_FIELD\\((?P=s), (?:s8|M2C_UNK8|char) \\*, 1\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lb\\s+\\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\n[^\\n]*lb\\s+\\$\\w+, 0x1\\((?P=b)\\)"
+        }
+      ],
+      "replace": "{lead}*(__repair_sbyte2_t *)({d:strip}) = *(__repair_sbyte2_t *)({s:strip});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_sbyte2_t\\b",
+    "text": "typedef struct { s8 b[2]; } __repair_sbyte2_t;\n"
+  },
+  "children": {
+    "all": "m2c_byte_pair_record_copy",
+    "each": {
+      "family": "m2c_byte_pair_record_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
