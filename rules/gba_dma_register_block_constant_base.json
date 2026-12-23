@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "gba_dma_register_block_constant_base",
+  "description": "A GBA DMA transfer m2c wrote as three `M2C_FIELD((void *)0x040000D4, T *, K)` stores from a plain stack temp: the SDK macro keeps the channel's registers in one volatile base pointer, so each store is at an offset of one loaded address (repeating the constant gives separate address arithmetic). The temp is declared volatile, the three stores become `dmaRegs[0..2]` in a block of their own and the discarded read of the control word is added. A GBA fill-a-block-with-zero function (old_agbcc -O2): 1220 -> 25, then 0 with thumb_void_returns_call_result.",
+  "families": [
+    "gba_dma_register_block_constant_base"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s16|u16|s32|u32)[ \\t]+(?P<tmp>@IDENT@)(?:\\[1\\])?;(?P<mid>[\\s\\S]*?\\n)(?P<l2>[ \\t]*)(?P=tmp)(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^;{}]+);(?P<mid2>[\\s\\S]*?\\n)(?P<l3>[ \\t]*)M2C_FIELD\\((?P<base>\\(void \\*\\)0x0?40000[B-Db-d][0-9A-Fa-f]),[ \\t]*(?:s16|u16|s32|u32)[ \\t]*\\*\\*,[ \\t]*0\\)[ \\t]*=[ \\t]*&?(?P=tmp);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=base),[ \\t]*s32[ \\t]*\\*,[ \\t]*4\\)[ \\t]*=[ \\t]*(?P<dst>[^;{}]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=base),[ \\t]*s32[ \\t]*\\*,[ \\t]*8\\)[ \\t]*=[ \\t]*(?P<ctl>0x[89A-Fa-f][0-9A-Fa-f]{7});",
+      "where": [
+        {
+          "asm_matches": "^str r\\d+, \\[(?P<b>r\\d+), #(?:0x0?)?8\\]\\nldr r\\d+, \\[(?P=b), #(?:0x0?)?8\\]$"
+        }
+      ],
+      "replace": "{lead}volatile {ty} {tmp};{mid}{l2}{tmp} = {val};{mid2}{l3}{\n{l3}    volatile u32 *dmaRegs = (volatile u32 *){base};\n{l3}    dmaRegs[0] = (u32)&{tmp};\n{l3}    dmaRegs[1] = (u32)({dst});\n{l3}    dmaRegs[2] = {ctl};\n{l3}    dmaRegs[2];\n{l3}}"
+    }
+  ],
+  "children": {
+    "all": "gba_dma_register_block_constant_base"
+  }
+}
