@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "switch_element_member_row_pointer",
+  "description": "A switch on one member of an indexed record, `switch (T[i].m)`, written through a row pointer taken just before it: `row = &T[i]; switch (row->m)`. Written out, GCC 2.7.2 builds the address as the scaled index plus the table (`addu $v0, $v0, $a0; lhu $v1, 0x4C($v0)`, the sum in the index's register, the index loaded into the later register); through the pointer local the table is the sum's first operand and the sum lands in the table's register (`addu $v1, $v1, $v0; lhu $v1, 0x4C($v1)`), with the index and the table loaded into each other's registers, which is what the target shows. Spellings of the subscript itself (`(T + i)->m`, `i[T].m`, a cast index, byte offsets, a local for the member's value or for the table or index) all compile to the written-out form. Measured, not traced to a pass (a hypothesis). Case: a 509-instruction N64 menu screen (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) whose second switch reads a 0xC0-byte record row's halfword: 40 -> 0, the last step of a typed rewrite; no library family made the child (prove_chain over the element and pointer families).",
+  "families": [
+    "switch_element_member_row_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 164,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch\\s*\\(\\s*(?P<b>@IDENT@)\\[(?P<i>[^\\[\\];,\\n]+)\\]\\.(?P<m>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\nl(?:w|h|hu|b|bu) \\$\\w+, (?:0x[0-9A-F]+|[0-9]+)\\((?P=r)\\)$"
+        }
+      ],
+      "declare": "__typeof__({b}[0]) *_row_{b};",
+      "replace": "{lead}_row_{b} = &{b}[{i:strip}];\n{lead}switch (_row_{b}->{m})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "switch_element_member_row_pointer",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
