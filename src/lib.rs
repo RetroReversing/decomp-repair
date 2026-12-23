@@ -16,6 +16,7 @@ pub mod registry;
 mod registry_data;
 pub mod propose;
 pub mod service;
+pub mod int_expr;
 pub mod json;
 pub mod rule_files;
 pub mod rule_registry;
