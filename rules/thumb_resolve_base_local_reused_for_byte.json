@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_base_local_reused_for_byte",
+  "description": "A GBA handle resolve followed by a byte copied into the resolved record, `p = *p; p += base; } M2C_FIELD(p, u8 *, N) = M2C_FIELD(o, u8 *, M);`, where the game reused the resolve's base local for the byte (`base = M2C_FIELD(o, u8 *, M); M2C_FIELD(p, u8 *, N) = base;`). The reuse makes the value a global pseudo, so the handle keeps r0 and the byte goes to r1 (old_agbcc; a written temporary stays in the join block, takes r0 and costs a `adds` copy of the handle). The second site adds the dead bit 16 test that pays off with it (225 -> 0; reuse alone 20, test alone 225). Only byte fields, a base local declared as a 32-bit integer, never address-taken or read afterwards, and no loop or goto.",
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    },
+    {
+      "asm_has": [
+        "strb"
+      ]
+    }
+  ],
+  "families": [
+    "thumb_resolve_base_local_reused_for_byte_one"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?:u32|s32|int)[ \\t]+(?:[^;*(){}=\\n]*,[ \\t]*)?(?P<base>@IDENT@)[ \\t]*(?=[;=,])(?![\\s\\S]*&[ \\t]*(?P=base)\\b)(?![\\s\\S]*(?:\\bfor\\b|\\bgoto\\b|\\bwhile[ \\t\\n]*\\([ \\t]*(?:[^0 \\t]|0[^) \\t])))[\\s\\S]*?)(?P<open>\\bif[ \\t]*\\([ \\t]*(?P<e>@IDENT@)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?\\)[ \\t]*\\{[ \\t\\n]*(?P=e)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=e)[ \\t]*;)(?P<gap>[ \\t\\n]*)(?P<add>(?P=e)[ \\t]*\\+=[ \\t]*(?P=base)[ \\t]*;[ \\t\\n]*\\}[ \\t\\n]*)(?P<lhs>M2C_FIELD[ \\t]*\\((?:(?!\\b(?P=base)\\b)[^;{}=])*?,[ \\t]*(?:u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\))[ \\t]*=[ \\t]*(?P<src>(?:\\([ \\t]*u8[ \\t]*\\)[ \\t]*)?M2C_FIELD[ \\t]*\\((?:(?!\\b(?P=base)\\b)[^;{}=])*?,[ \\t]*(?:u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\))[ \\t]*;(?![\\s\\S]*\\b(?P=base)\\b)",
+      "replace": "{pre}{open}{gap}if ({e} & 0x10000) {base} = 0;{gap}{add}{base} = {src}; {lhs} = {base};"
+    },
+    {
+      "match": "(?P<pre>\\b(?:u32|s32|int)[ \\t]+(?:[^;*(){}=\\n]*,[ \\t]*)?(?P<base>@IDENT@)[ \\t]*(?=[;=,])(?![\\s\\S]*&[ \\t]*(?P=base)\\b)(?![\\s\\S]*(?:\\bfor\\b|\\bgoto\\b|\\bwhile[ \\t\\n]*\\([ \\t]*(?:[^0 \\t]|0[^) \\t])))[\\s\\S]*?)(?P<join>\\+[ \\t]*=?[ \\t]*(?:\\([ \\t]*(?:u32|s32)[ \\t]*\\)[ \\t]*)?(?P=base)[ \\t]*\\)?[ \\t]*;[ \\t\\n]*\\}[ \\t\\n]*)(?P<lhs>M2C_FIELD[ \\t]*\\((?:(?!\\b(?P=base)\\b)[^;{}=])*?,[ \\t]*(?:u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\))[ \\t]*=[ \\t]*(?P<src>(?:\\([ \\t]*u8[ \\t]*\\)[ \\t]*)?M2C_FIELD[ \\t]*\\((?:(?!\\b(?P=base)\\b)[^;{}=])*?,[ \\t]*(?:u8|s8)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\))[ \\t]*;(?![\\s\\S]*\\b(?P=base)\\b)",
+      "replace": "{pre}{join}{base} = {src}; {lhs} = {base};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_resolve_base_local_reused_for_byte_one",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
