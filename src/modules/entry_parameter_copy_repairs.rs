@@ -102,6 +102,54 @@ fn insertions(part: &View, end: usize) -> Vec<usize> {
     places
 }
 
+/// A parameter stepped as the first statement of one arm of an `if` on it, written as a cursor set in both arms from
+/// the renamed parameter: `if (*p == K) { p++;` -> `if (*p_in == K) { p = p_in + 1;` with `p = p_in;` in the `else`.
+/// The copy has to be the arm's own assignment: a copy at the top of the body is other RTL (a KMC GCC 2.7.2 N64 leaf
+/// of 97 instructions: 435 -> 330, and the library reaches 0 from there).
+fn in_arm(source: &[char], part: &View, end: usize, param: &[char], wh: usize, kind: &[char]) -> Option<Text> {
+    let clean = &part.clean;
+    let p = st(param);
+    let start = part.opening + 1;
+    let head = re(&format!(
+        r"\bif\s*\((?P<cond>(?:[^()]|\([^()]*\))*)\)\s*\{{\s*(?P<step>{p}\s*(?:\+\+|\+=\s*(?P<k>\d+|0x[0-9A-Fa-f]+)|=\s*{p}\s*\+\s*(?P<k2>\d+|0x[0-9A-Fa-f]+))\s*;)"
+    ));
+    let found = head.search(slice(clean, start, end), 0)?;
+    let at = |i: usize| found[2 * i].map(|a| (start + a, start + found[2 * i + 1].unwrap()));
+    let whole = at(0)?;
+    let cond = at(1)?;
+    let step = at(2)?;
+    let amount = at(3).or_else(|| at(4)).map_or_else(|| "1".to_string(), |(a, b)| st(&clean[a..b]));
+    let word = re(&format!(r"(?<![\w.>]){p}\b"));
+    if word.search(&clean[cond.0..cond.1], 0).is_none() {
+        return None;
+    }
+    // nothing before the arm writes the parameter
+    let written = re(&format!(r"(?<![\w.>]){p}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{p}\b"));
+    if written.search(slice(clean, start, whole.0), 0).is_some() {
+        return None;
+    }
+    let open = (cond.1..step.0).find(|&i| clean[i] == '{')?;
+    let close = matching(clean, open)?;
+    let other = re(r"\s*else\s*\{").match_at(slice(clean, close + 1, end), 0).map(|m| close + 1 + m[1].unwrap());
+    if other.is_none() && re(r"\s*else\b").match_at(slice(clean, close + 1, end), 0).is_some() {
+        return None;
+    }
+    let line = clean[..whole.0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+    let indent: String = clean[line..whole.0].iter().take_while(|&&c| c == ' ' || c == '\t').collect();
+    let renamed = cs(&format!("{p}_in"));
+    let mut edits: Vec<Edit> = vec![(wh, wh + param.len(), renamed.clone())];
+    edits.push((start, start, cs(&format!("\n  {} {p};", st(kind)))));
+    edits.extend(
+        word.find_all(slice(clean, start, cond.1)).iter().map(|h| (start + h[0].unwrap(), start + h[1].unwrap(), renamed.clone())),
+    );
+    edits.push((step.0, step.1, cs(&format!("{p} = {p}_in + {amount};"))));
+    match other {
+        Some(at) => edits.push((at, at, cs(&format!("\n{indent}    {p} = {p}_in;")))),
+        None => edits.push((close + 1, close + 1, cs(&format!(" else {{\n{indent}    {p} = {p}_in;\n{indent}}}")))),
+    }
+    Some(edit(source, &edits))
+}
+
 fn interleaved(per: &[Vec<(String, Text)>]) -> Vec<(String, Text)> {
     let longest = per.iter().map(|v| v.len()).max().unwrap_or(0);
     let mut out = vec![];
@@ -125,6 +173,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let (mut plain, mut clobbers): (Vec<Vec<(String, Text)>>, Vec<Vec<(String, Text)>>) = (vec![], vec![]);
     let places = insertions(&part, end);
     let body = part.body();
+    let mut arms: Vec<(String, Text)> = vec![];
     for (wh, param, kind) in parameters(&part) {
         let p = st(&param);
         if re(&format!(r"(?<![\w.>]){p}\b")).find_all(body).len() < 2
@@ -132,6 +181,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             || re(&format!(r"\b{p}_in\b")).search(clean, 0).is_some()
         {
             continue;
+        }
+        if let Some(child) = in_arm(source, &part, end, &param, wh, &kind) {
+            arms.push((FAMILY.to_string(), child));
         }
         let (mut own, mut own_clobbers) = (vec![], vec![]);
         for &place in &places {
@@ -158,7 +210,8 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         plain.push(own);
         clobbers.push(own_clobbers);
     }
-    let mut out: Vec<(String, Text)> = interleaved(&plain).into_iter().take(PER_FAMILY).collect();
+    let mut out: Vec<(String, Text)> = arms;
+    out.extend(interleaved(&plain).into_iter().take(PER_FAMILY));
     out.extend(interleaved(&clobbers).into_iter().take(PER_FAMILY));
     Some(out)
 }
@@ -171,5 +224,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod arm_tests {
+    use super::*;
+
+    #[test]
+    fn a_step_in_one_arm_becomes_the_cursor_set_in_both() {
+        let src = "s32 f(u8 *str) {\n    s32 wide;\n    if (*str == 0xFF) {\n        str++;\n        wide = 1;\n    } else {\n        wide = 0;\n    }\n    return str[0] + wide;\n}\n";
+        let got = variants(&cs(src), &cs("f")).unwrap();
+        assert_eq!(st(&got[0].1), "s32 f(u8 *str_in) {\n  u8 * str;\n    s32 wide;\n    if (*str_in == 0xFF) {\n        str = str_in + 1;\n        wide = 1;\n    } else {\n        str = str_in;\n        wide = 0;\n    }\n    return str[0] + wide;\n}\n");
     }
 }
