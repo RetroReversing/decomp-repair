@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "selected_value_tail_into_arms",
-  "description": "A value picked by an `if` (`v = A; if (c) { v = B; }`, or `if (c) { v = B; } else { v = A; }`) and then used by the statements that end the block, written as those statements in each arm with the arm's own value: `if (c) { v = B; TAIL } else { v = A; TAIL }`. GCC's cse then follows each arm from the block before it, so constants and addresses set up earlier (a font, a screen width, a colour) stay in the saved registers they already had, and jump2 cross-jumps the identical tails back into one copy: the target has the value's two `addiu` in the arms and one tail. Written once after the join, cse stops at the join's label and sets them up again. Case: an N64 cheat-code banner (SN GCC 2.7.2 build 0006, 182 instructions) drawing ON or OFF centred under a name: 710 -> 0 (the `else` form 1003 -> 0) with every other edit in place.",
+  "description": "A value picked by an `if` (`v = A; if (c) { v = B; }`, or `if (c) { v = B; } else { v = A; }`) and then used by the statements that end the block, written as those statements in each arm with the arm's own value: `if (c) { v = B; TAIL } else { v = A; TAIL }`. GCC's cse then follows each arm from the block before it, so constants and addresses set up earlier (a font, a screen width, a colour) stay in the saved registers they already had, and jump2 cross-jumps the identical tails back into one copy: the target has the value's two `addiu` in the arms and one tail. Written once after the join, cse stops at the join's label and sets them up again. Case: an N64 cheat-code banner (SN GCC 2.7.2 build 0006, 182 instructions) drawing ON or OFF centred under a name: 710 -> 0 (the `else` form 1003 -> 0) with every other edit in place. The first form's condition must not read the value itself (`v = sqrtf(..); if (v > K) { v = (v - d) / v; }` is a computation, not a choice: moving the first assignment into the `else` arm would leave the test reading an unset local).",
   "families": [
     "selected_value_tail_into_arms"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);\\s*\\}(?!\\s*else\\b)\\n(?P<rest>(?:[ \\t]*[^{}\\n]*(?P=v)[^{}\\n]*\\n)[^{}]*?)(?=[ \\t]*\\})",
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^{};])+)\\)\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);\\s*\\}(?!\\s*else\\b)\\n(?P<rest>(?:[ \\t]*[^{}\\n]*(?P=v)[^{}\\n]*\\n)[^{}]*?)(?=[ \\t]*\\})",
       "replace": "{i}if ({c:strip}) {\n{i}    {v} = {b:strip};\n{rest}{i}} else {\n{i}    {v} = {a:strip};\n{rest}{i}}\n"
     },
     {

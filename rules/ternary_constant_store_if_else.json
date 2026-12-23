@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ternary_constant_store_if_else",
+  "description": "A record member, element or dereference stored from a conditional between two integer literals (`p->m = (C) ? K1 : K2;`) written as two stores, `if (C) { p->m = K1; } else { p->m = K2; }`. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) then loads each literal into the register of the compare's own constant (`addiu $v0, $zero, 1; bne $v1, $v0, L; addiu $v0, $zero, 2; addiu $v0, $zero, 1; L: sb $v0`) and cross-jumps the two stores into one right after the join; the conditional's temporary is a pseudo of its own, set before the test (`$a0`), and its store is scheduled after the next statement's constant. Case: an N64 racing camera switching to its next mode by player count, `r->mode = (playerCount == 1) ? 1 : 2;`: 1755 -> 1445.",
+  "families": [
+    "ternary_constant_store_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^=;\\n]*(?:->|\\.|\\[|^\\s*\\*))(?P<lhs>[*A-Za-z_][\\w\\[\\]>. *-]*?)\\s*=(?!=)\\s*\\(?\\s*\\((?P<c>(?![^\\n]*?(?:\\+\\+|--))(?:[^;{}\\n=()?:]|[!=<>]=)+?)\\)\\s*\\?\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*:\\s*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*;",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {lhs:strip} = {k1};\n{lead}} else {\n{lead}    {lhs:strip} = {k2};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_constant_store_if_else"
+  }
+}
