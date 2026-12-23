@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "for_step_into_tested_subscript",
+  "description": "A `for (j = I; C; j++)` whose whole body is one `if` testing `a[j]` (and nothing else naming `j`), written as `j = I; while (C) { if (a[j++]...) { ... } }`: the step then sits before the test, so GCC 2.7.2 places the induction variables' increments (and the giv steps loop.c inserts before them) in the loop's first block, where the target has them (a KMC GCC 2.7.2 -O2 scan loop over a 0x68-byte record array, 180 -> 0).",
+  "families": [
+    "for_step_into_tested_subscript",
+    "for_step_into_tested_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<init>[^;{}]+?)\\s*;\\s*(?P<cond>[^;{}]+?)\\s*;\\s*(?:(?P=v)\\s*\\+\\+|\\+\\+\\s*(?P=v))\\s*\\)(?P<open>\\s*\\{\\s*if\\s*\\()(?P<pre>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)\\[\\s*(?P=v)\\s*\\](?P<post>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*\\)\\s*\\{)(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*)(?P<close>\\}\\s*\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {init:strip};\n{lead}while ({cond:strip}){open}{pre}[{v}++]{post}{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "for_step_into_tested_subscript",
+    "each": {
+      "family": "for_step_into_tested_subscript_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
