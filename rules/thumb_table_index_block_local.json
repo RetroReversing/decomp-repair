@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_table_index_block_local",
+  "families": [
+    "thumb_table_index_block_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "description": "A table entry chosen by a shifted value read from memory, `size = D[*(volatile u16 *)REG >> 14];`, with the index in a local of its own first: `{ u32 table_index; table_index = *REG >> 14; size = D[table_index]; }`. agbcc then loads the table's address after the index is computed (`ldrh; lsrs; ldr r1, =D; lsls r0, r0, #2`) instead of before the read. The same program. Case: a GBA background loader (old_agbcc -O2), 215 -> 15.",
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<table>@IDENT@|\\(\\([^()\\n]*\\*\\)[ \\t]*0[xX][0-9A-Fa-f]+\\))\\[(?P<index>[^;\\[\\]{}\\n]*\\*[^;\\[\\]{}\\n]*>>[^;\\[\\]{}\\n]*)\\][ \\t]*;",
+      "replace": "{lead}{\n{lead}u32 table_index;\n{lead}table_index = {index:strip};\n{lead}{lhs} = {table}[table_index];\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_index_block_local"
+  }
+}

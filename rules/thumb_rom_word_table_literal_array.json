@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_rom_word_table_literal_array",
+  "families": [
+    "thumb_rom_word_table_literal_array"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "description": "A table read through a literal ROM address, `((u32 *)0x08022954)[i]`, written as the array the game declared there, `extern u32 D_08022954[]; D_08022954[i]`: agbcc loads a symbol's address and scales the index in another order than an integer constant's (`ldr r1, =table; lsls r0, r0, #2`). Alone it can score worse until the index has its own local (thumb_table_index_block_local). Case: a GBA background loader (old_agbcc -O2), needed for 395 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<t>u32|s32|u16|s16|u8|s8|int)\\s*\\*\\s*\\)\\s*0[xX](?P<hex>0[89][0-9A-F]{6})\\s*\\)\\s*\\[",
+      "declare": "extern {t} D_{hex}[];",
+      "replace": "D_{hex}["
+    }
+  ],
+  "children": {
+    "all": "thumb_rom_word_table_literal_array"
+  }
+}
