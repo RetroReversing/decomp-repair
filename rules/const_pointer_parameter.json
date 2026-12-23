@@ -19,7 +19,7 @@
           "never_written_through": "name"
         },
         {
-          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)|^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)"
+          "asm_matches": "^(?:lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\((?P<from>\\$[a-rt-z]\\w*)\\)\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:sb|sh|sw) \\$\\w+, [^\\n(]*\\((?!(?P=from)\\))\\$[a-rt-z]\\w*\\)|^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$(?:a[0-3]|s[0-7])\\)\\n[\\s\\S]*?^sw \\$ra, \\w+\\(\\$sp\\)|^(?:lwc1|ldc1|lb|lbu|lh|lhu|lw) \\$\\w+, [^\\n(]*\\(\\$a[0-3]\\)\\naddiu \\$sp, \\$sp, -\\w+\\nsdc1 "
         }
       ],
       "replace": "{space}const {ty}{mid}{name}"
