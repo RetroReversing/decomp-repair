@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "identical_arm_product_argument",
+  "description": "The same converted product of one local passed by the call in both arms of an `if`/`else`, `if (c) { f(.., (s32)(t * t * t * -3000.0f), ..); } else { n = -n; f(.., (s32)(t * t * t * -3000.0f), ..); }`, computed once into a block local before the `if` (and before a converted assignment directly above the `if`, the order the game evaluated them in). m2c writes it in each arm when the target computes and truncates it above the branch; GCC 2.7.2 does not move the two copies up by itself. The value is taken only from a number local whose address is never taken and that neither the test nor the else arm's earlier statements name, so both paths pass the same value. Case: a 131-instruction orbiting-pickup update in an N64 racing game (KMC GCC 2.7.2 -O2 -g): 2623 -> 28 from the recorded best, then branch_scalar_lifetime and symbol_address_local 0.",
+  "families": [
+    "identical_arm_product_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<before>(?:(?P<b>@IDENT@) = \\(@INTEGER@\\)\\s*\\([^;{}\\n]+;[ \\t]*\\n[ \\t]*)?)if\\s*\\((?P<cond>(?:[^;{}\\n=!<>]|==|!=|<=|>=|<<|>>|[<>])+)\\)\\s*\\{[ \\t]*\\n(?P<ti>[ \\t]*)(?P<f>@IDENT@)\\((?P<pre>(?:(?:[^;(){}\\n]|@PARENS@)*?, )?)(?P<x>\\((?P<t>@INTEGER@)\\)\\s*\\((?P<v>@IDENT@)\\s*\\*\\s*(?:(?P=v)\\b\\s*\\*\\s*(?P=v)\\b|(?P=v)\\b)(?:\\s*\\*\\s*[-0-9.f]+)?\\))(?P<post>(?:, [^;{}\\n]*?)?)\\);[ \\t]*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<mid>(?:[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<ei>[ \\t]*)(?P=f)\\((?P<pre2>(?:(?:[^;(){}\\n]|@PARENS@)*?, )?)(?P=x)(?P<post2>(?:, [^;{}\\n]*?)?)\\);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        { "declared_as": { "group": "v", "type": "(f32|f64|float|double|s32|u32|int|s16|u16|s8|u8)" } },
+        { "body_through": { "lacks": "&\\s*{v}\\b" } },
+        { "group_lacks": { "group": "mid", "word": "{v}" } },
+        { "group_differs": { "group": "b", "from": ["v"] } }
+      ],
+      "replace": "{lead}{\n{lead}    {t} __repair_arm_product = {x};\n\n{lead}    {before}if ({cond}) {\n{ti}    {f}({pre}__repair_arm_product{post});\n{lead}    } else {\n{mid}{ei}    {f}({pre2}__repair_arm_product{post2});\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "identical_arm_product_argument"
+  }
+}
