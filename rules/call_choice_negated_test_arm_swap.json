@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "call_choice_negated_test_arm_swap",
+  "description": "`if (t != 0) { f(a); } else { f(b); }` written `if (t == 0) { f(b); } else { f(a); }`, every such call choice in one child: cross-jumping and reorg merge the arms differently by which call comes first (a two-term `||` test is negated by De Morgan).",
+  "families": [
+    "call_choice_negated_test_arm_swap",
+    "call_choice_negated_test_arm_swap_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "\\bif \\((?P<x>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) != (?P<k>[\\w-]+)\\) \\{(?P<i>\\s*)(?P<a>(?P<fn>@IDENT@)\\([^;{}]*\\);)(?P<c>\\s*\\} else \\{\\s*)(?P<b>(?P=fn)\\([^;{}]*\\);)(?P<e>\\s*)\\}",
+      "replace": "if ({x} == {k}) {{i}{b}{c}{a}{e}}"
+    },
+    {
+      "match": "\\bif \\((?P<x>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) == (?P<k>[\\w-]+)\\) \\{(?P<i>\\s*)(?P<a>(?P<fn>@IDENT@)\\([^;{}]*\\);)(?P<c>\\s*\\} else \\{\\s*)(?P<b>(?P=fn)\\([^;{}]*\\);)(?P<e>\\s*)\\}",
+      "replace": "if ({x} != {k}) {{i}{b}{c}{a}{e}}"
+    },
+    {
+      "match": "\\bif \\(\\((?P<x>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) != (?P<k>[\\w-]+)\\) \\|\\| \\((?P<y>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) == (?P<m>[\\w-]+)\\)\\) \\{(?P<i>\\s*)(?P<a>(?P<fn>@IDENT@)\\([^;{}]*\\);)(?P<c>\\s*\\} else \\{\\s*)(?P<b>(?P=fn)\\([^;{}]*\\);)(?P<e>\\s*)\\}",
+      "replace": "if (({x} == {k}) && ({y} != {m})) {{i}{b}{c}{a}{e}}"
+    },
+    {
+      "match": "\\bif \\(\\((?P<x>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) != (?P<k>[\\w-]+)\\) \\|\\| \\((?P<y>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) != (?P<m>[\\w-]+)\\)\\) \\{(?P<i>\\s*)(?P<a>(?P<fn>@IDENT@)\\([^;{}]*\\);)(?P<c>\\s*\\} else \\{\\s*)(?P<b>(?P=fn)\\([^;{}]*\\);)(?P<e>\\s*)\\}",
+      "replace": "if (({x} == {k}) && ({y} == {m})) {{i}{b}{c}{a}{e}}"
+    },
+    {
+      "match": "\\bif \\(\\((?P<x>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) == (?P<k>[\\w-]+)\\) \\|\\| \\((?P<y>(?:->|&(?!&)|[^;{}|&=!<>?\\n])+?) == (?P<m>[\\w-]+)\\)\\) \\{(?P<i>\\s*)(?P<a>(?P<fn>@IDENT@)\\([^;{}]*\\);)(?P<c>\\s*\\} else \\{\\s*)(?P<b>(?P=fn)\\([^;{}]*\\);)(?P<e>\\s*)\\}",
+      "replace": "if (({x} != {k}) && ({y} != {m})) {{i}{b}{c}{a}{e}}"
+    }
+  ],
+  "children": {
+    "all": "call_choice_negated_test_arm_swap",
+    "each": {
+      "family": "call_choice_negated_test_arm_swap_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
