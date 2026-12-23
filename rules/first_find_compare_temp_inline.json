@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "first_find_compare_temp_inline",
+  "description": "`d = E; if (found == 0) { ..; best = d; } else if (d < best) { ..; best = d; }` with `d` used nowhere else, written with E at all three uses, as the target computes it in each arm (KMC GCC 2.7.2).",
+  "families": [
+    "first_find_compare_temp_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<d>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<head>[ \\t]*if \\((?P<f>@IDENT@) == 0\\) \\{(?:(?!\\b(?P=d)\\b)[^{}])*?\\b(?P<best>@IDENT@) = )(?P=d)(?P<mid>;(?:(?!\\b(?P=d)\\b)[^{}])*?\\} else if \\()(?P=d)(?P<cmp> [<>]=? (?P=best)\\) \\{(?:(?!\\b(?P=d)\\b)[^{}])*?\\b(?P=best) = )(?P=d);(?=(?:(?!\\b(?P=d)\\b)(?s:.))*\\Z)",
+      "replace": "{head}{e}{mid}{e}{cmp}{e};",
+      "drop_unused": [
+        "d"
+      ]
+    }
+  ],
+  "children": {
+    "all": "first_find_compare_temp_inline"
+  }
+}

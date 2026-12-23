@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "guarded_count_global_for",
+  "description": "m2c's guarded counted loop over a global count copied to a local, `n = G; .. if (n != 0) { do { ..; i++; } while (i < n); }`, written as `for (; i < G; i++)`: GCC 2.7.2 hoists the load itself and the copy is its own move (KMC -g, a first-find search, 1630 -> 0 with its two sibling rules).",
+  "families": [
+    "guarded_count_global_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<cnt>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?P<mid>(?:[^{}]*\\n)?)[ \\t]*if \\((?P=cnt) != 0\\) \\{\\s*do \\{[ \\t]*\\n(?P<body>(?s:.*?))\\n[ \\t]*(?P<i>@IDENT@)\\+\\+;\\s*\\} while \\((?P=i) < (?P=cnt)\\);\\s*\\}",
+      "replace": "{mid}{ind}for (; {i} < {g}; {i}++) {\n{body}\n{ind}}",
+      "drop_unused": [
+        "cnt"
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_count_global_for"
+  }
+}
