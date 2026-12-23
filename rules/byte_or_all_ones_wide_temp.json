@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "byte_or_all_ones_wide_temp",
+  "description": "A byte OR of all ones that the target still performs (`ldrb; orr rB, rMASK; strb`, the 0xFF hoisted into a register) where `d[i] |= 0xFF;` compiles to a plain store of the mask: the value goes through a halfword local, `{ u16 w = d[i]; w |= 0xFF; d[i] = w; }`, and a record's member array through a pointer local of it. A GBA buffer fill: 435 -> 0 (old_agbcc -mthumb-interwork -O2).",
+  "families": [
+    "byte_or_all_ones_wide_temp"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "orr",
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<base>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\][ \\t]*\\|=[ \\t]*(?P<k>0x[Ff][Ff]|255)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldrb "
+        }
+      ],
+      "replace": "{ __typeof__({base}->{m}[0]) *or_bytes = {base}->{m}; u16 or_wide = or_bytes[{i}]; or_wide |= {k}; or_bytes[{i}] = or_wide; }"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<d>@IDENT@)\\[(?P<i>@IDENT@)\\][ \\t]*\\|=[ \\t]*(?P<k>0x[Ff][Ff]|255)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(volatile )?(u8|vu8|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "{ u16 or_wide = {d}[{i}]; or_wide |= {k}; {d}[{i}] = or_wide; }"
+    }
+  ],
+  "children": {
+    "all": "byte_or_all_ones_wide_temp"
+  }
+}
