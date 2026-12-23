@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "switch_arm_arguments_call_into_arms",
+  "description": "A call after a `switch` with a `default` whose arms only set its one or two arguments (`case K: a = X; b = 1; break; default: a = X; b = 0; break; } f(a, b);`), written in every arm (`f(X, 1); break;`). Same program: every path makes the call, the locals are not read afterwards and the values make no call and name neither local. GCC cross-jumps the arms' `jal` back into one, but each arm then loads the argument registers itself, in the target's order (`lw $a0; addiu $a1` in one arm, `lw $a0; move $a1,$zero` falling into the jal). KMC GCC 2.7.2 -O2 -g sound-cue function (186 instructions): the last edit beside two existing families to 0.",
+  "families": [
+    "switch_arm_arguments_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<l1>[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)(?P<i1>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<x1>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\()[\\s\\S])+?);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<y1>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?P=a)\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k1>[ \\t]*break;[ \\t]*\\n)(?P<l2>[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)(?P<i2>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<x2>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])+?);[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<y2>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k2>[ \\t]*break;[ \\t]*\\n)(?P<l3>(?:[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)?[ \\t]*default[ \\t]*:[ \\t]*\\n)(?P<i3>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<x3>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])+?);[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<y3>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k3>[ \\t]*break;[ \\t]*\\n)(?P<close>[ \\t]*\\})[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P=a)[ \\t]*,[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;[ \\t]*(?=\\n)",
+      "replace": "{head}{l1}{i1}{f}({x1}, {y1});\n{k1}{l2}{i2}{f}({x2}, {y2});\n{k2}{l3}{i3}{f}({x3}, {y3});\n{k3}{close}",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x1",
+            "word": "{b}"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<l1>[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)(?P<i1>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<x1>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\()[\\s\\S])+?);[ \\t]*\\n(?P<k1>[ \\t]*break;[ \\t]*\\n)(?P<l2>[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)(?P<i2>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<x2>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?P=a)\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k2>[ \\t]*break;[ \\t]*\\n)(?P<l3>(?:[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)?[ \\t]*default[ \\t]*:[ \\t]*\\n)(?P<i3>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<x3>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?P=a)\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k3>[ \\t]*break;[ \\t]*\\n)(?P<close>[ \\t]*\\})[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P=a)[ \\t]*\\)[ \\t]*;[ \\t]*(?=\\n)",
+      "replace": "{head}{l1}{i1}{f}({x1});\n{k1}{l2}{i2}{f}({x2});\n{k2}{l3}{i3}{f}({x3});\n{k3}{close}",
+      "where": [
+        {
+          "never_read_after": "a"
+        }
+      ]
+    },
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<l1>[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)(?P<i1>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<x1>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\()[\\s\\S])+?);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<y1>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?P=a)\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k1>[ \\t]*break;[ \\t]*\\n)(?P<l2>(?:[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)?[ \\t]*default[ \\t]*:[ \\t]*\\n)(?P<i2>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<x2>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])+?);[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<y2>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k2>[ \\t]*break;[ \\t]*\\n)(?P<close>[ \\t]*\\})[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P=a)[ \\t]*,[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;[ \\t]*(?=\\n)",
+      "replace": "{head}{l1}{i1}{f}({x1}, {y1});\n{k1}{l2}{i2}{f}({x2}, {y2});\n{k2}{close}",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x1",
+            "word": "{b}"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<l1>[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)(?P<i1>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<x1>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\()[\\s\\S])+?);[ \\t]*\\n(?P<k1>[ \\t]*break;[ \\t]*\\n)(?P<l2>(?:[ \\t]*case\\b[^;{}=?]*:[ \\t]*\\n)?[ \\t]*default[ \\t]*:[ \\t]*\\n)(?P<i2>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<x2>(?:(?![;{}=\\n]|\\+\\+|--|\\w\\(|\\b(?P=a)\\b)[\\s\\S])+?);[ \\t]*\\n(?P<k2>[ \\t]*break;[ \\t]*\\n)(?P<close>[ \\t]*\\})[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P=a)[ \\t]*\\)[ \\t]*;[ \\t]*(?=\\n)",
+      "replace": "{head}{l1}{i1}{f}({x1});\n{k1}{l2}{i2}{f}({x2});\n{k2}{close}",
+      "where": [
+        {
+          "never_read_after": "a"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "switch_arm_arguments_call_into_arms"
+  }
+}

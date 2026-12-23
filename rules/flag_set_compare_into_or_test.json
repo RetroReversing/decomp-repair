@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "flag_set_compare_into_or_test",
+  "description": "m2c's `v = 1; if (a != b) { v = 0; } if ((E | v) != 0)`, a comparison stored in a flag one test reads, written in the test (`if (E | (a == b))`). Same value: the flag is read nowhere else and nothing in the three statements calls. KMC GCC 2.7.2 -O2 -g sound-cue function (186 instructions, a float compare against -1.0f beside `~x != 0`): the flag variable kept the branch in another order.",
+  "families": [
+    "flag_set_compare_into_or_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*1;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<a>(?:(?!\\w\\(|\\+\\+|--)[^;{}=!&|?\\n])+?)[ \\t]*!=[ \\t]*(?P<b>(?:(?!\\w\\(|\\+\\+|--)[^;{}=!&|?\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<e>\\((?:(?!\\w\\(|\\+\\+|--)[^;{}\\n|])+?\\))[ \\t]*\\|[ \\t]*(?P=v)[ \\t]*\\)[ \\t]*!=[ \\t]*0[ \\t]*\\)",
+      "replace": "{i}if ({e} | ({a} == {b}))",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{v}\\b"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_set_compare_into_or_test"
+  }
+}
