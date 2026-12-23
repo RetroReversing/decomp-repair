@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "memcpy_call_destination_local",
+  "description": "A builtin `memcpy` whose destination is read through a call's result in the argument itself, `memcpy(*(T **)((u8 *)f(..) + K), src, N);`, with the destination first assigned to a pointer local, `dst = *(T **)((u8 *)f(..) + K); memcpy(dst, src, N);`. With the read in the argument GCC 2.7.2's alignment-tested block copy loads the destination straight into its own pointer (`lw $a3, 0x14($v0)`); through the local it is a pseudo of its own copied into the copy's pointer (`lw $v0, 0x14($v0); move $a3, $v0`), as the target has it. Gated on the target's unaligned copy path (`lwl`/`swl`). Case: a 323-instruction N64 asset-table copier with six such copies (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 525 -> 0.",
+  "families": [
+    "memcpy_call_destination_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)memcpy\\s*\\(\\s*(?P<dst>\\*\\s*\\([^(){};]*\\*\\s*\\*\\s*\\)\\s*(?=\\([^;]*@IDENT@\\s*\\()@PARENS@)\\s*,\\s*(?P<src>[^;{}(),]+?)\\s*,\\s*(?P<n>[^;{}(),]+?)\\s*\\)\\s*;",
+      "declare": "void *__memcpy_dst;",
+      "replace": "{lead}__memcpy_dst = {dst};\n{lead}memcpy(__memcpy_dst, {src}, {n});"
+    }
+  ],
+  "children": {
+    "all": "memcpy_call_destination_local"
+  }
+}
