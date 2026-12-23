@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "case_group_first_label_split",
+  "description": "A switch arm reached by several adjacent case labels (`case 1: case 2: case 3: f(x); g(3); break;`) written with its first label as an arm of its own that repeats the body (`case 1: f(x); g(3); break; case 2: case 3: f(x); g(3); break;`). GCC 2.7.2 merges adjacent cases into one range node only when they share a label (group_case_nodes), and a range counts twice when it chooses between a compare tree and a jump table, so splitting off a label changes the tree's shape and pivots. Cross-jumping later merges the two identical bodies again, so the only difference left in the code is the dispatch. Case: a 599-instruction N64 function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with two such switches, `case 1 | case 2: case 3:` and `case 2 | case 3:`: 3145 with both merged, 1220 after one split, 0 after both (the all-sites child, which also splits a third group that makes no difference, is 0 too).",
+  "families": [
+    "case_group_first_label_split",
+    "case_group_first_label_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)case (?P<a>[^:\\n]+):\\n(?P<rest>[ \\t]*case [^:\\n]+:\\n(?:[ \\t]*case [^:\\n]+:\\n)?(?:[ \\t]*case [^:\\n]+:\\n)?)(?P<body>(?![ \\t]*(?:break|case|default)\\b)[ \\t]+[^;{}\\n]+;\\n(?:(?![ \\t]*(?:break|case|default)\\b)[ \\t]+[^;{}\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default)\\b)[ \\t]+[^;{}\\n]+;\\n)?)(?P<bi>[ \\t]*)break;\\n",
+      "replace": "{ind}case {a}:\n{body}{bi}break;\n{rest}{body}{bi}break;\n"
+    }
+  ],
+  "children": {
+    "all": "case_group_first_label_split",
+    "each": {
+      "family": "case_group_first_label_split_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
