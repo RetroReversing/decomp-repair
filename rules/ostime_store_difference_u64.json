@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "ostime_store_difference_u64",
+  "description": "libultra's 64-bit `osGetTime()` drafted as words: `t = osGetTime(); u = (u32) (u64) t; HI = t; LO = u;` (or `LO = (u32) (u64) t;`), where the target stores $v0 at HI and $v1 at LO: one 64-bit store. A following `D = u - SUB_LO;`, where the draft later stores another time into SUB_HI, SUB_LO and the target loads both SUB words, is the 64-bit difference of the two globals. Sibling of ostime_halves_stored_u64, which needs the difference passed on to a call. Written with casts on the call and the globals, so no declaration changes. Case: an N64 frame-swap routine of 138 instructions (KMC GCC 2.7.2 -O2 -g), 225 -> 0 in one child.",
+  "families": [
+    "ostime_store_difference_u64"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*osGetTime\\(\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?:\\(u32\\)[ \\t]*)?(?:\\(u64\\)[ \\t]*)?(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@)[ \\t]*=[ \\t]*(?P=u)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=u)[ \\t]*-[ \\t]*(?P<sl>@IDENT@)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=t)|(?P=u))\\b)(?=[\\s\\S]*?\\n[ \\t]*(?P<sh>@IDENT@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*;[ \\t]*\\n[ \\t]*(?P=sl)[ \\t]*=)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": [
+              "hi"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "sh",
+            "from": [
+              "sl"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw \\$v0, %lo\\({hi}\\)\\(\\$\\w+\\)\\n(?:lui \\$\\w+, %hi\\({lo}\\)\\n)?sw \\$v1, %lo\\({lo}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({sh}\\)\\(\\$\\w+\\)\\n(?:lui \\$\\w+, %hi\\({sl}\\)\\n)?lw \\$\\w+, %lo\\({sl}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(u64 *) &{hi} = ((u64 (*)(void)) osGetTime)();\n{lead}{d} = *(u64 *) &{hi} - *(u64 *) &{sh};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*osGetTime\\(\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?:\\(u32\\)[ \\t]*)?(?:\\(u64\\)[ \\t]*)?(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@)[ \\t]*=[ \\t]*(?P=u)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=t)|(?P=u))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": [
+              "hi"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw \\$v0, %lo\\({hi}\\)\\(\\$\\w+\\)\\n(?:lui \\$\\w+, %hi\\({lo}\\)\\n)?sw \\$v1, %lo\\({lo}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(u64 *) &{hi} = ((u64 (*)(void)) osGetTime)();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*osGetTime\\(\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@)[ \\t]*=[ \\t]*(?:\\(u32\\)[ \\t]*)?(?:\\(u64\\)[ \\t]*)?(?P=t)[ \\t]*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": [
+              "hi"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw \\$v0, %lo\\({hi}\\)\\(\\$\\w+\\)\\n(?:lui \\$\\w+, %hi\\({lo}\\)\\n)?sw \\$v1, %lo\\({lo}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(u64 *) &{hi} = ((u64 (*)(void)) osGetTime)();"
+    }
+  ],
+  "children": {
+    "all": "ostime_store_difference_u64"
+  }
+}
