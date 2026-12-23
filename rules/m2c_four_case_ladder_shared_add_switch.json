@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_ladder_shared_add_switch",
+  "description": "m2c's compare tree for a four-case `switch` whose cases each set an argument and `goto` one shared call, `t = f(v); x = (s8) ((u8) x + t);`, with the default running only the statement after it, written back as the `switch` with the call and the byte add in every case (GCC 2.x cross-jumps them into one copy and keeps the case blocks in source order; the ladder lays the second and third cases' constants out in the other order). Same values: cases are the four compared constants and the default is every other value. N64 bowling game, SN GCC 2.8.1 -G0 -mips3 -O2, a 414-instruction record generator: 80 -> 40.",
+  "families": [
+    "m2c_four_case_ladder_shared_add_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<t>@IDENT@)\\s*!=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<x0>[^;{}=]+);\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<k0>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<s>[^{}]+?;)\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P<l>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P=k2)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<x3>[^;{}=]+);\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<k3>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P=s)\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<x2>[^;{}=]+);\\s*goto\\s+(?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<x1>[^;{}=]+);\\s*(?P=l):\\s*(?P<r>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\)\\s*;\\s*(?P<lv>M2C_FIELD\\([^;=]*?\\)|@IDENT@(?:->@IDENT@)?)\\s*=\\s*\\(s8\\)\\s*\\(\\s*\\(u8\\)\\s*(?P=lv)\\s*\\+\\s*(?P=r)\\s*\\)\\s*;\\s*(?P=s)\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1",
+              "k2",
+              "k3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2",
+              "k3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k3",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t}) {\n{lead}case {k0}:\n{lead}    {lv} = (s8) ((u8) {lv} + {f}({x0:strip}));\n{lead}    break;\n{lead}case {k1}:\n{lead}    {lv} = (s8) ((u8) {lv} + {f}({x1:strip}));\n{lead}    break;\n{lead}case {k2}:\n{lead}    {lv} = (s8) ((u8) {lv} + {f}({x2:strip}));\n{lead}    break;\n{lead}case {k3}:\n{lead}    {lv} = (s8) ((u8) {lv} + {f}({x3:strip}));\n{lead}    break;\n{lead}}\n{lead}{s}",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_ladder_shared_add_switch"
+  }
+}
