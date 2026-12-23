@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "loop_bound_local_back_into_the_test",
+  "description": "A loop bound held in a local of its own (`n = count - 1; for (i = 0; i < n; i++)`) written back into the condition (`i < count - 1`), as when the target computes it into $v0 for the first test and copies it (`move $t4, $v0`): loop.c's hoist and CSE make that copy, where a declared local takes the register directly (830 -> 695 on a 700-instruction N64 sort, KMC 2.7.2 -O2). The local must have no other use.",
+  "families": [
+    "loop_bound_local_back_into_the_test",
+    "loop_bound_local_back_into_the_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[A-Za-z_(][^;=\\n{}]*);[ \\t]*\\n(?P<mid>(?:[ \\t]*[\\w*][^\\n;{}]*;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^\\n;{}]*;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^\\n;{}]*;[ \\t]*\\n)?)(?P<for>[ \\t]*for[ \\t]*\\([^;\\n]*;[ \\t]*@IDENT@[ \\t]*<[ \\t]*)(?P=n)(?P<step>[ \\t]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{mid}{for}{e:strip}{step}",
+      "drop_unused": [
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "loop_bound_local_back_into_the_test"
+  }
+}
