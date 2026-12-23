@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "ido_element_address_into_base_local",
+  "description": "A byte pointer to a table loaded into a local and indexed in the next statement's read, `t = *(u8 **)(p + 8); q = (T *)(*(u8 **)(t + i * 0x2C + 0x10) + r);`, with the local holding the element's address instead, `t = *(u8 **)(p + 8) + i * 0x2C; q = (T *)(*(u8 **)(t + 0x10) + r);`, when the target adds into a register uopt gives a variable and loads the member through it (`addu $v1, $t5, $t8; lw $t9, 0x10($v1)`). With the base in the local, IDO -O2 gives the base that register and the element a temporary. The second site is the same read with the base written in place, `q = (T *)(*(u8 **)(*(u8 **)(p + 8) + i * 0x2C + 0x10) + r);`, whose element gets a local of its own. The third is m2c's spelling with an integer base, `t = *(s32 *)((s8 *)p + 8); q = (*(s32 *)((s8 *)(t + (i * 0x2C)) + 0x10)) + r;`.",
+  "families": [
+    "ido_element_address_into_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*\\([ \\t]*(?:u8|s8|char|unsigned[ \\t]+char)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([^;{}()=]+\\));[ \\t]*\\n(?P<head>[ \\t]*(?![^;\\n]*\\b(?P=t)\\b[^;\\n]*\\b(?P=t)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]*?\\*[ \\t]*\\([^;{}()=\\n]+\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)(?P=t)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@|@PARENS@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)(?P<tail>[ \\t]*\\)[^;{}=\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:u8|s8|char|unsigned char) \\*"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$(?:v[01]|a[0-3])), \\$\\w+, \\$\\w+\\nlw \\$\\w+, {off}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{t} = {load} + {i} * {k};\n{head}{t} + {off}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]*?\\*[ \\t]*\\([^;{}()=\\n]+\\*[ \\t]*\\)[ \\t]*\\([ \\t]*)(?P<load>\\*[ \\t]*\\([ \\t]*(?:u8|s8|char|unsigned[ \\t]+char)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([^;{}()=\\n]+\\))[ \\t]*\\+[ \\t]*(?P<i>@IDENT@|@PARENS@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)(?P<tail>[ \\t]*\\)[^;{}=\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$(?:v[01]|a[0-3])), \\$\\w+, \\$\\w+\\nlw \\$\\w+, {off}\\((?P=r)\\)$"
+        }
+      ],
+      "declare": "u8 *__repair_element_{off};",
+      "replace": "{lead}__repair_element_{off} = (u8 *) {load} + {i} * {k};\n{lead}{head}__repair_element_{off} + {off}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([^;{}=\\n]+\\))[ \\t]*;[ \\t]*\\n(?P<head>[ \\t]*(?![^;\\n]*\\b(?P=t)\\b[^;\\n]*\\b(?P=t)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]*?\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)\\([ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?P<i>@PARENS@)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)(?P<tail>[ \\t]*\\)[^;{}=\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$(?:v[01]|a[0-3])), \\$\\w+, \\$\\w+\\nlw \\$\\w+, {off}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{t} = {load} + {i};\n{head}{t} + {off}{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_element_address_into_base_local"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_record_first_read_through_owner",
+  "description": "A record pointer loaded from its owner and then read again in the same run of local assignments, `m = *(u8 **)(c + 0x40); t = *(u8 **)(m + 8); .. v = *(s32 *)m;` (or `m = c->mesh; .. v = m->vtx;`), where the source spelled the last read through the owner, `v = *(s32 *)*(u8 **)(c + 0x40);` (`v = c->mesh->vtx;`). IDO -O2's uopt finds the common load, so no instruction is added, but the owner has one more use and is coloured later: it moved from $v1 to $t0, and every temporary after it by one. Only the last read of the run is rewritten; nothing but locals is assigned between, so the value is the same. The third site is m2c's own spelling, `m = (*(s32 **)((s8 *)c + 0x40)); .. v = (*(s32 *)((s8 *)m + 0));`.",
+  "families": [
+    "ido_record_first_read_through_owner"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*\\([^;{}()=]+\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<o>@IDENT@)[ \\t]*\\+[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\));[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?)(?P<lead2>[ \\t]*)(?!(?P=m)\\b|(?P=o)\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\*[ \\t]*\\([^;{}()=]+\\*[ \\t]*\\))[ \\t]*(?P=m)[ \\t]*;",
+      "replace": "{lead}{m} = {load};\n{mid}{lead2}{v} = {cast}{load};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<load>(?P<o>@IDENT@)[ \\t]*->[ \\t]*@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?)(?P<lead2>[ \\t]*)(?!(?P=m)\\b|(?P=o)\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=m)[ \\t]*->[ \\t]*(?P<f>@IDENT@)[ \\t]*;",
+      "replace": "{lead}{m} = {load};\n{mid}{lead2}{v} = {load}->{f};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\([ \\t]*\\*[ \\t]*\\([^;{}()=]+\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<o>@IDENT@)[ \\t]*\\+[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w[ \\t]*\\()(?!(?P=m)\\b|(?P=o)\\b)@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n)?)(?P<lead2>[ \\t]*)(?!(?P=m)\\b|(?P=o)\\b)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<cast>\\*[ \\t]*\\([^;{}()=]+\\*[ \\t]*\\))[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=m)[ \\t]*\\+[ \\t]*0[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{m} = {load};\n{mid}{lead2}{v} = {cast}{load};"
+    }
+  ],
+  "children": {
+    "all": "ido_record_first_read_through_owner"
+  }
+}
