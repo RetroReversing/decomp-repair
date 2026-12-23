@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "remainder_subscript_index_local",
+  "description": "A table subscripted by a member's remainder by a constant, `T[p->n % 3]`, with the index kept in a local first: `T[index = p->n % 3]`. GCC 2.7.2 expands the subscript written straight as a symbol-indexed load through `$at` (`lui $at; addu $at, $at, $r; lw $r, %lo(T)($at)`) and keeps the dividend in another register; with the index in a variable the target's `lui $a0; addu $a0, $a0, $v0; lw $a0, %lo(T)($a0)` comes out. One child per site, so one expression never assigns the local twice. Case: an N64 racing game's vehicle audio update of 265 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2 -g): 50 -> 0.",
+  "families": [
+    "remainder_subscript_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu",
+        "div",
+        "divu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<table>\\b@IDENT@)\\[(?P<index>(?:@PARENS@|@IDENT@)(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?[ \\t]*%[ \\t]*(?P<k>[1-9][0-9]*))\\]",
+      "declare": "s32 remainder_index_{k};",
+      "replace": "{table}[remainder_index_{k} = {index}]"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "remainder_subscript_index_local",
+      "max": 8
+    }
+  }
+}
