@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "vector_normalise_into_arms",
+  "description": "A three-component normalise after an `if`/`else` (`t = sqrtf(x * x + y * y + z * z); x /= t; y /= t; z /= t;`), written at the end of both arms instead: the arms had each built and normalised their own vectors in full. Same statements on every path. jump2 cross-jumps the identical tails back into one copy, but it runs after sched2, so the join label then stands after the last store and the statements below the normalise cannot be scheduled above those stores (written once after the join, the next statement's index computation goes ahead of the three stores). KMC GCC 2.7.2 -G0 -mips3 -O2: 180 -> 0 on an 866-instruction N64 track-direction function.",
+  "families": [
+    "vector_normalise_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>@PARENS@)[ \\t]*\\{(?P<yes>@BODY@)\\}\\s*else[ \\t]*\\{(?P<no>@BODY@)\\}(?P<run>[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*sqrtf?[ \\t]*\\([^;{}]+\\)[ \\t]*;\\n(?P<w1>[ \\t]*)(?P<l1>[^;{}=\\n]+?)[ \\t]*(?:/=[ \\t]*(?P=t)|=[ \\t]*[^;{}=\\n]+/[ \\t]*(?P=t)[ \\t]*\\)?)[ \\t]*;\\n(?P<w2>[ \\t]*)(?P<l2>[^;{}=\\n]+?)[ \\t]*(?:/=[ \\t]*(?P=t)|=[ \\t]*[^;{}=\\n]+/[ \\t]*(?P=t)[ \\t]*\\)?)[ \\t]*;\\n(?P<w3>[ \\t]*)(?P<l3>[^;{}=\\n]+?)[ \\t]*(?:/=[ \\t]*(?P=t)|=[ \\t]*[^;{}=\\n]+/[ \\t]*(?P=t)[ \\t]*\\)?)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float|f64|double"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {\n{lead}    {yes:strip}{run}\n{lead}} else {\n{lead}    {no:strip}{run}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "vector_normalise_into_arms"
+  }
+}

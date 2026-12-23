@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "interleaved_vector_stores_grouped",
+  "description": "Two three-float stack vectors whose element stores m2c wrote in the order the scheduler left them (`a[0] = ..; d[0] = ..; a[1] = ..; d[1] = ..; d[2] = ..; a[2] = ..;`): the first vector's three statements together, then the second's, as a source sets one vector after the other. Taken only when neither vector's values read the other vector and no value has a call, so the order is free. KMC GCC 2.7.2 -G0 -mips3 -O2, an 866-instruction N64 track-direction function: 1561 -> 240; no one-statement slide or swap improves.",
+  "families": [
+    "interleaved_vector_stores_grouped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a0>[ \\t]*(?P<a>@IDENT@)\\[0\\][ \\t]*=(?![^;\\n]*(?:@IDENT@\\(|\\+\\+|--))[^;{}\\n]*;)(?P<b0>\\n[ \\t]*(?P<c>@IDENT@)\\[[012]\\][ \\t]*=(?![^;\\n]*\\b(?P=a)\\b)(?![^;\\n]*(?:@IDENT@\\(|\\+\\+|--))[^;{}\\n]*;)\\n(?P<a1>[ \\t]*(?P=a)\\[1\\][ \\t]*=(?![^;\\n]*\\b(?P=c)\\b)(?![^;\\n]*(?:@IDENT@\\(|\\+\\+|--))[^;{}\\n]*;)(?P<b1>\\n[ \\t]*(?P=c)\\[[012]\\][ \\t]*=(?![^;\\n]*\\b(?P=a)\\b)(?![^;\\n]*(?:@IDENT@\\(|\\+\\+|--))[^;{}\\n]*;(?:\\n[ \\t]*(?P=c)\\[[012]\\][ \\t]*=(?![^;\\n]*\\b(?P=a)\\b)(?![^;\\n]*(?:@IDENT@\\(|\\+\\+|--))[^;{}\\n]*;)?)\\n(?P<a2>[ \\t]*(?P=a)\\[2\\][ \\t]*=(?![^;\\n]*\\b(?P=c)\\b)(?![^;\\n]*(?:@IDENT@\\(|\\+\\+|--))[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:f32|float) \\[(?:3|4|0x3|0x4)\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:f32|float) \\[(?:3|4|0x3|0x4)\\]"
+          }
+        }
+      ],
+      "replace": "{a0}\n{a1}\n{a2}{b0}{b1}"
+    }
+  ],
+  "children": {
+    "all": "interleaved_vector_stores_grouped"
+  }
+}
