@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "memcpy_word_byte_tail_record_copy",
-  "description": "A six-byte record copy that a draft spelled as `memcpy(d, s, 4); d[4] = s[4]; d[5] = s[5];` (or into `(u8 *)p + K` with `((u8 *)p)[K + 4]` and `[K + 5]` tails), written back as the one record assignment GCC made it from: `*(T *)d = *(T *)s;` with `T` a record of six signed chars. KMC GCC 2.7.2 copies a record of chars with no alignment as `lwl`/`lwr`, then two `lb`, then `swl`/`swr` and two `sb`; a `memcpy` of four bytes keeps its call or its word moves apart from the tail, so the copies' registers and order differ. Each site is guarded by the target's own `swl`/`swr`/`sb`/`sb` run at the copy's offsets, so the tail is proven to be the word's next two bytes. In a 118-instruction N64 function with two such copies the two together were 5551 -> 5401, the first alone 6186: one child carries both.",
+  "description": "A six-byte record copy that a draft spelled as `memcpy(d, s, 4); d[4] = s[4]; d[5] = s[5];` (or into `(u8 *)p + K` with `((u8 *)p)[K + 4]` and `[K + 5]` tails), written back as the one record assignment GCC made it from: `*(T *)d = *(T *)s;` with `T` a record of six signed chars. KMC GCC 2.7.2 copies a record of chars with no alignment as `lwl`/`lwr`, then two `lb`, then `swl`/`swr` and two `sb`; a `memcpy` of four bytes keeps its call or its word moves apart from the tail, so the copies' registers and order differ. Each site is guarded by the target's own `swl`/`swr`/`sb`/`sb` run at the copy's offsets, so the tail is proven to be the word's next two bytes. In a 118-instruction N64 function with two such copies the two together were 5551 -> 5401, the first alone 6186: one child carries both. m2c's own spelling of the same copy through pointers, `M2C_FIELD(d, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, s8 *, 0));` and the two `M2C_FIELD(d, s8 *, 4|5) = (s8) M2C_FIELD(s, s8 *, 4|5);` tails, is the third site (unaligned_word_copy rewrites only its word, and unaligned_tail_struct_copy takes only m2c's stack locals): in a 248-instruction N64 reset routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that copies a six-byte preset into a table in a loop and into a record field, m2c's draft went 16673 -> 11472 with both (the word-only rule 15152), and the matched source has both copies as record assignments.",
   "families": [
     "memcpy_word_byte_tail_record_copy",
     "memcpy_word_byte_tail_record_copy_one"
@@ -47,6 +47,23 @@
         }
       ],
       "replace": "{lead}*(__repair_sbyte6_t *)((u8 *){p} + {o}) = *(__repair_sbyte6_t *){s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<d>[^;\\n]+?), (?:M2C_UNK|M2C_UNK32|s32|u32) \\*, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P<s>[^;\\n]+?), (?:s8|u8|M2C_UNK8) \\*, 0\\)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s8|u8|M2C_UNK8) \\*, 4\\) = (?:\\((?:s8|u8|M2C_UNK8)\\) )?M2C_FIELD\\((?P=s), (?:s8|u8|M2C_UNK8) \\*, 4\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s8|u8|M2C_UNK8) \\*, 5\\) = (?:\\((?:s8|u8|M2C_UNK8)\\) )?M2C_FIELD\\((?P=s), (?:s8|u8|M2C_UNK8) \\*, 5\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "asm_matches": "swl\\s+\\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\n[^\\n]*swr\\s[^\\n]*\\n[^\\n]*sb\\s+\\$\\w+, 0x4\\((?P=b)\\)\\n[^\\n]*sb\\s+\\$\\w+, 0x5\\((?P=b)\\)"
+        }
+      ],
+      "replace": "{lead}*(__repair_sbyte6_t *)({d:strip}) = *(__repair_sbyte6_t *)({s:strip});"
     }
   ],
   "prepend_unless_declared": {
