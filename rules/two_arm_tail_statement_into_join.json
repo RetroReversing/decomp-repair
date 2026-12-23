@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "two_arm_tail_statement_into_join",
+  "description": "Two arms that end in the same product statement, one by `goto L;` and one falling into `L:` (`d = dx*dx + ..; goto L; .. d = dx*dx + ..; L:`), with the statement made once after the label and each arm's element pointer temp (`p = &A[i]; .. p->x`) indexed directly. The arms then hold only the conversions and the products are scheduled once in the join. Both edits are needed. KMC GCC 2.7.2 -O2, a 230-line N64 nearest point search: 2235 -> 535.",
+  "families": [
+    "two_arm_tail_statement_into_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<s>[ \\t]*(?P<d>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<x>[^;{}\\n]*\\*[^;{}\\n]*);[ \\t]*\\n)(?=[ \\t]*goto[ \\t]+(?P<l>[A-Za-z_]\\w*);[\\s\\S]*?\\n(?P=s)[ \\t]*(?P=l):)",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<s>[ \\t]*(?P<d>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<x>[^;{}\\n]*\\*[^;{}\\n]*);[ \\t]*\\n)(?P<lbl>[ \\t]*(?P<l>[A-Za-z_]\\w*):[ \\t]*\\n)",
+      "where": [
+        {
+          "body_before": {
+            "has": "{d}[ \\t]*=[ \\t]*{x};\\s*goto[ \\t]+{l};"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l};[\\s\\S]*?\\bgoto[ \\t]+{l};"
+          }
+        }
+      ],
+      "replace": "{lbl}{s}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*&[^;{}\\n]+\\][^;{}\\n]*;[ \\t]*\\n(?=[ \\t]*[A-Za-z_]\\w*[ \\t]*=[ \\t]*(?P=p)->)",
+      "replace": "",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*[A-Za-z_]\\w*[ \\t]*=[ \\t]*)(?P<p>[A-Za-z_]\\w*)->(?P<rest>[\\w.]+[ \\t]*-[^;{}\\n]*;)",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*&(?P<e>[^;\\n]+);",
+      "replace": "{lead}{e}.{rest}"
+    }
+  ],
+  "children": {
+    "all": "two_arm_tail_statement_into_join",
+    "require_all_sites": true
+  }
+}
