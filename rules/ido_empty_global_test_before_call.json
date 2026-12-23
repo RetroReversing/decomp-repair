@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_empty_global_test_before_call",
+  "description": "A call handed one global, `f(G);`, with an empty test of that global written before it, `if (G) {}`, when the target loads the global's address into `$v0` right before the `jal` (`lui $v0, %hi(G)`). IDO's uopt keeps the empty test's load of G as a common subexpression in the register a test uses, so the call's argument is read from `$v0` instead of being built in `$a0`. Only names that read as globals (`gName`, `sName`, `D_XXXXXXXX`). An N64 game's stage-state step (IDO 7.1 NCC -O2 -mips2, 73 instructions): the last two rows, 10 -> 0, where a local copy of the global fixed the register but moved a spill slot.",
+  "families": [
+    "ido_empty_global_test_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<g>[gs][A-Z]\\w*|D_[0-9A-F]{8})\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$v0, %hi\\([^)\\n]*\\)\\njal "
+        }
+      ],
+      "replace": "{lead}if ({g}) {}\n{lead}{f}({g});"
+    }
+  ],
+  "children": {
+    "all": "ido_empty_global_test_before_call"
+  }
+}
