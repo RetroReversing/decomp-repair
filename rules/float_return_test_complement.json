@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "float_return_test_complement",
+  "description": "A last float test between two locals that picks between two returns, written the opposite way round (`if (a > b) { return 1; } return 0;` where the game had `if (a <= b)`), put back as the compare the target makes: `>` to `<=` and `<` to `>=` when the target has `c.le` with `bc1t`, `>=` to `<` and `<=` to `>` when it has `c.lt`. This changes what the function returns, so it repairs a draft or searched best whose test went the wrong way, and only the judge's verdict accepts it. Case: an N64 game's 83-instruction segment-against-sphere test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), a permuter best with `dot > vv` where the target has `c.le.s dot, vv`: 200 -> 0.",
+  "families": [
+    "float_return_test_complement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s",
+        "c.le.d",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\(\\s*(?P<a>@IDENT@)\\s*>(?![>=])\\s*(?P<b>@IDENT@)\\s*\\)(?P<tail>\\s*\\{\\s*return \\w+;\\s*\\}\\s*return \\w+;)",
+      "where": [
+        {
+          "asm_matches": "^c\\.le\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1tl? "
+        }
+      ],
+      "replace": "if ({a} <= {b}){tail}"
+    },
+    {
+      "match": "\\bif \\(\\s*(?P<a>@IDENT@)\\s*<(?![<=])\\s*(?P<b>@IDENT@)\\s*\\)(?P<tail>\\s*\\{\\s*return \\w+;\\s*\\}\\s*return \\w+;)",
+      "where": [
+        {
+          "asm_matches": "^c\\.le\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1tl? "
+        }
+      ],
+      "replace": "if ({a} >= {b}){tail}"
+    },
+    {
+      "match": "\\bif \\(\\s*(?P<a>@IDENT@)\\s*>=\\s*(?P<b>@IDENT@)\\s*\\)(?P<tail>\\s*\\{\\s*return \\w+;\\s*\\}\\s*return \\w+;)",
+      "where": [
+        {
+          "asm_matches": "^c\\.lt\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1tl? "
+        }
+      ],
+      "replace": "if ({a} < {b}){tail}"
+    },
+    {
+      "match": "\\bif \\(\\s*(?P<a>@IDENT@)\\s*<=\\s*(?P<b>@IDENT@)\\s*\\)(?P<tail>\\s*\\{\\s*return \\w+;\\s*\\}\\s*return \\w+;)",
+      "where": [
+        {
+          "asm_matches": "^c\\.lt\\.[sd] \\$\\w+, \\$\\w+\\n(?:nop\\n)*bc1tl? "
+        }
+      ],
+      "replace": "if ({a} > {b}){tail}"
+    }
+  ],
+  "children": {
+    "all": "float_return_test_complement"
+  }
+}
