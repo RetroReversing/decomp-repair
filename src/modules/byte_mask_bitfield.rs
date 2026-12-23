@@ -8,7 +8,9 @@
 //! the constant as a word: not checked in the compiler source.)
 //!
 //! Children, per masked byte: with the nearest literal byte store ahead of it written through a one-member struct, then
-//! the bit-field alone. Then every masked byte at once.
+//! the bit-field alone. Then every masked update of one byte at once (when others are masked too), and every masked byte:
+//! a 200-instruction GBA function sets and clears two bits of one byte in four arms, scored 1660 with any one of them
+//! written as a bit-field and 0 with the four, while its other flag byte keeps `|= 1`.
 //!
 //! A struct's `u8` member counts as a byte too, and so does the staged form `lv = (u8) (k = -5, k &= lv)` that
 //! `constant_operand_local` writes. agbcc builds the byte's address first and the negated mask after it for a bit-field
@@ -38,7 +40,10 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "byte_mask_bitfield";
+/// Masked updates offered one by one; the children that rewrite several take all of them.
 const SITES: usize = 6;
+/// Bytes with several masked updates that get a child of their own.
+const GROUPS: usize = 4;
 type Text = Vec<char>;
 
 fn ident_char(c: char) -> bool {
@@ -89,8 +94,32 @@ fn peeled(mut text: &str) -> &str {
     text
 }
 
-/// Whether `lv` reads one byte of memory and can be written twice: `M2C_FIELD(p, u8 *, K)`, `*(u8 *)(..)`, or `*p`
-/// for a byte pointer `p`, in parentheses of its own or not (m2c's field macro written out keeps them).
+/// Whether `text` is a byte pointer's cast and what it steps to: `(u8 *)p`, and with `sum` `(u8 *)p + 0x28` too.
+fn byte_address(text: &str, sum: bool) -> bool {
+    let text = text.trim();
+    if !text.starts_with('(') {
+        return false;
+    }
+    let Some(close) = closing(text) else { return false };
+    let operand = text[close + 1..].trim();
+    if operand.is_empty() || !squeeze(&text[1..close]).strip_suffix('*').is_some_and(byte_type) {
+        return false;
+    }
+    // Only a sum keeps the cast's type: a comparison, a comma or an assignment would not be an address.
+    let mut depth = 0i64;
+    operand.replace("->", ".").chars().all(|c| {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+        depth > 0 || ident_char(c) || matches!(c, ')' | ']' | '.') || sum && (c.is_whitespace() || matches!(c, '+' | '-'))
+    })
+}
+
+/// Whether `lv` reads one byte of memory and can be written twice: `M2C_FIELD(p, u8 *, K)`, `*(u8 *)(..)`,
+/// `*((u8 *)p + K)`, `((u8 *)p)[K]`, or `*p` for a byte pointer `p`, in parentheses of its own or not (m2c's field macro
+/// written out keeps them).
 fn byte_lvalue(text: &str, lv: &str) -> bool {
     let lv = peeled(lv);
     if lv.contains("++") || lv.contains("--") || lv.contains("volatile") || lv.contains('?') {
@@ -104,7 +133,12 @@ fn byte_lvalue(text: &str, lv: &str) -> bool {
         let kind = rest.split(',').nth(1).map(squeeze).unwrap_or_default();
         return kind.strip_suffix('*').is_some_and(byte_type);
     }
-    let Some(rest) = lv.strip_prefix('*') else { return false };
+    let Some(rest) = lv.strip_prefix('*') else {
+        // `((u8 *)p)[K]`
+        let Some(close) = closing(lv).filter(|_| lv.starts_with('(')) else { return false };
+        let index = lv[close + 1..].trim();
+        return index.starts_with('[') && closing(index) == Some(index.len() - 1) && byte_address(&lv[1..close], false);
+    };
     let rest = rest.trim_start();
     if !rest.is_empty() && rest.chars().all(ident_char) {
         return byte_pointer(text, rest);
@@ -113,6 +147,9 @@ fn byte_lvalue(text: &str, lv: &str) -> bool {
         return false;
     }
     let Some(close) = closing(rest) else { return false };
+    if close == rest.len() - 1 {
+        return byte_address(&rest[1..close], true);
+    }
     let kind = squeeze(&rest[1..close]);
     let operand = rest[close + 1..].trim_start();
     let whole = operand.chars().all(ident_char) && !operand.is_empty()
@@ -471,9 +508,8 @@ fn masks(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             members.push(Rewrite { start: a, end: b, text });
         }
     }
-    fields.truncate(SITES);
     let mut out: Vec<(Text, Text)> = vec![];
-    for (at, site, rewrite) in &fields {
+    for (at, site, rewrite) in fields.iter().take(SITES) {
         // A byte reached as a struct's member, or already staged in the constant's local.
         let named = byte_member(&body, site.lv).is_some() && !byte_lvalue(&body, site.lv);
         if named {
@@ -489,6 +525,19 @@ fn masks(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if let Some(child) = pointer_first(source, &body, *at, site) {
                 out.push((cs(FAMILY), child));
             }
+        }
+    }
+    let mut bytes: Vec<(String, Vec<&Rewrite>)> = vec![];
+    for (_, site, rewrite) in &fields {
+        let byte = squeeze(peeled(site.lv));
+        match bytes.iter_mut().find(|(b, _)| *b == byte) {
+            Some((_, group)) => group.push(rewrite),
+            None => bytes.push((byte, vec![rewrite])),
+        }
+    }
+    if bytes.len() > 1 {
+        for (_, group) in bytes.iter().filter(|(_, group)| group.len() > 1).take(GROUPS) {
+            out.push((cs(FAMILY), apply(source, group)));
         }
     }
     if fields.len() > 1 {
@@ -546,6 +595,34 @@ mod tests {
         let out = run("void f(void *p) {\n    s32 k;\n    (*(u8 *)((s8 *)p + 0)) = (u8) (k = -2, k &= (*(u8 *)((s8 *)p + 0)));\n}\n");
         assert_eq!(out[0], "void f(void *p) {\n    ((struct { u8 f_:1; u8 hi_:7; } *) &(*(u8 *)((s8 *)p + 0)))->f_ = 0;\n}\n");
         assert!(run("void f(void *p) {\n    (*(u16 *)((s8 *)p + 0)) &= -2;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn every_update_of_one_byte_is_one_child_and_leaves_the_other_bytes() {
+        let src = "typedef struct {\n    u8 mC;\n} S;\nvoid f(void *a, S *s) {\n    if (g()) {\n        *((u8 *)a + 0x28) = 0x20 | *((u8 *)a + 0x28);\n        s->mC |= 1;\n    } else {\n        *((u8 *)a + 0x28) = -0x21 & *((u8 *)a + 0x28);\n    }\n    ((u8 *)a)[3] |= 4;\n}\n";
+        let set = |v: u32| format!("((struct {{ u8 lo_:5; u8 f_:1; u8 hi_:2; }} *) &*((u8 *)a + 0x28))->f_ = {v};");
+        let byte = src
+            .replace("*((u8 *)a + 0x28) = 0x20 | *((u8 *)a + 0x28);", &set(1))
+            .replace("*((u8 *)a + 0x28) = -0x21 & *((u8 *)a + 0x28);", &set(0));
+        let out = run(src);
+        assert_eq!(out[out.len() - 2], byte);
+        assert!(out[out.len() - 1].contains("&((u8 *)a)[3])->f_ = 1;"), "{}", out[out.len() - 1]);
+        assert!(!out[out.len() - 1].contains("|= 1"));
+    }
+
+    #[test]
+    fn the_child_of_every_byte_has_more_updates_than_are_offered_alone() {
+        let src = format!("void f(u8 *p) {{\n{}}}\n", "    *p |= 4;\n".repeat(9));
+        let out = run(&src);
+        assert_eq!(out.len(), 7);
+        assert!(!out[6].contains("|="), "{}", out[6]);
+    }
+
+    #[test]
+    fn only_a_byte_address_is_a_byte() {
+        for lv in ["*((u16 *)a + 1)", "*((u8 *)a == b)", "((u16 *)a)[1]", "((u8 *)a + 1)[2]", "*((u8 *)a, b)"] {
+            assert!(run(&format!("void f(u8 *a, u16 *b) {{\n    {lv} |= 4;\n}}\n")).is_empty(), "{lv}");
+        }
     }
 
     #[test]

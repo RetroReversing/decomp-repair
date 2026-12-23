@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "pivot_tree_goto_default_shared_tail_switch",
+  "description": "m2c's compare tree of a three-case switch whose code after the switch was copied into the pivot's arm: `if (K2 == v) { A; T } else { if (v <= K2) { if (v != K1) goto L; B; } else if (v == K3) { C; } else { L: D; } T }`. Written as `switch (v)` with T once after it. Two cases with the same body keep their own labels: grouped, gcc makes a range test of them instead of the tree. A GBA handler (old_agbcc -mthumb-interwork -O2): 1940 -> 235.",
+  "families": [
+    "pivot_tree_goto_default_shared_tail_switch"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*==[ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*\\{\\s*(?P<a>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*(?P<tail>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<=[ \\t]*(?P=k2)[uU]?[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\s*goto (?P<label>@IDENT@);\\s*\\}\\s*(?P<b>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*\\}\\s*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*(?P<k3>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\s*(?P<c>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*\\}\\s*else\\s*\\{\\s*(?P=label):\\s*(?P<d>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*\\}\\s*(?P=tail)\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": ">",
+            "than": "k1"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": ">",
+            "than": "k2"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {a}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {c}\n{lead}    break;\n{lead}default:\n{lead}    {d}\n{lead}    break;\n{lead}}\n{lead}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*==[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\s*(?P<a>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*(?P<tail>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<=[ \\t]*(?P=k2)[uU]?[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\s*goto (?P<label>@IDENT@);\\s*\\}\\s*(?P<b>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*\\}\\s*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*(?P<k3>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\s*(?P<c>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*\\}\\s*else\\s*\\{\\s*(?P=label):\\s*(?P<d>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?;)\\s*\\}\\s*(?P=tail)\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": ">",
+            "than": "k1"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": ">",
+            "than": "k2"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {a}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {c}\n{lead}    break;\n{lead}default:\n{lead}    {d}\n{lead}    break;\n{lead}}\n{lead}{tail}"
+    }
+  ],
+  "children": {
+    "all": "pivot_tree_goto_default_shared_tail_switch"
+  }
+}
