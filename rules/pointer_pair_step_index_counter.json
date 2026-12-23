@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "pointer_pair_step_index_counter",
+  "description": "A record cursor set to a global array's address and stepped twice a pass of a loop, `p = D; for (..) { a = p; b = p; p++; c = p++; .. }` (or `a = p; b = p++; c = p++;`), written as the index counter it came from, `p_index = 0; .. a = &D[p_index]; .. c = &D[p_index++];`. GCC 2.7.2 then makes its own cursor from the counter and sets it after the loop's other derived pointers, which no spelling of a hand-walked pointer gives.",
+  "families": [
+    "pointer_pair_step_index_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addiu"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)(?P<rest>\\s*[;,](?:(?!\\b(?P=p)\\b)[^{}])*\\{(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<a>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\s*;(?P<s1>\\s*)(?P<b>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\s*;(?P<s2>\\s*)(?P=p)\\+\\+\\s*;(?P<s3>\\s*)(?P<c>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\+\\+\\s*;(?P<tail>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}",
+      "where": [
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "declare": "s32 {p}_index;",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{p}_index = 0{rest}{a} &{base}[{p}_index];{s1}{b} &{base}[{p}_index];{s2}{p}_index++;{s3}{c} &{base}[{p}_index++];{tail}}"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)(?P<rest>\\s*[;,](?:(?!\\b(?P=p)\\b)[^{}])*\\{(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<a>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\s*;(?P<s1>\\s*)(?P<b>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\+\\+\\s*;(?P<s2>\\s*)(?P<c>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\+\\+\\s*;(?P<tail>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}",
+      "where": [
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "declare": "s32 {p}_index;",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{p}_index = 0{rest}{a} &{base}[{p}_index];{s1}{b} &{base}[{p}_index++];{s2}{c} &{base}[{p}_index++];{tail}}"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)(?P<rest>\\s*[;,](?:(?!\\b(?P=p)\\b)[^{}])*\\{(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<a>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\s*;(?P<s1>\\s*)(?P=p)\\+\\+\\s*;(?P<s2>\\s*)(?P<c>[\\w>.\\[\\]-]+\\s*=)\\s*(?P=p)\\+\\+\\s*;(?P<tail>(?:(?!\\b(?P=p)\\b)[^{}])*)\\}",
+      "where": [
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "declare": "s32 {p}_index;",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{p}_index = 0{rest}{a} &{base}[{p}_index];{s1}{p}_index++;{s2}{c} &{base}[{p}_index++];{tail}}"
+    }
+  ],
+  "children": {
+    "all": "pointer_pair_step_index_counter"
+  }
+}
