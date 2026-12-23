@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "constant_store_into_for_init",
+  "description": "A constant stored to a local on the line before a counted `for`, written as the second assignment of the loop's init: `v = K; for (i = A; ...)` as `for (i = A, v = K; ...)`. KMC GCC 2.7.2 -O2 keeps the two stores in source order in the block before the loop's first test, and the delay slot of that test's branch is filled with the later one: `move $s0, $zero; ...; blez; addiu $a1, $zero, -10` wants `i = 0` first (a sorting function of 700 instructions, 455 -> 335 alone, 230 -> 110 with the default written in an `else`). Only an integer constant moves, the counter is another variable, and its start does not read the moved one, so nothing reads a different value.",
+  "families": [
+    "constant_store_into_for_init",
+    "constant_store_into_for_init_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)\\s*;[ \\t]*\\n(?P=lead)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*(?P<init>(?:(?!\\b(?P=v)\\b)[^;,{}\\n])+?)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {init}, {v} = {k:strip};"
+    }
+  ],
+  "children": {
+    "all": "constant_store_into_for_init",
+    "each": {
+      "family": "constant_store_into_for_init_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
