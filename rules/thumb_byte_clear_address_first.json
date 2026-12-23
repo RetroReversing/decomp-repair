@@ -1,0 +1,45 @@
+{
+ "schema": 1,
+ "id": "thumb_byte_clear_address_first",
+ "description": "A byte clear whose mask is staged in an int before the `&`, `E = (u8) (m = -9, m &= E);` or `{ s32 m = -9; m &= E; E = m; }`: old_agbcc builds the mask in r0 but computes E's address after it (or gives the address r0 and the mask r1 when the pointer is named). Touching E first with `E += 0;` emits no code, computes the address first and leaves the mask r0. A GBA animation reset (old_agbcc -mthumb-interwork -O2, 88 instructions) goes from 35 to 0.",
+ "families": [
+  "thumb_byte_clear_address_first"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 122,
+ "gate": [
+  {
+   "asm_has": [
+    "rsbs",
+    "neg",
+    "negs"
+   ]
+  },
+  {
+   "asm_has": [
+    "ands",
+    "and"
+   ]
+  },
+  {
+   "asm_has": [
+    "strb"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?P<stm>(?P<lv>\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)|\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\*\\(\\(u8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\(\\(u8 \\*\\)@IDENT@\\)\\[(?:0x[0-9A-Fa-f]+|\\d+)\\])[ \\t]*=[ \\t]*(?:\\(u8\\)[ \\t]*)?\\([ \\t]*(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?:-\\d+|-0x[0-9A-Fa-f]+|~(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*,[ \\t]*(?P=m)[ \\t]*&=[ \\t]*(?P=lv)[ \\t]*\\)[ \\t]*;)",
+   "replace": "{{ {lv} += 0; {stm} }}"
+  },
+  {
+   "match": "(?P<stm>\\{[ \\t\\n]*(?:s32|int|u32)[ \\t]+(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?:-\\d+|-0x[0-9A-Fa-f]+|~(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t\\n]*(?P=m)[ \\t]*&=[ \\t]*(?P<lv>\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)|\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\*\\(\\(u8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\(\\(u8 \\*\\)@IDENT@\\)\\[(?:0x[0-9A-Fa-f]+|\\d+)\\])[ \\t]*;[ \\t\\n]*(?P=lv)[ \\t]*=[ \\t]*(?P=m)[ \\t]*;[ \\t\\n]*\\})",
+   "replace": "{{ {lv} += 0; {stm} }}"
+  }
+ ],
+ "children": {
+  "all": "thumb_byte_clear_address_first"
+ }
+}
