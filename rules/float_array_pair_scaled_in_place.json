@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "float_array_pair_scaled_in_place",
+  "description": "m2c scales a two-float stack vector through two temporaries (`y = v[0] * t; x = v[1] * t; v[0] = y; v[1] = x; ... b + x`) where the game wrote `v[0] *= t; v[1] *= t;` and read the elements: the temporaries take other float registers and the product is not reused. Case: a 135-instruction N64 spline sampler (KMC GCC 2.7.2 -O2 -g), 256 -> 80.",
+  "families": [
+    "float_array_pair_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<y>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\[0\\]\\s*\\*\\s*(?P<t>@IDENT@)\\s*;(?P<l1>\\s*)(?P<x>@IDENT@)\\s*=\\s*(?P=a)\\[1\\]\\s*\\*\\s*(?P=t)\\s*;\\s*(?:@IDENT@\\s*=\\s*@IDENT@\\s*;\\s*)?(?P=a)\\[0\\]\\s*=\\s*(?P=y)\\s*;\\s*(?P=a)\\[1\\]\\s*=\\s*(?P=x)\\s*;(?P<mid>(?:(?!\\b(?P=y)\\b|\\b(?P=x)\\b|\\b(?P=a)\\b(?!\\[0\\]))[^{}])*?)\\b(?P=x)\\b(?!\\s*=[^=])",
+      "replace": "{a}[0] *= {t};{l1}{a}[1] *= {t};{mid}{a}[1]"
+    }
+  ],
+  "children": {
+    "all": "float_array_pair_scaled_in_place"
+  }
+}
