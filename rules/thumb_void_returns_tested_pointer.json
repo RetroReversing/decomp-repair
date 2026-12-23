@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_void_returns_tested_pointer",
+  "description": "A Thumb function m2c wrote as void whose target copies a pointer into r0 (adds r0, rN, #0), tests it, stores only through r0 and returns with r0 still holding it: the function returns that pointer. The return type becomes `void *` and `return (void *) x;` follows the closing `if (x != NULL) { ... }`. A GBA handle-resolving callback setter: with -O1 or -O2 -fno-cse-skip-blocks, 210 -> 0 (at -O2 itself the child reads worse, so judge it under those flags too).",
+  "families": [
+    "thumb_void_returns_tested_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "where": [
+        {
+          "asm_matches": "adds r0, r[1-7], #0x0+[ \\t]*\\n\\s*cmp r0, #0x0+[ \\t]*\\n\\s*beq[^\\n]*\\n(?:(?!\\b(?:bl|blx|pop|svc|swi)\\b|\\b(?:adds|subs|movs|ldr|ldrh|ldrb|lsls|lsrs|asrs|ands|orrs|eors|bics|negs|mov|add|muls|mvns) r0\\b)[\\s\\S])*?\\bbx lr\\b"
+        }
+      ],
+      "replace": "void *"
+    },
+    {
+      "match": "(?P<stmt>^(?P<lead>[ \\t]+)if \\((?P<x>@IDENT@)(?: != (?:NULL|0))?\\) \\{(?:(?!\\breturn\\b)[\\s\\S])*?^(?P=lead)\\}[ \\t]*\\n)[ \\t\\n]*^\\}",
+      "replace": "{stmt}{lead}return (void *) {x};\n}"
+    }
+  ],
+  "children": {
+    "all": "thumb_void_returns_tested_pointer",
+    "require_all_sites": true
+  }
+}
