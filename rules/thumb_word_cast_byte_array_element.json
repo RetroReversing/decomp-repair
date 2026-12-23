@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "thumb_word_cast_byte_array_element",
+  "description": "m2c reads an element of an `extern u8 table[]` through a word cast, `(s16) *(s32 *)(table + i)`, where the target loads one byte (`ldr rB, =table; adds rA, ri, rB; ldrb`): written as the element `table[i]` (a correction: the word read is another program). The same draft stores a callback before that value, `p->f = &sub_X;` then `p->v = (s16) *(s32 *)(..)`, where the target stores the byte first; that pair is also offered reordered and retyped as one child, since each edit alone is worse. Case: a GBA 34-instruction state reset (old_agbcc -O2), 465 -> 0 with both (the read alone 660, the order alone 610).",
+  "families": [
+    "thumb_word_cast_byte_array_element",
+    "thumb_word_cast_byte_array_element_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<first>[^;{}=\\n]+=[ \\t]*(?:(?&)[ \\t]*)?sub_[0-9A-Fa-f]+[ \\t]*;)[ \\t]*\\n(?P<sl>[ \\t]*)(?P<head>[^;{}=\\n]+=[ \\t]*(?:\\([ \\t]*(?:u8|s8|u16|s16)[ \\t]*\\)[ \\t]*)?)\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<arr>@IDENT@)[ \\t]*\\+[ \\t]*(?P<idx>(?:[^;{}()\\n]|@PARENS@)+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "arr",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<b>r\\d+), [^\\n]+\\n(?:ldr[bh]? r\\d+, [^\\n]+\\n)?(?:ldr[bh]? r\\d+, [^\\n]+\\n)?adds (?P<a>r\\d+), (?:r\\d+, (?P=b)|(?P=b), r\\d+)\\nldrb r\\d+, \\[(?P=a)(?:, #(?:0x)?0+)?\\]$"
+        }
+      ],
+      "replace": "{sl}{head}{arr}[{idx}];\n{lead}{first}"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<arr>@IDENT@)[ \\t]*\\+[ \\t]*(?P<idx>(?:[^;{}()\\n]|@PARENS@)+?)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "arr",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<b>r\\d+), [^\\n]+\\n(?:ldr[bh]? r\\d+, [^\\n]+\\n)?(?:ldr[bh]? r\\d+, [^\\n]+\\n)?adds (?P<a>r\\d+), (?:r\\d+, (?P=b)|(?P=b), r\\d+)\\nldrb r\\d+, \\[(?P=a)(?:, #(?:0x)?0+)?\\]$"
+        }
+      ],
+      "replace": "{arr}[{idx}]"
+    }
+  ],
+  "children": {
+    "all": "thumb_word_cast_byte_array_element",
+    "each": {
+      "family": "thumb_word_cast_byte_array_element_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
