@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_param_guard_reads_second_pointer",
+  "description": "A Thumb function that updates a record through two names of one pointer parameter (the target copies r0 twice on entry, adds rB, r0, #0 then adds rA, rB, #0): the words and bit tests the guards read go through a second name, the counter and flag bytes through the parameter. A flag byte staged across a store (`t = K1 | f; other = 0; f = t | K2;`, or the search's `__p_tail` reuse of it) is written as two `|=`. The halves only pay off together. Case: a GBA timer and flag updater (old_agbcc -mthumb-interwork -O2), saved best 25; the two |= alone 385, the second name alone 485, both 0.",
+  "families": [
+    "thumb_param_guard_reads_second_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 75,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\|\\s*(?P<x>M2C_FIELD\\((?P<q>@IDENT@), u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))\\s*;[ \\t]*\\n(?P<mid>[ \\t]*M2C_FIELD\\([^;\\n]*;[ \\t]*\\n)(?P=lead)(?P=x)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*(?P=t)\\s*\\|\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;",
+      "replace": "{lead}{x} |= {k1};\n{mid}{lead}{x} |= {k2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\|\\s*M2C_FIELD\\(__p_tail, u8 \\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\(__p_tail, (?P<mt>[su]32) \\*, (?P<mk>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<mv>[^;\\n]*);[ \\t]*\\n[ \\t]*M2C_FIELD\\(__p_tail, u8 \\*, (?P=o)\\)\\s*=\\s*\\(u8\\)\\s*\\(\\s*__p_tail\\s*=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*,\\s*__p_tail\\s*\\|=\\s*(?P=t)\\s*\\)\\s*;",
+      "replace": "{lead}M2C_FIELD(arg0, u8 *, {o}) |= {k1};\n{lead}M2C_FIELD(arg0, {mt} *, {mk}) = {mv};\n{lead}M2C_FIELD(arg0, u8 *, {o}) |= {k2};"
+    },
+    {
+      "match": "(?P<keep>^[ \\t]*M2C_FIELD\\([^;\\n]*\\)\\s*[|&]=[^;\\n]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([^;\\n]*;[ \\t]*\\n)",
+      "replace": "{keep}\n"
+    },
+    {
+      "match": "\\{(?P<head>[^{}]*?)(?P<kw>^[ \\t]*if)(?=[ \\t]*\\([^{\\n]*?M2C_FIELD\\((?P<p>arg\\d+),)",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<a>r\\d), r0, #(?:0x)?0\\nadds r\\d, (?P=a), #(?:0x)?0$"
+        }
+      ],
+      "required": true,
+      "replace": "{\n    void *__second_ptr;{head}    __second_ptr = {p};\n{kw}"
+    },
+    {
+      "match": "M2C_FIELD\\(arg\\d+, (?P<t>[su]32) \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+      "replace": "M2C_FIELD(__second_ptr, {t} *, {k})"
+    },
+    {
+      "match": "M2C_FIELD\\(arg\\d+, u8 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)(?P<op>\\s*(?:<<|>>|&(?!&)))",
+      "replace": "M2C_FIELD(__second_ptr, u8 *, {k}){op}"
+    }
+  ],
+  "children": {
+    "all": "thumb_param_guard_reads_second_pointer"
+  }
+}
