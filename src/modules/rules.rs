@@ -1144,11 +1144,25 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         let line = part.clean[head..].iter().take_while(|&&c| c == ' ' || c == '\t').count();
         if line == 0 { cs("    ") } else { part.clean[head..head + line].to_vec() }
     };
+    // A site may begin among the leading declarations and run past them: an insertion inside its span moved the text the
+    // span's end counts from and left that much of the old text behind. The declaration then goes before the site.
+    let clear_of = |edits: &[Edit]| -> usize {
+        let first = part.opening + 1;
+        let mut at = head;
+        while let Some(e) = edits.iter().find(|e| first <= e.0 && e.0 < at && at < e.1) {
+            let line = part.clean[first..e.0].iter().rposition(|&c| c == '\n').map_or(first, |i| first + i + 1);
+            // never inside a declaration that runs over several lines
+            let last = part.clean[first..line].iter().rfind(|c| !c.is_whitespace());
+            at = if last.is_none_or(|&c| c == ';') { line } else { first };
+        }
+        at
+    };
     // The declarations of a set of edits, each text once, as one insertion at the head of the body.
-    let heads = |starts: &[usize]| -> Vec<Edit> {
+    let heads = |edits: &[Edit]| -> Vec<Edit> {
+        let at = clear_of(edits);
         let mut texts: Vec<&Text> = vec![];
         for (start, text) in &declared {
-            if starts.contains(start) && !texts.contains(&text) {
+            if edits.iter().any(|e| e.0 == *start) && !texts.contains(&text) {
                 texts.push(text);
             }
         }
@@ -1161,13 +1175,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             lines.extend_from_slice(text);
             lines.push('\n');
         }
-        vec![(head, head, lines)]
+        vec![(at, at, lines)]
     };
     let family = |t: &Text| t.iter().collect::<String>();
     let mut out = vec![];
     if !rule.all_family.is_empty() {
         let mut edits = found.clone();
-        edits.extend(heads(&found.iter().map(|e| e.0).collect::<Vec<_>>()));
+        edits.extend(heads(&found));
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
         edits.sort();
@@ -1181,7 +1195,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         if found.len() > *over {
             for site in found.iter().take(*most) {
                 let mut edits = vec![site.clone()];
-                edits.extend(heads(&[site.0]));
+                edits.extend(heads(std::slice::from_ref(site)));
                 edits.extend(proto.iter().cloned());
                 out.push((family(fam), without_unused(edit(source, &edits), name, &folded)));
             }
