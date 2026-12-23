@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_lost_unsigned_conversion_store",
-  "description": "m2c loses the value of IDO's inline float to unsigned conversion: `p->vol = (u16) (scale((f32) p->raw) * (f32) q->master / 16.0f);` comes out as the bare call `scale((f32) p->raw);` (its result dropped), sometimes with a store of the control word left in the register (`(*(s16 *)((s8 *)unset_t9 + 0x24)) = (s16) (1 & 0xFFFF);`), and every register the join reloads is an `unset_tN`. Read back from the target: the halfword the call's result is multiplied by, the divisor 16.0f, the `andi 0xFFFF; sh` and, for each `unset_tN` after the join, the frame slot loaded into it (m2c names a slot's local spXX). The multiplier is a record member, not a cast read: under -O1 a cast read after the call makes IDO keep the result in `$f20` and save it in the prologue. Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared), three such conversions: 19718 -> 7864 alone, and needed for 0.",
+  "description": "m2c loses the value of IDO's inline float to unsigned conversion: `p->vol = (u16) (scale((f32) p->raw) * (f32) q->master / 16.0f);` comes out as the bare call `scale((f32) p->raw);` (its result dropped), sometimes with a store of the control word left in the register (`(*(s16 *)((s8 *)unset_t9 + 0x24)) = (s16) (1 & 0xFFFF);`), and every register the join reloads is an `unset_tN`. Read back from the target: the halfword the call's result is multiplied by, the divisor (any float literal one `lui` loads), the `andi 0xFFFF; sh` and, for each `unset_tN` after the join, the frame slot loaded into it (m2c names a slot's local spXX). The multiplier is a record member, not a cast read: under -O1 a cast read after the call makes IDO keep the result in `$f20` and save it in the prologue. Case: a 1197-instruction N64 sequence player's voice handler (ido-5.3 -O1 -mips1 -G 0 -non_shared), three such conversions: 19718 -> 7864 alone, and needed for 0.",
   "families": [
     "m2c_lost_unsigned_conversion_store"
   ],
@@ -21,22 +21,22 @@
       "match": "^(?P<lead>[ \\t]*)(?:\\{ do \\{ )?(?P<f>@IDENT@)\\(\\(f32\\) (?P<x>@PARENS@)\\);(?: \\} while \\(0\\); \\})?\\s*\\(\\*\\(s16 \\*\\)\\(\\(s8 \\*\\)(?P<u>unset_\\w+) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\) = \\(s16\\) \\(1 & 0xFFFF\\);",
       "where": [
         {
-          "asm_matches": "^jal {f}\\ncvt\\.s\\.w [^\\n]+\\nlw (?P<p>\\$\\w+), 0x(?P<ph>[0-9A-Fa-f]+)\\(\\$sp\\)\\nlui \\$at, \\(0x41800000 >> 16\\)\\nlh \\$\\w+, (?P<pk>0x[0-9A-Fa-f]+)\\((?P=p)\\)\\n[\\s\\S]*?^mul\\.s [\\s\\S]*?^div\\.s [\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x78\\n[\\s\\S]*?^lw (?P<s>\\$\\w+), 0x(?P<sh>[0-9A-Fa-f]+)\\(\\$sp\\)\\n(?:ctc1 [^\\n]+\\n)?andi (?P<v>\\$\\w+), \\$\\w+, 0xFFFF\\nsh (?P=v), (?P<sk>0x[0-9A-Fa-f]+)\\((?P=s)\\)$"
+          "asm_matches": "^jal {f}\\ncvt\\.s\\.w [^\\n]+\\nlw (?P<p>\\$\\w+), 0x(?P<ph>[0-9A-Fa-f]+)\\(\\$sp\\)\\nlui \\$at, \\((?P<k>0x[0-9A-Fa-f]+) >> 16\\)\\nlh \\$\\w+, (?P<pk>0x[0-9A-Fa-f]+)\\((?P=p)\\)\\n[\\s\\S]*?^mul\\.s [\\s\\S]*?^div\\.s [\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x78\\n[\\s\\S]*?^lw (?P<s>\\$\\w+), 0x(?P<sh>[0-9A-Fa-f]+)\\(\\$sp\\)\\n(?:ctc1 [^\\n]+\\n)?andi (?P<v>\\$\\w+), \\$\\w+, 0xFFFF\\nsh (?P=v), (?P<sk>0x[0-9A-Fa-f]+)\\((?P=s)\\)$"
         }
       ],
       "drop_unused": [
         "u"
       ],
-      "replace": "{lead}(*(s16 *)((s8 *)sp{asm:sh} + {asm:sk})) = (s16) (u16) ({f}((f32) {x}) * (f32) ((struct { s8 pad[{asm:pk}]; s16 v; } *) sp{asm:ph})->v / 16.0f);"
+      "replace": "{lead}(*(s16 *)((s8 *)sp{asm:sh} + {asm:sk})) = (s16) (u16) ({f}((f32) {x}) * (f32) ((struct { s8 pad[{asm:pk}]; s16 v; } *) sp{asm:ph})->v / {asm:k:f32});"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?:\\{ do \\{ )?(?P<f>@IDENT@)\\(\\(f32\\) (?P<x>@PARENS@)\\);(?: \\} while \\(0\\); \\})?",
       "where": [
         {
-          "asm_matches": "^jal {f}\\ncvt\\.s\\.w [^\\n]+\\nlw (?P<p>\\$\\w+), 0x(?P<ph>[0-9A-Fa-f]+)\\(\\$sp\\)\\nlui \\$at, \\(0x41800000 >> 16\\)\\nlh \\$\\w+, (?P<pk>0x[0-9A-Fa-f]+)\\((?P=p)\\)\\n[\\s\\S]*?^mul\\.s [\\s\\S]*?^div\\.s [\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x78\\n[\\s\\S]*?^lw (?P<s>\\$\\w+), 0x(?P<sh>[0-9A-Fa-f]+)\\(\\$sp\\)\\n(?:ctc1 [^\\n]+\\n)?andi (?P<v>\\$\\w+), \\$\\w+, 0xFFFF\\nsh (?P=v), (?P<sk>0x[0-9A-Fa-f]+)\\((?P=s)\\)$"
+          "asm_matches": "^jal {f}\\ncvt\\.s\\.w [^\\n]+\\nlw (?P<p>\\$\\w+), 0x(?P<ph>[0-9A-Fa-f]+)\\(\\$sp\\)\\nlui \\$at, \\((?P<k>0x[0-9A-Fa-f]+) >> 16\\)\\nlh \\$\\w+, (?P<pk>0x[0-9A-Fa-f]+)\\((?P=p)\\)\\n[\\s\\S]*?^mul\\.s [\\s\\S]*?^div\\.s [\\s\\S]*?^andi \\$\\w+, \\$\\w+, 0x78\\n[\\s\\S]*?^lw (?P<s>\\$\\w+), 0x(?P<sh>[0-9A-Fa-f]+)\\(\\$sp\\)\\n(?:ctc1 [^\\n]+\\n)?andi (?P<v>\\$\\w+), \\$\\w+, 0xFFFF\\nsh (?P=v), (?P<sk>0x[0-9A-Fa-f]+)\\((?P=s)\\)$"
         }
       ],
-      "replace": "{lead}(*(s16 *)((s8 *)sp{asm:sh} + {asm:sk})) = (s16) (u16) ({f}((f32) {x}) * (f32) ((struct { s8 pad[{asm:pk}]; s16 v; } *) sp{asm:ph})->v / 16.0f);"
+      "replace": "{lead}(*(s16 *)((s8 *)sp{asm:sh} + {asm:sk})) = (s16) (u16) ({f}((f32) {x}) * (f32) ((struct { s8 pad[{asm:pk}]; s16 v; } *) sp{asm:ph})->v / {asm:k:f32});"
     },
     {
       "match": "\\b(?P<u>unset_(?P<r>[atv]\\d))\\b(?!\\s*;)",

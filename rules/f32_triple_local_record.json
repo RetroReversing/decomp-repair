@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "f32_triple_local_record",
+  "description": "Every `f32 spNN[3]` local written as the record it was: `f32 sp44[3]; .. sp44[1] = y; f(sp44, &sp44[2]);` becomes `RuleFloatTriple sp44; .. sp44.y = y; f(&sp44, &sp44.z);`, all such locals in one child. stack_run_array makes the arrays from m2c's neighbouring `f32 spNN` scalars, and IDO -O2 gives an array's elements other float registers than a record's members: with nothing else changed every `$fN` from the first two loads on differs. A local indexed by anything but 0, 1 or 2, or under `sizeof`, stays an array, and then no child is made. The declarations keep their order; ido_sp_declaration_order puts them in descending order. Case: a 130-instruction N64 look-at frame builder (ido-5.3 -O2 -mips2 -G 0), 314 -> 17 in one child, then 0 with ido_sp_declaration_order.",
+  "families": [
+    "f32_triple_local_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<v>sp[0-9A-F]+)\\[3\\];(?![\\s\\S]*\\b(?P=v)\\[(?!\\s*[012]\\s*\\]))(?![\\s\\S]*\\bsizeof\\s*\\(\\s*(?P=v)\\b)",
+      "required": true,
+      "replace": "{lead}RuleFloatTriple {v};"
+    },
+    {
+      "match": "\\b(?P<v>sp[0-9A-F]+)\\[0\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[3\\]"
+          }
+        }
+      ],
+      "replace": "{v}.x"
+    },
+    {
+      "match": "\\b(?P<v>sp[0-9A-F]+)\\[1\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[3\\]"
+          }
+        }
+      ],
+      "replace": "{v}.y"
+    },
+    {
+      "match": "\\b(?P<v>sp[0-9A-F]+)\\[2\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[3\\]"
+          }
+        }
+      ],
+      "replace": "{v}.z"
+    },
+    {
+      "match": "(?<![\\w&.>])(?P<v>sp[0-9A-F]+)\\b(?!\\s*[\\[\\w])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[3\\]"
+          }
+        }
+      ],
+      "replace": "&{v}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*RuleFloatTriple\\s*;",
+    "text": "typedef struct { f32 x, y, z; } RuleFloatTriple;\n"
+  },
+  "children": {
+    "all": "f32_triple_local_record"
+  }
+}

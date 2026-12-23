@@ -15,11 +15,11 @@
 //!
 //! The rule (schema 1) is documented in `rules/abs_idiom.json` and in the module doc of `modules/rules.rs`. Limits, so a rule
 //! from an agent cannot hang or flood a caller: a match pattern is at most 2,000 characters and has no repeated repeating
-//! group (`(a+)+`), a rule has at most 8 sites, 4 `where` guards a site and 24 children, and a function longer than 400,000
+//! group (`(a+)+`), a rule has at most 10 sites, 4 `where` guards a site and 24 children, and a function longer than 400,000
 //! characters is left alone.
 use crate::json::{self, Json};
 use crate::modules::pattern_repairs::{finditer, re};
-use crate::modules::rules::{self, AsmItem, Guard, Place, RowTable, RuleSpec, SiteSpec};
+use crate::modules::rules::{self, AsmItem, BodyGuard, Guard, Place, RowTable, RuleSpec, SiteSpec};
 use crate::pyre::{Regex, MULTILINE};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -33,7 +33,8 @@ pub const PREFIX: &str = "rule:";
 pub const LANES: [&str; 3] = ["draft", "beam", "local"];
 pub const ARCHS: [&str; 4] = ["mips", "ppc", "x86", "arm"];
 pub const MAX_PATTERN: usize = 2000;
-pub const MAX_SITES: usize = 8;
+/// Ten since a rule that reads a packet in eight spellings also retypes the parameter and restarts the loop's cursor.
+pub const MAX_SITES: usize = 10;
 pub const MAX_WHERE: usize = 4;
 pub const MAX_CHILDREN: usize = 24;
 pub const MAX_EACH: usize = 16;
@@ -150,6 +151,10 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
     if has_required && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a rule with a \"required\" site has no \"children.each\": one other site alone would go without it".into());
     }
+    let whole = |key: &str| rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get(key).is_some()));
+    if (whole("companion") || whole("must_vanish")) && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
+        out.push("a rule with a \"companion\" or a \"must_vanish\" site has no \"children.each\": one site alone would go without the others".into());
+    }
     let has_rows = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("row_table").is_some()));
     if has_rows && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a \"row_table\" rule has no \"children.each\": one read alone would not fit the retyped table".into());
@@ -215,7 +220,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "must_vanish"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -252,8 +257,15 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for"))
         .collect();
-    if site.get("required").is_some_and(|v| !matches!(v, Json::Bool(_))) {
-        out.push("\"required\" is true or false".into());
+    for key in ["required", "companion"] {
+        if site.get(key).is_some_and(|v| !matches!(v, Json::Bool(_))) {
+            out.push(format!("\"{key}\" is true or false"));
+        }
+    }
+    if let Some(gone) = site.get("must_vanish") {
+        if !gone.as_array().is_some_and(|g| !g.is_empty() && g.iter().all(|g| group_known(g, &compiled))) {
+            out.push("\"must_vanish\" lists groups of the pattern that name the locals the child must no longer use".into());
+        }
     }
     if let Some(declare) = site.get("declare") {
         match declare.as_str() {
@@ -404,7 +416,26 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let bad = "\"group_lacks\" is {\"group\": g, \"word\": w} with a group the pattern has and one word, or {other} for the text another group captured";
         return Some(if fine { vec![] } else { vec![bad.to_string()] });
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches, never_written_through, never_read_after, group_compares, group_lacks", guard.repr())])
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["declared_as"]) {
+        let spec = guard.get("declared_as").unwrap();
+        let pattern = spec.get("type").and_then(Json::as_str).filter(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN);
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["group", "type"])
+            && spec.get("group").is_some_and(|g| group_known(g, compiled))
+            && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
+        return Some(if good { vec![] } else { vec!["\"declared_as\" is {\"group\": g, \"type\": regex} with a group the pattern has: the declaration with its name taken out, as `f32 \\[3\\]` or `u8 \\*`".to_string()] });
+    }
+    for key in ["body_before", "body_through"] {
+        if matches!(guard, Json::Object(_)) && k == BTreeSet::from([key]) {
+            let spec = guard.get(key).unwrap();
+            let pattern = match keys(spec).into_iter().collect::<Vec<_>>()[..] {
+                [side @ ("has" | "lacks")] => spec.get(side),
+                _ => return Some(vec![format!("\"{key}\" is {{\"has\": regex}} or {{\"lacks\": regex}} on the function's body, with {{group}} for the text of a group the pattern has")]),
+            };
+            return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
+        }
+    }
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, group_compares, group_lacks", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -595,22 +626,31 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .map(|g| {
                     if let Some(pattern) = g.get("asm_matches").and_then(Json::as_str) {
                         let unnamed = g.get("unnamed_in_body").and_then(Json::as_str).map(str::to_string);
-                        return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm: Some(pattern.to_string()), unnamed, kept: false, unread: false, compare: None, lacks: None };
+                        return Guard { asm: Some(pattern.to_string()), unnamed, ..Guard::default() };
                     }
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
-                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: true, unread: false, compare: None, lacks: None };
+                        return Guard { group: group.to_string(), kept: true, ..Guard::default() };
                     }
                     if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
-                        return Guard { equals_any: false, differs: false, group: group.to_string(), others: vec![], asm: None, unnamed: None, kept: false, unread: true, compare: None, lacks: None };
+                        return Guard { group: group.to_string(), unread: true, ..Guard::default() };
                     }
                     if let Some(spec) = g.get("group_compares") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
-                        let compare = Some(name("op") == ">");
-                        return Guard { equals_any: false, differs: false, group: name("group"), others: vec![name("than")], asm: None, unnamed: None, kept: false, unread: false, compare, lacks: None };
+                        return Guard { group: name("group"), others: vec![name("than")], compare: Some(name("op") == ">"), ..Guard::default() };
                     }
                     if let Some(spec) = g.get("group_lacks") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
-                        return Guard { equals_any: false, differs: false, group: name("group"), others: vec![], asm: None, unnamed: None, kept: false, unread: false, compare: None, lacks: Some(name("word")) };
+                        return Guard { group: name("group"), lacks: Some(name("word")), ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("declared_as") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group: text("group"), declared: Some(text("type")), ..Guard::default() };
+                    }
+                    if let Some((spec, through)) = g.get("body_before").map(|s| (s, false)).or_else(|| g.get("body_through").map(|s| (s, true))) {
+                        let side = |key: &str| spec.get(key).and_then(Json::as_str).map(str::to_string);
+                        let lacks = side("lacks").is_some();
+                        let near = side("has").or_else(|| side("lacks")).map(|pattern| BodyGuard { pattern, through, lacks });
+                        return Guard { near, ..Guard::default() };
                     }
                     let equals_any = g.get("group_equals_any").is_some();
                     let differs = g.get("group_differs").is_some();
@@ -624,12 +664,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                             Some(kind @ ("int64" | "byte_array")) => vec![kind.to_string()],
                             _ => texts(spec.get("of").or_else(|| spec.get("from")).unwrap_or(&Json::Null)),
                         },
-                        asm: None,
-                        unnamed: None,
-                        kept: false,
-                        unread: false,
-                        compare: None,
-                        lacks: None,
+                        ..Guard::default()
                     }
                 })
                 .collect(),
@@ -641,6 +676,8 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             drop_unused: texts(site.get("drop_unused").unwrap_or(&Json::Null)),
             required: matches!(site.get("required"), Some(Json::Bool(true))),
             declare: site.get("declare").and_then(Json::as_str).map(chars),
+            companion: matches!(site.get("companion"), Some(Json::Bool(true))),
+            must_vanish: texts(site.get("must_vanish").unwrap_or(&Json::Null)),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
