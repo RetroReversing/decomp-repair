@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sqrtf_nan_check_load_first",
-  "description": "A plain read written right after an inlined square root, `c = sqrtf(e); s = v[1];`, moved above it: `s = v[1]; c = sqrtf(e);`. KMC GCC 2.7.2 expands `sqrtf` as `sqrt.s`, a `c.eq.s` NaN test and a `bc1t` over the library call (errno), so the block ends at that branch; a load written after the call stays behind the fallback, and the `c.eq.s`/`bc1t` gap is a `nop`. Written first, the scheduler moves the load into that gap (`sqrt.s $fa1, $fa0; c.eq.s $fa1, $fa1; lwc1 $fs0, 0x24($sp); bc1t`), and a site is taken only when the target has a load there. The moved statement reads an identifier, an element at a literal index or a member, and sets another variable than the root. Case: a 263-instruction N64 track-point frame builder (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the last edit, 120 -> 0.",
+  "description": "A plain read written right after an inlined square root, `c = sqrtf(e); s = v[1];`, moved above it: `s = v[1]; c = sqrtf(e);`. KMC GCC 2.7.2 expands `sqrtf` as `sqrt.s`, a `c.eq.s` NaN test and a `bc1t` over the library call (errno), so the block ends at that branch; a load written after the call stays behind the fallback, and the `c.eq.s`/`bc1t` gap is a `nop`. Written first, the scheduler moves the load into that gap (`sqrt.s $fa1, $fa0; c.eq.s $fa1, $fa1; lwc1 $fs0, 0x24($sp); bc1t`), and a site is taken only when the target has a load there. The moved statement reads an identifier, an element at a literal index or a member, and sets another variable than the root. Case: a 263-instruction N64 track-point frame builder (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the last edit, 120 -> 0. The second site moves a sum, difference or product of two such reads the same way (`len = sqrtf(e); dt = G - p->t;`), when it does not read the root and the root's argument does not name what it sets, and only when the target has two loads between `sqrt.s` and `c.eq.s` (the value is then computed in the `bc1t` slot and lives across the fallback call, in a saved register). Case: an N64 racing camera's blend time read beside the length of its heading (same compiler), 6692 -> 5255.",
   "families": [
     "sqrtf_nan_check_load_first"
   ],
@@ -44,6 +44,25 @@
         },
         {
           "asm_matches": "^c\\.eq\\.s (?P<q>\\$\\w+), (?P=q)\\n(?:lwc1|lw|lh|lhu|lb|lbu) \\$\\w+, [^\\n]+\\nbc1t "
+        }
+      ],
+      "replace": "{lead}{load}\n{lead2}{root}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^\\n]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=)(?P<root>(?P<r>@IDENT@)\\s*=\\s*sqrtf\\s*\\((?:(?!\\b(?P=v)\\b)[^;\\n])*\\)\\s*;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<load>(?P=v)\\s*=\\s*(?![^;\\n]*\\b(?P=r)\\b)(?P<a>@IDENT@(?:\\s*\\[\\s*\\d+\\s*\\]|\\s*(?:->|\\.)\\s*@IDENT@)?)\\s*[-+*]\\s*(?P<b>@IDENT@(?:\\s*\\[\\s*\\d+\\s*\\]|\\s*(?:->|\\.)\\s*@IDENT@)?)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "r",
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sqrt\\.s (?P<q>\\$\\w+), \\$\\w+\\n(?:lui \\$at, [^\\n]+\\n)?(?:lwc1|lw) [^\\n]+\\n(?:lwc1|lw) [^\\n]+\\nc\\.eq\\.s (?P=q), (?P=q)\\n"
         }
       ],
       "replace": "{lead}{load}\n{lead2}{root}"
