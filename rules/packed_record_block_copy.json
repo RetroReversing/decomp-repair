@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "packed_record_block_copy",
+  "description": "A packed-record converter that a draft spelled as two four-byte record copies and one to three byte copies, written back as the one unaligned block copy GCC made them from: `memcpy((u8 *)d, (u8 *)s + K, 9|10|11);` (KMC GCC 2.7.2 moves it as two `lwl`/`lwr`, the tail `lb`s, two `swl`/`swr`, then `sb`s). Two sites go with it. A byte that the target stores from a whole loaded word (`lw $r, 0(s)` then `sb $r, K(d)`) is read as `*(u32 *)` so the word load is kept, not narrowed to `lbu`. A masked rewrite of one destination byte (`t = d[K] & M; d[K] = t;`) that the draft put before the store of another byte goes after it, the order the source had. In a 54-instruction N64 table-entry converter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) a saved best of 1800 went 760 with the copy, 615 with the word read and 0 with the order.",
+  "families": [
+    "packed_record_block_copy",
+    "packed_record_block_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "swl",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P<d>@IDENT@) \\+ 0\\) = \\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P<s>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P=d) \\+ 4\\) = \\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ 8\\) = \\*\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ 9\\) = \\*\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ 0x[Aa]\\) = \\*\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lwl\\s+\\$\\w+, {k}\\((?P<b>\\$\\w+)\\)"
+        },
+        {
+          "asm_matches": "(?i)sb\\s+\\$\\w+, 0xA\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}memcpy((u8 *){d}, (u8 *){s} + {k}, 11);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P<d>@IDENT@) \\+ 0\\) = \\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P<s>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P=d) \\+ 4\\) = \\*\\(Bytes4 \\*\\)\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ 8\\) = \\*\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ 9\\) = \\*\\(\\(u8 \\*\\)(?P=s) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+)\\);(?!\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ 0x[Aa]\\) =)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lwl\\s+\\$\\w+, {k}\\((?P<b>\\$\\w+)\\)"
+        },
+        {
+          "asm_matches": "(?i)sb\\s+\\$\\w+, 0x9\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}memcpy((u8 *){d}, (u8 *){s} + {k}, 10);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mask>(?P<t>@IDENT@) = \\*\\(\\(u8 \\*\\)(?P<d>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|[0-9]+)\\) & (?:0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ (?P=o)\\) = (?P=t);)\\n(?P<lead2>[ \\t]*)\\*\\(\\(u8 \\*\\)(?P=d) \\+ (?P<j>0x[0-9A-Fa-f]+|[0-9]+)\\) = \\*\\(\\(u8 \\*\\)(?P<s>@IDENT@) \\+ 0\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "o"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "d"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lw\\s+(?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?[^\\n]*sb\\s+(?P=r), {j}\\("
+        }
+      ],
+      "replace": "{lead}*((u8 *){d} + {j}) = *(u32 *)((u8 *){s} + 0);\n{lead2}{mask}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(\\(u8 \\*\\)(?P<d>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|[0-9]+)\\) = \\*\\(\\(u8 \\*\\)(?P<s>@IDENT@) \\+ 0\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lw\\s+(?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?[^\\n]*sb\\s+(?P=r), {o}\\("
+        }
+      ],
+      "replace": "{lead}*((u8 *){d} + {o}) = *(u32 *)((u8 *){s} + 0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mask>(?P<t>@IDENT@) = \\*\\(\\(u8 \\*\\)(?P<d>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|[0-9]+)\\) & (?:0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*\\*\\(\\(u8 \\*\\)(?P=d) \\+ (?P=o)\\) = (?P=t);)\\n(?P<lead2>[ \\t]*)(?P<store>\\*\\(\\(u8 \\*\\)(?P=d) \\+ (?P<j>0x[0-9A-Fa-f]+|[0-9]+)\\) = [^;\\n]+;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "o"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{store}\n{lead2}{mask}"
+    }
+  ],
+  "children": {
+    "all": "packed_record_block_copy",
+    "each": {
+      "family": "packed_record_block_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
