@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "thumb_double_mask_split",
+  "description": "m2c's two bit clears of a field written as one mask chain, `F = (T) (F & ~A & ~B);`, written as the two statements the game had, `F &= ~A; F &= ~B;`. old_agbcc folds the chain into one constant (`movs r1,#0x19; rsbs; ands`), while the two statements load the first mask, `ands`, and reach the second by adding to it (`movs r1,#0x11; rsbs r1; ands r0,r1; adds r1,#8; ands r0,r1`). Same value. Only an M2C_FIELD with a plain integer type, cast to that same type or not at all. A GBA movement update (old_agbcc -mthumb-interwork -O2, 120 instructions), two such chains on one flag word: m2c's draft 720 -> 0.",
+  "families": ["thumb_double_mask_split", "thumb_double_mask_split_one"],
+  "archs": ["arm"],
+  "order": 122,
+  "gate": [{"asm_has": ["ands"]}, {"asm_has": ["adds", "subs"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>M2C_FIELD\\([ \\t]*@IDENT@,[ \\t]*(?P<type>@INTEGER@)[ \\t]*\\*,[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))[ \\t]*=[ \\t]*(?:\\([ \\t]*(?P=type)[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=lv)[ \\t]*&[ \\t]*~[ \\t]*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*&[ \\t]*~[ \\t]*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{lv} &= ~{a};\n{lead}{lv} &= ~{b};"
+    }
+  ],
+  "children": {
+    "all": "thumb_double_mask_split",
+    "each": {
+      "family": "thumb_double_mask_split_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
