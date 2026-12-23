@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "halfword_sign_bit_signed_test",
+  "description": "A test of bit 15, `if (!(x & 0x8000))` (or `if (x & 0x8000)`), where the target shifts the halfword to the top of a register and branches on its sign (`sll $v0, $v1, 16; bltz $v0`, often with `sra $v0, $v0, 26` in the slot for a later `(s16) x >> 10`), written as the signed test it was: `if ((s16) x >= 0)` (or `< 0`). KMC GCC 2.7.2 -O2 compiles the mask to `andi 0x8000; bnez`, and combine only merges the sign test with the index's shift when both read the value as `s16`. `(s16) x` is negative exactly when bit 15 of x is set, whatever x's type, so the meaning is unchanged. A 678-instruction N64 display-list drawer whose texture id holds a table number in its top bits: 300 -> 0 as the last step, 2570 -> 2270 earlier.",
+  "families": [
+    "halfword_sign_bit_signed_test",
+    "halfword_sign_bit_signed_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*!\\s*\\(\\s*(?P<e>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?(?:->[\\w.\\[\\]]+)?)\\s*&\\s*0x8000\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 16\\nb(?:ltz|gez) (?P=r),"
+        }
+      ],
+      "replace": "if ((s16) {e} >= 0)"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?P<e>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?(?:->[\\w.\\[\\]]+)?)\\s*&\\s*0x8000\\s*\\)\\s*(?:!=\\s*0\\s*)?\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 16\\nb(?:ltz|gez) (?P=r),"
+        }
+      ],
+      "replace": "if ((s16) {e} < 0)"
+    }
+  ],
+  "children": {
+    "all": "halfword_sign_bit_signed_test",
+    "each": {
+      "family": "halfword_sign_bit_signed_test_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
