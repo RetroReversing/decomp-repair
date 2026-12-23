@@ -2,7 +2,7 @@
 //! where a c_scan walker would raise in Python; the module is otherwise complete.
 use super::c_scan::{close, enclosing_block, header_before};
 use super::guarded_loop_for::written_before_read;
-use super::integer_repair_support::{decl_regex, edit, view};
+use super::integer_repair_support::{decl_regex, edit, view, IDENT, INTEGER};
 use super::pattern_repairs::{finditer, group, re, rstrip, slice, slice_from, span, Edit};
 use super::{cs, escape};
 
@@ -196,7 +196,92 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             result.push((FAMILY.to_string(), edits(&group_)));
         }
     }
+    result.extend(constant_children(source, &part.clean, part.opening, part.end)?.into_iter().map(|t| (FAMILY.to_string(), t)));
     Some(result)
+}
+
+/// A local given a constant where it is declared (`s32 ten = 10;`), merged into a dead local of its type. `children`
+/// never offers it: its stretch starts at the declaration, which every other local's overlaps. Here the stretch starts
+/// at its first use instead: the child writes the constant into the other local on the line before that use
+/// (`sp3C = 10; draw((sp3C - n % sp3C) * 8)`), renames the uses and drops the declaration, the constant's own stack
+/// slot with it. Where the other local is m2c's block-scoped stack home whose block holds the whole stretch
+/// (`{ s32 sp3C; sp3C = ...`), a second child also moves its declaration to the head of the function, first, as one
+/// child: an IDO 5.3 -O2 N64 results screen (307 instructions) needed both with the double globals written as
+/// literals (`double_literal_global`), its frame 0x50 -> 0x40 (8 -> 0); each step alone scored worse (10).
+fn constant_children(source: &[char], clean: &[char], opening: usize, end: usize) -> Option<Vec<Text>> {
+    let low = opening + 1;
+    let initialised = re(&format!(r"\b({INTEGER})\s+({IDENT})\s*=\s*(-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*)\s*;"));
+    // Every local declared plainly (name, kind, its declaration's type text, span, the block it is in or -1).
+    let mut plain: Vec<(Text, String, Text, (usize, usize), isize)> = vec![];
+    for decl in finditer(&decl_regex(), clean, low, end) {
+        let block = enclosing_block(clean, decl[0].unwrap() as isize, low as isize)?;
+        let ty = group(clean, &decl, 1).to_vec();
+        plain.push((group(clean, &decl, 2).to_vec(), ws_norm(&ty), ty, (decl[0].unwrap(), decl[1].unwrap()), block));
+    }
+    let declared_once = |n: &Text| plain.iter().filter(|p| &p.0 == n).count() == 1;
+    let statement_end = re(r"[;{}]\s*$");
+    let line_lead = re(r"^[ \t]*");
+    let not_a_statement = re(r"^(?:\}|else\b|case\b|default\b)");
+    let mut out: Vec<Text> = vec![];
+    for init in finditer(&initialised, clean, low, end) {
+        let (x, value) = (group(clean, &init, 2).to_vec(), group(clean, &init, 3).to_vec());
+        let declaration = (init[0].unwrap(), init[1].unwrap());
+        if enclosing_block(clean, declaration.0 as isize, low as isize)? >= 0
+            || plain.iter().any(|p| p.0 == x)
+            || re(&format!(r"&\s*{}\b", esc(&x))).search(slice(clean, low, end), 0).is_some()
+        {
+            continue;
+        }
+        let kind = ws_norm(group(clean, &init, 1));
+        let body = occurrences(clean, &x, declaration.1, end);
+        let Some(&(first, _)) = body.first() else { continue };
+        let last = body[body.len() - 1].1;
+        // The constant goes on a line of its own before the statement of the first use.
+        let line = clean[..first].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        let indent = line_lead.match_at(slice_from(clean, line), 0).map_or(0, |m| m[1].unwrap());
+        if line <= low
+            || not_a_statement.match_at(slice(clean, line + indent, first), 0).is_some()
+            || statement_end.search(rstrip(slice(clean, low, line)), 0).is_none()
+        {
+            continue;
+        }
+        let Some(dropped) = drop_decl(source, declaration) else { continue };
+        for (y, other, ty, span_, block) in &plain {
+            if y == &x || other != &kind || !declared_once(y) || !valid(clean, low, end, y, first, last)? {
+                continue;
+            }
+            if *block >= 0 {
+                let stop = close(clean, *block, &['{'], &['}'])?;
+                if (*block as usize) > first || stop < last as isize || span_.1 > first {
+                    continue;
+                }
+            }
+            let mut changes: Vec<Edit> = body.iter().map(|&(a, b)| (a, b, y.clone())).collect();
+            changes.push(dropped.clone());
+            let mut assign = slice(source, line, line + indent).to_vec();
+            assign.extend(y.iter().chain(cs(" = ").iter()).chain(value.iter()).chain(cs(";\n").iter()));
+            changes.push((line, line, assign));
+            out.push(edit(source, &changes));
+            if *block < 0 {
+                continue;
+            }
+            // The same with the block's declaration moved to the head of the function, first.
+            let head = clean[opening..].iter().position(|&c| c == '\n').map(|p| opening + p + 1)?;
+            let head_indent = line_lead.match_at(slice_from(clean, head), 0).map_or(0, |m| m[1].unwrap());
+            let mut hoisted = slice(source, head, head + head_indent).to_vec();
+            hoisted.extend(ty.iter().chain(cs(" ").iter()).chain(y.iter()).chain(cs(";\n").iter()));
+            changes.push((head, head, hoisted));
+            match drop_decl(source, *span_) {
+                Some(d) => changes.push(d),
+                None => {
+                    let spaces = source[span_.1..].iter().take_while(|&&c| c == ' ' || c == '\t').count();
+                    changes.push((span_.0, span_.1 + spaces, vec![]));
+                }
+            }
+            out.push(edit(source, &changes));
+        }
+    }
+    Some(out)
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -219,5 +304,23 @@ mod tests {
         let out = variants(&cs(src), &cs("f")).unwrap();
         let first: String = out[0].1.iter().collect();
         assert!(!first.contains("s32 i;") && first.contains("s32 sp3C;") && first.contains("for (sp3C = 0; sp3C < 4; sp3C++)"), "{first}");
+    }
+
+    #[test]
+    fn sinks_a_constant_local_into_the_block_home() {
+        let src = "void f(void) {\n    char buf[0xC];\n    s32 ten = 10;\n\n    fill(buf);\n    { s32 sp3C; sp3C = 8 - (len(buf) % 8);\n    draw(sp3C * 8);\n    fill(buf);\n    draw((ten - (len(buf) % ten)) * 8);\n    }\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect();
+        let kept = "void f(void) {\n    char buf[0xC];\n\n    fill(buf);\n    { s32 sp3C; sp3C = 8 - (len(buf) % 8);\n    draw(sp3C * 8);\n    fill(buf);\n    sp3C = 10;\n    draw((sp3C - (len(buf) % sp3C)) * 8);\n    }\n}\n";
+        let hoisted = "void f(void) {\n    s32 sp3C;\n    char buf[0xC];\n\n    fill(buf);\n    { sp3C = 8 - (len(buf) % 8);\n    draw(sp3C * 8);\n    fill(buf);\n    sp3C = 10;\n    draw((sp3C - (len(buf) % sp3C)) * 8);\n    }\n}\n";
+        assert!(out.iter().any(|t| t == kept), "{out:#?}");
+        assert!(out.iter().any(|t| t == hoisted), "{out:#?}");
+    }
+
+    #[test]
+    fn leaves_a_constant_local_whose_partner_is_live() {
+        // `sp3C` is read after the constant's last use, so it cannot hold the constant.
+        let src = "void f(void) {\n    s32 ten = 10;\n    s32 sp3C;\n\n    sp3C = get();\n    draw(ten);\n    draw(sp3C);\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(out.iter().all(|t| t.contains("s32 ten = 10;")), "{out:#?}");
     }
 }
