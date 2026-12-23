@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "block_copy_overwritten_fields_saved_restored",
+  "description": "A block copy loop that overwrites a record's float triple (an identity matrix copied over an object's matrix, its translation row kept), which m2c drafts as three self-copies after the loop (`M2C_FIELD(p, f32 *, 0x7C) = (f32) M2C_FIELD(p, f32 *, 0x7C);`): the values were read into locals before the loop and stored back. Taken only when the target loads each of the three offsets with lwc1. Case: a 38-instruction N64 object reset (SN GCC 2.8.1, -mfp32), its draft 600 -> 0.",
+  "families": [
+    "block_copy_overwritten_fields_saved_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<head>@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;[ \\t]*\\n[^{}]*?do[ \\t]*\\{[^{}]*\\}[ \\t]*while[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<m1>[\\s\\S]*?\\n)[ \\t]*M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<a>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?M2C_FIELD\\((?P=p),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P=a)\\);(?P<m2>[\\s\\S]*?\\n)[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?M2C_FIELD\\((?P=p),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P=b)\\);(?P<m3>[\\s\\S]*?\\n)[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<c>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?M2C_FIELD\\((?P=p),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P=c)\\);",
+      "where": [
+        {
+          "asm_matches": "lwc1\\s+\\$f\\w+,\\s*{a}\\("
+        },
+        {
+          "asm_matches": "lwc1\\s+\\$f\\w+,\\s*{b}\\("
+        },
+        {
+          "asm_matches": "lwc1\\s+\\$f\\w+,\\s*{c}\\("
+        }
+      ],
+      "replace": "{lead}f32 saved_{a} = M2C_FIELD({p}, f32 *, {a});\n{lead}f32 saved_{b} = M2C_FIELD({p}, f32 *, {b});\n{lead}f32 saved_{c} = M2C_FIELD({p}, f32 *, {c});\n{lead}{head}{m1}{lead}M2C_FIELD({p}, f32 *, {a}) = saved_{a};\n{m2}{lead}M2C_FIELD({p}, f32 *, {b}) = saved_{b};\n{m3}{lead}M2C_FIELD({p}, f32 *, {c}) = saved_{c};"
+    }
+  ],
+  "children": {
+    "all": "block_copy_overwritten_fields_saved_restored"
+  }
+}
