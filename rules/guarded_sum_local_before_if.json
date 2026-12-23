@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "guarded_sum_local_before_if",
+  "description": "An integer local set just before an `if` whose arm stores the local plus a constant (`v = p->a; if (c) { p->b = v; p->d = v + 21; }`), where the target computes the sum before the branch and puts it in the branch's delay slot (`lbu $v1, 0($s3); ...; bnez $v0, L; addiu $a0, $v1, 0x15`) and ours computes it after the branch, in the arm: the sum is a local set before the `if` (`v = p->a; v_sum = v + 21; if (c) { p->b = v; p->d = v_sum; }`). Written in the arm, the `addiu` belongs to the arm's own block, which reorg cannot pull into the slot of a branch that skips it; set before the `if`, it is a pseudo of the block that ends with the branch, and the load it reads is scheduled ahead of the test's load (here the load of the value came first, so a branch that jumps to that block can no longer skip a redundant reload of the tested global). The new local is `s32`, the type of `v + K` itself, so the stored value is the same. The arm must not assign the local before the sum. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 429-instruction N64 racer-slot loader: 100 -> 0, the last step of the match (the local `u8` or `s32` alike).",
+  "families": [
+    "guarded_sum_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<il>[ \\t]*)(?P<set>(?P=v)[ \\t]*=[ \\t]*[^;{}\\n]+;)[ \\t]*\\n(?P=il)if[ \\t]*\\((?P<c>[^{};]+)\\)[ \\t]*\\{(?P<a1>(?:(?!\\b(?P=v)\\b ?(?:[-+*/%|^]|<<|>>)?=(?!=))(?!\\b(?P=v) ?(?:\\+\\+|--))(?!(?:\\+\\+|--)(?P=v)\\b)[^{}])*?)(?<![\\w.])(?P=v)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+)(?![\\w.])(?P<a2>[^{}]*)\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|beql|bnel|blez|bgez|bltz|bgtz) [^\\n]*\\naddiu \\$\\w+, \\$\\w+, (?:0x[0-9a-fA-F]+|\\d+)$"
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}s32 {v}_sum;{mid}{il}{set}\n{il}{v}_sum = {v} + {k};\n{il}if ({c:strip}) {{a1}{v}_sum{a2}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_sum_local_before_if"
+  }
+}
