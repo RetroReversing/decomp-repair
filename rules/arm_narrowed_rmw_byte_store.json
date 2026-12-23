@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_narrowed_rmw_byte_store",
-  "description": "m2c's byte read-modify-write through a wider pointer, `*p = (u8) (4 | *p);` where p is a u16 (or wider) pointer: the target stores one byte (ldrb; orr; strb) but the store goes out as strh. Written as the byte access it is, `*(u8 *)p |= 4;` (also & and ^). A GBA resource-slot scan: 295 -> 100 (old_agbcc -mthumb-interwork -O2).",
+  "description": "m2c's byte read-modify-write through a wider pointer, `*p = (u8) (4 | *p);` where p is a u16 (or wider) pointer: the target stores one byte (ldrb; orr; strb) but the store goes out as strh. Written as the byte access it is, `*(u8 *)p |= 4;` (also & and ^). The mask may be negative (`-2 & *p`). A GBA resource-slot scan: 295 -> 100; a GBA handle-flag clear, then byte_mask_bitfield: 400 -> 200 -> 0 (old_agbcc -mthumb-interwork -O2).",
   "families": [
     "arm_narrowed_rmw_byte_store"
   ],
@@ -18,11 +18,11 @@
   ],
   "sites": [
     {
-      "match": "\\*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(u8\\)[ \\t]*\\([ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*(?P<op>[|&^])[ \\t]*\\*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "match": "\\*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(u8\\)[ \\t]*\\([ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*(?P<op>[|&^])[ \\t]*\\*(?P=v)[ \\t]*\\)[ \\t]*;",
       "replace": "*(u8 *){v} {op}= {k};"
     },
     {
-      "match": "\\*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(u8\\)[ \\t]*\\([ \\t]*\\*(?P=v)[ \\t]*(?P<op>[|&^])[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*;",
+      "match": "\\*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(u8\\)[ \\t]*\\([ \\t]*\\*(?P=v)[ \\t]*(?P<op>[|&^])[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;",
       "replace": "*(u8 *){v} {op}= {k};"
     }
   ],
