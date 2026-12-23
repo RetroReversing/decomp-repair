@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "store_flag_compare_short_operand",
+  "description": "A comparison's 0/1 value kept in a local and used across a call (`v = p->b != G[0].c;`, then `a[v] = ..; f(v); .. a[v]`), where the target loads both operands into temporaries and only the `sltu`/`sltiu` writes the local's saved register (`lb $v0; lbu $a0; xor $v0, $v0, $a0; sltu $s1, $zero, $v0`): the second operand cast to `s16`, `v = p->b != (s16) G[0].c;`, with the local a word. KMC GCC 2.7.2 (expr.c do_store_flag) expands the first operand straight into the assignment's register when the comparison's mode is the local's (`lb $s1` then `xor $v0, $s1, $v0`); with both operands signed and narrow the front end shortens the comparison to HImode, the modes differ and the operand gets a temporary of its own. A narrow local (`u8 v;`) is assigned through a copy instead (`sltu $v0` then `move $s1, $v0`), so the first site widens it to `s32` too: the value is 0 or 1 either way. Each edit alone is worse or no better (u8 local 105, s32 without the cast 880), together 105 -> 0 on a 341-instruction N64 racer-setup loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2). The second site casts the operand of a word local only. Taken only when the target's `sltu`/`sltiu` result register is neither operand of the `xor` before it; the judge decides every child.",
+  "families": [
+    "store_flag_compare_short_operand",
+    "store_flag_compare_short_operand_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "xor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:u8|s8|u16|s16|unsigned char|signed char|char|short|unsigned short)[ \\t]+(?P<n>@IDENT@)[ \\t]*;(?P<between>(?:(?!\\b(?P=n)\\b ?=[^=])[\\s\\S])*?)(?P<l2>^[ \\t]*)(?P=n)[ \\t]*=[ \\t]*(?P<a>[A-Za-z_](?:[\\w.\\[\\]]|->)*)[ \\t]*(?P<op>[!=]=)[ \\t]*(?P<b>[A-Za-z_](?:[\\w.\\[\\]]|->)*)[ \\t]*;(?![\\s\\S]*(?:\\b(?P=n)\\b[ \\t]*(?:[-+*/%&|^]|<<|>>)?=[^=]|\\b(?P=n)[ \\t]*(?:\\+\\+|--)|(?:\\+\\+|--)[ \\t]*(?P=n)\\b))",
+      "where": [
+        {
+          "asm_matches": "^xor (?P<x>\\$\\w+), (?P<p>\\$\\w+), (?P<q>\\$\\w+)\\n(?:sltu (?!(?P=p),|(?P=q),)\\$\\w+, \\$zero, (?P=x)|sltiu (?!(?P=p),|(?P=q),)\\$\\w+, (?P=x), 1)$"
+        }
+      ],
+      "replace": "{l}s32 {n};{between}{l2}{n} = {a} {op} (s16) {b};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[A-Za-z_](?:[\\w.\\[\\]]|->)*)[ \\t]*(?P<op>[!=]=)[ \\t]*(?P<b>[A-Za-z_](?:[\\w.\\[\\]]|->)*)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^xor (?P<x>\\$\\w+), (?P<p>\\$\\w+), (?P<q>\\$\\w+)\\n(?:sltu (?!(?P=p),|(?P=q),)\\$\\w+, \\$zero, (?P=x)|sltiu (?!(?P=p),|(?P=q),)\\$\\w+, (?P=x), 1)$"
+        }
+      ],
+      "replace": "{l}{n} = {a} {op} (s16) {b};"
+    }
+  ],
+  "children": {
+    "all": "store_flag_compare_short_operand",
+    "each": {
+      "family": "store_flag_compare_short_operand_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
