@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_two_low_bits_clear",
+  "description": "m2c's clear of bits 0 and 1 of a byte in one mask chain, `f = (u8) (-2 & f & ~2);` (also held in a temporary first), written as the two one-bit bit-field stores the source had. old_agbcc then builds each negated mask as a word and reuses the -3 an earlier clear left in a register; the narrowed chain loads 0xFC. With `byte_mask_bitfield` on the other clears of the same function, a GBA hand-over between two objects (old_agbcc -mthumb-interwork -O2, 58 instructions) goes from 2125 to 60.",
+  "families": ["thumb_byte_two_low_bits_clear"],
+  "archs": ["arm"],
+  "order": 122,
+  "gate": [{"asm_has": ["strb"]}, {"asm_has": ["rsbs", "neg", "negs"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?:-2|~1)[ \\t]*&[ \\t]*(?P<lv>M2C_FIELD\\((?:@IDENT@|M2C_FIELD\\(@IDENT@, [^();]+?\\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\)), u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*&[ \\t]*(?:~2|-3)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=lv)[ \\t]*=[ \\t]*(?:\\(u8\\)[ \\t]*)?(?P=tmp)[ \\t]*;",
+      "where": [
+        {"declared_type": {"group": "tmp", "kind": "integer"}},
+        {"never_read_after": "tmp"}
+      ],
+      "drop_unused": ["tmp"],
+      "replace": "{lead}((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = 0;\n{lead}((struct { u8 lo_:1; u8 f_:1; u8 hi_:6; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>M2C_FIELD\\((?:@IDENT@|M2C_FIELD\\(@IDENT@, [^();]+?\\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\)), u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*=[ \\t]*(?:\\(u8\\)[ \\t]*)?\\([ \\t]*(?:-2|~1)[ \\t]*&[ \\t]*(?P=lv)[ \\t]*&[ \\t]*(?:~2|-3)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = 0;\n{lead}((struct { u8 lo_:1; u8 f_:1; u8 hi_:6; } *) &{lv})->f_ = 0;"
+    }
+  ],
+  "children": {"all": "thumb_byte_two_low_bits_clear"}
+}
