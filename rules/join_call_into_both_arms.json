@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "join_call_into_both_arms",
+  "description": "A call written once after an `if`/`else` whose then-arm is a single call (`if (c) { f(buf, S); } else { ..; } g(x, y, buf);`), written at the end of both arms instead: `if (c) { f(buf, S); g(x, y, buf); } else { ..; g(x, y, buf); }`. Same calls on every path. When several cases of a switch repeat the same then-arm, KMC GCC 2.7.2 -O2's cross-jumping merges those identical arms into one case's copy (`beqz` into another case) while the target keeps each arm in its own case (`bnez` over it, then `j` to the shared tail); with the join's call in both arms the tails are merged after the arms' chains are compared, as the target has them. The call's arguments need not be assigned in the arms (call_into_each_arm asks for that). A 790-instruction menu handler of an N64 racing game with four such cases: 2400 -> 0, the four sites together.",
+  "families": [
+    "join_call_into_both_arms",
+    "join_call_into_both_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<j1>[ \\t]*)(?P<s1>@IDENT@[ \\t]*@PARENS@[ \\t]*;)[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<j2>[ \\t]*)(?P<b2>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<call>@IDENT@[ \\t]*@PARENS@[ \\t]*;)[ \\t]*$",
+      "replace": "{i}if {c} {\n{j1}{s1}\n{j1}{call}\n{i}} else {\n{j2}{b2:strip}\n{j2}{call}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "join_call_into_both_arms",
+    "each": {
+      "family": "join_call_into_both_arms_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
