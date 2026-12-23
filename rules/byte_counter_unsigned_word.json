@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "byte_counter_unsigned_word",
+  "description": "A `u8` loop counter that starts at a constant, steps by one and is tested against a constant that a byte can hold, declared as `u32`. The values are the same (the counter never wraps), but a `u8` is narrowed again after each step, and widening it to `s32` (narrow_widening) makes the test signed (`ble`) where the target's is unsigned (`bls`). old_agbcc -O2 GBA name-lookup loop: 1735 and 1770 as `u8`, 200 as `s32`, 0 as `u32`.",
+  "families": [
+    "byte_counter_unsigned_word",
+    "byte_counter_unsigned_word_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "bls",
+        "bhi",
+        "bcc",
+        "bcs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:u8|unsigned[ \\t]+char)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*?(?:\\(u32\\)[ \\t]*)?\\b(?P=v)[ \\t]*(?:<[ \\t]*(?:0x[0-9A-Fa-f]{1,2}|1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])|<=[ \\t]*(?!0[xX][Ff]{2})(?:0x[0-9A-Fa-f]{1,2}|1?[0-9]{1,2}|2[0-4][0-9]|25[0-4]))U?[ \\t]*[);&|])(?![\\s\\S]*\\b(?P=v)[ \\t]*=(?!=)(?![ \\t]*(?:0x[0-9A-Fa-f]{1,2}|[0-9]{1,2})U?[ \\t]*[;,)]))(?![\\s\\S]*\\b(?P=v)[ \\t]*\\+=(?![ \\t]*1[ \\t]*[;,)]))(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-*/%|&^]|<<|>>)=)(?![\\s\\S]*(?:\\b(?P=v)[ \\t]*--|--[ \\t]*(?P=v)\\b|&[ \\t]*(?P=v)\\b(?![ \\t]*[\\[.])))",
+      "replace": "{lead}u32 {v};"
+    }
+  ],
+  "children": {
+    "all": "byte_counter_unsigned_word",
+    "each": {
+      "family": "byte_counter_unsigned_word_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
