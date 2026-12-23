@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "and_ternary_constant_else_nested",
+  "description": "A conditional value on two tests of locals with a literal for the other case, `(i != 0 && i != K) ? A : 0.0f`, written as nested conditionals, `(i != 0) ? ((i != K) ? A : 0.0f) : 0.0f`. GCC folds two simple tests joined by `&&` into `sltu; xori; sltu; and; beqz`, which reads the counter outside a branch, so the loop optimizer keeps the counter; nested, each test is a branch of its own, the counter is eliminated and the tests compare a stepped pointer (`beq $s2, $v1; ...; beql $s2, $v0`). Case: a menu's set-up loop over a record array, 11735 to 0.",
+  "families": [
+    "and_ternary_constant_else_nested",
+    "and_ternary_constant_else_nested_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne",
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<first>@IDENT@\\s*[!=<>]=?\\s*-?\\w+)\\s*&&\\s*(?P<second>@IDENT@\\s*[!=<>]=?\\s*-?\\w+)\\s*\\)\\s*\\?\\s*(?P<value>[^;{}?:]+?)\\s*:\\s*(?P<other>-?\\d[\\w.]*)(?=\\s*[);,])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "first",
+            "from": [
+              "second"
+            ]
+          }
+        }
+      ],
+      "replace": "({first}) ? (({second}) ? {value} : {other}) : {other}"
+    }
+  ],
+  "children": {
+    "all": "and_ternary_constant_else_nested",
+    "each": {
+      "family": "and_ternary_constant_else_nested_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

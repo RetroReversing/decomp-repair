@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "zero_test_body_else_countdown_first",
+  "description": "A delay counter tested for zero with the work first and the count-down in the `else`, `if (R[i].d == 0) { WORK } else { R[i].d--; }`, written with the count-down first, `if (R[i].d != 0) { R[i].d--; } else { WORK }`. The arm that comes first is where GCC first meets the record array's address, so the loop optimizer hoists that address and derives the others from it; the count-down also merges with the same arm of a later case. Case: the first case of a switch in a loop over a record array, 2196 to 0.",
+  "families": [
+    "zero_test_body_else_countdown_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "beqz",
+        "bne",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<d>@IDENT@\\[@IDENT@\\]\\.\\w+)\\s*==\\s*0\\s*\\)\\s*\\{(?P<body>@BODY@)\\}\\s*else\\s*\\{\\s*(?:(?P=d)--|(?P=d)\\s*-=\\s*1)\\s*;\\s*\\}",
+      "replace": "{lead}if ({d} != 0) { {d}--; } else {{body}}"
+    }
+  ],
+  "children": {
+    "all": "zero_test_body_else_countdown_first"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "countdown_member_fill_byte_offset",
+  "description": "A count-down loop that stores one constant to a member of each record, `for (k = N; k >= 0; k--) { R[k].m = V; }`, written over the byte offset with a counter of its own, `for (o = N * sizeof(R[0]); o >= 0; o -= sizeof(R[0])) { *(T *) ((u8 *) &R[0].m + o) = V; }`. GCC 2.7.2 keeps the counter beside the scaled offset (`addiu $v1, $v1, -1; bgez $v1`) where the target steps and tests the offset alone (`addiu $v0, $v0, -0x64; bltz $v0, L; nop; j loop`). Case: a menu's slide-out loop, 950 to 0 (980 with the counter shared with an earlier loop).",
+  "families": [
+    "countdown_member_fill_byte_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "bltz",
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?P<n>\\d+)\\s*;\\s*(?P=k)\\s*>=\\s*0\\s*;\\s*(?:(?P=k)--|--(?P=k))\\s*\\)\\s*\\{\\s*(?P<rec>@IDENT@)\\[(?P=k)\\]\\.(?P<m>\\w+)\\s*=\\s*(?P<v>-?\\d\\w*)\\s*;\\s*\\}(?!(?:(?!\\b(?P=k)\\b)[\\s\\S])*\\b(?P=k)\\b(?!\\s*=[^=]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 offset_{k};",
+      "replace": "{lead}for (offset_{k} = {n} * sizeof({rec}[0]); offset_{k} >= 0; offset_{k} -= sizeof({rec}[0])) { *(__typeof__({rec}[0].{m}) *) ((u8 *) &{rec}[0].{m} + offset_{k}) = {v}; }"
+    }
+  ],
+  "children": {
+    "all": "countdown_member_fill_byte_offset"
+  }
+}

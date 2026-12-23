@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "element_member_arm_store_ternary",
+  "description": "An `if`/`else` on a loop counter whose arms store a value or a literal to the same member of the counter's record, `if (i != K) { R[i].m = A; } else { R[i].m = 0.0f; }`, written as one store of a conditional value, `R[i].m = (i != K) ? A : 0.0f;`. In the `else` arm of the statement GCC knows the counter and stores to a constant address (`lui $at, %hi(R+K*S)`); the target keeps the index (`lui; addu $at, $at, $s1; sw $zero`), since the one address is made before the test. All the stores pay off together. Case: a menu's set-up loop over a record array, 2730 to 0.",
+  "families": [
+    "element_member_arm_store_ternary",
+    "element_member_arm_store_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "swc1",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<test>(?P<i>@IDENT@)\\s*[!=]=\\s*\\d+)\\s*\\)\\s*\\{\\s*(?P<place>@IDENT@\\[(?P=i)\\]\\.[\\w.]+)\\s*=\\s*(?P<value>[^;{}?]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=place)\\s*=\\s*(?P<other>-?\\d[\\w.]*)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{place} = ({test}) ? {value} : {other};"
+    }
+  ],
+  "children": {
+    "all": "element_member_arm_store_ternary",
+    "each": {
+      "family": "element_member_arm_store_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
