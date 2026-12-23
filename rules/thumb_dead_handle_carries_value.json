@@ -1,0 +1,45 @@
+{
+ "schema": 1,
+ "id": "thumb_dead_handle_carries_value",
+ "description": "A resolved heap handle that was copied into a second pointer (`p = (Ent *)e;`) and is not named again: the source went on using that variable for later values. A later byte compare is staged through it (`e = s->state; if (e != 8)`), and a zero kept in its own local for a later member store is written through it too. The extra uses give the handle's pseudo the register the target has for it (`ldr rX, [r2, #0x18]` through the handle, the later reads through the copy in r3) where ours keeps everything in one register or swaps the two. A GBA animation release, old_agbcc -mthumb-interwork -O2: 630 -> 160 for the compare alone, -> 20 with the zero.",
+ "families": [
+  "thumb_dead_handle_carries_value"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 121,
+ "gate": [
+  {
+   "asm_has": [
+    "ldrh"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?P<head>\\b@IDENT@[ \\t]*=[ \\t]*\\([^()\\n]*\\*\\)[ \\t]*(?P<e>@IDENT@)[ \\t]*;(?:(?!\\b(?P=e)\\b)[\\s\\S])*?\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<m>@IDENT@->@IDENT@)[ \\t]*!=[ \\t]*(?P<n>[1-9][0-9]*)[ \\t]*\\)(?=(?:(?!\\b(?P=e)\\b)[\\s\\S])*\\Z)",
+   "replace": "{head}{lead}{e} = (void *) (u32) {m};\n{lead}if ((u32) {e} != {n})"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<z>@IDENT@)[ \\t]*=[ \\t]*0;(?P<mid>(?:(?!\\b(?P=z)\\b)[\\s\\S])*?->[ \\t]*@IDENT@[ \\t]*=[ \\t]*)(?P=z);(?P<rest>(?:(?!\\b(?P=z)\\b)[\\s\\S])*)\\Z",
+   "nearest": "^[ \\t]*@IDENT@[ \\t]*=[ \\t]*\\([^()\\n]*\\*\\)[ \\t]*(?P<e2>@IDENT@)[ \\t]*;",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "rest",
+      "word": "{e2}"
+     }
+    }
+   ],
+   "replace": "{lead}{e2} = 0;{mid}(s32) {e2};{rest}"
+  }
+ ],
+ "children": {
+  "all": "thumb_dead_handle_carries_value",
+  "each": {
+   "family": "thumb_dead_handle_carries_value",
+   "max": 4
+  }
+ }
+}
