@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_preloop_init_zero_term_global_read",
+  "description": "A constant set just before a loop (`v = K; for (...) { ... *(u16 *)(G + off) ... }`) where the loop reads globals whose addresses uopt hoists and the target emits their `lui`s in another order than ours (only the preheader's operand rows differ). Hoisted globals are emitted as those read before the loop first, then the others in reverse order of first appearance in the loop; a read before the loop that adds no block moves that global to the front without changing priorities: `v = K + (*(u16 *)(G + off) * 0);` (a zero term, no code). An `if (read == 7) { }` before the loop gets the order but lengthens the read's range and moves registers. Case: a 105-instruction N64 menu drawing loop (ido-7.1 -O2 -mips2): 50 -> 0; `(read > 0xFFFF)` or `(read >> 16) & 1` as the term 625 / 365 (a real compare is emitted).",
+  "families": [
+    "ido_preloop_init_zero_term_global_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;(?=\\s*(?:for|while|do)\\b[\\s\\S]*?(?P<read>\\*[ \\t]*\\([ \\t]*(?:unsigned[ \\t]+short|unsigned[ \\t]+char|[su](?:8|16|32))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*\\)))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {k} + ({read} * 0);"
+    }
+  ],
+  "children": {
+    "all": "ido_preloop_init_zero_term_global_read"
+  }
+}
