@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "wrapping_cursor_end_local",
+  "description": "A cursor that walks an array and wraps to its start, `cur = base; for (..) { cur++; if (cur == base + n) { cur = base; } .. }`, with its end held in a local set just before the cursor's start: `curEnd = base + n; cur = base;` and `cur == curEnd`. Written inline, KMC GCC 2.7.2 hoists the bound out of the loop and builds it from whichever copy of `base` cse kept (`addu $t2, $t0, $v0` from a trailing cursor); set before the cursor's start it is built from the parameter itself (`addu $t2, $a1, $v0`), as the target has it. Offered only when `base` and `n` are not named after the wrap. Case: a 60-instruction N64 point-in-convex-polygon test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 65 -> 0 after stepped_start_into_for_header.",
+  "families": [
+    "wrapping_cursor_end_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<dlead>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<cur>@IDENT@);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?P=cur) = (?P<base>@IDENT@);[ \\t]*\\n(?P<head>[^{}]*?for[ \\t]*\\([^{}]*\\)[ \\t]*\\{[ \\t]*\\n[^{}]*?)(?P=cur)[ \\t]*==[ \\t]*(?:(?P=base)[ \\t]*\\+[ \\t]*(?P<n>@IDENT@)|&(?P=base)\\[[ \\t]*(?P<m>@IDENT@)[ \\t]*\\])(?P<wrap>\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=cur) = (?P=base);[ \\t]*\\n[ \\t]*\\})(?P<rest>(?s:.*))",
+      "where": [
+        { "group_lacks": { "group": "rest", "word": "{base}" } },
+        { "group_lacks": { "group": "rest", "word": "{n}" } },
+        { "group_lacks": { "group": "rest", "word": "{m}" } }
+      ],
+      "replace": "{dlead}{type} *{cur};\n{dlead}{type} *{cur}End;\n{mid}{lead}{cur}End = {base} + {n}{m};\n{lead}{cur} = {base};\n{head}{cur} == {cur}End{wrap}{rest}"
+    }
+  ],
+  "children": {
+    "all": "wrapping_cursor_end_local"
+  }
+}
