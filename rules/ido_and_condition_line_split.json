@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_and_condition_line_split",
+  "description": "A condition of two tests on one line, `if (A && B)`, with the second test on a source line of its own. IDO's as1 schedules by source line: with both tests on one line the first test's block keeps its own `addiu` before the branch and the slot takes the second test's `lui`; with the second on the next line the `lui` fills the first test's load delay and the `addiu` goes to the branch's slot. Case: a 61-instruction N64 cheat check (ido-7.1 and ido-5.3 -O2 -mips2), `if (now() - since < 15 && count < 22) return;`, 120 -> 0.",
+  "families": [
+    "ido_and_condition_line_split",
+    "ido_and_condition_line_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>[^\\s&])[ \\t]*&&[ \\t]*(?P<b>[^\\s&])",
+      "replace": "{a} &&\n{b}"
+    }
+  ],
+  "children": {
+    "all": "ido_and_condition_line_split",
+    "each": {
+      "family": "ido_and_condition_line_split_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
