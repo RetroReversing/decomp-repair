@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "literal_pointer_local_first",
+  "description": "A pointer local assigned a constant address (`p = (char *)((void *)0x03005020);`) late in the body, after reading a member into another local, moved to be the body's first statement. The target loads the address before anything else and keeps it in a register across the stores. No statement between may name the pointer or hold a label or a block. GBA, old_agbcc -mthumb-interwork -O2, an object state setter: 915 -> 740, then thumb_counter_bump_below_constant_store: 0.",
+  "families": [
+    "literal_pointer_local_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?=[\\s\\S]*?\\n[ \\t]*(?P<name>@IDENT@)[ \\t]*=[ \\t]*(?:\\(char[ \\t]*\\*\\)[ \\t]*)?\\((?:\\([ \\t]*void[ \\t]*\\*[ \\t]*\\))?[ \\t]*0x[0-9A-Fa-f]+\\)[ \\t]*;)(?:(?<=;\\n)|(?<=\\n\\n)|(?<=\\{\\n))(?P<i>[ \\t]+)(?P<first>(?![^\\n]*\\b(?P=name)\\b)@IDENT@[ \\t]*=[ \\t]*[^;\\n{}]*->[^;\\n{}]*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?P=name)\\b)[^{}:])*?(?:(?![^\\n]*\\b(?P=name)\\b)do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);|)(?:(?!\\b(?P=name)\\b)[^{}:])*?)(?<=;\\n)[ \\t]*(?P=name)[ \\t]*=[ \\t]*(?P<value>(?:\\(char[ \\t]*\\*\\)[ \\t]*)?\\((?:\\([ \\t]*void[ \\t]*\\*[ \\t]*\\))?[ \\t]*0x[0-9A-Fa-f]+\\))[ \\t]*;[ \\t]*\\n",
+      "replace": "{i}{name} = {value};\n{i}{first}{mid}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "continue"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "literal_pointer_local_first"
+  }
+}
