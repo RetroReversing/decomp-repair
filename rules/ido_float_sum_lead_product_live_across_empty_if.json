@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ido_float_sum_lead_product_live_across_empty_if",
+  "description": "The last statement of a float function, `G = (a * K1 + b + c * K2) / K3;`, where the target puts the first product in `$f0` and multiplies `c` in place in its own register (`mul.s $f0, $f4, $f12; ..; mul.s $f2, $f2, $f6`) and ours keeps the first product in a ugen temporary that shifts every later one. uopt colours only values that live across blocks; an empty `if (t) {}` on the product makes a block boundary that emits nothing, so the product is coloured (`$f0`, free once the zero constant dies), and `c *= K2` keeps `c` in place with the `K2` load in the new block. As `{ f32 t = a * K1; if (t) {} c *= K2; G = (t + b + c) / K3; }`. Case: a 77-instruction N64 fire-chance setter (ido-7.1 -O2 -mips2): 40 -> 0; the empty if alone 35, `c *= K2` alone 940, a product local without the if 40.",
+  "families": [
+    "ido_float_sum_lead_product_live_across_empty_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k1>[0-9]+\\.[0-9]*f)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*(?P<c>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k2>[0-9]+\\.[0-9]*f)[ \\t]*\\)[ \\t]*/[ \\t]*(?P<k3>[0-9]+\\.[0-9]*f)[ \\t]*;(?![^;]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "a",
+              "b",
+              "dst"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^mul\\.s \\$fv1, \\$fv1, \\$f[a-z]+[0-9]+$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 leadProduct = {a} * {k1};\n{lead}    if (leadProduct) {}\n{lead}    {c} *= {k2};\n{lead}    {dst} = (leadProduct + {b} + {c}) / {k3};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_sum_lead_product_live_across_empty_if"
+  }
+}
