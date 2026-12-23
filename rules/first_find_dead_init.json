@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "first_find_dead_init",
+  "description": "A best-candidate search whose value is first written in the `if (found == 0)` arm and read only when found: m2c's (or a search's) `v = 0;` ahead of the loop is an extra instruction the target lacks.",
+  "families": [
+    "first_find_dead_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?:0|0\\.0f);[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)(?s:.))*?\\bif \\((?P<f>@IDENT@) == 0\\) \\{(?:(?!\\b(?P=v)\\b)[^{}])*?\\b(?P=v) = )(?=(?s:.)*?\\bif \\((?P=f) != 0\\))",
+      "replace": "",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "first_find_dead_init"
+  }
+}
