@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "parallel_accumulate_chains_interleave",
+  "description": "Two locals built the same way one after the other (`x = f(a); x += g; x += h; y = f(b); y += i; y = k - y;`), three or four statements each and neither chain naming the other local, written statement by statement in turn (x, y, x, y). The order the source had them in decides which local gets which register and where the float multiplies and constant loads fall. Last step to 0 on a HUD sprite placement function (KMC GCC 2.7.2 -g, 5190 -> 0).",
+  "families": [
+    "parallel_accumulate_chains_interleave"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<ablock>(?P<a1>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P<a>@IDENT@)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<a2>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=a)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<a3>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=a)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<a4>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=a)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n))(?P<bblock>(?P<b1>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P<b>@IDENT@)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<b2>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=b)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<b3>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=b)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<b4>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=b)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ablock",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bblock",
+            "word": "{a}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{a1}{b1}{a2}{b2}{a3}{b3}{a4}{b4}"
+    },
+    {
+      "match": "(?P<ablock>(?P<a1>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P<a>@IDENT@)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<a2>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=a)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<a3>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=a)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n))(?P<bblock>(?P<b1>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P<b>@IDENT@)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<b2>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=b)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n)(?P<b3>^[ \\t]*(?![^;\\n]*[A-Za-z_]\\w*\\()(?![^;\\n]*\\+\\+)(?![^;\\n]*--)(?P=b)[ \\t]*(?:<<|>>|[-+*/%&|^])?=[^;={}\\n]+;[ \\t]*\\n))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ablock",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bblock",
+            "word": "{a}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{a1}{b1}{a2}{b2}{a3}{b3}"
+    }
+  ],
+  "children": {
+    "all": "parallel_accumulate_chains_interleave"
+  }
+}
