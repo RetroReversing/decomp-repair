@@ -1139,3 +1139,27 @@ fn a_declared_type_lends_its_named_groups_to_the_edit() {
     refused(&with_site(r#"{"replace": "{type_of:elem} {v};"}"#), "{type_of:elem}");
     refused(&with_site(r#"{"declare": "{type_of:elem} x;"}"#), "{type_of:elem}");
 }
+
+#[test]
+fn a_class_in_the_file_does_not_silence_a_rule() {
+    let rule = rf::compile_rule(&json::parse(PLUS_ONE).unwrap(), "").unwrap();
+    for record in ["", "struct A { int a; };\n", "class A { public: int a; };\n", "class A;\n"] {
+        assert_eq!(rule.apply(&format!("{record}void f(int i) {{\n    i = i + 1;\n}}\n"), "f", "", "").len(), 1, "{record}");
+    }
+}
+
+#[test]
+fn a_class_lends_its_base_to_the_replacement() {
+    let rule = |base: &str| {
+        let text = r#"{"schema": 1, "id": "x", "description": "d", "families": ["x"], "archs": ["mips"], "sites": [{"match": "(?P<class>@IDENT@) \\*(?P<v>@IDENT@);", "replace": "{type_of:base} *{v};", "where": [{"derives_from": {"group": "class", "base": "BASE"}}]}], "children": {"all": "x"}}"#;
+        json::parse(&text.replace("BASE", base)).unwrap()
+    };
+    let read = rf::compile_rule(&rule(r"(?P<base>\\w+)"), "").unwrap();
+    for head in ["struct D : B {", "class D : public B {", "struct D : B, C {"] {
+        let out = read.apply(&format!("{head} int a; }};\nvoid f(void) {{\n    D *v;\n    g(v);\n}}\n"), "f", "", "");
+        assert!(out.len() == 1 && out[0].1.contains("    B *v;\n"), "{head} {out:?}");
+    }
+    assert!(read.apply("struct D { int a; };\nvoid f(void) {\n    D *v;\n    g(v);\n}\n", "f", "", "").is_empty());
+    let other = rf::compile_rule(&rule("(?P<base>Q)"), "").unwrap();
+    assert!(other.apply("struct D : B { int a; };\nvoid f(void) {\n    D *v;\n    g(v);\n}\n", "f", "", "").is_empty());
+}

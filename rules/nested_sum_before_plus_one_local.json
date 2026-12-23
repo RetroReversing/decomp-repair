@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "nested_sum_before_plus_one_local",
+  "description": "A sum of two bracketed parts plus one, multiplied inside a longer expression, `k * ((A) + (B) + 1)`: the sum goes first into the counter of a loop that has ended, as the source reuses a dead local. As a statement of its own the sum is added in the order written; a fresh local instead of the dead one changes nothing. An N64 track routine (KMC GCC 2.7.2 -O2): 50 -> 0.",
+  "families": [
+    "nested_sum_before_plus_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<before>\\bfor \\((?P<i>@IDENT@) = [^;\\n]*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<head>@IDENT@ = [^;\\n]*?\\* )\\((?P<sum>\\([^()\\n;]+\\) \\+ \\([^()\\n;]+\\)) \\+ (?P<k>\\d+)\\)(?P<rest>[^;\\n]*;)",
+      "replace": "{before}{lead}{i} = {sum};\n{lead}{head}({i} + {k}){rest}",
+      "where": [
+        {
+          "never_read_after": "i"
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{i}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "nested_sum_before_plus_one_local"
+  }
+}
