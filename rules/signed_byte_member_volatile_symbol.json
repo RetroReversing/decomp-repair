@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "signed_byte_member_volatile_symbol",
+  "description": "A signed cast of a record global's byte member, `(s8) R.m`, where the target loads a byte symbol of its own unsigned and sign-extends it with shifts (`lbu $v1, %lo(G)($v1); ...; sll $v1, $v1, 24; sra $v1, $v1, 24`): `(s8) G` with `extern volatile u8 G;`. m2c drafts the byte as a member of the nearest larger global. GCC's combine folds the load and the extension of a plain byte into one `lb`, but never merges a volatile memory reference; a volatile cast at the read does not do it (the address goes to a register), the declaration must say it. The scalar form is signed_byte_extern_volatile. KMC GCC 2.7.2 -O2, a 972-instruction N64 light and sprite pass: 1175 -> 0.",
+  "families": [
+    "signed_byte_member_volatile_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?:s8|signed char)\\)[ \\t]*(?P<g>@IDENT@\\.@IDENT@)\\b(?![ \\t]*(?:[\\[(.]|->))",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\((?P<sym>\\w+)\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P=r), (?P=r), 24\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sra (?P=r), (?P=r), 24$",
+          "unnamed_in_body": "sym"
+        }
+      ],
+      "replace": "(s8) {asm:sym}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*extern[ \\t]+volatile[ \\t]+u8[ \\t]+{asm:sym}[ \\t]*;",
+    "text": "extern volatile u8 {asm:sym};\n"
+  },
+  "children": {
+    "all": "signed_byte_member_volatile_symbol"
+  }
+}
