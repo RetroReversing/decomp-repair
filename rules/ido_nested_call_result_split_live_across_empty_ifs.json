@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ido_nested_call_result_split_live_across_empty_ifs",
+  "description": "In an if arm that sets two float outputs read after its else, `x = -f(g(args)) * k;` early in the arm and `y = ...;` last, where the target has one more float register in use than ours (the outputs one slot up, $f14/$f16 instead of $f12/$f14, and every ugen temporary after them shifted). uopt colours only values that live across blocks: split g's result into its own local and read y and x in empty ifs before x is set, so the result spans blocks (coloured $f12, tied to the argument) and the outputs' ranges start there; a further `if (x) {}` after the else puts them in the target's colouring order. The empty tests load nothing once as1 drops the dead loads. As `{ f32 t = g(args); if (y) {} if (x) {} x = -f(t) * k; ... y = ...; } } else {...} if (x) {}`. Case: a 180-instruction N64 object updater (ido-7.1 -O2 -mips2): 190 -> 0; without the trailing if 15, the result split at the function's head with the empty ifs 0, either empty read alone 185/190.",
+  "families": [
+    "ido_nested_call_result_split_live_across_empty_ifs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "neg.s",
+        "add.s",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<neg>-?)[ \\t]*(?P<outer>@IDENT@)[ \\t]*\\([ \\t]*(?P<inner>@IDENT@)[ \\t]*(?P<args>@PARENS@)[ \\t]*\\)(?P<tail>[^;{}]*);(?P<mid>[^{}]*?\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[^;{}]*;)(?P<ws>[ \\t]*\\n)(?P<cl>[ \\t]*)\\}(?P<els>[ \\t]*else[ \\t]*\\{@BODY@\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}f32 __split_{x} = {inner}{args};\n{lead}if ({y}) {} if ({x}) {}\n{lead}{x} = {neg}{outer}(__split_{x}){tail};{mid}\n{lead}}{ws}{cl}}{els}\n{cl}if ({x}) {}"
+    }
+  ],
+  "children": {
+    "all": "ido_nested_call_result_split_live_across_empty_ifs"
+  }
+}
