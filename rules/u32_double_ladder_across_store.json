@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "u32_double_ladder_across_store",
+  "description": "An unsigned value converted to double with the store of the same value between the conversion and its test, as m2c reads it from a branch delay slot: `d = (f64) x; p->count = x; if ((s32) x < 0) { d += K; }` (K is 2^32, the literal or the constant the target loads with ldc1) is the conversion `d = (f64) (u32) x;` followed by the store. unsigned_double_bias_fold wants the test straight after the conversion. x is a local or one field read through a macro, and the store writes exactly that value. Case: a KMC GCC 2.7.2 -g effect instance setup, 321 instructions, one of the steps to 0 (3810 -> 3420 alone on the saved best, 3690 -> 3300 after the call fix).",
+  "families": [
+    "u32_double_ladder_across_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bgez",
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<x>@IDENT@(?:\\([^;(){}]*\\))?)\\s*;(?P<store>\\s*(?:[^;={}\\n]+)=\\s*(?:\\(s32\\)\\s*)?(?P=x)\\s*;)\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>4294967296(?:\\.0*)?|@IDENT@)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^ldc1 \\$\\w+, %lo\\([A-Za-z_]\\w*\\)"
+        }
+      ],
+      "replace": "{lead}{d} = (f64) (u32) {x};{store}"
+    }
+  ],
+  "children": {
+    "all": "u32_double_ladder_across_store"
+  }
+}
