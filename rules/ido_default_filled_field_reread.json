@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "ido_default_filled_field_reread",
+  "description": "m2c's local for a field that a first-use test fills in, `v = p->t; if (v == 0.0f) { ..; p->t = n; ..; v = n; } d = (f64) (n - v); .. = (f64) v + ..`, dropped: the test and the reads after it read the field again. IDO -O2 keeps the field's value in one register over the test by itself and loads it again at the end of the arm (`lwc1 $fv1, 0x124($s0)` before the join), where the local's copy `v = n` is a register move or nothing. Uses of the local after its next assignment are left alone. An N64 C++ method (ido-7.1-ncc -O2 -mips2): 1197 -> 996 after `ido_call_before_float_difference_pair` (1747 -> 1831 without it).",
+  "families": [
+    "ido_default_filled_field_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@[ \\t]*(?:->|\\.)[ \\t]*@IDENT@)[ \\t]*;[ \\t]*\\n(?P<if>[ \\t]*if[ \\t]*\\([ \\t]*)(?P=v)(?P<cmp>[ \\t]*==[ \\t]*0(?:\\.0f?)?[ \\t]*\\)[ \\t]*\\{)(?P<arm>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?(?P=f)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*;(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=n)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<u1>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\b(?![ \\t]*=[^=])(?P<u2>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\b(?P=v)\\b(?![ \\t]*=[^=])(?=(?:(?!\\b(?P=v)\\b)[^{}])*?^[ \\t]*(?P=v)[ \\t]*=[^=])",
+      "replace": "{if}{f}{cmp}{arm}{close}{u1}{f}{u2}{f}"
+    }
+  ],
+  "children": {
+    "all": "ido_default_filled_field_reread"
+  }
+}
