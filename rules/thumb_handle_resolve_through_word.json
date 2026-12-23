@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_resolve_through_word",
+  "description": "Two heap handles resolved one after the other through their own pointers (`p = (T *)h; if (p != NULL) p = (T *)(*(u16 *)p + base);`) where the target keeps the first in a low register and the second in a high one (old_agbcc). The pair site resolves the first in place with a dead bit 16 test and the second through a word local of its own (a GBA object with two linked actors: 2730 -> 10, where either resolve alone gives 30 or worse); the single site moves one resolve through a word local (2730 -> 30).",
+  "families": [
+    "thumb_handle_resolve_through_word",
+    "thumb_handle_resolve_through_word_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead1>^[ \\t]*)(?P<var1>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<type1>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<src1>@IDENT@)[ \\t]*;[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=var1)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\)[ \\t\\n]*(?P=var1)[ \\t]*=[ \\t]*\\([ \\t]*(?P=type1)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=var1)[ \\t]*\\+[ \\t]*(?P<base1>@IDENT@)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P<lead2>^[ \\t]*)(?P<var2>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<type2>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<src2>@IDENT@)[ \\t]*;[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=var2)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\)[ \\t\\n]*(?P=var2)[ \\t]*=[ \\t]*\\([ \\t]*(?P=type2)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=var2)[ \\t]*\\+[ \\t]*(?P<base2>@IDENT@)[ \\t]*\\)[ \\t]*;(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base1",
+            "from": [
+              "var1",
+              "src1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "var1",
+            "from": [
+              "var2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead1}{var1} = ({type1} *){src1};\n{lead1}if ({var1} != 0) {\n{lead1}    {var1} = ({type1} *)(u32)*(u16 *){var1};\n{lead1}    if ((u32){var1} & 0x10000) {var1} = 0;\n{lead1}    {var1} = ({type1} *)((u32){var1} + {base1});\n{lead1}}\n{lead2}{\n{lead2}    u32 resolved_{var2} = (u32){src2};\n{lead2}    if (resolved_{var2}) {\n{lead2}        resolved_{var2} = *(u16 *)resolved_{var2};\n{lead2}        if (resolved_{var2} & 0x10000) resolved_{var2} = 0;\n{lead2}        resolved_{var2} += {base2};\n{lead2}    }\n{lead2}    {var2} = ({type2} *)resolved_{var2};\n{lead2}}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<type>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<src>@IDENT@)[ \\t]*;[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\)[ \\t\\n]*(?P=var)[ \\t]*=[ \\t]*\\([ \\t]*(?P=type)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "var",
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 resolved_{var} = (u32){src};\n{lead}    if (resolved_{var}) {\n{lead}        resolved_{var} = *(u16 *)resolved_{var};\n{lead}        resolved_{var} += {base};\n{lead}    }\n{lead}    {var} = ({type} *)resolved_{var};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_resolve_through_word",
+    "each": {
+      "family": "thumb_handle_resolve_through_word_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
