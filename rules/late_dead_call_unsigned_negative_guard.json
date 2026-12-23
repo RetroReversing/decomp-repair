@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "late_dead_call_unsigned_negative_guard",
+  "description": "IDO -O2: a frame with `sw $ra` and no jal, where `if (0) f(p);` gives a leaf (uopt drops the call before it decides the frame). A test that is false only once uopt folds it, an unsigned value below zero, keeps the frame: `if ((unsigned int) p < 0) { f(p); }`. When the target also stores `$a0` to its home and still uses `$a0` (no reload), the parameter's address escaped: the call took `&p`. Case: a 9-instruction N64 setter (`sw $ra; sw $a0, 0x18($sp); li; sb 0x24($a0)`) under ido-7.1 -O2 -mips2, 110 -> 0, where every `if (0)`, `&& 0` and -O1 -g3 spelling kept a reload (105) or lost the frame (810). The guard is scaffolding for a disabled call whose test the target cannot show.",
+  "families": [
+    "late_dead_call_unsigned_negative_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sw",
+          "argc": 2,
+          "arg0": "$ra"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*0\\s*\\)\\s*(?=\\{?\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\))(?:\\{\\s*(?P=f)\\s*\\(\\s*(?P=a)\\s*\\)\\s*;\\s*\\}|(?P=f)\\s*\\(\\s*(?P=a)\\s*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bjal)[\\s\\S]*\\bsw \\$a0, 0x\\w+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "if ((unsigned int) {a} < 0) { {f}(&{a}); }"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*0\\s*\\)\\s*(?=\\{?\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P<a>@IDENT@)\\s*\\))(?:\\{\\s*(?P=f)\\s*\\(\\s*(?P=a)\\s*\\)\\s*;\\s*\\}|(?P=f)\\s*\\(\\s*(?P=a)\\s*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bjal)(?![\\s\\S]*\\bsw \\$a0, )[\\s\\S]*\\bsw \\$ra, "
+        }
+      ],
+      "replace": "if ((unsigned int) {a} < 0) { {f}({a}); }"
+    }
+  ],
+  "children": {
+    "all": "late_dead_call_unsigned_negative_guard"
+  }
+}

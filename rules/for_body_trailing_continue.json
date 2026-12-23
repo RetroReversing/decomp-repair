@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "for_body_trailing_continue",
+  "description": "IDO's as1 breaks scheduling ties by source line, and a for loop's step and strength-reduced test (`addiu` of the pointer, `sltu`, `bnez`) carry the line of the `for`, which is never later than the body's: the test is scheduled straight after the step, before the stores. A trailing `continue;` on its own line gives the step block that later line, so the first store goes between the step and the `sltu` (`addiu $t2; sh 0($t0); sltu; sh -2($t2); bnez; addiu $t0`). Case: a 25-instruction N64 framebuffer fill under ido-5.3 -O2 -mips2, 60 -> 0; no statement order, declaration order, type or other loop form moves the `sltu` (a `while` or `do` loop gets the late line but stops folding the end pointer, a literal bound unrolls). Offered for a for loop whose body has no blocks and no jump.",
+  "families": [
+    "for_body_trailing_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sltu"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for\\s*\\([^{};]*;[^{};]*;[^{};]*\\)\\s*\\{)(?P<body>(?:(?!\\bcontinue\\b|\\bbreak\\b|\\breturn\\b|\\bgoto\\b)[^{}])*?;)(?P<tail>[ \\t]*\\n?[ \\t]*\\})",
+      "replace": "{lead}{head}{body}\n{lead}    continue;{tail}"
+    }
+  ],
+  "children": {
+    "all": "for_body_trailing_continue"
+  }
+}
