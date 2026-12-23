@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "m2c_suffix_stage_into_product",
+  "families": [
+    "m2c_suffix_stage_into_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 501,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>(?P<base>var_[a-z]+\\d+)_\\d+)\\s*=\\s*(?P<a>[^;{}]+?)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]+)(?P<cond>if\\s*\\((?:(?!\\b(?:(?P=t)|(?P=base))\\b)[^;{}])*\\))\\s*\\{\\s*(?P=t)\\s*=\\s*(?P<b>(?:(?!\\b(?:(?P=t)|(?P=base))\\b)[^;{}])+?)\\s*;\\s*\\}[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=t)|(?P=base))\\b|\\b(?:goto|return|break|continue)\\b)[\\s\\S])*?)^(?P<l3>[ \\t]+)(?P=base)\\s*=(?!=)\\s*(?P<pre>(?:(?!\\b(?:(?P=base))\\b)[^;{}])*?)\\b(?P=t)\\b(?P<post>(?:(?!\\b(?:(?P=t)|(?P=base))\\b)[^;{}])*);(?![\\s\\S]*?\\b(?P=t)\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{base} = {a};\n{lead2}{cond} {\n{lead2}    {base} = {b};\n{lead2}}\n{mid}{l3}{base} = {pre}{base}{post};"
+    }
+  ],
+  "children": {
+    "all": "m2c_suffix_stage_into_product"
+  }
+}

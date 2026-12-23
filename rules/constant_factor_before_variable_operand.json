@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "constant_factor_before_variable_operand",
+  "families": [
+    "constant_factor_before_variable_operand",
+    "constant_factor_before_variable_operand_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=(?:if\\s*\\([^;{}]*\\)\\s*\\{\\s*)?(?P<y>@IDENT@)\\s*=[\\s\\S]*?^[ \\t]+(?P<x>(?!(?P=y)\\b)@IDENT@)\\s*=\\s*(?P<k>\\d+\\.\\d*f?)\\s*\\*\\s*(?P=y)\\s*;)(?P<def>(?:if\\s*\\((?:(?!\\b(?P=x)\\b)[^;{}])*\\)\\s*\\{\\s*(?P=y)\\s*=(?:(?!\\b(?P=x)\\b)[^;{}])*;\\s*\\}\\s*else\\s*\\{\\s*(?P=y)\\s*=(?:(?!\\b(?P=x)\\b)[^;{}])*;\\s*\\}|(?P=y)\\s*=(?!=)(?:(?!\\b(?P=x)\\b)[^;{}])*\\?(?:(?!\\b(?P=x)\\b)[^;{}])*;))(?P<mid>(?:(?!\\b(?P=x)\\b|\\b(?:goto|return|break|continue)\\b|[{}]|\\b(?P=y) =(?!=))[\\s\\S])*?)^(?P<l2>[ \\t]+)(?P=x)\\s*=\\s*(?P=k)\\s*\\*\\s*(?P=y)\\s*;",
+      "where": [
+        {
+          "asm_matches": "\\bmul\\.[sd] "
+        }
+      ],
+      "replace": "{lead}{x} = {k};\n{lead}{def}{mid}{l2}{x} *= {y};"
+    }
+  ],
+  "children": {
+    "all": "constant_factor_before_variable_operand",
+    "each": {
+      "family": "constant_factor_before_variable_operand_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

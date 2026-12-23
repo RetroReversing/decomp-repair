@@ -79,3 +79,33 @@ fn a_hi_literal_pointer_arm_reads_the_symbol() {
     let low = HI_ARM.replace("0x80020000", "0x80023400");
     assert!(registry::run("rule:hi_literal_pointer_arm", &Context::new(&low, "h").with("asm", Value::str(HI_ASM.replace("0x80020000", "0x80023400")))).unwrap().is_empty());
 }
+
+#[test]
+fn a_constant_factor_is_set_before_the_variable_operand() {
+    use decomprepair_core::value::Value;
+    let src = "void f(f32 dist, f32 range) {\n    f32 ratio;\n    f32 wide;\n\n    if (dist > 0.0f) {\n        ratio = (range - dist) / range;\n    } else {\n        ratio = 1.0f;\n    }\n    use(ratio);\n    wide = 0.5f * ratio;\n    send(wide);\n}\n";
+    let ctx = Context::new(src, "f").with("asm", Value::str("mul.s $f0, $f0, $f2\n"));
+    let out = registry::run("rule:constant_factor_before_variable_operand", &ctx).expect("the rule runs");
+    assert_eq!(out.len(), 1, "{out:?}");
+    let want = src.replace("    if (dist", "    wide = 0.5f;\n    if (dist").replace("wide = 0.5f * ratio;", "wide *= ratio;");
+    assert_eq!(out[0].1, want);
+    // the product's variable read between the two places: setting it early would change that read
+    let read = src.replace("use(ratio);", "use(wide);");
+    let ctx = Context::new(&read, "f").with("asm", Value::str("mul.s $f0, $f0, $f2\n"));
+    assert!(registry::run("rule:constant_factor_before_variable_operand", &ctx).unwrap().is_empty());
+}
+
+#[test]
+fn a_suffixed_float_local_staged_into_its_base() {
+    use decomprepair_core::value::Value;
+    let src = "void g(s32 flags, f32 ratio) {\n    f32 var_ft0;\n    f32 var_ft0_2;\n\n    var_ft0_2 = 0.5f;\n    if (flags & 1) {\n        var_ft0_2 = -0.5f;\n    }\n    use(flags);\n    var_ft0 = ratio * var_ft0_2;\n    send(var_ft0);\n}\n";
+    let ctx = Context::new(src, "g").with("asm", Value::str("mul.s $f0, $f0, $f2\n"));
+    let out = registry::run("rule:m2c_suffix_stage_into_product", &ctx).expect("the rule runs");
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(!out[0].1.contains("var_ft0_2"), "{}", out[0].1);
+    assert!(out[0].1.contains("var_ft0 = ratio * var_ft0;"), "{}", out[0].1);
+    // the base read between the two places holds another value: no merge
+    let read = src.replace("use(flags);", "use(var_ft0);");
+    let ctx = Context::new(&read, "g").with("asm", Value::str("mul.s $f0, $f0, $f2\n"));
+    assert!(registry::run("rule:m2c_suffix_stage_into_product", &ctx).unwrap().is_empty());
+}
