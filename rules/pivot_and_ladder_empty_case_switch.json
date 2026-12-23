@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "pivot_and_ladder_empty_case_switch",
+  "description": "m2c's ladder for a switch whose pivot is tested first and whose case just above the pivot is empty (`li B; beq; slti K+1; beqz end; li A; bne end`): `if (k != B) { if ((k < C) && (k == A)) { a } } else { b }` written as `switch (k) { case A: a break; case C: break; case B: b break; }`. GCC deletes the empty case's own test but keeps the range check. compare_pivot_three_case_switch takes the ladder where the third case has a body. Case: a 78-instruction N64 attract-mode timer (KMC GCC 2.7.2 -O2 -g): 1270 with the switch alone, then 0 with goto_chain_tail_literal_copy and mask_local_retype.",
+  "families": [
+    "pivot_and_ladder_empty_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<k>@IDENT@) != (?P<b>(?:0x)?[0-9A-Fa-f]+)\\) \\{[ \\t]*\\n(?P<j>[ \\t]+)if \\(\\((?:\\(s32\\) )?(?P=k) < (?P<c>(?:0x)?[0-9A-Fa-f]+)U?\\) && \\((?P=k) == (?P<a>(?:0x)?[0-9A-Fa-f]+)\\)\\) \\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|case|default)\\b|^(?P=j)\\})[\\s\\S])*)^(?P=j)\\}[ \\t]*\\n(?P=i)\\} else \\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|case|default)\\b|^(?P=i)\\})[\\s\\S])*)^(?P=i)\\}",
+      "replace": "{i}switch ({k}) {\n{i}case {a}:\n{ab}{i}    break;\n{i}case {c}:\n{i}    break;\n{i}case {b}:\n{bb}{i}    break;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "pivot_and_ladder_empty_case_switch"
+  }
+}
