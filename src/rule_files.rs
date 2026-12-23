@@ -254,7 +254,13 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     let template: Vec<char> = template.chars().collect();
     let mut nearest = vec![];
     if let Some(spec) = site.get("nearest") {
-        nearest = nearest_problems(spec, &mut compiled);
+        let (found, lent) = nearest_problems(spec, &compiled);
+        nearest = found;
+        // only the names are asked for below: empty groups at the end stand for the ones the nearest match lends
+        let lent: String = lent.iter().map(|name| format!("(?P<{name}>)")).collect();
+        if let Ok(both) = compile(&format!("{expanded}{lent}")) {
+            compiled = both;
+        }
         if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
             nearest.push("\"nearest\" is for a site in the body".into());
         }
@@ -337,24 +343,25 @@ fn group_known(v: &Json, compiled: &Regex) -> bool {
     v.as_str().map_or(false, |g| compiled.names.contains_key(g))
 }
 
-/// `"nearest": regex`: what `asm_matches` asks of its pattern, asked of one on the body; its named groups, which must be
-/// new, are added to the site's.
-fn nearest_problems(spec: &Json, compiled: &mut Regex) -> Vec<String> {
-    let expanded = spec.as_str().map(|p| Json::Str(p.replace("@IDENT@", "[A-Za-z_]\\w*")));
+/// `"nearest": regex`: what `asm_matches` asks of its pattern, asked of one on the body. Also the named groups it adds to
+/// the site's, which must be new.
+fn nearest_problems(spec: &Json, compiled: &Regex) -> (Vec<String>, Vec<String>) {
+    let expanded = spec.as_str().map(|p| Json::Str(rules::expand(p)));
     let mut out: Vec<String> = asm_matches_problems(expanded.as_ref().unwrap_or(spec), compiled)
         .into_iter()
         .map(|p| p.replace("asm_matches", "nearest").replace("the target's assembly", "the function's body before the site"))
         .collect();
-    if out.is_empty() {
-        let filled = rules::fill_asm_slots(&chars(&rules::expand(spec.as_str().unwrap_or(""))), |_| vec!['x']);
-        let Ok(p) = Regex::new(&filled, MULTILINE) else { return vec!["\"nearest\" is not a valid regular expression".into()] };
-        for (name, &group) in &p.names {
-            if compiled.names.insert(name.clone(), group).is_some() {
-                out.push(format!("\"nearest\" captures {{{name}}}, which \"match\" already has a group for"));
-            }
-        }
+    if !out.is_empty() {
+        return (out, vec![]);
     }
-    out
+    let filled = rules::fill_asm_slots(&chars(&rules::expand(spec.as_str().unwrap_or(""))), |_| vec!['x']);
+    let Ok(p) = Regex::new(&filled, MULTILINE) else { return (vec!["\"nearest\" is not a valid regular expression".into()], vec![]) };
+    let mut lent: Vec<String> = p.names.keys().cloned().collect();
+    lent.sort();
+    for name in lent.iter().filter(|name| compiled.names.contains_key(*name)) {
+        out.push(format!("\"nearest\" captures {{{name}}}, which \"match\" already has a group for"));
+    }
+    (out, lent)
 }
 
 fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
