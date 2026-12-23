@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "eq_or_ne_arm_calls_switch",
+  "description": "m2c's `if (((t = E) == A) || (t != B)) { v1 = C; [lit = ADDR;] X = f(v1, ..); } else { v2 = D; X = f(v2, ..); }` (agbcc / old_agbcc): the source was a `switch` with `case A: default:` sharing an arm, the argument picked in the arms and one call after it. The literal m2c assigns in the first arm only (the other arm reads it unset) moves ahead of the switch. Only together: a switch with a call per arm is worse (490 -> 750), and every `if` form of one call stays at 1175 or more. Case: a GBA object's setup, old_agbcc -O2, 490 -> 0.",
+  "families": ["eq_or_ne_arm_calls_switch"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\(\\((?P<t>@IDENT@) = (?P<e>[^\\n;{}]+?)\\) == (?P<k1>0x[0-9A-Fa-f]+|\\d+)\\) \\|\\| \\((?P=t) != (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\)\\)\\s*\\{\\s*s32 (?P<v1>@IDENT@);\\s*(?P=v1) = (?P<c>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<lit>(?:@IDENT@ = (?:0x[0-9A-Fa-f]+|\\d+);)?)\\s*(?P<lhs>[^\\n;{}]+?) = (?P<f>@IDENT@)\\((?P=v1)(?P<rest>(?:, [^\\n;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{\\s*s32 (?P<v2>@IDENT@);\\s*(?P=v2) = (?P<d>0x[0-9A-Fa-f]+|\\d+);\\s*(?P=lhs) = (?P=f)\\((?P=v2)(?P=rest)\\);\\s*\\}",
+      "replace": "{ind}{lit}\n{ind}{\n{ind}    s32 {v1};\n{ind}    switch (({t} = {e})) {\n{ind}    case {k1}:\n{ind}    default:\n{ind}        {v1} = {c};\n{ind}        break;\n{ind}    case {k2}:\n{ind}        {v1} = {d};\n{ind}        break;\n{ind}    }\n{ind}    {lhs} = {f}({v1}{rest});\n{ind}}"
+    }
+  ],
+  "children": {"all": "eq_or_ne_arm_calls_switch"}
+}
