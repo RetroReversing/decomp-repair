@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "seeded_clamp_ternary",
+  "description": "A float max or min that m2c drafts as a seeded `if`, `v = A; if (v < B) { v = B; }` (also `>`, `<=`, `>=`, with or without braces), written as the conditional expression with its operands mirrored, `v = (B > A) ? B : A;`. Same value: the test is the same comparison turned round, and both operands are plain reads (a name, one member, one subscript without calls, assignments or steps) that `v` does not appear in. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) loads B first for the conditional expression and A first for the seeded `if`, so the `c.lt.s`/`bc1tl; mov.s` select's two loads come out in the target's order only from the mirrored form (`lwc1 $f2, 0($v1); lwc1 $f0, 4($v1); c.lt.s $f0, $f2`). Case: a 317-instruction racer setup of an N64 racing game, the larger of two half-extents squared into a length: 35 -> 0 as the last step after call_into_arms and embedded_assign_first_use (the unmirrored `(A < B) ? B : A` 15 better than the `if`, the mirrored one 35). Offered only where the target compares floats.",
+  "families": [
+    "seeded_clamp_ternary",
+    "seeded_clamp_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?);\\n[ \\t]*if \\((?P=v) < (?P<b>(?![^)\\n]*\\b(?P=v)\\b)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?)\\) (?:\\{\\s*(?P=v) = (?P=b);\\s*\\}|(?P=v) = (?P=b);)(?!\\s*else\\b)",
+      "replace": "{lead}{v} = ({b} > {a}) ? {b} : {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?);\\n[ \\t]*if \\((?P=v) > (?P<b>(?![^)\\n]*\\b(?P=v)\\b)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?)\\) (?:\\{\\s*(?P=v) = (?P=b);\\s*\\}|(?P=v) = (?P=b);)(?!\\s*else\\b)",
+      "replace": "{lead}{v} = ({b} < {a}) ? {b} : {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?);\\n[ \\t]*if \\((?P=v) <= (?P<b>(?![^)\\n]*\\b(?P=v)\\b)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?)\\) (?:\\{\\s*(?P=v) = (?P=b);\\s*\\}|(?P=v) = (?P=b);)(?!\\s*else\\b)",
+      "replace": "{lead}{v} = ({b} >= {a}) ? {b} : {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?);\\n[ \\t]*if \\((?P=v) >= (?P<b>(?![^)\\n]*\\b(?P=v)\\b)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[[^\\[\\]\\n;()=+-]+\\])?)\\) (?:\\{\\s*(?P=v) = (?P=b);\\s*\\}|(?P=v) = (?P=b);)(?!\\s*else\\b)",
+      "replace": "{lead}{v} = ({b} <= {a}) ? {b} : {a};"
+    }
+  ],
+  "children": {
+    "all": "seeded_clamp_ternary",
+    "each": {
+      "family": "seeded_clamp_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
