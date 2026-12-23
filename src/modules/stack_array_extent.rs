@@ -24,6 +24,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
         r"^([ \t]*)([A-Za-z_]\w*)\s+(sp([0-9A-Fa-f]+))\s*\[\s*(0x[0-9A-Fa-f]+|\d+)\s*\]\s*;",
     );
     let mut result: Vec<(S, S)> = vec![];
+    let mut padded: Vec<(S, S)> = vec![];
     for hit in finditer(&array, &clean, opening, end) {
         let g = |k: usize| &clean[hit[2 * k].unwrap()..hit[2 * k + 1].unwrap()];
         let (var, off_text, count_text) = (g(3), g(4), g(5));
@@ -43,6 +44,13 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
         }
         let Some(&later) = marks.iter().find(|&&m| m >= offset + count * size) else { continue };
         let room = later - offset;
+        // Filler m2c declared after the buffer that is as long as the gap under it (`spNN - 0x10`, above the outgoing
+        // arguments) goes above it, with the buffer the frame's room or two words short of it (-g keeps 8 bytes).
+        if room <= 0x400 {
+            if let Some(children) = pad_above(source, &clean, hit[0].unwrap(), end, offset, (hit[10].unwrap(), hit[11].unwrap()), room / size, 8 / size) {
+                padded.extend(children);
+            }
+        }
         if room > 0x400 || room / size <= count {
             continue;
         }
@@ -56,11 +64,55 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
                 return Some(result);
             }
         }
+        let short = room / size - 8 / size;
+        if short > count + 4 {
+            let mut text = source[..c0].to_vec();
+            text.extend(short.to_string().chars());
+            text.extend_from_slice(&source[c1..]);
+            result.push((FAMILY.chars().collect(), text));
+        }
     }
     if let Some(child) = address_scalars(source, &clean, opening, end, &marks) {
+        // The buffer it just sized may still have m2c's filler after it: offer the filler moved above it too.
+        for more in variants(&child, name, asm).unwrap_or_default() {
+            if more.1 != child && !padded.contains(&more) {
+                padded.push(more);
+            }
+        }
         result.insert(0, (FAMILY.chars().collect(), child));
     }
+    for child in padded {
+        if !result.contains(&child) {
+            result.push(child);
+        }
+    }
     Some(result)
+}
+
+/// The buffer declared at `at` (its count at `extent`) with the later `pad[K]` of exactly `offset - 0x10` bytes moved
+/// above it, sized `short` words under `words` and at `words`.
+#[allow(clippy::too_many_arguments)]
+fn pad_above(source: &[char], clean: &[char], at: usize, end: usize, offset: i128, extent: (usize, usize), words: i128, short: i128) -> Option<Vec<(S, S)>> {
+    let pad = re_m(r"^[ \t]*(?:s32|u32|int)\s+pad\w*\s*\[\s*(0x[0-9A-Fa-f]+|\d+)\s*\]\s*;[ \t]*\n");
+    let hit = finditer(&pad, clean, extent.1, end)
+        .into_iter()
+        .find(|h| int0(&clean[h[2].unwrap()..h[3].unwrap()]).ok().map_or(false, |n| 4 * n == offset - 0x10))?;
+    let (from, to) = (hit[0]?, hit[1]?);
+    let line = clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+    let mut children = vec![];
+    for wanted in [words - short, words] {
+        if wanted < 1 {
+            continue;
+        }
+        let mut text = source[..line].to_vec();
+        text.extend_from_slice(&source[from..to]);
+        text.extend_from_slice(&source[line..extent.0]);
+        text.extend(wanted.to_string().chars());
+        text.extend_from_slice(&source[extent.1..from]);
+        text.extend_from_slice(&source[to..]);
+        children.push((FAMILY.chars().collect(), text));
+    }
+    Some(children)
 }
 
 /// A text buffer m2c declared as one scalar (`u8 sp18;`, then only `&sp18` handed to calls) is an array that runs to
@@ -135,6 +187,13 @@ mod tests {
         let src = "void f(void)\n{\n    u8 sp18;\n    u8 sp118;\n    u32 sp218;\n\n    g(&sp18);\n    p = (s8 *) &sp118;\n    h(1, &sp218);\n}\n";
         let want = "void f(void)\n{\n    u8 sp18[0x100];\n    u8 sp118[0x100];\n    u32 sp218;\n\n    g(sp18);\n    p = (s8 *) sp118;\n    h(1, &sp218);\n}\n";
         assert_eq!(run(src, ASM), vec![want.to_string()]);
+    }
+
+    #[test]
+    fn filler_after_the_buffer_moves_above_it() {
+        let src = "void f(void)\n{\n    s32 sp38[30];\n    void *p;\n    s32 pad[10];\n\n    g(sp38);\n}\n";
+        let want = "void f(void)\n{\n    s32 pad[10];\n    s32 sp38[28];\n    void *p;\n\n    g(sp38);\n}\n";
+        assert!(run(src, "addiu $a0, $sp, 0x38\nsw $s0, 0xB0($sp)\n").contains(&want.to_string()));
     }
 
     #[test]

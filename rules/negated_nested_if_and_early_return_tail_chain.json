@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "negated_nested_if_and_early_return_tail_chain",
+  "description": "`else { if (!c) x = k; else x = a; }` and a tail of early returns, written back as one if / else-if / else chain: the target's block layout. Alone it can score worse, so both rewrites are also one child.",
+  "families": [
+    "negated_nested_if_and_early_return_tail_chain",
+    "negated_nested_if_and_early_return_tail_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "\\} else \\{\\s*if \\(!\\((?P<c>[^;{}]+)\\)\\) \\{(?P<i>\\s*)(?P<x>[^;{}=]+?) = (?P<k>[^;{}]+);\\s*\\} else \\{\\s*(?P=x) = (?P<a>[^;{}]+);(?P<e>\\s*)\\}\\s*\\}",
+      "replace": "} else if ({c}) {{i}{x} = {a};\n    } else {{i}{x} = {k};{e}}"
+    },
+    {
+      "match": "return;(?P<i>\\s*)\\}\\s*if \\((?P<c>[^;{}]+)\\) \\{\\s*(?P<x>\\w+\\((?P<p>\\w+), (?P<o>\\w+)\\)) = (?P<a>[^;{}]+f);\\s*return;\\s*\\}\\s*\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ (?P=o)\\) = 0;(?P<t>\\s*)\\}[ \\t]*$",
+      "replace": "}{i}else if ({c}) {{i}    {x} = {a};{i}} else {{i}    {x} = 0.0f;{i}}{t}}"
+    }
+  ],
+  "children": {
+    "all": "negated_nested_if_and_early_return_tail_chain",
+    "each": {
+      "family": "negated_nested_if_and_early_return_tail_chain_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
