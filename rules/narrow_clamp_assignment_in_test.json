@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "narrow_clamp_assignment_in_test",
+  "description": "A narrow local set and then clamped into a store, `v = E; L = (v > K) ? K : v;` (or the same as an if/else of two stores), written with the assignment inside the test: `L = ((v = E) > K) ? K : v;`. Under KMC GCC 2.7.2 -O2 fold turns `(v > K) ? K : v` on an s16/u16/s8/u8 local into a MIN_EXPR, expanded through a temporary with one store at the join; the target stores in each arm (through an address register hoisted out of the loop) and keeps a narrow copy of E beside the compared value, which is what the COND_EXPR over an assignment expression gives, since its compared operand is no longer the arm's operand. v keeps its value for later reads. Case: an N64 racing game's engine-sound update, five sites (1430 -> 0 with all; the library's best without it was 1440, v widened to int).",
+  "families": [
+    "narrow_clamp_assignment_in_test",
+    "narrow_clamp_assignment_in_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}?=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>(?:(?!\\b(?P=v)\\b)[^;{}?=\\n])+?)\\s*=\\s*\\(\\s*(?P=v)\\s*(?P<op>[<>]=?)\\s*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\?\\s*(?P=k)\\s*:\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|u16|s8|u8|short|unsigned short|signed char|unsigned char|char)"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = (({v} = {e:strip}) {op} {k}) ? {k} : {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}?=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*(?P<op>[<>]=?)\\s*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P<lhs>(?:(?!\\b(?P=v)\\b)[^;{}?=\\n])+?)\\s*=\\s*(?P=k)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lhs)\\s*=\\s*(?P=v)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|u16|s8|u8|short|unsigned short|signed char|unsigned char|char)"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = (({v} = {e:strip}) {op} {k}) ? {k} : {v};"
+    }
+  ],
+  "children": {
+    "all": "narrow_clamp_assignment_in_test",
+    "each": {
+      "family": "narrow_clamp_assignment_in_test_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "spilled_narrow_param_signed",
+  "description": "An unsigned narrow parameter (u8/u16) whose spill slot the target reloads and then shifts left before using it (`sb $a1, 0x1F($sp)` ... `lbu $a3, 0x1F($sp); sll $v0, $a3, 24`), written as the signed type (s8/s16). Under KMC GCC 2.7.2 -O2 a parameter that loses its register is reloaded with a zero-extending load whatever its sign; an unsigned one is then used as it is, while a signed one is sign-extended or tested through the shift. Case: an N64 racing game's engine-sound update, a `!= 0` test of its second parameter (105 -> 0; no library family changed the sign).",
+  "families": [
+    "spilled_narrow_param_signed",
+    "spilled_narrow_param_signed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bu8(?P<sp>\\s+)(?P<p>@PARAM0@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sb \\$a0, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lbu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 24$"
+        }
+      ],
+      "replace": "s8{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16(?P<sp>\\s+)(?P<p>@PARAM0@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sh \\$a0, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lhu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "s16{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu8(?P<sp>\\s+)(?P<p>@PARAM1@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sb \\$a1, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lbu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 24$"
+        }
+      ],
+      "replace": "s8{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16(?P<sp>\\s+)(?P<p>@PARAM1@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sh \\$a1, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lhu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "s16{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu8(?P<sp>\\s+)(?P<p>@PARAM2@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sb \\$a2, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lbu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 24$"
+        }
+      ],
+      "replace": "s8{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16(?P<sp>\\s+)(?P<p>@PARAM2@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sh \\$a2, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lhu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "s16{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu8(?P<sp>\\s+)(?P<p>@PARAM3@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sb \\$a3, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lbu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 24$"
+        }
+      ],
+      "replace": "s8{sp}{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16(?P<sp>\\s+)(?P<p>@PARAM3@)\\b",
+      "where": [
+        {
+          "asm_matches": "^sh \\$a3, (?P<o>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lhu (?P<r>\\$\\w+), (?P=o)\\(\\$sp\\)\\nsll \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "s16{sp}{p}"
+    }
+  ],
+  "children": {
+    "all": "spilled_narrow_param_signed",
+    "each": {
+      "family": "spilled_narrow_param_signed_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
