@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "id": "guarded_pointer_table_cursor_for",
+ "description": "m2c's walk over a table of pointers beside a counter, `i = 0; if (n != 0) { p = &D; do { x = *p; ...; i += 1; p += 1; } while (i < (u32) n); }`, written as the loop it came from, `for (i = 0; i < (u32) n; i++) { x = ((T *) &D)[i]; ... }`, T the cursor's element type (m2c declares the table as one scalar, so no array rewrite sees it). The counted pre-test `for` keeps 8 more bytes of frame and loop.c makes the target's cursor itself. Case: a 63-instruction N64 effect-slot starter (KMC GCC 2.7.2 -O2 -g): after three library steps 69 -> 75, then two more library steps 0.",
+ "families": [
+  "guarded_pointer_table_cursor_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "(?P<decl>(?P<t>@IDENT@[ \\t*]*?)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)\\s*;)(?P<gap>[\\s\\S]*?)^(?P<ind>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=c)\\b|\\b(?:if|for|while|do|switch|return|goto)\\b)[^{}])*?)[ \\t]*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P=p)\\s*=\\s*(?:\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*)?&\\s*(?P<g>@IDENT@)\\s*;\\s*do\\s*\\{[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;[ \\t]*\\n(?P<body>(?:(?!\\b(?P=p)\\b|\\bcontinue\\b)[\\s\\S])*?)\\n[ \\t]*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=c)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*(?P=n)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "c",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "c",
+       "x",
+       "n",
+       "g"
+      ]
+     }
+    }
+   ],
+   "replace": "{decl}{gap}{mid}{ind}for ({c} = 0; {c} < (u32) {n}; {c}++) {\n{ind}    {x} = (({t} *) &{g})[{c}];\n{body}\n{ind}}"
+  },
+  {
+   "match": "(?P<decl>(?P<t>@IDENT@[ \\t*]*?)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)\\s*;)(?P<gap>[\\s\\S]*?)^(?P<ind>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=c)\\b|\\b(?:if|for|while|do|switch|return|goto)\\b)[^{}])*?)[ \\t]*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P=p)\\s*=\\s*(?:\\(\\s*(?P=t)\\s*\\*\\s*\\)\\s*)?&\\s*(?P<g>@IDENT@)\\s*;\\s*do\\s*\\{[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;[ \\t]*\\n(?P<body>(?:(?!\\b(?P=p)\\b|\\bcontinue\\b)[\\s\\S])*?)\\n[ \\t]*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=c)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*(?P=n)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "c",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "c",
+       "x",
+       "n",
+       "g"
+      ]
+     }
+    }
+   ],
+   "replace": "{decl}{gap}{mid}{ind}for ({c} = 0; {c} < (u32) {n}; {c}++) {\n{ind}    {x} = (({t} *) &{g})[{c}];\n{body}\n{ind}}"
+  }
+ ],
+ "children": {
+  "all": "guarded_pointer_table_cursor_for"
+ }
+}
