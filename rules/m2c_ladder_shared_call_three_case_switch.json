@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_ladder_shared_call_three_case_switch",
+  "families": [
+    "m2c_ladder_shared_call_three_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<t>@IDENT@)\\s*==\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<p>[^;{}=]+);\\s*(?P<a>@IDENT@)\\s*=\\s*(?P<x1>[^;{}]+);\\s*goto\\s+(?P<l>@IDENT@);\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<k0>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=p);\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<s>[^{}]+?;)\\s*\\}\\s*else\\s*\\{\\s*(?P=a)\\s*=\\s*(?P<x2>[^;{}]+);\\s*goto\\s+(?P=l);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=p);\\s*(?P=a)\\s*=\\s*(?P<x0>[^;{}]+);\\s*(?P=l):\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*,\\s*(?P=a)\\s*\\);\\s*(?P=s)\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1",
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}switch ({t}) {\n{lead}case {k0}:\n{lead}    {f}({p:strip}, {x0:strip});\n{lead}    break;\n{lead}case {k1}:\n{lead}    {f}({p:strip}, {x1:strip});\n{lead}    break;\n{lead}case {k2}:\n{lead}    {f}({p:strip}, {x2:strip});\n{lead}    break;\n{lead}}\n{lead}{s}",
+      "must_vanish": [
+        "v",
+        "a"
+      ],
+      "drop_unused": [
+        "v",
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_ladder_shared_call_three_case_switch"
+  }
+}
