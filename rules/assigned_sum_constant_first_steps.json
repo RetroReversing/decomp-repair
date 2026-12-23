@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "assigned_sum_constant_first_steps",
+  "description": "A truncated float term plus a constant in one statement, `n = (s32) (v * K1) + K2;` on an integer local, written as the constant first and the term added: `n = K2; n += (s32) (v * K1);`. The same value. KMC GCC 2.7.2 then loads the constant into the local's own register early (into the delay slot of a clamp branch above it, the next step of constant_above_branch) and ends with `addu n, n, term` where the one-statement form gives `addiu n, term, K2`. Case: a 292-instruction N64 HUD gauge function, 800 -> 15 or below with the other steps.",
+  "families": ["assigned_sum_constant_first_steps"],
+  "archs": ["mips"],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<a>\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*@PARENS@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {"declared_type": {"group": "v", "kind": "integer"}},
+        {"group_lacks": {"group": "a", "word": "{v}"}}
+      ],
+      "replace": "{lead}{v} = {k};\n{lead}{v} += {a};"
+    }
+  ],
+  "children": {
+    "all": "assigned_sum_constant_first_steps",
+    "each": {"family": "assigned_sum_constant_first_steps", "when_sites_over": 1, "max": 6}
+  }
+}
