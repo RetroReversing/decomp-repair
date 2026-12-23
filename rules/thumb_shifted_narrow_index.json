@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_narrow_index",
+  "description": "m2c's offset of a narrow index, a word temporary holding it shifted up, `t = (u32) (x << 0x18);` read as `(t >> 0x17)`, written as what it is: a table at a literal address, `*(u16 *) (0x08022712 + (t >> 0x17))`, becomes `D_08022712[(u8) x]` with a block-scope `extern u16 D_08022712[];` (element from the cast, `<< 0x10` indices as `(u16) x`), any other sum `((u8) x * 2)`. Case: a GBA 19-instruction table bit test (old_agbcc -O1) from m2c's draft after local_index_inline: 210 with no child improving, 60 with this, then cast_only_param_narrow gives 0.",
+  "families": [
+    "thumb_shifted_narrow_index",
+    "thumb_shifted_narrow_index_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<e>u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*0x(?P<a>0[0-9A-F]{7})\\s*\\+\\s*\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0x18|24)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x18|24)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "declare": "extern {e} D_{a}[];",
+      "replace": "D_{a}[(u8) {x}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<e>u16|s16)\\s*\\*\\s*\\)\\s*\\(\\s*0x(?P<a>0[0-9A-F]{7})\\s*\\+\\s*\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0x17|23)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x18|24)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "declare": "extern {e} D_{a}[];",
+      "replace": "D_{a}[(u8) {x}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<e>u32|s32)\\s*\\*\\s*\\)\\s*\\(\\s*0x(?P<a>0[0-9A-F]{7})\\s*\\+\\s*\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0x16|22)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x18|24)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "declare": "extern {e} D_{a}[];",
+      "replace": "D_{a}[(u8) {x}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<e>u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*0x(?P<a>0[0-9A-F]{7})\\s*\\+\\s*\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0x10|16)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "declare": "extern {e} D_{a}[];",
+      "replace": "D_{a}[(u16) {x}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<e>u16|s16)\\s*\\*\\s*\\)\\s*\\(\\s*0x(?P<a>0[0-9A-F]{7})\\s*\\+\\s*\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0xF|15)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "declare": "extern {e} D_{a}[];",
+      "replace": "D_{a}[(u16) {x}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<e>u32|s32)\\s*\\*\\s*\\)\\s*\\(\\s*0x(?P<a>0[0-9A-F]{7})\\s*\\+\\s*\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0xE|14)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "declare": "extern {e} D_{a}[];",
+      "replace": "D_{a}[(u16) {x}]"
+    },
+    {
+      "match": "\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0x17|23)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x18|24)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "((u8) {x} * 2)"
+    },
+    {
+      "match": "\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0x16|22)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x18|24)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "((u8) {x} * 4)"
+    },
+    {
+      "match": "\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0xF|15)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "((u16) {x} * 2)"
+    },
+    {
+      "match": "\\(\\s*(?P<t>@IDENT@)\\s*>>\\s*(?:0xE|14)\\s*\\)",
+      "nearest": "^[ \\t]*{t}\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*(?P<x>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "((u16) {x} * 4)"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_narrow_index",
+    "each": {
+      "family": "thumb_shifted_narrow_index_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
