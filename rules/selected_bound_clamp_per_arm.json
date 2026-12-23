@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "selected_bound_clamp_per_arm",
+  "description": "A float bound picked from two literals by an `if` and used once, by the clamp that follows (`v = K1; if (C) { v = K2; } if (x > v) { x = v; }`, or `<`), written as a clamp in each arm with the arm's own literal: `if (C) { if (x > K2) { x = K2; } } else if (x > K1) { x = K1; }`. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) cross-jumps the two identical `c.lt.s; bc1tl; mov.s` tails into one, so the target shows one compare after the join, but each literal is then a register set once: sched's birthing rule launches K1's `lui/ori/mtc1` right before the branch, after the sum that feeds x, so both reuse `$f0` and the branch slot stays a `nop`. With the local (set twice) the slt is launched last instead, K1 loads before the sum, the bound takes `$f4` and the sum moves into the slot. The arm with the condition's own literal comes first (`if (C)`, not `if (!C)`). Case: an N64 racing camera's speed scale, `s = vec3Length(&r->vel) * 0.002f + 0.88f;` clamped to 0.99f for two players and 1.1f otherwise: 240 -> 0 with every other edit in place.",
+  "families": [
+    "selected_bound_clamp_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>(?![^\\n]*?(?:\\+\\+|--))(?:(?!(?P=v)\\b)[^;{}\\n=()]|[!=<>]=)+?)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k2>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]?)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*(?P<op>[<>]=?)\\s*(?P=v)\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    if ({x} {op} {k2}) {\n{lead}        {x} = {k2};\n{lead}    }\n{lead}} else if ({x} {op} {k1}) {\n{lead}    {x} = {k1};\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "selected_bound_clamp_per_arm"
+  }
+}
