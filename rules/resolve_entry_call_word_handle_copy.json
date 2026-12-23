@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "resolve_entry_call_word_handle_copy",
+  "description": "The library's own `static inline u16 *resolve_entry(u16 **slot, u32 *anchor)` call written out around the first member read through its result: the entry resolved in a `u32` local (with the dead bit 16 test), the caller's pointer assigned as a copy of it, that read made through the `u32` and every later use through the copy, with the first statement after the call (a read through the object) in four one-shot loops for the object's register weight. The target keeps the resolved entry in two registers (`adds r5, r4, #0` right after the resolve, a member read through r4 and a later flag store through r5), which one call assigned to one variable can't give. GBA, old_agbcc -mthumb-interwork -O2 -fno-cse-skip-blocks, a sprite-state callback: 55 -> 0 (without the weight 60, then local_weight_ladder reaches 0).",
+  "families": [
+    "resolve_entry_call_word_handle_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*resolve_entry[0-9]*\\([ \\t]*\\([ \\t]*u16[ \\t]*\\*\\*[ \\t]*\\)[ \\t]*&(?P<slot>[^;{}]*?),[ \\t]*\\([ \\t]*u32[ \\t]*\\*[ \\t]*\\)[ \\t]*&(?P<anchor>@IDENT@)[ \\t]*\\)[ \\t]*;(?P<first>[ \\t\\n]*@IDENT@[ \\t]*=[^;{}]*;)(?P<between>[\\s\\S]*?)\\([ \\t]*\\([ \\t]*(?P<rtype>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*\\)->(?P<member>@IDENT@)(?P<tail>[ \\t]*\\)*[ \\t]*;)",
+      "replace": "{lead}{\n{lead}    u16 **slot_ = (u16 **)&{slot};\n{lead}    u32 *anchor_ = (u32 *)&{anchor};\n{lead}    u32 handle_;\n{lead}    u32 base_;\n{lead}    handle_ = (u32)*slot_;\n{lead}    do { base_ = *anchor_; } while (0);\n{lead}    if (handle_) {\n{lead}        handle_ = *(u16 *)handle_;\n{lead}        if (handle_ & 0x10000) base_ = 0;\n{lead}        handle_ += base_;\n{lead}    }\n{lead}    {v} = (u16 *)handle_;\n{lead}    do { do { do { do {{first}\n{lead}    } while (0); } while (0); } while (0); } while (0);{between}(({rtype} *)handle_)->{member}{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "resolve_entry_call_word_handle_copy"
+  }
+}
