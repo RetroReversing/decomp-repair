@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "call_argument_address_pointer_local",
+  "description": "A local record's address handed to two calls in separate blocks (`f(&a, &pos, x)` then `g(q, &pos, y)`), read through a pointer local set just before the first: `pos_ptr = &pos;`. The target keeps the address in a saved register and moves it into both calls (`addiu $s1, $sp, 0x10; ... move $a1, $s1`), where `&pos` at each call is its own `addiu $a1, $sp, 0x10` because cse does not reach past the labels between them (KMC GCC 2.7.2 -O2 -g, an actor's track sample: 1100 -> 540).",
+  "families": [
+    "call_argument_address_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?!(?:return|s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|float|double)\\b)(?P<type>@IDENT@)[ \\t]+(?P<name>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)\\n(?P<lead>[ \\t]*)(?P<head>[^;{}\\n]*[(,][ \\t]*)&[ \\t]*(?P=name)(?![A-Za-z0-9_.\\[]|->)(?P<gap>[\\s\\S]*?[(,][ \\t]*)&[ \\t]*(?P=name)(?![A-Za-z0-9_.\\[]|->)(?![\\s\\S]*&[ \\t]*(?P=name)\\b)",
+      "replace": "{dl}{type} {name};\n{dl}{type} *{name}_ptr;{mid}\n{lead}{name}_ptr = &{name};\n{lead}{head}{name}_ptr{gap}{name}_ptr"
+    }
+  ],
+  "children": {
+    "all": "call_argument_address_pointer_local"
+  }
+}
