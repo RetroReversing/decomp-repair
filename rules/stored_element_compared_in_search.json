@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "id": "stored_element_compared_in_search",
+  "description": "A search loop right after a store, `A[i] = v; for (j = 0; ...; j++) { if (T[j] == v)`, compares against the element just stored, `T[j] == A[i]`, instead of the local. IDO's uopt forwards the store as a copy (`sw $v1; move $t1, $v1`), so the compare reads a second register that the local never gives; GCC 2.7.2's cse replaces the reload by the stored register, so with the value coming straight from a call the local goes too (`A[i].m = f(x);`), when nothing reads it before it is assigned again. An N64 menu initialiser (IDO 5.3 -O2 -mips2): 1230 -> 0; an N64 racer-slot loader (KMC GCC 2.7.2 -O2): 370 -> 100.",
+  "families": [
+    "stored_element_compared_in_search"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*\\n[ \\t]*(?P<e>@IDENT@[\\w.>-]*\\[(?P<i>@IDENT@)\\](?:(?:->|\\.)@IDENT@)?) = (?P=v);(?P<loop>\\s*\\n[ \\t]*for \\((?P<j>@IDENT@) = 0; (?P=j) (?:<|!=) [^;\\n]+; (?P=j)\\+\\+\\) \\{\\s*\\n[ \\t]*if \\()(?P=v) (?P<op>==|!=) (?P<x>[^\\n=!&|()]*\\[(?P=j)\\][^\\n=!&|()]*)\\)(?=(?P<rest>(?:(?!(?<![\\w.>])(?P=v) = )[\\s\\S])*))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j",
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{e} = {call};{loop}{e} {op} {x})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*\\n[ \\t]*(?P<e>@IDENT@[\\w.>-]*\\[(?P<i>@IDENT@)\\](?:(?:->|\\.)@IDENT@)?) = (?P=v);(?P<loop>\\s*\\n[ \\t]*for \\((?P<j>@IDENT@) = 0; (?P=j) (?:<|!=) [^;\\n]+; (?P=j)\\+\\+\\) \\{\\s*\\n[ \\t]*if \\()(?P<x>[^\\n=!&|()]*\\[(?P=j)\\][^\\n=!&|()]*) (?P<op>==|!=) (?P=v)\\)(?=(?P<rest>(?:(?!(?<![\\w.>])(?P=v) = )[\\s\\S])*))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j",
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{e} = {call};{loop}{x} {op} {e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@[\\w.>-]*\\[(?P<i>@IDENT@)\\](?:(?:->|\\.)@IDENT@)?) = (?P<v>@IDENT@);(?P<loop>\\s*\\n[ \\t]*for \\((?P<j>@IDENT@) = 0; (?P=j) (?:<|!=) [^;\\n]+; (?P=j)\\+\\+\\) \\{\\s*\\n[ \\t]*if \\()(?P<x>[^\\n=!&|()]*\\[(?P=j)\\][^\\n=!&|()]*) (?P<op>==|!=) (?P=v)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j",
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{e} = {v};{loop}{x} {op} {e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@[\\w.>-]*\\[(?P<i>@IDENT@)\\](?:(?:->|\\.)@IDENT@)?) = (?P<v>@IDENT@);(?P<loop>\\s*\\n[ \\t]*for \\((?P<j>@IDENT@) = 0; (?P=j) (?:<|!=) [^;\\n]+; (?P=j)\\+\\+\\) \\{\\s*\\n[ \\t]*if \\()(?P=v) (?P<op>==|!=) (?P<x>[^\\n=!&|()]*\\[(?P=j)\\][^\\n=!&|()]*)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j",
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{e} = {v};{loop}{e} {op} {x})"
+    }
+  ],
+  "children": {
+    "all": "stored_element_compared_in_search"
+  }
+}
