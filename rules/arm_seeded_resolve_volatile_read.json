@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "arm_seeded_resolve_volatile_read",
+  "description": "The one read through a pointer a resolve helper returned (`o = resolve_entry(&G, &base); if (a->m5C < o->m5C)`), where the target copies the helper's result out before loading through it (`adds r1, r1, r0; adds r0, r1, #0; ldr r1, [r2, #0x5c]; ldr r0, [r0, #0x5c]`) and ours loads straight from the helper's register (one more saved register, `push {r4, lr}`): the result is seeded `o = 0;` and the read is made volatile, `((volatile __typeof__(*o) *) o)->m5C`. cse keeps the seeded copy and combine does not fold a copy into a volatile load. Only a volatile qualifier and a dead store are added, so the program is the same. old_agbcc -mthumb-interwork -O2, a 32-instruction GBA caller: 895 -> 0 together with the helper's offset fence (nullable_offset_resolve); the seed alone and the volatile read alone stay at 895.",
+  "families": [
+    "arm_seeded_resolve_volatile_read",
+    "arm_seeded_resolve_volatile_read_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<seed>\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;[^{}]*?\\b(?P=v)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;[^{}]*?)\\b(?P=v)\\s*->\\s*(?P<m>@IDENT@)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{seed}((volatile __typeof__(*{v}) *) {v})->{m}"
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;(?P<mid>[^{}]*?)\\b(?P=v)\\s*->\\s*(?P<m>@IDENT@)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{v} = 0; {v} = {call};{mid}((volatile __typeof__(*{v}) *) {v})->{m}"
+    },
+    {
+      "match": "(?P<seed>\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;[^{}]*?\\b(?P=v)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;[^{}]*?)\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=v)\\s*\\+\\s*@INTEGER@\\s*\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{seed}*(volatile {t} *){addr}"
+    },
+    {
+      "match": "(?P<pre>[;{}]\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\(\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&\\s*@IDENT@\\s*,\\s*(?:\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*)?&?\\s*(?P<b>@IDENT@)\\s*\\))\\s*;(?P<mid>[^{}]*?)\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*(?P<addr>\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=v)\\s*\\+\\s*@INTEGER@\\s*\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{v} = 0; {v} = {call};{mid}*(volatile {t} *){addr}"
+    }
+  ],
+  "children": {
+    "all": "arm_seeded_resolve_volatile_read",
+    "each": {
+      "family": "arm_seeded_resolve_volatile_read_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
