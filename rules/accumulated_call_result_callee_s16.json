@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "accumulated_call_result_callee_s16",
+  "description": "A called function declared to return a word whose result the target adds to a running total (`jal f; ..; addu $a3, $a3, $v0`), declared `s16`, the return type its own source has: `s32 f(..)` with `count += f(..);` -> `s16 f(..)`. The caller has no extension for it, but IDO 5.3 -O2 then takes one more word of compiler temporaries, so the frame is 8 bytes larger and the slots of values kept over other calls move. Case: a 389-instruction N64 item-use function (ido-5.3 -O2 -mips2) whose count of armour given is a 16-bit boolean's sum, 22 -> 0.",
+  "families": [
+    "accumulated_call_result_callee_s16",
+    "accumulated_call_result_callee_s16_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)(?:s32|int)(?P<gap>[ \\t]+)(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}()]*)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\n(?:(?!jal )[^\\n]+\\n|)(?:(?!jal )[^\\n]+\\n|)(?:(?!jal )[^\\n]+\\n|)(?:(?!jal )[^\\n]+\\n|)(?:(?!jal )[^\\n]+\\n|)addu \\$(?P<sum>\\w+), \\$(?P=sum), \\$v0$"
+        }
+      ],
+      "replace": "{lead}s16{gap}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "accumulated_call_result_callee_s16",
+    "each": {
+      "family": "accumulated_call_result_callee_s16_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "unused_result_callee_pointer",
+  "description": "A called function declared `void` whose first argument is a pointer (memset, memcpy, strcpy), declared to return that pointer: `void f(void *, s32, s32);` -> `void *f(void *, s32, s32);`. IDO -O2 keeps $v0 out of use in the block after a call that returns a value, even when the result is dropped, so the first value of that block goes to $v1. The reverse of unused_result_callee_void. Case: a 287-instruction N64 precache routine (ido-5.3 -O2 -mips2), 55 -> 0.",
+  "families": [
+    "unused_result_callee_pointer",
+    "unused_result_callee_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)void(?P<gap>[ \\t]+)(?P<f>@IDENT@)\\((?P<args>(?:void|char|u8|s8)[ \\t]*\\*[^;{}()]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}$"
+        }
+      ],
+      "replace": "{lead}void *{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "unused_result_callee_pointer",
+    "each": {
+      "family": "unused_result_callee_pointer_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
