@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_rom_table_bound_local",
+  "description": "A `for` body that starts with `while (v >= D_08xxxxxx[i]) { v -= D_08xxxxxx[i];` reads the ROM table element afresh each time round, so old_agbcc keeps reloading it in the inner loop and spills the outer loop's pointers; the game read it once into a local declared first in the `for` body (ROM cannot change, so the reads are equal). A GBA digit spawner dividing a number by a ROM table of powers: 3272 -> 555.",
+  "families": [
+    "thumb_rom_table_bound_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "subs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\bfor[ \\t]*\\([^()\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)while[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*>=[ \\t]*(?P<el>D_08[0-9A-Fa-f]+\\[[ \\t]*@IDENT@[ \\t]*\\])[ \\t]*\\)[ \\t]*\\{(?P<gap>[ \\t\\n]*)(?P=v)[ \\t]*-=[ \\t]*(?P=el)[ \\t]*;",
+      "replace": "{open}{lead}u32 rom_bound = {el};\n{lead}while ({v} >= rom_bound) {{gap}{v} -= rom_bound;"
+    }
+  ],
+  "children": {
+    "all": "thumb_rom_table_bound_local"
+  }
+}
