@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "tail_or_guard_return",
+  "description": "A void function whose tail is `if (A == K || B == 0) { BODY }` written as a guard that returns, `if (A != K) { if (B != 0) { return; } } BODY`. KMC GCC 2.7.2 -g merges the `||` of two different values into one set-on-condition test (`sltiu; xori; sltiu; or; beqz`) where the target branches twice (`beq; nop; bnez`). Found matching a split screen view drawer of an N64 racing game (910 -> 0).",
+  "families": [
+    "tail_or_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^    if \\(\\(?(?P<a>[A-Za-z_]\\w*) == (?P<k>\\w+)\\)? \\|\\| (?:!(?P<b>[A-Za-z_]\\w*)|\\(?(?P<c>[A-Za-z_]\\w*) == 0\\)?)\\) \\{(?P<body>(?:[^\\n]|\\n        )+?)\\n    \\}\\n\\}",
+      "replace": "    if ({a} != {k}) {\n        if ({b}{c} != 0) {\n            return;\n        }\n    }{body}\n}"
+    }
+  ],
+  "children": {
+    "all": "tail_or_guard_return"
+  }
+}
