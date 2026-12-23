@@ -12,7 +12,8 @@
   "gate": [
     {
       "asm_has": [
-        "bgez"
+        "bgez",
+        "bgezl"
       ]
     }
   ],
