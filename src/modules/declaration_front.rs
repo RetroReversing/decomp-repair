@@ -41,6 +41,11 @@ pub(crate) fn is_declaration(line: &str) -> bool {
 
 /// (index of first declaration line, index past the last) among the body's lines, plus the lines themselves.
 pub(crate) fn declaration_block(body: &str) -> Option<(Vec<String>, usize, usize)> {
+    declaration_block_of(body, is_declaration)
+}
+
+/// `declaration_block` with the caller's own answer to which lines are declarations.
+pub(crate) fn declaration_block_of(body: &str, is_declaration: impl Fn(&str) -> bool) -> Option<(Vec<String>, usize, usize)> {
     let mut lines: Vec<String> = body.split_inclusive('\n').map(|s| s.to_string()).collect();
     let open = lines.iter().position(|l| l.contains('{'))?;
     let mut a = open + 1;
