@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "thumb_same_member_store_pair_chain",
+ "description": "Two adjacent stores of one array element into the same-named member of two records, `a->group = g[1]; b->group = g[1];`, written as one chained assignment `b->group = a->group = g[1];`. old_agbcc then allocates the array pointer below the other parameters (a GBA object callback: the pointer and the mode parameter swapped r2 and r5, 25 -> 0). The member name is the same on both sides, so both take the value at one width.",
+ "families": [
+  "thumb_same_member_store_pair_chain"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 121,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)->(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@\\[(?:0x[0-9A-Fa-f]+|[0-9]+)\\])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)->(?P=m)[ \\t]*=[ \\t]*(?P=e)[ \\t]*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b"
+      ]
+     }
+    }
+   ],
+   "replace": "{lead}{b}->{m} = {a}->{m} = {e};"
+  }
+ ],
+ "children": {
+  "all": "thumb_same_member_store_pair_chain",
+  "each": {
+   "family": "thumb_same_member_store_pair_chain",
+   "when_sites_over": 1,
+   "max": 4
+  }
+ }
+}
