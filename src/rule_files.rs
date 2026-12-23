@@ -133,9 +133,14 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
     match rule.get("sites") {
         Some(Json::Array(sites)) if (1..=MAX_SITES).contains(&sites.len()) => {
             site_count = sites.len();
+            let mut earlier: BTreeSet<String> = BTreeSet::new();
             for (number, site) in sites.iter().enumerate() {
-                for text in site_problems(site)? {
+                for text in site_problems(site)?.into_iter().chain(same_problems(site, &earlier)) {
                     out.push(format!("site {}: {text}", number + 1));
+                }
+                let pattern = site.get("match").and_then(Json::as_str).unwrap_or("");
+                if let Ok(compiled) = compile(&rules::expand(pattern)) {
+                    earlier.extend(compiled.names.keys().cloned());
                 }
             }
         }
@@ -154,6 +159,10 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
     let whole = |key: &str| rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get(key).is_some()));
     if (whole("companion") || whole("must_vanish")) && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a rule with a \"companion\" or a \"must_vanish\" site has no \"children.each\": one site alone would go without the others".into());
+    }
+    let agrees = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| !same_names(s).is_empty()));
+    if agrees && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
+        out.push("a rule with a \"@SAME:\" or \"{same:}\" site has no \"children.each\": that site would go without the one it agrees with".into());
     }
     let has_rows = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("row_table").is_some()));
     if has_rows && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
@@ -370,6 +379,26 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         }
     }
     Some(out)
+}
+
+/// The names a site asks of earlier ones, in `match` (`@SAME:name@`) and `replace` (`{same:name}`).
+fn same_names(site: &Json) -> Vec<String> {
+    let mut out = vec![];
+    for (key, slot) in [("match", rules::SAME_MATCH), ("replace", rules::SAME_TEXT)] {
+        let text = chars(site.get(key).and_then(Json::as_str).unwrap_or(""));
+        for m in crate::modules::pattern_repairs::re(slot).find_all(&text) {
+            out.push(text[m[2].unwrap()..m[3].unwrap()].iter().collect());
+        }
+    }
+    out
+}
+
+fn same_problems(site: &Json, earlier: &BTreeSet<String>) -> Vec<String> {
+    same_names(site)
+        .into_iter()
+        .filter(|name| !earlier.contains(name))
+        .map(|name| format!("{name} is asked of an earlier site, and no earlier \"match\" has a group of that name"))
+        .collect()
 }
 
 /// The `"plus"` of a `group_compares`: a whole number, zero or more.
