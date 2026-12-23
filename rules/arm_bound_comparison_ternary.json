@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "arm_bound_comparison_ternary",
+  "description": "Two arms of an `if (c)` that make the same statement under the same comparison of one variable against different bounds (`if (c) { if (v >= A) { S } } else if (v >= B) { S }`), written as one comparison against a conditional bound: `if (v >= (c ? A : B)) { S }`. GCC folds the comparison over the `?:` and expands it in a jump context: the first arm becomes `slti; beqz STORE; j SKIP` and the second `slti; bnez SKIP`, falling into the shared statement, where the nested `if`s give one shared `bnez` (KMC GCC 2.7.2 -O2, a menu cursor that wraps at 9 on one page and 10 on the other: 755 -> 0 with the call-saved pointer of another arm, 1555 -> 755 alone). The condition and bounds are plain names or literals, so the rewrite keeps its meaning.",
+  "families": [
+    "arm_bound_comparison_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<c>@IDENT@(?:\\s*[=!]=\\s*(?:0x[0-9A-Fa-f]+|\\d+|@IDENT@))?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<v>@IDENT@)\\s*(?P<op>[<>]=?|[=!]=)\\s*(?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@)\\s*\\)\\s*\\{\\s*(?P<s>[^;{}]+;)\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*(?P=op)\\s*(?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@)\\s*\\)\\s*\\{\\s*(?P=s)\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({v} {op} ({c:strip} ? {a} : {b})) {\n{lead}    {s:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "arm_bound_comparison_ternary",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
