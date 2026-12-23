@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "float_local_reduced_at_definition",
+  "description": "A float local summed and then only used less a second value, later in the same block (`aa = x*x + y*y; bb = ..; d = dot*dot - bb * (aa - r);`), written as reduced in its own statement straight after its definition (`aa = x*x + y*y; aa -= r; bb = ..; d = dot*dot - bb * aa;`). The subtraction then comes before the statements between, in the local's own register. Only when nothing between names the local or the subtracted value and the local is not read after the use. Case: a 104-instruction N64 segment-against-sphere test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 787 -> 547, then float_web_rehome to 0.",
+  "families": ["float_local_reduced_at_definition"],
+  "archs": ["mips"],
+  "lanes": ["draft", "beam", "local"],
+  "gate": [{"asm_has": ["sub.s"]}],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<l>@IDENT@) = (?P<e>[^;{}\\n]+);\\n(?P<mid>[^{}]*?)\\((?P<used>(?P=l)) - (?P<p>@IDENT@)\\)",
+      "where": [
+        {"declared_as": {"group": "l", "type": "f32|float"}},
+        {"never_read_after": "l"},
+        {"group_lacks": {"group": "mid", "word": "{l}"}},
+        {"group_lacks": {"group": "mid", "word": "{p}"}}
+      ],
+      "replace": "{il}{l} = {e};\n{il}{l} -= {p};\n{mid}{used}"
+    }
+  ],
+  "children": {"all": "float_local_reduced_at_definition"}
+}
