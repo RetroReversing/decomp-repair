@@ -93,11 +93,24 @@ fn assignments(clean: &[char], from: usize, to: usize) -> Vec<Assign> {
             }
             if let Some(k) = eq {
                 out.push(Assign { start: s, end: i + 1, lhs: text(&stmt[..k]).trim().to_string(), rhs: text(&stmt[k + 1..]).trim().to_string() });
+            } else if let Some(name) = step_target(&text(stmt)) {
+                // `i += 4;` and `i++;` write `i` too: recorded under its name, with the statement as the value, so no
+                // fold takes it for a copy or a constant.
+                out.push(Assign { start: s, end: i + 1, lhs: name, rhs: text(stmt).trim().to_string() });
             }
             start = i + 1;
         }
     }
     out
+}
+
+/// The variable a compound assignment or a `++`/`--` statement writes.
+fn step_target(stmt: &str) -> Option<String> {
+    let stmt: Vec<char> = stmt.trim().chars().collect();
+    let rx = re(r"^(?:(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=(?!=)))");
+    let m = rx.search(&stmt, 0)?;
+    let at = if m[2].is_some() { 1 } else { 2 };
+    Some(text(&stmt[m[2 * at]?..m[2 * at + 1]?]))
 }
 
 fn is_ident(s: &str) -> bool {
@@ -249,7 +262,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 }
                 let call = re(r"[A-Za-z_]\w*\s*\(");
                 let calls = |a: usize, b: usize| call.find_all(slice(clean, a, b)).len();
-                if calls(s1.end, ss) == 0 && calls(ss, h) <= 1 && straight(clean, s1.end, h) && reached(h) {
+                // the call moves down to its read: nothing it reads by name may be written on the way
+                let operands: Vec<&str> = s1.rhs.split(|c: char| !is_id(c)).filter(|w| is_ident(w)).collect();
+                let stale = list.iter().any(|a| a.start >= s1.end && a.end <= ss && operands.contains(&a.lhs.as_str()));
+                if !stale && calls(s1.end, ss) == 0 && calls(ss, h) <= 1 && straight(clean, s1.end, h) && reached(h) {
                     let edits: Vec<Edit> = vec![(s1.start, s1.end, vec![]), (h, h + v.len(), cs(&s1.rhs)), (decl.0, decl.1, vec![])];
                     push(&mut out, source, &edits);
                 }
@@ -1158,6 +1174,14 @@ mod tests {
     }
 
     const RELAY: &str = "void f(u8 *arg0) {\n    void *sp2C;\n    void *temp_a0;\n    void *temp_a0_2;\n    temp_a0 = arg0 + 0x498;\n    sp2C = temp_a0;\n    g(sp2C);\n    h(temp_a0);\n    temp_a0_2 = arg0 + 0x4A0;\n    sp2C = temp_a0_2;\n    g(temp_a0_2);\n}\n";
+
+    #[test]
+    fn never_folds_a_read_past_a_step_of_the_variable_it_reads() {
+        let src = "void f(s32 *g, s32 i) {\n    s32 temp_t;\n    s32 temp_u;\n    do {\n        temp_t = M2C_FIELD(g, s32 *, i);\n        temp_u = i * 2;\n        i += 4;\n        use(temp_t | ~0xFF);\n        use(temp_u);\n    } while (i < 64);\n}\n";
+        for t in run(src) {
+            assert!(!t.contains("use((i * 2))") && !t.contains("use(M2C_FIELD(g, s32 *, i) | ~0xFF)"), "{t}");
+        }
+    }
 
     #[test]
     fn folds_every_relay_temporary_into_its_slot_local() {

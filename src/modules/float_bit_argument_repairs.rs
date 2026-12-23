@@ -59,7 +59,8 @@ pub fn float_text(bits: u128) -> Option<String> {
         return None;
     }
     let value = f32::from_bits(bits as u32) as f64;
-    for digits in 1..8usize {
+    // nine significant digits name any f32; fewer lose literals such as pi/180
+    for digits in 1..10usize {
         let text = format!("{:.*e}", digits - 1, value);
         let x: f64 = text.parse().unwrap();
         if (x as f32).to_bits() == bits as u32 {
@@ -145,7 +146,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: &[char], 
         if calls.is_empty() || calls.iter().any(|a| a.len() != params.len()) {
             continue;
         }
-        for index in (if params.len() == 1 { 0 } else { 1 })..params.len() {
+        for index in 0..params.len() {
             if fullmatch(&[&int_param], 0, &texts[index]).is_none() {
                 continue;
             }
@@ -280,5 +281,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_first_parameter_passed_as_float_bits_is_retyped() {
+        let src = "M2C_UNK turn(M2C_UNK, s32);\nvoid f(s32 x) {\n    turn(0x3C8EFA35, x);\n}\n";
+        let got = variants(&cs(src), &cs("f"), &cs(""), &cs("mips"), &[cs("-mgp32")]).unwrap();
+        assert!(got.iter().any(|(_, t)| st(t).contains("turn(f32, s32);")), "{:?}", got.iter().map(|(_, t)| st(t)).collect::<Vec<_>>());
+        let small = src.replace("0x3C8EFA35", "3");
+        assert!(variants(&cs(&small), &cs("f"), &cs(""), &cs("mips"), &[cs("-mgp32")]).unwrap().iter().all(|(_, t)| !st(t).contains("turn(f32")));
     }
 }

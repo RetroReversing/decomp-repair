@@ -31,16 +31,17 @@ const FAMILY: &str = "field_macro_struct_retype";
 fn t(x: &[char]) -> String { x.iter().collect() }
 
 /// The names of the function-like macros the source defines with m2c's field shape:
-/// `#define NAME(e, t, o) (*(t)((s8 *)(e) + (o)))` (any byte type for the cast, optional outer parentheses).
-fn field_macros(source: &[char]) -> Vec<Text> {
+/// `#define NAME(e, t, o) (*(t)((s8 *)(e) + (o)))` (any byte type for the cast, optional outer parentheses). The flag
+/// is true for the `(*(t *)...)` spelling, whose `t` is the pointee's type.
+fn field_macros(source: &[char]) -> Vec<(Text, bool)> {
     let shape = re(&format!(
-        r"(?m)^[ \t]*#[ \t]*define[ \t]+({IDENT})\(\s*({IDENT})\s*,\s*({IDENT})\s*,\s*({IDENT})\s*\)[ \t]+\(?\s*\*\s*\(\s*({IDENT})\s*\)\s*\(\s*\(\s*(?:s8|u8|char|unsigned char|signed char)\s*\*\s*\)\s*\(\s*({IDENT})\s*\)\s*\+\s*\(\s*({IDENT})\s*\)\s*\)\s*\)?[ \t]*$"
+        r"(?m)^[ \t]*#[ \t]*define[ \t]+({IDENT})\(\s*({IDENT})\s*,\s*({IDENT})\s*,\s*({IDENT})\s*\)[ \t]+\(?\s*\*\s*\(\s*({IDENT})\s*(\*?)\s*\)\s*\(\s*\(\s*(?:s8|u8|char|unsigned char|signed char)\s*\*\s*\)\s*\(\s*({IDENT})\s*\)\s*\+\s*\(\s*({IDENT})\s*\)\s*\)\s*\)?[ \t]*$"
     ));
     let mut out = vec![];
     for m in shape.find_all(source) {
         let (e, ty, o) = (group(source, &m, 2), group(source, &m, 3), group(source, &m, 4));
-        if group(source, &m, 5) == ty && group(source, &m, 6) == e && group(source, &m, 7) == o && e != ty && e != o && ty != o {
-            out.push(group(source, &m, 1).to_vec());
+        if group(source, &m, 5) == ty && group(source, &m, 7) == e && group(source, &m, 8) == o && e != ty && e != o && ty != o {
+            out.push((group(source, &m, 1).to_vec(), !group(source, &m, 6).is_empty()));
         }
     }
     out
@@ -63,12 +64,30 @@ fn rename(text: &[char], from: &str, to: &str) -> Text {
     out
 }
 
+/// Each `M2C_FIELD(e, T, o)` use with its type argument one pointer deeper (`star`) or shallower.
+fn restar(text: &[char], star: bool) -> Text {
+    let uses = re(r"\bM2C_FIELD\(\s*[^,()]*(?:\([^()]*\))?[^,()]*,\s*([^,()]+?)(\s*\*)?\s*(?=,)");
+    let mut out: Text = vec![];
+    let mut at = 0;
+    for m in uses.find_all(text) {
+        let (type_end, end) = (m[3].unwrap(), m[1].unwrap());
+        out.extend_from_slice(&text[at..type_end]);
+        if star {
+            out.extend_from_slice(&text[type_end..end]);
+            out.extend(" *".chars());
+        }
+        at = end;
+    }
+    out.extend_from_slice(&text[at..]);
+    out
+}
+
 fn regex_escape(s: &str) -> String { t(&super::escape(&cs(s))) }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     if re(r"\bM2C_FIELD\b").search(source, 0).is_some() { return vec![] }
     let mut out: Vec<(String, Text)> = vec![];
-    for mac in field_macros(source) {
+    for (mac, pointee) in field_macros(source) {
         let mac_s = t(&mac);
         // Rename only the uses (a call-shaped name), never the #define itself: `#define F(` is preceded by `define`.
         let define = re(&format!(r"(?m)^[ \t]*#[ \t]*define[ \t]+{}\(", regex_escape(&mac_s)));
@@ -76,10 +95,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let (ds, de) = (d[0].unwrap(), d[1].unwrap());
         let mut renamed: Text = rename(&source[..ds], &mac_s, "M2C_FIELD");
         renamed.extend_from_slice(&source[ds..de]);
-        renamed.extend(rename(&source[de..], &mac_s, "M2C_FIELD"));
+        let body = rename(&source[de..], &mac_s, "M2C_FIELD");
+        renamed.extend(if pointee { restar(&body, true) } else { body });
         let Some(children) = super::struct_retype_raw_offsets::variants(&renamed, name) else { continue };
         for (_, child) in children {
-            let back = rename(&child, "M2C_FIELD", &mac_s);
+            let back = rename(&if pointee { restar(&child, false) } else { child }, "M2C_FIELD", &mac_s);
             if back != source && !out.iter().any(|(_, c)| *c == back) {
                 out.push((FAMILY.to_string(), back));
             }
@@ -118,6 +138,16 @@ mod tests {
         assert!(child.contains("#define F(e, t, o) (*(t)((s8 *)(e) + (o)))"), "{child}");
         assert!(child.contains("*F(gCurrentTask, s32 **, 0x24) = (s32)a;"), "{child}");
         assert!(!child.contains("M2C_FIELD"), "{child}");
+    }
+
+    #[test]
+    fn reads_a_macro_that_takes_the_pointee_type() {
+        let src = SRC.replace("(*(t)((s8 *)(e) + (o)))", "(*(t *)((s8 *)(e) + (o)))").replace(" *, 0x", ", 0x").replace("s32 **", "s32 *");
+        let res = variants(&cs(&src), &cs("spawn"));
+        assert!(!res.is_empty(), "no child");
+        let child = t(&res[0].1);
+        assert!(child.contains("((PtrRec_a *) a)->f194 = 4;"), "{child}");
+        assert!(child.contains("*F(gCurrentTask, s32 *, 0x24) = (s32)a;"), "{child}");
     }
 
     #[test]
