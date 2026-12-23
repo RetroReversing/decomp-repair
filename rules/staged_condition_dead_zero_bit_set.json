@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "staged_condition_dead_zero_bit_set",
+ "description": "Three leftovers of a search in one near-match that only pay off together (GBA, old_agbcc -O2): a condition's constant staged through a local (`if (v = 1, v &= x)` -> `if ((x) & 1)`), a dead `s = 0;` right after `d = s;`, and `x = (u8)(1 | x);` written as a one-bit field set. Each alone is no better (120 -> 210, 270, 120); together 20, and a constant-store local then gives 0.",
+ "families": [
+  "staged_condition_dead_zero_bit_set",
+  "staged_condition_dead_zero_bit_set_one"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 900,
+ "gate": [
+  {
+   "asm_has": [
+    "ldrb"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?P<lead>\\bif\\s*\\(\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+))\\s*,\\s*(?P=v)\\s*&=\\s*(?P<e>[^;{}]+?)(?P<end>\\)\\s*\\{)",
+   "where": [
+    {
+     "never_read_after": "v"
+    }
+   ],
+   "replace": "{lead}({e:strip}) & {k}{end}"
+  },
+  {
+   "match": "(?P<copy>^[ \\t]*(?P<d>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*;[ \\t]*\\n)[ \\t]*(?P=s)\\s*=\\s*0\\s*;[ \\t]*\\n",
+   "where": [
+    {
+     "never_read_after": "s"
+    }
+   ],
+   "replace": "{copy}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<lv>[^;={}\\n]+?)\\s*=\\s*\\(\\s*u8\\s*\\)\\s*\\(\\s*1\\s*\\|\\s*(?P=lv)\\s*\\)\\s*;",
+   "replace": "{lead}((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = 1;"
+  }
+ ],
+ "children": {
+  "all": "staged_condition_dead_zero_bit_set",
+  "each": {
+   "family": "staged_condition_dead_zero_bit_set_one",
+   "when_sites_over": 1,
+   "max": 6
+  }
+ }
+}
