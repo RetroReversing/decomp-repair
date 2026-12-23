@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "literal_and_address_locals_before_stores",
+  "description": "Two neighbouring stores of constants, an integer then a symbol's address (`D_X = 2; p->cb = &sub_Y;`), with both values set in locals of a block first (`{ s32 a = 2; void *b = &sub_Y; D_X = a; p->cb = b; }`): old_agbcc then loads the number and the address before the first store (`movs r1, #2; ldr r2, =sub_Y; ldr r0, =D_X; str r1, [r0]; str r2, [r6, #0x24]`), as an inline state-and-callback setter would. Both values are constants, so the stores and their order are the same. Either local alone does not do it. Case: a GBA screen setup function (old_agbcc -mthumb-interwork -O2), 415 -> 0.",
+  "families": [
+    "literal_and_address_locals_before_stores"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "(?P<prev>[;{}])[ \\t]*\\n(?P<lead>[ \\t]*)(?P<one>(?:(?:\\*|\\()[^;=\\n{}]*[\\w\\)\\]]|D_[0-9A-F]+|@IDENT@(?:->|\\.|\\[)(?:[^;=\\n{}]*[\\w\\)\\]])?))[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<two>(?:(?:\\*|\\()[^;=\\n{}]*[\\w\\)\\]]|D_[0-9A-F]+|@IDENT@(?:->|\\.|\\[)(?:[^;=\\n{}]*[\\w\\)\\]])?))[ \\t]*=[ \\t]*(?P<sym>(?:(?&)[ \\t]*(?:sub|func|D)_[0-9A-F]+|(?:sub|func)_[0-9A-F]+))[ \\t]*;",
+      "replace": "{prev}\n{lead}{ s32 repair_literal = {k}; void *repair_address = {sym}; {one} = repair_literal; {two} = repair_address; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "literal_and_address_locals_before_stores",
+      "when_sites_over": 1,
+      "max": 6
+    },
+    "all": "literal_and_address_locals_before_stores"
+  }
+}
