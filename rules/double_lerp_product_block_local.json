@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "double_lerp_product_block_local",
+  "description": "A double-precision lerp stored to a float, `out = A + s * (B);` (or m2c's `(s * (B)) + (A)`, `s` declared `f64`/`double`), written with the product in a block local: `{ f64 delta = s * (B); out = A + delta; }`. Same value: the product was already a double. In one expression GCC 2.7.2 canonicalises the sum with the product first, so the add ties its result to the product's register (`add.d $f0, $f0, $f2`); with the product in its own pseudo the operands stay in written order and the add lands in `A`'s register, as the target has it (`cvt.d.s $f2, $f2; add.d $f2, $f2, $f0; cvt.s.d $f2, $f2; swc1 $f2`). The local lives in the statement's block, so nothing else in the function changes. Case: an N64 keyframe evaluator's linear-key loop, 251 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 115 -> 100 (from `A + s * (B)`: 155 -> 100).",
+  "families": [
+    "double_lerp_product_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "add.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<sty>f64|double)[ \\t]+(?P<slist>[^;\\n]*?)\\b(?P<s>@IDENT@)\\b(?P<srest>[^;\\n]*);[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<il>[ \\t]*)(?P<lhs>[^=;{}\\n()]+?)[ \\t]*=[ \\t]*(?P<a>[^=;{}\\n()+*/-][^=;{}\\n()+*/]*?)[ \\t]*\\+[ \\t]*(?P=s)[ \\t]*\\*[ \\t]*(?P<b>\\([^;{}\\n()]+\\))[ \\t]*;",
+      "replace": "{dl}{sty} {slist}{s}{srest};\n{mid}{il}{\n{il}    f64 delta = {s} * {b};\n\n{il}    {lhs} = {a} + delta;\n{il}}"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<sty>f64|double)[ \\t]+(?P<slist>[^;\\n]*?)\\b(?P<s>@IDENT@)\\b(?P<srest>[^;\\n]*);[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<il>[ \\t]*)(?P<lhs>[^=;{}\\n()]+?)[ \\t]*=[ \\t]*\\([ \\t]*(?P=s)[ \\t]*\\*[ \\t]*(?P<b>\\([^;{}\\n()]+\\))[ \\t]*\\)[ \\t]*\\+[ \\t]*\\((?P<a>[^;{}\\n()+*/]+)\\)[ \\t]*;",
+      "replace": "{dl}{sty} {slist}{s}{srest};\n{mid}{il}{\n{il}    f64 delta = {s} * {b};\n\n{il}    {lhs} = {a} + delta;\n{il}}"
+    }
+  ],
+  "children": {
+    "all": "double_lerp_product_block_local"
+  }
+}
