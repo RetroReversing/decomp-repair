@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "arm_shared_left_operand_ternary",
+  "description": "Both arms of an `if`/`else` assign one variable the same left operand plus or minus a different right operand, `if (c) { v = t - A; } else { v = t - B; }`, written as the operation on a conditional right operand, `v = t - (c ? A : B);`. GCC's fold distributes the operation over the `?:` again, but evaluates the shared operand once before the test: the target loads it (`lwc1`) ahead of a likely branch whose slot holds the first arm's `sub.s` (`bnel $s6, $zero; sub.s $f2, $f2, $f4`), where the written arms give a plain `beqz`, the subtraction in each arm and a `j` over the second (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 678-instruction N64 display-list drawer that offsets three vertex coordinates by a racer's position unless a flag is set, `t - (flag != 0 ? 0.0f : body.x * 16.0f)`: 2328 -> 0 from m2c's arms on a temporary with all three sites in one child (one site alone 600 or 2028), 2743 -> 0 with the member read in each arm). `branch_choice_ternary`'s `v = c ? t - A : t - B;` keeps the arms and changes nothing. The condition is a plain name or a comparison of one with a literal or name, and the shared operand a name, member or subscript without calls, so evaluating it once before the test keeps the program's meaning.",
+  "families": [
+    "arm_shared_left_operand_ternary",
+    "arm_shared_left_operand_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<c>!?@IDENT@(?:\\s*(?:[=!]=|[<>]=?)\\s*(?:-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@))?)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<t>[A-Za-z_][\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?)\\s*(?P<op>[-+])\\s*(?P<a>[^;{}?:=,\\n]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*(?P=op)\\s*(?P<b>[^;{}?:=,\\n]+?)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {t} {op} ({c:strip} ? {a:strip} : {b:strip});"
+    }
+  ],
+  "children": {
+    "all": "arm_shared_left_operand_ternary",
+    "each": {
+      "family": "arm_shared_left_operand_ternary_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
