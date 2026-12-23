@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "grid_store_field_indexes_locals",
+  "description": "Consecutive stores to members of one element of a two-dimensional record array whose two indexes are record fields (`T[R[i].a][R[i].b].x = ..; T[R[i].a][R[i].b].y = ..;`), written with the indexes read into int locals once in a block of their own. Each store through T may alias R, so GCC 2.7.2 reads both fields and forms the element's offset again for every store; the target reads them once and keeps one offset. One 52-instruction N64 boot-time table builder (KMC GCC 2.7.2 -O2 -g): 3010 -> 0.",
+  "families": [
+    "grid_store_field_indexes_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*\\[\\s*(?P<i>@IDENT@\\[[^\\[\\];{}]+\\]\\.@IDENT@)\\s*\\]\\s*\\[\\s*(?P<j>@IDENT@\\[[^\\[\\];{}]+\\]\\.@IDENT@)\\s*\\](?P<r1>\\.@IDENT@\\s*=(?!=)[^;{}\\n]*;[ \\t]*\\n)[ \\t]*(?P=t)\\s*\\[\\s*(?P=i)\\s*\\]\\s*\\[\\s*(?P=j)\\s*\\](?P<r2>\\.@IDENT@\\s*=(?!=)[^;{}\\n]*;)(?P<n2>[ \\t]*\\n)[ \\t]*(?P=t)\\s*\\[\\s*(?P=i)\\s*\\]\\s*\\[\\s*(?P=j)\\s*\\](?P<r3>\\.@IDENT@\\s*=(?!=)[^;{}\\n]*;)",
+      "replace": "{lead}{\n{lead}s32 row_index = {i};\n{lead}s32 column_index = {j};\n{lead}{t}[row_index][column_index]{r1}{lead}{t}[row_index][column_index]{r2}{n2}{lead}{t}[row_index][column_index]{r3}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*\\[\\s*(?P<i>@IDENT@\\[[^\\[\\];{}]+\\]\\.@IDENT@)\\s*\\]\\s*\\[\\s*(?P<j>@IDENT@\\[[^\\[\\];{}]+\\]\\.@IDENT@)\\s*\\](?P<r1>\\.@IDENT@\\s*=(?!=)[^;{}\\n]*;[ \\t]*\\n)[ \\t]*(?P=t)\\s*\\[\\s*(?P=i)\\s*\\]\\s*\\[\\s*(?P=j)\\s*\\](?P<r2>\\.@IDENT@\\s*=(?!=)[^;{}\\n]*;)",
+      "replace": "{lead}{\n{lead}s32 row_index = {i};\n{lead}s32 column_index = {j};\n{lead}{t}[row_index][column_index]{r1}{lead}{t}[row_index][column_index]{r2}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {"family": "grid_store_field_indexes_locals"}
+  }
+}
