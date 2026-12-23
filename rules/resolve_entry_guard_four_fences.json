@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "resolve_entry_guard_four_fences",
-  "description": "nullable_offset_resolve's `static inline u16 *resolve_entry(u16 **slot, u32 *anchor)` helper with a dead bit 16 test of the loaded offset (the target loads the offset into the entry's own register, `ldrh r6, [r6]`), and the function's last `if` block inside four one-shot loops, which puts the parameter back in the lower register the test takes from it. Alone the test scores no better than without it (GBA, old_agbcc -mthumb-interwork -O2, an object-state setter: 45 -> 45 alone, 45 -> 10 with the loops alone, 45 -> 0 together).",
+  "description": "nullable_offset_resolve's `static inline u16 *resolve_entry(u16 **slot, u32 *anchor)` helper with a dead bit 16 test of the loaded offset (the target loads the offset into the entry's own register, `ldrh r6, [r6]`), and the function's last `if` block inside four one-shot loops, which puts the parameter back in the lower register the test takes from it. Alone the test scores no better than without it (GBA, old_agbcc -mthumb-interwork -O2, an object-state setter: 45 -> 45 alone, 45 -> 10 with the loops alone, 45 -> 0 together). The helper's `if` may be braced and the last `if` may guard a single call without braces (a GBA height comparison, the same 45 -> 0).",
   "families": [
     "resolve_entry_guard_four_fences"
   ],
@@ -19,13 +19,13 @@
   "sites": [
     {
       "in": "helpers",
-      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;",
-      "replace": "{lead}if ({v}) {\n{lead}    {v} = (u16 *)(u32)*{v};\n{lead}    if ((u32){v} & 0x10000) {v} = 0;\n{lead}    {v} = (u16 *)((u32){v} + {base});\n{lead}}",
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*(?:\\{[ \\t\\n]*)?)(?P=v)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{head}{\n{lead}    {v} = (u16 *)(u32)*{v};\n{lead}    if ((u32){v} & 0x10000) {v} = 0;\n{lead}    {v} = (u16 *)((u32){v} + {base});\n{lead}}",
       "required": true
     },
     {
-      "match": "^(?P<lead>[ \\t]+)(?P<head>if[ \\t]*\\([^;{}\\n]*\\))[ \\t\\n]*\\{(?P<body>@BODY@)\\}(?P<tail>[ \\t\\n}]*)\\Z",
-      "replace": "{lead}do { do { do { do {\n{lead}{head} {{body}}\n{lead}} while (0); } while (0); } while (0); } while (0);{tail}",
+      "match": "^(?P<lead>[ \\t]+)(?P<head>if[ \\t]*\\([^;{}\\n]*\\))(?P<rest>[ \\t\\n]*(?:\\{@BODY@\\}|@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;))(?P<tail>[ \\t\\n}]*)\\Z",
+      "replace": "{lead}do { do { do { do {\n{lead}{head}{rest}\n{lead}} while (0); } while (0); } while (0); } while (0);{tail}",
       "required": true
     }
   ],
