@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "discarded_call_then_local_store",
+  "description": "A call made for its effect followed by `X = r;` where the target stores `$v0` of that call: `f(a); obj->model = r;` with `r` unset or left over from an earlier call is `obj->model = f(a);`, and a `void f(..);` prototype becomes `s32 f(..);` in the same child. Machine drafts write this when the callee's saved C says void while its callers read a result. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 208-instruction N64 object setup loading named models: 365 -> 0 (two sites, with the rest of the C already right); on the recorded near-miss draft alone 3300 -> 2930.",
+  "families": [
+    "discarded_call_then_local_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<args>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lhs>[^=;{}\\n]+?)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?s[bhw] \\$v0, "
+        }
+      ],
+      "replace": "{lead}{lhs} = {f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)void(?P<rest>[ \\t]+(?P<f>@IDENT@)[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;)",
+      "in": "declarations",
+      "companion": true,
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?s[bhw] \\$v0, "
+        }
+      ],
+      "replace": "{lead}s32{rest}"
+    }
+  ],
+  "children": {
+    "all": "discarded_call_then_local_store"
+  }
+}
