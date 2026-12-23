@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_param_copy_compare_drop",
+  "description": "m2c's parameter copy (`void *argN_2 = argN;`) whose only use is one `==`/`!=`, the parameter never written: the comparison reads the parameter itself, which changes the register the parameter is kept in. A GBA object update, old_agbcc -mthumb-interwork -O2: 375 -> 0 after thumb_draft_resolve_dead_test_macro.",
+  "families": [
+    "thumb_param_copy_compare_drop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)void[ \\t]*\\*[ \\t]*arg(?P<n>[0-9])_2[ \\t]*=[ \\t]*arg(?P=n)[ \\t]*;\\n(?![\\s\\S]*(?:\\barg(?P=n)[ \\t]*(?:[-+*/%|&^]?=(?!=)|<<=|>>=|\\+\\+|--)|&[ \\t]*arg(?P=n)\\b|(?:\\+\\+|--)[ \\t]*arg(?P=n)\\b))(?![\\s\\S]*\\barg[0-9]_2\\b[\\s\\S]*\\barg[0-9]_2\\b)",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "\\barg(?P<n>[0-9])_2(?P<cmp>[ \\t]*[!=]=)",
+      "replace": "arg{n}{cmp}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "thumb_param_copy_compare_drop",
+    "require_all_sites": true
+  }
+}
