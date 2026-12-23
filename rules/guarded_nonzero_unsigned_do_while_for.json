@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "guarded_nonzero_unsigned_do_while_for",
+  "description": "A zero-based unsigned count written as a guarded do/while, `i = 0; if (n != 0) { do { ..; i++; } while ((u32) i < (u32) n); }` (or `i < n` with a `u32` counter), written as the `for` it came from, `for (i = 0; (u32) i < (u32) n; i++) { .. }`. For an unsigned count `n != 0` is the loop's own entry test, so it is the same program; GCC 2.7.2 copies a `for`'s entry test and keeps the loaded bound in one register for the body's first test, where the hand-written guard loads it again. A body with a `continue` is left alone. Case: a 193-instruction N64 per-view object visibility update over a global view count (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 461 -> 0.",
+  "families": [
+    "guarded_nonzero_unsigned_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*do[ \\t]*\\{(?P<body>@BODY@)\\n[ \\t]*(?:(?P=c)\\+\\+|(?P=c) \\+= 1);[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*\\(u32\\)[ \\t]*(?P=c)[ \\t]*<[ \\t]*\\(u32\\)[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}for ({c} = 0; (u32){c} < (u32){n}; {c}++) {{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*do[ \\t]*\\{(?P<body>@BODY@)\\n[ \\t]*(?:(?P=c)\\+\\+|(?P=c) \\+= 1);[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*<[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b(?:u32|unsigned int) {c};"
+          }
+        }
+      ],
+      "replace": "{lead}for ({c} = 0; {c} < {n}; {c}++) {{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_nonzero_unsigned_do_while_for",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

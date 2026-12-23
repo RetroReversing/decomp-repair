@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "counted_subscript_cursor_step",
+  "description": "A counted `for` from zero that reads or writes a pointer local set just before it only as `p[i]`, `cells = c->cells; for (i = 0; i < n; i++) { if (cells[i] == x) .. }`, written with the pointer stepped in the header: `for (i = 0; i < n; i++, cells++) { if (*cells == x) .. }`. KMC GCC 2.7.2 -O2 -g otherwise makes its own cursor, copied from a spare register after the bound's load (`lw $v0; move $a0, $v0`), where the target loads the cursor's register directly. Taken only when the pointer is mentioned once in the body and not after the loop, and the body never writes the counter. Case: a 193-instruction N64 per-view object visibility update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 225 -> 0.",
+  "families": [
+    "counted_subscript_cursor_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}]+);[ \\t]*\\n(?P<ind>[ \\t]*)for[ \\t]*\\((?P<init>[ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*);(?P<test>[^;{}]*);[ \\t]*(?P<step>(?P=i)[ \\t]*\\+\\+)[ \\t]*\\)[ \\t]*\\{(?P<b1>(?:(?!\\b(?P=p)\\b|\\n(?P=ind)\\}|\\+\\+(?P=i)\\b|--(?P=i)\\b|&(?P=i)\\b|\\b(?P=i)(?: =[^=]|\\+\\+|--| \\+=| -=))[\\s\\S])*?)(?<![\\w.>])(?P=p)\\[[ \\t]*(?P=i)[ \\t]*\\](?P<b2>(?:(?!\\b(?P=p)\\b|\\n(?P=ind)\\}|\\+\\+(?P=i)\\b|--(?P=i)\\b|&(?P=i)\\b|\\b(?P=i)(?: =[^=]|\\+\\+|--| \\+=| -=))[\\s\\S])*?\\n(?P=ind)\\})(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}{p} = {e};\n{ind}for ({init};{test}; {i}++, {p}++) {{b1}*{p}{b2}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "counted_subscript_cursor_step",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
