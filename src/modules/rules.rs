@@ -16,7 +16,8 @@
 //! `{"body_through": ...}`; and `{asm:name:f32}`, a captured word written as a float literal.
 //! Also: a body site's `"nearest": regex` is the last match before the site in its own block or one around it, whose
 //! named groups join the site's (`nearest_before`), and the guard `{"member_offset": {"record", "member", "from",
-//! "offset"}}`: `offset` is `from` plus the member's place in the record type.
+//! "offset"}}`: `offset` is `from` plus the member's place in the record type; `{"member_declared_as": {"base", "member",
+//! "type"}}`: the record `base` points at declares `member` with that type, as `declared_as` asks of a variable.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -207,6 +208,8 @@ pub struct Guard {
     pub declared: Option<String>,
     /// `body_before` and `body_through`.
     pub near: Option<BodyGuard>,
+    /// `member_declared_as`: the groups naming a record (or a pointer to one) and its member, and the type wanted.
+    pub member_declared: Option<(String, String, String)>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
 }
@@ -686,25 +689,72 @@ fn file_byte_array(declarations: &[char], name: &[char]) -> bool {
 /// `declared_as`: whether the function (its parameters too), else the file before it, declares `name` with a type that
 /// reads as `wanted` once the name is taken out: the base type, its stars and its dimensions, `u8 *`, `f32 [3]`, `s32`.
 fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name: &[char]) -> bool {
+    let reads = declared_type_text(slice(clean, top, end), name).or_else(|| declared_type_text(slice(clean, 0, top), name));
+    reads.is_some_and(|reads| reads_as(wanted, &reads))
+}
+
+fn reads_as(wanted: &str, reads: &str) -> bool {
+    Regex::new(&cs(&format!(r"(?:{wanted})\Z")), 0).is_ok_and(|wanted| wanted.match_at(&cs(reads), 0).is_some())
+}
+
+/// The first declaration of `name` in `text` with the name taken out: the base type, its stars and its dimensions.
+fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
     let n: String = escape(name).iter().collect();
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])*(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
     let declaration = format!(
         r"(?<![\w.>])(?!(?:return|else|goto|case|extern|static|register|const|volatile)\b)((?:(?:unsigned|signed|struct|union|enum|long)\s+)*[A-Za-z_]\w*)(?:\s+|(?=\*)){earlier}(\**)\s*(?<!\w){n}\s*((?:\[[^\];]*\]\s*)*)[;,=)]"
     );
-    let declaration = super::rx(&[&cs(&declaration)], 0);
-    let Ok(wanted) = Regex::new(&cs(&format!(r"(?:{wanted})\Z")), 0) else { return false };
-    let Some(m) = declaration.search(slice(clean, top, end), 0).map(|m| (top, m)).or_else(|| declaration.search(slice(clean, 0, top), 0).map(|m| (0, m))) else {
-        return false;
-    };
-    let text = |k: usize| clean[m.0 + m.1[2 * k].unwrap()..m.0 + m.1[2 * k + 1].unwrap()].iter().collect::<String>();
-    let (base, stars, sizes) = (text(1), text(2), text(3));
+    let m = super::rx(&[&cs(&declaration)], 0).search(text, 0)?;
+    let part = |k: usize| text[m[2 * k].unwrap()..m[2 * k + 1].unwrap()].iter().collect::<String>();
+    let (base, stars, sizes) = (part(1), part(2), part(3));
     let mut reads = base.split_whitespace().collect::<Vec<_>>().join(" ");
     for more in [stars, sizes.split_whitespace().collect::<String>()] {
         if !more.is_empty() {
             reads = format!("{reads} {more}");
         }
     }
-    wanted.match_at(&cs(&reads), 0).is_some()
+    Some(reads)
+}
+
+/// `member_declared_as`: whether the record that `base` points at (or is) declares `member` with a type that reads as
+/// `wanted`. False when the record's definition is in neither the file nor its header, or declares no such member itself.
+fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], wanted: &str) -> bool {
+    if base.is_empty() || member.is_empty() {
+        return false;
+    }
+    let Some(owner) = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base)) else {
+        return false;
+    };
+    // `R *` or `struct R`: one record, not an array of them or a pointer to a pointer
+    let Some(owner) = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec()) else {
+        return false;
+    };
+    [clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member)).is_some_and(|reads| reads_as(wanted, &reads))
+}
+
+/// The type of `member` in the struct or union whose tag or typedef name is `record`, its nested records left out.
+fn record_member(text: &[char], record: &[char], member: &[char]) -> Option<String> {
+    let (opening, named) = (re(r"\b(?:struct|union)\s*([A-Za-z_]\w*)?\s*\{"), re(r"\s*([A-Za-z_]\w*)"));
+    opening.find_all(text).iter().find_map(|m| {
+        let open = m[1]? - 1;
+        let close = super::update_chain_block_local::matching(text, open)?;
+        let tag = m[2].map(|a| &text[a..m[3].unwrap()]);
+        let after = named.match_at(text, close + 1).map(|n| &text[n[2].unwrap()..n[3].unwrap()]);
+        if tag != Some(record) && after != Some(record) {
+            return None;
+        }
+        let mut depth = 0i64;
+        let own: Text = text[open + 1..close]
+            .iter()
+            .map(|&c| {
+                depth += i64::from(c == '{');
+                let kept = depth == 0;
+                depth -= i64::from(c == '}');
+                if kept { c } else { ' ' }
+            })
+            .collect();
+        declared_type_text(&own, member)
+    })
 }
 
 /// The offset of `member` in the record type `record`, a `typedef struct` of the file or its header with members of known
@@ -939,6 +989,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
                 if let Some(wanted) = &g.declared {
                     return !value.is_empty() && declared_like(&part.clean, (top, part.end), wanted, value);
+                }
+                if let Some((base, member, wanted)) = &g.member_declared {
+                    let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                    return member_declared_like(&part.clean, header, (top, part.end), text(base), text(member), wanted);
                 }
                 if let Some(m) = &g.member {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));

@@ -461,6 +461,15 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
         return Some(if good { vec![] } else { vec!["\"declared_as\" is {\"group\": g, \"type\": regex} with a group the pattern has: the declaration with its name taken out, as `f32 \\[3\\]` or `u8 \\*`".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["member_declared_as"]) {
+        let spec = guard.get("member_declared_as").unwrap();
+        let pattern = spec.get("type").and_then(Json::as_str);
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["base", "member", "type"])
+            && ["base", "member"].iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)))
+            && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
+        return Some(if good { vec![] } else { vec!["\"member_declared_as\" is {\"base\": g, \"member\": g, \"type\": regex} with groups the pattern has: a record or a pointer to one, its member, and the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["member_offset"]) {
         let spec = guard.get("member_offset").unwrap();
         let mut parts = BTreeSet::from(["from", "member", "offset", "record"]);
@@ -480,7 +489,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, group_compares, group_lacks", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, group_compares, group_lacks", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -696,6 +705,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let lacks = side("lacks").is_some();
                         let near = side("has").or_else(|| side("lacks")).map(|pattern| BodyGuard { pattern, through, lacks });
                         return Guard { near, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("member_declared_as") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { member_declared: Some((text("base"), text("member"), text("type"))), ..Guard::default() };
                     }
                     if let Some(spec) = g.get("member_offset") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();

@@ -150,6 +150,22 @@ pub fn transparent_macros(text: &[char], tracked: &[Text]) -> BTreeSet<Text> {
     safe
 }
 
+/// The object-like macros that only name a constant, in every definition of theirs: `NULL` as `((void *)0)`, `TRUE` as `1`.
+/// The app's shared header defines them, and while they were unknown a guard on `p != NULL` left the flow without a verdict.
+pub fn constant_macros(text: &[char]) -> BTreeSet<Text> {
+    let define = rx(&[&cs(&format!(r"^[ \t]*#[ \t]*define[ \t]+({IDENT})(\()?([^\n]*)"))], MULTILINE);
+    let joined = sub(&re(r"\\\r?\n"), &[' '], text, 0);
+    let ws = re(r"\s+");
+    let (mut constant, mut other) = (BTreeSet::new(), BTreeSet::new());
+    for m in define.find_all(&joined) {
+        let body = sub(&ws, &[], &blank(grp(&joined, &m, 3).unwrap()), 0);
+        let value = r"(?:\(void\*\))?\(?-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*\)?";
+        let plain = grp(&joined, &m, 2).is_none() && fullmatch(&[&cs(&format!(r"(?:{value}|\({value}\))"))], 0, &body).is_some();
+        if plain { &mut constant } else { &mut other }.insert(grp(&joined, &m, 1).unwrap().to_vec());
+    }
+    constant.difference(&other).cloned().collect()
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {

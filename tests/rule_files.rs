@@ -1075,3 +1075,29 @@ fn a_biased_record_views_reads_become_its_members() {
         assert!(only_child(&rule, &source.replace(from, to), "").is_none(), "{to}");
     }
 }
+
+#[test]
+fn member_declared_as_reads_the_records_definition() {
+    let rule = with_sites(r#"{"match": "\\bR\\((?P<b>\\w+), (?P<m>\\w+)\\);", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "(u8|s16) \\[[^\\]]*\\]"}}], "replace": "ok();"}"#);
+    let types = "typedef struct Tag { s32 n; volatile u8 a[4], c; struct { u8 in[2]; } sub; s16 h[2]; u32 w[2]; u8 grid[2][2]; } M;\nstruct Other { u8 w[2]; };\n";
+    let holds = |params: &str, call: &str| only_child(&rule, &format!("{types}void f({params}) {{\n    {call}\n}}\n"), "").is_some();
+    for (params, call) in [("M *p", "R(p, a);"), ("struct Tag *p", "R(p, h);"), ("struct Other *p", "R(p, w);")] {
+        assert!(holds(params, call), "{params} {call}");
+    }
+    // a scalar, a wider element, two dimensions, a nested record's member, no such member, an unknown record or base
+    for (params, call) in [("M *p", "R(p, c);"), ("M *p", "R(p, w);"), ("M *p", "R(p, grid);"), ("M *p", "R(p, in);"), ("M *p", "R(p, gone);"), ("N *p", "R(p, a);"), ("M **p", "R(p, a);"), ("M *q", "R(p, a);")] {
+        assert!(!holds(params, call), "{params} {call}");
+    }
+    refused(&with_site(r#"{"where": [{"member_declared_as": {"base": "nope", "member": "v", "type": "u8"}}]}"#), "member_declared_as");
+    refused(&with_site(r#"{"where": [{"member_declared_as": {"base": "v", "member": "v"}}]}"#), "member_declared_as");
+}
+
+#[test]
+fn an_all_ones_byte_or_keeps_a_wide_element_whole() {
+    let rule = shipped("byte_or_all_ones_wide_temp");
+    let asm = "glabel f\nldrb r0, [r1]\norrs r0, r2\nstrb r0, [r1]\nendlabel f\n";
+    let child = |element: &str| only_child(&rule, &format!("typedef struct {{ s32 n; {element} data[8]; }} B;\nvoid f(B *p, s32 i) {{\n    p->data[i] |= 0xFF;\n}}\n"), asm);
+    assert!(child("u8").unwrap().contains("u16 or_wide = or_bytes[i];"));
+    assert!(child("s16").is_some());
+    assert!(child("u32").is_none() && child("s32").is_none() && child("Unknown").is_none());
+}

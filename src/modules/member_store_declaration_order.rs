@@ -132,7 +132,57 @@ fn sorted_run(run: &Run, lines: &[Vec<char>], order: &[Vec<char>]) -> Result<Opt
     Ok(if ord == orig { None } else { Some(ord) })
 }
 
+/// `source` with each line of the function that holds several stores to one record (`p->m8 = a; p->m0 = b;`, as a search
+/// leaves them) written one store a line; none without such a line.
+fn one_store_a_line(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let store = store_re();
+    let mut out = source[..part.opening].to_vec();
+    let (mut at, mut split) = (part.opening, false);
+    while at < part.end {
+        let stop = at + part.clean[at..part.end].iter().position(|&c| c == '\n').unwrap_or(part.end - at);
+        let line = &part.clean[at..stop];
+        let indent: Vec<char> = line.iter().copied().take_while(|c| matches!(c, ' ' | '\t')).collect();
+        // (from, past the `;`) of each statement
+        let mut pieces = vec![];
+        let mut from = indent.len();
+        for (k, _) in line.iter().enumerate().filter(|(_, &c)| c == ';') {
+            pieces.push((from, k + 1));
+            from = k + 1 + line[k + 1..].iter().take_while(|c| matches!(c, ' ' | '\t')).count();
+        }
+        let base = |&(a, b): &(usize, usize)| store.match_at(&line[a..b], 0).map(|h| strip(grp(&line[a..b], &h, 2).unwrap()).to_vec());
+        let first = pieces.first().and_then(base);
+        if pieces.len() > 1 && from == line.len() && first.is_some() && pieces.iter().all(|p| base(p) == first) {
+            for (n, &(a, b)) in pieces.iter().enumerate() {
+                if n > 0 {
+                    out.push('\n');
+                }
+                out.extend_from_slice(&indent);
+                out.extend_from_slice(&source[at + a..at + b]);
+            }
+            split = true;
+        } else {
+            out.extend_from_slice(&source[at..stop]);
+        }
+        if stop < part.end {
+            out.push('\n');
+        }
+        at = stop + 1;
+    }
+    out.extend_from_slice(&source[part.end..]);
+    split.then_some(out)
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(String, Vec<char>)>> {
+    let mut out = by_line(source, name, header)?;
+    if let Some(split) = one_store_a_line(source, name) {
+        let more = by_line(&split, name, header)?;
+        out.extend(more.into_iter().take(LIMIT.saturating_sub(out.len())));
+    }
+    Some(out)
+}
+
+fn by_line(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(String, Vec<char>)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
     let mut text = blank(header);
     text.push('\n');
@@ -208,5 +258,12 @@ mod tests {
         let got = variants(&cs(source), &cs("f"), &[]).unwrap();
         let child: String = got[0].1.iter().collect();
         assert!(child.contains("m0) = 1.0f;\n    (((Rec *) p)->m4) = 2.0f;\n    (((Rec *) p)->m8)"), "{child}");
+        // three stores on one line, a fourth on the next: one run
+        let joined = source.replace(";\n    (((Rec *) p)->m0)", "; (((Rec *) p)->m0)");
+        assert_ne!(joined, source);
+        let got = variants(&cs(&joined), &cs("f"), &[]).unwrap();
+        assert_eq!(got[0].1.iter().collect::<String>(), child);
+        // two records on one line are no run
+        assert!(variants(&cs(&joined.replace("p)->m0", "q)->m0")), &cs("f"), &[]).unwrap().is_empty());
     }
 }

@@ -9,7 +9,7 @@ use super::integer_repair_support::{view, Decl, View, IDENT, INTEGER, NUMBER};
 use super::local_flow::{analyze_checked, Flow};
 use super::pattern_repairs::{close, finditer, group, re, re_m, rstrip, span};
 use super::pointer_pair_repairs::qualified_types;
-use super::permuter_macro_effects::transparent_macros;
+use super::permuter_macro_effects::{constant_macros, transparent_macros};
 use super::cs;
 use crate::pyre::DOTALL;
 use std::collections::BTreeSet;
@@ -255,7 +255,8 @@ fn unsafe_binding(
     let var = decl.decl.name(part).to_vec();
     let v: String = var.iter().collect();
     let is_pointer = decl.decl.type_(part).contains(&'*');
-    let transparent = transparent_macros(combined, &[var.clone()]);
+    let mut transparent = transparent_macros(combined, &[var.clone()]);
+    transparent.extend(constant_macros(combined));
     let opaque: BTreeSet<Text> = macros.difference(&transparent).cloned().collect();
     let local_names = &flow.names;
     let writes = re(&format!(r"\b(?:{v})\s*=(?!=)"));
@@ -411,6 +412,18 @@ mod tests {
         // the same hoist that keeps the local assigned is fine
         assert!(!unsafe_child(parent, &lost.replace("0x03003E1C;\n", "0x03003E1C;\n    v = temp;\n")));
         assert!(!unsafe_child(parent, parent));
+    }
+
+    #[test]
+    fn the_headers_null_does_not_hide_it_either() {
+        let parent = "    v = *(u16 **)0x03003E1C;\n    if (v != NULL) {\n        v = *v + *(s32 *)0x03000000;\n    }\n";
+        let lost = "    u16 *temp;\n    temp = *(u16 **)0x03003E1C;\n    if ((temp) != NULL) {\n        v = *v + *(s32 *)0x03000000;\n    }\n";
+        let with = |body: &str| cs(&format!("{FIELD}void f(void *arg0) {{\n    u16 *v;\n{body}    if (8 & M2C_FIELD(arg0, u8 *, 0xC)) {{\n        g(v);\n    }}\n}}\n"));
+        let verdict = |null: &str, body: &str| unsafe_temporary(&with(parent), &with(body), &cs("f"), &cs(&format!("#define NULL {null}\n"))).unwrap();
+        assert!(verdict("((void *)0)", lost) && verdict("0", lost));
+        assert!(!verdict("((void *)0)", parent));
+        // a macro that is no constant, or not in every definition, still hides the flow
+        assert!(!verdict("(v = 0)", lost) && !verdict("0\n#define NULL next()", lost));
     }
 
     #[test]
