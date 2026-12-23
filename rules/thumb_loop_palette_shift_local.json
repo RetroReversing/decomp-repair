@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_palette_shift_local",
+  "families": [
+    "thumb_loop_palette_shift_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "description": "A loop that adds or ors a 4-bit field into every halfword (`map[i] += 0x8000;`, a tile map's palette bank) written with the field's number in a local before the loop, `s32 bank = 8;` then `map[i] += bank << 12;`. agbcc builds the constant 0x8000 as `movs #0x80; lsls #8`; a shifted local is hoisted out of the loop as `movs r0, #8; lsls r4, r0, #0xc`, as the target does. The same program. Case: a GBA background loader (old_agbcc -O2), 395 -> 285, then 0 with thumb_base_address_in_bound_local, thumb_rom_word_table_literal_array and thumb_table_index_block_local.",
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<for>for\\s*\\([^{}\\n]*\\)\\s*\\{[ \\t]*\\n)(?P<body>[ \\t]*[^;{}\\n]*?)(?P<op>\\+=|\\|=)\\s*0[xX](?P<k>[1-9A-Fa-f])000;(?P<close>[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{lead}{\n{lead}s32 bank = 0x{k};\n{lead}{for}{body}{op} bank << 12;{close}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_palette_shift_local"
+  }
+}
