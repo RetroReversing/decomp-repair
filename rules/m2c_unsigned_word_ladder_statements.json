@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_word_ladder_statements",
+  "description": "GCC's float-to-unsigned conversion as m2c writes it in two statements per arm: `if (2147483648.0 <= t) { t = t - 2147483648.0; v = (s32) t | 0x80000000; } else { v = (s32) t; }` (the bound a literal, or a global the target loads with ldc1) is `v = (u32) t;`. float_to_u32_collapse needs the bound on the right and the subtraction inside the cast. Only where t is not read after. Case: a 44-instruction N64 decimal digit writer (KMC GCC 2.7.2 -O2), with unsigned_double_bias_fold and a u32 value: 2065 -> 0.",
+  "families": [
+    "m2c_unsigned_word_ladder_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;={}]+?)\\s*;\\s*if\\s*\\(\\s*(?P<k>2147483648(?:\\.0*)?)\\s*<=\\s*(?P=t)\\s*\\)\\s*\\{\\s*(?P=t)\\s*=\\s*(?P=t)\\s*-\\s*(?P=k)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*s32\\s*\\)\\s*(?P=t)\\s*\\|\\s*0x80000000U?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(\\s*s32\\s*\\)\\s*(?P=t)\\s*;\\s*\\}",
+      "where": [],
+      "replace": "{v} = (u32) ({e});",
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;={}]+?)\\s*;\\s*if\\s*\\(\\s*(?P<k>[A-Za-z_]\\w*)\\s*<=\\s*(?P=t)\\s*\\)\\s*\\{\\s*(?P=t)\\s*=\\s*(?P=t)\\s*-\\s*(?P=k)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(\\s*s32\\s*\\)\\s*(?P=t)\\s*\\|\\s*0x80000000U?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*\\(\\s*s32\\s*\\)\\s*(?P=t)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        }
+      ],
+      "replace": "{v} = (u32) ({e});",
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_word_ladder_statements"
+  }
+}
