@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "gbi_indexed_texture_load_words_ascending",
+  "description": "The fourteen words of a gDPLoadTextureBlock (0xFD, 0xF5, 0xE6, 0xF3 or 0xF4, 0xE7, 0xF5, 0xF2) stored into a static display list by index, in the order IDO's as1 scheduled the stores (D[0], D[1], D[3], D[2], ... one or a few to a line), with other record stores between them: written in ascending order on one source line, after the other stores. A macro is one line of the game's file and as1 schedules by line, so the scheduled order in the source is not the order it came from. Every index 0..13 exactly once and no value reads the list. Case: a 183-instruction N64 texture builder, ido-5.3 -O2 -mips2, 1205 -> 0 in one child.",
+  "families": [
+    "gbi_indexed_texture_load_words_ascending"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?=(?P<d>@IDENT@)\\[)(?=[^{}]*?(?P=d)\\[0\\] = (?P<v0>0xFD\\w{6});)(?=[^{}]*?(?P=d)\\[1\\] = (?P<v1>[^;\\n]+);)(?=[^{}]*?(?P=d)\\[2\\] = (?P<v2>0xF5\\w{6});)(?=[^{}]*?(?P=d)\\[3\\] = (?P<v3>[^;\\n]+);)(?=[^{}]*?(?P=d)\\[4\\] = (?P<v4>0xE6000000);)(?=[^{}]*?(?P=d)\\[5\\] = (?P<v5>[^;\\n]+);)(?=[^{}]*?(?P=d)\\[6\\] = (?P<v6>0xF[34]\\w{6});)(?=[^{}]*?(?P=d)\\[7\\] = (?P<v7>[^;\\n]+);)(?=[^{}]*?(?P=d)\\[8\\] = (?P<v8>0xE7000000);)(?=[^{}]*?(?P=d)\\[9\\] = (?P<v9>[^;\\n]+);)(?=[^{}]*?(?P=d)\\[10\\] = (?P<v10>0xF5\\w{6});)(?=[^{}]*?(?P=d)\\[11\\] = (?P<v11>[^;\\n]+);)(?=[^{}]*?(?P=d)\\[12\\] = (?P<v12>0xF2\\w{6});)(?=[^{}]*?(?P=d)\\[13\\] = (?P<v13>[^;\\n]+);)(?![^{}]*?;(?!\\s*(?:(?P=d)\\[\\d|@IDENT@\\.\\w+ = |\\}|$))\\s*\\S)(?![^{}]*?\\.\\w+ = [^{}]*?\\.\\w+ = [^{}]*?\\.\\w+ = )(?![^{}]*?= [^;\\n]*(?<!\\w)(?P=d)\\[)(?=(?:[^{}]*?(?P<f1>@IDENT@\\.\\w+ = [^;\\n]+;)(?:[^{}]*?(?P<f2>@IDENT@\\.\\w+ = [^;\\n]+;))?)?)[^{}]*(?P=d)\\[\\d+\\] = [^;\\n]+;",
+      "replace": "{l}{f1}\n{l}{f2}\n{l}{d}[0] = {v0}; {d}[1] = {v1}; {d}[2] = {v2}; {d}[3] = {v3}; {d}[4] = {v4}; {d}[5] = {v5}; {d}[6] = {v6}; {d}[7] = {v7}; {d}[8] = {v8}; {d}[9] = {v9}; {d}[10] = {v10}; {d}[11] = {v11}; {d}[12] = {v12}; {d}[13] = {v13};"
+    }
+  ],
+  "children": {
+    "all": "gbi_indexed_texture_load_words_ascending"
+  }
+}

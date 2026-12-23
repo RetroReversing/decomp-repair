@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_loop_cursor_step_rebased_to_for_header",
+  "description": "A record cursor m2c steps in the middle of its loop's body, because IDO's as1 moved the step up between the stores: the first accesses read `+0xC` and the later ones `-0x34` (0xC - 0x40). In one child every later negative offset goes back to the offset the accesses before the step use, the step moves into the `for` header, and a pointer read into a temporary for one store is read in place (the declarations stay: IDO gives an unused local its frame word). uopt then unrolls the loop as the target does; no single statement gains alone. The rule cannot add the step to the offsets: it takes the last offset read before them, and the judge refuses a loop where they differ. Case: a 693-instruction N64 model loader, ido-5.3 -O2 -mips2.",
+  "families": [
+    "m2c_loop_cursor_step_rebased_to_for_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])for \\((?P<h>[^;{}\\n]*;[^;{}\\n]*;[^;{}\\n]*?)\\) \\{(?=[^{}]*?\\n[ \\t]*(?P<p>@IDENT@) \\+= (?P<k>(?:0x[0-9A-F]+|[0-9]+));[ \\t]*\\n(?=[^{}]*?M2C_FIELD\\((?P=p), [^,;()\\n]+, -(?:0x[0-9A-F]+|[0-9]+)\\)))",
+      "replace": "for ({h}, {p} += {k}) {",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>(?:temp|var)_[a-z0-9_]+) = (?P<e>M2C_FIELD\\((?P<b>@IDENT@), [^,;()\\n]+, (?:0x[0-9A-F]+|[0-9]+)\\));[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) \\+= (?P<k>(?:0x[0-9A-F]+|[0-9]+));[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), (?P<ft>[^,;()\\n]+), (?P<fo>(?:0x[0-9A-F]+|[0-9]+))\\) = (?P<v>[^;\\n]+);",
+      "replace": "{l}M2C_FIELD({e}, {ft}, {fo}) = {v};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>(?:temp|var)_[a-z0-9_]+) = (?P<e>M2C_FIELD\\((?P<b>@IDENT@), [^,;()\\n]+, (?:0x[0-9A-F]+|[0-9]+)\\));[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), (?P<ft>[^,;()\\n]+), (?P<fo>(?:0x[0-9A-F]+|[0-9]+))\\) = (?P<v>[^;\\n]+);",
+      "replace": "{l}M2C_FIELD({e}, {ft}, {fo}) = {v};"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) \\+= (?P<k>(?:0x[0-9A-F]+|[0-9]+));[ \\t]*\\n(?=[^{}]*?M2C_FIELD\\((?P=p), [^,;()\\n]+, -(?:0x[0-9A-F]+|[0-9]+)\\))",
+      "replace": ""
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>@IDENT@), (?P<t>[^,;()\\n]+), -(?:0x[0-9A-F]+|[0-9]+)\\)",
+      "nearest": "M2C_FIELD\\({p}, [^,;()\\n]+, (?P<o>0x[0-9A-F]+|[0-9]+)\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){p} \\+= (?:0x[0-9A-F]+|[0-9]+);[^{}]*$"
+          }
+        }
+      ],
+      "replace": "M2C_FIELD({p}, {t}, {o})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_loop_cursor_step_rebased_to_for_header"
+  }
+}
