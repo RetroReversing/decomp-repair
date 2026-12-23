@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_field_store_member_record",
+  "description": "A store through m2c's field macro whose base is any expression, `M2C_FIELD(M2C_FIELD(obj, M2C_UNK **, 0x10), s32 *, 8) = v;`, written as the member of a one-member record at the same address, `((struct { s32 f; } *)((s8 *)(M2C_FIELD(obj, M2C_UNK **, 0x10)) + 8))->f = v;`. offset_store_one_member_record does this for `*(T *)(p + K) =` with a plain name; struct retypes leave these alone when the base is itself a load. GCC 2.x (sched.c, true_dependence with MEM_IN_STRUCT_P): a store that is not a member may alias a scalar global, so a later global's load stays below it; a member store through a varying address cannot, so the scheduler lifts the load above the stores, as the target has it. Case: an N64 draw callback of 186 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2 -g) setting several texture pointers before testing a scroll flag: every row but the frame size was right once the stores were members (844 -> 14).",
+  "families": [
+    "m2c_field_store_member_record",
+    "m2c_field_store_member_record_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)M2C_FIELD\\((?P<e>M2C_FIELD@PARENS@|@IDENT@),[ \\t]*(?P<type>@INTEGER@|f32|f64)[ \\t]*\\*,[ \\t]*(?P<off>0[xX][0-9a-fA-F]+|\\d+)\\)[ \\t]*=(?!=)",
+      "replace": "{lead}((struct { {type} f; } *)((s8 *)({e}) + {off}))->f ="
+    }
+  ],
+  "children": {
+    "all": "m2c_field_store_member_record",
+    "each": {
+      "family": "m2c_field_store_member_record_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
