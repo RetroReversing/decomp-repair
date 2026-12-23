@@ -83,6 +83,76 @@ fn declaration(line: &str) -> bool {
     words.len() >= 2 && words.iter().all(|w| w.bytes().all(is_ident_char) && !w.as_bytes()[0].is_ascii_digit())
 }
 
+/// The line to set the local in front of: the one that starts the statement holding the first use, or, when that
+/// statement's block closes before the last use, the statement that block belongs to. Nothing when a use could still be
+/// reached without the set: a `case` or a label between them, or a line that starts no statement.
+fn set_line(clean: &str, opening: usize, first: usize, last: usize) -> Option<usize> {
+    let b = clean.as_bytes();
+    let mut at = first;
+    loop {
+        let ls = line_start(b, at);
+        if ls <= opening {
+            return None;
+        }
+        let head = clean[ls..at.max(ls)].trim_start();
+        if ["}", "else", "case", "default"].iter().any(|k| head.starts_with(k)) || clean[ls..].trim_start().starts_with("else") {
+            return None;
+        }
+        if !matches!(clean[..ls].trim_end().as_bytes().last(), Some(b';') | Some(b'{') | Some(b'}')) {
+            return None;
+        }
+        // `u32 x = 0x..;` in an inner block: a statement can't stand in front of a declaration
+        let mut words = head.split('=').next().unwrap_or("").split(|c: char| c.is_whitespace() || c == '*').filter(|w| !w.is_empty());
+        let declares = head.contains('=') && matches!((words.next(), words.next(), words.next()), (Some(k), Some(n), None) if k.bytes().chain(n.bytes()).all(is_ident_char));
+        // the block around the line, and whether it is still open at the last use
+        let mut depth = 0i64;
+        let closed = b[ls..last].iter().any(|&c| {
+            depth += (c == b'{') as i64 - (c == b'}') as i64;
+            depth < 0
+        });
+        if !declares && !closed {
+            return (!enters(clean, opening, ls, last)).then_some(ls);
+        }
+        let mut depth = 0i64;
+        at = b[..ls].iter().rposition(|&c| {
+            depth += (c == b'}') as i64 - (c == b'{') as i64;
+            depth < 0
+        })?;
+        if at <= opening {
+            return None;
+        }
+        // the brace may stand on a line of its own under its header
+        if clean[line_start(b, at)..at].trim().is_empty() {
+            at = clean[..at].trim_end().len().checked_sub(1)?;
+            if b[at] != b')' && b[at] != b'o' {
+                return None;
+            }
+        }
+    }
+}
+
+/// Whether control can get between `set` and `last` without passing `set`: a `case` of the switch both stand in, or a
+/// `goto` from before the set (or from after the last use) to a label between them.
+fn enters(clean: &str, opening: usize, set: usize, last: usize) -> bool {
+    let mut depth = 0i64;
+    for line in clean[set..last].split('\n') {
+        let head = line.trim_start();
+        if depth == 0 && (head.starts_with("case ") || head.starts_with("default:") || head.starts_with("default ")) {
+            return true;
+        }
+        depth += line.bytes().map(|c| (c == b'{') as i64 - (c == b'}') as i64).sum::<i64>();
+        let word = head.bytes().take_while(|&c| is_ident_char(c)).count();
+        let after = head[word..].trim_start();
+        if word > 0 && &head[..word] != "default" && after.starts_with(':') {
+            let jump = format!("goto {};", &head[..word]);
+            if clean[opening..set].contains(&jump) || clean[last..].contains(&jump) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if !source.iter().all(|c| c.is_ascii()) {
         return vec![];
@@ -145,17 +215,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if t.contains(&local) {
             continue;
         }
-        // The first use's line must start a statement.
-        let first = sites[0].0;
-        let ls = line_start(cb, first);
-        let head = clean[ls..first].trim_start();
-        if head.starts_with('}') || head.starts_with("else") || head.starts_with("case") || head.starts_with("default") {
-            continue;
-        }
-        let prev = clean[..ls].trim_end();
-        if !matches!(prev.as_bytes().last(), Some(b';') | Some(b'{') | Some(b'}')) {
-            continue;
-        }
+        let (first, last) = (sites[0].0, sites[sites.len() - 1].0);
+        let Some(ls) = set_line(&clean, opening, first, last) else { continue };
         let use_indent: String = clean[ls..].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
         // The body with every site replaced and the set line, built from the end back.
         let mut body = t.clone();
@@ -229,6 +290,25 @@ void build(Gfx *start, s32 id) {
         assert!(kids.contains(&want), "{}", kids.join("\n----\n"));
         // 0xD7000000 and 0xD9DFFFFF are single-use: never hoisted.
         assert!(kids.iter().all(|k| k.contains("0xD7000000") && !k.contains("lit_D7")));
+    }
+
+    #[test]
+    fn the_set_reaches_every_use() {
+        // first used inside an `if`, and again after it: set before the `if` (a GBA draft read it unset)
+        let src = "void build(s32 x) {\n    s32 a;\n\n    if (x) {\n        use(0x3003E30);\n    }\n    use(0x3003E30);\n}\n";
+        let set = "    lit_3003E30 = 0x3003E30;\n    if (x) {\n        use(lit_3003E30);\n    }\n    use(lit_3003E30);\n";
+        assert!(run(src).iter().all(|k| k.contains(set)) && !run(src).is_empty(), "{:#?}", run(src));
+        let own_line = src.replace("(x) {", "(x)\n    {");
+        assert!(run(&own_line)[0].contains("    lit_3003E30 = 0x3003E30;\n    if (x)\n    {\n"), "{:#?}", run(&own_line));
+        // in the first arm only, an `else` arm, another case, or a label jumped to from before
+        let arms = "void build(s32 x) {\n    s32 a;\n\n    if (x) {\n        use(0x3003E30);\n    } else {\n        use(0x3003E30);\n    }\n}\n";
+        assert!(run(arms)[0].contains("    lit_3003E30 = 0x3003E30;\n    if (x) {\n"));
+        assert!(run(&arms.replacen("use(0x3003E30)", "use(1)", 1).replace("    }\n}", "    }\n    use(0x3003E30);\n}")).is_empty());
+        assert!(run("void build(s32 x) {\n    s32 a;\n\n    switch (x) {\n    case 1:\n        use(0x3003E30);\n        break;\n    case 2:\n        use(0x3003E30);\n        break;\n    }\n}\n").is_empty());
+        assert!(run("void build(s32 x) {\n    s32 a;\n\n    if (x) goto done;\n    use(0x3003E30);\ndone:\n    use(0x3003E30);\n}\n").is_empty());
+        // a declaration in the inner block keeps its place
+        let inner = "void build(s32 x) {\n    s32 a;\n\n    if (x) {\n        u32 n = 0x3003E30;\n        use(n, 0x3003E30);\n    }\n}\n";
+        assert!(run(inner)[0].contains("    lit_3003E30 = 0x3003E30;\n    if (x) {\n        u32 n = lit_3003E30;\n"), "{:#?}", run(inner));
     }
 
     #[test]

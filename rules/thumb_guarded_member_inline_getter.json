@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_member_inline_getter",
+  "description": "A resolved pointer's guarded member read (`T *o = resolve(..); return o ? o->m : 0;`, or the same as an early return) made in an inline getter that takes the pointer and returns from its null test, `get_(resolve(..))`. The inlined parameter is a pseudo of its own, so the result is copied out of the resolver's register before the test (`adds r0, r1, #0; cmp r0, #0; bne; movs r0, #0; b`) and the read is out of line; the ternary, the if and a self-assigning local keep one register. The getter is nested in a statement expression, so nothing is added above the function. A 20-instruction GBA handle getter (old_agbcc -mthumb-interwork -O1): 725 -> 0.",
+  "families": [
+    "thumb_guarded_member_inline_getter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:struct\\s+)?@IDENT@)\\s*\\*\\s*(?P<o>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*return\\s+\\(?\\s*(?P=o)\\s*(?:!=\\s*(?:0|NULL)\\s*)?\\)?\\s*\\?\\s*(?P=o)(?P<m>(?:->|\\.)[\\w.>\\[\\]-]+)\\s*:\\s*(?:0|NULL)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #(?:0x)?0+\\nbne [^\\n]*\\nmovs r\\d+, #(?:0x)?0+\\nb "
+        }
+      ],
+      "replace": "{lead}return ({ __inline__ __typeof__((({type} *)0){m}) get_(void *p_) { {type} * o_ = p_; if (o_ == 0) return 0; return o_{m}; } get_({call}); });"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:struct\\s+)?@IDENT@)\\s*\\*\\s*(?P<o>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*if\\s*\\(\\s*(?:!\\s*(?P=o)|(?P=o)\\s*==\\s*(?:0|NULL))\\s*\\)\\s*\\{?\\s*return\\s+(?:0|NULL)\\s*;\\s*\\}?\\s*return\\s+(?P=o)(?P<m>(?:->|\\.)[\\w.>\\[\\]-]+)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #(?:0x)?0+\\nbne [^\\n]*\\nmovs r\\d+, #(?:0x)?0+\\nb "
+        }
+      ],
+      "replace": "{lead}return ({ __inline__ __typeof__((({type} *)0){m}) get_(void *p_) { {type} * o_ = p_; if (o_ == 0) return 0; return o_{m}; } get_({call}); });"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:struct\\s+)?@IDENT@)\\s*\\*\\s*(?P<o>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*if\\s*\\(\\s*(?P=o)\\s*(?:!=\\s*(?:0|NULL)\\s*)?\\)\\s*\\{?\\s*return\\s+(?P=o)(?P<m>(?:->|\\.)[\\w.>\\[\\]-]+)\\s*;\\s*\\}?\\s*return\\s+(?:0|NULL)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #(?:0x)?0+\\nbne [^\\n]*\\nmovs r\\d+, #(?:0x)?0+\\nb "
+        }
+      ],
+      "replace": "{lead}return ({ __inline__ __typeof__((({type} *)0){m}) get_(void *p_) { {type} * o_ = p_; if (o_ == 0) return 0; return o_{m}; } get_({call}); });"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*return\\s+\\(?\\s*(?P=o)\\s*(?:!=\\s*(?:0|NULL)\\s*)?\\)?\\s*\\?\\s*(?P=o)(?P<m>(?:->|\\.)[\\w.>\\[\\]-]+)\\s*:\\s*(?:0|NULL)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #(?:0x)?0+\\nbne [^\\n]*\\nmovs r\\d+, #(?:0x)?0+\\nb "
+        }
+      ],
+      "replace": "{lead}return ({ __inline__ __typeof__({o}{m}) get_(void *p_) { __typeof__({o}) o_ = p_; if (o_ == 0) return 0; return o_{m}; } get_({call}); });"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*if\\s*\\(\\s*(?:!\\s*(?P=o)|(?P=o)\\s*==\\s*(?:0|NULL))\\s*\\)\\s*\\{?\\s*return\\s+(?:0|NULL)\\s*;\\s*\\}?\\s*return\\s+(?P=o)(?P<m>(?:->|\\.)[\\w.>\\[\\]-]+)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #(?:0x)?0+\\nbne [^\\n]*\\nmovs r\\d+, #(?:0x)?0+\\nb "
+        }
+      ],
+      "replace": "{lead}return ({ __inline__ __typeof__({o}{m}) get_(void *p_) { __typeof__({o}) o_ = p_; if (o_ == 0) return 0; return o_{m}; } get_({call}); });"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*if\\s*\\(\\s*(?P=o)\\s*(?:!=\\s*(?:0|NULL)\\s*)?\\)\\s*\\{?\\s*return\\s+(?P=o)(?P<m>(?:->|\\.)[\\w.>\\[\\]-]+)\\s*;\\s*\\}?\\s*return\\s+(?:0|NULL)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #(?:0x)?0+\\nbne [^\\n]*\\nmovs r\\d+, #(?:0x)?0+\\nb "
+        }
+      ],
+      "replace": "{lead}return ({ __inline__ __typeof__({o}{m}) get_(void *p_) { __typeof__({o}) o_ = p_; if (o_ == 0) return 0; return o_{m}; } get_({call}); });"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_member_inline_getter"
+  }
+}

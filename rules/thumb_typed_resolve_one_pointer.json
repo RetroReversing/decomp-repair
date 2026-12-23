@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "thumb_typed_resolve_one_pointer",
+  "description": "A typed handle resolve with the handle and the object in two locals (`u16 *h = SLOT; u8 *base = BASE; T *o = (T *)h; if (h != 0) o = (T *)(base + *h);`) written with the object's own pointer holding both, the two addresses staged, the base read in a one-shot loop and the bit 16 test of the halfword (never true, it leaves no code). The target loads both pool addresses, then the handle into its final register, then the base. thumb_handle_resolve_draft_staged does this for a `u16 *` that has no separate result. A 92-instruction GBA object update (old_agbcc -mthumb-interwork -O2): 30 -> 10, then minus_operand_first -> 0.",
+  "families": [
+    "thumb_typed_resolve_one_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u16\\s*\\*\\s*(?P<h>@IDENT@)\\s*=\\s*(?P<slot>@IDENT@)\\s*;\\s*(?:(?:u8|s8|char|void)\\s*\\*|(?:u32|s32)\\b)\\s*(?P<b>@IDENT@)\\s*=\\s*(?P<anchor>@IDENT@)\\s*;\\s*(?P<type>(?:struct\\s+)?@IDENT@)\\s*\\*\\s*(?P<o>@IDENT@)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*(?P=h)\\s*;(?P<mid>[^{}()=]*?)\\s*\\bif\\s*\\(\\s*(?P=h)\\s*(?:!=\\s*(?:0|NULL)\\s*)?\\)\\s*(?:(?P=o)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*\\(\\s*(?:(?P=b)\\s*\\+\\s*\\*\\s*(?P=h)|\\*\\s*(?P=h)\\s*\\+\\s*(?P=b))\\s*\\)\\s*;|\\{\\s*(?P=o)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*\\(\\s*(?:(?P=b)\\s*\\+\\s*\\*\\s*(?P=h)|\\*\\s*(?P=h)\\s*\\+\\s*(?P=b))\\s*\\)\\s*;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "slot",
+            "from": [
+              "anchor"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "h",
+        "b"
+      ],
+      "replace": "{lead}u16 **slot_ = (u16 **)&{slot};\n{lead}u32 *anchor_ = (u32 *)&{anchor};\n{lead}{type} *{o} = ({type} *)*slot_;\n{lead}u32 base_;{mid}\n{lead}do { base_ = *anchor_; } while (0);\n{lead}if ({o} != 0) {\n{lead}    {o} = ({type} *)(u32)*(u16 *){o};\n{lead}    if ((u32){o} & 0x10000) base_ = 0;\n{lead}    {o} = ({type} *)((u32){o} + base_);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?:u8|s8|char|void)\\s*\\*|(?:u32|s32)\\b)\\s*(?P<b>@IDENT@)\\s*=\\s*(?P<anchor>@IDENT@)\\s*;\\s*u16\\s*\\*\\s*(?P<h>@IDENT@)\\s*=\\s*(?P<slot>@IDENT@)\\s*;\\s*(?P<type>(?:struct\\s+)?@IDENT@)\\s*\\*\\s*(?P<o>@IDENT@)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*(?P=h)\\s*;(?P<mid>[^{}()=]*?)\\s*\\bif\\s*\\(\\s*(?P=h)\\s*(?:!=\\s*(?:0|NULL)\\s*)?\\)\\s*(?:(?P=o)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*\\(\\s*(?:(?P=b)\\s*\\+\\s*\\*\\s*(?P=h)|\\*\\s*(?P=h)\\s*\\+\\s*(?P=b))\\s*\\)\\s*;|\\{\\s*(?P=o)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*\\(\\s*(?:(?P=b)\\s*\\+\\s*\\*\\s*(?P=h)|\\*\\s*(?P=h)\\s*\\+\\s*(?P=b))\\s*\\)\\s*;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "slot",
+            "from": [
+              "anchor"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "h",
+        "b"
+      ],
+      "replace": "{lead}u16 **slot_ = (u16 **)&{slot};\n{lead}u32 *anchor_ = (u32 *)&{anchor};\n{lead}{type} *{o} = ({type} *)*slot_;\n{lead}u32 base_;{mid}\n{lead}do { base_ = *anchor_; } while (0);\n{lead}if ({o} != 0) {\n{lead}    {o} = ({type} *)(u32)*(u16 *){o};\n{lead}    if ((u32){o} & 0x10000) base_ = 0;\n{lead}    {o} = ({type} *)((u32){o} + base_);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_typed_resolve_one_pointer"
+  }
+}

@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_member_argument_before_address",
+  "description": "A call's second argument, a member load, held in a local set before the call whose first argument is an address or a constant: the target loads r1 from the record, then r0 from the pool. Both a declaration with the call as its initialiser and m2c's plain assignment, whose member is a cast read (`t = f(D_1, *(s32 **)((s8 *)o + 0x18))`; a GBA object placement, old_agbcc -O2: 320 -> 20).",
   "families": [
     "thumb_member_argument_before_address"
   ],
@@ -25,6 +26,15 @@
         }
       ],
       "replace": "{lead}__typeof__({load}) {name}_arg = {load};\n{lead}{type}{name} = {fn}({first}, {name}_arg);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<name>@IDENT@)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)\\([ \\t]*(?P<first>(?:\\([ \\t]*\\w+[ \\t]*\\**[ \\t]*\\)[ \\t]*)?&?(?:@IDENT@|0x[0-9A-Fa-f]+))[ \\t]*,[ \\t]*(?P<load>@IDENT@->@IDENT@|\\(?\\*\\([ \\t]*\\w+[ \\t]*\\*+[ \\t]*\\)\\(\\([ \\t]*\\w+[ \\t]*\\*[ \\t]*\\)[ \\t]*@IDENT@[ \\t]*\\+[ \\t]*\\w+[ \\t]*\\)\\)?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r1, \\[r[0-9], #0x[0-9a-f]+\\]\\nldr r0, [^\\n]*\\nbl {fn}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({load}) {name}_arg = {load};\n{lead}    {name} = {fn}({first}, {name}_arg);\n{lead}}"
     }
   ],
   "children": {

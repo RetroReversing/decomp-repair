@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_pair_shift_subtract",
+  "description": "Two halfword globals each reduced by a shift of itself, which m2c writes through copies (`a = H; c = G - (G >> 7); G = c; d = a - (a >> 7); H = d; X = c; Y = d;`), as both shifts first and then `G -= s; H -= t;`, with the later stores reading the globals again; where a value chosen by an if/else is stored right after it, each arm stores it. The target reads both globals, shifts both, stores both and reloads them for the stores. m2c's literal RAM addresses are named in the same child: named alone they score worse, and as literals the child does. A 53-instruction GBA scroll update (old_agbcc -mthumb-interwork -O2): 4130 -> 1865, then m2c_field_record_view and field_struct_view -> 0.",
+  "families": [
+    "thumb_halfword_pair_shift_subtract"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P<H>0[23][0-9A-Fa-f]{6})\\b\\s*;\\s*(?P<c>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P<G>0[23][0-9A-Fa-f]{6})\\b\\s*-\\s*\\(\\s*(?:\\(\\s*u16\\s*\\)\\s*)?\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P=G)\\b\\s*>>\\s*(?P<m>\\d+)\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P=G)\\b\\s*=\\s*(?P=c)\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P=a)\\s*-\\s*\\(\\s*(?:\\(\\s*u16\\s*\\)\\s*)?(?P=a)\\s*>>\\s*(?P<n>\\d+)\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P=H)\\b\\s*=\\s*(?P=d)\\s*;(?P<sx>\\s*)M2C_FIELD\\(\\s*M2C_FIELD\\(\\s*\\(\\s*void\\s*\\*\\s*\\)\\s*0x(?P<rx>0[23][0-9A-Fa-f]{6})\\b(?P<tx>[^;={}]*=\\s*)(?P=c)\\s*;(?P<sy>\\s*)M2C_FIELD\\(\\s*M2C_FIELD\\(\\s*\\(\\s*void\\s*\\*\\s*\\)\\s*0x(?P<ry>0[23][0-9A-Fa-f]{6})\\b(?P<ty>[^;={}]*=\\s*)(?P=d)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u16"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "G",
+            "from": [
+              "H"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "c",
+        "d"
+      ],
+      "declare": "extern u16 D_{G}, D_{H}; extern u8 D_{rx}[], D_{ry}[];",
+      "replace": "{lead}{\n{lead}    u32 low_ = D_{G} >> {m};\n{lead}    u32 high_ = D_{H} >> {n};\n{lead}    D_{G} -= low_;\n{lead}    D_{H} -= high_;\n{lead}}{sx}M2C_FIELD(M2C_FIELD(D_{rx}{tx}D_{G};{sy}M2C_FIELD(M2C_FIELD(D_{ry}{ty}D_{H};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<H>@IDENT@)\\s*;\\s*(?P<c>@IDENT@)\\s*=\\s*(?P<G>@IDENT@)\\s*-\\s*\\(\\s*(?:\\(\\s*u16\\s*\\)\\s*)?(?P=G)\\s*>>\\s*(?P<m>\\d+)\\s*\\)\\s*;\\s*(?P=G)\\s*=\\s*(?P=c)\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P=a)\\s*-\\s*\\(\\s*(?:\\(\\s*u16\\s*\\)\\s*)?(?P=a)\\s*>>\\s*(?P<n>\\d+)\\s*\\)\\s*;\\s*(?P=H)\\s*=\\s*(?P=d)\\s*;(?P<x>\\s*M2C_FIELD\\([^;={}]*\\)\\s*=\\s*)(?P=c)\\s*;(?P<y>\\s*M2C_FIELD\\([^;={}]*\\)\\s*=\\s*)(?P=d)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u16"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "G",
+            "from": [
+              "H"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "c",
+        "d"
+      ],
+      "replace": "{lead}{\n{lead}    u32 low_ = {G} >> {m};\n{lead}    u32 high_ = {H} >> {n};\n{lead}    {G} -= low_;\n{lead}    {H} -= high_;\n{lead}}{x}{G};{y}{H};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<test>if\\s*@PARENS@\\s*\\{\\s*)(?P<v>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P<A1>0[23][0-9A-Fa-f]{6})\\b(?P<z1>(?:(?!0x0[23])[^;{}=])*);(?P<mid>\\s*\\}\\s*else\\s*\\{\\s*)(?P=v)\\s*=\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*0x(?P<A2>0[23][0-9A-Fa-f]{6})\\b(?P<z2>(?:(?!0x0[23])[^;{}=])*);(?P<shut>\\s*\\})\\s*M2C_FIELD\\(\\s*M2C_FIELD\\(\\s*\\(\\s*void\\s*\\*\\s*\\)\\s*0x(?P<r>0[23][0-9A-Fa-f]{6})\\b(?P<t>[^;={}]*=\\s*)(?P=v)\\s*;",
+      "must_vanish": [
+        "v"
+      ],
+      "companion": true,
+      "declare": "extern u16 D_{A1}, D_{A2}; extern u8 D_{r}[];",
+      "replace": "{lead}{test}M2C_FIELD(M2C_FIELD(D_{r}{t}D_{A1}{z1};{mid}M2C_FIELD(M2C_FIELD(D_{r}{t}D_{A2}{z2};{shut}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<test>if\\s*@PARENS@\\s*\\{\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<one>[^;{}=]*);(?P<mid>\\s*\\}\\s*else\\s*\\{\\s*)(?P=v)\\s*=\\s*(?P<two>[^;{}=]*);(?P<shut>\\s*\\})\\s*(?P<dst>M2C_FIELD\\([^;={}]*\\)\\s*=\\s*)(?P=v)\\s*;",
+      "must_vanish": [
+        "v"
+      ],
+      "companion": true,
+      "replace": "{lead}{test}{dst}{one};{mid}{dst}{two};{shut}"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>u8|u16|u32|s8|s16|s32)\\s*\\*\\s*\\)\\s*0x(?P<n>0[23][0-9A-Fa-f]{6})\\b",
+      "replace": "D_{n}",
+      "declare": "extern {t} D_{n};",
+      "companion": true
+    },
+    {
+      "match": "\\(\\s*void\\s*\\*\\s*\\)\\s*0x(?P<n>0[23][0-9A-Fa-f]{6})\\b",
+      "replace": "D_{n}",
+      "declare": "extern u8 D_{n}[];",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_pair_shift_subtract"
+  }
+}
