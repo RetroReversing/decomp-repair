@@ -6,7 +6,7 @@
 //! others by negative offsets, which is what the target shows (an N64 palette walker: 4535 -> 2875). The new name is
 //! the address arithmetic no rule can do. Family `end_symbol_table_start_array`.
 use super::integer_repair_support::{edit, view};
-use super::pattern_repairs::{finditer, group, re, re_m, slice};
+use super::pattern_repairs::{finditer, group, re, re_m};
 use super::{cs, RustRepairMeta};
 
 type Text = Vec<char>;
@@ -87,7 +87,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         return vec![];
     }
     all.sort();
-    if !all.windows(2).all(|w| w[0].1 <= w[1].0) || slice(clean, 0, clean.len()).is_empty() {
+    if !all.windows(2).all(|w| w[0].1 <= w[1].0) {
         return vec![];
     }
     vec![(cs("end_symbol_table_start_array"), edit(source, &all))]

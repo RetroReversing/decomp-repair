@@ -181,7 +181,7 @@ pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -
     // declaration takes the slack without moving the arrays whose addresses already match (an N64 menu handler with a
     // frame 0x18 short, KMC GCC 2.7.2: 1837 -> 1810, every saved register in place).
     let mut result = vec![];
-    if let Some(&last) = ends.last() {
+    if let Some(&last) = ends.last().filter(|_| !arrays.is_empty()) {
         let pad = cs(&format!("\n    char {fresh}[{frame_delta}];"));
         result.push((cs(POSITIONED_FAMILY), edit(source, &[(last, last, pad)])));
     }

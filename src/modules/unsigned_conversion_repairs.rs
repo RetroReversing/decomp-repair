@@ -134,12 +134,10 @@ fn joined_arms(source: &[char], clean: &[char], opening: usize, end: usize) -> O
     if edits.is_empty() { None } else { Some(edit(source, &edits)) }
 }
 
-/// Whether an arm holds a label, or stores through anything but a plain name: rewriting its conversion into the
-/// destinations this pass can see would drop that store.
-fn unreadable_arm(arm: &[char]) -> bool {
-    let label = re(&format!(r"(?:^|[;{{}}])\s*{IDENT}\s*:"));
-    let store = re(r"(?:\)|\]|->\s*\w+|\.\s*[A-Za-z_]\w*|\*\s*[A-Za-z_]\w*)\s*=(?!=)");
-    label.search(arm, 0).is_some() || store.search(arm, 0).is_some()
+/// Whether an arm holds a label: a jump lands inside it, and rewriting its conversion alone dropped the store after
+/// the label.
+fn labelled_arm(arm: &[char]) -> bool {
+    re(&format!(r"(?:^|[;{{}}])\s*{IDENT}\s*:(?!:)")).search(arm, 0).is_some()
 }
 
 /// `variants(source, name)`.
@@ -187,7 +185,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let arms = [slice(&clean, then_open + 1, tc - 1), slice(&clean, else_open + 1, else_close - 1)];
-        if arms.iter().any(|a| re(r"\b(?:goto|return|if)\b|[{}]").search(a, 0).is_some() || unreadable_arm(a)) {
+        if arms.iter().any(|a| re(r"\b(?:goto|return|if)\b|[{}]").search(a, 0).is_some() || labelled_arm(a)) {
             continue;
         }
         if !has_hash {

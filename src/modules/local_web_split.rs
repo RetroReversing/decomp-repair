@@ -281,10 +281,20 @@ fn analyse(
             // assignment of its own (one that does not read the variable): no later read can see it.
             let dead_at_top = |top: (usize, usize)| {
                 let first = mentions_.iter().map(|m| m[0].unwrap()).find(|&p| top.0 < p);
-                first == Some(inner.at)
+                // a `for` or `while` header runs before the body and again after it
+                let mut at = top.0;
+                while at > 0 && !matches!(clean[at - 1], '{' | '}') {
+                    at -= 1;
+                }
+                let before: String = clean[at..top.0].iter().collect();
+                let keyword = before.rfind("for").max(before.rfind("while")).map(|k| at + before[..k].chars().count());
+                if keyword.is_some_and(|k| mentions_.iter().any(|m| k <= m[0].unwrap() && m[0].unwrap() < top.0)) {
+                    return false;
+                }
+                (inner.block == top && first == Some(inner.at))
                     || assigns.iter().any(|a| Some(a.at) == first && a.block == top && !mentions_.iter().any(|m| a.lhs_end <= m[0].unwrap() && m[0].unwrap() < a.stmt_end))
             };
-            if !loops.is_empty() && !(inner.block == loops[0] && dead_at_top(loops[0])) {
+            if !loops.is_empty() && !dead_at_top(loops[0]) {
                 web.join(i, j);
             }
         }

@@ -83,8 +83,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let declaration = re_m(&format!(r"^[ \t]*{element}[ \t]*\*[ \t]*{pointer}[ \t]*(?:;|(?==))"));
         let Some(local) = declaration.search(slice(clean, from, to), 0) else { continue };
         let initialised = from + local[1].unwrap() > a;
-        let writes = re(&format!(r"(?<![\w.>*]){pointer}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{pointer}\b"));
-        if finditer(&writes, clean, from, to).len() != 1 || address_taken(part.body(), &cs(&pointer)) || written(slice(clean, b, to), &format!("{row} {column}")) {
+        // `*p = v` stores through the pointer; the `*` of `s32 *p = ..` declares it
+        let writes = re(&format!(r"(?<![\w.>]){pointer}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{pointer}\b"));
+        let stored_through = |at: usize| {
+            let before = st(&clean[..at]);
+            before.trim_end().strip_suffix('*').is_some_and(|b| b.trim_end().ends_with([';', '{', '}', ')']))
+        };
+        let assigned = finditer(&writes, clean, from, to).iter().filter(|w| !stored_through(w[0].unwrap())).count();
+        if assigned != 1 || address_taken(part.body(), &cs(&pointer)) || written(slice(clean, b, to), &format!("{row} {column}")) {
             continue;
         }
         let indexed = re(&format!(r"(?<![\w.>]){pointer}\s*\[([^\[\]]+)\]"));

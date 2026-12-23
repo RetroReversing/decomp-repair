@@ -51,6 +51,11 @@ fn py_repr(x: f64) -> String {
 
 /// `float_text(bits)`.
 pub fn float_text(bits: u128) -> Option<String> {
+    float_text_within(bits, 7)
+}
+
+/// The literal for an f32's bits in at most `most` significant digits.
+fn float_text_within(bits: u128, most: usize) -> Option<String> {
     if bits == 0 {
         return Some("0.0f".into());
     }
@@ -59,8 +64,7 @@ pub fn float_text(bits: u128) -> Option<String> {
         return None;
     }
     let value = f32::from_bits(bits as u32) as f64;
-    // nine significant digits name any f32; fewer lose literals such as pi/180
-    for digits in 1..10usize {
+    for digits in 1..=most {
         let text = format!("{:.*e}", digits - 1, value);
         let x: f64 = text.parse().unwrap();
         if (x as f32).to_bits() == bits as u32 {
@@ -160,7 +164,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: &[char], 
                     None => None,
                 };
                 let text = match value {
-                    Some(Some(v)) => float_text(v),
+                    // nine significant digits name any f32; eight lose literals such as pi/180
+                    Some(Some(v)) => float_text_within(v, 9),
                     _ => None,
                 };
                 let Some(text) = text else {
