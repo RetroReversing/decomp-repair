@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_member_array_base_local",
+  "description": "An element's address taken in a block's declaration, `T *p = &base->member[i];`, written with the array's address in a local of its own first, `__typeof__(&base->member[0]) __repair_p_base = base->member; T *p = &__repair_p_base[i];`. In a loop old_agbcc then strength-reduces the whole element address to one stepped pointer (`movs r2, #0xc3; lsls r2, r2, #3; adds r5, r6, r2 ... adds r5, #0x18`) where the direct form steps a byte offset and adds the base at each use (`adds r0, r7, r1; adds r1, r4, r0`). A GBA hash-bucket fill loop: 720 -> 0 with the insert already in an inline helper, 930 -> 870 without it. __typeof__ keeps the element type, so the program is the same.",
+  "families": [
+    "arm_member_array_base_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<base>@IDENT@)->(?P<member>@IDENT@)\\[(?P<idx>@IDENT@)\\][ \\t]*;",
+      "replace": "{lead}__typeof__(&{base}->{member}[0]) __repair_{p}_base = {base}->{member};\n{lead}{type} *{p} = &__repair_{p}_base[{idx}];"
+    }
+  ],
+  "children": {
+    "all": "arm_member_array_base_local"
+  }
+}
