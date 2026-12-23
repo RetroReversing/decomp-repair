@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_resolve_slot_stage",
+  "description": "A heap handle read from a fixed slot and rebased on a global heap base (`T *p = *(T **)SLOT; u8 *base = D; if (p != NULL) p = (T *)(base + *(u16 *)p);`) where the target loads both addresses before either value (`ldr r0, =SLOT; ldr r1, =D; ldr r2, [r0]; ldr r1, [r1]`) and loads the offset into p's own register (`ldrh r2, [r2]; adds r2, r2, r1`): the source was an inlined resolver holding the slot's and base's addresses in locals, with a dead bit 16 test of the offset between the load and the add (compiles to nothing for a u16, but its label stops the combine). Staging alone leaves the offset in a third register, the test alone leaves the load order: one child. A GBA object setup: 315 -> 0.",
+  "families": [
+    "thumb_handle_resolve_slot_stage"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<type>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=type)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<slot>0x[0-9A-Fa-f]+|&[ \\t]*@IDENT@)[ \\t]*;[ \\t\\n]*(?P<basetype>@IDENT@)[ \\t]*\\*[ \\t]*(?P<base>@IDENT@)[ \\t]*=[ \\t]*(?P<global>@IDENT@)[ \\t]*;(?P<gap>[ \\t\\n]*)if[ \\t]*\\([ \\t]*(?P=var)(?:[ \\t]*!=[ \\t]*(?:NULL|0))?[ \\t]*\\)[ \\t]*\\{[ \\t\\n]*(?P=var)[ \\t]*=[ \\t]*\\([ \\t]*(?P=type)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:(?P=base)[ \\t]*\\+[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=var)|\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?P=base))[ \\t]*\\)[ \\t]*;[ \\t\\n]*\\}",
+      "replace": "{lead}{type} **handle_slot = ({type} **){slot};\n{lead}{basetype} **base_slot = &{global};\n{lead}{type} *{var} = *handle_slot;\n{lead}{basetype} *{base} = *base_slot;{gap}if ({var} != 0) {\n{lead}    {var} = ({type} *)(u32)*(u16 *){var};\n{lead}    if ((u32){var} & 0x10000) {var} = 0;\n{lead}    {var} = ({type} *)((u32){var} + (u32){base});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_resolve_slot_stage"
+  }
+}
