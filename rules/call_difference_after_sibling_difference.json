@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_difference_after_sibling_difference",
+  "description": "A call's result less a local, followed by another difference from the same local, `a = f(..) - s; b = c - s;`, written with the result in a local of its own and the sibling taken first, `t = f(..); b = c - s; a = t - s;`. KMC GCC then subtracts from the earlier value first, as a target that computes both differences after the last of three calls does (two register rows, 10 -> 0). Seen with three height samples whose two differences against the first feed a surface normal.",
+  "families": [
+    "call_difference_after_sibling_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<type>f32|s32)[ \\t]+(?P<a>@IDENT@);[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<i2>[ \\t]*)(?P=a)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;{}]*\\))[ \\t]*-[ \\t]*(?P<s>@IDENT@);[ \\t]*\\n(?P<i3>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<c>@IDENT@)[ \\t]*-[ \\t]*(?P=s);[ \\t]*\\n",
+      "where": [
+        { "group_differs": { "group": "c", "from": ["a"] } },
+        { "group_differs": { "group": "b", "from": ["a", "s"] } },
+        { "group_differs": { "group": "a", "from": ["s"] } }
+      ],
+      "replace": "{ind}{type} call_value;\n{ind}{type} {a};\n{mid}{i2}call_value = {call};\n{i3}{b} = {c} - {s};\n{i2}{a} = call_value - {s};\n"
+    }
+  ],
+  "children": {
+    "all": "call_difference_after_sibling_difference"
+  }
+}
