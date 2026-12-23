@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_early_call_shared_fail_goto",
+  "description": "m2c's `if (p != 0) { if (a) { call; goto L; } REST; goto L; } L: return K;` written as the guard the game had: `if (p == 0) { goto L; } if (a) { call; L: return K; } REST; goto L;`. The failure block then sits right after the early call, where GCC 2.7.2 -g keeps it (`beqz $s0` to `j end; move $v0,$zero` placed after the call, later failures branching back to it); with plain `return K;` copies the block lands elsewhere. Case: an N64 racing game's sound entry start (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g, 95 instructions): from a library chain at 290, 290 -> 70 alone, then loop_preheader_parameter_copy -> 0.",
+  "families": [
+    "guarded_early_call_shared_fail_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<p>@IDENT@)[ \\t]*!=[ \\t]*(?:NULL|0)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<a>[^{};\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<pre>[ \\t]*[^{}\\n]+;[ \\t]*\\n)[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<rest>(?:(?!^(?P=ind)\\})[\\s\\S])*?)[ \\t]*goto[ \\t]+(?P=lab)[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=lab)[ \\t]*:[ \\t]*\\n(?P<ret>[ \\t]*return[ \\t]+-?\\w+;)",
+      "replace": "{ind}if ({p} == 0) {\n{ind}    goto {lab};\n{ind}}\n{ind}if ({a}) {\n{pre}{lab}:\n{ret}\n{ind}}\n{rest}{ind}goto {lab};"
+    }
+  ],
+  "children": {
+    "all": "guarded_early_call_shared_fail_goto"
+  }
+}
