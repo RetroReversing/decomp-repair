@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "guard_member_read_before_base_copy",
+  "description": "A global's address put in a byte pointer just before the guard that reads a flag through it (`g = (u8 *)&G; if (*(s32 *)(g + 0x18) != 0) { ... }`), written with the guard reading the global as a record member and the pointer set inside the guarded block. SN GCC 2.8.1 -O2 then computes the address into a scratch register for the guard (`addiu $v1, $v0, %lo(G); lw $v0, 0x18($v1)`) and copies it into the saved register in the block (`beqz; move $s0, $zero` in the slot, then `move $s2, $v1`), where the draft loads the saved register directly. Both parts are needed: the member read alone leaves the score, and the moved assignment with a plain cast-and-add read folds the offset into the symbol. The pointer must not be read after the block. An N64 save-slot search: 115 -> 0.",
+  "families": ["guard_member_read_before_base_copy"],
+  "sites": [
+    {
+      "match": "(?P<g>@IDENT@) = \\((?P<b>u8|s8|char) \\*\\)&(?P<sym>@IDENT@);\\n(?P<ws>[ \\t]*)if \\(\\*\\((?P<t>@INTEGER@) \\*\\)\\((?P=g) \\+ (?P<off>0x0*[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*)\\)(?P<op> != 0| == 0|)\\) \\{(?P<body>@BODY@)\\}",
+      "replace": "if (((struct { u8 pad[{off}]; {t} v; } *)&{sym})->v{op}) {\n{ws}    {g} = ({b} *)&{sym};{body}}",
+      "where": [
+        {"never_read_after": "g"}
+      ]
+    }
+  ],
+  "children": {"all": "guard_member_read_before_base_copy"}
+}
