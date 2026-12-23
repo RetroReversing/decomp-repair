@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "switch_tail_into_arms",
+  "description": "A constant store right after a `switch` whose arms only assign values (`switch (k) { case A: v = 1; break; ... default: v = 0; break; } o->flag = 0;`), written at the end of every arm. The target then works the store's address out on each path (one arm derives it from an address it already holds, `subs r1, #0x6b`) and cross-jumping merges the rest; written once after the join, the address is built once. Same program: the arms all reach the statement. Case: a GBA state-setup function (old_agbcc -mthumb-interwork -O2, 76 instructions): 1925 -> 60, then constant_local_narrow to 0.",
+  "families": [
+    "switch_tail_into_arms"
+  ],
+  "archs": [
+    "arm",
+    "mips",
+    "ppc",
+    "x86"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<la>[ \\t]*case[ \\t]+[^:\\n{}]+:[ \\t]*\\n)(?P<a>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<ai>[ \\t]*break;[ \\t]*\\n)(?P<ld>[ \\t]*default:[ \\t]*\\n)(?P<d>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<di>[ \\t]*)(?P<db>break;[ \\t]*\\n)(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<tail>[ \\t]*[A-Za-z_(*][\\w\\[\\]>.\\-()* ]*?[ \\t]*(?:[&|^+\\-])?=(?!=)[ \\t]*(?:(?:0[xX][0-9A-Fa-f]+|[0-9]+));)[ \\t]*\\n",
+      "replace": "{head}{la}{a}{di}{tail:strip}\n{ai}{ld}{d}{di}{tail:strip}\n{di}{db}{close}"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<la>[ \\t]*case[ \\t]+[^:\\n{}]+:[ \\t]*\\n)(?P<a>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<ai>[ \\t]*break;[ \\t]*\\n)(?P<lb>[ \\t]*case[ \\t]+[^:\\n{}]+:[ \\t]*\\n)(?P<b>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<bi>[ \\t]*break;[ \\t]*\\n)(?P<ld>[ \\t]*default:[ \\t]*\\n)(?P<d>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<di>[ \\t]*)(?P<db>break;[ \\t]*\\n)(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<tail>[ \\t]*[A-Za-z_(*][\\w\\[\\]>.\\-()* ]*?[ \\t]*(?:[&|^+\\-])?=(?!=)[ \\t]*(?:(?:0[xX][0-9A-Fa-f]+|[0-9]+));)[ \\t]*\\n",
+      "replace": "{head}{la}{a}{di}{tail:strip}\n{ai}{lb}{b}{di}{tail:strip}\n{bi}{ld}{d}{di}{tail:strip}\n{di}{db}{close}"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*switch[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<la>[ \\t]*case[ \\t]+[^:\\n{}]+:[ \\t]*\\n)(?P<a>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<ai>[ \\t]*break;[ \\t]*\\n)(?P<lb>[ \\t]*case[ \\t]+[^:\\n{}]+:[ \\t]*\\n)(?P<b>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<bi>[ \\t]*break;[ \\t]*\\n)(?P<lc>[ \\t]*case[ \\t]+[^:\\n{}]+:[ \\t]*\\n)(?P<c>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<ci>[ \\t]*break;[ \\t]*\\n)(?P<ld>[ \\t]*default:[ \\t]*\\n)(?P<d>[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[\\w\\[\\]>.\\-]+[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<di>[ \\t]*)(?P<db>break;[ \\t]*\\n)(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<tail>[ \\t]*[A-Za-z_(*][\\w\\[\\]>.\\-()* ]*?[ \\t]*(?:[&|^+\\-])?=(?!=)[ \\t]*(?:(?:0[xX][0-9A-Fa-f]+|[0-9]+));)[ \\t]*\\n",
+      "replace": "{head}{la}{a}{di}{tail:strip}\n{ai}{lb}{b}{di}{tail:strip}\n{bi}{lc}{c}{di}{tail:strip}\n{ci}{ld}{d}{di}{tail:strip}\n{di}{db}{close}"
+    }
+  ],
+  "children": {
+    "all": "switch_tail_into_arms"
+  }
+}
