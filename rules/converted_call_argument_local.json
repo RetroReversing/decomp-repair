@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "converted_call_argument_local",
+  "description": "A call with a float to `u32` conversion written inside its arguments, `f(p->a, (u32) (x * k) & 0xFFFF, c)`, where the target converts before it loads the earlier arguments: the conversion set in a `u32` local on the line before the call. GCC evaluates the arguments in order, so in place the earlier argument is loaded into its register before the compare with 2^31. Case: a 136-instruction N64 open and close state machine (gcc 2.7.2 -g), 370 -> 170, then temporary_hoist_block 0.",
+  "families": [
+    "converted_call_argument_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<pre>[^\\0]*?)(?P<prev>[;{}:][ \\t]*\\n)(?P<ind>[ \\t]+)(?P<head>(?:[^;\\n(){}?]*[^=!<>;\\n(){}?]=[ \\t]*)?(?!(?:if|while|switch|for|return|sizeof)\\b)@IDENT@\\([^;\\n(){}?&|]*)\\(u32\\) (?P<e>\\([^;\\n()]*\\*[^;\\n()]*\\))(?P<tail>[^;\\n(){}?]*\\)[^;\\n(){}?]*;)",
+      "replace": "{open}    u32 converted_arg;\n{pre}{prev}{ind}converted_arg = (u32) {e};\n{ind}{head}converted_arg{tail}"
+    }
+  ],
+  "children": {
+    "all": "converted_call_argument_local"
+  }
+}
