@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "clamp_copy_local_ternary",
+  "description": "m2c's clamp through a copy, `v = a; if (v > lim) { v = (T) lim; } r = v;` (the copy or the whole if possibly in a `do { } while (0)`, or the test reading `a` itself), written as the one conditional expression the game had, `r = (T) (a > lim ? lim : a);`, when `v` is not read again. old_agbcc allocates the separate copy and join differently: with `scratch_merge` and the compose step (`--combine`) this finished a min-of-argument clamp with three arms (GBA, old_agbcc -mthumb-interwork -O2, 50 instructions, 355 -> 385 alone -> 0 with the rest); it is also worth trying on any m2c clamp that leaves only register rows.",
+  "families": [
+    "clamp_copy_local_ternary",
+    "clamp_copy_local_ternary_one"
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?:do\\s*\\{\\s*)?(?P<v>@IDENT@) = (?P<a>@IDENT@);(?:\\s*\\}\\s*while\\s*\\(0\\);)?\\s*(?:do\\s*\\{\\s*)?if \\((?P<c1>(?:\\([^()]*\\) *)?)(?P<x>(?P=v)|(?P=a)) (?P<op><=|>=|<|>) (?P<c2>(?:\\([^()]*\\) *)?)(?P<l>@IDENT@)\\)\\s*\\{\\s*(?P=v) = (?P<c3>(?:\\([^()]*\\) *)?)(?P=l);\\s*\\}(?:\\s*\\}\\s*while\\s*\\(0\\);)?\\s*(?P<r>@IDENT@) = (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "l",
+            "from": [
+              "v",
+              "a"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{lead}{r} = {c3}({c1}{a} {op} {c2}{l} ? {l} : {a});"
+    }
+  ],
+  "children": {
+    "all": "clamp_copy_local_ternary",
+    "each": {
+      "family": "clamp_copy_local_ternary_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
