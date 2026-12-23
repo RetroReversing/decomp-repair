@@ -48,6 +48,10 @@ fn word_hits(text: &[char], ident: &str) -> Vec<(usize, usize)> {
     re(&format!(r"\b{ident}\b")).find_all(text).iter().map(|h| span(h, 0)).collect()
 }
 
+fn is_name(n: &str) -> bool {
+    !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// The float names of the function in declaration order: its parameters, then the body's `f32` locals.
 fn float_names(clean: &[char], name: &[char], opening: usize) -> Vec<String> {
     let mut names = Vec::new();
@@ -56,7 +60,9 @@ fn float_names(clean: &[char], name: &[char], opening: usize) -> Vec<String> {
     if let Some(h) = sig.find_all(head).last() {
         for p in s(group(head, h, 1)).split(',') {
             let words: Vec<&str> = p.split_whitespace().collect();
-            if words.len() == 2 && (words[0] == "f32" || words[0] == "float") {
+            // `f32 *arg7` is a pointer and `f32 arg7[4]` an array: neither is a float, and as a pattern `*arg7`
+            // does not compile (a 9-argument function panicked the search: "multiple repeat").
+            if words.len() == 2 && (words[0] == "f32" || words[0] == "float") && is_name(words[1]) {
                 names.push(words[1].to_string());
             }
         }
@@ -65,7 +71,7 @@ fn float_names(clean: &[char], name: &[char], opening: usize) -> Vec<String> {
     for h in decl.find_all(&clean[opening..]) {
         for n in s(group(&clean[opening..], &h, 1)).split(',') {
             let n = n.trim();
-            if !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            if is_name(n) {
                 names.push(n.to_string());
             }
         }
@@ -379,6 +385,13 @@ mod tests {
         assert!(all[1].contains("  if ((((__fd1 * __fd0) - (__fd0 * __fd1)) * arg2) > 0.0f)"), "{}", all[1]);
         // first-use order: the second guard's arg3 - arg4 comes first.
         assert!(all[2].contains("  __fd0 = arg3 - arg4;\n  __fd1 = arg0 - arg1;"), "{}", all[2]);
+    }
+
+    #[test]
+    fn a_float_pointer_parameter_is_not_a_float_name() {
+        let src = SRC.replace("f32 arg5)", "f32 arg5, f32 *arg7, float arg8[4])");
+        assert_eq!(float_names(&cs(&src), &cs("f"), src.find('{').unwrap()).len(), 9);
+        assert_eq!(variants(&cs(&src), &cs("f")).len(), 4);
     }
 
     #[test]
