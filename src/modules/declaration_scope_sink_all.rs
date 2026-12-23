@@ -1,5 +1,6 @@
 //! Rust-only repair: sink all single-block top-level array and scalar declarations into their
-//! respective innermost enclosing non-loop blocks as one combined child.
+//! respective innermost enclosing non-loop blocks as one combined child (an array read only inside a loop: the
+//! nearest non-loop block around that loop).
 //!
 //! ```text
 //! void f(u8 *arg0) {
@@ -245,11 +246,30 @@ fn collect_sinks(source: &[char], name: &[char]) -> Vec<SinkItem> {
                     continue;
                 }
             }
-            let Some(holder) = innermost(&tops, &refs) else {
+            let Some(mut holder) = innermost(&tops, &refs) else {
                 continue;
             };
             if loop_head.search(&head_before(clean, holder.0), 0).is_some() {
-                continue;
+                // An array read only in a loop's body goes to the nearest block around the loop that is no loop's body,
+                // so its storage still spans every iteration, as at the top of the function (an N64 actor update, IDO
+                // 5.3 -O2: two matrices read only in `for` bodies kept every frame slot 4 bytes off, 6 -> 1). A scalar,
+                // or a loop at the function's own level, stays where it is.
+                if !is_array {
+                    continue;
+                }
+                let mut lifted = None;
+                let mut at = holder;
+                while let Some(outer) = tops.iter().copied().filter(|b| b.0 < at.0 && at.1 < b.1).max_by_key(|b| b.0) {
+                    if loop_head.search(&head_before(clean, outer.0), 0).is_none() {
+                        lifted = Some(outer);
+                        break;
+                    }
+                    at = outer;
+                }
+                let Some(outer) = lifted else {
+                    continue;
+                };
+                holder = outer;
             }
             let (rem_start, rem_end) = expand_full_line_span(source, start, end);
             let ind = if is_array {
@@ -387,6 +407,33 @@ void f(s32 x) {
 }
 ";
         assert!(run(src, "f").is_empty());
+    }
+
+    #[test]
+    fn lifts_an_array_read_in_a_loop_to_the_block_around_the_loop() {
+        let src = "\
+void f(u8 *arg0) {
+    s32 i;
+    s32 sp168[16];
+    s32 sp128[16];
+    s32 sp5C[16];
+    if (arg0[0] == 2) {
+        load(sp168);
+        for (i = 0; i != 3; i++) {
+            use_arr(sp128);
+            use_arr(sp168);
+        }
+    }
+    if (arg0[0] == 3) {
+        load(sp5C);
+    }
+}
+";
+        let got = run(src, "f");
+        let all = &got[0].1;
+        assert!(all.contains("        s32 sp168[16];\n        s32 sp128[16];\n        load(sp168);"), "{all}");
+        assert!(all.contains("for (i = 0; i != 3; i++) {\n            use_arr(sp128);"), "{all}");
+        assert!(all.contains("    if (arg0[0] == 3) {\n        s32 sp5C[16];"), "{all}");
     }
 
     #[test]
