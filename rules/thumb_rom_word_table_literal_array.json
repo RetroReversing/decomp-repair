@@ -8,7 +8,7 @@
     "arm"
   ],
   "order": 98,
-  "description": "A table read through a literal ROM address, `((u32 *)0x08022954)[i]`, written as the array the game declared there, `extern u32 D_08022954[]; D_08022954[i]`: agbcc loads a symbol's address and scales the index in another order than an integer constant's (`ldr r1, =table; lsls r0, r0, #2`). Alone it can score worse until the index has its own local (thumb_table_index_block_local). Case: a GBA background loader (old_agbcc -O2), needed for 395 -> 0.",
+  "description": "A table read through a literal ROM address, `((u32 *)0x08022954)[i]`, written as the array the game declared there, `extern u32 D_08022954[]; D_08022954[i]`: agbcc loads a symbol's address and scales the index in another order than an integer constant's (`ldr r1, =table; lsls r0, r0, #2`). Alone it can score worse until the index has its own local (thumb_table_index_block_local). Case: a GBA background loader (old_agbcc -O2), needed for 395 -> 0. The second site is one word of such a table read straight through the address, `*(s16 *)0x08022648`, written `D_08022648[0]`: a pool word naming a symbol orders its argument loads otherwise. Case: a GBA object setup of 32 instructions (old_agbcc -O2), with literal_address_local_initializer and assignment_at_use: 460 -> 245 -> 225 -> 0.",
   "gate": [
     {
       "asm_has": [
@@ -21,6 +21,11 @@
       "match": "\\(\\s*\\(\\s*(?P<t>u32|s32|u16|s16|u8|s8|int)\\s*\\*\\s*\\)\\s*0[xX](?P<hex>0[89][0-9A-F]{6})\\s*\\)\\s*\\[",
       "declare": "extern {t} D_{hex}[];",
       "replace": "D_{hex}["
+    },
+    {
+      "match": "(?<![\\w\\])])\\*\\s*\\(\\s*(?P<t>u32|s32|u16|s16|u8|s8|int)\\s*\\*\\s*\\)\\s*0[xX](?P<hex>0[89][0-9A-F]{6})\\b(?!\\s*\\[)",
+      "declare": "extern {t} D_{hex}[];",
+      "replace": "D_{hex}[0]"
     }
   ],
   "children": {
