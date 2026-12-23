@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "truncated_float_offset_quarter_pixels",
+  "description": "A viewport translation: a float member truncated to an integer, an unsigned halfword offset added and the sum turned into quarter pixels for a halfword store, `v->x = ((s32) r->x + ofs) * 4;`, written `v->x = ((s16) r->x + ofs) << 2;`, at every such store at once (also `(b + ((s32) r->y + ofs)) * 4`). Only the low halfword is stored, so the value is the same. A product is computed in a word, from a zero-extended copy of the offset beside the halfword one that its other reads use (one more register, an `andi 0xffff` and every register after it one off), while GCC narrows a shift to the store's width; the halfword cast then keeps the converted value as the first operand of the `addu`. Each alone falls short: the shift with `(s32)` leaves the `addu` operands exchanged, the cast with `* 4` is worse than neither. Taken only when the target adds the offset right after `trunc.w.s; mfc1; nop` and shifts and stores the sum. Case: a 689-instruction N64 camera set-up in a racing game (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 845 -> 0 in this step; the shift alone 15, the cast alone 1610.",
+  "families": [
+    "truncated_float_offset_quarter_pixels"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*[^;={}\\n]+ = (?:\\([su]16\\) )?\\(?)\\(\\(s32\\) (?P<f>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\)|[A-Za-z_][\\w.>-]*) \\+ (?P<g>M2C_FIELD\\([^(){};\\n]*?, u16 \\*, (?:0x)?[0-9A-Fa-f]+\\))\\) (?:\\* 4|<< 2)(?P<tail>\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.s [^\\n]*\\nmfc1 (?P<r>\\$\\w+), [^\\n]*\\nnop[^\\n]*\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:addu (?P<q>\\$\\w+), (?P=q), (?P=r)\\nsll (?P=q), (?P=q), 2\\nsh (?P=q), |sll (?P=r), (?P=r), 2\\nsh (?P=r), )"
+        }
+      ],
+      "replace": "{lead}((s16) {f} + {g}) << 2{tail}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*[^;={}\\n]+ = (?:\\([su]16\\) )?\\(?)\\((?P<h>M2C_FIELD\\([^(){};\\n]*?, u16 \\*, (?:0x)?[0-9A-Fa-f]+\\)|@IDENT@) \\+ \\(\\(s32\\) (?P<f>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\)|[A-Za-z_][\\w.>-]*) \\+ (?P<g>M2C_FIELD\\([^(){};\\n]*?, u16 \\*, (?:0x)?[0-9A-Fa-f]+\\))\\)\\) (?:\\* 4|<< 2)(?P<tail>\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.s [^\\n]*\\nmfc1 (?P<r>\\$\\w+), [^\\n]*\\nnop[^\\n]*\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:addu (?P<q>\\$\\w+), (?P=q), (?P=r)\\nsll (?P=q), (?P=q), 2\\nsh (?P=q), |sll (?P=r), (?P=r), 2\\nsh (?P=r), )"
+        }
+      ],
+      "replace": "{lead}({h} + ((s16) {f} + {g})) << 2{tail}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*[^;={}\\n]+ = (?:\\([su]16\\) )?\\(?)\\(\\(s32\\) (?P<f>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\)|[A-Za-z_][\\w.>-]*) \\+ (?P<g>@IDENT@)\\) (?:\\* 4|<< 2)(?P<tail>\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.s [^\\n]*\\nmfc1 (?P<r>\\$\\w+), [^\\n]*\\nnop[^\\n]*\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:addu (?P<q>\\$\\w+), (?P=q), (?P=r)\\nsll (?P=q), (?P=q), 2\\nsh (?P=q), |sll (?P=r), (?P=r), 2\\nsh (?P=r), )"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}((s16) {f} + {g}) << 2{tail}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*[^;={}\\n]+ = (?:\\([su]16\\) )?\\(?)\\((?P<h>M2C_FIELD\\([^(){};\\n]*?, u16 \\*, (?:0x)?[0-9A-Fa-f]+\\)|@IDENT@) \\+ \\(\\(s32\\) (?P<f>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-Fa-f]+\\)|[A-Za-z_][\\w.>-]*) \\+ (?P<g>@IDENT@)\\)\\) (?:\\* 4|<< 2)(?P<tail>\\)?;)",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.s [^\\n]*\\nmfc1 (?P<r>\\$\\w+), [^\\n]*\\nnop[^\\n]*\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:addu (?P<q>\\$\\w+), (?P=q), (?P=r)\\nsll (?P=q), (?P=q), 2\\nsh (?P=q), |sll (?P=r), (?P=r), 2\\nsh (?P=r), )"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}({h} + ((s16) {f} + {g})) << 2{tail}"
+    }
+  ],
+  "children": {
+    "all": "truncated_float_offset_quarter_pixels"
+  }
+}
