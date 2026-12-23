@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "shared_constant_argument_choice",
+  "description": "A run of calls passing the same literal as their fourth argument (`x1 = f(t, a, b, 4, n, ..); x2 = f(t, a, b, 4, n, ..); ..`) where the target sets that literal once in a saved register (`li $s0, 4`) and copies it to $a3 for each call: the literal passed through a local that both arms of a choice on the integer passed next set to it (`if (n < 2) { k = 4; } else if (n >= 2) { k = 4; }`). GCC 2.7.2's cse2 folds a constant local back into the calls unless a join hides it; the empty branch is deleted before flow, and what the calls shared before it (a table's address, widened parameters) stays in registers too.",
+  "families": [
+    "shared_constant_argument_choice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;=(){}\\n]+?)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;(),\\n]+),(?P<b>[^;(),\\n]+),(?P<c>[^;(),\\n]+),[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*,[ \\t]*(?P<p>@IDENT@)[ \\t]*(?P<rest>,[^;()\\n]+)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{f}\\([^;]*,[ \\t]*{k}[ \\t]*,[^;]*\\);"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$zero, (?:0x)?{k}\\njal \\S+\\naddu \\$a3, (?P=r), \\$zero\\n[\\s\\S]*?\\naddu \\$a3, (?P=r), \\$zero\\n[\\s\\S]*?\\naddu \\$a3, (?P=r), \\$zero$"
+        }
+      ],
+      "declare": "s32 __shared_{k};",
+      "replace": "{lead}if ({p} < 2) {\n{lead}    __shared_{k} = {k};\n{lead}} else if ({p} >= 2) {\n{lead}    __shared_{k} = {k};\n{lead}}\n{lead}{dst} = {f}({a},{b},{c}, __shared_{k}, {p}{rest});",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;=(){}\\n]+?)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;(),\\n]+),(?P<b>[^;(),\\n]+),(?P<c>[^;(),\\n]+),[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*,[ \\t]*(?P<p>@IDENT@)[ \\t]*(?P<rest>,[^;()\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$zero, (?:0x)?{k}\\njal \\S+\\naddu \\$a3, (?P=r), \\$zero\\n[\\s\\S]*?\\naddu \\$a3, (?P=r), \\$zero\\n[\\s\\S]*?\\naddu \\$a3, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{dst} = {f}({a},{b},{c}, __shared_{k}, {p}{rest});",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "shared_constant_argument_choice"
+  }
+}
