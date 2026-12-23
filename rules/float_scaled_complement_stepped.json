@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "float_scaled_complement_stepped",
+  "description": "A float local scaled and taken from a constant in one expression, `v = 1.0f - (t * 2.5f);`, written as the source stepped it, `t *= 2.5f; v = 1.0f - t;`, taken only when `t` is not named again in the function and no loop comes before the site, so nothing sees the changed value. KMC GCC 2.7.2 (-O2 -g) multiplies into `t`'s own register (`mul.s $f4, $f4, $f0; sub.s $f12, $f12, $f4`) where the one expression takes a fresh one. An N64 racing game's countdown fade, two copies of it: with a call shared by `goto` then copied into its arms (goto_paths_kept_label) 120 -> 0; alone it is worse (50 -> 120), so it needs a pair or beam search.",
+  "families": [
+    "float_scaled_complement_stepped",
+    "float_scaled_complement_stepped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>[0-9]+\\.[0-9]+f?)\\s*-\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*(?P<s>[0-9]+\\.[0-9]+f?)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do)\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{t} *= {s};\n{lead}{v} = {k} - {t};"
+    }
+  ],
+  "children": {
+    "all": "float_scaled_complement_stepped",
+    "each": {
+      "family": "float_scaled_complement_stepped_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
