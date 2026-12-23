@@ -394,8 +394,14 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let fine = matches!(spec, Json::Object(_))
             && keys(spec) == BTreeSet::from(["group", "word"])
             && group_known(spec.get("group").unwrap(), compiled)
-            && spec.get("word").and_then(Json::as_str).is_some_and(|w| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_'));
-        let bad = "\"group_lacks\" is {\"group\": g, \"word\": w} with a group the pattern has and one word";
+            && spec.get("word").and_then(Json::as_str).is_some_and(|w| {
+                let named = w.strip_prefix('{').and_then(|w| w.strip_suffix('}'));
+                match named {
+                    Some(other) => compiled.names.contains_key(other),
+                    None => !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_'),
+                }
+            });
+        let bad = "\"group_lacks\" is {\"group\": g, \"word\": w} with a group the pattern has and one word, or {other} for the text another group captured";
         return Some(if fine { vec![] } else { vec![bad.to_string()] });
     }
     Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, asm_matches, never_written_through, never_read_after, group_compares, group_lacks", guard.repr())])

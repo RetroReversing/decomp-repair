@@ -918,3 +918,18 @@ fn a_range_ladder_is_written_from_its_upper_bound() {
     assert_eq!(got[0].1, "void f(void) {\n    if (c >= 0x1E) {\n        c = 2;\n    } else if (c >= 0x1B) {\n        c = 1;\n    } else {\n        c += 9;\n    }\n}\n");
     assert!(rule.apply(&source.replace("0x1E", "0x10"), "f", "", "").is_empty());
 }
+
+#[test]
+fn group_lacks_names_another_groups_text() {
+    let rule = rf::bundled().into_iter().find(|f| f.path.ends_with("loop_bound_copy_global_read.json")).unwrap();
+    let rule = rf::compile_rule(&json::parse(&rule.text.unwrap()).unwrap(), "").unwrap();
+    let run = |source: &str| rule.apply(source, "f", "", "").into_iter().map(|c| c.1).collect::<Vec<_>>();
+    let source = "void f(void) {\n    s32 j;\n    s32 n;\n    n = gCount;\n    for (j = 0; j < n; j++) {\n        T[j] = j;\n    }\n}\n";
+    let wanted = "void f(void) {\n    s32 j;\n    s32 n;\n    for (j = 0; j < gCount; j++) {\n        T[j] = j;\n    }\n}\n";
+    assert_eq!(run(source), vec![wanted.to_string()]);
+    assert!(run(&source.replace("T[j] = j;", "T[j] = n;")).is_empty(), "the body reads the copy");
+    assert!(run(&source.replace("T[j] = j;", "gCount--;")).is_empty(), "the body changes the bound");
+    assert!(run(&source.replace("    }\n}\n", "    }\n    g(n);\n}\n")).is_empty(), "the copy is read after the loop");
+    let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_lacks": {"group": "t", "word": "{u}"}}]}]"#;
+    refused(&rule_with(|m| set(m, "sites", bad)), "\"group_lacks\" is {");
+}

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "loop_bound_copy_global_read",
+  "description": "A counted loop's bound copied to a local just above it, `n = G; for (j = 0; j < n; j++) { BODY }`, written as the loop reading the global in its test, `for (j = 0; j < G; j++)`, where the body never names `n` or `G` and `n` is not read after the loop. GCC 2.7.2's loop pass hoists the invariant load itself and leaves a copy into the loop's register (`lb $v1, %lo(G)...; blez $v1; addu $t0, $v1, $zero`), which the local's own pseudo never needs. An N64 racer-slot setup (KMC GCC 2.7.2 -O2, 173 instructions): 772 -> 652, then other library steps to 0. (`loop_global_bound_member_store` does this only for a declaration with the initialiser and member stores in the body.) The body is not scanned for calls: a call that changes G would make GCC reload the bound each time, which no target with this shape has.",
+  "families": [
+    "loop_bound_copy_global_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?P=lead)for \\((?P<init>[^;{}]*);\\s*(?P<i>@IDENT@)\\s*<\\s*(?P=n)\\s*;(?P<step>[^;{}]*)\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "g",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{g}"
+          }
+        },
+        {
+          "never_read_after": "n"
+        }
+      ],
+      "replace": "{lead}for ({init}; {i} < {g};{step}) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "loop_bound_copy_global_read"
+  }
+}
