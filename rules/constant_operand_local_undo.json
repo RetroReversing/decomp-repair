@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "constant_operand_local_undo",
+  "description": "constant_operand_local's staging taken out again where its result is stored through a pointer: `*p = (opk0_ = 0x20, opk0_ |= x);` written back as `*p = (x | 0x20);`. The search stages a constant in a local to move a register, and a saved best keeps the staging after it stopped paying; no other repair removes it. The staging local is the search's own (`opkN_`), written and read only inside its expression, so the value is the same; its declaration goes once nothing names it. A staging that feeds a plain local is left: it was still paying in the measured case. Case: a GBA routine that sets and clears flag bytes of an actor in two if/else pairs (old_agbcc -mthumb-interwork -O2): 115 -> 45 on the saved best, then 0 with repair_hdr_alias_header_reads.",
+  "families": [
+    "constant_operand_local_undo",
+    "constant_operand_local_undo_one"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*\\(\\*[^;{}\\n]*?=[ \\t]*(?:\\([ \\t]*[su]8[ \\t]*\\)[ \\t]*)?)\\([ \\t]*(?P<v>opk[0-9]+_)[ \\t]*=[ \\t]*(?P<k>[-~]?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*,[ \\t]*(?P=v)[ \\t]*(?P<op>[|&^])=[ \\t]*(?P<x>(?:@IDENT@)?@PARENS@|@IDENT@)[ \\t]*\\)",
+      "replace": "{lead}({x} {op} {k})",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "constant_operand_local_undo",
+    "each": {
+      "family": "constant_operand_local_undo_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
