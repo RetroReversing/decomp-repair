@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "gcc_prototype_float_zero_three_fpu_arguments",
+  "description": "Three float 0.0f arguments after a pointer, to a callee left unprototyped (`s32 f();` ... `f(p, 0, 0)`, the draft often dropping the third): GCC builds one through the FPU (`mtc1 $zero, $f0; mfc1 $a1, $f0`) and copies it to $a2 and, in the jal's slot, $a3. The declaration becomes `s32 f(void *, f32, f32, f32);` and the call passes `0.0f, 0.0f, 0.0f`, both or nothing. The callee may itself be defined with an integer second parameter: the caller declared its own prototype. gcc_prototype_float_zero_fpu_arguments takes the two-zero form and requires all its sites, so it cannot carry this one. One N64 object loader (SN GCC 2.8.1, -O2, 92 instructions): 210 -> 0.",
+  "families": [
+    "gcc_prototype_float_zero_three_fpu_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "mfc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|M2C_UNK)[ \\t*]+(?P<fn>@IDENT@)[ \\t]*)\\([ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$\\n(?:nop\\n)?mfc1 \\$a1, \\$\\1$[^j]{0,200}?^addu \\$a2, \\$a1, \\$zero$[^j]{0,200}?^jal {fn}\\naddu \\$a3, \\$a1, \\$zero$"
+        }
+      ],
+      "replace": "{head}(void *, f32, f32, f32);"
+    },
+    {
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<first>[^;\\n{}(),]+),[ \\t]*0,[ \\t]*0(?:,[ \\t]*0)?\\)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$\\n(?:nop\\n)?mfc1 \\$a1, \\$\\1$[^j]{0,200}?^addu \\$a2, \\$a1, \\$zero$[^j]{0,200}?^jal {fn}\\naddu \\$a3, \\$a1, \\$zero$"
+        }
+      ],
+      "replace": "{fn}({first}, 0.0f, 0.0f, 0.0f)"
+    }
+  ],
+  "children": {
+    "all": "gcc_prototype_float_zero_three_fpu_arguments",
+    "require_all_sites": true
+  }
+}
