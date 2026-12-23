@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "frame_word_array_two_walks_indexed",
+  "description": "m2c's draft of a function that stores its four word parameters into a frame array and walks it twice: the stores sit in a one-pass fence with the first walk's cursor set among them, the first loop steps a byte cursor beside its counter, and the second loop keeps GCC's precomputed head test as a flag (`v = i < n; while (1) { if (v != 0) { ..; i += 1; v = i < n; } else { break; } }`). Written as the game did: the array's initialiser list, `X[i]` in both loops, and the second loop's test at its head. Each edit alone is neutral or worse (the walk alone 120 -> 180), so they are one child. Case: a 147-instruction N64 text panel drawer (SN64 cc1 -O2 -G0 -mips3): 120 -> 0.",
+  "families": [
+    "frame_word_array_two_walks_indexed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<di>[ \\t]*)(?P<t>s32|int) (?P<a>@IDENT@)\\[4\\];(?P<decls>[^{}=()]*?)^[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<pre>[^{}()\\[\\]]*?)[ \\t]*(?P=a)\\[0\\] = (?P<v0>@IDENT@);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P=a);[ \\t]*\\n[ \\t]*(?P=a)\\[1\\] = (?P<v1>@IDENT@);[ \\t]*\\n[ \\t]*(?P=a)\\[2\\] = (?P<v2>@IDENT@);[ \\t]*\\n[ \\t]*(?P=a)\\[3\\] = (?P<v3>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);(?P<l1>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)\\b(?P<l2>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=p) \\+= 4;(?P<l3>\\s*(?P<c>@IDENT@) \\+= 1;(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<gap>\\s*)(?P<q>@IDENT@) = (?P=a);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?:(?P=c) > 0|(?P=i) < (?P=c));[ \\t]*\\n(?P<wind>[ \\t]*)while[ \\t]*\\(1\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v) != 0\\)[ \\t]*\\{(?P<b1>(?:(?!\\b(?P=q)\\b|\\b(?P=v)\\b)[\\s\\S])*?)\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=q)[ \\t]*\\)(?P<b2>(?:(?!\\b(?P=q)\\b|\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P=q) \\+= 4;(?P<b3>\\s*(?P=i) \\+= 1;)[ \\t]*\\n[ \\t]*(?P=v) = (?P=i) < (?P=c);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\s*break;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{di}{t} {a}[4] = { {v0}, {v1}, {v2}, {v3} };{decls}{pre}{l1}{a}[{c}]{l2}{l3}{i} = 0;\n{wind}for (;;) {\n{wind}    if ({i} < {c}) {{b1}{a}[{i}]{b2}{b3}\n{wind}        continue;\n{wind}    }\n{wind}    break;\n{wind}}"
+    }
+  ],
+  "children": {
+    "all": "frame_word_array_two_walks_indexed"
+  }
+}
