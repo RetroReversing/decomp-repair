@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "goto_counted_search_for",
+  "description": "m2c's goto form of a counted search that steps a pointer beside the counter, reads the slot first and leaves through the found arm: `i = 0; if (n != 0) { p = BASE; loop: v = *p; i += 1; if (A != B) { p += 1; if (i >= n) { goto out; } goto loop; } FOUND } out:` (the exit arm may be empty with `else { goto loop; }` and FOUND in the outer test's else), written as `for (i = 0; i < n; i++) { v = BASE[i]; if (A == B) { FOUND } }`. Case: an N64 boat racing game's lookup of the link joining two nodes, four such loops (KMC GCC 2.7.2 -G0 -mips3 -O2 -g): 3489 -> 115 with the guard return, then disjoint_local_merge 0.",
+  "families": [
+    "goto_counted_search_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:\\s*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P<a>[^;{}\\n]+?)\\s*!=\\s*(?P<b>[^;{}\\n=]+?)\\s*\\)\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}(?P<body>(?:(?!\\n(?P=lead)\\})(?!\\b(?:(?P=p)|(?P=i)|break|continue)\\b)[\\s\\S])*?\\b(?:return\\b[^;{}]*|goto\\s+@IDENT@\\s*);)[ \\t]*\\n(?P=lead)\\}(?=\\s*(?:goto\\s+(?P=out)\\s*;|(?P=out)\\s*:))(?![\\s\\S]*\\b(?P=p)\\s*[,)])(?![\\s\\S]*\\b(?:(?P=loop))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{in}{v} = ({base})[{i}];\n{in}if ({a} == {b}) {{body}\n{in}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:\\s*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P=p)\\s*;\\s*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P<a>[^;{}\\n]+?)\\s*!=\\s*(?P<b>[^;{}\\n=]+?)\\s*\\)\\s*\\{\\s*(?P=p)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{(?P<body>(?:(?!\\b(?:(?P=p)|(?P=i)|break|continue)\\b)[^{}])*?)(?P<end>\\n[ \\t]*\\})\\s*\\n(?P=lead)\\}(?![\\s\\S]*\\b(?P=p)\\s*[,)])(?![\\s\\S]*\\b(?:(?P=loop))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{in}{v} = ({base})[{i}];\n{in}if ({a} == {b}) {{body}\n{in}    break;\n{in}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_counted_search_for"
+  }
+}
