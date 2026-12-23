@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "repeated_literal_first_argument_local",
+  "description": "The same literal passed first to call after call, as one local set once: cse substitutes the constant along each extended block, and the arm two jumps reach keeps the saved register (`move $a0, $s3`), as the target does.",
+  "families": [
+    "repeated_literal_first_argument_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 125,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<k>0x[0-9A-Fa-f]{2,}|[1-9]\\d+), &",
+      "declare": "s32 __literal_{k} = {k};",
+      "replace": "{f}(__literal_{k}, &"
+    }
+  ],
+  "children": {
+    "all": "repeated_literal_first_argument_local"
+  }
+}
