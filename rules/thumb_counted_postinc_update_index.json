@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_counted_postinc_update_index",
+  "description": "A compound update through a stepped pointer as the whole body of a zero-based counted loop, `for (i = 0; i < n; i++) *p++ += v;`, written with the pointer subscripted by the counter, `p[i] += v;`. agbcc strength-reduces the subscript into a pointer of its own, copied from `p` in the preheader (`adds r1, r5, #0`); the stepped local is the loop's pointer itself and has no copy. Only for a local pointer that is not read after the loop and whose address is not taken, so the program is the same. Case: a GBA background palette stamp (old_agbcc -O2, 38 instructions), after thumb_rom_word_table_literal_array and thumb_table_index_block_local: 250 -> 0.",
+  "families": [
+    "thumb_counted_postinc_update_index"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@)\\s*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i))\\s*\\))(?P<gap>\\s*)\\*\\s*(?P<p>@IDENT@)\\s*\\+\\+\\s*(?P<op>\\+=|-=|\\|=|&=|\\^=)\\s*(?P<rhs>[^;{}]+?)\\s*;",
+      "where": [
+        { "never_read_after": "p" },
+        { "group_lacks": { "group": "rhs", "word": "{p}" } },
+        { "body_through": { "has": "(?m)^[ \\t]*(?:u8|s8|u16|s16|u32|s32|int)[ \\t]*\\*[ \\t]*{p}[ \\t]*[=;]" } },
+        { "body_before": { "lacks": "&[ \\t]*{p}\\b" } }
+      ],
+      "replace": "{lead}{head}{gap}{p}[{i}] {op} {rhs};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@)\\s*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i))\\s*\\)\\s*\\{)(?P<gap>\\s*)\\*\\s*(?P<p>@IDENT@)\\s*\\+\\+\\s*(?P<op>\\+=|-=|\\|=|&=|\\^=)\\s*(?P<rhs>[^;{}]+?)\\s*;(?P<close>\\s*\\})",
+      "where": [
+        { "never_read_after": "p" },
+        { "group_lacks": { "group": "rhs", "word": "{p}" } },
+        { "body_through": { "has": "(?m)^[ \\t]*(?:u8|s8|u16|s16|u32|s32|int)[ \\t]*\\*[ \\t]*{p}[ \\t]*[=;]" } },
+        { "body_before": { "lacks": "&[ \\t]*{p}\\b" } }
+      ],
+      "replace": "{lead}{head}{gap}{p}[{i}] {op} {rhs};{close}"
+    }
+  ],
+  "children": {
+    "all": "thumb_counted_postinc_update_index"
+  }
+}
