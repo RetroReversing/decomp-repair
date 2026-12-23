@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "written_read_unconst",
+  "description": "A read through a `const` cast of memory the function has just written through the same base (`M2C_FIELD(out, const f32 *, 0)` after `M2C_FIELD(out, f32 *, 0) = v;`), with the `const` dropped: GCC 2.7.2 marks what a const pointer reads unchanging, so the read-back of the store moves and the registers around it change. Left behind by const-adding repairs on an output object (an N64 2D normalize with a default, KMC GCC 2.7.2 -g, 465 -> 200, then the line join to 0).",
+  "families": [
+    "written_read_unconst",
+    "written_read_unconst_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?:f32|f64|s8|u8|s16|u16|s32|u32)\\s*\\*\\s*,[^\\n;()]*\\)\\s*=(?!=)[\\s\\S]*?M2C_FIELD\\(\\s*(?P=base)\\s*,\\s*)const\\s+",
+      "replace": "{head}"
+    },
+    {
+      "match": "(?P<head>\\*\\(\\s*(?:f32|f64|s8|u8|s16|u16|s32|u32)\\s*\\*\\s*\\)\\s*(?:\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P<base>@IDENT@)\\b[^;\\n=]*=(?!=)[\\s\\S]*?\\*\\(\\s*)const\\s+(?P<tail>(?:f32|f64|s8|u8|s16|u16|s32|u32)\\s*\\*\\s*\\)\\s*(?:\\(\\s*\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=base)\\b)",
+      "replace": "{head}{tail}"
+    }
+  ],
+  "children": {
+    "all": "written_read_unconst",
+    "each": {
+      "family": "written_read_unconst_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
