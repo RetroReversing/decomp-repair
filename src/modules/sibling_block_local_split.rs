@@ -160,6 +160,37 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             edits.push((d_end, d_end, cs(&format!("{indent}{declared};\n"))));
             found.push((after.len(), edit(source, &edits)));
         }
+        // A counted loop that reuses the name: `for (name = 0; ...)` sets it, and every later mention is inside the loop.
+        // Shared, a counter with no call in its loop inherits the saved register the earlier index needed (a 1,709-
+        // instruction KMC GCC 2.7.2 N64 update: 2663 -> 0 with the nested loop's counter split out).
+        let header = re(&format!(r"\bfor\s*\(\s*{v}\s*=(?!=)\s*([^;]*);"));
+        for a in finditer(&header, clean, d_end, hi) {
+            let (a_start, a_end) = span(&a, 0);
+            if mention.search(group(clean, &a, 1), 0).is_some() {
+                continue;
+            }
+            let Some(paren) = (a_start..a_end).find(|&k| clean[k] == '(') else { continue };
+            let Some(after_paren) = close(clean, paren, '(', ')') else { continue };
+            let Some(brace) = (after_paren..hi).find(|&k| !clean[k].is_whitespace()).filter(|&k| clean[k] == '{') else { continue };
+            let Some(end) = close(clean, brace, '{', '}') else { continue };
+            let inside = mentions.iter().filter(|m| m.0 >= a_start).count();
+            if inside == mentions.len() || mentions.iter().any(|m| m.0 >= end) {
+                continue;
+            }
+            // A label inside the loop lets a jump from outside arrive without the header's write.
+            if labels.iter().any(|target| {
+                let (at, _) = span(target, 0);
+                (a_start..end).contains(&at)
+                    && jumps.iter().any(|jump| !(a_start..end).contains(&span(jump, 0).0) && group(clean, jump, 1) == group(clean, target, 1))
+            }) {
+                continue;
+            }
+            let Some(fresh) = (2..10).map(|n| format!("{var}_{n}")).find(|c| re(&format!(r"(?<![\w.>]){}\b", esc(c))).search(clean, 0).is_none()) else { continue };
+            let mut edits: Vec<Edit> = mentions.iter().filter(|m| m.0 >= a_start).map(|m| (m.0, m.1, cs(&fresh))).collect();
+            let declared = if stars.is_empty() { format!("{ty} {fresh}") } else { format!("{ty} {stars}{fresh}") };
+            edits.push((d_end, d_end, cs(&format!("{indent}{declared};\n"))));
+            found.push((usize::MAX, edit(source, &edits)));
+        }
     }
     found.sort_by(|a, b| b.0.cmp(&a.0));
     every.into_iter().take(2).chain(found.into_iter().take(LIMIT).map(|f| f.1)).map(|t| (cs(FAMILY), t)).collect()
@@ -211,6 +242,17 @@ mod tests {
     fn leaves_a_set_that_reads_itself() {
         let src = SRC.replace("n = b();", "n = n + b();");
         assert!(variants(&cs(&src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn gives_a_reusing_counted_loop_its_own_counter() {
+        let src = "void f(void) {\n    s32 slot;\n    slot = pick();\n    g(slot);\n    h(slot);\n    while (more()) {\n        for (slot = 0; slot < 3; slot++) {\n            out[slot] = 0;\n        }\n    }\n}\n";
+        let got = variants(&cs(src), &cs("f"));
+        assert!(got.iter().any(|(_, t)| s(t).contains("for (slot_2 = 0; slot_2 < 3; slot_2++) {\n            out[slot_2] = 0;")
+            && s(t).contains("    g(slot);")), "{}", got.len());
+        // read after the loop: the name carries the counter out
+        let read = src.replace("    }\n}\n", "    }\n    k(slot);\n}\n");
+        assert!(!variants(&cs(&read), &cs("f")).iter().any(|(_, t)| s(t).contains("slot_2 = 0;")));
     }
 
     #[test]
