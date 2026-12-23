@@ -54,7 +54,7 @@ fn matching(clean: &[char], opening: usize) -> Option<usize> {
 
 pub fn after_declarations(clean: &[char], mut cursor: usize, end: usize) -> usize {
     let r = re(&format!(
-        r"\s*(?:typedef\b[^;]*?\{{[^{{}}]*\}}\s*{IDENT}\s*;|{TYPE}\s+\**\s*{IDENT}\b[^;(){{}}=]*(?:=[^;(){{}}]*)?;|{TYPE}\s*\(\s*\*\s*{IDENT}\s*\)\s*\([^;(){{}}]*\)\s*;)"
+        r"\s*(?:typedef\b[^;]*?\{{[^{{}}]*\}}\s*{IDENT}\s*;|{TYPE}\s+\**\s*{IDENT}\b[^;(){{}}=]*(?:=[^;{{}}]*)?;|{TYPE}\s*\(\s*\*\s*{IDENT}\s*\)\s*\([^;(){{}}]*\)\s*;)"
     ));
     let control = re(CONTROL);
     loop {
@@ -236,5 +236,17 @@ mod arm_tests {
         let src = "s32 f(u8 *str) {\n    s32 wide;\n    if (*str == 0xFF) {\n        str++;\n        wide = 1;\n    } else {\n        wide = 0;\n    }\n    return str[0] + wide;\n}\n";
         let got = variants(&cs(src), &cs("f")).unwrap();
         assert_eq!(st(&got[0].1), "s32 f(u8 *str_in) {\n  u8 * str;\n    s32 wide;\n    if (*str_in == 0xFF) {\n        str = str_in + 1;\n        wide = 1;\n    } else {\n        str = str_in;\n        wide = 0;\n    }\n    return str[0] + wide;\n}\n");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cast_in_an_initializer_does_not_end_the_declarations() {
+        let text: Vec<char> = "\n  u16 a = (u32) n * 4;\n  s32 b;\n  b = a;\n".chars().collect();
+        let end = after_declarations(&text, 0, text.len());
+        assert_eq!(st(&text[end..]), "\n  b = a;\n");
     }
 }

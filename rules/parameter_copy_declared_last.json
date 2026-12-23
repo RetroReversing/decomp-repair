@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_declared_last",
+  "description": "A parameter's entry copy (`T arg0; .. arg0 = arg0_in;`) declared before the other locals: declared after them instead, which moves the other locals' frame homes up (IDO gives homes in declaration order). The last step after entry_parameter_copy on an N64 function (ido-5.3 -O2 -mips2): 2 -> 0.",
+  "families": [
+    "parameter_copy_declared_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*[A-Za-z_]\\w*[ \\t*]+(?P<p>\\w+);[ \\t]*\\n)(?P<mid>[^{}]*?\\n)(?=[ \\t]*\\w+[ \\t]*=[ \\t]*\\w+_in;)(?=[^{}]*?^[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P=p)_in;)",
+      "replace": "{mid}{d}"
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_declared_last"
+  }
+}
