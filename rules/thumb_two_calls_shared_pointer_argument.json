@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "thumb_two_calls_shared_pointer_argument",
+  "description": "Two calls of one helper whose first argument is a member (`set_anim(actor->sprite, 0xE); ... set_anim(partner->sprite, 5);`), with the member staged through one local both times. The source kept one sprite pointer and assigned it before each call, so the two uses are one pseudo and take one register; written inline, old_agbcc gives the second member its own (r4 where the target has r2). A GBA actor state tick, old_agbcc -mthumb-interwork -O2: 35 -> 0.",
+  "families": ["thumb_two_calls_shared_pointer_argument"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>@IDENT@)\\((?P<a>@IDENT@->@IDENT@),[ \\t]*(?P<x>[^;()\\n]+)\\);(?P<mid>(?:(?!\\b(?P=h)\\b)[\\s\\S])*?\\n)(?P<j>[ \\t]*)(?P=h)\\((?P<b>@IDENT@->@IDENT@),[ \\t]*(?P<y>[^;()\\n]+)\\);",
+      "declare": "void *shared_argument;",
+      "replace": "{i}{ shared_argument = {a}; {h}(shared_argument, {x}); }{mid}{j}{ shared_argument = {b}; {h}(shared_argument, {y}); }"
+    }
+  ],
+  "children": {"all": "thumb_two_calls_shared_pointer_argument"}
+}
