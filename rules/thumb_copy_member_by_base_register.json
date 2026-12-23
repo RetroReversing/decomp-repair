@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_copy_member_by_base_register",
+  "description": "A parameter and its copy (`void *arg0_2 = arg0;`, the target's `adds r2, r0, #0; adds r3, r2, #0`) with member accesses through the wrong one of the two: each `mXX`/`unkXX` access moves to the name whose register the target loads that offset from. Both directions together as one child (GBA old_agbcc -mthumb-interwork -O2, 20 -> 0).",
+  "families": ["thumb_copy_member_by_base_register"],
+  "archs": ["arm"],
+  "order": 101,
+  "gate": [{"asm_has": ["adds"]}],
+  "sites": [
+    {
+      "match": "(?P<pre>\\*\\) ?)(?P<p>arg\\d)\\)->(?P<k>unk|m)(?P<off>[0-9A-F]+)\\b",
+      "where": [
+        {"asm_matches": "^adds (?P<a>r[0-7]), r0, #(?:0x)?0+\\nadds (?P<b>r[0-7]), (?P=a), #(?:0x)?0+$[\\s\\S]*?^ldr[bh]? r[0-7], \\[(?P=b), #0x0?{off}\\]"}
+      ],
+      "replace": "{pre}{p}_2)->{k}{off}"
+    },
+    {
+      "match": "(?P<pre>\\*\\) ?)(?P<p>arg\\d)_2\\)->(?P<k>unk|m)(?P<off>[0-9A-F]+)\\b",
+      "where": [
+        {"asm_matches": "^adds (?P<a>r[0-7]), r0, #(?:0x)?0+\\nadds (?P<b>r[0-7]), (?P=a), #(?:0x)?0+$[\\s\\S]*?^ldr[bh]? r[0-7], \\[(?P=a), #0x0?{off}\\]"}
+      ],
+      "replace": "{pre}{p})->{k}{off}"
+    }
+  ],
+  "children": {"all": "thumb_copy_member_by_base_register", "require_all_sites": true}
+}
