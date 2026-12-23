@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "nested_ne_three_case_switch_gcc",
+  "description": "KMC GCC 2.7.2 (-g): m2c's ladder `if (v != A) { if (v != 0) { if (v == C) { c } } else { b } } else { a }` where the target tests `beq v, A; beqz v; beq v, C` and lays the arms out 0, A, C, written as `switch ((u32) v)` with the cases in that order. The u32 subject is what keeps GCC from emitting the signed compare tree (`slti`): for 0..2 a signed switch scores 750 where the unsigned one is exact, and it takes the same cases. nested_ne_three_case_switch is the IDO form (its gate needs `beq` against `$at`, which GCC does not write). Case: a 171-instruction N64 part-drawing function (the ladder's arms had first to have their cross-jumped tails copied back).",
+  "families": [
+    "nested_ne_three_case_switch_gcc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beqz"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>0)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$zero, (?:0x)?0*{a}\\nbeq (?P<s>\\$\\w+), (?P=t), (?P<la>\\S+)\\n(?:nop\\n)?beqz (?P=s), (?P<lb>\\S+)\\naddiu (?P<u>\\$\\w+), \\$zero, (?:0x)?0*{c}\\nbeq (?P=s), (?P=u), (?P<lc>\\S+)\\n[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lc):"
+        }
+      ],
+      "replace": "{lead}switch ((u32) {v}) {\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_three_case_switch_gcc"
+  }
+}
