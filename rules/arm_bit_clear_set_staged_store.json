@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "arm_bit_clear_set_staged_store",
+  "description": "A bit toggled by an `if`/`else` whose arms store to one lvalue, `if (c) { x = -9 & v; } else { x = 8 | v; }` (or with only the first arm staged in a block local), written with both masked values in one int local and one store after the join: agbcc then computes each into the constant's register (`ands r0, r1; ... orrs r0, r1; strb r0`), where a store in each arm puts them in the value's (`ands r1, r0`).",
+  "families": [
+    "arm_bit_clear_set_staged_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P<lv>[^;{}=\\s][^;{}=]*?)\\s*=\\s*(?:\\(\\s*(?:u8|s8|u16|s16|u32|s32)\\s*\\)\\s*)?\\(?\\s*(?P<a>(?:-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*&\\s*@IDENT@|@IDENT@\\s*&\\s*-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?))\\s*\\)?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lv)\\s*=\\s*(?:\\(\\s*(?:u8|s8|u16|s16|u32|s32)\\s*\\)\\s*)?\\(?\\s*(?P<b>(?:-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*\\|\\s*@IDENT@|@IDENT@\\s*\\|\\s*-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?))\\s*\\)?\\s*;\\s*\\}",
+      "replace": "{lead}{\n{lead}    int __repair_arm_bits;\n{lead}    if ({cond}) {\n{lead}        __repair_arm_bits = {a};\n{lead}    } else {\n{lead}        __repair_arm_bits = {b};\n{lead}    }\n{lead}    {lv:strip} = __repair_arm_bits;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*int\\s+(?P<t>@IDENT@)\\s*;\\s*(?P=t)\\s*=\\s*(?P<a>(?:-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*&\\s*@IDENT@|@IDENT@\\s*&\\s*-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?))\\s*;\\s*(?P<lv>[^;{}=\\s][^;{}=]*?)\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lv)\\s*=\\s*(?:\\(\\s*(?:u8|s8|u16|s16|u32|s32)\\s*\\)\\s*)?\\(?\\s*(?P<b>(?:-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*\\|\\s*@IDENT@|@IDENT@\\s*\\|\\s*-?\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?))\\s*\\)?\\s*;\\s*\\}",
+      "replace": "{lead}{\n{lead}    int __repair_arm_bits;\n{lead}    if ({cond}) {\n{lead}        __repair_arm_bits = {a};\n{lead}    } else {\n{lead}        __repair_arm_bits = {b};\n{lead}    }\n{lead}    {lv:strip} = __repair_arm_bits;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_bit_clear_set_staged_store"
+  }
+}
