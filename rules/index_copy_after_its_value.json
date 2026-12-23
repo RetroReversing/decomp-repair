@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "index_copy_after_its_value",
+  "description": "The head of a selection scan written index first (`bi = i; best = T[L[i]].place;`) as value first (`best = ..; bi = i;`): KMC GCC 2.7.2 then copies the already extended counter into the index (`sra $v0; move $t0, $v0`) instead of extending into it (830 -> 725 on a 700-instruction N64 sort). Only before a `for`.",
+  "families": [
+    "index_copy_after_its_value",
+    "index_copy_after_its_value_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<i>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<c>[ \\t]*)(?P<best>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;=\\n()]*\\[[^;=\\n]+);(?P<tail>[ \\t]*\\n[ \\t]*for\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "best",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{c}{best} = {e};\n{a}{b} = {i};{tail}"
+    }
+  ],
+  "children": {
+    "all": "index_copy_after_its_value",
+    "each": {
+      "family": "index_copy_after_its_value_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
