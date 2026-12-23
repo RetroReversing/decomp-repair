@@ -1,16 +1,36 @@
 {
   "schema": 1,
   "id": "thumb_or_chain_around_zero_store",
-  "description": "A zero store followed by a flag byte ORed with two constants in one expression (`p->x = 0; p->flags = (u8)(4 | p->flags | 8);`): the target loads the zero first, ORs the first constant into the flags, stores the zero, then ORs the second. Written with the zero held in a local and the flags staged in another, one combined child (GBA old_agbcc -mthumb-interwork -O2, 445 -> 20). held_zero_store_between_ors reads only the form that already stages the first OR in a temporary.",
-  "families": ["thumb_or_chain_around_zero_store"],
-  "archs": ["arm"],
+  "description": "A zero store followed by a flag byte ORed with two constants in one expression (`p->x = 0; p->flags = (u8)(4 | p->flags | 8);`): the target loads the zero first, ORs the first constant into the flags, stores the zero, then ORs the second. Written with the zero held in a local and the flags staged in another, one combined child (GBA old_agbcc -mthumb-interwork -O2, 445 -> 20). held_zero_store_between_ors reads only the form that already stages the first OR in a temporary. Also the staged form a draft keeps (`t = (u8)(4 | p->flags | 8); p->x = 0; p->flags = t;`): written back as two compound ORs around the store, with the offset-0 member `m0` read through `*(u8 *)p` because the member access leaves the zero loaded too early (520 -> 0; member spelling 70).",
+  "families": [
+    "thumb_or_chain_around_zero_store"
+  ],
+  "archs": [
+    "arm"
+  ],
   "order": 101,
-  "gate": [{"asm_has": ["orrs"]}],
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<z>[^=;{}\\n]+?) = 0;[ \\t]*\\n[ \\t]*(?P<f>[^=;{}\\n]+?) = (?:\\(u8\\) ?)?\\((?P<a>0x[0-9A-Fa-f]+|\\d+) \\| (?P=f) \\| (?P<b>0x[0-9A-Fa-f]+|\\d+)\\);",
       "replace": "{lead}{ s32 held_zero = 0; u32 held_flags = {a};\n{lead}held_flags |= {f};\n{lead}{z} = held_zero;\n{lead}held_flags |= {b};\n{lead}{f} = held_flags; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(u8\\) ?)?\\((?P<a>0x[0-9A-Fa-f]+|\\d+) \\| (?P<f>\\(\\(\\(@IDENT@ \\*\\) (?P<base>@IDENT@)\\)->m0\\)) \\| (?P<b>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<z>[^=;{}\\n]+?) = 0;[ \\t]*\\n[ \\t]*(?P=f) = (?P=t);",
+      "replace": "{lead}*(u8 *){base} |= {a};\n{lead}{z} = 0;\n{lead}*(u8 *){base} |= {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(u8\\) ?)?\\((?P<a>0x[0-9A-Fa-f]+|\\d+) \\| (?P<f>(?:M2C_FIELD\\([^=;{}\\n]+?, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\*\\(u8 \\*\\) ?@IDENT@)) \\| (?P<b>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<z>[^=;{}\\n]+?) = 0;[ \\t]*\\n[ \\t]*(?P=f) = (?P=t);",
+      "replace": "{lead}{f} |= {a};\n{lead}{z} = 0;\n{lead}{f} |= {b};"
     }
   ],
-  "children": {"all": "thumb_or_chain_around_zero_store"}
+  "children": {
+    "all": "thumb_or_chain_around_zero_store"
+  }
 }

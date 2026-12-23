@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "arm_low_bit_test_signed_bitfield",
+  "description": "A byte's low bit tested and set when clear, `t = x; if ((t << 0x1F) == 0) { x = (u8) (1 | t); }` (m2c) or `if (!(x & 1)) { x |= 1; }`, written as a signed 32-bit one-bit field: `if (!b->low_) { b->low_ = 1; }`. old_agbcc then tests with `lsls #31` and puts the OR's result in the constant's register (`orrs r0, r2`); the plain spellings, a u8 bit-field and the temporary kept beside the bit-field test all leave one of the two different. Case: a GBA game (old_agbcc -mthumb-interwork -O2), a 128-instruction object loop: 10 -> 0 as the last step after the other families.",
+  "families": [
+    "arm_low_bit_test_signed_bitfield"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    },
+    {
+      "asm_has": [
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<lv>[^;{}=\\n][^;{}=\\n]*?)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*\\(\\s*(?P=t)\\s*<<\\s*0x1[Ff]\\s*\\)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P=lv)\\s*(?:\\|=\\s*1|=\\s*\\(\\s*u8\\s*\\)\\s*\\(\\s*(?:1\\s*\\|\\s*(?P=t)|(?P=t)\\s*\\|\\s*1)\\s*\\))\\s*;\\s*\\}",
+      "replace": "{lead}if (!((struct { s32 low_ : 1; s32 rest_ : 7; } *) &({lv:strip}))->low_) {\n{lead}    ((struct { s32 low_ : 1; s32 rest_ : 7; } *) &({lv:strip}))->low_ = 1;\n{lead}}",
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<lv>[^;{}=\\n]+?)\\s*<<\\s*0x1[Ff]\\s*\\)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P=lv)\\s*(?:\\|=\\s*1|=\\s*\\(\\s*u8\\s*\\)\\s*\\(\\s*(?:1\\s*\\|\\s*(?P=lv)|(?P=lv)\\s*\\|\\s*1)\\s*\\))\\s*;\\s*\\}",
+      "replace": "{lead}if (!((struct { s32 low_ : 1; s32 rest_ : 7; } *) &({lv:strip}))->low_) {\n{lead}    ((struct { s32 low_ : 1; s32 rest_ : 7; } *) &({lv:strip}))->low_ = 1;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<lv>[^;{}=\\n]+?)\\s*&\\s*1\\s*\\)\\s*\\)\\s*\\{\\s*(?P=lv)\\s*(?:\\|=\\s*1|=\\s*\\(\\s*u8\\s*\\)\\s*\\(\\s*(?:1\\s*\\|\\s*(?P=lv)|(?P=lv)\\s*\\|\\s*1)\\s*\\))\\s*;\\s*\\}",
+      "replace": "{lead}if (!((struct { s32 low_ : 1; s32 rest_ : 7; } *) &({lv:strip}))->low_) {\n{lead}    ((struct { s32 low_ : 1; s32 rest_ : 7; } *) &({lv:strip}))->low_ = 1;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_low_bit_test_signed_bitfield"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_base_read_as_word",
+  "description": "m2c declares the heap base `extern u8 D_X;` and adds it to a halfword offset (`(D_X) + (*var)`), which reads one byte where the target loads the word at D_X. Declare it `extern u32`, write the sum `(u16 *)(*var + D_X)`. A GBA guard (old_agbcc -O2): a wrong program fixed.",
+  "families": [
+    "thumb_byte_base_read_as_word"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*D_(?P<a>[0-9A-F]{8})[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*\\*(?P<v>var_r\\d+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "=0x{a}$"
+        }
+      ],
+      "replace": "(u16 *)(*{v} + D_{a})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)u8[ \\t]+D_(?P<a>[0-9A-F]{8})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "=0x{a}$"
+        }
+      ],
+      "replace": "{lead}u32 D_{a};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_base_read_as_word"
+  }
+}

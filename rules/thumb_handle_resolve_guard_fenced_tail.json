@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_resolve_guard_fenced_tail",
+  "description": "A handle resolved in two statements on integer locals (`p = *(u16 *)p; p += base; }`) with straight-line code after the `if`, where the target loads the offset into p's own register and keeps p and base in each other's: a dead bit 16 test zeroing the base (`if (p & 0x10000) base = 0;`, compiles to nothing for a u16) together with the rest of the function in `do { } while (0)`, which weights the base local's uses up. Each alone does not pay (guard alone 65, loop alone 10); both together match (GBA, old_agbcc -mthumb-interwork -O2: 10 -> 0).",
+  "families": [
+    "thumb_handle_resolve_guard_fenced_tail"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*;[ \\t\\n]*(?P=v)[ \\t]*\\+=[ \\t]*(?P<base>@IDENT@)[ \\t]*;(?P<close>[ \\t\\n]*\\}[ \\t]*\\n)(?P<tail>[^{}]+?)(?P<end>\\n[ \\t]*\\})",
+      "replace": "{lead}{v} = *(u16 *){v};\n{lead}if ({v} & 0x10000) {base} = 0;\n{lead}{v} += {base};{close}    do {\n{tail}\n    } while (0);{end}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_resolve_guard_fenced_tail"
+  }
+}

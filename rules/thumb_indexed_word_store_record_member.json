@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_indexed_word_store_record_member",
+  "description": "A word stored into an array inside a structure, which m2c spells as a byte store through a byte pointer sum, `*(u8 *)(p + K + (i * 4)) = v;`, written as a record's member array, `((struct { u8 pad[K]; s32 items[1]; } *) p)->items[i] = v;`. The target adds the constant to the base first and the scaled index second and stores a word (`adds rX, #K; adds rX, rX, rI; str rV, [rX]`); m2c's byte pointer stores the wrong width and agbcc folds the pointer sum the other way round. Alone it can score worse than the draft, so a byte whose low bit is set in the same function, `M2C_FIELD(q, u8 *, J) = (u8) (1 | M2C_FIELD(q, u8 *, J));`, becomes a one-bit field store in the same child. Case: a GBA game (old_agbcc -mthumb-interwork -O2), a 68-instruction handler, 700 -> 0 with byte_mask_bitfield's form of the bit.",
+  "families": [
+    "thumb_indexed_word_store_record_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?:u8|s8|u16|s16|s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*0x(?P<kd>[0-9A-Fa-f]+)\\s*\\+\\s*\\(\\s*(?P<i>@IDENT@(?:\\([^;()]*\\))?)\\s*\\*\\s*4\\s*\\)\\s*\\)\\s*=(?![=])\\s*(?P<v>[^;]+);",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<r>r\\d), #0x0*{kd}\\nadds (?P=r), (?P=r), r\\d\\n(?:ldr r\\d, [^\\n]*\\n)?(?:ldr r\\d, [^\\n]*\\n)?str r\\d, \\[(?P=r), #0x0+\\]$"
+        }
+      ],
+      "replace": "((struct { u8 pad[0x{kd}]; s32 items[1]; } *) {p})->items[{i}] = {v:strip};"
+    },
+    {
+      "match": "M2C_FIELD\\(\\s*(?P<q>@IDENT@)\\s*,\\s*u8\\s*\\*\\s*,\\s*0x(?P<j>[0-9A-Fa-f]+)\\s*\\)\\s*=\\s*\\(\\s*u8\\s*\\)\\s*\\(\\s*1\\s*\\|\\s*M2C_FIELD\\(\\s*(?P=q)\\s*,\\s*u8\\s*\\*\\s*,\\s*0x(?P=j)\\s*\\)\\s*\\)\\s*;",
+      "replace": "((struct { u8 f_:1; u8 hi_:7; } *) ((u8 *) {q} + 0x{j}))->f_ = 1;"
+    }
+  ],
+  "children": {
+    "all": "thumb_indexed_word_store_record_member"
+  }
+}

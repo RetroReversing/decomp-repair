@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_ring_push_member_array",
+  "description": "m2c's push into an array inside a record at a wrapping byte counter: `t = M2C_FIELD(p, u8 *, N); M2C_FIELD(p, u8 *, N) = (u8) (t + 1); q = p; q += ((u32) (t << 0x18) >> S); q->mOFF = v;` (the pointer step is scaled by the guessed struct's size and the store takes the member's guessed width, so both are wrong) written as `((struct { u8 pad[0xOFF]; T e[1]; } *) (p))->e[(*(u8 *) ((u8 *) (p) + N))++] = v;`, with T from the shift (0x16 word, 0x17 halfword, 0x18 byte) and the store the target has. Case: a GBA 20-instruction event-queue push (old_agbcc -O2), 840 -> 0; the draft's cast pointer plus byte offset is 215.",
+  "families": [
+    "thumb_byte_ring_push_member_array",
+    "thumb_byte_ring_push_member_array_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;\\s*M2C_FIELD[ \\t]*\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*u8[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*;\\s*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;\\s*(?P=q)[ \\t]*\\+=[ \\t]*\\([ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=t)[ \\t]*<<[ \\t]*(?:0x18|24)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x16|22)[ \\t]*\\)[ \\t]*;\\s*(?P=q)[ \\t]*->[ \\t]*m(?P<off>[0-9A-F]+)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^str \\w+, \\[\\w+"
+        }
+      ],
+      "replace": "{lead}((struct { u8 pad[0x{off}]; s32 e[1]; } *) ({p}))->e[(*(u8 *) ((u8 *) ({p}) + {n}))++] = {v};"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;\\s*M2C_FIELD[ \\t]*\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*u8[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*;\\s*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;\\s*(?P=q)[ \\t]*\\+=[ \\t]*\\([ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=t)[ \\t]*<<[ \\t]*(?:0x18|24)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x17|23)[ \\t]*\\)[ \\t]*;\\s*(?P=q)[ \\t]*->[ \\t]*m(?P<off>[0-9A-F]+)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^strh \\w+, \\[\\w+"
+        }
+      ],
+      "replace": "{lead}((struct { u8 pad[0x{off}]; s16 e[1]; } *) ({p}))->e[(*(u8 *) ((u8 *) ({p}) + {n}))++] = {v};"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;\\s*M2C_FIELD[ \\t]*\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*u8[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=t)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*;\\s*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;\\s*(?P=q)[ \\t]*\\+=[ \\t]*\\([ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=t)[ \\t]*<<[ \\t]*(?:0x18|24)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x18|24)[ \\t]*\\)[ \\t]*;\\s*(?P=q)[ \\t]*->[ \\t]*m(?P<off>[0-9A-F]+)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^strb \\w+, \\[\\w+"
+        }
+      ],
+      "replace": "{lead}((struct { u8 pad[0x{off}]; u8 e[1]; } *) ({p}))->e[(*(u8 *) ((u8 *) ({p}) + {n}))++] = {v};"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_ring_push_member_array",
+    "each": {
+      "family": "thumb_byte_ring_push_member_array_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

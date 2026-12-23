@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "copied_parameter_zeroed_at_end",
+  "families": [
+    "copied_parameter_zeroed_at_end",
+    "copied_parameter_zeroed_at_end_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<decl>\\b(?P<c>@IDENT@)\\s*=\\s*(?P<p>@PARAM0@)\\s*;)(?P<rest>[\\s\\S]*?\\b(?P=c)\\b[\\s\\S]*)(?<!return;)(?P<end>\\n\\})\\s*$",
+      "replace": "{decl}{rest}\n    {p} = 0;{end}"
+    },
+    {
+      "match": "(?P<decl>\\b(?P<c>@IDENT@)\\s*=\\s*(?P<p>@PARAM1@)\\s*;)(?P<rest>[\\s\\S]*?\\b(?P=c)\\b[\\s\\S]*)(?<!return;)(?P<end>\\n\\})\\s*$",
+      "replace": "{decl}{rest}\n    {p} = 0;{end}"
+    }
+  ],
+  "children": {
+    "all": "copied_parameter_zeroed_at_end",
+    "each": {
+      "family": "copied_parameter_zeroed_at_end_one",
+      "when_sites_over": 1,
+      "max": 2
+    }
+  }
+}

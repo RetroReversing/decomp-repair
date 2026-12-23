@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_store_pair_return_handle",
+  "description": "m2c's `h = f(); h = resolve_entry((u16 **)&h, (u32 *)&BASE); h->m18->a = x; h->m18->b = y;` in a `void` function of two u16 parameters, where the target saves r1/r2 (the first argument goes unused to the callee), returns the handle and reuses the resolved pointer and the base's local for the two member pointers: a leading parameter is passed to the callee, the parameters are widened into locals before the call, the resolve is written out with one local holding the base's address then the base then the first member pointer, the second pointer replaces the resolved one, and the handle is returned. Each part alone is worse (GBA, old_agbcc -mthumb-interwork -O1, 700 -> 0).",
+  "families": [
+    "thumb_resolve_store_pair_return_handle"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?P<a>\\bu16[ \\t]+@IDENT@),\\s*(?P<b>u16[ \\t]+@IDENT@)",
+      "required": true,
+      "replace": "s32 handle_id, {a}, {b}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid(?P<gap>[ \\t]+)",
+      "required": true,
+      "replace": "u16 *"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\(\\);[ \\t]*\\n[ \\t]*(?P=h)[ \\t]*=[ \\t]*resolve_entry\\(\\(u16 \\*\\*\\)[ \\t]*&(?P=h),[ \\t]*\\(u32 \\*\\)[ \\t]*&(?P<base>@IDENT@)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\(M2C_FIELD\\((?P=h), (?P<t>[^,()]+), (?P<k>0[xX][0-9a-fA-F]+|\\d+)\\), u16 \\*, (?P<k1>0[xX][0-9a-fA-F]+|\\d+)\\)[ \\t]*=[ \\t]*(?P<a>@PARAM0@);[ \\t]*\\n[ \\t]*M2C_FIELD\\(M2C_FIELD\\((?P=h), (?P=t), (?P=k)\\), u16 \\*, (?P<k2>0[xX][0-9a-fA-F]+|\\d+)\\)[ \\t]*=[ \\t]*(?P<b>@PARAM1@);\\s*(?P<close>\\}\\s*)\\Z",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^adds r\\d, r1, #0x0\\nadds r\\d, r2, #0x0$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "u16 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    int first = (u16){a}, second = (u16){b};\n{lead}    {h} = {f}(handle_id);\n{lead}    {\n{lead}        u16 **slot = &{h};\n{lead}        u16 wide0 = first, wide1 = second;\n{lead}        u32 word = (u32)&{base};\n{lead}        u16 *entry = *slot;\n{lead}        word = *(u32 *)word;\n{lead}        if (entry) entry = (u16 *)(*entry + word);\n{lead}        word = (u32)M2C_FIELD(entry, {t}, {k});\n{lead}        M2C_FIELD(word, u16 *, {k1}) = wide0;\n{lead}        entry = (u16 *)M2C_FIELD(entry, {t}, {k});\n{lead}        M2C_FIELD(entry, u16 *, {k2}) = wide1;\n{lead}    }\n{lead}}\n{lead}return {h};\n{close}"
+    }
+  ],
+  "children": {
+    "require_all_sites": true,
+    "all": "thumb_resolve_store_pair_return_handle"
+  }
+}

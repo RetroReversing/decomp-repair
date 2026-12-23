@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_clamped_byte_add_shared_locals",
+  "description": "m2c's draft of a clamped add into a byte field of a fixed-slot handle's object (`v = *(u16 **)SLOT; if (v != NULL) v = *v + D; s = M2C_FIELD(v, u8 *, K) + arg; if (s > MAX) s = MAX; M2C_FIELD(v, u8 *, K) = (u8) s; f(M2C_FIELD(v, u8 *, K));`, any statement possibly in `do { } while (0)`) where the target keeps the argument in r0 and the slot's value and the base in the registers their addresses were loaded into: addresses and values in the same two locals, a dead bit 16 test of the offset that zeroes the base, the base local reused for the field's address, the sum kept in the argument, and the rest in a one-shot loop. Only all together (GBA, old_agbcc -mthumb-interwork -O2: 795 -> 0).",
+  "families": [
+    "thumb_resolve_clamped_byte_add_shared_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh",
+        "ldrb",
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?P<var>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<slot>(?:0x[0-9A-Fa-f]+|\\d+)|&[ \\t]*@IDENT@)[ \\t]*;(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=var)(?:[ \\t]*!=[ \\t]*(?:NULL|0))?[ \\t]*\\)[ \\t]*\\{[ \\t\\n]*(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?P=var)[ \\t]*=[ \\t]*\\*[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*(?P<global>@IDENT@)[ \\t]*;(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?[ \\t\\n]*\\}[ \\t\\n]*(?P<sum>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<arg>@IDENT@)[ \\t]*;[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=sum)[ \\t]*>[ \\t]*(?P<max>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t\\n]*(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?P=sum)[ \\t]*=[ \\t]*(?P=max)[ \\t]*;(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?[ \\t\\n]*\\}[ \\t\\n]*M2C_FIELD\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)[ \\t]*=[ \\t]*\\([ \\t]*u8[ \\t]*\\)[ \\t]*(?P=sum)[ \\t]*;[ \\t\\n]*(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?:do[ \\t\\n]*\\{[ \\t\\n]*)?(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*M2C_FIELD\\([ \\t]*(?P=var)[ \\t]*,[ \\t]*u8[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)[ \\t]*\\)[ \\t]*;(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?(?:[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)?",
+      "replace": "{lead}{\n{lead}    u32 repair_handle;\n{lead}    u32 repair_base;\n\n{lead}    repair_handle = (u32){slot};\n{lead}    repair_base = (u32)&{global};\n{lead}    repair_handle = *(u32 *)repair_handle;\n{lead}    repair_base = *(u32 *)repair_base;\n{lead}    if (repair_handle != 0) {\n{lead}        repair_handle = *(u16 *)repair_handle;\n{lead}        if (repair_handle & 0x10000) repair_base = 0;\n{lead}        repair_handle += repair_base;\n{lead}    }\n{lead}    do {\n{lead}        repair_base = repair_handle + {off};\n{lead}        {arg} += *(u8 *)repair_base;\n{lead}        if ({arg} > {max}) {arg} = {max};\n{lead}        *(u8 *)repair_base = {arg};\n{lead}        {callee}(*(u8 *)repair_base);\n{lead}    } while (0);\n{lead}}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "arg",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_clamped_byte_add_shared_locals"
+  }
+}
