@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "offset_read_through_derived_pointer",
+  "description": "An access at a fixed offset from a pointer, `*(T *)((s8 *)q + K)`, made after `p = (s8 *)q + K;` set a second pointer to that very address (the last such access; earlier ones follow in later steps), written through the second pointer, `*(T *)((s8 *)p)`. The same object while neither pointer is assigned in between (checked). The compiler reads through the register the source names: the target has `lwc1 $f0, 0x0($v1)` where the draft gives `lwc1 $f0, 0x14($v0)`. Taken only where the target accesses offset 0 of a temporary or argument register. Case: an N64 boat racing game's collision impulse (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 114 instructions): 150 -> 0 after `clamp_or_comma_bound_if_chain`.",
+  "families": [
+    "offset_read_through_derived_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<def>(?<![\\w.>])(?P<p>@IDENT@) = \\(s8 \\*\\)(?P<q>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);)(?P<m1>(?:(?!(?<![\\w.>])(?:(?P=p)|(?P=q)) ?(?:=(?!=)|\\+\\+|--|[-+]=))[\\s\\S])*)\\*\\((?P<t>@IDENT@ \\**\\*)\\)\\(\\(s8 \\*\\)(?P=q) \\+ (?P=k)\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:l[bhw]u?|s[bhw]|lwc1|swc1) \\$\\w+, 0x0\\(\\$(?:v[01]|a[0-3]|t[0-9]|s[0-7])\\)$"
+        }
+      ],
+      "replace": "{def}{m1}*({t})((s8 *){p})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "offset_read_through_derived_pointer",
+      "when_sites_over": 0,
+      "max": 6
+    }
+  }
+}
