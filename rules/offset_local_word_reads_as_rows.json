@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "offset_local_word_reads_as_rows",
+  "description": "A scalar extern read through a byte offset held in a local (`k = i * 0x190;`, `*(s32 *)((u8 *)&G + k + j * 4)`) as a two-dimensional word table (`extern s32 G[][100];`, `G[i][j]`): the offset local goes and the compiler scales the row itself (1280 -> 320 on a 44-instruction N64 list search, KMC 2.7.2). Every read of the local must be one of these.",
+  "families": [
+    "offset_local_word_reads_as_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<o>@IDENT@)[ \\t]*=[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "number_holds": "k >= 8"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "o"
+      ],
+      "must_vanish": [
+        "o"
+      ]
+    },
+    {
+      "match": "\\*\\((?P<ty>[A-Za-z_]\\w*[ \\t]*\\**)\\*\\)\\(\\(u8 \\*\\)&(?P<t>@IDENT@)[ \\t]*\\+[ \\t]*@SAME:o@\\)",
+      "replace": "({ty:strip}) {t}[{same:i}][0]"
+    },
+    {
+      "match": "\\*\\((?P<ty>[A-Za-z_]\\w*[ \\t]*\\**)\\*\\)\\(\\(u8 \\*\\)&@SAME:t@[ \\t]*\\+[ \\t]*@SAME:o@[ \\t]*\\+[ \\t]*(?P<j>@IDENT@)[ \\t]*\\*[ \\t]*4[ \\t]*-[ \\t]*4\\)",
+      "replace": "({ty:strip}) {same:t}[{same:i}][{j} - 1]"
+    },
+    {
+      "match": "\\*\\((?P<ty>[A-Za-z_]\\w*[ \\t]*\\**)\\*\\)\\(\\(u8 \\*\\)&@SAME:t@[ \\t]*\\+[ \\t]*@SAME:o@[ \\t]*\\+[ \\t]*(?P<j>@IDENT@)[ \\t]*\\*[ \\t]*4\\)",
+      "replace": "({ty:strip}) {same:t}[{same:i}][{j}]"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern[ \\t]+(?:s32|u32|int)[ \\t]+@SAME:t@)(?=[ \\t]*;)",
+      "replace": "{head}[][{={same:k} / 4}]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "offset_local_word_reads_as_rows"
+  }
+}

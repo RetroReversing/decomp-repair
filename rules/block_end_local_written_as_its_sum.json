@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "block_end_local_written_as_its_sum",
+  "description": "A local holding the end of a loop's block (`next = cur + h; .. if (limit < next) { h = limit - cur; next = cur + h; } f(next); cur = next;`) written as the sum at each use and `cur += h`: the compiler keeps the sum as a common subexpression, but the local's home and priority go (8 bytes of frame and two saved registers on an IDO 5.3 -O2 tiled blitter). Every assignment of the local must be the same sum.",
+  "families": [
+    "block_end_local_written_as_its_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<cur>@IDENT@)[ \\t]*\\+[ \\t]*(?P<h>@IDENT@)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "cur",
+              "h"
+            ]
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\bfor\\b|\\bwhile\\b|\\bdo\\b"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:cur@[ \\t]*=[ \\t]*@SAME:n@[ \\t]*;",
+      "replace": "{same:cur} += {same:h};",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:n@(?=[ \\t]*(?:[<>]|\\)|,|==|!=|<=|>=))",
+      "replace": "({same:cur} + {same:h})"
+    }
+  ],
+  "children": {
+    "all": "block_end_local_written_as_its_sum"
+  }
+}
