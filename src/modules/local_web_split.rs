@@ -277,7 +277,24 @@ fn analyse(
             }
             let chain: Vec<(usize, usize)> = blocks.iter().copied().filter(|blk| blk.0 >= outer.stmt_end && blk.0 <= a && b <= blk.1).collect();
             let loops: Vec<(usize, usize)> = chain.into_iter().filter(|&blk| is_loop(clean, blk)).collect();
-            if !loops.is_empty() && !(inner.block == loops[0] && !mentions_.iter().any(|m| loops[0].0 < m[0].unwrap() && m[0].unwrap() < inner.at)) {
+            // The outer value reaches the loop's top but is dead there when the loop body's first mention is a plain
+            // assignment of its own (one that does not read the variable): no later read can see it.
+            let dead_at_top = |top: (usize, usize)| {
+                let first = mentions_.iter().map(|m| m[0].unwrap()).find(|&p| top.0 < p);
+                // a `for` or `while` header runs before the body and again after it
+                let mut at = top.0;
+                while at > 0 && !matches!(clean[at - 1], '{' | '}') {
+                    at -= 1;
+                }
+                let before: String = clean[at..top.0].iter().collect();
+                let keyword = before.rfind("for").max(before.rfind("while")).map(|k| at + before[..k].chars().count());
+                if keyword.is_some_and(|k| mentions_.iter().any(|m| k <= m[0].unwrap() && m[0].unwrap() < top.0)) {
+                    return false;
+                }
+                (inner.block == top && first == Some(inner.at))
+                    || assigns.iter().any(|a| Some(a.at) == first && a.block == top && !mentions_.iter().any(|m| a.lhs_end <= m[0].unwrap() && m[0].unwrap() < a.stmt_end))
+            };
+            if !loops.is_empty() && !dead_at_top(loops[0]) {
                 web.join(i, j);
             }
         }
@@ -504,5 +521,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "local_web_split.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, x)| tuple(&[fs(&t(f)), fs(x)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod loop_top_kill_tests {
+    use super::*;
+
+    #[test]
+    fn a_web_killed_at_the_loop_top_is_not_joined_to_the_loop_web() {
+        let src = "void f(s32 *p, s32 *q) {\n    s32 v;\n    s32 i;\n    do {\n        v = *p;\n        if (v != 0) {\n            for (i = 0; i < 2; i++) {\n                v = *q;\n                use(tbl[v], v);\n                v = 0;\n                if (find(i)) {\n                    v = 1;\n                }\n                if (v == 0) {\n                    continue;\n                }\n                hit();\n            }\n        }\n        p++;\n    } while (p < q);\n}\n";
+        let got = variants(&src.chars().collect::<Vec<_>>(), &['f']);
+        assert!(got.iter().any(|(_, t)| { let t: String = t.iter().collect(); t.contains("v_1 = *p;") && t.contains("v_2 = *q;") && t.contains("v_3 = 0;") }), "{:?}", got.iter().map(|(_, t)| t.iter().collect::<String>()).collect::<Vec<_>>());
     }
 }

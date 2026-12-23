@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "id": "float_parameter_reduced_before_division",
+  "description": "A difference taken into a parameter before dividing it (s = (t - t0) / x; as t -= t0; s = t / x;). GCC 2.7.2 keeps the difference in the parameter's own register when the source writes it back; in one expression it is a fresh pseudo and the divide takes its registers the other way round. Only for a parameter that is not read again (an N64 keyframe evaluator, KMC GCC 2.7.2: 135 -> 115).",
+  "families": [
+    "float_parameter_reduced_before_division"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<v>@IDENT@) = \\((?P<p>@PARAM0@) - (?P<q>@IDENT@)\\) / (?P<r>[^;\\n]+);",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{il}{p} -= {q};\n{il}{v} = {p} / {r};"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<v>@IDENT@) = \\((?P<p>@PARAM1@) - (?P<q>@IDENT@)\\) / (?P<r>[^;\\n]+);",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{il}{p} -= {q};\n{il}{v} = {p} / {r};"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<v>@IDENT@) = \\((?P<p>@PARAM2@) - (?P<q>@IDENT@)\\) / (?P<r>[^;\\n]+);",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{il}{p} -= {q};\n{il}{v} = {p} / {r};"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<v>@IDENT@) = \\((?P<p>@PARAM3@) - (?P<q>@IDENT@)\\) / (?P<r>[^;\\n]+);",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{il}{p} -= {q};\n{il}{v} = {p} / {r};"
+    }
+  ],
+  "children": {
+    "all": "float_parameter_reduced_before_division"
+  }
+}

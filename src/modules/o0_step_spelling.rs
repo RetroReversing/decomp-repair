@@ -45,6 +45,10 @@ fn steps(source: &[char], name: &[char], to_postfix: bool) -> Vec<(Text, Edit)> 
     let rx = re_m(&pattern);
     let mut out = vec![];
     for m in finditer(&rx, clean, lo, hi) {
+        // A `;` inside a `for (` header is not a statement's end: `for (; n--; ..)` tests the old value of `n`.
+        if clean[lo..m[0].unwrap()].iter().fold(0i32, |d, &c| d + i32::from(c == '(') - i32::from(c == ')')) > 0 {
+            continue;
+        }
         let x = group(clean, &m, 1).to_vec();
         let op = group(clean, &m, 2)[0];
         let (st, en) = (m[2].unwrap(), m[1].unwrap());
@@ -107,6 +111,14 @@ mod tests {
 
     // m2c's draft of the big-endian word writer (440 under KMC -O0 -g; the postfix spelling is exact)
     const WRITER: &str = "void f(u32 v, u8 *p) {\n    *p = (u8) (v >> 0x18);\n    p += 1;\n    *p = (u8) (v >> 0x10);\n    p += 1;\n    *p = (u8) v;\n    p += 1;\n    *p = 0;\n}\n";
+
+    #[test]
+    fn a_for_header_condition_is_not_a_statement() {
+        for src in ["void f(s32 n, u8 *t) {\n    for (; n--; *t++ = 0);\n}\n", "void f(s32 n) {\n    s32 i;\n    for (i = 0; n--; i++) {}\n}\n"] {
+            assert!(run(src).is_empty(), "{src}");
+        }
+        assert_eq!(run("void f(s32 n) {\n    n--;\n}\n").len(), 1);
+    }
 
     #[test]
     fn compound_steps_become_postfix() {

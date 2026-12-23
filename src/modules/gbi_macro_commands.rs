@@ -126,7 +126,8 @@ fn raw_store(text: &[char], records: &Rec) -> R<Option<(Text, i128, Text)>> {
             }
         }
     }
-    let m2c = format!(r"M2C_FIELD\s*\(\s*({IDENT})\s*,\s*(?:s32|u32)\s*\*\s*,\s*({NUMBER})\s*\)\s*=(?!=)\s*([^;]+?)\s*;\Z");
+    // a word of any pointer type too: m2c types a stored address `M2C_UNK **`
+    let m2c = format!(r"M2C_FIELD\s*\(\s*({IDENT})\s*,\s*(?:(?:s32|u32)\s*\*|{IDENT}\s*\*\s*\*)\s*,\s*({NUMBER})\s*\)\s*=(?!=)\s*([^;]+?)\s*;\Z");
     if let Some(m) = re(&m2c).match_at(text, 0) {
         return Ok(Some((group(text, &m, 1).to_vec(), number(group(text, &m, 2))?, group(text, &m, 3).to_vec())));
     }
@@ -1615,3 +1616,24 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("gSPTextureRectangleFlipF3D", &["gImmp1"]),
 ];
 pub const GFX: &str = r#"typedef union { struct { unsigned int w0; unsigned int w1; } words; long long force_structure_alignment; } Gfx;"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn macros(source: &str) -> Vec<String> {
+        variants(&ch(source), &ch("f"), &[]).unwrap().iter().map(|(_, t)| st(t)).collect()
+    }
+
+    #[test]
+    fn reads_struct_view_member_stores_as_command_words() {
+        let got = macros("typedef struct { s32 m0; s32 m4; } Rec_t;\nextern void *gCursor;\nvoid f(s32 w0, s32 w1) {\n    void *t;\n    t = gCursor;\n    gCursor = t + 8;\n    (((Rec_t *) t)->m0) = (s32) (w0);\n    (((Rec_t *) t)->m4) = (s32) (w1);\n}\n");
+        assert!(got.iter().any(|t| t.contains("gRawWords")), "{got:?}");
+    }
+
+    #[test]
+    fn reads_a_word_stored_through_a_pointer_to_pointer_type() {
+        let got = macros("extern void *gCursor;\nvoid f(void *a) {\n    void *t;\n    t = gCursor;\n    gCursor = t + 8;\n    M2C_FIELD(t, s32 *, 0) = 0xFD100000;\n    M2C_FIELD(t, M2C_UNK **, 4) = a;\n}\n");
+        assert!(!got.is_empty());
+    }
+}

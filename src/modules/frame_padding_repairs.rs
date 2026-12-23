@@ -177,12 +177,19 @@ pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -
             order.insert(0, last);
         }
     }
+    // GCC gives an unused scalar no slot but an unused array one, and its frame grows upward: an array after the last
+    // declaration takes the slack without moving the arrays whose addresses already match (an N64 menu handler with a
+    // frame 0x18 short, KMC GCC 2.7.2: 1837 -> 1810, every saved register in place).
+    let mut result = vec![];
+    if let Some(&last) = ends.last().filter(|_| !arrays.is_empty()) {
+        let pad = cs(&format!("\n    char {fresh}[{frame_delta}];"));
+        result.push((cs(POSITIONED_FAMILY), edit(source, &[(last, last, pad)])));
+    }
     let words = (frame_delta / 4) as usize;
     let mut counts = vec![1usize];
     if words != 1 {
         counts.push(words);
     }
-    let mut result = vec![];
     for count in counts {
         for &gap in order.iter().take(8) {
             let mut lines = vec![];
@@ -192,7 +199,7 @@ pub fn positioned_variants(source: &[char], name: &[char], frame_delta: isize) -
             result.push((cs(POSITIONED_FAMILY), edit(source, &[(gap, gap, lines)])));
         }
     }
-    result.truncate(12);
+    result.truncate(13);
     result
 }
 

@@ -104,7 +104,8 @@ fn schedule_variants(source: &[char], flipped: &Sites, isolated: &Sites) -> Vec<
 
 /// `_joined_arms(source, clean, opening, end)`.
 fn joined_arms(source: &[char], clean: &[char], opening: usize, end: usize) -> Option<Text> {
-    let pattern = r"if\s*\([^;{}]*?\)\s*\{\s*if\s*\(\s*(@I@)\s*>=\s*@B@\s*\)\s*\{\s*(@I@)\s*=\s*\1\s*-\s*@B@\s*;\s*goto\s+(@I@)\s*;\s*\}\s*goto\s+(@I@)\s*;\s*\}\s*(\1\s*=(?!=)[^;{}]+;)\s*if\s*\(\s*\1\s*>=\s*@B@\s*\)\s*\{\s*\2\s*=\s*\1\s*-\s*@B@\s*;\s*\3\s*:\s*(@I@)\s*=\s*\(?\s*\(s32\)\s*\2\s*\|\s*0x80000000\s*\)?\s*;\s*\}\s*else\s*\{\s*\4\s*:\s*\6\s*=\s*\(s32\)\s*\1\s*;\s*\}"
+    // the first arm may set the value before testing it, the store may go to any lvalue and narrow it (`(u8)`)
+    let pattern = r"if\s*\([^;{}]*?\)\s*\{\s*((?:@I@\s*=(?!=)[^;{}]+;\s*)?)if\s*\(\s*(@I@)\s*>=\s*@B@\s*\)\s*\{\s*(@I@)\s*=\s*\2\s*-\s*@B@\s*;\s*goto\s+(@I@)\s*;\s*\}\s*goto\s+(@I@)\s*;\s*\}\s*(\2\s*=(?!=)[^;{}]+;)\s*if\s*\(\s*\2\s*>=\s*@B@\s*\)\s*\{\s*\3\s*=\s*\2\s*-\s*@B@\s*;\s*\4\s*:\s*([^;{}=:]+?)\s*=\s*((?:\(\s*[us](?:8|16)\s*\)\s*)?)\(?\s*\(s32\)\s*\3\s*\|\s*0x80000000\s*\)?\s*;\s*\}\s*else\s*\{\s*\5\s*:\s*\7\s*=\s*((?:\(\s*[us](?:8|16)\s*\)\s*)?)\(s32\)\s*\2\s*;\s*\}"
         .replace("@I@", IDENT)
         .replace("@B@", BIG);
     let joined = re(&pattern);
@@ -112,9 +113,9 @@ fn joined_arms(source: &[char], clean: &[char], opening: usize, end: usize) -> O
     let region = slice(clean, opening, end);
     for hit in finditer(&joined, clean, opening, end) {
         let (hs, he) = (hit[0].unwrap(), hit[1].unwrap());
-        let labels = [group(clean, &hit, 3), group(clean, &hit, 4)];
+        let labels = [group(clean, &hit, 4), group(clean, &hit, 5)];
         let goto_count = |label: &[char]| re(&format!(r"\bgoto\s+{}\s*;", esc(label))).find_all(region).len();
-        if labels.iter().any(|l| goto_count(l) != 1) {
+        if labels.iter().any(|l| goto_count(l) != 1) || st(group(clean, &hit, 8)).trim() != st(group(clean, &hit, 9)).trim() {
             continue;
         }
         let paren = clean[hs..].iter().position(|&c| c == '(').map(|p| p + hs).unwrap();
@@ -123,12 +124,20 @@ fn joined_arms(source: &[char], clean: &[char], opening: usize, end: usize) -> O
             Some(e) => &source[hs..e],
             None => &source[hs..],
         };
-        let negate = &source[span(&hit, 5).0..span(&hit, 5).1];
-        let (r, f) = (st(group(clean, &hit, 6)), st(group(clean, &hit, 1)));
-        let text = format!("{} {{ {r} = (u32) {f}; }} else {{ {} {r} = (u32) {f}; }}", st(condition), st(negate));
+        let part = |g: usize| st(&source[span(&hit, g).0..span(&hit, g).1]);
+        let (pre, negate) = (part(1), part(6));
+        let pre = if pre.trim().is_empty() { String::new() } else { format!("{} ", pre.trim()) };
+        let (r, cast, f) = (part(7), st(group(clean, &hit, 8)), st(group(clean, &hit, 2)));
+        let text = format!("{} {{ {pre}{r} = {cast}(u32) {f}; }} else {{ {negate} {r} = {cast}(u32) {f}; }}", st(condition));
         edits.push((hs, he, cs(&text)));
     }
     if edits.is_empty() { None } else { Some(edit(source, &edits)) }
+}
+
+/// Whether an arm holds a label: a jump lands inside it, and rewriting its conversion alone dropped the store after
+/// the label.
+fn labelled_arm(arm: &[char]) -> bool {
+    re(&format!(r"(?:^|[;{{}}])\s*{IDENT}\s*:(?!:)")).search(arm, 0).is_some()
 }
 
 /// `variants(source, name)`.
@@ -176,7 +185,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let arms = [slice(&clean, then_open + 1, tc - 1), slice(&clean, else_open + 1, else_close - 1)];
-        if arms.iter().any(|a| re(r"\b(?:goto|return|if)\b|[{}]").search(a, 0).is_some()) {
+        if arms.iter().any(|a| re(r"\b(?:goto|return|if)\b|[{}]").search(a, 0).is_some() || labelled_arm(a)) {
             continue;
         }
         if !has_hash {
@@ -265,5 +274,31 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "unsigned_conversion_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // m2c's cross-jumped float-to-u8 conversion into a member, the first arm setting the value before testing it
+    const ARMS: &str = "void f(void *arg0, f32 temp_fs0, s32 temp_v0) {\n    f32 var_fv0;\n    f32 var_fv1;\n    if (temp_fs0 > 1.0f) {\n        var_fv1 = (f32) (temp_v0 & 0xFF);\n        if (var_fv1 >= 2.1474836e9f) {\n            var_fv0 = var_fv1 - 2.1474836e9f;\n            goto block_14;\n        }\n        goto block_13;\n    }\n    var_fv1 = (f32) (temp_v0 & 0xFF) * temp_fs0;\n    if (var_fv1 >= 2.1474836e9f) {\n        var_fv0 = var_fv1 - 2.1474836e9f;\nblock_14:\n        (((Rec *) arg0)->m18) = (u8) ((s32) var_fv0 | 0x80000000);\n    } else {\nblock_13:\n        (((Rec *) arg0)->m18) = (u8) (s32) var_fv1;\n    }\n}\n";
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).iter().map(|(_, t)| st(t)).collect()
+    }
+
+    #[test]
+    fn joins_the_arms_into_a_member_store_in_each() {
+        let got = run(ARMS);
+        let child = got.iter().find(|t| !t.contains("goto")).expect("joined");
+        assert_eq!(child.matches("(((Rec *) arg0)->m18) = (u8) (u32) var_fv1;").count(), 2, "{child}");
+    }
+
+    #[test]
+    fn never_offers_a_child_that_drops_the_store() {
+        for t in run(ARMS) {
+            assert!(t.contains("->m18"), "{t}");
+        }
     }
 }

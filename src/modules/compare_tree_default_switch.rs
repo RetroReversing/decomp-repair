@@ -299,6 +299,50 @@ fn sink(text: &[char], name: &[char]) -> Result<Option<Text>, Ni> {
     Ok(None)
 }
 
+/// The source with every declaration at the head of a nested block moved to the function's top: an arm that opens with
+/// one is not read as part of the compare tree (#1cf0: a `s16 v;` ahead of the label gave no switch at all). `None` when
+/// there is none, or two blocks declare one name.
+fn hoisted(source: &[char], name: &[char]) -> Option<Text> {
+    let sp = find(source, name)?;
+    let clean = blank(source);
+    let opening = (sp.0..sp.1.min(clean.len())).find(|&i| clean[i] == '{')?;
+    let decl = re(&format!(r"\{{(?:\s*(?:s8|u8|s16|u16|s32|u32|f32|f64|int|short|char|void\s*\*)[ \t*]+{IDENT}\s*;)+"));
+    let one = re(&format!(r"\s*(?:s8|u8|s16|u16|s32|u32|f32|f64|int|short|char|void\s*\*)[ \t*]+({IDENT})\s*;"));
+    let mut cuts: Vec<Span> = vec![];
+    for f in decl.find_all(sl(&clean, 0, sp.1)) {
+        if f[0].unwrap() > opening {
+            cuts.push((f[0].unwrap() + 1, f[1].unwrap()));
+        }
+    }
+    if cuts.is_empty() { return None; }
+    let mut moved: Vec<String> = vec![];
+    for &(a, b) in &cuts {
+        for f in one.find_all(sl(&clean, a, b)) {
+            let n = st(grp(sl(&clean, a, b), &f, 1).unwrap());
+            if re(&format!(r"(?:s8|u8|s16|u16|s32|u32|f32|f64|int|short|char|\*)[ \t*]+{n}\s*[;=,)\[]")).find_all(sl(&clean, sp.0, sp.1)).len() != 1 { return None; }
+            moved.push(st(strip(sl(source, a + f[0].unwrap(), a + f[1].unwrap()))));
+        }
+    }
+    let mut out = source.to_vec();
+    for &(a, b) in cuts.iter().rev() {
+        out.drain(a..b);
+    }
+    let lines: String = moved.iter().map(|d| format!("\n    {d}")).collect();
+    let at = opening + 1;
+    Some([out[..at].to_vec(), cs(&lines), out[at..].to_vec()].concat())
+}
+
+fn variants_hoisted(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, Ni> {
+    let mut results = match hoisted(source, name) {
+        Some(moved) => variants_inner(&moved, name)?,
+        None => vec![],
+    };
+    for child in variants_inner(source, name)? {
+        if !results.contains(&child) { results.push(child); }
+    }
+    Ok(results)
+}
+
 fn variants_inner(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, Ni> {
     let Some(sp) = find(source, name) else { return Ok(vec![]) };
     if !source.windows(4).any(|w| w == ['g', 'o', 't', 'o']) { return Ok(vec![]); }
@@ -341,7 +385,7 @@ fn variants_inner(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>,
 }
 
 /// `variants(source, name)`; `None` where Python raises or depends on set order (see the module doc).
-pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> { variants_inner(source, name).ok() }
+pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> { variants_hoisted(source, name).ok() }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
@@ -351,5 +395,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn declarations_at_an_arms_head_do_not_stop_the_switch() {
+        let plain = "void f(u32 t) {\n    if (t != 2) {\n        if (t < 3U) {\n            if (t == 1) {\n                a();\n            } else {\n                goto block_10;\n            }\n        } else if (t != 3) {\nblock_10:\n            d();\n        } else {\n            c();\n        }\n    } else {\n        b();\n    }\n}\n";
+        let declared = plain.replace("(t != 3) {\n", "(t != 3) {\n            s16 v;\n").replace("(t != 2) {\n", "(t != 2) {\n        s32 w;\n");
+        let got = variants(&cs(&declared), &cs("f")).unwrap();
+        assert!(got.iter().any(|(_, t)| { let t = st(t); t.contains("case 2:") && !t.contains("goto") && t.contains("s16 v;") && t.contains("s32 w;") }), "{:?}", got.iter().map(|(_, t)| st(t)).collect::<Vec<_>>());
+        assert!(!variants(&cs(plain), &cs("f")).unwrap().is_empty());
     }
 }

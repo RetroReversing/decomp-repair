@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "zero_from_unset_local_shift",
+  "description": "GCC 2.7.2 gives a local that is never assigned a spill slot when its only use is one `combine` folds away after `flow` counted it: the frame grows by 8 bytes and no instruction changes. `(u8) junk >> 8` is 0 whatever junk holds, so the program is the same (an N64 game, KMC GCC 2.7.2 -O2: 33 -> 0, every caller-save slot 8 bytes higher).",
+  "families": ["zero_from_unset_local_shift"],
+  "archs": ["mips"],
+  "lanes": ["beam", "local"],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;",
+      "declare": "u32 __repair_unset_{v};",
+      "replace": "{i}{v} = (u8) __repair_unset_{v} >> 8;"
+    }
+  ],
+  "children": {"each": {"family": "zero_from_unset_local_shift", "when_sites_over": 0, "max": 8}}
+}

@@ -309,7 +309,7 @@ fn children(source: &[char], clean: &[char], name: &str, start: usize, body: Spa
     if re(r"\b(?:goto|return|break|continue|case|default)\b|\b[A-Za-z_]\w*\s*:(?!:)").search(blanked, 0).is_some() {
         return None;
     }
-    let assigned = |n: &str| re(&format!(r"(?<![\w.>*]){0}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{0}\b|\b{0}\s*(?:\+\+|--)|(?<!&)&\s*{0}\b", st(&escape(&cs(n)))));
+    let assigned = |n: &str| re(&format!(r"(?<![\w.>*]){0}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{0}\b|\b{0}\s*(?:\+\+|--)|(?&)\s*{0}\b", st(&escape(&cs(n)))));
     if assigned(&pointer).search(blanked, 0).is_some() || assigned(local).search(blanked, 0).is_some() {
         return None;
     }
