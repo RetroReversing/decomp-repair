@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "const_float_global_loop_hoist",
+  "description": "A float global the function only reads, declared const (`extern f32 G;` -> `extern const f32 G;`), when the target loads it once into a callee-saved float register (`lwc1 $fs0, %lo(G)($at)` before a loop) and still loads it straight into an argument register at other uses. GCC 2.7.2's loop.c may move a memory read out of a loop that makes calls only when the MEM is RTX_UNCHANGING_P, which the declaration's const sets: the `neg.s` operands (a pseudo loaded from G) are then hoisted into `$fs0`, while a read loaded directly into `$f12` for a call is a hard-register set and stays where it is. Plain `extern f32`, every read stays in the loop and the frame loses the `sdc1 $fs0` save. The integer case is decomp-repair's const_global_loop_hoist (kmc_expr_shape_repairs), which takes only `extern s32`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 174-instruction N64 menu-animation loop (`rotate(-G, m)` in three switch arms): 4128 -> 901, on the way to 0.",
+  "families": [
+    "const_float_global_loop_hoist",
+    "const_float_global_loop_hoist_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>f32|f64|float|double)(?P<rest>[ \\t]+(?P<g>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^l(?:w|d)c1 \\$(?:fs[0-5]|f2[0-9]|f30), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}const {type}{rest}"
+    }
+  ],
+  "children": {
+    "all": "const_float_global_loop_hoist",
+    "each": {
+      "family": "const_float_global_loop_hoist_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ternary_argument_select_local",
+  "description": "A call argument chosen by `?:` (`f(c ? a : b, p);`) written as the choice into a block local, the arms in their written order: `{ __typeof__((c) ? (a) : (b)) sel; if (c) { sel = a; } else { sel = b; } f(sel, p); }`. KMC GCC 2.7.2 -O2 lays out an `if`/`else` in the source's arm order, and a `?:` operand differently: where the target falls through into the `then` arm's value and fills a branch-likely's slot with the `else` arm's (`beql $v0, $zero, L; neg.s $fa0, $fs0`, then `lwc1 $fa0` of the global), the `?:` gives a `bnez` and a `j` round the other arm. ternary_argument_negated_select_local offers the arms exchanged with the test turned round. Offered for the first or second argument, one child per site, only where the target has a branch-likely. A 174-instruction N64 menu-animation loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): from `rotate(flag ? G : -G, m)` 400 -> 0.",
+  "families": [
+    "ternary_argument_select_local",
+    "ternary_argument_select_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<c>[^;?:(){},\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;?:(){},\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;?:(){},\\n]+?),[ \\t]*(?P<rest>[^;{}\\n]*)\\);[ \\t]*$",
+      "replace": "{lead}{ __typeof__(({c}) ? ({a}) : ({b})) sel; if ({c}) { sel = {a}; } else { sel = {b}; } {f}(sel, {rest}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a0>[^;?:(){},\\n]+),[ \\t]*(?P<c>[^;?:(){},\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;?:(){},\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;?:(){},\\n]+?)(?P<tail>(?:,[^;{}\\n]*)?)\\);[ \\t]*$",
+      "replace": "{lead}{ __typeof__(({c}) ? ({a}) : ({b})) sel; if ({c}) { sel = {a}; } else { sel = {b}; } {f}({a0}, sel{tail}); }"
+    }
+  ],
+  "children": {
+    "all": "ternary_argument_select_local",
+    "each": {
+      "family": "ternary_argument_select_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
