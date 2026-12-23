@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "unset_result_assigned_from_call",
+  "description": "m2c's `f(a); x = unset_v0;` after a callee it declared `void`: the call's result assigned (`x = f(a);`) and the prototype given a value (`s32 f(..);`, `f32` for `unset_fv0`). Without it the draft reads a local nothing sets.",
+  "families": [
+    "unset_result_assigned_from_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 30,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*unset_v0(?:_\\d+)?[ \\t]*;",
+      "replace": "{i}{x} = {f}({a});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*unset_fv0(?:_\\d+)?[ \\t]*;",
+      "replace": "{i}{x} = {g}({a});"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:f@)(?=[ \\t]*\\()",
+      "replace": "s32{gap}{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:g@)(?=[ \\t]*\\()",
+      "replace": "f32{gap}{decl}"
+    }
+  ],
+  "children": {
+    "all": "unset_result_assigned_from_call"
+  }
+}
