@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "biased_record_view_member_update",
+  "description": "A loaded pointer kept in a local while a second local views a record inside it, and the record's members updated by reading them through the first (`o = LOAD; v = (M *)(o + K); v->x = *(f32 *)(o + K + offsetof(M, x)) + e;`): the reads are the view's own members, `v->x += e;`, and each view loads the pointer again, `v = (M *)(LOAD + K);`, with the local gone. IDO keeps the local in a register of its own across the stores through the view, where the target loads it once per view and reuses that register as the base; the member form or the written-out load alone stays at 4050 and 3250 (IDO 5.3 -O2 -mips2, a loop updating two records an entry: 5685 -> 325, then repeated_block_order_swap -> 0). A read of another member, or one the view's offset does not explain, leaves the function alone.",
+  "families": [
+    "biased_record_view_member_update"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)->(?P<f>\\w+)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<type>[^;=()*]*?)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<o>@IDENT@)[ \\t]*\\+[ \\t]*(?P<at>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<rest>(?:[^;=&|?<>+-]|->)+);",
+      "nearest": "^[ \\t]*{v}[ \\t]*=[ \\t]*(?:\\((?P<record>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?P<from>{o})[ \\t]*\\+[ \\t]*(?P<bias>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)[ \\t]*;|[^;]*;)",
+      "where": [
+        {
+          "member_offset": {
+            "record": "record",
+            "member": "f",
+            "from": "bias",
+            "offset": "at",
+            "type": "type"
+          }
+        }
+      ],
+      "replace": "{lead}{v}->{f} += {rest};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\(@IDENT@[ \\t]*\\*\\))[ \\t]*\\([ \\t]*(?P<o>@IDENT@)[ \\t]*\\+[ \\t]*(?P<bias>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\);",
+      "nearest": "^[ \\t]*{o}[ \\t]*=(?!=)[ \\t]*(?P<load>\\*[ \\t]*\\([^;=()]*\\*[ \\t]*\\)[ \\t]*\\([^;=()]*\\)|@IDENT@(?:->\\w+)+)[ \\t]*;",
+      "required": true,
+      "replace": "{lead}{v} = {cast}({load} + {bias});"
+    },
+    {
+      "match": "^[ \\t]*(?P<o>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<load>\\*[ \\t]*\\([^;=()]*\\*[ \\t]*\\)[ \\t]*\\([^;=()]*\\)|@IDENT@(?:->\\w+)+)[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?=[ \\t]*\\(@IDENT@[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?P=o)[ \\t]*\\+)",
+      "required": true,
+      "must_vanish": [
+        "o"
+      ],
+      "drop_unused": [
+        "o"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{o}[ \\t]*=(?!=)"
+          }
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "biased_record_view_member_update"
+  }
+}

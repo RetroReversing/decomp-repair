@@ -147,7 +147,7 @@ fn scalar_size(ty: &str, stars: &str) -> Option<i64> {
 
 /// `{member: (type, stars, offset, size)}` of `typedef struct { .. } name;` in `source`, or `None` when a member's
 /// size is unknown.
-fn layout(source: &str, name: &str) -> Option<Vec<(String, String, String, i64, i64)>> {
+pub fn layout(source: &str, name: &str) -> Option<Vec<(String, String, String, i64, i64)>> {
     let t = cs(source);
     let m = re(&format!(r"typedef\s+struct\s*\w*\s*\{{([^{{}}]*)\}}\s*{name}\s*;")).search(&t, 0)?;
     let body = st(&t[m[2]?..m[3]?]);

@@ -1029,3 +1029,44 @@ fn f32_triple_locals_become_records() {
     assert!(child.contains("    RuleFloatTriple sp2C;\n    RuleFloatTriple sp38;\n    s32 sp44[3];\n\n    sp2C.x = x;\n    sp38.z = sp2C.y;\n    h(&sp2C, &sp38.y, sp44, &sp44[1]);\n    *(T *) &sp38 = D;\n"), "{child}");
     assert!(only_child(&rule, &source.replace("sp2C[1]", "sp2C[i]").replace("sp38", "k"), "").is_none());
 }
+
+#[test]
+fn a_nearest_match_lends_its_groups_to_the_site() {
+    let rule = with_sites(r#"{"match": "\\bg\\((?P<v>@IDENT@)\\);", "nearest": "^[ \\t]*{v} = (?P<load>[^;=]+);", "replace": "g({load});"}"#);
+    let run = |body: &str| only_child(&rule, &format!("void f(S *p, S *q) {{\n    s32 v;\n{body}}}\n"), "").map(|c| c.split_once("s32 v;\n").unwrap().1.trim_end_matches("}\n").to_string());
+    assert_eq!(run("    v = p->a;\n    v = p->b;\n    if (p) {\n        g(v);\n    }\n").unwrap(), "    v = p->a;\n    v = p->b;\n    if (p) {\n        g(p->b);\n    }\n");
+    // in a block that closed, past a label, or with something it reads assigned since: no such value here
+    assert!(run("    if (p) {\n        v = p->a;\n    }\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\nagain:\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\n    p = q;\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\n    p++;\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\n    q = p;\n    g(v);\n").is_some());
+    refused(&with_site(r#"{"nearest": "("}"#), "nearest");
+    refused(&with_site(r#"{"nearest": "{nope} = 1"}"#), "nope");
+    refused(&with_site(r#"{"match": "(?P<v>a)", "nearest": "(?P<v>b)"}"#), "already has a group");
+    refused(&with_site(r#"{"in": "signature", "nearest": "b"}"#), "in the body");
+}
+
+#[test]
+fn member_offset_reads_the_records_layout() {
+    let rule = |kind: &str| with_sites(&format!(r#"{{"match": "\\bR\\((?P<t>\\w+), (?P<m>\\w+), (?P<k>\\w+), (?P<x>\\w+), (?P<ty>[^)]+)\\);", "where": [{{"member_offset": {{"record": "t", "member": "m", "from": "k", "offset": "x"{kind}}}}}], "replace": "ok();"}}"#));
+    let holds = |rule: &rf::Rule, call: &str| only_child(rule, &format!("typedef struct {{ char pad[0x30]; f32 x; u8 b; s16 h; u8 *p; }} M;\nvoid f(void) {{\n    {call}\n}}\n"), "").is_some();
+    let loose = rule("");
+    assert!(holds(&loose, "R(M, x, 0xC0, 0xF0, s32);") && holds(&loose, "R(M, h, 0, 0x36, s16);") && holds(&loose, "R(M, p, 8, 0x40, u8 *);"));
+    assert!(!holds(&loose, "R(M, x, 0xC0, 0xF4, f32);") && !holds(&loose, "R(M, gone, 0, 0, f32);") && !holds(&loose, "R(N, x, 0xC0, 0xF0, f32);"));
+    let typed = rule(r#", "type": "ty""#);
+    assert!(holds(&typed, "R(M, x, 0xC0, 0xF0, f32);") && holds(&typed, "R(M, p, 8, 0x40, u8 *);") && !holds(&typed, "R(M, x, 0xC0, 0xF0, s32);"));
+    refused(&with_site(r#"{"where": [{"member_offset": {"record": "nope", "member": "v", "from": "v", "offset": "v"}}]}"#), "member_offset");
+}
+
+#[test]
+fn a_biased_record_views_reads_become_its_members() {
+    let rule = shipped("biased_record_view_member_update");
+    let source = "typedef struct { char pad[0x30]; f32 x, y; } Two;\ntypedef struct { char pad[0x30]; f32 x; f32 y; } M;\nvoid f(u8 *e, D *d) {\n    u8 *o;\n    M *v;\n    o = *(u8 **)(e + 0xC);\n    v = (M *)(o + 0xC0);\n    v->x = *(f32 *)(o + 0xF0) + d->x;\n    v = (M *)(o + 0x80);\n    v->y = *(f32 *)(o + 0xB4) + d->y * 16.0f;\n}\n";
+    let child = only_child(&rule, source, "").unwrap();
+    assert!(child.contains("    M *v;\n    v = (M *)(*(u8 **)(e + 0xC) + 0xC0);\n    v->x += d->x;\n    v = (M *)(*(u8 **)(e + 0xC) + 0x80);\n    v->y += d->y * 16.0f;\n"), "{child}");
+    // another member's bytes, another type, a sum that would associate differently, or another use of the pointer
+    for (from, to) in [("0xF0", "0xF4"), ("*(f32 *)(o + 0xF0)", "*(s32 *)(o + 0xF0)"), ("+ d->x;", "+ d->x + d->y;"), ("    v = (M *)(o + 0x80);", "    g(o);\n    v = (M *)(o + 0x80);")] {
+        assert!(only_child(&rule, &source.replace(from, to), "").is_none(), "{to}");
+    }
+}

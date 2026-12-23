@@ -19,7 +19,7 @@
 //! characters is left alone.
 use crate::json::{self, Json};
 use crate::modules::pattern_repairs::{finditer, re};
-use crate::modules::rules::{self, AsmItem, BodyGuard, Guard, Place, RowTable, RuleSpec, SiteSpec};
+use crate::modules::rules::{self, AsmItem, BodyGuard, Guard, MemberOffset, Place, RowTable, RuleSpec, SiteSpec};
 use crate::pyre::{Regex, MULTILINE};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -220,7 +220,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "must_vanish"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "must_vanish", "nearest"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -233,7 +233,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         return Some(vec![format!("\"match\" is longer than {MAX_PATTERN} characters")]);
     }
     let expanded = rules::expand(pattern);
-    let compiled = match compile(&expanded) {
+    let mut compiled = match compile(&expanded) {
         Ok(c) => c,
         Err(error) => return Some(vec![format!("\"match\" is not a valid regular expression: {error}")]),
     };
@@ -252,10 +252,19 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         }
     }
     let template: Vec<char> = template.chars().collect();
-    let mut out: Vec<String> = template_names(&template)
+    let mut nearest = vec![];
+    if let Some(spec) = site.get("nearest") {
+        nearest = nearest_problems(spec, &mut compiled);
+        if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
+            nearest.push("\"nearest\" is for a site in the body".into());
+        }
+    }
+    let mut out: Vec<String> = nearest
+        .into_iter()
+        .chain(template_names(&template)
         .into_iter()
         .filter(|name| !compiled.names.contains_key(name))
-        .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for"))
+        .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for")))
         .collect();
     for key in ["required", "companion"] {
         if site.get(key).is_some_and(|v| !matches!(v, Json::Bool(_))) {
@@ -326,6 +335,26 @@ fn hashable(v: &Json) -> bool {
 
 fn group_known(v: &Json, compiled: &Regex) -> bool {
     v.as_str().map_or(false, |g| compiled.names.contains_key(g))
+}
+
+/// `"nearest": regex`: what `asm_matches` asks of its pattern, asked of one on the body; its named groups, which must be
+/// new, are added to the site's.
+fn nearest_problems(spec: &Json, compiled: &mut Regex) -> Vec<String> {
+    let expanded = spec.as_str().map(|p| Json::Str(p.replace("@IDENT@", "[A-Za-z_]\\w*")));
+    let mut out: Vec<String> = asm_matches_problems(expanded.as_ref().unwrap_or(spec), compiled)
+        .into_iter()
+        .map(|p| p.replace("asm_matches", "nearest").replace("the target's assembly", "the function's body before the site"))
+        .collect();
+    if out.is_empty() {
+        let filled = rules::fill_asm_slots(&chars(&rules::expand(spec.as_str().unwrap_or(""))), |_| vec!['x']);
+        let Ok(p) = Regex::new(&filled, MULTILINE) else { return vec!["\"nearest\" is not a valid regular expression".into()] };
+        for (name, &group) in &p.names {
+            if compiled.names.insert(name.clone(), group).is_some() {
+                out.push(format!("\"nearest\" captures {{{name}}}, which \"match\" already has a group for"));
+            }
+        }
+    }
+    out
 }
 
 fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
@@ -425,6 +454,15 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
         return Some(if good { vec![] } else { vec!["\"declared_as\" is {\"group\": g, \"type\": regex} with a group the pattern has: the declaration with its name taken out, as `f32 \\[3\\]` or `u8 \\*`".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["member_offset"]) {
+        let spec = guard.get("member_offset").unwrap();
+        let mut parts = BTreeSet::from(["from", "member", "offset", "record"]);
+        if spec.get("type").is_some() {
+            parts.insert("type");
+        }
+        let good = matches!(spec, Json::Object(_)) && keys(spec) == parts && parts.iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)));
+        return Some(if good { vec![] } else { vec!["\"member_offset\" is {\"record\": g, \"member\": g, \"from\": g, \"offset\": g} with groups the pattern has: a record type, its member and two integer literals, and optionally \"type\": g, the type of the read".to_string()] });
+    }
     for key in ["body_before", "body_through"] {
         if matches!(guard, Json::Object(_)) && k == BTreeSet::from([key]) {
             let spec = guard.get(key).unwrap();
@@ -435,7 +473,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, group_compares, group_lacks", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, group_compares, group_lacks", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -652,6 +690,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let near = side("has").or_else(|| side("lacks")).map(|pattern| BodyGuard { pattern, through, lacks });
                         return Guard { near, ..Guard::default() };
                     }
+                    if let Some(spec) = g.get("member_offset") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        let member = Some(MemberOffset { record: text("record"), member: text("member"), from: text("from"), offset: text("offset"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
+                        return Guard { member, ..Guard::default() };
+                    }
                     let equals_any = g.get("group_equals_any").is_some();
                     let differs = g.get("group_differs").is_some();
                     let spec = g.get("group_equals_any").or_else(|| g.get("group_differs")).or_else(|| g.get("declared_type")).unwrap();
@@ -677,6 +720,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             required: matches!(site.get("required"), Some(Json::Bool(true))),
             declare: site.get("declare").and_then(Json::as_str).map(chars),
             companion: matches!(site.get("companion"), Some(Json::Bool(true))),
+            nearest: site.get("nearest").and_then(Json::as_str).map(str::to_string),
             must_vanish: texts(site.get("must_vanish").unwrap_or(&Json::Null)),
         })
         .collect();

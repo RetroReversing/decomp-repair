@@ -14,6 +14,9 @@
 //! `"must_vanish": [group]` makes no child when the function still uses the local afterwards; the guards
 //! `{"declared_as": {"group", "type"}}` (a declaration written `f32 [3]`), `{"body_before": {"has" | "lacks": regex}}` and
 //! `{"body_through": ...}`; and `{asm:name:f32}`, a captured word written as a float literal.
+//! Also: a body site's `"nearest": regex` is the last match before the site in its own block or one around it, whose
+//! named groups join the site's (`nearest_before`), and the guard `{"member_offset": {"record", "member", "from",
+//! "offset"}}`: `offset` is `from` plus the member's place in the record type.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -204,6 +207,8 @@ pub struct Guard {
     pub declared: Option<String>,
     /// `body_before` and `body_through`.
     pub near: Option<BodyGuard>,
+    /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
+    pub member: Option<MemberOffset>,
 }
 
 /// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
@@ -214,6 +219,18 @@ pub struct BodyGuard {
     pub through: bool,
     /// `lacks`: the pattern must not be found, and what earlier sites of the rule took is not looked at.
     pub lacks: bool,
+}
+
+/// `member_offset`: the literal `offset` captured is the one `from` captured plus the place of member `member` in the
+/// record type `record`, as when `*(f32 *)(o + 0xF0)` reads the `x` of the record at `o + 0xC0`.
+#[derive(Clone, Debug)]
+pub struct MemberOffset {
+    pub record: String,
+    pub member: String,
+    pub from: String,
+    pub offset: String,
+    /// The group with the type the read is made at, which must be the member's own.
+    pub kind: Option<String>,
 }
 
 /// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
@@ -330,6 +347,9 @@ pub struct SiteSpec {
     pub declare: Option<Text>,
     /// `"companion"`: this site's edits only make sense beside another site's, so they alone make no child.
     pub companion: bool,
+    /// `"nearest"`: a pattern, `{group}` standing for the site's text, whose last match before the site lends it its
+    /// named groups (`nearest_before`).
+    pub nearest: Option<String>,
     /// `"must_vanish"`: groups naming locals the rule takes apart; no child while the function still uses one.
     pub must_vanish: Vec<String>,
 }
@@ -350,6 +370,41 @@ struct RowRead {
     table: Text,
     stride: Text,
     element: Text,
+}
+
+/// `nearest`: the last match of `pattern` in `clean[opening..site]` that every path to the site has passed: no block it
+/// stands in closes before the site, and no label lies between. None when something it captured is assigned in between.
+fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Regex) -> Option<Vec<Option<usize>>> {
+    let hit = finditer(pattern, clean, opening, site).pop()?;
+    let (start, end) = (hit[0]?, hit[1]?);
+    let between = slice(clean, end, site);
+    let mut depth = 0i64;
+    for &c in between {
+        depth += i64::from(c == '{') - i64::from(c == '}');
+        if depth < 0 {
+            return None;
+        }
+    }
+    if re_m(r"\b(?:case|default)\b|^[ \t]*[A-Za-z_]\w*[ \t]*:(?!:)").search(between, 0).is_some() {
+        return None;
+    }
+    let word = re(r"(?<![\w.>])[A-Za-z_]\w*");
+    let captured = (1..hit.len() / 2).filter_map(|k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
+    let mut names: Vec<&[char]> = vec![];
+    for (a, b) in captured {
+        for m in finditer(&word, clean, a.max(start), b) {
+            let name = &clean[m[0]?..m[1]?];
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    let assigned = |name: &[char]| {
+        let n: String = escape(name).iter().collect();
+        let write = format!(r"(?<![\w.>]){n}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}(?!\w)");
+        super::rx(&[&cs(&write)], 0).search(between, 0).is_some()
+    };
+    (!names.into_iter().any(assigned)).then_some(hit)
 }
 
 /// `must_vanish`: whether the function names `local` anywhere but in its declaration.
@@ -652,6 +707,22 @@ fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name:
     wanted.match_at(&cs(&reads), 0).is_some()
 }
 
+/// The offset of `member` in the record type `record`, a `typedef struct` of the file or its header with members of known
+/// size; none when `kind` is given and is not the member's type.
+fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char], kind: Option<&[char]>) -> Option<u64> {
+    if record.is_empty() || member.is_empty() {
+        return None;
+    }
+    let (record, member): (String, String) = (record.iter().collect(), member.iter().collect());
+    [clean.to_vec(), blank(header)].iter().find_map(|text| {
+        let fields = super::member_run_pointer_view::layout(&text.iter().collect::<String>(), &record)?;
+        let spelled = |text: &str| text.split_whitespace().collect::<String>();
+        let (_, base, stars, offset, _) = fields.iter().find(|field| field.0 == member)?;
+        let same = kind.is_none_or(|kind| spelled(&kind.iter().collect::<String>()) == spelled(&format!("{base}{stars}")));
+        same.then_some(*offset as u64)
+    })
+}
+
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
     // earlier declarators of the same statement may stand before the name (`u32 t0, d;`); a pointer one keeps its `*`
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
@@ -806,18 +877,29 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             Place::ReturnType => return_type_span(&part, name, top).into_iter().collect(),
             Place::Helpers => helper_spans(&part, name),
         };
-        for hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, &part.clean, from, to)) {
+        for mut hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, &part.clean, from, to)) {
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
             // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
             // span and ran into it put both edits into one child, which no compiler took.
             if taken.iter().any(|&(a, b)| if start == end { a <= start && start < b } else { start < b && a < end }) {
                 continue;
             }
+            // the groups the site can name: its own, and those of its `nearest` match
+            let mut names = std::borrow::Cow::Borrowed(&pattern.names);
+            if let Some(nearest) = &site.nearest {
+                let filled = fill_asm_slots(&cs(nearest), |n| strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec());
+                let Ok(p) = Regex::new(&cs(&expand(&filled.iter().collect::<String>())), MULTILINE) else { continue };
+                let Some(found) = nearest_before(&part.clean, part.opening, start, &p) else { continue };
+                let own = hit.len() / 2;
+                names.to_mut().extend(p.names.iter().map(|(name, &k)| (name.clone(), own + k)));
+                hit.extend(found);
+            }
+            let names = names.as_ref();
             let mut captured: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
                 if let Some(wanted) = &g.asm {
                     let filled = fill_asm_slots(&cs(wanted), |n| {
-                        strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
+                        strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let body = slice(&code_text, part.opening, part.end);
@@ -839,7 +921,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if let Some(near) = &g.near {
                     let filled = fill_asm_slots(&cs(&near.pattern), |n| {
-                        strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
+                        strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let mut body = slice(&part.clean, part.opening, if near.through { end } else { start }).to_vec();
@@ -854,30 +936,35 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     }
                     return p.search(&body, 0).is_some() != near.lacks;
                 }
-                let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
+                let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
                 if let Some(wanted) = &g.declared {
                     return !value.is_empty() && declared_like(&part.clean, (top, part.end), wanted, value);
+                }
+                if let Some(m) = &g.member {
+                    let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                    let place = member_place(&part.clean, header, text(&m.record), text(&m.member), m.kind.as_deref().map(text));
+                    return literal(text(&m.from)).zip(literal(text(&m.offset))).zip(place).is_some_and(|((from, offset), place)| from + place == offset);
                 }
                 if let Some(word) = &g.lacks {
                     // `{other}`: the text another group captured (a loop body that never names the local the site copies)
                     let word: Text = match word.strip_prefix('{').and_then(|w| w.strip_suffix('}')) {
-                        Some(other) => strip(group_text(&code_text, &hit, &pattern.names, other).unwrap_or(&[])).to_vec(),
+                        Some(other) => strip(group_text(&code_text, &hit, names, other).unwrap_or(&[])).to_vec(),
                         None => cs(word),
                     };
                     let pattern = format!(r"(?<![\w.>]){}(?!\w)", escape(&word).iter().collect::<String>());
                     word.is_empty() || super::rx(&[&cs(&pattern)], 0).search(value, 0).is_none()
                 } else if let Some(above) = g.compare {
                     let number = |text: &[char]| literal(text);
-                    let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])));
+                    let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])));
                     number(value).zip(number(than)).is_some_and(|(a, b)| if above { a > b } else { a >= b })
                 } else if g.unread {
                     never_read_after(&part.clean, part.opening, part.end, end, value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
                 } else if g.equals_any {
-                    g.others.iter().any(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) == value)
+                    g.others.iter().any(|o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])) == value)
                 } else if g.differs {
-                    g.others.iter().all(|o| strip(group_text(&code_text, &hit, &pattern.names, o).unwrap_or(&[])) != value)
+                    g.others.iter().all(|o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])) != value)
                 } else {
                     if g.others.first().is_some_and(|kind| kind == "byte_array") {
                         return file_byte_array(slice(&part.clean, 0, top), value);
@@ -899,7 +986,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             for t in finditer(&template_re, &template, 0, template.len()) {
                 out.extend_from_slice(&template[at..t[0].unwrap()]);
                 let gname: String = template[t[2].unwrap()..t[3].unwrap()].iter().collect();
-                if let Some((mut a, mut b)) = pattern.names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
+                if let Some((mut a, mut b)) = names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
                     if t[4].is_some() {
                         let text = &code_text[a..b];
                         let left = text.iter().take_while(|&&c| crate::scan::py_isspace(c)).count();
@@ -924,20 +1011,20 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 continue;
             }
             if let Some(rows) = &site.row_table {
-                let text = |g: &str| strip(group_text(&code_text, &hit, &pattern.names, g).unwrap_or(&[])).to_vec();
-                let Some(named_at) = pattern.names.get(&rows.table).and_then(|&k| hit[2 * k]) else { continue };
+                let text = |g: &str| strip(group_text(&code_text, &hit, names, g).unwrap_or(&[])).to_vec();
+                let Some(named_at) = names.get(&rows.table).and_then(|&k| hit[2 * k]) else { continue };
                 let element = rows.element.as_deref().map(text).unwrap_or_default();
                 row_reads.push(RowRead { start, named_at, table: text(&rows.table), stride: text(&rows.row), element });
             }
             taken_by.push((start, number));
             for group in &site.drop_unused {
-                let name = strip(group_text(&code_text, &hit, &pattern.names, group).unwrap_or(&[])).to_vec();
+                let name = strip(group_text(&code_text, &hit, names, group).unwrap_or(&[])).to_vec();
                 if !name.is_empty() && name.iter().all(|c| c.is_alphanumeric() || *c == '_') && !folded.contains(&name) {
                     folded.push(name);
                 }
             }
             for group in &site.must_vanish {
-                vanishing.push((start, strip(group_text(&code_text, &hit, &pattern.names, group).unwrap_or(&[])).to_vec()));
+                vanishing.push((start, strip(group_text(&code_text, &hit, names, group).unwrap_or(&[])).to_vec()));
             }
             if let Some(declare) = &site.declare {
                 let mut text: Text = vec![];
@@ -945,7 +1032,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 for t in finditer(&template_re, declare, 0, declare.len()) {
                     text.extend_from_slice(&declare[at..t[0].unwrap()]);
                     let gname: String = declare[t[2].unwrap()..t[3].unwrap()].iter().collect();
-                    if let Some((a, b)) = pattern.names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
+                    if let Some((a, b)) = names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
                         text.extend_from_slice(strip(&carried(source, &part.clean, &marks, a, b)));
                     }
                     at = t[1].unwrap();
@@ -1105,6 +1192,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     drop_unused: vec![],
                     declare: None,
                     companion: false,
+                    nearest: None,
                     must_vanish: vec![],
                 }
             })
