@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "byte_record_word_aligned",
+  "description": "A record typedef whose only member is a byte array, `typedef struct { u8 data[0x230]; } T;`, assigned whole (`local = G;`) where the target copies it with GCC's aligned block move alone: a 16-byte word loop (`lw` 0x0/0x4/0x8/0xC off one register, four `sw`, `addiu 0x10`) and no `lwl` anywhere. A byte record has alignment 1, so GCC emits the alignment test (`or; andi 3; beqz`) and an `lwl`/`lwr` arm before the same loop; the original record had word members. Written as a union with an `s32` member (`typedef union { u8 data[0x230]; s32 align; } T;`): same size, every byte access unchanged, word alignment. Taken only where the target has the 16-byte word loop and no `lwl`. Case: a 451-instruction N64 menu handler copying a 0x230-byte spawn list into its frame (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 4850 -> 2125; then constant_store_chain, flag_web_narrow and phony_loop_weight reach 0.",
+  "families": [
+    "byte_record_word_aligned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)typedef[ \\t]+struct[ \\t]*\\{\\s*(?:u8|s8|char|unsigned[ \\t]+char|signed[ \\t]+char)[ \\t]+(?P<m>@IDENT@)[ \\t]*\\[[ \\t]*(?P<n>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\][ \\t]*;\\s*\\}[ \\t]*(?P<t>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^lwl )[\\s\\S]*^lw (?P<a>\\$\\w+), 0x0\\((?P<r>\\$\\w+)\\)\\nlw (?P<b>\\$\\w+), 0x4\\((?P=r)\\)\\nlw (?P<c>\\$\\w+), 0x8\\((?P=r)\\)\\nlw (?P<d>\\$\\w+), 0xC\\((?P=r)\\)\\nsw (?P=a), 0x0\\((?P<w>\\$\\w+)\\)\\nsw (?P=b), 0x4\\((?P=w)\\)\\nsw (?P=c), 0x8\\((?P=w)\\)\\nsw (?P=d), 0xC\\((?P=w)\\)\\naddiu (?P=r), (?P=r), 0x10\\n"
+        }
+      ],
+      "replace": "{lead}typedef union { u8 {m}[{n}]; s32 align; } {t};"
+    }
+  ],
+  "children": {
+    "all": "byte_record_word_aligned"
+  }
+}
