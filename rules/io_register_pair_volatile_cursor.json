@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "id": "io_register_pair_volatile_cursor",
+ "description": "Two constant stores m2c spells through the same I/O register base (`M2C_FIELD((void *)0x04000050, s16 *, 0) = A; ... M2C_FIELD((void *)0x04000050, s16 *, 4) = B;`) that the game wrote through one local pointer: the target loads the base once, stores, `adds rN, #4` and stores again. A block with a `volatile` cursor declared on the first store, stepped before the second. A `volatile` cast alone changes nothing. A 48-instruction GBA state handler (old_agbcc -mthumb-interwork -O2): 725 -> 665, and 60 -> 0 after thumb_param_first_read_last_write_copies.",
+ "families": [
+  "io_register_pair_volatile_cursor"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 101,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(\\(void \\*\\)(?P<base>0x0400[0-9A-Fa-f]{4}), (?P<ty>[su](?:8|16|32)) \\*, 0\\)\\s*=\\s*(?P<v>[^;{}\\n]+);(?P<mid>[^#]*?\\n)(?P<lead2>[ \\t]*)M2C_FIELD\\(\\(void \\*\\)(?P=base), (?P=ty) \\*, (?P<off>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\)\\s*=\\s*(?P<w>[^;{}\\n]+);",
+   "replace": "{lead}{ volatile {ty} *io_cursor = (volatile {ty} *) {base};\n{lead}*io_cursor = {v};\n{lead}io_cursor = (volatile {ty} *) ((u32) io_cursor + {off});{mid}{lead2}*io_cursor = {w}; }"
+  }
+ ],
+ "children": {
+  "all": "io_register_pair_volatile_cursor"
+ }
+}
