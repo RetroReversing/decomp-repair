@@ -255,6 +255,15 @@ fn a_file_that_is_not_utf8_is_skipped_with_the_decoders_words() {
 
 // what a rule may not be
 
+/// The rule of `rule_with` whose only site has `change` made to it.
+fn with_site(change: &str) -> Json {
+    let site = site_with(change);
+    rule_with(|m| {
+        m.retain(|(k, _)| k != "sites");
+        m.push(("sites".into(), site.clone()));
+    })
+}
+
 fn refused(rule: &Json, word: &str) {
     let found = rf::problems(rule);
     assert!(found.iter().any(|s| s.contains(word)), "{word}: {found:?}");
@@ -264,12 +273,6 @@ fn refused(rule: &Json, word: &str) {
 #[test]
 fn what_a_rule_may_not_be_is_refused_with_a_sentence() {
     let top = |key: &str, value: &str| rule_with(|m| set(m, key, value));
-    let with_site = |change: &str| rule_with(|m| match site_with(change) {
-        site => {
-            m.retain(|(k, _)| k != "sites");
-            m.push(("sites".into(), site));
-        }
-    });
     refused(&top("schema", "2"), "schema");
     refused(&top("id", "\"Not A Name\""), "id");
     refused(&top("extra", "1"), "unknown keys");
@@ -1050,9 +1053,9 @@ fn a_nearest_match_lends_its_groups_to_the_site() {
 #[test]
 fn member_offset_reads_the_records_layout() {
     let rule = |kind: &str| with_sites(&format!(r#"{{"match": "\\bR\\((?P<t>\\w+), (?P<m>\\w+), (?P<k>\\w+), (?P<x>\\w+), (?P<ty>[^)]+)\\);", "where": [{{"member_offset": {{"record": "t", "member": "m", "from": "k", "offset": "x"{kind}}}}}], "replace": "ok();"}}"#));
-    let holds = |rule: &rf::Rule, call: &str| only_child(rule, &format!("typedef struct {{ char pad[0x30]; f32 x; u8 b; s16 h; u8 *p; }} M;\nvoid f(void) {{\n    {call}\n}}\n"), "").is_some();
+    let holds = |rule: &rf::Rule, call: &str| only_child(rule, &format!("typedef struct {{ char pad[0x30]; f32 x; u8 b; s16 h; u8 *p, c; s32 last; }} M;\nvoid f(void) {{\n    {call}\n}}\n"), "").is_some();
     let loose = rule("");
-    assert!(holds(&loose, "R(M, x, 0xC0, 0xF0, s32);") && holds(&loose, "R(M, h, 0, 0x36, s16);") && holds(&loose, "R(M, p, 8, 0x40, u8 *);"));
+    assert!(holds(&loose, "R(M, x, 0xC0, 0xF0, s32);") && holds(&loose, "R(M, h, 0, 0x36, s16);") && holds(&loose, "R(M, p, 8, 0x40, u8 *);") && holds(&loose, "R(M, c, 0, 0x3C, u8);") && holds(&loose, "R(M, last, 0, 0x40, s32);"));
     assert!(!holds(&loose, "R(M, x, 0xC0, 0xF4, f32);") && !holds(&loose, "R(M, gone, 0, 0, f32);") && !holds(&loose, "R(N, x, 0xC0, 0xF0, f32);"));
     let typed = rule(r#", "type": "ty""#);
     assert!(holds(&typed, "R(M, x, 0xC0, 0xF0, f32);") && holds(&typed, "R(M, p, 8, 0x40, u8 *);") && !holds(&typed, "R(M, x, 0xC0, 0xF0, s32);"));
@@ -1062,9 +1065,11 @@ fn member_offset_reads_the_records_layout() {
 #[test]
 fn a_biased_record_views_reads_become_its_members() {
     let rule = shipped("biased_record_view_member_update");
-    let source = "typedef struct { char pad[0x30]; f32 x, y; } Two;\ntypedef struct { char pad[0x30]; f32 x; f32 y; } M;\nvoid f(u8 *e, D *d) {\n    u8 *o;\n    M *v;\n    o = *(u8 **)(e + 0xC);\n    v = (M *)(o + 0xC0);\n    v->x = *(f32 *)(o + 0xF0) + d->x;\n    v = (M *)(o + 0x80);\n    v->y = *(f32 *)(o + 0xB4) + d->y * 16.0f;\n}\n";
+    let source = "typedef struct { char pad[0x30]; f32 x, y; } Two;\ntypedef struct { char pad[0x30]; f32 x, y; } M;\nvoid f(u8 *e, D *d) {\n    u8 *o;\n    M *v;\n    o = *(u8 **)(e + 0xC);\n    v = (M *)(o + 0xC0);\n    v->x = *(f32 *)(o + 0xF0) + d->x;\n    v = (M *)(o + 0x80);\n    v->y = *(f32 *)(o + 0xB4) + d->y * 16.0f;\n}\n";
     let child = only_child(&rule, source, "").unwrap();
     assert!(child.contains("    M *v;\n    v = (M *)(*(u8 **)(e + 0xC) + 0xC0);\n    v->x += d->x;\n    v = (M *)(*(u8 **)(e + 0xC) + 0x80);\n    v->y += d->y * 16.0f;\n"), "{child}");
+    let one_line = only_child(&rule, &source.replace("u8 *o;\n    M *v;", "u8 *o; M *v;"), "").unwrap();
+    assert!(one_line.contains("v->y += d->y * 16.0f;"), "{one_line}");
     // another member's bytes, another type, a sum that would associate differently, or another use of the pointer
     for (from, to) in [("0xF0", "0xF4"), ("*(f32 *)(o + 0xF0)", "*(s32 *)(o + 0xF0)"), ("+ d->x;", "+ d->x + d->y;"), ("    v = (M *)(o + 0x80);", "    g(o);\n    v = (M *)(o + 0x80);")] {
         assert!(only_child(&rule, &source.replace(from, to), "").is_none(), "{to}");

@@ -414,7 +414,7 @@ fn still_used(source: &[char], function: &[char], local: &[char]) -> bool {
     let n: String = escape(local).iter().collect();
     let named = |pattern: &str, flags| finditer(&super::rx(&[&cs(pattern)], flags), body, 0, body.len()).len();
     let declared = named(
-        &format!(r"^[ \t]*(?!(?:return|goto|else|case)\b)(?:\w+[ \t]+)*?[A-Za-z_]\w*[ \t*]+(?:\w+[ \t]*,[ \t*]*)*{n}[ \t]*(?:,[^;=()\n]*)?;"),
+        &format!(r"(?:^|(?<=;))[ \t]*(?!(?:return|goto|else|case)\b)(?:\w+[ \t]+)*?[A-Za-z_]\w*[ \t*]+(?:\w+[ \t]*,[ \t*]*)*{n}[ \t]*(?:,[^;=()\n]*)?;"),
         MULTILINE,
     );
     !local.is_empty() && named(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"), 0) > declared

@@ -158,22 +158,27 @@ pub fn layout(source: &str, name: &str) -> Option<Vec<(String, String, String, i
         if piece.trim().is_empty() {
             continue;
         }
-        if piece.contains(',') || piece.contains(':') || piece.contains('(') {
+        if piece.contains(':') || piece.contains('(') {
             return None;
         }
-        let p = cs(piece);
-        let d = decl.search(&p, 0)?;
-        let ty = st(&p[d[2]?..d[3]?]);
-        let stars = st(&p[d[4]?..d[5]?]);
-        let member = st(&p[d[6]?..d[7]?]);
-        let count = match (d[8], d[9]) {
-            (Some(a), Some(b)) => number(&st(&p[a..b]))?,
-            _ => 1,
-        };
-        let size = scalar_size(&ty, &stars)?;
-        offset = (offset + size - 1) / size * size;
-        out.push((member, ty, stars, offset, size));
-        offset += size * count;
+        // `f32 x, y, z;`: the later declarators take the first one's type, each with its own stars
+        let mut shared = String::new();
+        for declarator in piece.split(',') {
+            let p = cs(&format!("{shared}{declarator}"));
+            let d = decl.search(&p, 0)?;
+            let ty = st(&p[d[2]?..d[3]?]);
+            let stars = st(&p[d[4]?..d[5]?]);
+            let member = st(&p[d[6]?..d[7]?]);
+            let count = match (d[8], d[9]) {
+                (Some(a), Some(b)) => number(&st(&p[a..b]))?,
+                _ => 1,
+            };
+            let size = scalar_size(&ty, &stars)?;
+            offset = (offset + size - 1) / size * size;
+            shared = format!("{ty} ");
+            out.push((member, ty, stars, offset, size));
+            offset += size * count;
+        }
     }
     Some(out)
 }
