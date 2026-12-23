@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_copy_store_member_readback",
+  "description": "An `f32` local set from a member read and stored straight into another member, `v = p->speed; p->vel[i].x = v;`, written as the store of the read and the local read back from the place just stored: `p->vel[i].x = p->speed; v = p->vel[i].x;`. Same value (both places are f32). Written with the local first, KMC GCC 2.7.2's cse gives the load the local's register and stores it from there; the stored-then-read-back form keeps the load in its own register and copies it (`lwc1 $f0; mov.s $f2, $f0; swc1 $f2`), as the target has it. The local must be declared `f32` and no `goto` may lie between the declaration and the statements. Gated on `mov.s` in the target. Case: an N64 racing game's car reset (371 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a wheel loop's speed copy: 105 -> 0 as the last edit.",
+  "families": [
+    "float_copy_store_member_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*f32[ \\t]+(?:[^;\\n]*,[ \\t]*)?(?P<v>@IDENT@)[ \\t]*(?:,[^;\\n]*)?;)(?P<mid>(?:(?!\\bgoto\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<e>@IDENT@(?:\\[[^\\[\\]\\n;=]+\\])?(?:->|\\.)@IDENT@(?:\\[[^\\[\\]\\n;=]+\\])?(?:(?:->|\\.)@IDENT@)?)[ \\t]*;[ \\t]*\\n(?P<ind2>[ \\t]*)(?P<place>@IDENT@(?:\\[[^\\[\\]\\n;=]+\\])?(?:->|\\.)@IDENT@(?:\\[[^\\[\\]\\n;=]+\\])?(?:(?:->|\\.)@IDENT@)?)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;",
+      "replace": "{decl}{mid}{ind}{place} = {e};\n{ind2}{v} = {place};"
+    }
+  ],
+  "children": {
+    "all": "float_copy_store_member_readback"
+  }
+}
