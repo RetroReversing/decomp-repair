@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_draft_resolve_dead_test_macro",
+  "description": "m2c's inline handle resolve (`if ((p = D_slot) != NULL) { p = *p + D_base; }`) where the target loads both addresses, then both values, and the offset into p's own register: a statement expression that takes the two addresses, loads the slot then the base, and tests bit 16 of the offset (only for an unsigned offset of 16 bits or less, where it is always false and compiles to nothing). The loads and the sum keep the declared types. A GBA object update, old_agbcc -mthumb-interwork -O2: the m2c draft 650 -> 375, then thumb_param_copy_compare_drop -> 0.",
+  "families": [
+    "thumb_draft_resolve_dead_test_macro"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<slot>D_\\w+)[ \\t]*\\)[ \\t]*!=[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t\\n]*\\{[ \\t\\n]*(?P=var)[ \\t]*=[ \\t]*\\*(?P=var)[ \\t]*\\+[ \\t]*(?P<base>D_\\w+)[ \\t]*;[ \\t\\n]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "slot"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = (void *)rr_resolve_handle(&{slot}, &{base});",
+      "required": true
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "define[ \\t]+rr_resolve_handle\\b",
+    "text": "#define rr_resolve_handle(slot, anchor) ({ __typeof__(slot) s_ = (slot); __typeof__(anchor) a_ = (anchor); \\\n    s32 p_ = (s32)*s_; __typeof__(*a_) b_ = *a_; \\\n    if (p_ != 0) { p_ = *(__typeof__(*s_))p_; \\\n        if ((__typeof__(**s_))0x10000 == 0 && (__typeof__(**s_))-1 > 0 && (p_ & 0x10000)) p_ = 0; \\\n        p_ = (s32)(p_ + b_); } p_; })\n"
+  },
+  "children": {
+    "all": "thumb_draft_resolve_dead_test_macro"
+  }
+}
