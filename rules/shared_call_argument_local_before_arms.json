@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "shared_call_argument_local_before_arms",
+  "description": "A shift both arms of an `if`/`else` pass to their calls (`sec = ..; if (..) { f(b, A, v >> 26, sec); } else { f(b, B, v >> 26, sec); }`), computed once into a function-scope local before the statement ahead of the `if`. KMC GCC 2.7.2 -O2, a 314-instruction N64 results printer: 620 -> 0.",
+  "families": [
+    "shared_call_argument_local_before_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@[ \\t]*=[^;{}\\n]*;[ \\t]*\\n)(?P<if>[ \\t]*if[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{\\s*@IDENT@[ \\t]*\\([^;{}\\n]*?)(?P<a>(?P<x>@IDENT@)[ \\t]*>>[ \\t]*(?P<n>\\d+))(?P<mid>[^;{}\\n]*\\)[ \\t]*;\\s*\\}\\s*else[ \\t]*\\{\\s*@IDENT@[ \\t]*\\([^;{}\\n]*?)(?P=a)(?P<tail>[^;{}\\n]*\\)[ \\t]*;\\s*\\})",
+      "declare": "u32 __shared_{x}_{n};",
+      "replace": "{lead}__shared_{x}_{n} = {a};\n{lead}{s}{if}__shared_{x}_{n}{mid}__shared_{x}_{n}{tail}"
+    }
+  ],
+  "children": {
+    "all": "shared_call_argument_local_before_arms"
+  }
+}
