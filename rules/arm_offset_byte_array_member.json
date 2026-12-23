@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "arm_offset_byte_array_member",
+  "description": "A byte array inside a record reached by m2c's byte arithmetic, `*((u8 *) p + 0x40C + i)` or `t = (u8 *) (p + 0x40C + i); *t = v;`, written as the member `((struct { u8 pad[0x40C]; u8 e[1]; } *) (p))->e[i]`: agbcc then computes the array's address once outside the loop and indexes it. Case: a GBA pool reset of 44 instructions (old_agbcc -O2), 1835 -> 200 then 0 with field_struct_view_printed.",
+  "families": [
+    "arm_offset_byte_array_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb",
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?:\\(\\s*u8\\s*\\*\\s*\\)\\s*)?(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|u8|s8|char|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; u8 e[1]; } *) ({p}))->e[{i}]"
+    },
+    {
+      "match": "do[ \\t]*\\{[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?:\\(\\s*u8\\s*\\*\\s*\\)\\s*)?\\(?[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)?[ \\t]*;[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;\\s*\\*[ \\t]*(?P=t)[ \\t]*(?P<op>(?:[|&+^-])?=)(?!=)[ \\t]*",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|u8|s8|char|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; u8 e[1]; } *) ({p}))->e[{i}] {op} ",
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?:\\(\\s*u8\\s*\\*\\s*\\)\\s*)?\\(?[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)?[ \\t]*;\\s*\\*[ \\t]*(?P=t)[ \\t]*(?P<op>(?:[|&+^-])?=)(?!=)[ \\t]*",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|u8|s8|char|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; u8 e[1]; } *) ({p}))->e[{i}] {op} ",
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_offset_byte_array_member"
+  }
+}
