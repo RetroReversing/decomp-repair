@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "void_range_compare_tree_switch",
+  "description": "m2c's reading of GCC 2.x's compare tree for a three-case `switch` with no default that ends a void function: `if (v != A) { if ((u32) v >= A) { if (v != B) { if (v != C) { return; } c } else { b } } } else { a }`, written back as `switch (v) { case A: a; break; case B: b; break; case C: c; break; }`. Taken only where B and C are above A (values under A leave the tree, so B or C under A would be dead), nothing but closing braces follows the tree, and the target tests A with `beq`, leaves below it with `sltiu`/`slti` + `bnez`, then tests B and C, with the arms laid out in that order and the leaving branch going to the epilogue (so no loop surrounds the tree). if_tree_switch gives no child on this shape. Case: a 73-instruction N64 per-course constant setup (KMC GCC 2.7.2 -g): m2c's draft 510 -> 0.",
+  "families": [
+    "void_range_compare_tree_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?:\\(u32\\)\\s*)?(?P=v)\\s*>=\\s*(?P=a)[uU]?\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{[ \\t]*\\n(?P<l4>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default|goto)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}(?=[\\s}]*\\Z)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$\\w+, (?P<la>\\.L\\w+)\\nsltiu? (?P<t>\\$\\w+), (?P=s), \\S+\\nbnez (?P=t), (?P<end>\\.L\\w+)\\n(?:.+\\n)?beq (?P=s), \\$\\w+, (?P<lb>\\.L\\w+)\\n(?:.+\\n)?beq (?P=s), \\$\\w+, (?P<lc>\\.L\\w+)\\n[\\s\\S]*^(?P=la):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=lc):[\\s\\S]*^(?P=end):\\n(?:lw .+\\n)?(?:lw .+\\n)?(?:lw .+\\n)?jr \\$ra$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "void_range_compare_tree_switch"
+  }
+}
