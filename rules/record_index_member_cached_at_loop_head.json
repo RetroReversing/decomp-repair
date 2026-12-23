@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "record_index_member_cached_at_loop_head",
+  "description": "A record's byte member read again and again as another table's subscript in loop bodies (`C[T[i].id]`), cached in a u8 local at the head of each such loop. One child with every loop. KMC GCC 2.7.2 -O2, a 321-instruction N64 sound rate updater: 3000 -> 1180 for this step.",
+  "families": [
+    "record_index_member_cached_at_loop_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?=(?P<ind>[ \\t]*))(?=[\\s\\S]*?\\[(?P<t>@IDENT@)\\[(?P=i)\\]\\.(?P<m>@IDENT@)\\])",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare": "u8 __index_{t}_{m};",
+      "replace": "{lead}{head}{ind}__index_{t}_{m} = {t}[{i}].{m};\n"
+    },
+    {
+      "match": "\\[(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@IDENT@)\\]",
+      "nearest": "^[ \\t]*(?P<loop>for[ \\t]*\\([ \\t]*{i}[ \\t]*=[^{}\\n]*\\)[ \\t]*\\{)",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "[__index_{t}_{m}]"
+    }
+  ],
+  "children": {
+    "all": "record_index_member_cached_at_loop_head"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "guarded_step_in_call_argument",
+  "description": "A pointer stepped under an `if` just before a call that reads it in a subscript of an argument (`if (c) { p += K; } f(a, T[p[i]]);`), moved into that argument as `((c) && (p += K), p[i])`. The call's earlier arguments are then loaded before the branch. KMC GCC 2.7.2 -O2, a 700-instruction N64 function: 822 -> 347.",
+  "families": [
+    "guarded_step_in_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]+)\\)[ \\t]*\\{\\s*(?P<v>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<e>[^;{}]+?)[ \\t]*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<head>@IDENT@[ \\t]*\\((?:(?!(?P=v)\\b)[^;{}])*?\\[)(?P<use>(?P=v)\\[[^\\[\\];{}]*\\])(?P<tail>\\](?:(?!(?P=v)\\b)[^;{}])*;)",
+      "replace": "{lead}{head}(({c}) && ({v} += {e}), {use}){tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_step_in_call_argument"
+  }
+}
