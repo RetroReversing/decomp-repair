@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "swap_temp_index_stage",
+  "description": "An index read straight into a subscript after a swap loop (`G[a[k]]`, `G[*p]`) staged first in the swap's temporary (`t = a[k]; G[t]`): the game reused the one local, and GCC 2.7.2 -g then keeps the walking pointer in $a1 and the index in $a0.",
+  "families": [
+    "swap_temp_index_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<t>@IDENT@)\\s*=\\s*(?P<one>[^;{}=]+\\[\\s*@IDENT@\\s*\\])\\s*;\\s*(?P=one)\\s*=\\s*[^;{}]+;\\s*[^;{}]+=\\s*(?P=t)\\s*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<pre>@IDENT@\\[)(?P<src>@IDENT@\\[\\s*@IDENT@\\s*\\]|\\*@IDENT@)(?P<post>(?:\\s*\\*\\s*[0-9]+)?\\](?:\\.|->)?[^;{}\\n]*=[^;{}\\n]*;)(?![\\s\\S]*?\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{lead}{t} = {src};\n{lead}{pre}{t}{post}"
+    },
+    {
+      "match": "(?P<head>\\b(?P<t>@IDENT@)\\s*=\\s*(?P<one>[^;{}=]+\\[\\s*@IDENT@\\s*\\])\\s*;\\s*(?P=one)\\s*=\\s*[^;{}]+;\\s*[^;{}]+=\\s*(?P=t)\\s*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<pre>[^;{}\\n]*\\(\\()(?P<src>\\*@IDENT@)(?P<post>\\s*\\*\\s*(?:0x[0-9a-fA-F]+|[0-9]+)\\)[^;{}\\n]*=[^;{}\\n]*;)(?![\\s\\S]*?\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{lead}{t} = {src};\n{lead}{pre}{t}{post}"
+    }
+  ],
+  "children": {
+    "all": "swap_temp_index_stage"
+  }
+}
