@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "dead_square_sum_local_reuse",
+  "description": "A later squared length compared inline, held instead in the local that carried an earlier squared length and is dead there (the game reused its variable; the sum then lands in that local's register).",
+  "families": [
+    "dead_square_sum_local_reuse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<var>@IDENT@)\\s*=\\s*\\(?\\s*(?P<a>@IDENT@)\\s*\\*\\s*(?P=a)\\s*\\+\\s*(?P<b>@IDENT@)\\s*\\*\\s*(?P=b)(?:\\s*\\+\\s*(?P<c>@IDENT@)\\s*\\*\\s*(?P=c))?\\s*\\)?\\s*;[\\s\\S]*?)^(?P<ind>[ \\t]*)if\\s*\\(\\s*\\((?P<sum>(?P<d>@IDENT@)\\s*\\*\\s*(?P=d)\\s*\\+\\s*(?P<e>@IDENT@)\\s*\\*\\s*(?P=e)(?:\\s*\\+\\s*(?P<f>@IDENT@)\\s*\\*\\s*(?P=f))?)\\)\\s*(?P<op><=?|>=?)\\s*(?P<bound>@IDENT@)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "replace": "{head}{ind}{var} = {sum};\n{ind}if ({var} {op} {bound}) {"
+    }
+  ],
+  "children": {
+    "all": "dead_square_sum_local_reuse"
+  }
+}
