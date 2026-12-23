@@ -9,6 +9,11 @@
 //! Also: a site's `"drop_unused": [group]` removes a folded local's declaration once nothing else names it,
 //! `"children": {"require_all_sites": true}` makes no child unless every site edited, and `declared_type` kind
 //! `"byte_array"` is an `extern u8 name[];` above the function.
+//! Also: `@PARAM0@`..`@PARAM9@` in a pattern or a template is the name of the function's parameter of that number;
+//! `"companion": true` is a site that only edits beside another (`void *arg0` retyped because the body steps it);
+//! `"must_vanish": [group]` makes no child when the function still uses the local afterwards; the guards
+//! `{"declared_as": {"group", "type"}}` (a declaration written `f32 [3]`), `{"body_before": {"has" | "lacks": regex}}` and
+//! `{"body_through": ...}`; and `{asm:name:f32}`, a captured word written as a float literal.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -54,6 +59,45 @@ pub fn expand(pattern: &str) -> String {
         out = out.replace("@BODY@", &format!(r"[^{{}}]*(?:{block}[^{{}}]*)*"));
     }
     out
+}
+
+/// `@PARAM0@`: the name of the function's first parameter.
+pub const PARAMETER: &str = r"@PARAM(\d)@";
+
+/// `text` with each `@PARAMn@` replaced by that parameter's name; `None` when the function has no such
+/// parameter, or has it with no name.
+fn name_parameters(text: &[char], parameters: &[Text]) -> Option<Text> {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(PARAMETER), text, 0, text.len()) {
+        out.extend_from_slice(&text[at..m[0].unwrap()]);
+        out.extend_from_slice(parameters.get(text[m[2].unwrap()].to_digit(10)? as usize).filter(|p| !p.is_empty())?);
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&text[at..]);
+    Some(out)
+}
+
+/// The parameters' names in a parameter list, an empty one where a parameter has none.
+fn parameter_names(list: &[char]) -> Vec<Text> {
+    let (mut parts, mut depth) = (vec![vec![]], 0i32);
+    for &c in list {
+        match c {
+            ',' if depth == 0 => {
+                parts.push(vec![]);
+                continue;
+            }
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+        parts.last_mut().unwrap().push(c);
+    }
+    let pointer = re(r"\(\s*\*\s*(\w+)");
+    let plain = re(r"[\w*]\s*(?<!\w)([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*\Z");
+    parts
+        .iter()
+        .map(|p| pointer.search(p, 0).or_else(|| plain.search(p, 0)).map_or(vec![], |m| p[m[2].unwrap()..m[3].unwrap()].to_vec()))
+        .collect()
 }
 
 /// `_fail_on_repeated_group`.
@@ -136,7 +180,7 @@ pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
 
 /// A `where` guard: `group_equals_any` (`others` = the groups compared with), `group_differs` (`others` = the groups it
 /// must differ from, every one), `declared_type`, or `asm_matches` (`asm` = the pattern, `group` and `others` empty).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Guard {
     pub equals_any: bool,
     pub differs: bool,
@@ -156,10 +200,39 @@ pub struct Guard {
     /// `group_lacks`: the text `group` captured never says this word (a loop body with no `continue`), or, written `{other}`,
     /// the text another group captured.
     pub lacks: Option<String>,
+    /// `declared_as`: how `group`'s declaration reads with the name taken out (`f32 [3]`, `u8 *`), as a pattern for all of it.
+    pub declared: Option<String>,
+    /// `body_before` and `body_through`.
+    pub near: Option<BodyGuard>,
+}
+
+/// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
+/// with `{group}` for the site's text as in `asm_matches`, is found there.
+#[derive(Clone, Debug)]
+pub struct BodyGuard {
+    pub pattern: String,
+    pub through: bool,
+    /// `lacks`: the pattern must not be found, and what earlier sites of the rule took is not looked at.
+    pub lacks: bool,
 }
 
 /// `{asm:name}` in a template or a prepended line: a named group of the site's `asm_matches` pattern.
-pub const ASM_CAPTURE: &str = r"\{asm:([A-Za-z_]\w*)\}";
+/// `{asm:name:f32}` writes the word it captured (`0x41800000`) as the float literal it is (`16.0f`).
+pub const ASM_CAPTURE: &str = r"\{asm:([A-Za-z_]\w*)(:f32)?\}";
+
+/// The C literal of a single-precision word, in the fewest digits that read back as it; none for an infinity or a NaN.
+fn float_literal(word: &[char]) -> Option<Text> {
+    let value = f32::from_bits(u32::try_from(literal(strip(word))?).ok()?);
+    value.is_finite().then(|| cs(&format!("{value:?}f")))
+}
+
+/// Whether every `{asm:name:f32}` of `text` has a word that is a float.
+fn floats_hold(text: &[char], captured: &[(String, Text)]) -> bool {
+    finditer(&re(ASM_CAPTURE), text, 0, text.len()).iter().filter(|m| m[4].is_some()).all(|m| {
+        let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        captured.iter().any(|(n, value)| *n == name && float_literal(value).is_some())
+    })
+}
 
 /// `text` with each `{asm:name}` written out; a name nothing captured stays as it is.
 fn fill_captures(text: &[char], captured: &[(String, Text)]) -> Text {
@@ -168,7 +241,10 @@ fn fill_captures(text: &[char], captured: &[(String, Text)]) -> Text {
         let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
         let Some((_, value)) = captured.iter().find(|(n, _)| *n == name) else { continue };
         out.extend_from_slice(&text[at..m[0].unwrap()]);
-        out.extend_from_slice(value);
+        match m[4].and_then(|_| float_literal(value)) {
+            Some(float) => out.extend(float),
+            None => out.extend_from_slice(value),
+        }
         at = m[1].unwrap();
     }
     out.extend_from_slice(&text[at..]);
@@ -252,6 +328,10 @@ pub struct SiteSpec {
     /// `"declare"`: a local declaration, `{group}`s filled from the site's match, put at the head of the function's body
     /// after its leading declarations (once, however many matches name the same text).
     pub declare: Option<Text>,
+    /// `"companion"`: this site's edits only make sense beside another site's, so they alone make no child.
+    pub companion: bool,
+    /// `"must_vanish"`: groups naming locals the rule takes apart; no child while the function still uses one.
+    pub must_vanish: Vec<String>,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -270,6 +350,19 @@ struct RowRead {
     table: Text,
     stride: Text,
     element: Text,
+}
+
+/// `must_vanish`: whether the function names `local` anywhere but in its declaration.
+fn still_used(source: &[char], function: &[char], local: &[char]) -> bool {
+    let Some(part) = view(source, function) else { return true };
+    let body = slice(&part.clean, part.opening, part.end);
+    let n: String = escape(local).iter().collect();
+    let named = |pattern: &str, flags| finditer(&super::rx(&[&cs(pattern)], flags), body, 0, body.len()).len();
+    let declared = named(
+        &format!(r"^[ \t]*(?!(?:return|goto|else|case)\b)(?:\w+[ \t]+)*?[A-Za-z_]\w*[ \t*]+(?:\w+[ \t]*,[ \t*]*)*{n}[ \t]*(?:,[^;=()\n]*)?;"),
+        MULTILINE,
+    );
+    !local.is_empty() && named(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"), 0) > declared
 }
 
 /// `source` without the function's declaration of each of `names` that nothing else in the function mentions. Only a
@@ -535,6 +628,30 @@ fn file_byte_array(declarations: &[char], name: &[char]) -> bool {
     super::rx(&[&cs(&pattern)], MULTILINE).search(declarations, 0).is_some()
 }
 
+/// `declared_as`: whether the function (its parameters too), else the file before it, declares `name` with a type that
+/// reads as `wanted` once the name is taken out: the base type, its stars and its dimensions, `u8 *`, `f32 [3]`, `s32`.
+fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name: &[char]) -> bool {
+    let n: String = escape(name).iter().collect();
+    let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])*(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
+    let declaration = format!(
+        r"(?<![\w.>])(?!(?:return|else|goto|case|extern|static|register|const|volatile)\b)((?:(?:unsigned|signed|struct|union|enum|long)\s+)*[A-Za-z_]\w*)(?:\s+|(?=\*)){earlier}(\**)\s*(?<!\w){n}\s*((?:\[[^\];]*\]\s*)*)[;,=)]"
+    );
+    let declaration = super::rx(&[&cs(&declaration)], 0);
+    let Ok(wanted) = Regex::new(&cs(&format!(r"(?:{wanted})\Z")), 0) else { return false };
+    let Some(m) = declaration.search(slice(clean, top, end), 0).map(|m| (top, m)).or_else(|| declaration.search(slice(clean, 0, top), 0).map(|m| (0, m))) else {
+        return false;
+    };
+    let text = |k: usize| clean[m.0 + m.1[2 * k].unwrap()..m.0 + m.1[2 * k + 1].unwrap()].iter().collect::<String>();
+    let (base, stars, sizes) = (text(1), text(2), text(3));
+    let mut reads = base.split_whitespace().collect::<Vec<_>>().join(" ");
+    for more in [stars, sizes.split_whitespace().collect::<String>()] {
+        if !more.is_empty() {
+            reads = format!("{reads} {more}");
+        }
+    }
+    wanted.match_at(&cs(&reads), 0).is_some()
+}
+
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
     // earlier declarators of the same statement may stand before the name (`u32 t0, d;`); a pointer one keeps its `*`
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
@@ -627,10 +744,20 @@ fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
 }
 
 pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
-    let mut compiled: Vec<(Regex, &SiteSpec)> = vec![];
+    let parameters: Vec<Text> = if rule.sites.iter().any(|s| s.pattern.contains("@PARAM")) {
+        let span = view(source, name).and_then(|part| Some((signature_span(&part)?, part)));
+        span.map(|((from, to), part)| parameter_names(slice(&part.clean, from, to))).unwrap_or_default()
+    } else {
+        vec![]
+    };
+    let mut compiled: Vec<(Regex, &SiteSpec, Text)> = vec![];
     for site in &rule.sites {
-        let pattern: Text = cs(&expand(&site.pattern));
-        compiled.push((Regex::new(&pattern, MULTILINE).ok()?, site));
+        let named = |text: &[char]| name_parameters(text, &parameters);
+        let (pattern, template) = match (named(&cs(&site.pattern)), named(&site.template)) {
+            (Some(pattern), Some(template)) => (expand(&pattern.iter().collect::<String>()), template),
+            _ => (r"[^\s\S]".to_string(), vec![]),
+        };
+        compiled.push((Regex::new(&cs(&pattern), MULTILINE).ok()?, site, template));
     }
     let prepend = match &rule.prepend {
         Some((p, t)) => Some((Regex::new(p, MULTILINE).ok()?, t)),
@@ -659,7 +786,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     });
     let template_re = re(r"\{(\w+)(?::(strip))?\}");
     let (mut found, mut taken): (Vec<Edit>, Vec<(usize, usize)>) = (vec![], vec![]);
-    let parameters = signature_span(&part);
+    let signature = signature_span(&part);
     // what the first edit's `asm_matches` captured, for the prepended line
     let mut first_captured: Vec<(usize, Vec<(String, Text)>)> = vec![];
     let mut row_reads: Vec<RowRead> = vec![];
@@ -668,10 +795,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut folded: Vec<Text> = vec![];
     // (the edit's start, the declaration its site adds at the head of the body)
     let mut declared: Vec<(usize, Text)> = vec![];
-    for (number, (pattern, site)) in compiled.iter().enumerate() {
+    // (the edit's start, a local the function must not use afterwards)
+    let mut vanishing: Vec<(usize, Text)> = vec![];
+    for (number, (pattern, site, site_template)) in compiled.iter().enumerate() {
+        let earlier = taken.len();
         let spans: Vec<(usize, usize)> = match site.place {
             Place::Body => vec![(part.opening, part.end)],
-            Place::Signature => parameters.into_iter().collect(),
+            Place::Signature => signature.into_iter().collect(),
             Place::Declarations => vec![(0, top)],
             Place::ReturnType => return_type_span(&part, name, top).into_iter().collect(),
             Place::Helpers => helper_spans(&part, name),
@@ -707,7 +837,27 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     }
                     return true;
                 }
+                if let Some(near) = &g.near {
+                    let filled = fill_asm_slots(&cs(&near.pattern), |n| {
+                        strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec()
+                    });
+                    let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
+                    let mut body = slice(&part.clean, part.opening, if near.through { end } else { start }).to_vec();
+                    if near.lacks {
+                        for &(a, b) in &taken[..earlier] {
+                            for k in a.max(part.opening)..b.min(part.opening + body.len()) {
+                                if body[k - part.opening] != '\n' {
+                                    body[k - part.opening] = ' ';
+                                }
+                            }
+                        }
+                    }
+                    return p.search(&body, 0).is_some() != near.lacks;
+                }
                 let value = strip(group_text(&code_text, &hit, &pattern.names, &g.group).unwrap_or(&[]));
+                if let Some(wanted) = &g.declared {
+                    return !value.is_empty() && declared_like(&part.clean, (top, part.end), wanted, value);
+                }
                 if let Some(word) = &g.lacks {
                     // `{other}`: the text another group captured (a loop body that never names the local the site copies)
                     let word: Text = match word.strip_prefix('{').and_then(|w| w.strip_suffix('}')) {
@@ -739,7 +889,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if !holds {
                 continue;
             }
-            let template = fill_captures(&site.template, &captured);
+            if !floats_hold(site_template, &captured) {
+                continue;
+            }
+            let template = fill_captures(site_template, &captured);
             let mut out: Text = vec![];
             let mut at = 0;
             let mut written: Vec<(usize, usize)> = vec![];
@@ -783,6 +936,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     folded.push(name);
                 }
             }
+            for group in &site.must_vanish {
+                vanishing.push((start, strip(group_text(&code_text, &hit, &pattern.names, group).unwrap_or(&[])).to_vec()));
+            }
             if let Some(declare) = &site.declare {
                 let mut text: Text = vec![];
                 let mut at = 0;
@@ -824,7 +980,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     found.sort();
     let every_site = (0..compiled.len()).all(|n| taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
     let missed = (0..compiled.len()).any(|n| rule.sites[n].required && !taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
-    if found.is_empty() || rule.require_all && !every_site || missed {
+    let alone = !(0..compiled.len()).any(|n| !rule.sites[n].companion && taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
+    if found.is_empty() || alone || rule.require_all && !every_site || missed {
         return Some(vec![]);
     }
     let mut proto: Vec<Edit> = vec![];
@@ -873,7 +1030,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
         edits.sort();
-        out.push((family(&rule.all_family), without_unused(edit(source, &edits), name, &folded)));
+        let child = edit(source, &edits);
+        vanishing.retain(|(start, _)| found.iter().any(|e| e.0 == *start));
+        if vanishing.iter().all(|(_, local)| !still_used(&child, name, local)) {
+            out.push((family(&rule.all_family), without_unused(child, name, &folded)));
+        }
     }
     if let Some((fam, over, most)) = &rule.each {
         if found.len() > *over {
@@ -927,19 +1088,14 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                             let kind: String = text(p[0]).iter().collect();
                             if kind == "asm_matches" {
                                 let asm = Some(text(p[1]).iter().collect());
-                                return Guard { equals_any: false, differs: false, group: String::new(), others: vec![], asm, unnamed: None, kept: false, unread: false, compare: None, lacks: None };
+                                return Guard { asm, ..Guard::default() };
                             }
                             Guard {
-                                kept: false,
-                                unread: false,
-                                compare: None,
-                                lacks: None,
-                                unnamed: None,
-                                asm: None,
                                 equals_any: text(p[0]).iter().collect::<String>() == "group_equals_any",
                                 differs: text(p[0]).iter().collect::<String>() == "group_differs",
                                 group: text(p[1]).iter().collect(),
                                 others: items(p[2]).into_iter().map(|o| text(o).iter().collect()).collect(),
+                                ..Guard::default()
                             }
                         })
                         .collect(),
@@ -948,6 +1104,8 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     required: false,
                     drop_unused: vec![],
                     declare: None,
+                    companion: false,
+                    must_vanish: vec![],
                 }
             })
             .collect(),

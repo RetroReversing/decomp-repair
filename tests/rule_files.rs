@@ -281,7 +281,7 @@ fn what_a_rule_may_not_be_is_refused_with_a_sentence() {
     refused(&top("gate", "[{\"run\": \"rm -rf\"}]"), "gate");
     refused(&top("sites", "[]"), "sites");
     let site = r#"{"match": "a", "replace": "b"}"#;
-    refused(&top("sites", &format!("[{}]", vec![site; 9].join(","))), "sites");
+    refused(&top("sites", &format!("[{}]", vec![site; 11].join(","))), "sites");
     refused(&with_site(r#"{"match": "("}"#), "regular expression");
     refused(&with_site(r#"{"match": "(?P<v>a+)+b"}"#), "repeats");
     refused(&with_site(r#"{"match": "((?:ab)+)*c"}"#), "repeats");
@@ -289,6 +289,11 @@ fn what_a_rule_may_not_be_is_refused_with_a_sentence() {
     refused(&with_site(&format!("{{\"match\": \"{}\"}}", "a".repeat(2001))), "longer");
     refused(&with_site(r#"{"replace": "{nope}"}"#), "no group");
     refused(&with_site(r#"{"where": [{"run": "x"}]}"#), "unknown guard");
+    refused(&with_site(r#"{"where": [{"declared_as": {"group": "nope", "type": "f32"}}]}"#), "declared_as");
+    refused(&with_site(r#"{"where": [{"body_before": {"is": "x"}}]}"#), "body_before");
+    refused(&with_site(r#"{"where": [{"body_through": {"has": "{nope} = 1"}}]}"#), "nope");
+    refused(&with_site(r#"{"companion": 1}"#), "companion");
+    refused(&with_site(r#"{"must_vanish": ["nope"]}"#), "must_vanish");
     refused(&with_site(r#"{"where": [{"declared_type": {"group": "nope", "kind": "integer"}}]}"#), "declared_type");
     refused(&with_site(r#"{"where": [{"declared_type": {"group": "v", "kind": "pointer"}}]}"#), "declared_type");
     refused(&top("prepend_unless_declared", r#"{"pattern": "(", "text": "x"}"#), "prepend");
@@ -932,4 +937,95 @@ fn group_lacks_names_another_groups_text() {
     assert!(run(&source.replace("    }\n}\n", "    }\n    g(n);\n}\n")).is_empty(), "the copy is read after the loop");
     let bad = r#"[{"match": "(?P<t>\\w+)", "replace": "{t}", "where": [{"group_lacks": {"group": "t", "word": "{u}"}}]}]"#;
     refused(&rule_with(|m| set(m, "sites", bad)), "\"group_lacks\" is {");
+}
+
+/// A one-off rule from its sites' JSON.
+fn with_sites(sites: &str) -> rf::Rule {
+    let text = format!(r#"{{"schema": 1, "id": "one_off", "families": ["one_off"], "sites": [{sites}], "children": {{"all": "one_off"}}}}"#);
+    rf::compile_rule(&json::parse(&text).unwrap(), "one_off.json").unwrap()
+}
+
+fn only_child(rule: &rf::Rule, source: &str, asm: &str) -> Option<String> {
+    let out = rule.apply(source, "f", asm, "");
+    assert!(out.len() < 2, "{out:?}");
+    out.into_iter().next().map(|c| c.1)
+}
+
+#[test]
+fn a_parameter_token_is_the_functions_own_name_and_a_companion_needs_company() {
+    let rule = with_sites(
+        r#"{"match": "\\b@PARAM1@ = @PARAM1@ \\+ 8;", "replace": "@PARAM1@ += 8;"},
+           {"in": "signature", "match": "\\bvoid \\*(?=@PARAM1@\\b)", "companion": true, "replace": "u8 *"}"#,
+    );
+    let source = "void *f(void (*cb)(void *, int), void *gfx, s32 n[2]) {\n    gfx = gfx + 8;\n    return gfx;\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), source.replace("void *gfx", "u8 *gfx").replace("gfx = gfx + 8", "gfx += 8"));
+    // the signature alone, another variable, or no second parameter: nothing
+    assert!(only_child(&rule, &source.replace("gfx = gfx + 8;", "g(gfx);"), "").is_none());
+    assert!(only_child(&rule, &source.replace("gfx = gfx + 8;", "cb = cb + 8;"), "").is_none());
+    assert!(only_child(&rule, "void f(void *gfx) {\n    gfx = gfx + 8;\n}\n", "").is_none());
+    assert!(only_child(&rule, "void f(void) {\n    gfx = gfx + 8;\n}\n", "").is_none());
+}
+
+#[test]
+fn declared_as_reads_the_declaration_without_its_name() {
+    let rule = |ty: &str| with_sites(&format!(r#"{{"match": "\\b(?P<v>@IDENT@)\\[1\\]", "where": [{{"declared_as": {{"group": "v", "type": "{ty}"}}}}], "replace": "{{v}}.y"}}"#));
+    let source = "extern u8 table[];\nvoid f(f32 *p) {\n    f32 k, a[3], b[4];\n    s32 c[3];\n    unsigned int *q;\n    g(a[1], b[1], c[1], p[1], q[1], table[1], other[1]);\n}\n";
+    let call = |ty: &str| only_child(&rule(ty), source, "").map(|c| c.lines().find(|l| l.contains("g(")).unwrap().trim().to_string());
+    assert_eq!(call(r"f32 \\[3\\]").unwrap(), "g(a.y, b[1], c[1], p[1], q[1], table[1], other[1]);");
+    assert_eq!(call(r"f32 \\*").unwrap(), "g(a[1], b[1], c[1], p.y, q[1], table[1], other[1]);");
+    assert_eq!(call(r"unsigned int \\*").unwrap(), "g(a[1], b[1], c[1], p[1], q.y, table[1], other[1]);");
+    assert_eq!(call(r"u8 \\[\\]").unwrap(), "g(a[1], b[1], c[1], p[1], q[1], table.y, other[1]);");
+    // all of the declaration, not a part of it
+    assert!(call("f32").is_none());
+}
+
+#[test]
+fn body_guards_look_before_the_site_or_through_it() {
+    let has = with_sites(r#"{"match": "W\\((?P<x>\\w+), 8\\) = 1;\\s*(?:\\w+ = \\w+ \\+ 8;\\s*)?W\\((?P<y>\\w+), 4\\) = 2;", "where": [{"body_through": {"has": "^[ \\t]*{y} = {x} \\+ 8;"}}], "replace": "P({x});"}"#);
+    let source = "void f(void) {\n    t2 = t1 + 8;\n    W(t1, 8) = 1;\n    W(t2, 4) = 2;\n}\n";
+    assert_eq!(only_child(&has, source, "").unwrap(), "void f(void) {\n    t2 = t1 + 8;\n    P(t1);\n}\n");
+    assert!(only_child(&has, "void f(void) {\n    W(t1, 8) = 1;\n    t2 = t1 + 8;\n    W(t2, 4) = 2;\n}\n", "").is_some());
+    // the step of another packet, or one that comes later
+    assert!(only_child(&has, &source.replace("t2 = t1", "t2 = t0"), "").is_none());
+    assert!(only_child(&has, "void f(void) {\n    W(t1, 8) = 1;\n    W(t2, 4) = 2;\n    t2 = t1 + 8;\n}\n", "").is_none());
+
+    // `lacks` stops at the first `v = ..`, unless an earlier site took it
+    let source = "void f(void) {\n    a();\n    v = 1;\n    a();\n}\n";
+    let lacks = r#"{"match": "\\ba\\(\\);", "where": [{"body_before": {"lacks": "\\bv = "}}], "replace": "b();"}"#;
+    assert_eq!(only_child(&with_sites(lacks), source, "").unwrap(), "void f(void) {\n    b();\n    v = 1;\n    a();\n}\n");
+    // what this site took itself still counts: only the first
+    let first = r#"{"match": "\\bv = (?P<n>\\d);", "where": [{"body_before": {"lacks": "\\bv = "}}], "replace": "v = 9;"}"#;
+    assert_eq!(only_child(&with_sites(first), "void f(void) {\n    v = 1;\n    v = 2;\n}\n", "").unwrap(), "void f(void) {\n    v = 9;\n    v = 2;\n}\n");
+    let taken = format!(r#"{{"match": "\\bv = 1;", "replace": "v = 2;"}}, {lacks}"#);
+    assert_eq!(only_child(&with_sites(&taken), source, "").unwrap(), "void f(void) {\n    b();\n    v = 2;\n    b();\n}\n");
+}
+
+#[test]
+fn a_captured_word_is_written_as_a_float() {
+    let rule = with_sites(r#"{"match": "\\bg\\(\\);", "where": [{"asm_matches": "lui \\$at, \\((?P<k>0x[0-9A-Fa-f]+) >> 16\\)"}], "replace": "x = g() / {asm:k:f32}; /* {asm:k} */"}"#);
+    let line = |word: &str| only_child(&rule, "void f(void) {\n    g();\n}\n", &format!("lui $at, ({word} >> 16)\n")).map(|c| c.lines().nth(1).unwrap().trim().to_string());
+    assert_eq!(line("0x41800000").unwrap(), "x = g() / 16.0f; /* 0x41800000 */");
+    assert_eq!(line("0xBF800000").unwrap(), "x = g() / -1.0f; /* 0xBF800000 */");
+    assert_eq!(line("0x3DCCCCCD").unwrap(), "x = g() / 0.1f; /* 0x3DCCCCCD */");
+    for word in ["0x7F800000", "0x7FC00000", "0x141800000"] {
+        assert!(line(word).is_none(), "{word}");
+    }
+}
+
+#[test]
+fn must_vanish_makes_no_child_that_still_uses_the_local() {
+    let rule = with_sites(r#"{"match": "^[ \\t]*(?P<t>t\\d) = p \\+ 8;\\n", "must_vanish": ["t"], "replace": ""}, {"match": "W\\(t1\\);", "replace": "W(p);"}"#);
+    let source = "void f(u8 *p) {\n    u8 *t1;\n    t1 = p + 8;\n    W(t1);\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), "void f(u8 *p) {\n    u8 *t1;\n    W(p);\n}\n");
+    assert!(only_child(&rule, &source.replace("W(t1);", "W(t1);\n    g(t1);"), "").is_none());
+}
+
+#[test]
+fn f32_triple_locals_become_records() {
+    let rule = shipped("f32_triple_local_record");
+    let source = "void f(f32 x) {\n    f32 sp2C[3];\n    f32 sp38[3];\n    s32 sp44[3];\n\n    sp2C[0] = x;\n    sp38[2] = sp2C[1];\n    h(sp2C, &sp38[1], sp44, &sp44[1]);\n    *(T *) sp38 = D;\n}\n";
+    let child = only_child(&rule, source, "").unwrap();
+    assert!(child.starts_with("typedef struct { f32 x, y, z; } RuleFloatTriple;\nvoid f("), "{child}");
+    assert!(child.contains("    RuleFloatTriple sp2C;\n    RuleFloatTriple sp38;\n    s32 sp44[3];\n\n    sp2C.x = x;\n    sp38.z = sp2C.y;\n    h(&sp2C, &sp38.y, sp44, &sp44[1]);\n    *(T *) &sp38 = D;\n"), "{child}");
+    assert!(only_child(&rule, &source.replace("sp2C[1]", "sp2C[i]").replace("sp38", "k"), "").is_none());
 }

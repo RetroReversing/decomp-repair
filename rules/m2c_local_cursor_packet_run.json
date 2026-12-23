@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_local_cursor_packet_run",
-  "description": "The packets of a display list that m2c's draft writes through a cursor local in a loop, one temporary a packet (`temp_s0 = var_s0 + 8; .. M2C_FIELD(temp_s0, s32 *, 8) = 0xFA000000; M2C_FIELD(temp_s0_2, s32 *, 4) = colour; .. var_s0 = temp_s0_6 + 8;`, the two words of a packet named off neighbouring temporaries, in either order), written as the SDK macros: one block a packet on one line, `{ u8 *__pkt = var_s0; var_s0 = ..+ 8; w0; w1; }`, the temporaries and their steps dropped. m2c names the cursor and its temporaries after one register, which is how the pairs are told. m2c_packet_run_param_cursor does this for a list written through the parameter (it names `arg0`). The step is written on a `u8 *` cast, so the cursor may be renamed to a parameter of another type afterwards (m2c_call_result_cursor_two_arm_packet). Case: a 413-instruction N64 billboard drawer, seven packets (ido-5.3 -O2 -mips2 -G 0 -non_shared), 26121 -> 22336 from the draft's side and 10777 -> 7307 after stack_run_array.",
+  "description": "The packets of a display list that m2c's draft writes through a cursor local in a loop, one temporary a packet (`temp_s0 = var_s0 + 8; .. M2C_FIELD(temp_s0, s32 *, 8) = 0xFA000000; M2C_FIELD(temp_s0_2, s32 *, 4) = colour; .. var_s0 = temp_s0_6 + 8;`, the two words of a packet named off neighbouring temporaries, in either order), written as the SDK macros: one block a packet on one line, `{ u8 *__pkt = var_s0; var_s0 = ..+ 8; w0; w1; }`, the temporaries and their steps dropped. m2c names the cursor and its temporaries after one register, which is how the pairs are told. m2c_packet_run_param_cursor does this for a list written through the parameter (it names `arg0`). The step is written on a `u8 *` cast, so the cursor may be renamed to a parameter of another type afterwards (m2c_call_result_cursor_two_arm_packet). Case: a 413-instruction N64 billboard drawer, seven packets (ido-5.3 -O2 -mips2 -G 0 -non_shared), 26121 -> 22336 from the draft's side and 10777 -> 7307 after stack_run_array. The second word's temporary must be the first's own step (`Y = X + 8;`): with the packets' words in alternating order the neighbour is another packet's (0xE3000C00 beside 0x2000 instead of 0x80000), a wrong program that scored better than the draft (298-instruction drawer, 27262 -> 21157). For the same reason there is no child while a temporary whose step went is still used.",
   "families": [
     "m2c_local_cursor_packet_run"
   ],
@@ -11,16 +11,19 @@
   "order": 62,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>var_(?P<s>[a-z]\\d)), [\\w ]+\\*+, 0\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});\\s*(?:temp_(?P=s)(?:_\\d+)? = (?P=x) \\+ 8;\\s*)?M2C_FIELD\\((?P=x), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);",
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>var_(?P<s>[a-z]\\d)), [\\w ]+\\*+, 0\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});\\s*(?:(?P<t1>temp_(?P=s)(?:_\\d+)?) = (?P=x) \\+ 8;\\s*)?M2C_FIELD\\((?P=x), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);",
       "replace": "{lead}{ u8 *__pkt = var_{s}; var_{s} = (void *) ((u8 *) var_{s} + 8); *(s32 *) __pkt = {a}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }",
       "where": [
         {
           "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x8$"
         }
+      ],
+      "must_vanish": [
+        "t1"
       ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_(?P<s>[a-z]\\d)(?:_\\d+)?), [\\w ]+\\*+, 8\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});\\s*(?:(?:temp|var)_(?P=s)(?:_\\d+)? = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?(?:(?:temp|var)_(?P=s)(?:_\\d+)? = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?M2C_FIELD\\((?P<y>(?:temp|var)_(?P=s)(?:_\\d+)?), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);",
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_(?P<s>[a-z]\\d)(?:_\\d+)?), [\\w ]+\\*+, 8\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});\\s*(?:(?:(?P<t1>temp_(?P=s)(?:_\\d+)?)|var_(?P=s)(?:_\\d+)?) = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?(?:(?:(?P<t2>temp_(?P=s)(?:_\\d+)?)|var_(?P=s)(?:_\\d+)?) = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?M2C_FIELD\\((?P<y>(?:temp|var)_(?P=s)(?:_\\d+)?), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);",
       "replace": "{lead}{ u8 *__pkt = var_{s}; var_{s} = (void *) ((u8 *) var_{s} + 8); *(s32 *) __pkt = {a}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }",
       "where": [
         {
@@ -33,11 +36,20 @@
               "y"
             ]
           }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{y} = {x} \\+ 8;"
+          }
         }
+      ],
+      "must_vanish": [
+        "t1",
+        "t2"
       ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<y>(?:temp|var)_(?P<s>[a-z]\\d)(?:_\\d+)?), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);\\s*(?:(?:temp|var)_(?P=s)(?:_\\d+)? = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?(?:(?:temp|var)_(?P=s)(?:_\\d+)? = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?M2C_FIELD\\((?P<x>(?:temp|var)_(?P=s)(?:_\\d+)?), [\\w ]+\\*+, 8\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});",
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<y>(?:temp|var)_(?P<s>[a-z]\\d)(?:_\\d+)?), [\\w ]+\\*+, 4\\) = (?P<b>(?:[^;{}\\n])+);\\s*(?:(?:(?P<t1>temp_(?P=s)(?:_\\d+)?)|var_(?P=s)(?:_\\d+)?) = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?(?:(?:(?P<t2>temp_(?P=s)(?:_\\d+)?)|var_(?P=s)(?:_\\d+)?) = (?:temp|var)_(?P=s)(?:_\\d+)? \\+ 8;\\s*)?M2C_FIELD\\((?P<x>(?:temp|var)_(?P=s)(?:_\\d+)?), [\\w ]+\\*+, 8\\) = (?P<a>0x[C-F0-9][0-9A-F]{6,7});",
       "replace": "{lead}{ u8 *__pkt = var_{s}; var_{s} = (void *) ((u8 *) var_{s} + 8); *(s32 *) __pkt = {a}; *(s32 *) (__pkt + 4) = (s32) ({b:strip}); }",
       "where": [
         {
@@ -50,7 +62,16 @@
               "y"
             ]
           }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{y} = {x} \\+ 8;"
+          }
         }
+      ],
+      "must_vanish": [
+        "t1",
+        "t2"
       ]
     },
     {
@@ -62,6 +83,9 @@
         }
       ],
       "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
         "t"
       ]
     },

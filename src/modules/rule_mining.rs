@@ -388,7 +388,7 @@ fn spec(old: &str, new: &str) -> Result<RuleSpec, ()> {
     }
     Ok(RuleSpec {
         gate: vec![],
-        sites: vec![SiteSpec { pattern: matched, place: crate::modules::rules::Place::Body, guards: vec![], template, required: false, row_table: None, drop_unused: vec![], declare: None }],
+        sites: vec![SiteSpec { pattern: matched, place: crate::modules::rules::Place::Body, guards: vec![], template, required: false, row_table: None, drop_unused: vec![], declare: None, companion: false, must_vanish: vec![] }],
         prepend: None,
         all_family: cs(&key),
         require_all: false,
