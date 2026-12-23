@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "shifted_call_term_in_result",
+  "description": "A call's result plus a constant, shifted and added to or subtracted from another local, `v = y - ((f() + K) << N);`, built in the result local first: `v = f() + K; v = y - (v << N);`. The same program, but the term then lives in the result's register, which the target uses (old_agbcc keeps a separate pseudo otherwise, so the shift and the sum land one register off). Every such statement at once: two arms of an `if` with one of them rewritten is often worse than none. Case: a GBA function picking a random target position, 15 -> 0 with both arms.",
+  "families": [
+    "shifted_call_term_in_result"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<y>@IDENT@)[ \\t]*(?P<op>[+-])[ \\t]*\\([ \\t]*\\([ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*(?P<kop>[+-])[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*<<[ \\t]*(?P<n>[0-9]|[12][0-9]|3[01])[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(s32|u32|int|unsigned int|signed int|long|unsigned long)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(s32|u32|int|unsigned int|signed int|long|unsigned long)"
+          }
+        }
+      ],
+      "replace": "{i}{ {v} = {call} {kop} {k};\n{i}{v} = {y} {op} ({v} << {n}); }"
+    }
+  ],
+  "children": {
+    "all": "shifted_call_term_in_result"
+  }
+}
