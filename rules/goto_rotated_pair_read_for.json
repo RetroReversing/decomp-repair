@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_rotated_pair_read_for",
+  "description": "A goto loop that reads one element of a ring, steps the counter, reads the next one, and stores through `((u32 *) p)[j - 1]`: `j = 0; L: a = X[j & 7]; j += 1; b = X[j & 7]; ((u32 *) p)[j - 1] = E; if (j < 8) goto L;`, written as the `for` it was, the second read `X[(j + 1) & 7]` and the store a stepped cursor. A `for` with the subscript store gives another loop shape; the cursor gives the target's `addiu` in the branch's delay slot. Case: an N64 row-rotation routine, 74 instructions (KMC GCC 2.7.2 -O2 -g): with the copy as memcpy and the row base restored, 2225 -> 665 with this rule, then loop_scaled_index_shared to 0.",
+  "families": [
+    "goto_rotated_pair_read_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n(?P<l>@IDENT@)\\s*:\\s*\\n(?P<b>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<x>[^;\\n]+?)\\[(?P=j)\\s*&\\s*(?P<m>\\d+)\\]\\s*;\\s*(?P=j)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*(?P<c>@IDENT@)\\s*=\\s*(?P=x)\\[(?P=j)\\s*&\\s*(?P=m)\\]\\s*;\\s*\\(\\(u32\\s*\\*\\)\\s*(?P<p>@IDENT@)\\)\\[(?P=j)\\s*-\\s*1\\]\\s*=\\s*(?P<e>[^;]+?)\\s*;\\s*if\\s*\\(\\s*(?P=j)\\s*<\\s*(?P<n>\\d+)\\s*\\)\\s*\\{\\s*goto\\s+(?P=l)\\s*;\\s*\\}",
+      "replace": "{lead}for ({j} = 0; {j} < {n}; {j}++) {\n{b}{a} = {x}[{j} & {m}];\n{b}{c} = {x}[({j} + 1) & {m}];\n{b}*(u32 *){p} = {e};\n{b}{p} = (void *) ((u8 *) {p} + 4);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_rotated_pair_read_for"
+  }
+}
