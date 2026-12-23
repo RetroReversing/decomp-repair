@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "arm_retested_flag_word_reset_arm",
+  "description": "An m2c draft of an old_agbcc timer handler: a halfword field copied into a temporary, tested and masked through a permuter's comma temporary in an if that returns, then stored back (it is zero there), a global flag set to a literal, two flag bits ORed into a byte through a do-while temporary, and a call that passes the function's own parameter before a literal the target loads into r0. Written as the field read directly, the literal 0 stored, the flag held in a block local, two |= around the store, and the stray argument (with its prototype) dropped. Only all together: from 665 each step alone is worse or neutral, together 0 (old_agbcc -mthumb-interwork -O2). Every value is the same: the field is not written between its reads, the temporary is zero after the returning if, the two stores are at different offsets of one record.",
+  "families": [
+    "arm_retested_flag_word_reset_arm"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<load>M2C_FIELD\\((?P<p>@PARAM0@), u16 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\s*if \\((?P=t) != 0\\) \\{\\s*if \\((?P<o>opk\\d+_) = (?P<mask>(?:0x[0-9A-Fa-f]+|\\d+)), (?P=o) &= (?P=t)\\) \\{(?P<inner>[^{}]*return;\\s*\\}[^{}]*return;)\\s*\\}\\s*M2C_FIELD\\((?P=p), s32 \\*, (?P<so>(?:0x[0-9A-Fa-f]+|\\d+))\\) = \\(s32\\) (?P=t);\\s*(?P<g>D_[0-9A-F]+) = (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\s*do \\{\\s*int (?P<tmp>@IDENT@); (?P=tmp) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+)) \\| M2C_FIELD\\((?P=p), u8 \\*, (?P<fo>(?:0x[0-9A-Fa-f]+|\\d+))\\); M2C_FIELD\\((?P=p), u8 \\*, (?P=fo)\\) = \\(u8\\) \\((?P=tmp) \\| (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\); \\} while \\(0\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "inner",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_differs": {
+            "group": "so",
+            "from": [
+              "fo"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^movs r1, #(?:0x0*)?{k}\\nldr r0, .*\\nstrb r1, \\[r0"
+        }
+      ],
+      "replace": "{lead}if ({load} != 0) {\n{lead}    if ({load} & {mask}) {{inner}\n{lead}}\n{lead}{ s32 repair_literal = {k}; {g} = repair_literal; }\n{lead}M2C_FIELD({p}, u8 *, {fo}) |= {a};\n{lead}M2C_FIELD({p}, s32 *, {so}) = 0;\n{lead}M2C_FIELD({p}, u8 *, {fo}) |= {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>sub_[0-9A-F]+)\\(@PARAM0@, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+)), (?P<s>&sub_[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^movs r0, #(?:0x0*)?{k}\\n(?:ldr r1, .*\\n)?bl {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({k}, {s});"
+    },
+    {
+      "in": "declarations",
+      "match": "^M2C_UNK (?P<f>sub_[0-9A-F]+)\\(void \\*, s32, M2C_UNK \\*\\);",
+      "where": [
+        {
+          "asm_matches": "^movs r0, #\\w+\\n(?:ldr r1, .*\\n)?bl {f}$"
+        }
+      ],
+      "replace": "M2C_UNK {f}(s32, M2C_UNK *);"
+    }
+  ],
+  "children": {
+    "all": "arm_retested_flag_word_reset_arm",
+    "require_all_sites": true
+  }
+}
