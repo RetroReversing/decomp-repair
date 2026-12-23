@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "element_address_local_for_two_calls",
+  "description": "A record element's address passed to two calls in a loop body (`f(x, &p->m[i]); .. g(p, &p->m[i], dt);`), held in a pointer local set before the first call. The address is computed once and takes a saved register. KMC GCC 2.7.2 -O2, a 317-instruction N64 racer setup: 6688 -> 4840.",
+  "families": [
+    "element_address_local_for_two_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@[ \\t]*\\([^;{}\\n]*?)&(?P<e>(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\])(?P<tail>[^;{}\\n]*\\)[ \\t]*;)(?=(?:(?!\\bfor\\b|\\bwhile\\b|\\bswitch\\b)[\\s\\S])*?@IDENT@[ \\t]*\\([^;{}\\n]*&(?P=e)[^;{}\\n]*\\)[ \\t]*;)",
+      "declare": "void *__element_{m}_{i};",
+      "replace": "{lead}__element_{m}_{i} = &{e};\n{lead}{head}__element_{m}_{i}{tail}"
+    },
+    {
+      "match": "&(?P<e>(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\])",
+      "nearest": "^[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*&{e}[^;{}\\n]*\\)[ \\t]*;",
+      "replace": "__element_{m}_{i}"
+    }
+  ],
+  "children": {
+    "all": "element_address_local_for_two_calls"
+  }
+}
