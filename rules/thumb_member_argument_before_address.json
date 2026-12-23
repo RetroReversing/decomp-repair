@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_member_argument_before_address",
+  "families": [
+    "thumb_member_argument_before_address"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:(?:struct|const|unsigned|signed)[ \\t]+)?@IDENT@[ \\t]+\\*?)(?P<name>@IDENT@)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)\\([ \\t]*(?P<first>&?@IDENT@|\\(void \\*\\)@INTEGER@)[ \\t]*,[ \\t]*(?P<load>@IDENT@->@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "type",
+            "from": [
+              "first"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^ldr r1, \\[r[0-9], #0x[0-9a-f]+\\]\\nldr r0, [^\\n]*\\nbl {fn}$"
+        }
+      ],
+      "replace": "{lead}__typeof__({load}) {name}_arg = {load};\n{lead}{type}{name} = {fn}({first}, {name}_arg);"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_argument_before_address"
+  }
+}
