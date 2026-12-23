@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "code_address_param_alias",
+  "description": "Two m2c drafting misses that only pay off together, as one child. A function seen only as an address is declared a word extern, so a bare `LV = sub_08012345;` stores the function's first instructions where the target's literal pool holds its address: written `&sub_08012345` (as `code_label_address` does alone). And a parameter the original also held under a second name (`adds r4, r0, #0; adds r5, r4, #0`) with one access far from its base (`adds rN, #0x90`): that access goes through `void *arg0_again = arg0;` (as one child of `parameter_second_copy` does alone). Each alone scores worse than the draft, so a greedy search never takes either. A 58-instruction GBA object initialiser (old_agbcc -mthumb-interwork -O2): 375 -> 0.",
+  "families": [
+    "code_address_param_alias"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>(?:\\)|\\b@IDENT@)[ \\t]*=[ \\t]*)(?P<sym>sub_[0-9A-Fa-f]{8})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "\\.4byte {sym}\\b"
+        }
+      ],
+      "replace": "{lead}&{sym};"
+    },
+    {
+      "match": "\\(\\(s8 \\*\\)(?P<p>arg[0-9])[ \\t]*\\+[ \\t]*(?P<k>0x(?:[89A-Fa-f][0-9A-Fa-f]|[1-9A-Fa-f][0-9A-Fa-f]{2,}))\\)",
+      "where": [
+        {
+          "asm_matches": "^adds r[0-7], #{k}$"
+        }
+      ],
+      "declare": "void *{p}_again = {p};",
+      "replace": "((s8 *){p}_again + {k})"
+    }
+  ],
+  "children": {
+    "all": "code_address_param_alias",
+    "require_all_sites": true
+  }
+}
