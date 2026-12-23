@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_one_label_shared_step_while",
+  "families": [
+    "goto_one_label_shared_step_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's search over variable-size blocks with one shared step label: `v = NULL; if (s < end) { loop: if (c1) { ..; v = s + K; if (cmp != 0) { n = x; goto step; } } else { n = y; step: ..; v = NULL; if (s < end) { goto loop; } } } return v;` written as `while (s < end) { if (c1) { ..; if (cmp == 0) { return s + K; } n = x; } else { n = y; } ..; } return NULL;`. Case: an N64 pool-block name search (KMC GCC 2.7.2 -O2 -g); with the split buffer, the callee's argument and aligned_step_split, 1468 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = NULL;\\n[ \\t]*if \\((?P<s>@IDENT@) < (?P<end>@IDENT@)\\) \\{\\n[ \\t]*(?P<loop>@IDENT@):\\n(?P<pre>[ \\t]*)if \\((?P<c1>[^;{}]+)\\) \\{\\n(?P<a>(?:(?!\\bgoto\\b)[^{}])*?)(?P<ind>[ \\t]*)(?P=v) = (?P<r>@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P<cmp>[^;{}]+?) != 0\\) \\{\\n[ \\t]*(?P<n>@IDENT@) = (?P<x>[^;{}]+);\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=n) = (?P<y>[^;{}]+);\\n(?P=l):\\n(?P<step>(?:(?!\\bif\\b)[^{}])*?)[ \\t]*(?P=v) = NULL;\\n[ \\t]*if \\((?P=s) < (?P=end)\\) \\{\\n[ \\t]*goto (?P=loop);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*return (?P=v);",
+      "replace": "{lead}while ({s} < {end}) {\n{pre}if ({c1}) {\n{a}{ind}if ({cmp} == 0) {\n{ind}    return {r};\n{ind}}\n{ind}{n} = {x};\n{pre}} else {\n{ind}{n} = {y};\n{pre}}\n{step}{lead}}\n{lead}return NULL;"
+    }
+  ],
+  "children": {
+    "all": "goto_one_label_shared_step_while"
+  }
+}
