@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_float_abs_arm_constant_tests",
+  "description": "IDO leaf, an absolute value written `if (x > 0.0f) { y = x; } else { y = -x; }`, where the float zero constant the function compares with all along sits in the wrong register (ours `$f18`, the target `$f2`, every value after it one register round). In a leaf uopt colours a range in first-appearance order unless it is constrained (12 or more interfering ranges, as many as there are float registers), and every constant comes after every variable, so the zero is coloured last. Empty tests of the negation against distinct constants, `if (-x) {} if (-x == 1.0f) {} if (-x == 2.0f) {}`, emit nothing but add the negation and each constant as ranges live beside the zero: it becomes constrained, is coloured first by priority and takes `$f2`. Case: a 80-instruction N64 atan2 approximation (ido-7.1 -O2 -mips2): 155 -> 0 with both arms; the 1.0f/2.0f tests alone or one arm alone 155.",
+  "families": [
+    "ido_float_abs_arm_constant_tests",
+    "ido_float_abs_arm_constant_tests_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<src>@IDENT@)[ \\t]*>[ \\t]*0\\.0f[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P=src)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=dst)[ \\t]*=[ \\t]*-[ \\t]*(?P=src)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$f\\w+$"
+        }
+      ],
+      "replace": "{lead}if ({src} > 0.0f) {\n{in}{dst} = {src};\n{lead}} else {\n{in}if (-{src}) {}\n{in}if (-{src} == 1.0f) {}\n{in}if (-{src} == 2.0f) {}\n{in}{dst} = -{src};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_abs_arm_constant_tests",
+    "each": {
+      "family": "ido_float_abs_arm_constant_tests_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
