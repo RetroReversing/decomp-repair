@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "guarded_cursor_store_to_subscript",
+  "families": [
+    "guarded_cursor_store_to_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A store cursor that advances only where a counter does, `p = A; n = 0; for (..) { if (..) { if (n < 2) { *p = v; } p++; n++; } }`, written as the subscript it came from, `A[n] = v; n++;`: GCC 2.7.2 then makes its own cursor from the counter and puts its setup, the outer loop's derived pointers and the invariant loads in the target's order, which no hand-walked pointer gives. Case: an N64 racing game's collision-edge gather (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 126 instructions): 930 -> 0.",
+  "sites": [
+    {
+      "match": "\\b(?P<n>@IDENT@)\\s*=\\s*0\\s*;(?P<a>(?:(?!\\b(?P=n)\\b)[^{}])*?)\\b(?P<p>@IDENT@)\\s*=\\s*(?P<base>[A-Za-z_][\\w.\\[\\]>-]*)\\s*;(?P<mid>(?:(?!\\b(?P=p)\\b|\\b(?P=n)\\+\\+|\\b(?P=n) [-+]?=[^=])[\\s\\S])*?)\\bif\\s*\\(\\s*(?P=n)\\s*(?P<cmp><=?)\\s*(?P<k>\\w+)\\s*\\)(?P<o>\\s*\\{\\s*)\\*\\s*(?P=p)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;(?P<c>\\s*\\})(?P<s1>\\s*)(?P=p)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;(?P<s2>\\s*)(?P<step>(?P=n)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;)(?P<tail>(?:(?!\\b(?P=p)\\b)[\\s\\S])*)\\Z",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{n} = 0;{a}{mid}if ({n} {cmp} {k}){o}{base}[{n}] = {v};{c}{s2}{step}{tail}"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)\\s*=\\s*(?P<base>[A-Za-z_][\\w.\\[\\]>-]*)\\s*;(?P<a>(?:(?!\\b(?P=p)\\b)[^{}])*?)\\b(?P<n>@IDENT@)\\s*=\\s*0\\s*;(?P<mid>(?:(?!\\b(?P=p)\\b|\\b(?P=n)\\+\\+|\\b(?P=n) [-+]?=[^=])[\\s\\S])*?)\\bif\\s*\\(\\s*(?P=n)\\s*(?P<cmp><=?)\\s*(?P<k>\\w+)\\s*\\)(?P<o>\\s*\\{\\s*)\\*\\s*(?P=p)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;(?P<c>\\s*\\})(?P<s1>\\s*)(?P=p)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;(?P<s2>\\s*)(?P<step>(?P=n)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;)(?P<tail>(?:(?!\\b(?P=p)\\b)[\\s\\S])*)\\Z",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{a}{n} = 0;{mid}if ({n} {cmp} {k}){o}{base}[{n}] = {v};{c}{s2}{step}{tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_cursor_store_to_subscript"
+  }
+}
