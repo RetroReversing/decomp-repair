@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "literal_address_local_initializer",
+  "families": [
+    "literal_address_local_initializer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 103,
+  "description": "A pointer local given a fixed ROM or RAM address by a later statement, `char *p; ... p = (char *)((void *)0x03005030);`, written as its declaration's initializer: the original set it at the function's head, and agbcc then keeps the address in a saved register loaded before the first statements. Only when nothing between the declaration and the assignment names the local and no block opens there. Case: a GBA object setup of 32 instructions (old_agbcc -O2): 460 -> 245, then 0 with thumb_rom_word_table_literal_array and assignment_at_use.",
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*(?:(?:unsigned|signed|struct)\\s+)?@IDENT@\\s*\\*+\\s*)(?P<name>@IDENT@)\\s*;(?P<mid>(?:(?!\\b(?P=name)\\b)[^{}])*?)\\n[ \\t]*(?P=name)\\s*=\\s*(?P<value>(?:\\(|(?=0[xX]))[()\\w* \\t]*?\\b0[xX]0[2389][0-9A-Fa-f]{6}[ \\t)]*)\\s*;",
+      "replace": "{decl}{name} = {value};{mid}"
+    }
+  ],
+  "children": {
+    "all": "literal_address_local_initializer"
+  }
+}
