@@ -1254,3 +1254,22 @@ fn two_literal_counters_and_two_bodies_become_one_unit_counter_loop() {
     let got = applied("unrolled_twice_literal_counters_unit_for", source, "");
     assert!(got[0].1.contains("for (j = 0; j < 16; j++, p++) {\n        v = g(") && got[0].1.contains("*p = v;") && !got[0].1.contains("k"), "{}", got[0].1);
 }
+
+#[test]
+fn a_later_site_agrees_with_what_an_earlier_one_captured() {
+    // the row pointer's assignment names the table and stride; the uses and the extern follow them
+    let rule = rule_of(
+        r#"{"match": "^[ \\t]*(?P<row>\\w+) = &(?P<t>\\w+)\\[(?P<i>\\w+) \\* (?P<k>\\d+)\\];\\n", "replace": "", "drop_unused": ["row"], "must_vanish": ["row"]},
+           {"match": "\\b@SAME:row@\\[(?P<x>[^\\[\\]]+)\\]", "replace": "{same:t}[{same:i}][{x}]"},
+           {"in": "declarations", "match": "\\bs32 @SAME:t@\\[\\];", "replace": "s32 {same:t}[][{same:k}];"}"#,
+    );
+    let source = "extern s32 T[];\nextern s32 U[];\nvoid f(s32 a) {\n    s32 *row;\n    row = &T[a * 100];\n    row[0] = U[1] + row[a - 1];\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].1, "extern s32 T[][100];\nextern s32 U[];\nvoid f(s32 a) {\n    T[a][0] = U[1] + T[a][a - 1];\n}\n");
+    // no earlier edit captured the name: the later sites have nothing to agree with
+    assert!(rule.apply("extern s32 T[];\nvoid f(s32 a) {\n    T[0] = a;\n}\n", "f", "", "").is_empty());
+
+    refused(&with_site(r#"{"match": "@SAME:v@ = 1;", "replace": "x;"}"#), "earlier site");
+    refused(&with_site(r#"{"match": "a = 1;", "replace": "{same:v};"}"#), "earlier site");
+}

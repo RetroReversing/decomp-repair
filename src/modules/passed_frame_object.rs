@@ -256,7 +256,7 @@ fn build(
     let record = if bytes { None } else { Some(fields(object, &inside, target)?) };
     // an unsized object is only the callee's when the draft never sets a member itself before passing it
     if !object.literal && !buffer {
-        let call = re(&format!(r"&\s*{instance}\b")).search(body, 0).and_then(|m| m[0])?;
+        let call = re(&format!(r"(?&)\s*{instance}\b")).search(body, 0).and_then(|m| m[0])?;
         for member in &members {
             let written = re(&format!(r"(?<![\w.>]){}\s*=(?!=)", member.name));
             if written.search(&body[..call], 0).is_some() {

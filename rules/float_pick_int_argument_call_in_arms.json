@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_pick_int_argument_call_in_arms",
+  "description": "A float local picked in if/else and passed as `(s32) v` to a callee declared int (`if (c) { v = g(); } else { v = 0.5f; } set(obj, (s32) v);`), where the target passes the float's bits (mfc1 $a1, $f0 / lui $a1, 0x3f00): the callee's last parameter is f32 and each arm makes the call (1068 -> 298 on an N64 effect updater, KMC 2.7.2 -g).",
+  "families": [
+    "float_pick_int_argument_call_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n{}]*)\\)[ \\t]*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}]+?);\\s*\\}[ \\t\\n]*else[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>-?\\d+\\.\\d*f?);\\s*\\}\\s*(?P<f>@IDENT@)\\((?P<pre>(?:[^();{}]*,[ \\t]*)?)\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*(?P=v)\\);",
+      "replace": "{i}if ({c}) {\n{i}    {f}({pre}{a});\n{i}} else {\n{i}    {f}({pre}{b});\n{i}}",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bvoid[ \\t]+@SAME:f@[ \\t]*\\([^;()]*?)\\b(?:int|s32)(?P<tail>[ \\t]*\\)[ \\t]*;)",
+      "replace": "{head}f32{tail}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "float_pick_int_argument_call_in_arms"
+  }
+}

@@ -309,6 +309,30 @@ fn fill_captures(text: &[char], captured: &[(String, Text)]) -> Text {
     out
 }
 
+/// `@SAME:name@` in `match`: the text an earlier site's edit captured in its group `name`, taken literally.
+pub const SAME_MATCH: &str = r"@SAME:([A-Za-z_]\w*)@";
+/// `{same:name}` in `replace`: that text.
+pub const SAME_TEXT: &str = r"\{same:([A-Za-z_]\w*)\}";
+
+/// `text` with each `slot` (one of the two above) written out from what earlier sites captured, escaped for a pattern
+/// when `literal` is off; `None` when no earlier edit captured the name, so the site has nothing to agree with.
+fn fill_same(text: &[char], slot: &str, bound: &[(String, Text)], pattern: bool) -> Option<Text> {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(slot), text, 0, text.len()) {
+        let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let value = &bound.iter().find(|(n, _)| *n == name)?.1;
+        out.extend_from_slice(&text[at..m[0].unwrap()]);
+        if pattern {
+            out.extend(escape(value));
+        } else {
+            out.extend_from_slice(value);
+        }
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&text[at..]);
+    Some(out)
+}
+
 /// `{type_of:name}` in `replace` or `declare`: what the named group of a `declared_as` or `member_declared_as` type read.
 pub const TYPE_CAPTURE: &str = r"\{type_of:([A-Za-z_]\w*)\}";
 
@@ -1186,8 +1210,20 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut declared: Vec<(usize, Text)> = vec![];
     // (the edit's start, a local the function must not use afterwards)
     let mut vanishing: Vec<(usize, Text)> = vec![];
+    // what each group of the edits made so far captured, the first one of a name: `@SAME:name@` and `{same:name}`
+    let mut bound: Vec<(String, Text)> = vec![];
     for (number, (pattern, site, site_template)) in compiled.iter().enumerate() {
         let earlier = taken.len();
+        let agreeing;
+        let pattern = if site.pattern.contains("@SAME:") {
+            let Some(written) = name_parameters(&cs(&site.pattern), &parameters) else { continue };
+            let Some(filled) = fill_same(&cs(&expand(&written.iter().collect::<String>())), SAME_MATCH, &bound, true) else { continue };
+            let Ok(filled) = Regex::new(&filled, MULTILINE) else { continue };
+            agreeing = filled;
+            &agreeing
+        } else {
+            pattern
+        };
         let spans: Vec<(usize, usize)> = match site.place {
             Place::Body => vec![(part.opening, part.end)],
             Place::Signature => signature.into_iter().collect(),
@@ -1329,6 +1365,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if !holds {
                 continue;
             }
+            let Some(site_template) = &fill_same(site_template, SAME_TEXT, &bound, false) else { continue };
             if !floats_hold(site_template, &captured) {
                 continue;
             }
@@ -1410,6 +1447,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 text.extend_from_slice(&declare[at..]);
                 declared.push((start, text));
+            }
+            for (name, &k) in names {
+                if let Some((a, b)) = hit[2 * k].zip(hit[2 * k + 1]) {
+                    let value = strip(&code_text[a..b]);
+                    if !value.is_empty() && !bound.iter().any(|(n, _)| n == name) {
+                        bound.push((name.clone(), value.to_vec()));
+                    }
+                }
             }
             found.push((start, hit[1].unwrap(), out));
             first_captured.push((start, captured));

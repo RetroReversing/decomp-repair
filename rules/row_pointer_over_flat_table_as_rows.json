@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "row_pointer_over_flat_table_as_rows",
+  "description": "A row pointer into a flat table (`row = &T[i * 100]; row[j] = row[j - 1];`, `extern s32 T[];`) as two-dimensional subscripts (`T[i][j]`, `extern s32 T[][100];`): the compiler works the row base out again for each use and keeps the index product in a register (1560 -> 0 on an N64 racing game's list insert, KMC 2.7.2 -g). Every use of the pointer and every assignment of it must be this one.",
+  "families": [
+    "row_pointer_over_flat_table_as_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<row>@IDENT@)[ \\t]*=[ \\t]*&(?P<t>@IDENT@)\\[[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\];[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{row}[ \\t]*="
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "row"
+      ],
+      "must_vanish": [
+        "row"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:row@[ \\t]*=[ \\t]*&@SAME:t@\\[[ \\t]*@SAME:i@[ \\t]*\\*[ \\t]*@SAME:k@[ \\t]*\\];[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>&])@SAME:row@\\[(?P<x>[^\\[\\]\\n]+)\\]",
+      "replace": "{same:t}[{same:i}][{x}]",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern[ \\t]+[A-Za-z_][\\w \\t*]*?[ \\t*]@SAME:t@\\[\\])(?=[ \\t]*[;,])",
+      "replace": "{head}[{same:k}]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "row_pointer_over_flat_table_as_rows"
+  }
+}
