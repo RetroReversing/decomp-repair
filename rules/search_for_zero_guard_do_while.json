@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "search_for_zero_guard_do_while",
+  "description": "A search `for (i = 0; i < n; i++) { ..return p; .. } return 0;` over an unsigned bound written as the guarded do-while `if (n == 0) return 0; i = 0; do { ..; i++; } while (i < n); return 0;`. The same iterations and results. agbcc keeps the guard as `cmp rN, #0` before the loop, where the `for` form compares the counter with the bound. A GBA object's inline free-slot search: 3090 -> 440.",
+  "archs": [
+    "arm"
+  ],
+  "families": [
+    "search_for_zero_guard_do_while"
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "(?P<nd>\\bu(?:8|16|32)\\s+(?P<n>@IDENT@)\\b[^{}]*?;\\s*)(?P<ty>\\bu(?:8|16|32)\\s*\\*\\s*)(?P<p>@IDENT@)\\s*=\\s*(?P<e>[A-Za-z_][\\w.>\\-]*)\\s*;(?P<mid>\\s*u(?:8|16|32)\\s+@IDENT@\\s*;\\s*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{(?P<body>@BODY@)\\}\\s*return\\s+(?P<r>0|NULL)\\s*;",
+      "replace": "{nd}{ty}{p};{mid}if ({n} == 0)\n        return {r};\n    {p} = {e};\n    {i} = 0;\n    do {{body}    {i}++;\n    } while ({i} < {n});\n    return {r};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<nd>\\bu(?:8|16|32)\\s+(?P<n>@IDENT@)\\b[^{}]*?;\\s*)(?P<ty>\\bu(?:8|16|32)\\s*\\*\\s*)(?P<p>@IDENT@)\\s*=\\s*(?P<e>[A-Za-z_][\\w.>\\-]*)\\s*;(?P<mid>\\s*u(?:8|16|32)\\s+@IDENT@\\s*;\\s*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{(?P<body>@BODY@)\\}\\s*return\\s+(?P<r>0|NULL)\\s*;",
+      "replace": "{nd}{ty}{p};{mid}if ({n} == 0)\n        return {r};\n    {p} = {e};\n    {i} = 0;\n    do {{body}    {i}++;\n    } while ({i} < {n});\n    return {r};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
+    },
+    {
+      "in": "helpers",
+      "match": "(?P<nd>\\bu(?:8|16|32)\\s+(?P<n>@IDENT@)\\b[^{}]*?;\\s*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{(?P<body>@BODY@)\\}\\s*return\\s+(?P<r>0|NULL)\\s*;",
+      "replace": "{nd}if ({n} == 0)\n        return {r};\n    {i} = 0;\n    do {{body}    {i}++;\n    } while ({i} < {n});\n    return {r};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<nd>\\bu(?:8|16|32)\\s+(?P<n>@IDENT@)\\b[^{}]*?;\\s*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;\\s*(?P=i)\\+\\+\\s*\\)\\s*\\{(?P<body>@BODY@)\\}\\s*return\\s+(?P<r>0|NULL)\\s*;",
+      "replace": "{nd}if ({n} == 0)\n        return {r};\n    {i} = 0;\n    do {{body}    {i}++;\n    } while ({i} < {n});\n    return {r};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "search_for_zero_guard_do_while"
+  }
+}
