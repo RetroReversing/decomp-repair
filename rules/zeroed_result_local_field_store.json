@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "zeroed_result_local_field_store",
+  "description": "A local stored into a field and returned at the end, `p->start = s; ...; return s;`, goes through a second result local declared zero: `s32 result = 0;` then `result = s; p->start = result; ...; return result;`. The target moves the value into $v0 before the store (`move $v0, $s2; sw $v0, 0x18($s0)`) where the plain local is stored from its saved register and copied to $v0 last; without the `= 0` the compiler folds the second local away. A bump allocator that records where a second cursor stood (KMC GCC 2.7.2 -O2 -g): 265 -> 0.",
+  "families": [
+    "zeroed_result_local_field_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<d>\\n[ \\t]*(?P<t>s32|u32)[ \\t]+(?P<v>@IDENT@)[ \\t]*;)(?P<a>(?:(?!\\bresult\\b)[\\s\\S])*?)(?P<ind>\\n[ \\t]*)(?P<p>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?P<m>(?:(?!\\bresult\\b)[^{}])*?)\\breturn[ \\t]+(?P=v)[ \\t]*;",
+      "replace": "{d}\n    {t} result = 0;{a}{ind}result = {v};{ind}{p} = result;{m}return result;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "zeroed_result_local_field_store",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}
