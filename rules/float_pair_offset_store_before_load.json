@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "float_pair_offset_store_before_load",
+  "description": "Two float literals stored in elements 0 and 1 of a local f32 vector just before a test of a pointer's member (`angle = p->angle; v[0] = 0.0f; v[1] = 1.0f; if (angle != 0) f(v, angle);`), where the target builds the constant, then loads the member, then does both stores: written as byte-offset stores `*(f32 *) ((u8 *) v + 0 * 4) = 0.0f;` with the member read directly in the test and the call (a copy no other line mentions, as m2c names one temporary per arm). GCC 2.7.2 takes an array element store and a member load through a pointer to be possibly the same memory, so the load stays on its source side of the stores; the cast store carries no such mark and the scheduler places the load itself. Both edits are needed (880 with stores alone, 240 with the copy moved below them, together 0 on a billboard matrix setup with four such switch arms, KMC GCC 2.7.2 -O2 -g). A second site rewrites the stores of the form that already reads the member in the test.",
+  "families": [
+    "float_pair_offset_store_before_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<load>@IDENT@->@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<vec>@IDENT@)\\[(?P<m>[01])\\][ \\t]*=[ \\t]*(?P<x>-?[0-9]+\\.[0-9]*f);[ \\t]*\\n[ \\t]*(?P=vec)\\[(?P<n>[01])\\][ \\t]*=[ \\t]*(?P<y>-?[0-9]+\\.[0-9]*f);[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*)(?P=tmp)(?P<open>[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{?[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*\\([ \\t]*(?P=vec)[ \\t]*,[ \\t]*)(?P=tmp)[ \\t]*\\)(?![\\s\\S]*?\\b(?P=tmp)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "vec",
+            "type": "f32 \\[[0-9]+\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[(=,!&|+*/<>-][ \\t]*{tmp}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}*(f32 *) ((u8 *) {vec} + {m} * 4) = {x};\n{lead}*(f32 *) ((u8 *) {vec} + {n} * 4) = {y};\n{test}{load}{open}{load})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<vec>@IDENT@)\\[(?P<m>[01])\\][ \\t]*=[ \\t]*(?P<x>-?[0-9]+\\.[0-9]*f);[ \\t]*\\n[ \\t]*(?P=vec)\\[(?P<n>[01])\\][ \\t]*=[ \\t]*(?P<y>-?[0-9]+\\.[0-9]*f);[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*@IDENT@->)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "vec",
+            "type": "f32 \\[[0-9]+\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(f32 *) ((u8 *) {vec} + {m} * 4) = {x};\n{lead}*(f32 *) ((u8 *) {vec} + {n} * 4) = {y};\n{test}"
+    }
+  ],
+  "children": {
+    "all": "float_pair_offset_store_before_load"
+  }
+}
