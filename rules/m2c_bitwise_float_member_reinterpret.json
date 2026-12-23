@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_bitwise_float_member_reinterpret",
+  "description": "m2c reads a word it also uses as a float through `M2C_BITWISE(f32, p->m)` or `M2C_BITWISE(f32, M2C_FIELD(p, s32 *, K))`, which the draft's macro turns into an integer-to-float conversion (`lwc1; cvt.s.w`) where the target only loads the float: written as a reinterpreting read of the same address, `*(f32 *)&p->m` / `M2C_FIELD(p, f32 *, K)`. A record view (m2c_field_record_view) types the word `s32` because it is also OR-tested against zero, which keeps its `lw`. Case: a 315-instruction N64 rigid-body step (KMC GCC 2.7.2 -O2 -g), six damping factors, 784 -> 184 on the library's chain.",
+  "families": [
+    "m2c_bitwise_float_member_reinterpret"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "M2C_BITWISE\\(f32, (?P<e>\\(\\(\\(@IDENT@ \\*\\) @IDENT@\\)->\\w+\\))\\)",
+      "replace": "(*(f32 *)&{e})"
+    },
+    {
+      "match": "M2C_BITWISE\\(f32, M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\)\\)",
+      "replace": "M2C_FIELD({p}, f32 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_bitwise_float_member_reinterpret"
+  }
+}
