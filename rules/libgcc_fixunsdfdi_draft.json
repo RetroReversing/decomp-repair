@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "libgcc_fixunsdfdi_draft",
+  "description": "libgcc2's __fixunsdfdi (double to unsigned 64-bit) as m2c drafts it: a 32-bit result, the high word lost, __cmpdi2 and __floatdidf written as calls and the halved second conversion. The whole body becomes libgcc2's own source returning `unsigned long long`, which SN GCC 2.8.1 (-G0 -mips3 -mgp32 -mfp32 -O2, or -mips3 -O2) compiles to the library's bytes (3670 -> 0 from the tuned draft of a 116-instruction routine in an N64 game).",
+  "families": [
+    "libgcc_fixunsdfdi_draft"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\b(?:s32|u32|int)\\b",
+      "replace": "unsigned long long"
+    },
+    {
+      "match": "if \\(\\s*(?P<a>@PARAM0@) < 0(?:\\.0)?\\s*\\)\\s*\\{\\s*return 0;\\s*\\}[\\s\\S]*?=\\s*(?P=a)\\s*\\*\\s*(?:2\\.3283064365386963e-10|D_\\w+)\\s*;[\\s\\S]*?\\w+\\(\\s*\\w+\\s*,\\s*0U?\\s*,\\s*0\\s*,\\s*0U?\\s*\\)\\s*>\\s*0\\s*\\)[\\s\\S]*?2\\.0\\s*\\*\\s*\\w+\\([\\s\\S]*?<\\s*0\\.0\\s*\\)[\\s\\S]*?return[ \\t]+\\w+\\s*;",
+      "replace": "double repair_high;\n    unsigned long long repair_word;\n\n    if ({a} < 0)\n        return 0;\n    repair_high = {a} / (((unsigned long long) 1) << 32);\n    repair_word = (unsigned int) repair_high;\n    repair_word <<= 32;\n    {a} -= (double) repair_word;\n    if ({a} < 0)\n        repair_word -= (unsigned int) (-{a});\n    else\n        repair_word += (unsigned int) {a};\n    return repair_word;"
+    }
+  ],
+  "children": {
+    "all": "libgcc_fixunsdfdi_draft",
+    "require_all_sites": true
+  }
+}
