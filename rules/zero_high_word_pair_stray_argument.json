@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "zero_high_word_pair_stray_argument",
+  "description": "An object initialiser m2c drafted with three slips (SN GCC, N64, a 79-instruction sprite setup: 520 -> 0 together; alone 475, 105 and 715). (1) Two word stores `0` then `K` at N and N+4 where the target builds the pair in registers, the zero first (`addiu $v0, $zero, 0x0; lui $v1; sw $v0; sw $v1`): one 64-bit store of K. (2) A call passing a stale local or parameter as its third of four arguments where the target loads the fourth's literal into $a2: the argument is not there. (3) Two stores of one constant interleaved with two stores of a computed value through the same pointer, at four different offsets: the constant stores move below the value stores.",
+  "families": [
+    "zero_high_word_pair_stray_argument",
+    "zero_high_word_pair_stray_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, 0x(?P<h>[0-9A-Fa-f]*)(?P<n>[08])\\) = 0;\\s*M2C_FIELD\\((?P=p), s32 \\*, 0x(?P=h)[4Cc]\\) = 0x(?P<k>[0-9A-Fa-f]{1,8});",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu \\$\\w+, \\$zero, 0x0|li \\$\\w+, 0x0)\\n(?:lui \\$\\w+, \\(0x{k} >> 16\\)|addiu \\$\\w+, \\$zero, 0x{k}|li \\$\\w+, 0x{k})$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, long long *, 0x{h}{n}) = 0x{k}LL;"
+    },
+    {
+      "match": "\\b(?P<call>@IDENT@)\\((?P<a>[^,()\\n]+), (?P<b>[^,()\\n]+), (?P<x>@IDENT@), 0x(?P<k>[0-9A-Fa-f]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {call}\\n(?:addiu \\$a2, \\$zero, 0x{k}|li \\$a2, 0x{k})$"
+        }
+      ],
+      "replace": "{call}({a}, {b}, 0x{k});"
+    },
+    {
+      "match": "^(?P<first>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), (?P<t>s8|s16|s32) \\*, (?P<o1>0x[0-9A-Fa-f]+)\\) = (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n)(?P<value>[ \\t]*(?P<v>@IDENT@) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<o2>0x[0-9A-Fa-f]+)\\) = (?P=v);\\n)(?P<second>[ \\t]*M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<o3>0x[0-9A-Fa-f]+)\\) = (?P=k);\\n)(?P<last>[ \\t]*M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<o4>0x[0-9A-Fa-f]+)\\) = (?P=v);\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "o1",
+            "from": [
+              "o2",
+              "o4"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o3",
+            "from": [
+              "o1",
+              "o2",
+              "o4"
+            ]
+          }
+        }
+      ],
+      "replace": "{value}{last}{first}{second}"
+    }
+  ],
+  "children": {
+    "all": "zero_high_word_pair_stray_argument",
+    "each": {
+      "family": "zero_high_word_pair_stray_argument_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
