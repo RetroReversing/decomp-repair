@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "symbol_cursor_counter_subscript",
+  "description": "A cursor set to a global table's address and stepped by one element per pass beside a counter from 0 (`cur = &T; ... if (i < n) { ... *cur ...; cur += 1; i += 1; }`, or stepped first and read `cur[-1]`), read once, written as the counter's subscript `((X **)&T)[i]`: the compiler strength-reduces it back to a cursor and puts its set-up and step where the source indexing does. Same meaning. Case: an N64 list walk (32 instructions, SN GCC 2.8.1 -G0 -mips3 -O2): after loop_else_break and cursor_advance_first from the draft, 415 -> 0.",
+  "families": [
+    "symbol_cursor_counter_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*&(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<a>(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?\\b(?:if|while)[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*<(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=cur)[ \\t]*\\+=[ \\t]*1[ \\t]*;(?P<b>(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?)\\b(?P=cur)\\[-1\\](?P<c>(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?\\b(?P=i)[ \\t]*(?:\\+=[ \\t]*1[ \\t]*;|\\+\\+)(?:(?!\\b(?P=cur)\\b)[\\s\\S])*)\\Z",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?P<t>\\w+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{i}[ \\t]*=[ \\t]*0[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "{a}{b}(({type_of:t})&{sym})[{i}]{c}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*&(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<a>(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?\\b(?:if|while)[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*<(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?)\\*(?P=cur)\\b(?P<b>(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?)\\n[ \\t]*(?P=cur)[ \\t]*\\+=[ \\t]*1[ \\t]*;(?P<c>(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?\\b(?P=i)[ \\t]*(?:\\+=[ \\t]*1[ \\t]*;|\\+\\+)(?:(?!\\b(?P=cur)\\b)[\\s\\S])*)\\Z",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?P<t>\\w+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{i}[ \\t]*=[ \\t]*0[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "{a}(({type_of:t})&{sym})[{i}]{b}{c}"
+    }
+  ],
+  "children": {
+    "all": "symbol_cursor_counter_subscript"
+  }
+}
