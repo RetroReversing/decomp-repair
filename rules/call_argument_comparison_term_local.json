@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "call_argument_comparison_term_local",
+  "description": "A call argument that adds a parenthesized comparison to a local, `f(a, (x != K) + i);`, with the comparison held in a block local first: `{ int flag_term = (x != K); f(a, flag_term + i); }`. The compiler then loads and tests x before the call's other address arguments are formed, so loop-invariant address halves are hoisted in the target's order. SN GCC 2.8.1 (-G0 -mips3 -O2), a 194-instruction N64 panel drawer whose second loop formats a row number: 1870 -> 1655 alone, and 355 -> 140 with the other argument local of the same function.",
+  "families": [
+    "call_argument_comparison_term_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sltu",
+        "sltiu",
+        "slt",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>\\n[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;{}]*,)[ \\t]*\\([ \\t]*(?P<a>[^;{}()=!<>]+?)[ \\t]*(?P<op>==|!=|<|>)[ \\t]*(?P<b>[^;{}()=!<>]+?)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{ int flag_term = ({a} {op} {b}); {f}({args} flag_term + {c}); }"
+    }
+  ],
+  "children": {
+    "all": "call_argument_comparison_term_local"
+  }
+}
