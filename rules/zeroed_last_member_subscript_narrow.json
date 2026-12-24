@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "zeroed_last_member_subscript_narrow",
+  "description": "The `u16` sibling of zeroed_saved_member_subscript_local, for one array member only: the member of the body's last `x.m[0]` / `p->m[0]` is subscripted through `u16 index = 0;` everywhere. GCC 2.7.2 keeps the local's set (`addu $sN, $zero, $zero`, never read again) and folds every `m[index]` to `m[0]`, also after a join, where an `s32` index leaves `sll; addu` behind; the other members keep their literal 0, as indexing them changes which call arms merge. Taken only where the target zeroes a saved register that only its save and restore name. Case: a 316-instruction N64 HUD entry drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 336 -> 0.",
+  "families": [
+    "zeroed_last_member_subscript_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addu",
+          "argc": 3,
+          "arg1": "$zero",
+          "arg2": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{(?P<nl>[ \\t]*\\n)(?P<lead>(?:    |\\t))(?=[A-Za-z_])(?=[\\s\\S]*(?:\\.|->)(?P<m>@IDENT@)\\[\\s*0\\s*\\])",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$s[0-7]), \\$zero, \\$zero$(?![\\s\\S]*^(?!(?:sw|lw) (?P=r), )[^\\n]*(?P=r)\\b)"
+        }
+      ],
+      "replace": "{{nl}{lead}u16 index = 0;\n{lead}"
+    },
+    {
+      "match": "(?P<op>\\.|->)(?P<last>@SAME:m@)\\[\\s*0\\s*\\]",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$s[0-7]), \\$zero, \\$zero$(?![\\s\\S]*^(?!(?:sw|lw) (?P=r), )[^\\n]*(?P=r)\\b)"
+        }
+      ],
+      "replace": "{op}{last}[index]"
+    }
+  ],
+  "children": {
+    "all": "zeroed_last_member_subscript_narrow"
+  }
+}
