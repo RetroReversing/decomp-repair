@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "default_override_operand_ternary",
+  "description": "A local given a literal and overwritten under a test, then read once as the first operand of the next statement (`v = -0.5; if (c) { v = 0.5; } n = (s32) (v + q);`), written as the conditional where it is read, `n = (s32) (((c) ? 0.5 : -0.5) + q);`, and the local dropped (libm's ROUND macro). The local is declared in the body and named nowhere else, so the value is the same. KMC GCC 2.7.2 -O1, a 38-instruction cosine: 835 -> 510 alone on m2c's draft, then double_literal_global reaches 0.",
+  "families": [
+    "default_override_operand_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:f32|f64|float|double|s32|u32|int)[ \\t]+(?P<var>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<between>(?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^{}])*?)(?<![\\w.>])(?P=var)\\s*=\\s*(?P<k>\\(?\\s*-?\\s*\\d+(?:\\.\\d*)?(?:[eE][-+]?\\d+)?[fF]?\\s*\\)?)\\s*;\\s*if\\s*\\(\\s*(?P<cond>(?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^;{}])+?)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P<w>@IDENT@|\\(?\\s*-?\\s*\\d+(?:\\.\\d*)?(?:[eE][-+]?\\d+)?[fF]?\\s*\\)?)\\s*;\\s*\\}\\s*(?P<pre>[A-Za-z_](?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^;{}])*?\\(\\s*)(?<![\\w.>])(?P=var)(?=\\s*[-+*/](?![-+=>]))(?P<post>(?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^;{}])*;)(?![\\s\\S]*(?<![\\w.>])(?P=var)(?!\\w))",
+      "replace": "{lead}{between:strip}\n{lead}{pre}(({cond}) ? {w:strip} : {k:strip}){post}"
+    }
+  ],
+  "children": {
+    "all": "default_override_operand_ternary"
+  }
+}
