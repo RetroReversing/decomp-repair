@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "byte_load_call_copy_narrow_index",
+  "description": "An m2c draft keeps a loaded byte in one `s32` local, compares and indexes with it, and copies it to a second local only at the head of the `if` arm, though the other arm passes that second local to a call (read uninitialised there). The source loaded the byte into the call's argument first and copied it to an `s16` local for the test and the index: `w = *(u8 *) ..; v = w; if (v < N) { .. } else { f(w, ..); }`. SN GCC 2.8.1 then loads into `$a0` and copies with `move $a1, $a0`. A `u8` local compares with `sltiu`, an `s32` one is propagated away. Case: an N64 slot label drawer (94 instructions, sn-n64-281 -G0 -mips3 -O2), 105 -> 0.",
+  "families": ["byte_load_call_copy_narrow_index"],
+  "archs": ["mips"],
+  "gate": [{"asm_has": ["lbu"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\n)(?P<ind>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<load>\\*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[^;\\n]*);[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?![\\s\\S]*?\\b(?P=v)[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=)))",
+      "where": [
+        {"declared_type": {"group": "w", "kind": "integer"}},
+        {"body_before": {"lacks": "\\b{w}[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)?=(?!=))"}}
+      ],
+      "replace": "{lead}s16 {v};{mid}{ind}{w} = {load};\n{ind}{v} = {w};\n{test}"
+    }
+  ],
+  "children": {"all": "byte_load_call_copy_narrow_index"}
+}
