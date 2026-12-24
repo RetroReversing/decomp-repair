@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "decimal_digit_step_staged",
+  "description": "A decimal accumulation `n = n * 10 - '0' + c` with the biased product staged in a block local, `{ s32 step = n * 10 - '0'; n = step + c; }`: KMC GCC 2.7.2 otherwise either moves the -48 onto the digit (the one-expression spelling) or writes the product straight into n's register (two statements on n). The target forms the product and bias in a scratch register and adds the digit into n. Case: an N64 printf-style formatter at -O1, width and precision loops, 50 -> 0 with both loops in one child (25 each alone).",
+  "families": [
+    "decimal_digit_step_staged",
+    "decimal_digit_step_staged_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P=n) \\* (?:10|0xA) - (?P<z>'[^'\\n]*'|0x30|48|[ ]{3})(?![\\w]);[ \\t]*\\n[ \\t]*(?P=n) \\+= (?P<t>(?:\\((?:s8|s32)\\)[ \\t]*)?\\*?@IDENT@(?:\\+\\+)?);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 digit_step = {n} * 10 - {z}; {n} = digit_step + {t}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\(*(?P=n) \\* (?:10|0xA)\\)? - (?P<z>'[^'\\n]*'|0x30|48|[ ]{3})\\)? \\+ (?P<t>(?:\\((?:s8|s32)\\)[ \\t]*)?\\*?@IDENT@(?:\\+\\+)?);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 digit_step = {n} * 10 - {z}; {n} = digit_step + {t}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\(?(?P=n) \\* (?:10|0xA)\\)? \\+ (?P<t>(?:\\((?:s8|s32)\\)[ \\t]*)?\\*?@IDENT@(?:\\+\\+)?) - (?P<z>'[^'\\n]*'|0x30|48|[ ]{3})(?![\\w]);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 digit_step = {n} * 10 - {z}; {n} = digit_step + {t}; }"
+    }
+  ],
+  "children": {
+    "all": "decimal_digit_step_staged",
+    "each": {
+      "family": "decimal_digit_step_staged_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
