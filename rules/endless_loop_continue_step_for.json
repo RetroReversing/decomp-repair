@@ -1,0 +1,29 @@
+{
+ "schema": 1,
+ "id": "endless_loop_continue_step_for",
+ "description": "An endless loop started by `i = K;` whose every `continue` is written `i++; continue;` and whose body ends in `break;`, written `for (i = K;; i++) { ... continue; ... break; }`. The same program; GCC 2.8.1 puts the step in each branch-likely's slot and lays the exit test where the game has it. Offered for one, two or three such continues and no other step of `i`. Case: a 79-instruction N64 free-slot search (sn-n64-281 -mfp64): 660 -> 0 from the while form, 980 -> 320 (then `tail_exit_guard_first` to 0) with the positive guard after the loop.",
+ "families": [
+  "endless_loop_continue_step_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 93,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?:while\\s*\\(\\s*1\\s*\\)|for\\s*\\(\\s*;\\s*;\\s*\\))\\s*\\{(?P<b0>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*continue\\s*;(?P<b1>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*continue\\s*;(?P<b2>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*continue\\s*;(?P<e>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?\\bbreak\\s*;[ \\t]*\\n)(?P<close>(?P=lead)\\})",
+   "replace": "{lead}for ({i} = {k};; {i}++) {{b0}continue;{b1}continue;{b2}continue;{e}{close}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?:while\\s*\\(\\s*1\\s*\\)|for\\s*\\(\\s*;\\s*;\\s*\\))\\s*\\{(?P<b0>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*continue\\s*;(?P<b1>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*continue\\s*;(?P<e>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?\\bbreak\\s*;[ \\t]*\\n)(?P<close>(?P=lead)\\})",
+   "replace": "{lead}for ({i} = {k};; {i}++) {{b0}continue;{b1}continue;{e}{close}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?:while\\s*\\(\\s*1\\s*\\)|for\\s*\\(\\s*;\\s*;\\s*\\))\\s*\\{(?P<b0>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*continue\\s*;(?P<e>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?\\bbreak\\s*;[ \\t]*\\n)(?P<close>(?P=lead)\\})",
+   "replace": "{lead}for ({i} = {k};; {i}++) {{b0}continue;{e}{close}"
+  }
+ ],
+ "children": {
+  "all": "endless_loop_continue_step_for"
+ }
+}
