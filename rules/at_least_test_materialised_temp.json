@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "at_least_test_materialised_temp",
+  "families": ["at_least_test_materialised_temp"],
+  "description": "An `if (x >= K)` test that the target computes as a value before branching on it (`slti r, x, K; xori r, r, 1; beqz r`), where the plain test gives `slti; bnez`. GCC makes the value when the comparison is the result of an inline helper or a temporary, `if (({ s32 t = x >= K; t; }))`; the same program. SN GCC 2.8.1 N64 score tally (the source was an inline `>= 6` helper): 1130 -> 830, the child's score equal to the hand-written inline helper's.",
+  "archs": ["mips"],
+  "order": 400,
+  "gate": [{"asm_has": ["xori"]}],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?:\\}[ \\t]*else[ \\t]+)?if[ \\t]*\\()(?P<lhs>[A-Za-z_][\\w.>-]*)[ \\t]*>=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)(?P<tail>[ \\t]*\\{)",
+      "where": [
+        {"asm_matches": "^slti (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{k}\\nxori \\$\\w+, (?P=r), (?:0x)?1$"}
+      ],
+      "replace": "{head}({ s32 __repair_at_least = {lhs} >= {k}; __repair_at_least; })){tail}"
+    }
+  ],
+  "children": {"each": {"family": "at_least_test_materialised_temp", "max": 8}}
+}
