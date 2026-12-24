@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_limit_circular_copy",
+  "description": "A counted loop that also subscripts a table with its own limit (`for (i = 0; total - 1 > i; i++) buf[i] = t[i] ^ t[total - 1];`), where the target works the limit's element out again on every pass (`adds r0, r5, r3; ldrb`) and loop.c lifts that load, or its address, in front of ours. The limit is a local that the body copies into another at its start and gets back at its end, each in a one-shot loop, so it is set in the loop and nothing that reads it is invariant; both copies are one register. The guard keeps the draft's operand order and the latch gets `++i < n`. The limit is a local the loop never takes the address of, less a constant. GBA, old_agbcc -mthumb-interwork -O2, a packet decoder: 190 -> 0.",
+  "families": [
+    "thumb_loop_limit_circular_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 701,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<t>@IDENT@) - (?P<c>\\d+) > (?P<i>@IDENT@)[ \\t]*\\)[ \\t]*\\{\\s*(?P<l>@IDENT@):[ \\t]*;?[ \\t]*\\{(?P<pre>(?:(?!(?P=t)\\b)[^{}])*?\\[[ \\t]*)(?P=t) - (?P=c)(?P<post>[ \\t]*\\](?:(?!(?P=t)\\b)[^{}])*)\\}\\s*if[ \\t]*\\([ \\t]*\\+\\+(?P=i) < (?P=t) - (?P=c)[ \\t]*\\)[ \\t]*goto (?P=l);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int|u16|s16|u8|s8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s32|int|u32|u16|s16|u8|s8"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\bcontinue\\b|(?<!&)&[ \\t]*{t}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{ int __n = {t} - {c}; if (__n > {i}) { do { int __k; do { __k = __n; } while (0); {{pre}__k{post}} do { __n = __k; } while (0); } while (++{i} < __n); } }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<from>\\d+)[ \\t]*;[ \\t]*(?P<t>@IDENT@) - (?P<c>\\d+) > (?P=i)[ \\t]*;[ \\t]*(?:(?P=i)\\+\\+|\\+\\+(?P=i))[ \\t]*\\)[ \\t]*\\{(?P<pre>(?:(?!(?P=t)\\b)[^{}])*?\\[[ \\t]*)(?P=t) - (?P=c)(?P<post>[ \\t]*\\](?:(?!(?P=t)\\b)[^{}])*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int|u16|s16|u8|s8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s32|int|u32|u16|s16|u8|s8"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\bcontinue\\b|(?<!&)&[ \\t]*{t}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = {from};\n{lead}{ int __n = {t} - {c}; if (__n > {i}) { do { int __k; do { __k = __n; } while (0); {{pre}__k{post}} do { __n = __k; } while (0); } while (++{i} < __n); } }"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_limit_circular_copy"
+  }
+}

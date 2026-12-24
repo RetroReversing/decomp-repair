@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "thumb_record_pair_setter_inlines",
+  "description": "A screen routine that reads two words of a global record, stores each with an all-ones halfword when it is not 0, and then stores one constant to two byte members (`R.lo = 0x1F; R.hi = 0x1F;`), and later stores 0 to a halfword before the same pair: the target has the constant in its register before the two words are read, and in front of the 0. The pair was written by a small private inline that takes the record and the constant, called from two more, so each constant is an argument and loads before the arguments after it. A child writes the three helpers under the record's extern and both runs as calls. The two word locals must be read nowhere afterwards. GBA, old_agbcc -mthumb-interwork -O2, a fade routine: 2485 -> 2220, then thumb_wait_flag_dead_reset 10.",
+  "families": [
+    "thumb_record_pair_setter_inlines"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 707,
+  "sites": [
+    {
+      "match": "\\b(?P<a>@IDENT@) = (?P<R>@IDENT@)\\.(?P<ma>@IDENT@);\\s*(?P<b>@IDENT@) = (?P=R)\\.(?P<mb>@IDENT@);\\s*if \\((?P=a)(?: != 0)?\\) \\{\\s*(?P=R)\\.(?P<sa>@IDENT@) = (?P=a);\\s*(?P=R)\\.(?P<fa>@IDENT@) = 0xFFFF;\\s*\\}\\s*if \\((?P=b)(?: != 0)?\\) \\{\\s*(?P=R)\\.(?P<sb>@IDENT@) = (?P=b);\\s*(?P=R)\\.(?P<fb>@IDENT@) = 0xFFFF;\\s*\\}\\s*(?P=R)\\.(?P<lo>@IDENT@) = (?P<k>0x[0-9A-F]+|\\d+);\\s*(?P=R)\\.(?P<hi>@IDENT@) = (?P=k);",
+      "required": true,
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32|int|u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32|int|u32"
+          }
+        }
+      ],
+      "replace": "__set_{lo}_guarded(&{R}, {k}, {R}.{ma}, {R}.{mb});"
+    },
+    {
+      "match": "\\b@SAME:R@\\.(?P<z>@IDENT@) = 0;\\s*@SAME:R@\\.@SAME:lo@ = (?P<k2>0x[0-9A-F]+|\\d+);\\s*@SAME:R@\\.@SAME:hi@ = (?P=k2);",
+      "required": true,
+      "replace": "__set_{same:lo}_after(&{same:R}, {k2}, 0);"
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern (?P<T>@IDENT@) @SAME:R@;",
+      "required": true,
+      "replace": "extern {T} {same:R};\nstatic inline void __set_{same:lo}({T} *s, int v) { s->{same:lo} = v; s->{same:hi} = v; }\nstatic inline void __set_{same:lo}_guarded({T} *s, int v, s32 a, s32 b) {\n    if (a != 0) { s->{same:sa} = a; s->{same:fa} = 0xFFFF; }\n    if (b != 0) { s->{same:sb} = b; s->{same:fb} = 0xFFFF; }\n    __set_{same:lo}(s, v);\n}\nstatic inline void __set_{same:lo}_after({T} *s, int v, int z) { s->{same:z} = z; __set_{same:lo}(s, v); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_record_pair_setter_inlines"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_copy_deep_weight",
+  "description": "A resolved handle a call returns and a long block then reads (`o = spawnEffect(x, y, kind);` ... `o->sprite->f2 = 0;` ...), where the target keeps it in r0 and ours copies it out first (`adds r3, r0, #0`) with register rows after it: the result goes to a local of its own and the pointer is copied from it inside twelve one-shot loops. The pointer lives in one block, so local-alloc decides by references over life, and each loop level counts the copy again; up to eight levels change nothing. The pointer starts at 0, which the target's weight needs too; so it must be declared without a value and not be mentioned before the call. The copy compiles to no instruction. GBA, old_agbcc -mthumb-interwork -O2, a hit handler: 1025 -> 10 (1025 without the start value).",
+  "families": [
+    "thumb_call_result_copy_deep_weight"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 702,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = (?P<call>(?!sizeof\\b)@IDENT@@PARENS@);(?=[^;{}]*\\b(?P=o)->[^;{}]*;[^;{}]*\\b(?P=o)->)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "(?P<kind>\\w[\\w ]* \\*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\*[ \\t]*{o}[ \\t]*[,;]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!\\*)\\b{o}\\b"
+          }
+        }
+      ],
+      "declare": "{type_of:kind}__held_{o}; {o} = 0;",
+      "replace": "{lead}__held_{o} = {call};\n{lead}do { do { do { do { do { do { do { do { do { do { do { do { {o} = __held_{o}; } while (0); } while (0); } while (0); } while (0); } while (0); } while (0); } while (0); } while (0); } while (0); } while (0); } while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_call_result_copy_deep_weight",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

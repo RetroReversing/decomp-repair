@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_guard_helper_takes_tested_global",
+  "description": "A private inline that tests a byte global and then indexes by it again (`static inline s32 rankOf(void) { if (*(volatile u8 *) &G < 14) { if (T[G][2].score <= X) return -1; return 0; } return 0; }`), where the target loads the global once for the range test and again for the index, and builds the -1/0 result in the compare's own register: the test reads the helper's parameter, which the call gives the global, the index keeps reading the global, and the two returns are one conditional. GBA, old_agbcc -mthumb-interwork -O2, a high score table insert: 2280 -> 40.",
+  "families": [
+    "thumb_guard_helper_takes_tested_global"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 708,
+  "sites": [
+    {
+      "match": "(?<![\\w.])(?P<fn>@IDENT@)\\(\\)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{fn}\\b"
+          }
+        },
+        {
+          "helper_like": {
+            "group": "fn",
+            "definition": "\\((?:void)?\\) \\{ ?if \\(\\*\\(volatile u8 \\*\\) ?&(?P<G>\\w+) .*"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{fn}({type_of:G})"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "\\b@SAME:fn@\\((?:void)?\\)(?P<o>\\s*\\{\\s*if \\()\\*\\(volatile u8 \\*\\)[ \\t]*&(?P<G2>@IDENT@)(?P<cmp> <=? (?:0x[0-9A-Fa-f]+|\\d+)\\)) \\{\\s*if \\((?P<c>[^;{}]*)\\)\\s*return (?P<x>-?\\d+);\\s*return (?P<y>-?\\d+);\\s*\\}\\s*return (?P=y);\\s*\\}",
+      "replace": "{same:fn}(u8 __v){o}__v{cmp} return {c} ? {x} : {y};\n    return {y};\n}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guard_helper_takes_tested_global"
+  }
+}
