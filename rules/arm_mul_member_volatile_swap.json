@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arm_mul_member_volatile_swap",
+  "description": "A product of two struct members, `p->a * p->b`, with the second read first through a volatile view and written first: `*(volatile __typeof__(p->b) *)&(p->b) * p->a`. old_agbcc then loads that member first and keeps the product in the other member's register (ldrh r1; ldrb r0; muls r0, r1) instead of copying it (adds r1, r2; muls r1, r3; adds r0, r1). The program is unchanged. old_agbcc -mthumb-interwork -O2, a 316-instruction GBA draw loop with three copies of a buffer clear: 2250 -> 0, all sites together.",
+  "families": [
+    "arm_mul_member_volatile_swap"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "muls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>(?:=|\\(|,|\\+|return)\\s*)(?P<a>@IDENT@->@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?)\\s*\\*\\s*(?P<b>@IDENT@->@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?)(?P<tail>\\s*(?:[*;),+]))",
+      "replace": "{lead}*(volatile __typeof__({b}) *)&({b}) * {a}{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_mul_member_volatile_swap"
+  }
+}
