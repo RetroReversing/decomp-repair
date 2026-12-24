@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "repeated_last_argument_own_copy",
+  "description": "One integer local passed as the last two arguments (`gSPTextureRectangle(..., d, d)`) where the target keeps the second in its own register: the second argument is its own local, copied right after the first is computed (GCC 2.7.2 -g).",
+  "families": [
+    "repeated_last_argument_own_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": ",\\s*(?P<v>@IDENT@),\\s*(?P=v)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 {v}_again;",
+      "replace": ", {v}, {v}_again)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@SAME:v@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;",
+      "replace": "{lead}{w} = {e};\n{lead}{w}_again = {w};"
+    }
+  ],
+  "children": {
+    "all": "repeated_last_argument_own_copy",
+    "require_all_sites": true
+  }
+}
