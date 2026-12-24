@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "param_matrix_rows_local",
+  "description": "A parameter's two-dimensional member read by constant rows, p->mtx[1][j], through a row pointer set at the head of the function, `f32 (*__rows_mtx)[3] = p->mtx;`. KMC GCC 2.7.2 then walks that pointer in the inner loop (offsets 0, 0xC, 0x18, 0x24 from the member) and not the record. A vertex transform of an N64 collision routine: without it the permuter stalls at 765, with it the match follows.",
+  "families": [
+    "param_matrix_rows_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "\\b(?P<p>@PARAM0@)->(?P<m>@IDENT@)\\[[ \\t]*(?P<r>\\d+)[ \\t]*\\](?=[ \\t]*\\[)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<et>\\w+) \\[\\d+\\]\\[(?P<n>\\d+)\\]"
+          }
+        }
+      ],
+      "declare": "{type_of:et} (*__rows_{m})[{type_of:n}] = {p}->{m};",
+      "replace": "__rows_{m}[{r}]"
+    },
+    {
+      "match": "\\b(?P<p>@PARAM1@)->(?P<m>@IDENT@)\\[[ \\t]*(?P<r>\\d+)[ \\t]*\\](?=[ \\t]*\\[)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<et>\\w+) \\[\\d+\\]\\[(?P<n>\\d+)\\]"
+          }
+        }
+      ],
+      "declare": "{type_of:et} (*__rows_{m})[{type_of:n}] = {p}->{m};",
+      "replace": "__rows_{m}[{r}]"
+    }
+  ],
+  "children": {
+    "all": "param_matrix_rows_local"
+  }
+}

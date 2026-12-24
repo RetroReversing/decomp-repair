@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "pair_table_flat_subscript",
+  "description": "A table of pairs read through a counter, `extern s32 T[12][2];` with T[i][0] and T[i][1], written as the flat table the original read, (&T[0][0])[i * 2] and [i * 2 + 1]. KMC GCC 2.7.2 then steps two pointers, one at the table and one a word on, where the row form computes each address. A box-edge collision loop of an N64 game: 3137 -> 840 with -g, and the permuter takes it to 0 from there; without this step it stalls at 1886.",
+  "families": [
+    "pair_table_flat_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "\\b(?P<t>@IDENT@)\\[[ \\t]*(?P<i>[A-Za-z_]\\w*)[ \\t]*\\]\\[[ \\t]*0[ \\t]*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|f32) \\[\\d*\\]\\[2\\]"
+          }
+        }
+      ],
+      "replace": "(&{t}[0][0])[{i} * 2]"
+    },
+    {
+      "match": "\\b(?P<t>@IDENT@)\\[[ \\t]*(?P<i>[A-Za-z_]\\w*)[ \\t]*\\]\\[[ \\t]*1[ \\t]*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|f32) \\[\\d*\\]\\[2\\]"
+          }
+        }
+      ],
+      "replace": "(&{t}[0][0])[{i} * 2 + 1]"
+    }
+  ],
+  "children": {
+    "all": "pair_table_flat_subscript",
+    "require_all_sites": true
+  }
+}
