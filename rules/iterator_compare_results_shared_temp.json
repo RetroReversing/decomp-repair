@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "iterator_compare_results_shared_temp",
+  "description": "Iterator record results compared in different blocks of one function, `if (iter_dec(&cur).node == X)` in one and `if (cur.node == list_end(l).node)` in another, both assigned to one temporary record declared with the cursor: `Iter cur, tmp_cur;`, `(tmp_cur = iter_dec(&cur)).node` and `(tmp_cur = list_end(l)).node`. The two values then share one stack slot, where unnamed temporaries take separate ones and the frame comes out 8 bytes larger. Each half alone is no better. Case: a 76-instruction N64 list-menu event handler (SN GCC 2.8.1 -O2, the iterator a BLKmode `{ Node *node; char dummy[0]; }`): 160 -> 0.",
+  "families": ["iterator_compare_results_shared_temp"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@)[ \\t]+(?P<var>@IDENT@);[ \\t]*$(?=[\\s\\S]*?\\b(?P=var)\\.node\\b)",
+      "replace": "{lead}{type} {var}, tmp_{var};",
+      "companion": true
+    },
+    {
+      "match": "(?P<open>\\bif[ \\t]*\\()(?P<call>@IDENT@\\([ \\t]*&[ \\t]*@SAME:var@[ \\t]*\\))\\.node(?P<op>[ \\t]*(?:==|!=))",
+      "replace": "{open}(tmp_{same:var} = {call}).node{op}"
+    },
+    {
+      "match": "(?P<lhs>(?<![\\w.>])@SAME:var@\\.node[ \\t]*(?:==|!=)[ \\t]*)(?P<call>@IDENT@@PARENS@)\\.node\\b",
+      "replace": "{lhs}(tmp_{same:var} = {call}).node"
+    }
+  ],
+  "children": {"all": "iterator_compare_results_shared_temp"}
+}
