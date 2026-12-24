@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "local_byte_array_word_reads_pointer_local",
+  "description": "A local byte array compared or read as words inside a loop, `((s32 *) name)[k]`, read through a word pointer set before the loop, `name_words = (s32 *) name;` ... `name_words[k]`. Written as the cast, SN GCC 2.8.1 loads each word straight from the frame (`lw $v1, 0x10($sp)`); through the pointer it hoists the address into a register once and loads through it (`addiu $a1, $sp, 0x10` in the loop's entry, `lw $v1, ($a1)`, `lw $v1, 4($a1)`), which also moves the registers of the other invariants. Case: an N64 record lookup by an 8-byte name (67 instructions, -G0 -mips3 -O2), 615 -> 0.",
+  "families": ["local_byte_array_word_reads_pointer_local"],
+  "archs": ["mips"],
+  "order": 900,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>(?:for|while)\\s*\\([^{}]*\\)\\s*\\{[^{}]*?)\\(\\(\\s*(?P<word>s32|u32|int)\\s*\\*\\s*\\)\\s*(?P<name>@IDENT@)\\s*\\)\\s*\\[",
+      "where": [
+        {"declared_as": {"group": "name", "type": "(?:char|s8|u8|signed char|unsigned char) \\[[^\\]]+\\]"}}
+      ],
+      "declare": "{word} *{name}_words;",
+      "replace": "{lead}{name}_words = ({word} *) {name};\n{lead}{loop}{name}_words["
+    },
+    {
+      "match": "\\(\\(\\s*(?:s32|u32|int)\\s*\\*\\s*\\)\\s*@SAME:name@\\s*\\)\\s*\\[",
+      "replace": "{same:name}_words[",
+      "companion": true
+    }
+  ],
+  "children": {"all": "local_byte_array_word_reads_pointer_local"}
+}
