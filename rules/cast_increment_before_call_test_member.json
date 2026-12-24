@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "cast_increment_before_call_test_member",
+  "families": [
+    "cast_increment_before_call_test_member"
+  ],
+  "description": "A field increment through a cast, `(*(T *) ((u8 *) p + K))++;` or `M2C_FIELD(p, T *, K)++;`, just before an `if` whose test calls a function: written as a struct member, `((struct { u8 pad[K]; T v; } *) (p))->v++;`. A member store cannot alias a scalar global, so the call's argument loads are scheduled above it (target `move a0; lui; lw; addiu; jal; sh`), and the incremented value moves to the register the target uses. Same program. SN GCC 2.8.1 N64 score tally: 185 -> 5.",
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*\\((?P<t>[A-Za-z_]\\w*)[ \\t]*\\*\\)[ \\t]*\\(\\((?:u8|s8|char|unsigned char)[ \\t]*\\*\\)[ \\t]*(?P<p>[A-Za-z_]\\w*)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\)\\)\\+\\+;(?P<next>[ \\t]*\\n[ \\t]*if[ \\t]*\\([^;{}]*\\w[ \\t]*\\()",
+      "replace": "{lead}((struct { u8 __repair_pad[{k}]; {t} v; } *) ({p}))->v++;{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>[A-Za-z_]\\w*),[ \\t]*(?P<t>[A-Za-z_]\\w*)[ \\t]*\\*,[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\)\\+\\+;(?P<next>[ \\t]*\\n[ \\t]*if[ \\t]*\\([^;{}]*\\w[ \\t]*\\()",
+      "replace": "{lead}((struct { u8 __repair_pad[{k}]; {t} v; } *) ({p}))->v++;{next}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "cast_increment_before_call_test_member",
+      "max": 8
+    }
+  }
+}
