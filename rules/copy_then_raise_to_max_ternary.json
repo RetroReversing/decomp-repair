@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "copy_then_raise_to_max_ternary",
+  "description": "A float maximum written as a copy and a guarded raise, `v = a; if (v < b) { v = b; }`, written as the MAX macro's conditional, `v = (b > a) ? b : a;`. KMC GCC 2.7.2 then loads b before a and keeps the move in a branch-likely slot. Case: an N64 racing game's steering-response function (58 -> 18; the last 18 rows were a frame pad).",
+  "families": [
+    "copy_then_raise_to_max_ternary",
+    "copy_then_raise_to_max_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>[A-Za-z_][\\w.\\[\\]>-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<b>[A-Za-z_][\\w.\\[\\]>-]*)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=b)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "v",
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({b} > {a}) ? {b} : {a};"
+    }
+  ],
+  "children": {
+    "all": "copy_then_raise_to_max_ternary",
+    "each": {
+      "family": "copy_then_raise_to_max_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
