@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "debug_sign_split_clamp_line_join",
+  "description": "A sign-split clamp `if (v >= 0) { if (v > hi) { v = hi; } } else { if (v < lo) { v = lo; } }` written over several lines, joined onto one source line, for legacy MIPS debug builds (`-g`). KMC GCC 2.7.2 with -g writes a `.LN:` label per source line, and the KMC assembler pads a float compare that a label follows with one `nop` too many before the jump out of the arm. The original was a one-line macro. Case: a 359-instruction N64 function with three such clamps, 370 -> 0 under `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`; without -g the layouts compile alike. The function's profile must already have -g: this rule only lays the lines out.",
+  "families": [
+    "debug_sign_split_clamp_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<v>@IDENT@)\\s*>=\\s*(?P<z>0(?:\\.0f?)?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>\\s*(?P<hi>-?[\\w.]+)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=hi)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<lo>-?[\\w.]+)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=lo)\\s*;\\s*\\}\\s*\\}",
+      "replace": "if ({v} >= {z}) { if ({v} > {hi}) { {v} = {hi}; } } else { if ({v} < {lo}) { {v} = {lo}; } }"
+    }
+  ],
+  "children": {
+    "all": "debug_sign_split_clamp_line_join"
+  }
+}
