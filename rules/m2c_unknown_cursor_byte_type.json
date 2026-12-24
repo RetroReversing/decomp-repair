@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_cursor_byte_type",
+  "description": "m2c declares a cursor whose pointee it does not know `M2C_UNK *var_v1;` (a word) and steps it by the target's byte count, `var_v1 += 0x10;`, so C steps it by four times that and no later repair reads the right stride. The declaration becomes `char *`, two neighbouring cursors in one child and one cursor alone. Taken only when the target adds that count to the register m2c named the cursor after, and the cursor is never dereferenced as itself. An N64 menu's row set-up loop (SN GCC 2.8.1 -O2, 47 instructions, two cursors stepped by 0x10 and 0x20 beside a counter): with this, pointer_walk_to_index, counter_companion and held_symbol_pointer take the untouched draft to 0.",
+  "families": [
+    "m2c_unknown_cursor_byte_type"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*)M2C_UNK \\*(?P<p>var_(?P<r>[astv]\\d)(?:_\\d+)?);\\n(?P<g>[ \\t]*)M2C_UNK \\*(?P<q>var_(?P<s>[astv]\\d)(?:_\\d+)?);(?=[\\s\\S]*?\\n[ \\t]*(?P=p) \\+= (?P<x>0x)?(?P<k>[0-9A-F]*[02468ACE]);)(?=[\\s\\S]*?\\n[ \\t]*(?P=q) \\+= (?P<y>0x)?(?P<j>[0-9A-F]*[02468ACE]);)(?![\\s\\S]*(?:(?<![A-Za-z0-9_\\)]\\s)\\*\\s*(?P=p)\\b|\\b(?P=p)\\s*(?:\\[|->)))(?![\\s\\S]*(?:(?<![A-Za-z0-9_\\)]\\s)\\*\\s*(?P=q)\\b|\\b(?P=q)\\s*(?:\\[|->)))",
+      "replace": "{h}char *{p};\n{g}char *{q};",
+      "where": [
+        {
+          "asm_matches": "^addiu \\${r}, \\${r}, (?:0x)?{k}$"
+        },
+        {
+          "asm_matches": "^addiu \\${s}, \\${s}, (?:0x)?{j}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<h>[ \\t]*)M2C_UNK \\*(?P<p>var_(?P<r>[astv]\\d)(?:_\\d+)?);(?=[\\s\\S]*?\\n[ \\t]*(?P=p) \\+= (?P<x>0x)?(?P<k>[0-9A-F]*[02468ACE]);)(?![\\s\\S]*(?:(?<![A-Za-z0-9_\\)]\\s)\\*\\s*(?P=p)\\b|\\b(?P=p)\\s*(?:\\[|->)))",
+      "replace": "{h}char *{p};",
+      "where": [
+        {
+          "asm_matches": "^addiu \\${r}, \\${r}, (?:0x)?{k}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_unknown_cursor_byte_type"
+    }
+  }
+}
