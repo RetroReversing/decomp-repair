@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "float_global_argument_member_read",
+  "description": "A float global passed to a call, which the target loads straight into an integer register (`lw $a1, %lo(G)($a1)`, a float parameter after a pointer), written as a record's member: `((struct { f32 x; } *) &G)->x`. GCC 2.7.2 loads the plain scalar through the FPU (`lwc1 $f0; mfc1 $a1`) and loads the member with one `lw`; the original read a member of a global record (a camera's position). A `*(f32 *)&G` cast folds back to the scalar. Taken for a name declared `f32` whose target load is `lw`. One N64 name-entry screen drawer (KMC GCC 2.7.2 -g, 234 instructions): 1810 -> 0.",
+  "families": [
+    "float_global_argument_member_read",
+    "float_global_argument_member_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[(,][ \\t\\n]*)(?P<sym>@IDENT@)(?=[ \\t\\n]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{pre}((struct { f32 x; } *) &{sym})->x"
+    }
+  ],
+  "children": {
+    "all": "float_global_argument_member_read",
+    "each": {
+      "family": "float_global_argument_member_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
