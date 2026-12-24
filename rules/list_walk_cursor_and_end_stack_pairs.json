@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "list_walk_cursor_and_end_stack_pairs",
+  "description": "A list walk whose node cursor and end sentinel each live in a two-word stack record (the end copied into its slot on every iteration), as an inlined begin/end iterator leaves them (KMC GCC 2.7.2).",
+  "families": [
+    "list_walk_cursor_and_end_stack_pairs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 700,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)void[ \\t]*\\*[ \\t]*(?P<n>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?\\n[ \\t]*(?:while[ \\t]*\\([ \\t]*1[ \\t]*\\)|for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\))[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=n)[ \\t]*!=[ \\t]*@IDENT@[ \\t]*\\))",
+      "replace": "{lead}void *{n}[2];\n{lead}int __end_{n}[2];\n"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|int)[ \\t]+(?P<p>@IDENT@)\\[2\\][ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?\\n[ \\t]*\\(void\\)&(?P=p)[ \\t]*;)",
+      "replace": "",
+      "companion": true
+    },
+    {
+      "match": "^[ \\t]*\\(void\\)&(?P<q>@IDENT@)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b(?:s32|int)[ \\t]+{q}\\[2\\][ \\t]*;"
+          }
+        }
+      ],
+      "replace": "",
+      "companion": true
+    },
+    {
+      "match": "(?P<head>(?:while[ \\t]*\\([ \\t]*1[ \\t]*\\)|for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\))[ \\t]*\\{[ \\t]*\\n)(?P<il>[ \\t]*)(?=if[ \\t]*\\([ \\t]*@SAME:n@[ \\t]*!=[ \\t]*(?P<s>@IDENT@)[ \\t]*\\))",
+      "replace": "{head}{il}__end_{same:n}[0] = (int){s};\n{il}"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:n@(?![\\w\\[(])",
+      "replace": "{same:n}[0]"
+    }
+  ],
+  "children": {
+    "all": "list_walk_cursor_and_end_stack_pairs"
+  }
+}
