@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "declaration_initializer_after_constant_store",
+  "description": "A local initialised from a variable in its declaration, followed by a literal store to another variable, `Iter cur = gCurrent; gBusy = 1;`, written with the store first, `Iter cur; gBusy = 1; cur = gCurrent;`. GCC emits the two address `lui`s and the load in the order the statements stand, and the order decides which registers the load and the store's address take. Both sides are plain names or a literal and the three names differ, so only the order of a load and a store to distinct objects changes. Case: an N64 menu's scroll-up over a linked list (SN GCC 2.8.1 -O2, 68 instructions): 900 -> 410 alone, 0 with wrapper_helper_return_stored_member.",
+  "families": [
+    "declaration_initializer_after_constant_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@(?:\\s*\\*+|\\s))\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v",
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{type:strip} {v};\n{lead}{g} = {lit};\n{lead}{v} = {src};"
+    }
+  ],
+  "children": {
+    "all": "declaration_initializer_after_constant_store"
+  }
+}

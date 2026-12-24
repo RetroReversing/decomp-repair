@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "wrapper_helper_return_stored_member",
+  "description": "An inline helper that returns a one-member wrapper record built from a stored member, `return (Iter){ l->next };` (a C++ iterator class written in C, the record ending in a `char dummy[0];` that keeps it in memory), written as a copy of the member read as the wrapper, `return *(Iter *)&l->next;`. The compound literal is built in a temporary of its own and copied out, one `sw` to a second stack slot that the target does not have; the copy goes straight to the caller's slot. Only a record declared as one member and a zero-length array. Case: an N64 menu's scroll-up over a linked list (SN GCC 2.8.1 -O2, 68 instructions): 900 -> 490 alone, 0 with declaration_initializer_after_constant_store.",
+  "families": [
+    "wrapper_helper_return_stored_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<pre>\\btypedef\\s+struct\\s*(?:@IDENT@\\s*)?\\{[^;{}]+;\\s*(?:char|s8|u8)\\s+@IDENT@\\s*\\[\\s*0\\s*\\]\\s*;\\s*\\}\\s*(?P<t>@IDENT@)\\s*;[\\s\\S]*?)\\breturn\\s*\\(\\s*(?P=t)\\s*\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*->\\s*(?P<m>@IDENT@)\\s*\\}\\s*;",
+      "replace": "{pre}return *({t} *)&{p}->{m};"
+    }
+  ],
+  "children": {
+    "all": "wrapper_helper_return_stored_member"
+  }
+}
