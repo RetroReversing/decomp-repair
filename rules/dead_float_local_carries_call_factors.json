@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "dead_float_local_carries_call_factors",
+  "description": "Two later calls whose last argument is one local times a literal, `M(a, b, k * S);` .. `M(a, b, k * T);`, with each product first stored in a float local that held an earlier value and is not read again (`d = k * S; M(a, b, d);`). The reuse ties the factors to that local's one pseudo, and SN GCC 2.8.1 -O2 then picks the target's float registers for the whole stretch from the dot product on; a fresh local does not. A 510-instruction N64 f64 contact impulse (two vector-scale macros), 1215 -> 0.",
+  "families": [
+    "dead_float_local_carries_call_factors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<head>[ \\t]*(?P<d>@IDENT@)[ \\t]*=[ \\t]*[^;=\\n]+;\\n[^{}]*?^)(?P<i1>[ \\t]*)(?P<c1>@IDENT@)\\((?P<a1>[^;\\n]*), (?P<k>@IDENT@) \\* (?P<s>-?[0-9]+\\.[0-9]+(?:e-?[0-9]+)?f?)\\);\\n(?P<mid>[^{}]*?^)(?P<i2>[ \\t]*)(?P<c2>@IDENT@)\\((?P<a2>[^;\\n]*), (?P=k) \\* (?P<t>-?[0-9]+\\.[0-9]+(?:e-?[0-9]+)?f?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(f32|f64|float|double)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "k"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{d}"
+          }
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{head}{i1}{d} = {k} * {s};\n{i1}{c1}({a1}, {d});\n{mid}{i2}{d} = {k} * {t};\n{i2}{c2}({a2}, {d});"
+    }
+  ],
+  "children": {
+    "all": "dead_float_local_carries_call_factors"
+  }
+}
