@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "goto_shared_true_return_as_condition",
+  "description": "m2c's flag return that jumps into another arm for its true value, `v = 0; if (C) { goto L; } return v;` (often inside `do { } while (0)`), with `L: v = 1;` leading to `return v;` elsewhere: written as `return (C);`, which GCC lays out as the two copies that cross-jumping merges again. The value is the same, 0 or 1. Case: a 59-instruction N64 frame-finished test (SN GCC 2.8.1 -G0 -mips3 -O2), 790 -> 5 as one of three steps.",
+  "families": [
+    "goto_shared_true_return_as_condition"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\bdo\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\{\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}\\s*return\\s+(?P=v)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;(?=[\\s\\S]*?\\b(?P=l)\\s*:\\s*(?P=v)\\s*=\\s*1\\s*;[\\s\\}]*return\\s+(?P=v)\\s*;)",
+      "replace": "return ({c});"
+    },
+    {
+      "match": "\\b(?P<v>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\{\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}\\s*return\\s+(?P=v)\\s*;(?!\\s*\\}\\s*while)(?=[\\s\\S]*?\\b(?P=l)\\s*:\\s*(?P=v)\\s*=\\s*1\\s*;[\\s\\}]*return\\s+(?P=v)\\s*;)",
+      "replace": "return ({c});"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_true_return_as_condition"
+  }
+}

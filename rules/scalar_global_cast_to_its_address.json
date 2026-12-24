@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "scalar_global_cast_to_its_address",
+  "description": "A scalar integer global cast to a pointer, `(s8 *) G`, where the target builds the global's own address (`addiu $a0, $v0, %lo(G)`): the source takes the address, `(s8 *) &G`. A machine draft that declares a record or array symbol as one word writes the cast and then reads through the word's value, one load too many and off the wrong base. Case: a 59-instruction N64 frame-finished test (SN GCC 2.8.1 -G0 -mips3 -O2), 1075 -> 790, then exact with two more steps.",
+  "families": [
+    "scalar_global_cast_to_its_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<cast>\\(\\s*(?:s8|u8|s32|u32|char|void)\\s*\\*\\s*\\)\\s*)(?P<g>@IDENT@)(?=\\s*\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:extern\\s+)?(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{cast}&{g}"
+    }
+  ],
+  "children": {
+    "all": "scalar_global_cast_to_its_address"
+  }
+}
