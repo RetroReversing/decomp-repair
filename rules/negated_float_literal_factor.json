@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "negated_float_literal_factor",
+  "description": "A unary minus written on a float literal factor, `-0.5f * w`, written on the variable instead with the literal second, `-w * 0.5f`. The same value in IEEE arithmetic. SN GCC 2.8.1 negates the variable and then multiplies (`neg.s $f0, $f4; mul.s $f0, $f0, $f2`) for the second spelling, where the first folds the sign into the literal and gives another float register round. product_negation_move handles integer constants only. Case: an N64 bowling game's orthographic view setup, `guOrtho(m, -w * 0.5f, w * 0.5f, ...)` (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), the last step after the pooled words were written as literals: 450 -> 0.",
+  "families": [
+    "negated_float_literal_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[(,=]\\s*)-\\s*(?P<k>[0-9]+\\.[0-9]*[fF])\\s*\\*\\s*(?P<x>(?:\\(\\s*(?:f32|float)\\s*\\)\\s*)?@IDENT@(?:->@IDENT@)?(?:\\.@IDENT@)?)(?=\\s*[,);])",
+      "replace": "{pre}-{x} * {k}"
+    }
+  ],
+  "children": {
+    "all": "negated_float_literal_factor",
+    "each": {
+      "family": "negated_float_literal_factor",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
