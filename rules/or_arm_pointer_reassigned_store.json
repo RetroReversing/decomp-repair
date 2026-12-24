@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "or_arm_pointer_reassigned_store",
+  "families": [
+    "or_arm_pointer_reassigned_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>[A-Za-z_]\\w*) = (?P<a>[^;{}\\n]+);[ \\t]*\\n(?P<mid>[^{}]*?)(?P<lead>[ \\t]*)if\\s*\\(\\s*\\((?P<c1>[^;{}\\n]+?)\\)\\s*\\|\\|\\s*\\(\\(\\s*(?P=p) = (?P<a2>[^,;{}\\n]+),\\s*\\((?P<c2>[^;{}\\n]+?)\\)\\s*!=\\s*0\\s*\\)\\)\\s*\\)(?P<open>\\s*\\{\\s*)\\*\\s*(?P=p) = (?P<rest>[^{}]*)\\}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "a2",
+            "of": [
+              "a"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}if (({c1}) || (({c2}) != 0)){open}*(({type_of:ty}) ({a})) = {rest}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>[A-Za-z_]\\w*) = \\(?(?P<b>[A-Za-z_]\\w*)\\)? (?:- \\(-|\\+ )(?P<i>[A-Za-z_]\\w*)\\)?;[ \\t]*\\n(?P<mid>[^{}]*?)(?P<lead>[ \\t]*)if\\s*\\(\\s*\\((?P<c1>[^;{}\\n]+?)\\)\\s*\\|\\|\\s*\\(\\(\\s*(?P=p) = \\(?(?P<b2>[A-Za-z_]\\w*)\\)? (?:- \\(-|\\+ )(?P<i2>[A-Za-z_]\\w*)\\)?,\\s*\\((?P<c2>[^;{}\\n]+?)\\)\\s*!=\\s*0\\s*\\)\\)\\s*\\)(?P<open>\\s*\\{\\s*)\\*\\s*(?P=p) = (?P<rest>[^{}]*)\\}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "b2",
+            "of": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "i2",
+            "of": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}if (({c1}) || (({c2}) != 0)){open}*(({type_of:ty}) ({b} + {i})) = {rest}}"
+    }
+  ],
+  "children": {
+    "all": "or_arm_pointer_reassigned_store"
+  }
+}
