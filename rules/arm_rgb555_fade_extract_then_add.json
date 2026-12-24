@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "arm_rgb555_fade_extract_then_add",
+  "description": "m2c's RGB555 colour fade: `n = *p; u = n << 0x10;` then each five-bit channel extracted inside its add-and-clamp (`t = ((u >> 0x1A) & 0x1F) + d; v = t; if ((s32)(t << 0x18) < 0) ...`), written as the three channels read first (`v = ((u16) n >> 0xA) & 0x1F;` ...) and then `v += d;` and the clamps for each, with the halfword `s16` and the channels `s8`. agbcc then extracts all three before the first clamp and keeps the unsigned shifts of the shifted halfword. A GBA palette fade (agbcc -mthumb-interwork -O2, 85 instructions): 1870 -> 150 with the pointer strides fixed, then library families to 0.",
+  "families": [
+    "arm_rgb555_fade_extract_then_add"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    },
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\*(?P<p>@IDENT@);\\n[ \\t]*(?P<u>@IDENT@) = (?P=n) << 0x10;\\n[ \\t]*(?P<t1>@IDENT@) = \\(\\((?P=u) >> 0x1A\\) & 0x1F\\) \\+ (?P<b>@IDENT@);\\n[ \\t]*(?P<v1>@IDENT@) = (?P=t1);\\n[ \\t]*if \\(\\(s32\\) \\((?P=t1) << 0x18\\) < 0\\) \\{\\n[ \\t]*(?P=v1) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(s32\\) \\(s8\\) (?P=v1) > 0x1F\\) \\{\\n[ \\t]*(?P=v1) = 0x1F;\\n[ \\t]*\\}\\n[ \\t]*(?P<t2>@IDENT@) = (?:\\(s8\\) )?\\(\\((?P=u) >> 0x15\\) & 0x1F\\) \\+ (?P=b);\\n[ \\t]*(?P<v2>@IDENT@) = (?P=t2);\\n[ \\t]*if \\(\\(s32\\) \\((?P=t2) << 0x18\\) < 0\\) \\{\\n[ \\t]*(?P=v2) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(s32\\) \\(s8\\) (?P=v2) > 0x1F\\) \\{\\n[ \\t]*(?P=v2) = 0x1F;\\n[ \\t]*\\}\\n[ \\t]*(?P<t3>@IDENT@) = (?:\\(s8\\) )?\\(0x1F & (?P=n)\\) \\+ (?P=b);\\n[ \\t]*(?P<v3>@IDENT@) = (?P=t3);\\n[ \\t]*if \\(\\(s32\\) \\((?P=t3) << 0x18\\) < 0\\) \\{\\n[ \\t]*(?P=v3) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(s32\\) \\(s8\\) (?P=v3) > 0x1F\\) \\{\\n[ \\t]*(?P=v3) = 0x1F;\\n[ \\t]*\\}\\n",
+      "replace": "{lead}{n} = *{p};\n{lead}{v1} = ((u16) {n} >> 0xA) & 0x1F;\n{lead}{v2} = ((u16) {n} >> 5) & 0x1F;\n{lead}{v3} = 0x1F & {n};\n{lead}{v1} += {b};\n{lead}if ((s32) ({v1} << 0x18) < 0) {\n{lead}    {v1} = 0;\n{lead}}\n{lead}if ((s32) (s8) {v1} > 0x1F) {\n{lead}    {v1} = 0x1F;\n{lead}}\n{lead}{v2} += {b};\n{lead}if ((s32) ({v2} << 0x18) < 0) {\n{lead}    {v2} = 0;\n{lead}}\n{lead}if ((s32) (s8) {v2} > 0x1F) {\n{lead}    {v2} = 0x1F;\n{lead}}\n{lead}{v3} += {b};\n{lead}if ((s32) ({v3} << 0x18) < 0) {\n{lead}    {v3} = 0;\n{lead}}\n{lead}if ((s32) (s8) {v3} > 0x1F) {\n{lead}    {v3} = 0x1F;\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<al>[ \\t]*)u8 (?P<a>@SAME:v1@);",
+      "replace": "{al}s8 {a};"
+    },
+    {
+      "match": "^(?P<bl>[ \\t]*)u8 (?P<b>@SAME:v2@);",
+      "replace": "{bl}s8 {b};"
+    },
+    {
+      "match": "^(?P<cl>[ \\t]*)u8 (?P<c>@SAME:v3@);",
+      "replace": "{cl}s8 {c};"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)u16 (?P<d>@SAME:n@);",
+      "replace": "{dl}s16 {d};"
+    }
+  ],
+  "children": {
+    "all": "arm_rgb555_fade_extract_then_add",
+    "require_all_sites": true
+  }
+}
