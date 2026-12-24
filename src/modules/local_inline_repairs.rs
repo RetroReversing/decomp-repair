@@ -41,7 +41,7 @@ pub fn changed(name: &str, text: &[char]) -> bool {
 
 /// Whether reading `expression` again is another access: it names something the file declares or defines as volatile, or a
 /// hardware register.
-fn volatile_read(clean: &[char], expression: &[char]) -> bool {
+pub fn volatile_read(clean: &[char], expression: &[char]) -> bool {
     const WORD: &str = r"\b(?:volatile|v[us](?:8|16|32|64))\b";
     has(WORD, expression)
         || re(r"(?<!\w)[A-Za-z_]\w*").find_all(expression).iter().any(|m| {

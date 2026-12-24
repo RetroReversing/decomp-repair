@@ -56,6 +56,14 @@ fn is_word(source: &[char], header: &[char], symbol: &[char]) -> bool {
     re(&format!(r"\bextern\s+{WORD}\s+{e}\s*;")).search(&both, 0).is_some()
 }
 
+/// A name somebody gave a symbol m2c only saw the address of (`extern M2C_UNK initCursor;`): most are functions, their
+/// `sub_X` renamed, and nothing here says otherwise. m2c's own `D_X` is data.
+fn named_unknown(source: &[char], header: &[char], symbol: &[char]) -> bool {
+    let e: String = escape(symbol).iter().collect();
+    let unknown = re(&format!(r"\bextern\s+M2C_UNK(?:32)?\s+{e}\s*;"));
+    !symbol.starts_with(&['D', '_']) && (unknown.search(source, 0).is_some() || unknown.search(header, 0).is_some())
+}
+
 /// A bare code label declared as a word, stored or passed where its address belongs: `&` written before it.
 fn code_addresses(source: &[char], clean: &[char], body: (usize, usize), header: &[char]) -> Vec<(Text, Text)> {
     let store = re(&format!(r"(?<![=!<>+\-*/%&|^])=(?!=)\s*(?:\(\s*{WORD}\s*\)\s*)?(?P<s>{IDENT})\s*;"));
@@ -107,7 +115,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut edits: Vec<Edit> = vec![];
     for hit in finditer(&store, &part.clean, part.opening + 1, part.end) {
         let symbol = grp(&part.clean, &hit, 2).unwrap().to_vec();
-        if code_label(&symbol) || !is_word(source, header, &symbol) {
+        if code_label(&symbol) || !is_word(source, header, &symbol) || named_unknown(source, header, &symbol) {
             continue;
         }
         let hs = hit[0].unwrap();
@@ -156,6 +164,15 @@ mod tests {
         let bare = SOURCE.replace("(s32)&", "&").replace("extern s32 D_800B2FE0;\n", "");
         assert!(children(&bare, "").is_empty());
         assert!(children(&bare, "extern u32 D_800B2FE0;")[0].contains("= D_800B2FE0;"));
+    }
+
+    #[test]
+    fn a_renamed_function_keeps_its_address() {
+        let source = |decl: &str, name: &str| format!("{decl}\ns32 push(void) {{\n    s32 v;\n    v = &{name};\n    return v;\n}}\n");
+        assert!(children(&source("extern M2C_UNK initCursor;", "initCursor"), "").is_empty());
+        assert!(children(&source("", "initCursor"), "extern M2C_UNK initCursor;").is_empty());
+        assert_eq!(children(&source("extern s32 gCount;", "gCount"), "").len(), 1);
+        assert_eq!(children(&source("extern M2C_UNK D_3000B38;", "D_3000B38"), "").len(), 1);
     }
 
     #[test]

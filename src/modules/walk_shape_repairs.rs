@@ -5,6 +5,7 @@
 //! (the pointers of one rewrite) are visited in order of appearance; their effects do not interact.
 use super::csource::{sub, sub_with};
 use super::integer_repair_support::{edit, view, View, IDENT};
+use super::local_inline_repairs::volatile_read;
 use super::pattern_repairs::{close, close_paren, finditer, group, re, re_m, rstrip, slice, slice_from};
 use super::wave24a_util::{esc, fullmatch, st};
 use crate::pyre::{Regex, DOTALL};
@@ -743,6 +744,15 @@ fn independent(a: &Effects, b: &Effects) -> bool {
     true
 }
 
+/// Whether a statement touches hardware, so that nothing may move past it: a store that starts a DMA reads memory the
+/// stores before it filled. By a volatile operand, a register's address, or a local that holds one.
+fn hardware(clean: &[char], text: &[char]) -> bool {
+    const REGISTER: &str = r"0[xX](?:0?4000[0-3][0-9a-fA-F]{2}|1[fF]80[0-9a-fA-F]{4}|[aA]4[0-9a-fA-F]{6}|1[0-2]00[0-9a-fA-F]{4}|[cC][cCdD]00[0-9a-fA-F]{4})[uUlL]*\b";
+    volatile_read(clean, text)
+        || re(REGISTER).search(text, 0).is_some()
+        || idents_of(text).iter().any(|x| re(&format!(r"\b{}\s*=[^;=]*{REGISTER}", st(x))).search(clean, 0).is_some())
+}
+
 fn runs_of(clean: &[char], start: usize, end: usize) -> Vec<Vec<(usize, usize, Effects)>> {
     let mut runs: Vec<Vec<(usize, usize, Effects)>> = vec![];
     let mut run: Vec<(usize, usize, Effects)> = vec![];
@@ -779,7 +789,8 @@ fn runs_of(clean: &[char], start: usize, end: usize) -> Vec<Vec<(usize, usize, E
         if s[1].unwrap() > end {
             break;
         }
-        let eff = if jump.match_at(ft(clean, cursor), 0).is_some() { None } else { effects(slice(clean, cursor, s[1].unwrap())) };
+        let text = slice(clean, cursor, s[1].unwrap());
+        let eff = if jump.match_at(ft(clean, cursor), 0).is_some() || hardware(clean, text) { None } else { effects(text) };
         match eff {
             None => runs.push(std::mem::take(&mut run)),
             Some(e) => run.push((cursor, s[1].unwrap(), e)),
@@ -924,6 +935,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_store_moves_past_a_hardware_register() {
+        let moves = |dma: &str, start: &str| {
+            let source = format!("void f(Obj *p, s32 *o) {{\n    {dma}\n    p->size = 4;\n    {start}\n    p->done = 1;\n}}\n");
+            store_run_move(&ch(&source), &ch("f")).len()
+        };
+        assert!(moves("s32 *q;", "o[2] = 5;") > 0);
+        for (dma, start) in [
+            ("vu32 *dma = o;", "dma[2] = 5;"),
+            ("s32 *q;", "*(vu32 *)0x040000DC = 5;"),
+            ("s32 *q;", "*(u32 *)0x40000DC = 5;"),
+            ("char *q = (char *)0x040000B0;", "q[8] = 5;"),
+            ("s32 *q;", "REG_DMA3CNT = 5;"),
+        ] {
+            assert_eq!(moves(dma, start), 0, "{dma} {start}");
+        }
+    }
 
     #[test]
     fn a_store_through_a_cast_has_the_pointer_as_its_base() {

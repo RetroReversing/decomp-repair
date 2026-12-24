@@ -82,7 +82,7 @@ pub fn variants(source: &[char], name: &[char], limit: usize) -> Vec<(String, Te
                 break;
             }
             let crossed = slice(clean, end, stop);
-            if copied && if own { changed(&value_str, crossed) } else { re(r"\(|=|\+\+|--").search(crossed, 0).is_some() } {
+            if copied && (changed(&value_str, crossed) || !own && re(r"[(*\[.]|->").search(crossed, 0).is_some()) {
                 break;
             }
             let mut replacement: Text = indent.to_vec();

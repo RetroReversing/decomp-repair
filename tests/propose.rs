@@ -104,3 +104,19 @@ fn only_runs_a_declared_repair_that_has_no_propose_family() {
     let (json, _) = run("no_such_module");
     assert!(json.contains("not a declared repair"), "{json}");
 }
+
+/// A forwarded first argument is read off MIPS's registers: on another processor it would be a guess that changes the call.
+#[test]
+fn a_first_argument_is_forwarded_only_where_the_target_can_show_it() {
+    let source = std::env::temp_dir().join(format!("decomprepair-passthrough-{}.c", std::process::id()));
+    std::fs::write(&source, "void set(s8);\nvoid f(void *self) {\n    set(0);\n    g(self);\n}\n").unwrap();
+    let count = |arch: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_decomprepair"))
+            .arg("propose").arg(&source).args(["--function", "f", "--json", "--arch", arch, "--only", "passthrough_argument_repairs"]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let report = Value::from_json(&String::from_utf8(out.stdout).unwrap()).unwrap();
+        report.get("proposals").and_then(Value::items).unwrap().len()
+    };
+    assert_eq!((count("mips"), count("arm")), (1, 0));
+    let _ = std::fs::remove_file(&source);
+}

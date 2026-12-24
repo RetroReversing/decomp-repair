@@ -2,7 +2,9 @@
 use super::csource::code_only;
 use super::integer_repair_support::{address_taken, locals_for, view, Decl, View, IDENT};
 use super::guarded_loop_for::written_before_read;
+use super::integer_lifetime_repairs::goto_loops;
 use super::line_scan::{apply, lines, loops};
+use super::local_flow::{analyze, Flow};
 use super::pattern_repairs::{close_paren, group, re, rstrip, slice, slice_from, span, Edit};
 use super::statement_scope_weight::statement_end;
 use super::wave3_m_util::finditer;
@@ -158,8 +160,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
 /// Two same-typed integer locals of a function made of `goto`s, written as one, in the place of the one declared
 /// first: IDO `-O1` gives register locals their registers in declaration order, so which declaration stays matters.
 /// The merges above read lives from the text's order, which gotos break (a length and the token it came from, one
-/// register in the target). Liveness over the jumps is not worked out: each local need only be set before the text
-/// first reads it, and the judge refuses a pair whose lives do cross.
+/// register in the target), so here the lives are followed over the jumps: a score says nothing about a pair whose
+/// lives cross (`if (new < old)` became `if (new < new)`).
 fn goto_pairs(source: &[char], name: &[char]) -> Vec<Text> {
     let Some(part) = view(source, name) else { return vec![] };
     if re(r"\bgoto\b").search(part.body(), 0).is_none() {
@@ -167,6 +169,7 @@ fn goto_pairs(source: &[char], name: &[char]) -> Vec<Text> {
     }
     let declaration = re(r"(?<=[\n;{])[ \t]*((?:register[ \t]+)?(?:s8|u8|s16|u16|s32|u32|int))[ \t]+([A-Za-z_]\w*)[ \t]*;[ \t]*\n");
     let mut locals: Vec<(Text, Text, (usize, usize))> = vec![];
+    let mut decls: Vec<Decl> = vec![];
     for m in finditer(&declaration, &part.clean, part.opening + 1, part.end) {
         let (kind, local) = (group(&part.clean, &m, 1).to_vec(), group(&part.clean, &m, 2).to_vec());
         let mention = re(&format!(r"(?<![\w.>]){}\b", esc(&local)));
@@ -174,12 +177,16 @@ fn goto_pairs(source: &[char], name: &[char]) -> Vec<Text> {
         let written = uses.first().is_some_and(|&at| re(r"\w+\s*=(?!=)").match_at(&part.clean, at).is_some());
         if written && !address_taken(part.body(), &local) {
             locals.push((kind, local, span(&m, 0)));
+            // up to its `;`: the flow knows a declaration by the statement that holds it
+            let end = m[5].unwrap() + part.clean[m[5].unwrap()..].iter().position(|&c| c == ';').unwrap() + 1;
+            decls.push(Decl { start: m[2].unwrap(), end, type_span: span(&m, 1), name_span: span(&m, 2) });
         }
     }
+    let Some(flow) = analyze(source, name, Some(&decls), false) else { return vec![] };
     let mut out = vec![];
     for (i, (kind, keep, _)) in locals.iter().enumerate() {
         for (other, gone, at) in &locals[i + 1..] {
-            if other != kind || out.len() >= HOIST_LIMIT {
+            if other != kind || out.len() >= HOIST_LIMIT || interfere(&flow, keep, gone) {
                 continue;
             }
             let mut edits: Vec<Edit> = vec![(at.0, at.1, vec![])];
@@ -190,6 +197,25 @@ fn goto_pairs(source: &[char], name: &[char]) -> Vec<Text> {
         }
     }
     out
+}
+
+/// Whether one variable could not hold both: some path needs the one while the other is set or needed. A statement that
+/// reads the one for the last time as it sets the other (`count = token & 0x1F;`) is fine.
+fn interfere(flow: &Flow, left: &Text, right: &Text) -> bool {
+    let writes = re(r"\+\+|--|(?<![=!<>])=(?!=)");
+    if left == right || !flow.names.contains(left) || !flow.names.contains(right) {
+        return true;
+    }
+    flow.nodes.iter().any(|node| {
+        let needed_after = |x: &Text| node.successors.iter().any(|&n| flow.nodes[n].live.contains(x));
+        let sets = |x: &Text, y: &Text| {
+            node.defines.contains(x)
+                && (node.defines.contains(y)
+                    || needed_after(y)
+                    || node.uses.contains(y) && writes.find_all(slice(&flow.part.clean, node.start, node.end)).len() > 1)
+        };
+        node.live.contains(left) && node.live.contains(right) || sets(left, right) || sets(right, left)
+    })
 }
 
 /// Every m2c `X_N` merged into its `X` at once, each merge one `merges` offers on the text the earlier ones made (so
@@ -240,6 +266,7 @@ fn merges(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     // (`while (...) {`, `for (...) {`). A loop without braces leaves the answer `None`: only the m2c ones are known then.
     let mut every = spans.clone();
     every.extend(super::disjoint_scalar_merge::loops(&part.clean, part.opening, part.end).unwrap_or_default());
+    every.extend(goto_loops(&part.clean, part.opening, part.end));
     let top_tested = top_tested_ranges(&part);
     let mut usage: HashMap<Text, (usize, usize)> = HashMap::new();
     let mut live_through_loop: HashMap<Text, usize> = HashMap::new();
@@ -429,6 +456,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod goto_pair_tests {
     use super::*;
+
+    #[test]
+    fn lives_that_cross_round_a_goto_loop_are_not_merged() {
+        let src = "void f(u32 *p, u32 n) {\n    u32 fresh;\n    u32 old;\n    u32 left;\n\n    fresh = g(n);\n    left = n;\nloop_4:\n    old = p[0];\n    if (fresh < old) {\n        p[2] = old;\n        p[0] = fresh;\n        p -= 2;\n        left -= 1;\n        if (left != 0) {\n            goto loop_4;\n        }\n    }\n}\n";
+        let got = variants(&cs(src), &['f']);
+        assert!(got.is_empty(), "{got:?}");
+        // set again after the loop, `last` can take the place of any of them
+        let more = src.replace("    u32 left;\n", "    u32 left;\n    u32 last;\n").replace("    }\n}\n", "    }\n    last = p[4];\n    h(last);\n}\n");
+        let got: Vec<String> = variants(&cs(&more), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
+        assert!(!got.is_empty() && got.iter().all(|c| !c.contains("h(last)") && c.contains("if (fresh < old)")), "{got:#?}");
+    }
 
     #[test]
     fn merges_register_locals_across_gotos_into_the_first_place() {
