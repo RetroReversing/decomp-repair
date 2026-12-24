@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "texture_rect_far_corner_locals",
+  "description": "A texture rectangle macro's far corner written in the call, `gSPTextureRectangle(g, x << 2, y << 2, (x + t->w - 1) << 2, (y + t->h - 1) << 2, ...)`, computed into two locals set before it, `rect_xh = x + t->w - 1; rect_yh = y + t->h - 1;`, at every rectangle at once. SN GCC 2.8.1 then adds both corners before it shifts either, as the target has it (`addu; addiu; addu; addiu; sll; andi`), where the in-call form adds, shifts and masks one corner and then the other. Block-scoped locals do not do it: they are function locals. Only for sums of names and members, so nothing is evaluated twice or out of order. Case: a 246-instruction N64 glyph drawer (sn-n64-281 -O2), two rectangles: 1000 -> 0.",
+  "families": [
+    "texture_rect_far_corner_locals",
+    "texture_rect_far_corner_locals_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<before>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<head>gSP(?:Scis)?TextureRectangle(?:Flip)?\\s*\\([^,;{}]+,[^,;{}]+,[^,;{}]+,\\s*)\\((?P<xh>(?:[A-Za-z_0-9. \\t]|->|\\+ |- )+?- 1)\\)(?P<xs>\\s*(?:<<\\s*2|\\*\\s*4)\\s*,\\s*)\\((?P<yh>(?:[A-Za-z_0-9. \\t]|->|\\+ |- )+?- 1)\\)(?P<ys>\\s*(?:<<\\s*2|\\*\\s*4)\\s*,)",
+      "declare": "s32 rect_xh, rect_yh;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\brect_[xy]h\\s*[;,]"
+          }
+        }
+      ],
+      "replace": "{before}{lead}rect_xh = {xh};\n{lead}rect_yh = {yh};\n{lead}{head}rect_xh{xs}rect_yh{ys}"
+    }
+  ],
+  "children": {
+    "all": "texture_rect_far_corner_locals",
+    "each": {
+      "family": "texture_rect_far_corner_locals_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
