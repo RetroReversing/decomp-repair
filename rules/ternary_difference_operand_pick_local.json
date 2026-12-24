@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ternary_difference_operand_pick_local",
+  "description": "A difference whose right operand is chosen by a conditional expression, `d = x - (c ? A : B);`, written with the choice made first into a block local: `{ __typeof__((c) ? (A) : (B)) picked = (c) ? (A) : (B); d = x - picked; }`. GCC evaluates the left operand before the `?:` branches, and SN GCC 2.8.1 then subtracts the constant inside the arm (`addiu rD, x, -A`) with x loaded first; with the choice made first the arms load A or B into one register, x is loaded after the join and `subu` takes both registers, as the target has it. SN GCC 2.8.1 -G0 -mips3 -O2, an 89-instruction N64 list tween step: 585 -> 0.",
+  "families": [
+    "ternary_difference_operand_pick_local",
+    "ternary_difference_operand_pick_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<lhs>[^\\n;=<>!?{}]+?) = (?P<x>[^\\n;=?:{}()]+(?:\\([^\\n;?:{}()]*\\)[^\\n;=?:{}()]*)?) - \\((?P<c>[^\\n;?:{}]+?) \\? (?P<a>[^\\n;?:{}()]+?) : (?P<b>[^\\n;?:{}()]+?)\\);",
+      "replace": "{i}{\n{i}    __typeof__(({c:strip}) ? ({a}) : ({b})) picked = {c:strip} ? {a} : {b};\n{i}    {lhs:strip} = {x:strip} - picked;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_difference_operand_pick_local",
+    "each": {
+      "family": "ternary_difference_operand_pick_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
