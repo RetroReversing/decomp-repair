@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "id": "neighbour_store_through_base_register",
+  "description": "m2c's zero store to a data symbol the target never names (`D_80012340 = 0;`), where the target stores through a saved register that holds a neighbouring symbol's address (`addiu $s1, $v1, %lo(buffer)` ... `sb $zero, 0x40($s1)`): the address is that neighbour plus the offset, written through the neighbour (`((signed char *) ((char *) &buffer + 0x40))[0] = 0;`), so GCC reuses the base register instead of building a `lui` of its own. Byte, halfword and word stores by the symbol's declared type; the same store through a `__base_` pointer (`(*__base_D_80012340) = 0;`) is taken too; every such store is rewritten in one child, with the first such base and offset in the target, and the judge decides. An N64 menu text builder filling fixed-size lines (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 500 -> 0.",
+  "families": [
+    "neighbour_store_through_base_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>D_[0-9A-Fa-f]{8})[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:signed |unsigned )?char|s8|u8"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^sb \\$zero, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((signed char *) ((char *) &{asm:base} + {asm:k}))[0] = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>D_[0-9A-Fa-f]{8})[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:signed |unsigned )?short|s16|u16"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^sh \\$zero, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((short *) ((char *) &{asm:base} + {asm:k}))[0] = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>D_[0-9A-Fa-f]{8})[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:signed |unsigned )?int|s32|u32|unsigned"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^sw \\$zero, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((int *) ((char *) &{asm:base} + {asm:k}))[0] = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*[ \\t]*__base_(?P<v>D_[0-9A-Fa-f]{8})\\)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:signed |unsigned )?char|s8|u8"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^sb \\$zero, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((signed char *) ((char *) &{asm:base} + {asm:k}))[0] = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*[ \\t]*__base_(?P<v>D_[0-9A-Fa-f]{8})\\)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:signed |unsigned )?short|s16|u16"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^sh \\$zero, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((short *) ((char *) &{asm:base} + {asm:k}))[0] = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*[ \\t]*__base_(?P<v>D_[0-9A-Fa-f]{8})\\)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:signed |unsigned )?int|s32|u32|unsigned"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^sw \\$zero, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((int *) ((char *) &{asm:base} + {asm:k}))[0] = 0;"
+    }
+  ],
+  "children": {
+    "all": "neighbour_store_through_base_register"
+  }
+}
