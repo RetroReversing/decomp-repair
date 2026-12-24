@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_argument_scaled_in_place",
+  "description": "A float local's last use is a scaled and biased conversion inside a call's arguments (`f(x, (u16) (s32) (v * K + B));`), written as the source stepped it: `v *= K; v += B;` on their own lines, then `(s32) v` in the call. GCC 2.7.2 gives the one-expression product and sum fresh pseudos, so the mul.s, the add.s, the bias constant and the trunc.w.s land in other float registers than the target's, which keeps the whole chain in the local's register. An N64 HUD gauge function (340 instructions, gcc-2.7.2-kmc -O2 -g) went 25 -> 0 with this edit alone.",
+  "families": [
+    "float_argument_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<prev>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<head>(?:@IDENT@(?:\\[[^\\[\\]\\n;]*\\])?\\s*=\\s*)?@IDENT@\\()(?P<pre>[^;{}\\n]*?)\\(s32\\)\\s*\\((?P<v>@IDENT@)\\s*\\*\\s*(?P<k1>-?(?:[0-9]+(?:\\.[0-9]*)?)(?:[eE][+-]?[0-9]+)?f?)\\s*(?P<op>[+\\-])\\s*(?P<k2>-?(?:[0-9]+(?:\\.[0-9]*)?)(?:[eE][+-]?[0-9]+)?f?)\\)(?P<tail>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{prev}{lead}{v} *= {k1};\n{lead}{v} {op}= {k2};\n{lead}{head}{pre}(s32) {v}{tail}"
+    }
+  ],
+  "children": {
+    "all": "float_argument_scaled_in_place"
+  }
+}
