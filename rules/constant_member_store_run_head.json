@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "constant_member_store_run_head",
-  "description": "A constant store to a plain member through a pointer, `p->state = 2;`, written after the run of address stores into an array of the same struct that begins with the array's own pointer, `p->names = p->buf; p->buf[0] = &A; ... p->buf[7] = &H;`, moved ahead of the whole run. SN GCC's second scheduler places the constant store late either way, so only the source order decides which register the next call's arguments and the run's addresses get. Case: a 72-instruction N64 sprite-group initialiser (SN GCC 2.8.1 -O2): 205 -> 0.",
+  "description": "A constant store to a plain member through a pointer, `p->state = 2;`, written after the run of address stores into an array of the same struct that begins with the array's own pointer, `p->names = p->buf; p->buf[0] = &A; ... p->buf[7] = &H;`, moved ahead of the whole run. SN GCC's second scheduler places the constant store late either way, so only the source order decides which register the next call's arguments and the run's addresses get. Case: a 72-instruction N64 sprite-group initialiser (SN GCC 2.8.1 -O2): 205 -> 0. The same run in the decompiler's M2C_FIELD spelling, with the constant at offset 0 (385 -> 0 on that draft together with lost_store_argument_reread).",
   "families": [
     "constant_member_store_run_head"
   ],
@@ -22,6 +22,10 @@
           }
         }
       ],
+      "replace": "{k}{run}"
+    },
+    {
+      "match": "^(?P<run>[ \\t]*M2C_FIELD\\((?P<p>\\w+), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*, (?!0\\))\\w+\\) = [^;\\n]*(?:&\\w+|\\+ \\w+\\));[ \\t]*\\n)?)(?P<k>[ \\t]*M2C_FIELD\\((?P=p), [^;\\n]*\\*, 0\\) = -?\\w+;[ \\t]*\\n)",
       "replace": "{k}{run}"
     }
   ],
