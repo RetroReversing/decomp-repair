@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_fade_difference_inline",
+  "description": "A float local holding an expression that only feeds a range fade, `t = a - b; if (t > 0.0f) { if (t < K) { d = t * M; ...`, written with the expression in place of the local at the two tests and the product, as a fade macro expands. KMC GCC 2.7.2 -O2 -g then takes anonymous pseudos for the difference and the compare's zero, which swaps the two float registers they sit in (two fades: 30 -> 0 in one function of an N64 racing game).",
+  "families": [
+    "float_fade_difference_inline",
+    "float_fade_difference_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}?=()\\n]+?)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)if\\s*\\(\\s*(?P=t)\\s*(?P<c1>[<>]=?)\\s*(?P<k1>[\\w.]+)\\s*\\)(?P<open1>\\s*\\{\\s*)if\\s*\\(\\s*(?P=t)\\s*(?P<c2>[<>]=?)\\s*(?P<k2>[\\w.]+)\\s*\\)(?P<open2>\\s*\\{\\s*)(?P<d>[^;{}=\\n]+?)\\s*=\\s*(?P=t)\\s*(?P<op>[*/])\\s*(?P<m>[^;{}\\n]+?)\\s*;(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*?\\Z|(?:(?!\\b(?P=t)\\b)[\\s\\S])*?\\b(?P=t)\\s*=(?!=)[^;{}]*;(?:(?!\\b(?P=t)\\b)[\\s\\S])*?\\}\\s*else\\s*\\{(?:(?!\\b(?P=t)\\b)[\\s\\S])*?\\b(?P=t)\\s*=(?!=))",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead2}if (({e}) {c1} {k1}){open1}if (({e}) {c2} {k2}){open2}{d} = ({e}) {op} {m};"
+    }
+  ],
+  "children": {
+    "all": "float_fade_difference_inline",
+    "each": {
+      "family": "float_fade_difference_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
