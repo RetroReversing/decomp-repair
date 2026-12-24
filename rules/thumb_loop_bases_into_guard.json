@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_bases_into_guard",
+  "description": "m2c's two table bases (`u8 *arr = (u8 *)0x..., *arr18 = arr + 0x18;`) declared above a guarded do-while, assigned inside the guard before the `do` (the target loads them after the guard's branch), and `q = arr18 + (e - arr)` written from the row's index, loaded once into a `u8` local, scaled again. agbcc -O2, Army Men Advance, a 62-instruction object scan: 1530 -> 525 (bases alone 1190, offset alone 1530), then reload_temp_inline, integer_pointer_sum and constant_address_table_symbol reach 0.",
+  "families": [
+    "thumb_loop_bases_into_guard",
+    "thumb_loop_bases_into_guard_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)[ \\t]*\\+[ \\t]*(?P<idx>\\*\\(u8 \\*\\)\\([^;\\n]*\\))[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=e)|(?P=a)) ?(?:=[^=]|\\+=|-=|\\+\\+|--))[\\s\\S])*?\\n)(?P<j>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=e)[ \\t]*-[ \\t]*(?P=a)[ \\t]*\\);",
+      "declare": "u8 __row;",
+      "replace": "{i}__row = {idx};\n{i}{e} = {a} + __row * {k};\n{mid}{j}{q} = {b} + __row * {k};"
+    },
+    {
+      "match": "^(?P<d1>[ \\t]*)(?P<t1>[A-Za-z_]\\w* \\*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<va>\\([A-Za-z_]\\w* \\*\\)0x[0-9A-Fa-f]+);[ \\t]*\\n(?P<d2>[ \\t]*)(?P<t2>[A-Za-z_]\\w* \\*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<vb>(?P=a) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+));[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=a)|(?P=b)|goto)\\b)[\\s\\S])*?)(?P<gi>[ \\t]*)if \\((?P<cond>[^{};\\n]*)\\) \\{[ \\t]*\\n(?P<di>[ \\t]*)do \\{(?=(?P<rest>@BODY@)\\}[ \\t]*while[^;\\n]*;\\s*\\}(?![\\s\\S]*?\\b(?:(?P=a)|(?P=b))\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{d1}{t1}{a};\n{d2}{t2}{b};\n{mid}{gi}if ({cond}) {\n{di}{a} = {va};\n{di}{b} = {vb};\n{di}do {"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_bases_into_guard",
+    "each": {
+      "family": "thumb_loop_bases_into_guard_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
