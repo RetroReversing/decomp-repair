@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "arm_result_tail_return",
+  "description": "A result variable's last constant assignment in an arm, directly followed only by the closing braces of the enclosing blocks and `return v;` (`if (a) { v = 1; if (b) { f(); v = 0; } } return v;`): that assignment written as `return 0;`, the rest left as it is. The control path is the same (nothing runs between the assignment and the return), but the compiler then branches to the epilogue with the constant in `$v0` instead of keeping the variable. It needs no clean result variable: m2c's doubled `v = 1; v = 1;` and `(v = 1, cond)` comma stay, which `flag_returns` refuses. Refused in functions with a loop or `switch`, whose closing brace does not lead to the return. Case: a 24-instruction N64 input handler (SN GCC 2.8.1 -O2 -mfp64), m2c's draft after its symbol store was written off its base: 615 -> 0.",
+  "families": [
+    "arm_result_tail_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?P<close>[ \\t]*\\n[ \\t]*\\}[ \\t]*(?:\\n[ \\t]*\\}[ \\t]*)?(?:\\n[ \\t]*\\}[ \\t]*)?(?:\\n[ \\t]*\\}[ \\t]*)?\\n)(?P<ret>[ \\t]*)return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\n[ \\t]*(?:register[ \\t]+)?(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \\t]+{v}[ \\t]*[;=]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bfor[ \\t]*\\(|\\bswitch[ \\t]*\\(|\\n[ \\t]*while[ \\t]*\\(|\\bdo[ \\t]*\\{[ \\t]*\\n"
+          }
+        }
+      ],
+      "replace": "{lead}return {k};{close}{ret}return {v};"
+    }
+  ],
+  "children": {
+    "all": "arm_result_tail_return"
+  }
+}
