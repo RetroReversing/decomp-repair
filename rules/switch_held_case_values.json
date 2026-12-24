@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "switch_held_case_values",
+  "description": "A four-case switch (0..3, every arm ending in break) written as GCC's compare tree over case values held in locals set before the call above it: the target keeps 2 and 3 in saved registers and compares with them (slt, beq) across that call.",
+  "families": [
+    "switch_held_case_values"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<prev>[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)(?P<lead>[ \\t]*)switch\\s*\\(\\s*(?P<v>@IDENT@)\\s*\\)\\s*\\{\\n[ \\t]*case 0:\\n(?P<b0>[^{}]*?;\\n)[ \\t]*break;\\n[ \\t]*case 1:\\n(?P<b1>[^{}]*?;\\n)[ \\t]*break;\\n[ \\t]*case 2:\\n(?P<b2>[^{}]*?;\\n)[ \\t]*break;\\n[ \\t]*case 3:\\n(?P<b3>[^{}]*?;\\n)[ \\t]*break;\\n[ \\t]*\\}",
+      "declare": "int case_held_one, case_held_two, case_held_three;",
+      "replace": "{lead}case_held_one = 1;\n{lead}case_held_two = 2;\n{lead}case_held_three = 3;\n{prev}{lead}if ({v} == case_held_one) goto case_arm_1;\n{lead}if ({v} < case_held_two) { if ({v} == 0) goto case_arm_0; goto case_arms_done; }\n{lead}if ({v} == case_held_two) goto case_arm_2;\n{lead}if ({v} == case_held_three) goto case_arm_3;\n{lead}goto case_arms_done;\ncase_arm_0:\n{b0}{lead}goto case_arms_done;\ncase_arm_1:\n{b1}{lead}goto case_arms_done;\ncase_arm_2:\n{b2}{lead}goto case_arms_done;\ncase_arm_3:\n{b3}{lead}goto case_arms_done;\ncase_arms_done:;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, (?:0x)?2$"
+        },
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, (?:0x)?3$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "switch_held_case_values"
+  }
+}
