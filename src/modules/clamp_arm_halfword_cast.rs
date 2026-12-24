@@ -109,7 +109,7 @@ impl Facts<'_> {
         if within(ty, (-0x8000, 0xFFFF)) {
             return Some(ty);
         }
-        if steps == 0 || re(&format!(r"&\s*{name}\b")).search(&self.clean[self.top..], 0).is_some() {
+        if steps == 0 || re(&format!(r"(?&)\s*{name}\b")).search(&self.clean[self.top..], 0).is_some() {
             return None;
         }
         let write = re(&format!(r"(?<![\w.>]){name}\s*(\+\+|--|[-+]=|=(?!=)|[*/%&|^]=|<<=|>>=)|(?:\+\+|--)\s*{name}\b"));
