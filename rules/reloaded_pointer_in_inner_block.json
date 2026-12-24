@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "reloaded_pointer_in_inner_block",
+  "description": "A pointer local loaded for the last time from the same expression it was loaded from before (`Obj *p = G; ...; p = G; ...`), where the rest of that block is the last use of the value: the second load written as a pointer of its own, shadowing the first in an inner block (`{ Obj *p = G; ... }`). One name is one pseudo register for both loads; two are allocated apart, so the second takes the register the target has (agbcc -O2, a 76-instruction Game Boy Advance velocity step: 430 -> 405, then 0 with thumb_rom_word_table_literal_array). Not offered when the local is read after the block, when its expression reads the local itself, its address was taken, a loop or goto stands before it, or across a case label.",
+  "families": [
+    "reloaded_pointer_in_inner_block"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 645,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<nl>\\s*\\n)(?P<lead>[ \\t]+)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?:(?!\\b(?P=p)\\b)[^;{}=\\n])+);(?![\\s\\S]*?\\b(?P=p)[ \\t]*=(?!=))(?P<rest>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ptr>(?:struct |union )?\\w+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{p}[ \\t]*=[ \\t]*{e}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b|&[ \\t]*{p}\\b(?![ \\t]*(?:->|\\[))"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{nl}{lead}{\n{lead}{type_of:ptr}{p} = {e};{rest}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "reloaded_pointer_in_inner_block"
+  }
+}
