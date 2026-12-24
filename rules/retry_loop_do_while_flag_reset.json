@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "id": "retry_loop_do_while_flag_reset",
+  "description": "A retry loop written `for (;;)` whose two exits are each `if (C) { continue; } return X;` (the tail's possibly after repeating the loop's first zero store), written `do { ... continue; ... } while (C); return X;`: GCC then sends the inner exit to the one test at the bottom instead of a copy of it. And a one-shot flag cleared at the head of its own `!= 0` arm when the target clears the tested register in the branch's delay slot. A retry prompt in an N64 game (sn-n64-281 -O2 -mfp64): with branch_orientation, zero_store_before_else_if_into_arms and wait_loop_done_flag_into_its_test, 691 -> 0.",
+  "families": [
+    "retry_loop_do_while",
+    "retry_loop_do_while_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{[ \\t]*\\n(?P<first>)(?P<a>(?:(?!\\b(?:continue|for|while|do|goto)\\b)[\\s\\S])*?)(?P<h>(?:\\}[ \\t]*else[ \\t]+)?if\\s*\\(\\s*(?P<f>\\w+)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]+))(?!(?P=f)\\s*=[^=])(?=\\S)(?P<a2>(?:(?!\\b(?:continue|for|while|do|goto)\\b)[\\s\\S])*?)if\\s*\\((?P<c2>[^\\n{};]*)\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x2>\\w+)\\s*;(?P<b>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?\\n)[ \\t]*if\\s*\\((?P<c>[^\\n{};]*)\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x>\\w+)\\s*;[ \\t]*\\n(?P=lead)\\}(?=\\s*\\}\\s*$)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "c2",
+            "of": [
+              "c"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "\\bb(?:ne|eq)z\\s+(?P<r>\\$\\w+),[^\\n]*\\n[ \\t]*(?:addu\\s+(?P=r), \\$zero, \\$zero|move\\s+(?P=r), \\$zero|or\\s+(?P=r), \\$zero, \\$zero)"
+        }
+      ],
+      "replace": "{lead}do {\n{first}{a}{h}{f} = 0;\n{ind}{a2}continue;{b}{lead}} while ({c:strip});\n{lead}return {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{[ \\t]*\\n(?P<first>[ \\t]*(?P<v>\\w+)\\s*=\\s*0\\s*;[ \\t]*\\n)(?P<a>(?:(?!\\b(?:continue|for|while|do|goto)\\b)[\\s\\S])*?)(?P<h>(?:\\}[ \\t]*else[ \\t]+)?if\\s*\\(\\s*(?P<f>\\w+)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]+))(?!(?P=f)\\s*=[^=])(?=\\S)(?P<a2>(?:(?!\\b(?:continue|for|while|do|goto)\\b)[\\s\\S])*?)if\\s*\\((?P<c2>[^\\n{};]*)\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x2>\\w+)\\s*;(?P<b>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?\\n)[ \\t]*if\\s*\\((?P<c>[^\\n{};]*)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*0\\s*;\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x>\\w+)\\s*;[ \\t]*\\n(?P=lead)\\}(?=\\s*\\}\\s*$)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "c2",
+            "of": [
+              "c"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "\\bb(?:ne|eq)z\\s+(?P<r>\\$\\w+),[^\\n]*\\n[ \\t]*(?:addu\\s+(?P=r), \\$zero, \\$zero|move\\s+(?P=r), \\$zero|or\\s+(?P=r), \\$zero, \\$zero)"
+        }
+      ],
+      "replace": "{lead}do {\n{first}{a}{h}{f} = 0;\n{ind}{a2}continue;{b}{lead}} while ({c:strip});\n{lead}return {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{[ \\t]*\\n(?P<first>)(?P<a>(?:(?!\\b(?:continue|for|while|do|goto)\\b)[\\s\\S])*?)if\\s*\\((?P<c2>[^\\n{};]*)\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x2>\\w+)\\s*;(?P<b>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?\\n)[ \\t]*if\\s*\\((?P<c>[^\\n{};]*)\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x>\\w+)\\s*;[ \\t]*\\n(?P=lead)\\}(?=\\s*\\}\\s*$)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "c2",
+            "of": [
+              "c"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{first}{a}continue;{b}{lead}} while ({c:strip});\n{lead}return {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{[ \\t]*\\n(?P<first>[ \\t]*(?P<v>\\w+)\\s*=\\s*0\\s*;[ \\t]*\\n)(?P<a>(?:(?!\\b(?:continue|for|while|do|goto)\\b)[\\s\\S])*?)if\\s*\\((?P<c2>[^\\n{};]*)\\)\\s*\\{\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x2>\\w+)\\s*;(?P<b>(?:(?!\\b(?:continue|goto)\\b)[\\s\\S])*?\\n)[ \\t]*if\\s*\\((?P<c>[^\\n{};]*)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*0\\s*;\\s*continue\\s*;\\s*\\}\\s*return\\s+(?P<x>\\w+)\\s*;[ \\t]*\\n(?P=lead)\\}(?=\\s*\\}\\s*$)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "c2",
+            "of": [
+              "c"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{first}{a}continue;{b}{lead}} while ({c:strip});\n{lead}return {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:\\}[ \\t]*else[ \\t]+)?if\\s*\\(\\s*(?P<f>\\w+)\\s*!=\\s*0\\s*\\)\\s*\\{)[ \\t]*\\n(?P<ind>[ \\t]+)(?!(?P=f)\\s*=[^=])(?=\\S)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "\\bb(?:ne|eq)z\\s+(?P<r>\\$\\w+),[^\\n]*\\n[ \\t]*(?:addu\\s+(?P=r), \\$zero, \\$zero|move\\s+(?P=r), \\$zero|or\\s+(?P=r), \\$zero, \\$zero)"
+        }
+      ],
+      "replace": "{lead}{head}\n{ind}{f} = 0;\n{ind}"
+    }
+  ],
+  "children": {
+    "all": "retry_loop_do_while",
+    "each": {
+      "family": "retry_loop_do_while_step",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

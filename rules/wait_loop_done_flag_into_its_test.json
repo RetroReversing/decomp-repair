@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "wait_loop_done_flag_into_its_test",
+  "description": "A wait loop's done flag set just ahead of the button test, `do { done = 1; if (pressed & B) { x = 0; } .. } while (done == 0);`, moved into the test's arm: `if (pressed & B) { done = 1; x = 0; }`. The first form leaves the loop whatever was pressed, a shape a search writes because it scores lower; the target stores the flag after the branch. A retry prompt in an N64 game (sn-n64-281 -O2 -mfp64): 100 -> 0.",
+  "families": [
+    "wait_loop_done_flag_into_its_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>\\w+)\\s*=\\s*1\\s*;\\s*if\\s*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^\\n{}])*)\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?=(?:(?!\\n(?P=lead)\\})(?!\\b(?P=v)\\b)[\\s\\S])*?\\n(?P=lead)\\}(?![ \\t]*else)[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P=v)\\s*==\\s*0\\s*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{ind}{v} = 1;\n{ind}"
+    }
+  ],
+  "children": {
+    "all": "wait_loop_done_flag_into_its_test"
+  }
+}
