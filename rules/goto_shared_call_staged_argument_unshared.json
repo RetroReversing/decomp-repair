@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "goto_shared_call_staged_argument_unshared",
+  "families": [
+    "goto_shared_call_staged_argument_unshared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "m2c's shared call reached by `goto` with its argument staged in a local by both arms, `v = E; ..; goto L; } .. v = E; L: X = f(v);`, written as the call in each arm with `E` passed directly and a jump past the second copy. The compiler merges the copies again but computes `E` after the first arm's earlier call. SN GCC 2.8.1, a switch on a flag field: 465 -> 100.",
+  "sites": [
+    {
+      "match": "(?<=[;{}]\\n)[ \\t]*(?P<v>@IDENT@) = (?P<e>[^;{}\\n]+);\\n(?P<mid>(?:[^{};\\n]*;\\n)?)(?P<g>[ \\t]*)goto (?P<l>@IDENT@);(?P<between>[\\s\\S]*?)\\n[ \\t]*(?P=v) = (?P=e);\\n(?P=l):\\n(?P<head>[^{};\\n]*\\()(?P=v)(?P<rest>\\);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{mid}{head}{e}{rest}\n{g}goto {l}_done;{between}\n{head}{e}{rest}\n{l}_done:;"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_call_staged_argument_unshared"
+  }
+}
