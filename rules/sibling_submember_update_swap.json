@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "sibling_submember_update_swap",
+  "description": "Two neighbouring stores to different members of one embedded record (`p->pos.z += ..; p->pos.x += ..;`) in the other order. independent_statement_swap leaves them when either right side reads a table or a global, which it cannot prove apart. KMC GCC 2.7.2 -O2 -g, an N64 particle updater: 490 -> 0.",
+  "families": ["sibling_submember_update_swap"],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\.(?P<x>@IDENT@)[ \\t]*[-+*/]?=(?P<e1>(?:[^;{}=\\n(]|(?<![A-Za-z_0-9])\\()*);[ \\t]*\\n)(?P<b>[ \\t]*(?P=p)->(?P=m)\\.(?P<y>@IDENT@)[ \\t]*[-+*/]?=(?P<e2>(?:[^;{}=\\n(]|(?<![A-Za-z_0-9])\\()*);[ \\t]*\\n)",
+      "where": [
+        {"group_differs": {"group": "y", "from": ["x"]}},
+        {"group_lacks": {"group": "e2", "word": "{x}"}},
+        {"group_lacks": {"group": "e1", "word": "{y}"}}
+      ],
+      "replace": "{b}{a}"
+    }
+  ],
+  "children": {"all": "sibling_submember_update_swap"}
+}
