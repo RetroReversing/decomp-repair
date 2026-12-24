@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_table_entry_through_result_pointer",
+  "description": "A halfword table of square blocks read by a map entry in one expression, `p = &table[map[i]][y][x];` with `p`, `map` halfword pointers, written through the result pointer: `p = &map[i]; p = table[*p][y] + x;`. agbcc keeps the entry's address and the block's in one register and adds in the target's order. Case: a GBA metatile map copy (agbcc -O2), 130 -> 85.",
+  "families": [
+    "thumb_table_entry_through_result_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<t>@IDENT@)\\s*\\[\\s*(?P<map>@IDENT@)\\s*\\[(?P<idx>[^\\[\\];{}]+)\\]\\s*\\]\\s*\\[(?P<a>[^\\[\\];{}]+)\\]\\s*\\[(?P<b>@IDENT@)\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "map",
+            "type": "u16 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{map}[{idx:strip}];\n{lead}{p} = {t}[*{p}][{a}] + {b};"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_entry_through_result_pointer"
+  }
+}
