@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "m2c_indexed_block_move_struct_copy",
+  "description": "m2c's reading of GCC's block move (movstrsi) of a record with indexed word cursors: a `do` loop copying `d[0] = s[0]` .. `d[3] = s[3]`, both `s32 *` cursors stepping by 4 until the source reaches its end (a temporary, or `(s32 *) (buf + BYTES)`), then one to three tail words, written back as the one struct assignment it was; the cursors are left at the values the loop gave them, so later reads stay right. GCC 2.7.2 (KMC, N64): a 135-instruction node draw that saves and restores a 0x6C-byte matrix block, 6730 from the m2c draft, 993 with this rule alone; `m2c_block_move_struct_copy` reads only the M2C_FIELD spelling.",
+  "families": [
+    "m2c_indexed_block_move_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "bne"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*(?P<endv>@IDENT@)\\s*=\\s*(?P=src)\\s*\\+\\s*(?P<e>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*;\\s*do\\s*\\{\\s*(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*(?P=dst)\\[2\\]\\s*=\\s*(?P=src)\\[2\\]\\s*;\\s*(?P=dst)\\[3\\]\\s*=\\s*(?P=src)\\[3\\]\\s*;\\s*(?:(?P=src)\\s*\\+=\\s*4\\s*;\\s*(?P=dst)\\s*\\+=\\s*4\\s*;|(?P=dst)\\s*\\+=\\s*4\\s*;\\s*(?P=src)\\s*\\+=\\s*4\\s*;)\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*(?P=endv)\\s*\\)\\s*;\\s*(?:(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*)?(?:(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*)?(?P=dst)\\[(?P<last>[0-2])\\]\\s*=\\s*(?P=src)\\[(?P=last)\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "[su]32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "[su]32 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{ struct m2c_words { s32 w[{e} + {last} + 1]; }; *(struct m2c_words *) ({to:strip}) = *(struct m2c_words *) ({from:strip}); }\n{lead}{dst} = (void *) ((s32 *) ({to:strip}) + {e});\n{lead}{src} = (void *) ((s32 *) ({from:strip}) + {e});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*(?P<dst>(?!(?P=src)\\b)@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<endv>@IDENT@)\\s*=\\s*(?P=src)\\s*\\+\\s*(?P<e>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*;\\s*do\\s*\\{\\s*(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*(?P=dst)\\[2\\]\\s*=\\s*(?P=src)\\[2\\]\\s*;\\s*(?P=dst)\\[3\\]\\s*=\\s*(?P=src)\\[3\\]\\s*;\\s*(?:(?P=src)\\s*\\+=\\s*4\\s*;\\s*(?P=dst)\\s*\\+=\\s*4\\s*;|(?P=dst)\\s*\\+=\\s*4\\s*;\\s*(?P=src)\\s*\\+=\\s*4\\s*;)\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*(?P=endv)\\s*\\)\\s*;\\s*(?:(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*)?(?:(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*)?(?P=dst)\\[(?P<last>[0-2])\\]\\s*=\\s*(?P=src)\\[(?P=last)\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "[su]32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "[su]32 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{ struct m2c_words { s32 w[{e} + {last} + 1]; }; *(struct m2c_words *) ({to:strip}) = *(struct m2c_words *) ({from:strip}); }\n{lead}{dst} = (void *) ((s32 *) ({to:strip}) + {e});\n{lead}{src} = (void *) ((s32 *) ({from:strip}) + {e});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*(?P=dst)\\[2\\]\\s*=\\s*(?P=src)\\[2\\]\\s*;\\s*(?P=dst)\\[3\\]\\s*=\\s*(?P=src)\\[3\\]\\s*;\\s*(?:(?P=src)\\s*\\+=\\s*4\\s*;\\s*(?P=dst)\\s*\\+=\\s*4\\s*;|(?P=dst)\\s*\\+=\\s*4\\s*;\\s*(?P=src)\\s*\\+=\\s*4\\s*;)\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(\\s*(?:s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*@IDENT@\\s*\\+\\s*(?P<e>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)\\s*\\)\\s*;\\s*(?:(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*)?(?:(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*)?(?P=dst)\\[(?P<last>[0-2])\\]\\s*=\\s*(?P=src)\\[(?P=last)\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "[su]32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "[su]32 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{ struct m2c_words { s32 w[{e} / 4 + {last} + 1]; }; *(struct m2c_words *) ({to:strip}) = *(struct m2c_words *) ({from:strip}); }\n{lead}{dst} = (void *) ((s32 *) ({to:strip}) + {e} / 4);\n{lead}{src} = (void *) ((s32 *) ({from:strip}) + {e} / 4);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@)\\s*=\\s*(?P<from>[^;{}]+?)\\s*;\\s*(?P<dst>(?!(?P=src)\\b)@IDENT@)\\s*=\\s*(?P<to>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*(?P=dst)\\[2\\]\\s*=\\s*(?P=src)\\[2\\]\\s*;\\s*(?P=dst)\\[3\\]\\s*=\\s*(?P=src)\\[3\\]\\s*;\\s*(?:(?P=src)\\s*\\+=\\s*4\\s*;\\s*(?P=dst)\\s*\\+=\\s*4\\s*;|(?P=dst)\\s*\\+=\\s*4\\s*;\\s*(?P=src)\\s*\\+=\\s*4\\s*;)\\s*\\}\\s*while\\s*\\(\\s*(?P=src)\\s*!=\\s*\\(\\s*(?:s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*@IDENT@\\s*\\+\\s*(?P<e>0x[0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)\\s*\\)\\s*;\\s*(?:(?P=dst)\\[0\\]\\s*=\\s*(?P=src)\\[0\\]\\s*;\\s*)?(?:(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*)?(?P=dst)\\[(?P<last>[0-2])\\]\\s*=\\s*(?P=src)\\[(?P=last)\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "[su]32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "[su]32 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{ struct m2c_words { s32 w[{e} / 4 + {last} + 1]; }; *(struct m2c_words *) ({to:strip}) = *(struct m2c_words *) ({from:strip}); }\n{lead}{dst} = (void *) ((s32 *) ({to:strip}) + {e} / 4);\n{lead}{src} = (void *) ((s32 *) ({from:strip}) + {e} / 4);"
+    }
+  ],
+  "children": {
+    "all": "m2c_indexed_block_move_struct_copy"
+  }
+}
