@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "float_divisor_remainder_numerator_held",
+  "description": "A fraction of a length whose numerator is the length less a difference, divided by that length (`(len - (dist - at)) / len`), with the numerator held in one `f32` local shared by every such site: `(rest = len - (dist - at)) / len`. KMC GCC 2.7.2 -O2 -g otherwise writes the outer subtraction back into the inner difference's register (`sub.s $f0, $f4, $f0; div.s $f20, $f0, $f4`), where the target takes a second one (`sub.s $f2, $f4, $f0; div.s $f20, $f2, $f4`). One local across all the sites is needed: a block-local each leaves the score unchanged. A 211-instruction N64 track walk: 25 -> 0.",
+  "families": [
+    "float_divisor_remainder_numerator_held"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<a>@IDENT@)[ \\t]*-[ \\t]*\\((?P<d>[ \\t]*@IDENT@[ \\t]*-[ \\t]*@IDENT@[ \\t]*)\\)[ \\t]*\\)[ \\t]*/[ \\t]*(?P=a)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        }
+      ],
+      "declare": "f32 numerator_held;",
+      "replace": "(numerator_held = {a} - ({d})) / {a}"
+    }
+  ],
+  "children": {
+    "all": "float_divisor_remainder_numerator_held"
+  }
+}

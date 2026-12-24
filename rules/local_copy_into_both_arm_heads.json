@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "local_copy_into_both_arm_heads",
+  "description": "A local given a plain copy of a name before an `if`/`else` whose test reads neither it nor a call (`p = q; if (c) { .. } else { .. }`, with at most one early-return guard between), the copy written at the head of each arm instead: `if (c) { p = q; .. } else { p = q; .. }`. Same value on every path that reads it. KMC GCC 2.7.2 -O2 -g then stores the address-taken local in the delay slot of each arm's own branch or jump (`j L; sw $s0, 0x10($sp)` and `bc1f L; sw $s0, 0x10($sp)`), and a loop entry test in the else arm survives, where the one copy before the test leaves the store ahead of the first branch. A 211-instruction N64 track walk: 1460 -> 25.",
+  "families": [
+    "local_copy_into_both_arm_heads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<w>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<g>[ \\t]*if[ \\t]*(?P<gc>\\([^;{}()]*\\))[ \\t]*\\{[ \\t]*\\n[ \\t]*return\\b[^;{}]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<i2>[ \\t]*)if[ \\t]*(?P<c>\\([^;{}()]*\\))[ \\t]*\\{[ \\t]*\\n(?P<j1>[ \\t]*)(?P<b1>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<j2>[ \\t]*)(?P<b2>@BODY@)\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[A-Za-z_][\\w \\t\\*]*[ \\t\\*]{v};"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "gc",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{g}{i2}if {c} {\n{j1}{v} = {w};\n{j1}{b1}} else {\n{j2}{v} = {w};\n{j2}{b2}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<w>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<i2>[ \\t]*)if[ \\t]*(?P<c>\\([^;{}()]*\\))[ \\t]*\\{[ \\t]*\\n(?P<j1>[ \\t]*)(?P<b1>@BODY@)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<j2>[ \\t]*)(?P<b2>@BODY@)\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[A-Za-z_][\\w \\t\\*]*[ \\t\\*]{v};"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{i2}if {c} {\n{j1}{v} = {w};\n{j1}{b1}} else {\n{j2}{v} = {w};\n{j2}{b2}}"
+    }
+  ],
+  "children": {
+    "all": "local_copy_into_both_arm_heads",
+    "each": {
+      "family": "local_copy_into_both_arm_heads",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
