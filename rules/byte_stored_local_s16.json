@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "byte_stored_local_s16",
+  "description": "A word local set once (`s32 a; ... a = p->alpha;`) and only stored into byte members (`v->cn[3] = a;`), declared as a halfword: `s16 a;`. Only the low byte is ever kept, so the program is the same. KMC GCC 2.7.2 ranks a HImode pseudo differently in global allocation, so two saved registers trade places (the value held for the inner loop and the loop's copy of the outer offset) with no other change. Case: a 569-instruction N64 ribbon drawer (KMC GCC 2.7.2 -O2 -g) holding a strip's float alpha for every vertex: 30 -> 10.",
+  "families": [
+    "byte_stored_local_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=(?!=)[^;{}]*;)(?=[\\s\\S]*?\\b(?P<b>@IDENT@)\\s*(?:->|\\.)\\s*(?P<m>@IDENT@)(?:\\[[^\\]\\n]*\\])?\\s*=\\s*(?P=v)\\s*;)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=)[\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=))(?![\\s\\S]*?(?<!= )(?<![\\w.>])(?P=v)\\b(?!\\s*=(?!=)))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "m",
+            "type": "(?:u8|s8)(?: \\[[^\\]]*\\])?"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "byte_stored_local_s16"
+  }
+}
