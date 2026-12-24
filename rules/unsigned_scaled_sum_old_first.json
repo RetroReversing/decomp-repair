@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "unsigned_scaled_sum_old_first",
+  "description": "m2c's `dv = (f64) t; .. if (t < 0) { dv += BIAS; } G = (f32) ((dv * K) + (f64) old);`, an unsigned word scaled and added to a saved float, written `G = (f32) ((f64) old + ((u32) t * K));`: the signed local goes and the old value is the first operand. The unsigned conversion alone scored 590 against 290 and only pays with the order swapped; together 0 on an 82-instruction N64 screen-fade update (SN GCC 2.8.1 -O2 -mfp32).",
+  "families": [
+    "unsigned_scaled_sum_old_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<dv>@IDENT@)\\s*=\\s*\\(\\s*(?:f64|double)\\s*\\)\\s*(?P<iv>@IDENT@)\\s*;[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if\\s*\\(\\s*(?P=iv)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=dv)\\s*\\+=\\s*(?P<bias>@IDENT@)\\s*;\\s*\\}[ \\t]*\\n(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*\\(f32\\)\\s*\\(\\s*\\(\\s*(?P=dv)\\s*\\*\\s*(?P<k>@IDENT@|[0-9.]+)\\s*\\)\\s*\\+\\s*\\(f64\\)\\s*(?P<old>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "iv",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{iv}"
+          }
+        },
+        {
+          "never_read_after": "dv"
+        },
+        {
+          "asm_matches": "^ldc1 \\$\\w+, %lo\\({bias}\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{mid}{lead}{g} = (f32) ((f64) {old} + ((u32) {iv} * {k}));"
+    }
+  ],
+  "children": {
+    "all": "unsigned_scaled_sum_old_first"
+  }
+}
