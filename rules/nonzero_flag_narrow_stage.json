@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "nonzero_flag_narrow_stage",
+  "description": "A flag set from a value's truth, `f = x != 0;`, staged through a fresh byte local, `{ u8 t = x != 0; f = t; }`. With `f = 0;` earlier in the same extended block, SN GCC 2.8.1 -O2 substitutes f's register for the zero operand (`sltu $v1, $v1, $v0`); through the byte local the compare keeps `sltu $v1, $zero, $v0`. Same value. Case: a 317-instruction N64 state handler (sn-n64-281 -G0 -mips3 -O2 -mfp32), 5 -> 0.",
+  "families": [
+    "nonzero_flag_narrow_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sltu",
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\s*=\\s*(?P<x>[^;{}()=!<>&|?]+?)\\s*!=\\s*0\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    unsigned char __repair_nonzero = {x:strip} != 0;\n{lead}    {f} = __repair_nonzero;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nonzero_flag_narrow_stage"
+  }
+}
