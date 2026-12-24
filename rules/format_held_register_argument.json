@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "format_held_register_argument",
+  "description": "A format call whose third argument m2c took from a register that merely still held an earlier value (`sprintf(dst, D_fmt, table_base)` where the target sets only $a0 and $a1 for the jal): the call without it. The varargs prototype keeps every call's count legal, so stray_global_call_argument and callee_arity_trim leave it. An extra argument in $a2 changes the callee-saved choice around the call, so each site alone may be worse than all together. Case: an N64 menu text builder (SN GCC 2.8.1 -O2): 500 -> 0 on a typed source, one stray argument.",
+  "families": [
+    "format_held_register_argument",
+    "format_held_register_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<call>[A-Za-z_]*printf\\w*)\\s*\\(\\s*(?P<dst>[^,;()\\n]+?)\\s*,\\s*(?P<fmt>@IDENT@)\\s*,\\s*(?P<held>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?!\\w+ \\$a2,)[^\\n]*\\nlui \\$a1, %hi\\({fmt}\\)\\njal {call}\\naddiu \\$a1, \\$a1, %lo\\({fmt}\\)$"
+        }
+      ],
+      "replace": "{call}({dst}, {fmt})"
+    }
+  ],
+  "children": {
+    "all": "format_held_register_argument",
+    "each": {
+      "family": "format_held_register_argument_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
