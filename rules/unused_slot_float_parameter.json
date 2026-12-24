@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "unused_slot_float_parameter",
+  "description": "A draft whose second parameter is a padding `f32 unused_parameter` and whose third is an integer (`f(void *a, f32 unused_parameter, s32 x)`) that it passes on as the third argument of a callee declared `(s32, s32, s32, f32, ...)`, where the target moves that argument through the FPU (`mtc1 $a1, $fN` ... `mfc1 $a2, $fN`): the parameter is the second one and a `float`, and the callee takes a `float` there (libultra's `guPerspective`, its `fovy`). Removing the padding parameter, retyping the parameter `f32` and retyping the prototype only work together; each alone is no help. Case: a 46-instruction N64 camera projection routine (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 200 -> 0.",
+  "families": [
+    "unused_slot_float_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "f32[ \\t]+unused_parameter\\w*[ \\t]*,[ \\t]*(?:s32|u32|int)(?P<sp>[ \\t]+)(?P<n>@IDENT@)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$a1, \\$f"
+        },
+        {
+          "asm_matches": "^mfc1 \\$a2, \\$f"
+        }
+      ],
+      "replace": "f32{sp}{n}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<head>\\b@IDENT@[ \\t*]+@IDENT@[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*,[ \\t]*(?:s32|u32|int)[ \\t]*,[ \\t]*)(?:s32|u32|int)(?P<tail>[ \\t]*,[ \\t]*f32\\b)",
+      "replace": "{head}f32{tail}"
+    }
+  ],
+  "children": {
+    "all": "unused_slot_float_parameter"
+  }
+}
