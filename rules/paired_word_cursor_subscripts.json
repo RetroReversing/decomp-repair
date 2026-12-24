@@ -1,0 +1,32 @@
+{
+ "schema": 1,
+ "id": "paired_word_cursor_subscripts",
+ "families": [
+  "paired_word_cursor_subscripts"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "description": "m2c's two byte cursors over one word table walked beside a counter that starts at 1, `i = 1; p = D + 4; q = &D; do { ... *(s32 *)p ... *(s32 *)q ... p += 4; q += 4; i += 1; ...` (GCC's strength reduction of `D[i]` and `D[i - 1]`), is written as subscripts: each pass sets `p` and `q` from `((s32 *) &D)[i]` and `[i - 1]`, and the increments go. loop.c turns them back into the target's own pointer pair, in the target's setup order (`addiu s1, v0, 4; move s2, v0`), which the hand walk does not give. Also m2c's `D + 4` on a scalar `D` then means the address, not the value plus four. Taken only where the target has that `addiu r, b, 4` followed by a copy of b. Case: a 116-instruction N64 text menu (KMC GCC 2.7.2 -g).",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*\\+\\s*4\\s*;[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)\\s*=\\s*&\\s*(?P=g)\\s*;[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)^(?P<in>[ \\t]*)(?P=p)\\s*\\+=\\s*4\\s*;[ \\t]*\\n[ \\t]*(?P=q)\\s*\\+=\\s*4\\s*;[ \\t]*\\n(?P<step>[ \\t]*(?P=i)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;)",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "body",
+      "word": "continue"
+     }
+    },
+    {
+     "asm_matches": "^addiu \\$\\w+, (?P<b>\\$\\w+), 4\\n(?:addu \\$\\w+, (?P=b), \\$zero|move \\$\\w+, (?P=b))$"
+    }
+   ],
+   "replace": "{lead}{i} = 1;\n{lead}do {\n{in}{p} = (char *) &((s32 *) &{g})[{i}];\n{in}{q} = (char *) &((s32 *) &{g})[{i} - 1];\n{body}{step}"
+  }
+ ],
+ "children": {
+  "all": "paired_word_cursor_subscripts"
+ }
+}

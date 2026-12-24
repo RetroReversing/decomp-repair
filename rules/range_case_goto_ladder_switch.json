@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "id": "range_case_goto_ladder_switch",
+ "families": [
+  "range_case_goto_ladder_switch"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 92,
+ "gate": [
+  {
+   "asm_has": [
+    "sltiu"
+   ]
+  }
+ ],
+ "description": "m2c's compare tree of an unsigned `switch` with one single case and one case range sharing an arm, plus a default: `if (v != A) { if (v >= A && v < B) { if (v >= C) { goto L1; } goto L2; } L2: X } else { L1: Y }` (also with the two bounds tested by nested ifs) becomes `switch (v) { case A: case C ... (B) - 1: Y break; default: X break; }`, which GCC 2.x compiles back to `==A, <A, <B, <C`. A spelled-out goto pair builds the tree with other branch shapes. Taken where the target has `addiu r, $zero, K; beq v, r` with an `sltiu` on v after, and neither label has another goto. Case: a 116-instruction N64 text menu (KMC GCC 2.7.2 -g), matched with paired_word_cursor_subscripts. Where both arms only set two literal arguments of one call right after the ladder, `p = N; q = M;` then `f(a, p, b, q);`, the call is also written into each arm with the literals (the other two sites). With nested_if_and_chain, carried_store_arms and stack_object_extent after these two rules, m2c's draft of that function reaches 0 (5004 under -g).",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*(?P=v)\\s*>=\\s*(?P=a)[uU]?\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*<\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{\\s*goto[ \\t]+(?P<l1>@IDENT@)\\s*;\\s*\\}\\s*goto[ \\t]+(?P<l2>@IDENT@)\\s*;\\s*\\}\\s*(?P=l2)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<xp>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*(?P<xq>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P=l1)[ \\t]*:[ \\t]*\\n[ \\t]*(?P=p)\\s*=\\s*(?P<yp>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P=q)\\s*=\\s*(?P<yq>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\s*\\(\\s*(?P<pre>[^;(){},]+?)\\s*,\\s*(?P=p)\\s*,\\s*(?P<mid>[^;(){},]+?)\\s*,\\s*(?P=q)\\s*\\)\\s*;(?![\\s\\S]*\\bgoto[ \\t]+(?:(?P=l1)|(?P=l2))\\b)(?![\\s\\S]*?[^\\w.>](?:(?P=p)|(?P=q))\\b(?!\\s*=[^=]))",
+   "where": [
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?sltiu \\$\\w+, (?P=s), \\S+$"
+    }
+   ],
+   "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {c} ... ({b}) - 1:\n{lead}    {f}({pre:strip}, {yp}, {mid:strip}, {yq});\n{lead}    break;\n{lead}default:\n{lead}    {f}({pre:strip}, {xp}, {mid:strip}, {xq});\n{lead}    break;\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*(?P=v)\\s*>=\\s*(?P=a)[uU]?\\s*\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*(?P=v)\\s*<\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{\\s*goto[ \\t]+(?P<l1>@IDENT@)\\s*;\\s*\\}\\s*goto[ \\t]+(?P<l2>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*(?P=l2)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<xp>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*(?P<xq>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P=l1)[ \\t]*:[ \\t]*\\n[ \\t]*(?P=p)\\s*=\\s*(?P<yp>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P=q)\\s*=\\s*(?P<yq>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\s*\\(\\s*(?P<pre>[^;(){},]+?)\\s*,\\s*(?P=p)\\s*,\\s*(?P<mid>[^;(){},]+?)\\s*,\\s*(?P=q)\\s*\\)\\s*;(?![\\s\\S]*\\bgoto[ \\t]+(?:(?P=l1)|(?P=l2))\\b)(?![\\s\\S]*?[^\\w.>](?:(?P=p)|(?P=q))\\b(?!\\s*=[^=]))",
+   "where": [
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?sltiu \\$\\w+, (?P=s), \\S+$"
+    }
+   ],
+   "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {c} ... ({b}) - 1:\n{lead}    {f}({pre:strip}, {yp}, {mid:strip}, {yq});\n{lead}    break;\n{lead}default:\n{lead}    {f}({pre:strip}, {xp}, {mid:strip}, {xq});\n{lead}    break;\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*(?P=v)\\s*>=\\s*(?P=a)[uU]?\\s*\\)?\\s*&&\\s*\\(?\\s*(?P=v)\\s*<\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{\\s*goto[ \\t]+(?P<l1>@IDENT@)\\s*;\\s*\\}\\s*goto[ \\t]+(?P<l2>@IDENT@)\\s*;\\s*\\}\\s*(?P=l2)[ \\t]*:[ \\t]*\\n(?P<x>[^{}:?]*?)[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n(?P=l1)[ \\t]*:[ \\t]*\\n(?P<y>[^{}:?]*?)[ \\t]*\\}(?![\\s\\S]*\\bgoto[ \\t]+(?:(?P=l1)|(?P=l2))\\b)",
+   "where": [
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?sltiu \\$\\w+, (?P=s), \\S+$"
+    }
+   ],
+   "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {c} ... ({b}) - 1:\n{y}{lead}    break;\n{lead}default:\n{x}{lead}    break;\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*(?P=v)\\s*>=\\s*(?P=a)[uU]?\\s*\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*\\(?\\s*(?P=v)\\s*<\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)?\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?\\s*\\)\\s*\\{\\s*goto[ \\t]+(?P<l1>@IDENT@)\\s*;\\s*\\}\\s*goto[ \\t]+(?P<l2>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*(?P=l2)[ \\t]*:[ \\t]*\\n(?P<x>[^{}:?]*?)[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n(?P=l1)[ \\t]*:[ \\t]*\\n(?P<y>[^{}:?]*?)[ \\t]*\\}(?![\\s\\S]*\\bgoto[ \\t]+(?:(?P=l1)|(?P=l2))\\b)",
+   "where": [
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?sltiu \\$\\w+, (?P=s), \\S+$"
+    }
+   ],
+   "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {c} ... ({b}) - 1:\n{y}{lead}    break;\n{lead}default:\n{x}{lead}    break;\n{lead}}"
+  }
+ ],
+ "children": {
+  "all": "range_case_goto_ladder_switch"
+ }
+}
