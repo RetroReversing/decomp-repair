@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "member_element_reads_through_one_pointer",
+  "families": [
+    "member_element_reads_through_one_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1611,
+  "description": "A member read through an element of a member array (`v = p->m[i].f;`), and often again later from the array's head (`v = p->m->f;`), both written through one element pointer local, `e = &p->m[i]; v = e->f;` then `e = p->m; v = e->f;`. The target then keeps the index in $v1 and the array base in $a0 (`addu $a0,$a0,$v1; lw $s2,8($a0)`) where the direct read swaps them into $v0/$v1. A 207-instruction N64 sprite drawer, KMC GCC 2.7.2 -O2 -g: 55 -> 0. __typeof__ keeps the element type, so the program is the same.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<f>@IDENT@);(?P<between>(?s:.*?))^(?P<lead2>[ \\t]*)(?P<v2>@IDENT@) = (?P=p)->(?P=m)->(?P<f2>@IDENT@);",
+      "replace": "{lead}{m}_elem = &{p}->{m}[{i}];\n{lead}{v} = {m}_elem->{f};{between}{lead2}{m}_elem = {p}->{m};\n{lead2}{v2} = {m}_elem->{f2};",
+      "declare": "__typeof__(&{p}->{m}[0]) {m}_elem;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<f>@IDENT@);",
+      "replace": "{lead}{m}_elem = &{p}->{m}[{i}];\n{lead}{v} = {m}_elem->{f};",
+      "declare": "__typeof__(&{p}->{m}[0]) {m}_elem;"
+    }
+  ],
+  "children": {
+    "all": "member_element_reads_through_one_pointer"
+  }
+}
