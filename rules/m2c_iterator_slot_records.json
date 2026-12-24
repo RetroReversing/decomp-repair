@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_iterator_slot_records",
+  "families": [
+    "m2c_iterator_slot_records"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]+)void[ \\t]*\\*(?P<a>sp[0-9A-F]+);\\s*void[ \\t]*\\*(?P<b>sp[0-9A-F]+);\\s*void[ \\t]*\\*(?P<c>sp[0-9A-F]+);\\s*void[ \\t]*\\*(?P<d>sp[0-9A-F]+);\\s*void[ \\t]*\\*(?P<h>sp[0-9A-F]+);(?P<mid>[\\s\\S]*?)\\n(?P<j>[ \\t]+)(?P=a)[ \\t]*=[ \\t]*(?P<v>@IDENT@);\\s*(?P=d)[ \\t]*=[ \\t]*(?P=v);\\s*(?P=c)[ \\t]*=[ \\t]*(?P=v);\\s*(?P<f>@IDENT@)\\((?P=v),[ \\t]*&(?P=h)\\);\\s*(?P=b)[ \\t]*=[ \\t]*(?P=c);",
+      "replace": "{i}struct { void *p; s32 pad; } slot_copy, {a}, {b}, {c}, {d};\n{i}void *{h};{mid}\n{j}{a}.p = {v};\n{j}{d}.p = {v};\n{j}{c}.p = {v};\n{j}{f}({v}, &{h});\n{j}{b}.p = {c}.p;\n{j}slot_copy.p = {a}.p;"
+    }
+  ],
+  "description": "m2c drafts a list position or iterator that a caller keeps in several 8-byte frame slots as separate `void *spNN;` locals: `void *sp18; void *sp20; void *sp28; void *sp30; void *sp38;` ... `sp18 = item; sp30 = item; sp28 = item; insert(item, &sp38); sp20 = sp28;`. Those locals stay in registers and the stores vanish, the frame comes out far too small. The source kept one-word records (8 bytes each), which live in the frame, and also copied the first record into a slot below them that m2c drops since nobody reads it. Written as two-word records, with that lowest slot declared first and copied last. Case: an N64 SN GCC 2.8.1 list relink helper (frame 0x28 -> 0x50).",
+  "children": {
+    "all": "m2c_iterator_slot_records"
+  }
+}
