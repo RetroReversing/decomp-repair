@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "thumb_video_row_store_staged",
+  "description": "A halfword store into a video-memory row written as one sum, `*(u16 *) (base + ((row << 6) + 0x06000000) + x * 2) = v;` (or `base + 0x06000000 + row * 64 + x * 2`), staged as the original added it: the row's offset from the region in a u32, the integer base added in front of it, then the column stepped on the pointer. agbcc then writes `adds r0, base, off` and `adds r0, r0, x`, where the one expression reassociates the constant. Case: a GBA metatile map copy (agbcc -O2), 225 -> 0 after thumb_table_entry_through_result_pointer.",
+  "families": [
+    "thumb_video_row_store_staged"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<row>[^;{}]+?)\\s*\\)\\s*\\+\\s*(?P<k>0x0[2-7][0-9A-Fa-f]{6})\\s*\\)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{{ u32 row_off = ({row}) + {k}; u16 *row_dst = (u16 *)({base} + row_off); row_dst += {i}; *row_dst = {v}; }}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<k>0x0[2-7][0-9A-Fa-f]{6})\\s*\\+\\s*(?P<row>@IDENT@\\s*(?:\\*\\s*[0-9]+|<<\\s*[0-9]+))\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{{ u32 row_off = ({row}) + {k}; u16 *row_dst = (u16 *)({base} + row_off); row_dst += {i}; *row_dst = {v}; }}"
+    }
+  ],
+  "children": {
+    "all": "thumb_video_row_store_staged"
+  }
+}
