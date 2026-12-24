@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "loop_sibling_call_index",
+  "description": "Two calls to one function in a loop body, one passing a bare symbol, `f(&A);`, the next an element of a second array, `f((s32 *) ((u8 *) &B + i * 204));`: the target steps a pointer for each (two `addiu $sN, $sN, 0xCC`), so the draft lost the first call's index. The bare argument takes the sibling's cast, index and stride. Case: brunswickbowling func_80044808 (N64, SN GCC 2.8.1 -O2): 450 -> 45, then 0 with loop_counter_block_scope.",
+  "families": [
+    "loop_sibling_call_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\s*\\(\\s*&\\s*(?P<sym>@IDENT@)\\s*\\)\\s*;(?P<gap>[ \\t]*\\n[ \\t]*)(?P<g>@IDENT@)\\s*\\(\\s*\\(\\s*(?P<type>@IDENT@\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*&\\s*(?P<other>@IDENT@)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g",
+            "of": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "sym",
+            "from": [
+              "other"
+            ]
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{f}(({type})((u8 *)&{sym} + {i} * {k}));{gap}{g}(({type})((u8 *)&{other} + {i} * {k}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*\\(\\s*\\(\\s*(?P<type>@IDENT@\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*&\\s*(?P<other>@IDENT@)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\)\\s*;(?P<gap>[ \\t]*\\n[ \\t]*)(?P<f>@IDENT@)\\s*\\(\\s*&\\s*(?P<sym>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "g",
+            "of": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "sym",
+            "from": [
+              "other"
+            ]
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{g}(({type})((u8 *)&{other} + {i} * {k}));{gap}{f}(({type})((u8 *)&{sym} + {i} * {k}));"
+    }
+  ],
+  "children": {
+    "all": "loop_sibling_call_index"
+  }
+}
