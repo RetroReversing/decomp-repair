@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "array_address_compare_local",
+  "families": ["array_address_compare_local"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<g>\\b@IDENT@)(?P<op>\\s*[!=]=\\s*)(?P<a>\\b@IDENT@)(?=\\s*\\))",
+      "where": [
+        {"declared_as": {"group": "a", "type": "(?:char|u8|s8|signed char|unsigned char) \\[\\]"}},
+        {"declared_as": {"group": "g", "type": "(?:s32|u32|int|char \\*|u8 \\*|void \\*)"}},
+        {"asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({a}\\)$"}
+      ],
+      "declare": "char *__at_{a};",
+      "replace": "{g}{op}(__at_{a} = {a})"
+    }
+  ],
+  "children": {"all": "array_address_compare_local"}
+}
