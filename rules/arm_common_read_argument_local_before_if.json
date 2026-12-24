@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_common_read_argument_local_before_if",
+  "description": "The same pointer-offset read passed to the one call written in both arms of an `if`/`else` (`if (c) { r = f(*(T *)(p + K), &v, 2); } else { r = f(*(T *)(p + K), &v, mode); }`), read once into a local set before the `if` (`T arg = *(T *)(p + K); if (c) { r = f(arg, ..); } else { r = f(arg, ..); }`). The target loads the argument's register before the arms' branch, so the source read it there. Arguments before it may hold no call, assignment or arithmetic. KMC GCC 2.7.2 -O2 -g, a 143-instruction N64 camera update (hydro-thunder/func_801E0920): 800 -> 60, then byte_pointer_record_view 0.",
+  "families": [
+    "arm_common_read_argument_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^{};\\n]+\\)[ \\t]*\\{)(?P<b1>\\s*(?:@IDENT@[ \\t]*=[ \\t]*)?(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^;(){}=+\\-]*))(?P<read>\\*[ \\t]*\\((?P<ty>@IDENT@[ \\t]*\\**?)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))(?P<mid>[^;{}]*\\)[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?:@IDENT@[ \\t]*=[ \\t]*)?(?P=f)[ \\t]*\\((?P=pre))(?P=read)(?P<tail>[^;{}]*\\)[ \\t]*;\\s*\\})",
+      "declare": "{ty:strip} __arm_read_arg;",
+      "replace": "{lead}__arm_read_arg = {read};\n{lead}{head}{b1}__arm_read_arg{mid}__arm_read_arg{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_common_read_argument_local_before_if"
+  }
+}
