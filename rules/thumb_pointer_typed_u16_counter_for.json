@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_pointer_typed_u16_counter_for",
+  "description": "A halfword loop counter m2c typed as a pointer, `void *i; ... i = NULL; if (N != 0) { do { ..; i = (void *) (u16) (i + 1); } while (i != N); }`, written as the `for` it came from, `u16 i; ... for (i = 0; i != N; i++) { .. }`. The same program: the step adds one and truncates to 16 bits, and `N != 0` is the loop's own entry test. Only when the body neither writes the counter nor has a `continue`, and nothing else in the file names it outside the loop. A 130-instruction GBA entry scan (agbcc -mthumb-interwork -O2): 150 -> 0.",
+  "families": [
+    "thumb_pointer_typed_u16_counter_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*)void[ \\t]*\\*[ \\t]*(?P<c>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=c)[ \\t]*=[ \\t]*(?:NULL|0)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<n>[^;{}\\n]+?)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*do[ \\t]*\\{(?![\\s\\S]*?(?:\\b(?P=c)[ \\t]*(?:\\+\\+|--|[-+*/&|^]=|<<=|>>=|=(?!=)(?![ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*u16[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=c)[ \\t]*\\+[ \\t]*1\\b))|(?:\\+\\+|--|&)[ \\t]*(?P=c)\\b))(?![\\s\\S]*?\\b(?P=c)[ \\t]*=(?!=)[\\s\\S]*?\\b(?P=c)[ \\t]*=(?!=))(?P<body>@BODY@)\\n[ \\t]*(?P=c)[ \\t]*=[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*u16[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=c)[ \\t]*\\+[ \\t]*1\\b[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*!=[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*?\\b(?P=c)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{c}"
+          }
+        }
+      ],
+      "replace": "{d}u16 {c};{mid}{lead}for ({c} = 0; {c} != {n}; {c}++) {{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_pointer_typed_u16_counter_for"
+  }
+}
