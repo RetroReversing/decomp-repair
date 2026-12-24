@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_global_read_and_store_through_one_local",
+  "description": "A global read into a local (`base = gRelocBase;`) and, further down, a member copied into a word store (`*(s32 *)(e + 0x78) = obj->f;`), both written through one block local that holds the global's address, then its value, then the member's value. Same reads and stores in the same order. old_agbcc then keeps the address out of r0, so a call's result left there is used where it is instead of being copied to another register. Each half alone is worse, so both are one child. GBA, old_agbcc -mthumb-interwork -O2, a 51-instruction release loop: 730 -> 0 on a source that already had its handle resolve written out.",
+  "families": [
+    "thumb_global_read_and_store_through_one_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<glob>@IDENT@)\\s*;[ \\t]*(?P<mid>\\n[^{}]*?(?:\\{[^{}]*\\}[^{}]*?)?)\\n[ \\t]*(?P<lhs>\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\([^;{}]*\\))\\s*=\\s*(?P<val>@IDENT@\\s*->\\s*@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "glob",
+            "from": [
+              "var"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ u32 __repair_word;\n{lead}__repair_word = (u32)&{glob};\n{lead}__repair_word = *(__typeof__({glob}) *)__repair_word;\n{lead}{var} = __repair_word;{mid}\n{lead}__repair_word = (u32)(s32)({val});\n{lead}{lhs} = __repair_word; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_read_and_store_through_one_local"
+  }
+}
