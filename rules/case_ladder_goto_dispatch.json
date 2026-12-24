@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "case_ladder_goto_dispatch",
+  "description": "Inside a `switch` case, a three-way ladder on one value written as nested `if`s (`if (v != A) { if (v != B) { if (v == C) {..} } else {..} } else {..} break;`, the `else if` form, or a plain `== A / == B / == C` ladder) written as compare-and-goto dispatch: `if (v == A) goto run; if (v == B) goto start; if (v == C) goto stop; break; start: .. break; run: .. break; stop: .. break;`. The target tests `beq A` to the far arm, then B, then C, lays B's arm first, A's second and C's last (C's arm cross-jumped or left at the end with its first store in a `beql` slot); no nested `if` or `switch` gives that order (GCC's case tree adds `slti`). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 297-instruction N64 vehicle state handler with six such cases: all sites together 1090-1280 -> 0; one case alone is worse.",
+  "families": [
+    "case_ladder_goto_dispatch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*case (?P<n>\\d+):[^\\n]*\\n(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?)(?P<lead>[ \\t]*)if \\((?P<e>[^\\n]+?) != (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=e) != (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=e) == (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<two>@BODY@)\\}\\s*\\} else \\{(?P<zero>@BODY@)\\}\\s*\\} else \\{(?P<one>@BODY@)\\}\\s*break;",
+      "replace": "{head}{lead}if ({e} == {a}) goto case{n}_run;\n{lead}if ({e} == {b}) goto case{n}_start;\n{lead}if ({e} == {c}) goto case{n}_stop;\n{lead}break;\ncase{n}_start:\n{lead}{{{zero}}}\n{lead}break;\ncase{n}_run:\n{lead}{{{one}}}\n{lead}break;\ncase{n}_stop:\n{lead}{{{two}}}\n{lead}break;"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*case (?P<n>\\d+):[^\\n]*\\n(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?)(?P<lead>[ \\t]*)if \\((?P<e>[^\\n]+?) != (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=e) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<zero>@BODY@)\\} else if \\((?P=e) == (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<two>@BODY@)\\}\\s*\\} else \\{(?P<one>@BODY@)\\}\\s*break;",
+      "replace": "{head}{lead}if ({e} == {a}) goto case{n}_run;\n{lead}if ({e} == {b}) goto case{n}_start;\n{lead}if ({e} == {c}) goto case{n}_stop;\n{lead}break;\ncase{n}_start:\n{lead}{{{zero}}}\n{lead}break;\ncase{n}_run:\n{lead}{{{one}}}\n{lead}break;\ncase{n}_stop:\n{lead}{{{two}}}\n{lead}break;"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*case (?P<n>\\d+):[^\\n]*\\n(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?)(?P<lead>[ \\t]*)if \\((?P<e>[^\\n]+?) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<one>@BODY@)\\} else if \\((?P=e) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<zero>@BODY@)\\} else if \\((?P=e) == (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<two>@BODY@)\\}\\s*break;",
+      "replace": "{head}{lead}if ({e} == {a}) goto case{n}_run;\n{lead}if ({e} == {b}) goto case{n}_start;\n{lead}if ({e} == {c}) goto case{n}_stop;\n{lead}break;\ncase{n}_start:\n{lead}{{{zero}}}\n{lead}break;\ncase{n}_run:\n{lead}{{{one}}}\n{lead}break;\ncase{n}_stop:\n{lead}{{{two}}}\n{lead}break;"
+    }
+  ],
+  "children": {
+    "all": "case_ladder_goto_dispatch"
+  }
+}
