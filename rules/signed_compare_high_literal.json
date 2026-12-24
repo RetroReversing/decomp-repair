@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "signed_compare_high_literal",
+  "description": "m2c writes a negative bound as its 32-bit pattern (`x < 0xFFFFF900`). That literal is unsigned in C, so the comparison turns unsigned (`bhi`, `bls`, `sltu`) where the target compares signed (`bge`, `blt`, `slt`): the literal cast `(s32)0xFFFFF900`. A GBA clamp of two offsets to -0x700..0x700 (old_agbcc -mthumb-interwork -O2): 1365 -> 130 with this edit alone, then 0 by hand. An unsigned left operand is unaffected, since the cast value converts back.",
+  "families": [
+    "signed_compare_high_literal",
+    "signed_compare_high_literal_one"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bge",
+        "blt",
+        "bgt",
+        "ble",
+        "slt",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[^<>\\-])(?P<op>[<>]=?)(?P<gap>[ \\t]*)(?P<lit>0[xX][fF]{4}[0-9a-fA-F]{4})(?P<post>[^0-9A-Za-z_])",
+      "replace": "{pre}{op}{gap}(s32){lit}{post}"
+    }
+  ],
+  "children": {
+    "all": "signed_compare_high_literal",
+    "each": {
+      "family": "signed_compare_high_literal_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
