@@ -10,7 +10,7 @@
   "description": "A search loop left by `break`, then a test of the same loop condition that returns, then the found case's statements and a `switch` on the counter (`for (i = 0; C; i++) { ..; if (A) { break; } } if (!(C)) { return X; } S; switch (i) {`): the statements put inside the loop before the `break`, and the test written as the switch's `default: return X;`. The target tests the counter once, with the switch's own range check, and its found block sits after the loop's back jump. SN GCC 2.7.2 -O2: a 270-instruction N64 name builder, 4185 -> 2920 (with the other edits of the function, 0).",
   "sites": [
     {
-      "match": "^(?P<open>[ \\t]*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*(?P<cond>[^;{}\\n]+);[ \\t]*(?P=i)\\+\\+\\)[ \\t]*\\{[ \\t]*\\n)(?P<pre>(?:[^{}]*\\n)?)(?P<iflead>[ \\t]*)if[ \\t]*\\((?P<test>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n(?P<ifend>[ \\t]*\\}[ \\t]*\\n)(?P<end>[ \\t]*\\}[ \\t]*\\n)[ \\t]*if[ \\t]*\\(!\\((?P<cond2>[^;{}\\n]+)\\)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+(?P<ret>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<tail>(?:[ \\t]*do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n)?[^{}]*?)(?P<switch>^[ \\t]*switch[ \\t]*\\([ \\t]*(?P=i)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)(?![\\s\\S]*\\bdefault[ \\t]*:)",
+      "match": "^(?P<open>[ \\t]*for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*(?P<cond>[^;{}\\n]+);[ \\t]*(?P=i)\\+\\+\\)[ \\t]*\\{[ \\t]*\\n)(?P<pre>(?:[ \\t]*do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n)?(?:[^{}]*\\n)?)(?P<iflead>[ \\t]*)if[ \\t]*\\((?P<test>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n(?P<ifend>[ \\t]*\\}[ \\t]*\\n)(?P<end>[ \\t]*\\}[ \\t]*\\n)[ \\t]*if[ \\t]*\\(!\\((?P<cond2>[^;{}\\n]+)\\)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+(?P<ret>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<tail>(?:[ \\t]*do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n)?[^{}]*?)(?P<switch>^[ \\t]*switch[ \\t]*\\([ \\t]*(?P=i)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?:[^{}:]*;[ \\t]*\\n)?\\s*)(?=case\\b)(?![\\s\\S]*\\bdefault[ \\t]*:)",
       "where": [
         {
           "group_equals_any": {
@@ -21,10 +21,10 @@
           }
         }
       ],
-      "replace": "{open}{pre}{iflead}if ({test}) {\n{tail}{iflead}    break;\n{ifend}{end}{switch}        default:\n            return {ret};\n"
+      "replace": "{open}{pre}{iflead}if ({test}) {\n{tail}{iflead}    break;\n{ifend}{end}{switch}default:\n            return {ret};\n        "
     },
     {
-      "match": "^(?P<open>[ \\t]*while[ \\t]*\\(1\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\(\\((?P<cond>[^;{}\\n]+)\\)\\)[ \\t]*\\{[ \\t]*\\n)(?P<pre>(?:[^{}]*\\n)?)(?P<iflead>[ \\t]*)if[ \\t]*\\((?P<test>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n(?P<ifend>[ \\t]*\\}[ \\t]*\\n)(?P<end>[ \\t]*(?P<i>@IDENT@)\\+\\+;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)[ \\t]*if[ \\t]*\\(!\\((?P<cond2>[^;{}\\n]+)\\)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+(?P<ret>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<tail>(?:[ \\t]*do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n)?[^{}]*?)(?P<switch>^[ \\t]*switch[ \\t]*\\([ \\t]*(?P=i)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)(?![\\s\\S]*\\bdefault[ \\t]*:)",
+      "match": "^(?P<open>[ \\t]*while[ \\t]*\\(1\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n)(?P<pre>(?:[ \\t]*do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n)?(?:[^{}]*\\n)?)(?P<iflead>[ \\t]*)if[ \\t]*\\((?P<test>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n(?P<ifend>[ \\t]*\\}[ \\t]*\\n)(?P<end>[ \\t]*(?P<i>@IDENT@)\\+\\+;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)[ \\t]*if[ \\t]*\\(!\\((?P<cond2>[^;{}\\n]+)\\)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+(?P<ret>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<tail>(?:[ \\t]*do[ \\t]*\\{[^{}\\n]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\n)?[^{}]*?)(?P<switch>^[ \\t]*switch[ \\t]*\\([ \\t]*(?P=i)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?:[^{}:]*;[ \\t]*\\n)?\\s*)(?=case\\b)(?![\\s\\S]*\\bdefault[ \\t]*:)",
       "where": [
         {
           "group_equals_any": {
@@ -35,7 +35,7 @@
           }
         }
       ],
-      "replace": "{open}{pre}{iflead}if ({test}) {\n{tail}{iflead}    break;\n{ifend}{end}{switch}        default:\n            return {ret};\n"
+      "replace": "{open}{pre}{iflead}if ({test}) {\n{tail}{iflead}    break;\n{ifend}{end}{switch}default:\n            return {ret};\n        "
     }
   ],
   "children": {
