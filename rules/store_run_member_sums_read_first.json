@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "store_run_member_sums_read_first",
+  "families": [
+    "store_run_member_sums_read_first"
+  ],
+  "description": "Three stores through one pointer where the last two write sums of one other record's members, `p->a = v; p->b = q->m + x; p->c = q->n + y;`: both sums read into block locals of their own type before the first store, `{ __typeof__(q->m + x) first_b = q->m + x; __typeof__(q->n + y) first_c = q->n + y; p->a = v; p->b = first_b; p->c = first_c; }`. The target loads both members (`lh $v0, 0x14($s3); lh $v1, 0x16($s3)`) before any of the stores, as an inline setter's arguments are read; written as three statements the first store stays ahead and the loads follow one by one. Both reads move above a store through another pointer, which the judge checks like any child. SN GCC 2.8.1 -G0 -mips3 -O2, a 99-instruction N64 menu layout: 590 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 320,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<f1>@IDENT@)\\s*=\\s*(?P<v1>[^;{}()=]+?);[ \\t]*\\n[ \\t]*(?P=p)->(?P<f2>@IDENT@)\\s*=\\s*(?P<v2>(?P<q>@IDENT@)->@IDENT@\\s*[+\\-]\\s*@IDENT@);[ \\t]*\\n[ \\t]*(?P=p)->(?P<f3>@IDENT@)\\s*=\\s*(?P<v3>(?P=q)->@IDENT@\\s*[+\\-]\\s*@IDENT@);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({v2}) first_{f2} = {v2};\n{lead}    __typeof__({v3}) first_{f3} = {v3};\n{lead}    {p}->{f1} = {v1};\n{lead}    {p}->{f2} = first_{f2};\n{lead}    {p}->{f3} = first_{f3};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "store_run_member_sums_read_first"
+  }
+}
