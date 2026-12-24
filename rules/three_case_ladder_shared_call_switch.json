@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "three_case_ladder_shared_call_switch",
+  "description": "m2c's GCC compare tree for a three-case switch on an unsigned value whose cases all call one function and share what follows, `if (x != B) { if (x < B + 1U) { v = a; if (x != A) {} else { goto L; } } else { v = c; if (x != C) {} else { S; goto L; } } } else { v = b; L: f(v); T }`, written back as `switch (x)` with each case's own call and tail in order A, B, C (GCC cross-jumps the tails, the last case falls into the shared code). Case: a 355-instruction N64 sound update playing three idle prompts (GCC 2.7.2 KMC -O2 -g), 810 -> 0.",
+  "families": [
+    "three_case_ladder_shared_call_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@) != (?P<mid>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\) \\{\\s*if \\((?P=x) < (?:0x[0-9A-Fa-f]+|\\d+)U\\) \\{\\s*(?P<v>@IDENT@) = (?P<a>[\\w]+);\\s*if \\((?P=x) != (?P<low>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\) \\{\\s*\\} else \\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<c>[\\w]+);\\s*if \\((?P=x) != (?P<high>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\) \\{\\s*\\} else \\{\\s*(?P<pre>[^{}]*?)goto (?P=l);\\s*\\}\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<b>[\\w]+);\\s*(?P=l):\\s*(?P<f>@IDENT@)\\((?P=v)(?P<rest>(?:, [^();]*)?)\\);(?P<tail>[^{}]*?)\\s*\\}",
+      "replace": "{lead}switch ({x}) {\n{lead}case {low}:\n{lead}    {f}({a}{rest});{tail}\n{lead}    break;\n{lead}case {mid}:\n{lead}    {f}({b}{rest});{tail}\n{lead}    break;\n{lead}case {high}:\n{lead}    {pre:strip}\n{lead}    {f}({c}{rest});{tail}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "three_case_ladder_shared_call_switch"
+  }
+}
