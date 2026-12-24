@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "append_head_after_slot_copies",
+  "families": [
+    "append_head_after_slot_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1800,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<store>[^;{}\\n]*->\\s*@IDENT@\\s*=\\s*[0-9]+;)[ \\t]*\\n(?P<mid>[^{}]*?\\n)[ \\t]*(?P<head>@IDENT@)\\s*=\\s*\\(\\(\\s*(?P<type>@IDENT@)\\s*\\*\\s*\\)\\s*(?P<ptr>[^;{}\\n]+?)\\)\\s*->\\s*(?P<member>@IDENT@)\\s*;[ \\t]*\\n(?P<slots>[^{}&;]*=\\s*(?P<node>@IDENT@)\\s*;[ \\t]*\\n(?:[^{}&\\n]*\\n)??[^{}&]*?\\n)(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\(\\s*(?P=node)\\s*,\\s*&\\s*(?P=head)\\s*\\)\\s*;",
+      "replace": "{mid}{lead}{\n{lead}void *__repair_held = {ptr:strip};\n{lead}{store}\n{slots}{lead}{head} = (({type} *) __repair_held)->{member};\n{lead}{call}({node}, &{head});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "append_head_after_slot_copies"
+  }
+}
