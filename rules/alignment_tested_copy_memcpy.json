@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "alignment_tested_copy_memcpy",
-  "description": "A hand-written block copy with its alignment test, `if ((((u32) S) | ((u32) B)) & 3) { do { *(Blk *) d = *(Blk *) s; s += 0x10; d += 0x10; } while (s != S + N); } else { do { the same with a word record } while (s != S + N); }`, after `s = S; d = B;`, written back as the `memcpy(B, S, N);` GCC expands it from: its builtin copy of an unknown alignment tests the addresses at run time, steps its own pointers and ends both paths itself, so the hand-written loops keep other registers and delay slots. Gated on the target's `lwl`/`swl` path. Case: an N64 row-rotation routine, 74 instructions (KMC GCC 2.7.2 -O2 -g): from its typed form with the loops written out 10, with this rule 0. The second site is the same test with the two pointers walked themselves and the end kept in a local (`e = s + N;` in each arm, either step possibly inside one-shot loops), as an earlier worker left it on an N64 frame-buffer copy, 67 instructions (SN GCC 2.8.1 -O2): 270 -> 0 with this edit alone.",
+  "description": "A hand-written block copy with its alignment test, `if ((((u32) S) | ((u32) B)) & 3) { do { *(Blk *) d = *(Blk *) s; s += 0x10; d += 0x10; } while (s != S + N); } else { do { the same with a word record } while (s != S + N); }`, after `s = S; d = B;`, written back as the `memcpy(B, S, N);` GCC expands it from: its builtin copy of an unknown alignment tests the addresses at run time, steps its own pointers and ends both paths itself, so the hand-written loops keep other registers and delay slots. Gated on the target's `lwl`/`swl` path. Case: an N64 row-rotation routine, 74 instructions (KMC GCC 2.7.2 -O2 -g): from its typed form with the loops written out 10, with this rule 0. The second site is the same test with the two pointers walked themselves and the end kept in a local (`e = s + N;` in each arm, either step possibly inside one-shot loops), as an earlier worker left it on an N64 frame-buffer copy, 67 instructions (SN GCC 2.8.1 -O2): 270 -> 0 with this edit alone. The third and fourth sites are the same test with the end kept in a local assigned before it (`s = B; d = T; e = B + N;`, or `s = B + K; ... e = B + N;`, whose length is N - K), both loops running `while (s != e)`: an N64 rotation of a 0x800-byte buffer, 122 instructions (KMC GCC 2.7.2 -O2), from its best with the loops written out (score 6830) 0 with these edits alone.",
   "families": [
     "alignment_tested_copy_memcpy"
   ],
@@ -46,6 +46,36 @@
         }
       ],
       "replace": "{lead}memcpy({d}, {s}, {n});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<to>[^;{}\\n]+?)\\s*;\\s*(?P<e>@IDENT@)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*\\(*\\s*\\(u32\\)\\s*(?P=s)\\s*\\)*\\s*\\|\\s*\\(*\\s*\\(u32\\)\\s*(?P=d)\\s*\\)*\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*\\*\\([^()]*\\)\\s*(?P=d)\\s*=\\s*\\*\\([^()]*\\)\\s*(?P=s)\\s*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*\\*\\([^()]*\\)\\s*(?P=d)\\s*=\\s*\\*\\([^()]*\\)\\s*(?P=s)\\s*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "never_read_after": "e"
+        }
+      ],
+      "replace": "{lead}memcpy({to}, {base}, {n});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<to>[^;{}\\n]+?)\\s*;\\s*(?P<e>@IDENT@)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*\\(*\\s*\\(u32\\)\\s*(?P=s)\\s*\\)*\\s*\\|\\s*\\(*\\s*\\(u32\\)\\s*(?P=d)\\s*\\)*\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*\\*\\([^()]*\\)\\s*(?P=d)\\s*=\\s*\\*\\([^()]*\\)\\s*(?P=s)\\s*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*\\*\\([^()]*\\)\\s*(?P=d)\\s*=\\s*\\*\\([^()]*\\)\\s*(?P=s)\\s*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "never_read_after": "e"
+        }
+      ],
+      "replace": "{lead}memcpy({to}, {base} + {k}, {=n - k:x});"
     }
   ],
   "children": {
