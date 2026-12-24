@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "guarded_two_condition_do_while_for",
+  "description": "m2c's `i = 0; j = 0; if (n != 0) { do { ..; j += 1; } while ((i < n) & (j < K)); }` (GCC's loop on two unsigned conditions, joined by `and`) written as `i = 0; for (j = 0; i < n && j < K; j++) { .. }`: the guard is the loop's own entry test with i zero. Only where the target has sltu and sltiu. Case: a 234-instruction N64 particle spawner over a 12-slot pool (KMC GCC 2.7.2 -O2 -g), 49 -> 41, 0 with the drafted local record's padding array dropped.",
+  "families": [
+    "guarded_two_condition_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<x0>@IDENT@) = 0;\\n[ \\t]*(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) != 0\\) \\{\\n[ \\t]*do \\{\\n(?P<body>[\\s\\S]*?\\n)[ \\t]*(?P<v2>@IDENT@) \\+= 1;\\n[ \\t]*\\} while \\(\\((?P<x>@IDENT@) < (?P<n2>@IDENT@)\\) & \\((?P<v3>@IDENT@) < (?P<k>[0-9][0-9a-fA-FxXuU]*)\\)\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "x",
+            "of": [
+              "x0"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "v2",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "v3",
+            "of": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "n2",
+            "of": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{x0} = 0;\n{ind}for ({v} = 0; {x} < {n} && {v} < {k}; {v}++) {\n{body}{ind}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_two_condition_do_while_for"
+  }
+}
