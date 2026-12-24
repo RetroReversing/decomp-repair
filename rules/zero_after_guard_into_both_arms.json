@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "zero_after_guard_into_both_arms",
+  "description": "A constant assigned right after an `if` with no `else` (`if (c) { .. } z = 0;`), written at the end of the arm and in an `else` of its own (`if (c) { ..; z = 0; } else { z = 0; }`): the same value on every path, and jump cross-jumping merges the two back into one after reload. The local then lives in two blocks, so old_agbcc's global allocator gives it a register instead of local-alloc taking r0, and a parameter the target keeps in r0 across the guard stays there. A GBA object's flag update behind a handle resolve (old_agbcc -mthumb-interwork -O2): 855 -> 0.",
+  "families": [
+    "zero_after_guard_into_both_arms"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]*)\\)[ \\t]*\\{(?P<body>@BODY@)\\}[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{pre}{lead}if ({c}) { {body} {v} = {k}; } else { {v} = {k}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "zero_after_guard_into_both_arms",
+      "max": 6
+    }
+  }
+}
