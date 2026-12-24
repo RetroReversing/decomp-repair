@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "struct_return_through_temp",
+  "families": [
+    "struct_return_through_temp"
+  ],
+  "description": "A struct a call returns, kept in a local and returned (`T result; result = f(x); return result;`, or the initializer form), written through a second local: `T result; T temp; temp = f(x); result = temp; return result;`. GCC 2.8.1 builds the call's struct into the hidden result of the outer function's local and elides the copy; the target has both copies (call slot, then a local, then the returned record). Declare the returned local first so the call slot sits above it. Only types that are not plain words.",
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ty>(?!(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|float|double|void|return)\\b)@IDENT@)[ \\t]+(?P<var>@IDENT@)[ \\t]*;[ \\t]*\\n\\s*(?P=var)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}]*\\))[ \\t]*;[ \\t]*\\n(?P<ind>[ \\t]*)return[ \\t]+(?P=var)[ \\t]*;",
+      "replace": "{lead}{ty} {var};\n{lead}{ty} repair_temp;\n\n{ind}repair_temp = {call};\n{ind}{var} = repair_temp;\n{ind}return {var};"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ty>(?!(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|float|double|void|return)\\b)@IDENT@)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}]*\\))[ \\t]*;[ \\t]*\\n\\s*return[ \\t]+(?P=var)[ \\t]*;",
+      "replace": "{lead}{ty} {var};\n{lead}{ty} repair_temp;\n\n{lead}repair_temp = {call};\n{lead}{var} = repair_temp;\n{lead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "struct_return_through_temp"
+  }
+}
