@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "member_store_triple_swap",
+  "description": "Two neighbouring runs of three stores to the members of two different records (`r->p80.x = ..; .y; .z;` then `r->pB0.x = ..; .y; .z;`), neither run naming the other's record, written in the other order, as whole runs. The scheduler's order of the stores and of the float registers follows it, so a record update near match can need it (SN GCC 2.8.1 -O2: 2202 -> 0 on a three-vector update).",
+  "families": [
+    "member_store_triple_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 641,
+  "gate": [
+    {
+      "asm_has": [
+        "sdc1",
+        "swc1",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<one>[ \\t]*(?P<a>[A-Za-z_][\\w.>\\-]*?)\\.[A-Za-z_]\\w*[ \\t]*=(?!=)(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+;[ \\t]*\\n[ \\t]*(?P=a)\\.[A-Za-z_]\\w*[ \\t]*=(?!=)(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+;[ \\t]*\\n[ \\t]*(?P=a)\\.[A-Za-z_]\\w*[ \\t]*=(?!=)(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+;[ \\t]*\\n)(?P<two>[ \\t]*(?P<b>[A-Za-z_][\\w.>\\-]*?)\\.[A-Za-z_]\\w*[ \\t]*=(?!=)(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+;[ \\t]*\\n[ \\t]*(?P=b)\\.[A-Za-z_]\\w*[ \\t]*=(?!=)(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+;[ \\t]*\\n[ \\t]*(?P=b)\\.[A-Za-z_]\\w*[ \\t]*=(?!=)(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "one",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "two",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{two}{one}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "member_store_triple_swap",
+      "max": 8
+    }
+  }
+}
