@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "shifted_term_sum_swap",
+  "description": "A sum whose first term is a shifted value, `x = (v << 8) + table[i];`, written with the other term first, `x = table[i] + (v << 8);`: at IDO -O1 the order written decides which operand takes which temporary and `addu` keeps it (seen in the output, not confirmed in the compiler). The shifted term is the whole first operand and the rest of the line has no shift, comparison for equality or looser logical operator, so the value is the same. Case: an N64 sequence player's voice pointer (ido-5.3 -O1 -mips1), the last step of its draft, 740 -> 0 (on an earlier state it scores worse alone, 2554 -> 2639); no other operand swap in the library reorders a `<<` term.",
+  "families": ["shifted_term_sum_swap"],
+  "archs": ["mips"],
+  "lanes": ["draft", "beam", "local"],
+  "order": 200,
+  "children": {"each": {"family": "shifted_term_sum_swap"}},
+  "sites": [
+    {
+      "match": "(?m)^(?P<lhs>[ \\t]*[^=\\n]+ = )(?P<a>\\([^\\n]*<< (?:0x[0-9A-Fa-f]+|[0-9]+)\\)) \\+ (?P<b>(?:(?!<<|>>|&&|\\|\\||\\?|==|!=)[^\\n])+);[ \\t]*$",
+      "replace": "{lhs}{b} + {a};"
+    }
+  ]
+}
