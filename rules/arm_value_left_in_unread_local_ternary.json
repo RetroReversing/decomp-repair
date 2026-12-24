@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "arm_value_left_in_unread_local_ternary",
+  "description": "An `if`/`else` whose arms each set a different local, one of them never read again, followed by a store of the other one (m2c gives the call result in one arm a name of its own and stores the other arm's local, so the call's value is dropped): `if (c) { v0 = f(..) + 2; } else { w = e; } x = w;` written as `x = (c) ? (f(..) + 2) : (e);`. SN GCC 2.8.1 then holds the address of `x` across the call and both arms join in $v0 with one store. Case: an N64 list-menu builder's row name (1035 -> 805 as the first of its edits).",
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<v0>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+?)\\s*;\\s*\\}\\s*else[ \\t]*\\{\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<b>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<lv>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=w)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v0",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lv:strip} = ({cond:strip}) ? ({a:strip}) : ({b:strip});",
+      "must_vanish": [
+        "v0"
+      ],
+      "drop_unused": [
+        "v0"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<a>[^;{}]+?)\\s*;\\s*\\}\\s*else[ \\t]*\\{\\s*(?P<v0>@IDENT@)\\s*=\\s*(?P<b>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<lv>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=w)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v0",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lv:strip} = ({cond:strip}) ? ({a:strip}) : ({b:strip});",
+      "must_vanish": [
+        "v0"
+      ],
+      "drop_unused": [
+        "v0"
+      ]
+    }
+  ],
+  "families": [
+    "arm_value_left_in_unread_local_ternary"
+  ],
+  "children": {
+    "all": "arm_value_left_in_unread_local_ternary"
+  }
+}
