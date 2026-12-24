@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_member_element_argument_block_local",
+  "description": "A call's last argument that is a member of a subscripted element (`f(a, b, T[i].m);`), held in a block local first: `{ __typeof__(T[i].m + 0) value = T[i].m; f(a, b, value); }`. The element's address is then computed before the other arguments are placed, and the call's integer arguments are emitted in the target's order. SN GCC 2.8.1 (-G0 -mips3 -O2), a 194-instruction N64 two-column panel drawer passing two player names from a record table: 1870 -> 355 with both calls rewritten.",
+  "families": [
+    "call_member_element_argument_block_local",
+    "call_member_element_argument_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>\\n[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;{}]*,)[ \\t]*(?P<x>@IDENT@\\[[^;{}]+?\\]\\.@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{ __typeof__({x} + 0) value = {x}; {f}({args} value); }"
+    }
+  ],
+  "children": {
+    "all": "call_member_element_argument_block_local",
+    "each": {
+      "family": "call_member_element_argument_block_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
