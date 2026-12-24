@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "extra_argument_frame_local",
-  "description": "A call written with one argument more than the same callee takes at its later calls: the target's store to the outgoing area's next word (`sw` at 4 * arguments on the stack) was really a local at the bottom of the frame, set before the call. The extra argument is stored into a two-word array declared before the first array local and dropped from the call. Permuting the argument's spelling can never move its store ahead of the other stack arguments' (SN GCC 2.8.1 -G0 -mips3 -O2, a screen set-up's first tile run of an N64 bowling game, 182 -> 92, then 0 with the slot order and a flag local).",
+  "description": "A call written with one argument more than the same callee takes at its later calls: the target's store to the outgoing area's next word (`sw` at 4 * arguments on the stack) was really a local at the bottom of the frame, set before the call. The extra argument is stored into a two-word array declared before the first array local and dropped from the call. Permuting the argument's spelling can never move its store ahead of the other stack arguments' (SN GCC 2.8.1 -G0 -mips3 -O2, a screen set-up's first tile run of an N64 bowling game, 182 -> 92, then 0 with the slot order and a flag local). A last argument written twice from one local, both past the four register slots (`f(a, b, c, d, e, x, x);`), is the same thing with no later call to read the arity from: the first of the two writes becomes a block-local two-word array set before the call (sn-n64-281 -O2, a two-line screen title of an N64 bowling game, 61 -> 0).",
   "families": [
     "extra_argument_frame_local"
   ],
@@ -21,6 +21,10 @@
     {
       "match": "^(?P<decl>(?P<di>[ \\t]*)@IDENT@[ \\t]+\\*?[ \\t]*@IDENT@\\[[0-9]+\\];)(?P<mid>[\\s\\S]*?)^(?P<li>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+),[ \\t]*(?P<x>(?:[^,;(){}\\n]|@PARENS@)+)\\);(?=[\\s\\S]*?\\b(?P=f)\\((?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+\\)[ \\t]*;)",
       "replace": "{di}void *__extra_arg[2];\n{decl}{mid}{li}__extra_arg[0] = (void *) ({x:strip});\n{li}{f}({args});"
+    },
+    {
+      "match": "^(?P<li>[ \\t]*)(?P<f>@IDENT@)\\((?P<head>(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*(?:[^,;(){}\\n]|@PARENS@)+,[ \\t]*[^;{}\\n]*?)(?<=, )(?P<x>@IDENT@),[ \\t]*(?P=x)\\);",
+      "replace": "{li}{ void *__extra_arg[2]; __extra_arg[0] = (void *) ({x}); {f}({head}{x}); }"
     }
   ],
   "children": {
