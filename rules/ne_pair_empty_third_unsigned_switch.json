@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ne_pair_empty_third_unsigned_switch",
+  "description": "m2c's `if ((v != A) && (v != B)) { if (v != C) { } else { X } } else { Y }` ladder written back as `switch ((u32) v)` with `case A: Y; break; case B: Y; break; case C: X; break;`. The target tests equality only (`beq A; beqz; beq C`, no `bltz` or `sltiu` range): the game had two cases with the same body written out twice, which GCC 2.8.1 cross-jumps into one block, over an unsigned view (a signed subject adds range tests; a grouped `case A: case B:` adds `sltiu`). Case: an N64 loader (SN GCC 2.8.1 -O2, 63 instructions), m2c draft 2710 -> 425 alone, 0 with the draft's two declaration fixes.",
+  "families": [
+    "ne_pair_empty_third_unsigned_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>-?\\w+)\\s*\\)\\s*&&\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>-?\\w+)\\s*\\)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>-?\\w+)\\s*\\)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<x>[^{}]*?\\n)[ \\t]*\\}\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<y>[^{}]*?\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ((u32) {v}) {\n{lead}case {a}:\n{y}{lead}    break;\n{lead}case {b}:\n{y}{lead}    break;\n{lead}case {c}:\n{x}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ne_pair_empty_third_unsigned_switch"
+  }
+}
