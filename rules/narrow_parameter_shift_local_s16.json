@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "narrow_parameter_shift_local_s16",
+  "description": "A word local set from a halfword parameter shifted right (`s32 v; ... v = arg1 >> 5;` with `s16 arg1`), declared as the halfword it was: `s16 v;`. GCC keeps the shift result in the argument register and copies it into the HImode local (`sra $a0, $a0, 21` then `addu $s0, $a0, $zero`), where a word local takes the shift through $v0. The sibling of shifted_halfword_local_s16, which asks for a `(s16)` cast on the operand and a compare. SN64 GCC 2.8.1 -O2 -mfp32, a 206-instruction N64 pick routine with flag bits in the shifted value: 135 -> 40.",
+  "families": [
+    "narrow_parameter_shift_local_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=v)\\s*=\\s*(?P<p>@IDENT@)\\s*>>\\s*(?:[1-9]|1[0-5])\\s*[;)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s16|short"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "narrow_parameter_shift_local_s16"
+  }
+}

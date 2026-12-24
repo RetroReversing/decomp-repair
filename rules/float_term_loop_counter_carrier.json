@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_term_loop_counter_carrier",
+  "description": "An integer term converted to floating point inside a store (`*out = x + k * (s32) (f() - half);`), computed first into the counter of a `for` loop earlier in the function, which is finished with: `i = (f() - half); *out = x + k * i;`. The counter is a pseudo the allocator has already given an argument register, so the target subtracts into that register and moves it to the float register from there (`subu $a0, $v0, $s2` then `mtc1 $a0, $f0`, where ours works in $v0); another free local takes another register. SN64 GCC 2.8.1 -O2 -mfp32, a 206-instruction N64 pick routine with four such stores: 135 -> 95 alone, 0 with narrow_parameter_shift_local_s16. The counter's declaration is rewritten `int` so that the site naming it is an edit.",
+  "families": [
+    "float_term_loop_counter_carrier"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.w",
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<n>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\bfor[ \\t]*\\([ \\t]*(?P=n)[ \\t]*=)",
+      "replace": "{lead}int {n};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>\\*[^;{}=\\n]+=(?!=)[^;{}\\n]*\\*\\s*)\\((?:s32|int)\\)\\s*(?P<term>@PARENS@)\\s*;",
+      "replace": "{lead}{same:n} = {term};\n{lead}{head}{same:n};"
+    }
+  ],
+  "children": {
+    "all": "float_term_loop_counter_carrier",
+    "require_all_sites": true
+  }
+}
