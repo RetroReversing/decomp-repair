@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_field_high_half_word_read",
+  "description": "m2c's test of two adjacent bytes that the compiler merged into one word load, `(s32) M2C_FIELD(p, s8 *, 0x24) & 0xFFFF0000`, written as the word read the target makes, `M2C_FIELD(p, s32 *, 0x24) & 0xFFFF0000`. GCC folds `p->a || p->b` on neighbouring byte members into `lw; lui; and; beqz`; m2c types the offset from the other byte accesses, so its draft loads one byte and masks bits a byte cannot hold (the signed form is true only for negative values, the unsigned one never). Only word-aligned offsets and the upper-halfword mask. Case: a 318-instruction N64 effect state machine (gcc-2.7.2-kmc -O2 -g), its m2c draft 10945 -> 10255 at this step.",
+  "families": ["m2c_byte_field_high_half_word_read"],
+  "archs": ["mips"],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?:\\(s32\\)[ \\t]*)?M2C_FIELD\\((?P<p>\\w+), [su]8 \\*, (?P<n>0x[0-9A-F]*[048C]|[048])\\)[ \\t]*&[ \\t]*0xFFFF0000\\b",
+      "replace": "M2C_FIELD({p}, s32 *, {n}) & 0xFFFF0000"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_field_high_half_word_read"
+  }
+}
