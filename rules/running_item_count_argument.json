@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "running_item_count_argument",
+  "families": [
+    "running_item_count_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@) = &(?P<arr>@IDENT@)\\[(?P<k>\\d+)\\];\\n(?P<call>[ \\t]*@IDENT@\\((?P=m),[^;\\n]*\\);\\n)(?P<store>[ \\t]*(?P=m)->@IDENT@ = [^;\\n]+;)(?P<mid>\\n[^\\x00]{0,180}?\\n)(?P<head>[ \\t]*@IDENT@\\([^;\\n]*, )(?P<n>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "k",
+            "plus": 1
+          }
+        },
+        {
+          "body_before": {
+            "has": "= &{arr}\\[0\\];"
+          }
+        }
+      ],
+      "declare": "s32 __repair_items;",
+      "replace": "{lead}{m} = &{arr}[{k}];\n{call}{lead}__repair_items++;\n{store}{mid}{head}__repair_items);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@) = &(?P<arr>@IDENT@)\\[(?P<k>\\d+)\\];\\n(?P<call>[ \\t]*@IDENT@\\((?P=m),[^;\\n]*\\);\\n)(?P<store>[ \\t]*(?P=m)->@IDENT@ = [^;\\n]+;)",
+      "companion": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "= &{arr}\\["
+          }
+        }
+      ],
+      "replace": "{lead}__repair_items = 0;\n{lead}{m} = &{arr}[{k}];\n{call}{lead}__repair_items++;\n{store}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@) = &(?P<arr>@IDENT@)\\[(?P<k>\\d+)\\];\\n(?P<call>[ \\t]*@IDENT@\\((?P=m),[^;\\n]*\\);\\n)(?P<store>[ \\t]*(?P=m)->@IDENT@ = [^;\\n]+;)",
+      "companion": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "= &{arr}\\["
+          }
+        }
+      ],
+      "replace": "{lead}{m} = &{arr}[{k}];\n{call}{lead}__repair_items++;\n{store}"
+    }
+  ],
+  "children": {
+    "all": "running_item_count_argument"
+  }
+}
