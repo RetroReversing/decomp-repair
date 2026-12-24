@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ternary_third_argument_select_local",
+  "description": "A call whose third argument is chosen by `?:`, after a computed second one (`f(p, h + (s32) (s * k), x > 0.0f ? (s32) (x * m) : 0, q);`), with both held in block locals first: `{ __typeof__(e) second = e; __typeof__((c) ? (a) : (b)) sel = (c) ? (a) : (b); f(p, second, sel, q); }`. KMC GCC 2.7.2 computes the second argument ahead of the choice and starts a new block at the join, so under -g its assembler puts a `nop` before a multiply there; with the choice written in the argument list, or only the choice in a local, the `nop` is missing or the argument is computed after the join. A 326-instruction N64 boat racing game's vehicle update (-G0 -mips3 -O2 -g): 200 -> 0.",
+  "families": [
+    "ternary_third_argument_select_local",
+    "ternary_third_argument_select_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel",
+        "bc1tl",
+        "bc1fl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a0>[^;?:(){},\\n]+),\\s*(?P<e>[^;?:{},]+?),\\s*(?P<c>[^;?:(){},\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;?:{},\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;?:(){},\\n]+?)(?P<tail>(?:,[^;?{}]*)?)\\);[ \\t]*$",
+      "replace": "{lead}{\n{lead}    __typeof__({e}) second = {e};\n{lead}    __typeof__(({c}) ? ({a}) : ({b})) sel = ({c}) ? ({a}) : ({b});\n{lead}    {f}({a0}, second, sel{tail});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_third_argument_select_local",
+    "each": {
+      "family": "ternary_third_argument_select_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
