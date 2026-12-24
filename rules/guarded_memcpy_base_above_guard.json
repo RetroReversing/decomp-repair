@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "guarded_memcpy_base_above_guard",
+  "description": "A block copy under a null test whose destination is computed inside it, `s = G; if (s != 0) { d = E + K; __builtin_memcpy((void *) d, (void *) s, N); }` with `E` a read through a pointer or a subscript (m2c's reading of a buffer flip), written with the read above the test and the constant in the call: `d = E; s = G; if (s != 0) { __builtin_memcpy((void *) (d + K), (void *) s, N); }`. The target reads the buffer table before the source global and adds the offset after the branch. Reading E early stores nothing, so the program is the same. Case: an N64 frame-buffer copy, 54 instructions (SN GCC 2.8.1 -O2): 1405 -> 170, then 0 by symbol_address_local and pointer_byte_offset_cast.",
+  "families": [
+    "guarded_memcpy_base_above_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 310,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=s)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<e>(?:\\*\\([^()]*\\*\\)\\s*\\([^;{}=\\n]*\\)|@IDENT@\\[[^\\[\\]\\n=]*\\]))\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*__builtin_memcpy\\s*\\(\\s*\\(void \\*\\)\\s*(?P=d)\\s*,\\s*\\(void \\*\\)\\s*(?P=s)\\s*,\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "d",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}{d} = {e};\n{lead}{s} = {g};\n{lead}if ({s} != 0) {\n{lead}    __builtin_memcpy((void *) ({d} + {k}), (void *) {s}, {n});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_memcpy_base_above_guard"
+  }
+}
