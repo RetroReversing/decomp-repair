@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "double_self_update_compound",
-  "description": "A float updated in itself through a double (x = (f64) x - 30.0;) as a compound assignment (x -= 30.0;): IDO -O1 then computes the element address once.",
+  "description": "A float updated in itself through a double (x = (f64) x - 30.0;) as a compound assignment (x -= 30.0;): IDO -O1 then computes the element address once. Also m2c's whole-expression cast, `x = (f64) (x + e);` and, for the commutative operators, `x = (f64) (e + x);`, as `x += e;`: the compound form reads x first, which decides the add's operand order (SN GCC 2.8.1, a 107-instruction N64 friction step: the last differing row, 5 -> 0, where no operand-order family reads through the cast).",
   "families": [
     "double_self_update_compound",
     "double_self_update_compound_one"
@@ -13,6 +13,14 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<x>[^=;{}\\n]+?)\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\(f64\\)\\s*(?P=x)\\s*(?P<op>[-+*/])\\s*(?P<c>[A-Za-z0-9_.]+)\\);",
       "replace": "{lead}{x} {op}= {c};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[^=;{}\\n]+?)[ \\t]*=[ \\t]*\\(f64\\)[ \\t]*\\([ \\t]*(?P=x)[ \\t]*(?P<op>[-+*/])[ \\t]*(?P<e>@IDENT@|\\([^();{}\\n]*\\))[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{x} {op}= {e};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[^=;{}\\n]+?)[ \\t]*=[ \\t]*\\(f64\\)[ \\t]*\\([ \\t]*(?P<e>@IDENT@|\\([^();{}\\n]*\\))[ \\t]*(?P<op>[+*])[ \\t]*(?P=x)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{x} {op}= {e};"
     }
   ],
   "children": {
