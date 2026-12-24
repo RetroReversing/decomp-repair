@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_set_in_forwarding_argument",
+  "description": "A constant a later statement stores (`face = 3; h = spawn(0x17, x, y);`), where the target loads it after the call's last argument and before its literal first one (`movs r5, #3; movs r0, #0x17`) and ours before them all: the call goes through a private inline that passes its first two parameters on and takes the assignment as a third it ignores. A comma expression in the last argument leaves the order as it was. The arguments never mention the local. GBA, old_agbcc -mthumb-interwork -O2: 205 -> 135.",
+  "families": [
+    "thumb_constant_set_in_forwarding_argument"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 709,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P<to>@IDENT@ = )(?P<f>@IDENT@)\\((?P<lit>0x[0-9A-Fa-f]+|\\d+), (?P<x>[^;(),{}]+), (?P<y>[^;(),{}]+)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{f}\\("
+          }
+        }
+      ],
+      "replace": "{lead}{to}__{f}_{lit}({x}, {y}, {v} = {k});"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<proto>(?:extern )?(?P<ret>(?:struct )?@IDENT@ \\**)@SAME:f@\\([^(),;]*, (?P<tx>[us](?:8|16|32)|int)(?: @IDENT@)?, (?P<ty>[us](?:8|16|32)|int)(?: @IDENT@)?\\);)",
+      "replace": "{proto}\nstatic inline {ret}__{same:f}_{same:lit}({tx} __x, {ty} __y, s32 __ignored) { return {same:f}({same:lit}, __x, __y); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_set_in_forwarding_argument"
+  }
+}

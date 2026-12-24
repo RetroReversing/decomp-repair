@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_fixed_record_symbol_plain_or_ones",
+  "description": "A record at a fixed RAM address reached through a cast constant (`T *s = (T *) 0x03004AE0;`), whose all-ones ORs (`s->flags |= 0xFFFF;`) needed a volatile member or a copy to be compiled at all: against a literal address old_agbcc folds `x |= 0xFFFF` to a plain store, against a symbol it keeps the target's `ldrh; orrs; strh`. The address becomes the record's own symbol and every spelled-out OR a plain one, `volatile` gone from the halfword member it was put on. A function whose loop conditions read a member is left alone, as `volatile` may matter there. Each step alone is worse (symbol 1780, plain ORs 1675 from 425). GBA, old_agbcc -mthumb-interwork -O2, two screen routines: 425 -> 0 and 465 -> 60.",
+  "families": [
+    "thumb_fixed_record_symbol_plain_or_ones"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 705,
+  "sites": [
+    {
+      "required": true,
+      "match": "\\b(?P<T>@IDENT@) \\*(?P<s>@IDENT@) = \\((?P=T) \\*\\)[ \\t]*0x(?P<hex>0[0-9A-F]{7});(?![\\s\\S]*\\b(?:while|for)\\b[^{}]*->)",
+      "replace": "{T} *{s} = &D_{hex};"
+    },
+    {
+      "match": "\\{\\s*u16 (?P<h>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@);\\s*s16 (?P<w>@IDENT@) = (?P=h);\\s*(?P=w) \\|= (?P<k>@IDENT@);\\s*(?P=p)->(?P=m) = (?P=w);\\s*\\}",
+      "nearest": "^[ \\t]*(?P<ones>{k}) = 0xFFFF;",
+      "replace": "{p}->{m} |= 0xFFFF;"
+    },
+    {
+      "match": "\\{\\s*u16 (?P<h>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@);\\s*s16 (?P<w>@IDENT@) = (?P=h);\\s*(?P=w) \\|= 0xFFFF;\\s*(?P=p)->(?P=m) = (?P=w);\\s*\\}",
+      "replace": "{p}->{m} |= 0xFFFF;"
+    },
+    {
+      "match": "\\*\\((?:vu16|volatile u16) \\*\\)[ \\t]*&(?P<p2>@IDENT@)->(?P<m2>@IDENT@) \\|= 0xFFFF;",
+      "replace": "{p2}->{m2} |= 0xFFFF;"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "\\}[ \\t]*@SAME:T@;",
+      "replace": "} {same:T};\nextern {same:T} D_{same:hex};"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?:vu16|volatile u16)(?P<gap>[ \\t]+)@SAME:m@;",
+      "companion": true,
+      "replace": "u16{gap}{same:m};"
+    }
+  ],
+  "children": {
+    "all": "thumb_fixed_record_symbol_plain_or_ones"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_member_argument_read_in_helper",
+  "description": "A private inline helper given a record and one of its members (`fadeOut(f, f->target);`), where the target sets a constant the helper names first before it loads the member: the argument is worked out before the helper's own statements, so the helper reads the member itself, at both places it uses the parameter. Every call must pass its first argument's same member, and the helper neither writes that member nor calls anything before its last read. GBA, old_agbcc -mthumb-interwork -O2, a title screen: 60 -> 0.",
+  "families": [
+    "thumb_member_argument_read_in_helper"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 706,
+  "sites": [
+    {
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<p>@IDENT@), (?P=p)->(?P<m>@IDENT@)\\);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{fn}\\b"
+          }
+        }
+      ],
+      "replace": "{fn}({p});"
+    },
+    {
+      "match": "\\b@SAME:fn@\\((?P<q>@IDENT@), (?P=q)->@SAME:m@\\);",
+      "companion": true,
+      "replace": "{same:fn}({q});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bstatic inline [\\w *]*?\\b@SAME:fn@\\((?P<T>@IDENT@) \\*(?P<r>@IDENT@)), (?:[us]32|int) (?P<v>@IDENT@)\\)(?P<open>\\s*\\{)(?P<a>(?:(?!\\b(?:(?P=v)|@SAME:m@)\\b|\\w\\()[\\s\\S])*)\\b(?P=v)\\b(?P<b>(?:(?!\\b(?:(?P=v)|@SAME:m@)\\b|\\w\\()[\\s\\S])*)\\b(?P=v)\\b(?P<c>(?:(?!\\n\\}|\\b(?P=v)\\b)[\\s\\S])*\\n\\})",
+      "required": true,
+      "replace": "{head}){open}{a}{r}->{same:m}{b}{r}->{same:m}{c}"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_argument_read_in_helper"
+  }
+}

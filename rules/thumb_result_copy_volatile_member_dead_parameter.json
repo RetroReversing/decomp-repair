@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_result_copy_volatile_member_dead_parameter",
+  "description": "A resolved handle copied into another local that then reads a member back into the first (`base = h; h = (u32) ((Rec *) base)->m18;`), where the target keeps the copy (`adds r1, r2, #0`) and ours loads through the original: the member is read as volatile, so combine does not fold the copy into the load, and the first parameter takes a dead advance by the copy at the end of the function, so the copy outlives its source and cse2 keeps it as the register to read. Either alone leaves the copy out; flow deletes the advance. Only in a function that returns nothing, whose last statement is an assignment. GBA, old_agbcc -mthumb-interwork -O2, a flag setter of 31 instructions: 355 -> 0.",
+  "families": [
+    "thumb_result_copy_volatile_member_dead_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 704,
+  "sites": [
+    {
+      "match": "\\b(?P<b>@IDENT@) = (?P<h>@IDENT@);(?P<gap>\\s*)(?P=h) = (?P<cast>\\([us]32\\)[ \\t]*)?(?P<at>\\(\\([\\w ]+\\*\\)[ \\t]*(?P=b)\\)->(?P<m>@IDENT@));(?P<rest>[\\s\\S]*?(?<![\\w.>])@PARAM0@\\b[\\s\\S]*;)(?P<end>\\s*\\})\\s*$",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "return"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:return|goto)\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "u32"
+          }
+        }
+      ],
+      "replace": "{b} = {h};{gap}{h} = {cast}*(volatile __typeof__({at}) *)&{at};{rest}\n    @PARAM0@ += {b};{end}"
+    }
+  ],
+  "children": {
+    "all": "thumb_result_copy_volatile_member_dead_parameter"
+  }
+}
