@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "debug_product_accumulate_line_join",
+  "description": "A product assigned to a local and the line that continues it, `t = f(a) * y; t += z * g(a);` or `t = z * f(a); z = t - g(a) * y;`, written on one source line, one pair a child, for legacy MIPS debug builds (`-g`). KMC GCC 2.7.2 with -g writes a `.LN:` label at each new source line and the KMC assembler's VR4300 multiply workaround puts a `nop` before a `mul` that follows a label, so a target without that `nop` after a `div.d` wants the pair on one line; other pairs of the same function have the `nop` and stay on two lines, which joining every run (debug_statement_run_line_join) cannot express. Case: a 603-instruction N64 frame display-list builder with two inlined plane rotations, 300 -> 0 with three of the pairs joined. The function's profile must already have -g: this rule only lays the lines out.",
+  "families": [
+    "debug_product_accumulate_line_join",
+    "debug_product_accumulate_line_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>@IDENT@) = (?P<e1>[^;\\n{}]*\\*[^;\\n{}]*);[ \\t]*\\n[ \\t]*(?P<rest>(?:(?P=a) \\+= |@IDENT@ = (?P=a) [-+] )[^;\\n{}]*\\*[^;\\n{}]*;)",
+      "replace": "{ind}{a} = {e1}; {rest}"
+    }
+  ],
+  "children": {
+    "all": "debug_product_accumulate_line_join",
+    "each": {
+      "family": "debug_product_accumulate_line_join_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
