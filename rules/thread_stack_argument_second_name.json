@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thread_stack_argument_second_name",
+  "families": [
+    "thread_stack_argument_second_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bosCreateThread\\s*\\([^,;]+,[^,;]+,[^,;]+,[^,;]+,[ \\t]*)(?P<stack>(?!data_)[^,; \\t][^,;]*?)(?P<tail>\\s*,\\s*[^,;]+\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\(D_(?P<hex>[0-9A-Fa-f]{8})\\)\\naddiu (?P=r), (?P=r), %lo\\(D_(?P=hex)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=r), 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{head}data_{asm:hex}{tail}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?[^;\\n]*\\bdata_{asm:hex}\\b",
+    "text": "extern u8 data_{asm:hex}[];\n"
+  },
+  "children": {
+    "all": "thread_stack_argument_second_name"
+  }
+}
