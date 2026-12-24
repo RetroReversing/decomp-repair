@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "unset_result_tested_after_call",
+  "description": "m2c's `f(a); if (unset_v0 != 0)` after a callee it declared `void` (its matched C returns nothing, or nobody read its result yet), where the target tests `$v0` right after the call (`jal f; ..; beqz $v0, ..`): the call tested itself, `if (f(a) != 0)`, the prototype given a value (`s32 f(..);`) and the unset local's declaration dropped, so that it takes no frame word. void_call_unset_v0_capture and unset_result_assigned_from_call take only `x = unset_v0;`. Case: a 124-instruction N64 save writer (ido-7.1 -O2 -mips2).",
+  "families": [
+    "unset_result_tested_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<args>@PARENS@);[ \\t]*\\n[ \\t]*if \\((?P<u>unset_v0) (?P<op>==|!=|<=|>=|<|>) (?P<k>-?\\w+)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+\\n[^\\n]+\\n(?:beqz|bnez|beqzl|bnezl|bltz|bgez|blez|bgtz|beq|bne|beql|bnel|slt|slti) [^\\n]*\\$v0\\b"
+        }
+      ],
+      "drop_unused": [
+        "u"
+      ],
+      "must_vanish": [
+        "u"
+      ],
+      "replace": "{lead}if ({f}{args} {op} {k}) {"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)void (?P<g>@SAME:f@)\\(",
+      "companion": true,
+      "replace": "{ext}s32 {g}("
+    }
+  ],
+  "children": {
+    "all": "unset_result_tested_after_call"
+  }
+}

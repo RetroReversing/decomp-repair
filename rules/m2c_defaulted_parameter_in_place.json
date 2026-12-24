@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_defaulted_parameter_in_place",
-  "description": "m2c's copy of a parameter that gets a default (`var_a2 = arg2; if (var_a2 <= 0) { var_a2 = 0x130; } ... arg2 = var_a2; ... x >= arg2`), written as the source had it: the default assigned to the parameter itself, `if (arg2 <= 0) { arg2 = 0x130; }`, and that parameter read later. The target sets the argument register and stores it once in its home (`addiu $a2, $zero, 0x130; ... sw $a2, 0x48($sp)`); m2c names the register's value and the home apart. When m2c or the app drops the write back, the later read misses the default, so this also puts the program right. The search's address fence on the parameter (`int *__repair_home2 = &arg2; ... (*__repair_home2)`) goes in the same child: on IDO it homes the parameter at entry. One later read, inside a test. Case: a 146-instruction N64 text drawer (ido-5.3 -O2 -mips2), 570 -> 0; on the way from the draft 710 -> 140.",
+  "description": "m2c's copy of a parameter that gets a default (`var_a2 = arg2; if (var_a2 <= 0) { var_a2 = 0x130; } ... arg2 = var_a2; ... x >= arg2`), written as the source had it: the default assigned to the parameter itself, `if (arg2 <= 0) { arg2 = 0x130; }`, and that parameter read later. The target sets the argument register and stores it once in its home (`addiu $a2, $zero, 0x130; ... sw $a2, 0x48($sp)`); m2c names the register's value and the home apart. When m2c or the app drops the write back, the later read misses the default, so this also puts the program right. The search's address fence on the parameter (`int *__repair_home2 = &arg2; ... (*__repair_home2)`) goes in the same child: on IDO it homes the parameter at entry. One later read, inside a test. Case: a 146-instruction N64 text drawer (ido-5.3 -O2 -mips2), 570 -> 0; on the way from the draft 710 -> 140. The last site takes a pointer parameter whose default is a local's address (`var_a3 = arg3; if (var_a3 == NULL) { var_a3 = &sp84; } arg3 = var_a3;`, an optional result), where the target forms the address in the argument register (`addiu $a3, $fp, 0x84`).",
   "families": [
     "m2c_defaulted_parameter_in_place"
   ],
@@ -45,6 +45,21 @@
         }
       ],
       "replace": "{d}{a}if (arg{n} {op} {z}) {{o}arg{n} = {k};{b}arg{n}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<p>arg[0-3]);[ \\t]*\\n[ \\t]*if \\((?P=v) == (?P<z>NULL|0)\\) \\{\\s*(?P=v) = &(?P<l>@IDENT@);\\s*\\}[ \\t]*\\n[ \\t]*(?P=p) = (?P=v);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$(?:sp|fp), 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{lead}if ({p} == {z}) {\n{lead}    {p} = &{l};\n{lead}}"
     }
   ],
   "children": {
