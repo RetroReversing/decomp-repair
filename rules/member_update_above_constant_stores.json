@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "member_update_above_constant_stores",
+  "description": "A float member updated in place right after one to three literal stores to other members of the same record (`node->angle = 3.0f; node->angleStep = 0.1f; node->velA.y += k * speed;`), written above them: the two literals then take the other pair of float registers, as the target has them. The update reads nothing through `->`, so it cannot see the stored members. Case: a 393-instruction N64 particle spawner (KMC GCC 2.7.2 -O2 -g): 20 -> 0, the last step.",
+  "families": [
+    "member_update_above_constant_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stores>(?P<rec>@IDENT@->)@IDENT@ = -?\\d+(?:\\.\\d+)?f?;\\n[ \\t]*(?:(?P=rec)@IDENT@ = -?\\d+(?:\\.\\d+)?f?;\\n[ \\t]*)?(?:(?P=rec)@IDENT@ = -?\\d+(?:\\.\\d+)?f?;\\n[ \\t]*)?)(?P<update>(?P=rec)@IDENT@(?:\\.@IDENT@)? [+\\-*]= [^;\\n>]*;)",
+      "replace": "{lead}{update}\n{lead}{stores:strip}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "member_update_above_constant_stores",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
