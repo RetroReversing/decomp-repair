@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_loop_guard_continues_held_member",
+  "description": "A counted loop over records whose body is one block behind two null tests, `for (..) { e = &p->r[i]; if (e != NULL && e->h != NULL) { for (j = 0; j < e->h->count; j++) .. } }`, written with a `continue` for each test and the tested member held in a local, `e = ..; if (e == NULL) continue; h = e->h; if (h == NULL) continue;`, read through it (`j < h->count`, `h->a[j]`) and loaded again after the store of the inner loop (`h = e->h;`). With one block IDO -O2 (uopt) keeps the counter beside the record's byte offset and compares the counter; with the `continue`s each path computes the bound again (`sll; addu; sll; subu; sll` with a `b` to one `slt $at, off, bound`) and the counter goes. Nested ifs give the block's code. A 96-instruction N64 record search (ido-7.1 -O2 -mips2): 6658 -> 2144 with the `continue`s, 1885 with the held member too, and `ido_loop_element_pointer_shift_sum` takes that to 0 (the held member alone 5065).",
+  "families": [
+    "ido_loop_guard_continues_held_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "beql",
+        "blezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<head>[^{}]*)\\) \\{\\s*(?P<e>@IDENT@) = (?P<value>[^;{}]+);\\s*if \\(\\(*(?P=e) != (?:NULL|0)\\)* && \\(*(?P=e)->(?P<m>@IDENT@) != (?:NULL|0)\\)*\\) (?=\\{@BODY@\\}\\s*\\})",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "e",
+            "member": "m",
+            "type": "(?P<held>\\w+) \\*"
+          }
+        }
+      ],
+      "declare": "{type_of:held} *__held_{m};",
+      "replace": "{lead}for ({head}) {\n{lead}  {e} = {value};\n{lead}  if ({e} == 0) continue;\n{lead}  __held_{m} = {e}->{m};\n{lead}  if (__held_{m} == 0) continue;\n{lead}  "
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:e@->@SAME:m@->",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "__held_{same:m}->"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>\\*?[^;{}=\\n]*[\\])\\w] = [^;{}]+;\\s*(?:@IDENT@\\+\\+;\\s*)?if \\([^;{}]*\\) \\{\\s*return \\w+;\\s*\\})(?=\\s*\\})",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{store}\n{lead}__held_{same:m} = {same:e}->{same:m};"
+    }
+  ],
+  "children": {
+    "all": "ido_loop_guard_continues_held_member",
+    "require_all_sites": true
+  }
+}
