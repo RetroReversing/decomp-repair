@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "global_publish_value_read_before_stores",
+  "description": "A global published from `*p` after a run of stores, its value read into a local before the run: the target loads it ahead of the run's first store and stores it at the end.",
+  "families": [
+    "global_publish_value_read_before_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "swc1",
+        "sdc1",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<run>[ \\t]*(?:@IDENT@(?:\\[\\d+\\]|->@IDENT@)|M2C_FIELD\\([^;{}\\n]*?\\))\\s*=(?!=)[^;{}]*;[ \\t]*\\n[ \\t]*(?:@IDENT@(?:\\[\\d+\\]|->@IDENT@)|M2C_FIELD\\([^;{}\\n]*?\\))\\s*=(?!=)[^;{}]*;[ \\t]*\\n[ \\t]*(?:@IDENT@(?:\\[\\d+\\]|->@IDENT@)|M2C_FIELD\\([^;{}\\n]*?\\))\\s*=(?!=)[^;{}]*;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<g>D_[0-9A-F]+)\\s*=(?!=)\\s*(?P<cast>(?:\\((?:f32|f64|s32)\\)\\s*)?)\\*\\s*(?P<p>@IDENT@)\\s*;",
+      "replace": "{lead}{ __typeof__(*{p}) held = *{p};\n{run}{lead}{g} = {cast}held; }"
+    },
+    {
+      "match": "(?P<run>[ \\t]*(?:@IDENT@(?:\\[\\d+\\]|->@IDENT@)|M2C_FIELD\\([^;{}\\n]*?\\))\\s*=(?!=)[^;{}]*;[ \\t]*\\n[ \\t]*(?:@IDENT@(?:\\[\\d+\\]|->@IDENT@)|M2C_FIELD\\([^;{}\\n]*?\\))\\s*=(?!=)[^;{}]*;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<g>D_[0-9A-F]+)\\s*=(?!=)\\s*(?P<cast>(?:\\((?:f32|f64|s32)\\)\\s*)?)\\*\\s*(?P<p>@IDENT@)\\s*;",
+      "replace": "{lead}{ __typeof__(*{p}) held = *{p};\n{run}{lead}{g} = {cast}held; }"
+    },
+    {
+      "match": "(?P<run>[ \\t]*(?:@IDENT@(?:\\[\\d+\\]|->@IDENT@)|M2C_FIELD\\([^;{}\\n]*?\\))\\s*=(?!=)[^;{}]*;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<g>D_[0-9A-F]+)\\s*=(?!=)\\s*(?P<cast>(?:\\((?:f32|f64|s32)\\)\\s*)?)\\*\\s*(?P<p>@IDENT@)\\s*;",
+      "replace": "{lead}{ __typeof__(*{p}) held = *{p};\n{run}{lead}{g} = {cast}held; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_publish_value_read_before_stores",
+      "max": 6
+    }
+  }
+}
