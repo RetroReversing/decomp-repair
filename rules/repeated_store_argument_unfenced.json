@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "repeated_store_argument_unfenced",
+  "description": "m2c's extra trailing argument that repeats the value the statement just before the call stored in the record passed first, `rec[6] = G.value; init(rec, G.value);` (the register still held it), dropped, with every `do { } while (0);` fence opened in the same child. Each half alone scored worse than the draft: an N64 audio start-up routine (SN GCC 2.8.1 -G0 -mips3 -O2): 721 -> 493 (alone 866 and 1157).",
+  "families": [
+    "repeated_store_argument_unfenced"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?P<rec>@IDENT@)(?:\\[[0-9]+\\]|\\.@IDENT@)[ \\t]*=[ \\t]*(?:\\((?:s32|u32)\\)[ \\t]*)?\\(?(?P<v>@IDENT@(?:\\.@IDENT@)?)\\)?;\\s*@IDENT@\\(&?(?P=rec)), (?P=v)\\);",
+      "replace": "{lead});"
+    },
+    {
+      "match": "do \\{\\s*(?P<x>[^{}]*;)\\s*\\} while \\(0\\);",
+      "replace": "{x}"
+    }
+  ],
+  "children": {
+    "all": "repeated_store_argument_unfenced",
+    "require_all_sites": true
+  }
+}
