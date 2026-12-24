@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_trailing_array_index_before_member_offset",
+  "description": "An element of the pointer array that ends a record (`group->objs[i]->f`, `T *objs[1];`): the target adds the scaled index to the record's address and keeps the array's place in the load (`lsls r0, r2, #2; adds r0, r0, r1; ldr r0, [r0, #0xc]`), where the subscript adds the place first (`adds r1, #0xc`). The same address, written as the record's pointer stepped by whole elements and then its first element. Only for a name every record of the file declares as an array. old_agbcc -O2, a GBA slot setter: 1020 -> 0.",
+  "families": [
+    "thumb_trailing_array_index_before_member_offset"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\A(?=[\\s\\S]*?\\*[ \\t]*(?P<m>@IDENT@)[ \\t]*\\[[ \\t]*(?:0|1|)[ \\t]*\\][ \\t]*;[^;{}]*\\})(?![\\s\\S]*\\b(?P=m)[ \\t]*[;,])(?P<all>[\\s\\S])",
+      "present": true,
+      "required": true,
+      "replace": "{all}"
+    },
+    {
+      "match": "(?<![\\w.>&*])(?P<b>[A-Za-z_](?:[\\w\\[\\]]|->)*?)->@SAME:m@\\[(?P<i>@IDENT@)\\]->",
+      "replace": "((__typeof__({b}))((__typeof__({b}->{same:m}[0]) *){b} + {i}))->{same:m}[0]->"
+    }
+  ],
+  "children": {
+    "all": "thumb_trailing_array_index_before_member_offset"
+  }
+}
