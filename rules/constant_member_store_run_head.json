@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "constant_member_store_run_head",
+  "description": "A constant store to a plain member through a pointer, `p->state = 2;`, written after the run of address stores into an array of the same struct that begins with the array's own pointer, `p->names = p->buf; p->buf[0] = &A; ... p->buf[7] = &H;`, moved ahead of the whole run. SN GCC's second scheduler places the constant store late either way, so only the source order decides which register the next call's arguments and the run's addresses get. Case: a 72-instruction N64 sprite-group initialiser (SN GCC 2.8.1 -O2): 205 -> 0.",
+  "families": [
+    "constant_member_store_run_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "sites": [
+    {
+      "match": "^(?P<run>[ \\t]*(?P<p>@IDENT@)->(?P<first>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->@IDENT@;[ \\t]*\\n[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*&@IDENT@;[ \\t]*\\n)?)(?P<k>[ \\t]*(?P=p)->(?P<flag>@IDENT@)[ \\t]*=[ \\t]*-?(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "flag",
+            "from": [
+              "first"
+            ]
+          }
+        }
+      ],
+      "replace": "{k}{run}"
+    }
+  ],
+  "children": {
+    "all": "constant_member_store_run_head"
+  }
+}
