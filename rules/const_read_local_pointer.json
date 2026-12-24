@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "const_read_local_pointer",
-  "description": "A pointer local the function only reads through, declared `const`, so its loads no longer conflict with the prologue's register saves. KMC GCC 2.7.2's scheduler (sched.c `true_dependence`) lets a load marked RTX_UNCHANGING_P (expr.c sets it from TREE_READONLY, so `*p` with `const T *p`) pass any store that is not itself unchanging, so the second scheduler lifts the load and the arithmetic feeding it above `addiu $sp` and the saves; through a plain `T *` the load waits for every save. The library's `const_read` makes parameters and `M2C_FIELD` reads `const`, never a local declared in the body. One child per pointer local, and one with all of them; a pointer written through makes its child fail to compile, so no child changes behaviour. Taken only when the target loads through a register other than `$sp` (not a `%lo` global) before a save of `$ra`, a saved register or a saved float register, which only the prologue stores. An N64 race-frame helper reading a 6-byte row of a halfword table: 360 -> 0 after `symbol_address_local` (820 -> 360).",
+  "description": "A pointer local the function only reads through, declared `const`, so its loads no longer conflict with the prologue's register saves. KMC GCC 2.7.2's scheduler (sched.c `true_dependence`) lets a load marked RTX_UNCHANGING_P (expr.c sets it from TREE_READONLY, so `*p` with `const T *p`) pass any store that is not itself unchanging, so the second scheduler lifts the load and the arithmetic feeding it above `addiu $sp` and the saves; through a plain `T *` the load waits for every save. The library's `const_read` makes parameters and `M2C_FIELD` reads `const`, never a local declared in the body. One child per pointer local, and one with all of them; a pointer written through makes its child fail to compile, so no child changes behaviour. Taken only when the target loads through a register other than `$sp` (not a `%lo` global) before a save of `$ra`, a saved register or a saved float register, which only the prologue stores. An N64 race-frame helper reading a 6-byte row of a halfword table: 360 -> 0 after `symbol_address_local` (820 -> 360). Also taken, wherever the load sits, when the target loads a float through a register (`lwc1 $fs0, 4($v1)`): an unchanging load does not depend on stores through another pointer, which moves register allocation. A matrix builder reading its position through `const Vec3 *`: 1855 -> 145, then 0 after reordering the three loads.",
   "families": [
     "const_read_local_pointer"
   ],
@@ -27,7 +27,7 @@
       "match": "^(?P<lead>[ \\t]*)(?!(?:const|volatile|register|static|extern|typedef|return|goto|case|else)\\b)(?P<ty>(?:(?:unsigned|signed|struct|union)[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)(?P<rest>[ \\t]*(?:=[^;{}]*)?;)",
       "where": [
         {
-          "asm_matches": "^l(?:b|bu|h|hu|w|wu|d|wc1|dc1) \\$\\w+, -?(?:0x[0-9a-fA-F]+|\\d+)\\(\\$(?!sp\\))\\w+\\)$[\\s\\S]*?^(?:sw \\$(?:ra|s[0-8]|fp)|sd \\$(?:ra|s[0-8]|fp)|sdc1 \\$f(?:s\\d+|2[0-9]|3[01])), -?(?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)$"
+          "asm_matches": "(?:^l(?:b|bu|h|hu|w|wu|d|wc1|dc1) \\$\\w+, -?(?:0x[0-9a-fA-F]+|\\d+)\\(\\$(?!sp\\))\\w+\\)$[\\s\\S]*?^(?:sw \\$(?:ra|s[0-8]|fp)|sd \\$(?:ra|s[0-8]|fp)|sdc1 \\$f(?:s\\d+|2[0-9]|3[01])), -?(?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)$)|(?:^lwc1 \\$f\\w+, -?(?:0x[0-9a-fA-F]+|\\d+)\\(\\$(?!sp\\))\\w+\\)$)"
         }
       ],
       "replace": "{lead}const {ty} *{var}{rest}"
