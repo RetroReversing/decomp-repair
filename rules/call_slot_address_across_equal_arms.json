@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "call_slot_address_across_equal_arms",
+  "description": "`do { a = x; } while (0); .. b = v; f(v, &slot);` with the slot's address computed before the first store and the last store in both arms of a guard on a pointer the block already reads through. The arms merge after reload and leave no instruction, but they end the basic block before that, so combine cannot fold the address back into the argument copy and it stays at the block's top (`addiu $a1, $sp, K` before the first store; an N64 game, SN GCC 2.8.1 -O2: 60 -> 0).",
+  "families": [
+    "call_slot_address_across_equal_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<one>do[ \\t]*\\{[^{}]*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;)(?P<mid>[^{}]*?&[ \\t]*(?P<obj>@IDENT@)[ \\t]*->[^{}]*?)^[ \\t]*(?P<to>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;\\s*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P=v)[ \\t]*,[ \\t]*&[ \\t]*(?P<slot>@IDENT@(?:\\[[^\\]\\n]*\\])?(?:\\.@IDENT@)?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{\n{lead}    void *slot_address = &{slot};\n{lead}    {one}{mid}{lead}    if ({obj} != 0) { {to} = {v}; } else { {to} = {v}; }\n{lead}    {f}({v}, slot_address);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_slot_address_across_equal_arms"
+  }
+}

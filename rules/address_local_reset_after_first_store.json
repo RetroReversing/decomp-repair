@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "address_local_reset_after_first_store",
+  "description": "A block's `T *p = &G;` stored to several stack slots and passed to a call, with a later `f(&G, ..)` in another block: p is one function-wide variable set to &G again before each, and the first slot takes `&G` itself, in a one-shot loop. GCC 2.8 then keeps two pseudos for the address (`sw $v0, slot; move $a0, $v0`): cse makes p, which other blocks use, the canonical register for the uses after its copy, and the loop note keeps sched from moving the store below the copy, where local-alloc would rewrite it to p (an N64 game, SN GCC 2.8.1 -O2: 420 -> 60). The later argument may still be spelled `BASE + K` when the target names G there (175 -> 60).",
+  "families": [
+    "address_local_reset_after_first_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*(?P<first>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<rest>[^{}]*?)[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<cl>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\([ \\t]*&[ \\t]*(?P=sym)[ \\t]*(?=[,)])",
+      "replace": "{lead}do { {first} = &{sym}; } while (0);\n{lead}{p} = &{sym};\n{lead}{rest}{mid}{cl}{p} = &{sym};\n{cl}{f}({p}",
+      "declare": "{type} *{p};"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<first>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<rest>)(?P<mid>[\\s\\S]*?)^(?P<cl>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\([ \\t]*&[ \\t]*(?P=sym)[ \\t]*(?=[,)])",
+      "replace": "{lead}do { {first} = &{sym}; } while (0);\n{lead}{p} = &{sym};\n{lead}{rest}{mid}{cl}{p} = &{sym};\n{cl}{f}({p}",
+      "declare": "{type} *{p};"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*(?P<first>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<rest>[^{}]*?)[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<cl>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\([ \\t]*&?[ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)[ \\t]*(?=[,)])",
+      "replace": "{lead}do { {first} = &{sym}; } while (0);\n{lead}{p} = &{sym};\n{lead}{rest}{mid}{cl}{p} = &{sym};\n{cl}{f}({p}",
+      "declare": "{type} *{p};",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "sym"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$\\w+, %lo\\({sym}\\)(?:(?!\\njal )[\\s\\S])*\\njal "
+        }
+      ]
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<first>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<rest>)(?P<mid>[\\s\\S]*?)^(?P<cl>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\([ \\t]*&?[ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)[ \\t]*(?=[,)])",
+      "replace": "{lead}do { {first} = &{sym}; } while (0);\n{lead}{p} = &{sym};\n{lead}{rest}{mid}{cl}{p} = &{sym};\n{cl}{f}({p}",
+      "declare": "{type} *{p};",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "sym"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$\\w+, %lo\\({sym}\\)(?:(?!\\njal )[\\s\\S])*\\njal "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "address_local_reset_after_first_store"
+  }
+}
