@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "zero_offset_alias_inline",
+  "description": "A search's block alias of a pointer at offset zero (`{ s8 *__loop_base = (s8 *)p + 0; ... }`) written back as the pointer itself: the copy takes its own register and moves every other value's.",
+  "families": [
+    "zero_offset_alias_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*)(?P<type>s8|u8|char)[ \\t]*\\*[ \\t]*(?P<alias>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=type)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*0[ \\t]*;",
+      "replace": "{open}"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:alias@\\b",
+      "replace": "(({same:type} *){same:base})"
+    }
+  ],
+  "children": {
+    "all": "zero_offset_alias_inline",
+    "require_all_sites": true
+  }
+}

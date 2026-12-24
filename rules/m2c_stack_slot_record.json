@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_stack_slot_record",
+  "description": "m2c's `spXX` word locals that the target keeps in the frame (stored, loaded back) become the first member of an 8-byte record (`struct { T v; s32 pad; }`): SN GCC 2.8 keeps such a record in memory and gives each its own 8-byte slot, as an inlined list iterator's cursors have, where a plain local stays in a register.",
+  "families": [
+    "m2c_stack_slot_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sw",
+          "argc": 2
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@INTEGER@|void)[ \\t]+(?P<stars>\\*+)[ \\t]*(?P<n>sp(?P<off>[0-9A-F]+));",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{off}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { {type} {stars}v; s32 pad; } {n};"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<n>sp(?P<off>[0-9A-F]+))\\b(?![ \\t]*\\.)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "\\w+ \\*+"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{off}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{n}.v"
+    }
+  ],
+  "children": {
+    "all": "m2c_stack_slot_record",
+    "require_all_sites": true
+  }
+}
