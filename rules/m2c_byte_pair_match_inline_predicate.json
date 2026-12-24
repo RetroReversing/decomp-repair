@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_pair_match_inline_predicate",
+  "families": [
+    "m2c_byte_pair_match_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\) == M2C_FIELD\\((?P<q>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)\\) \\{\\n[ \\t]*(?P=v) = M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\) == M2C_FIELD\\((?P=q),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\);\\n[ \\t]*\\}",
+      "replace": "{lead}{v} = isSameBytePair({p}, {q});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<x>@IDENT@) == M2C_FIELD\\((?P<q>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{\\n[ \\t]*(?P=v) = (?:\\((?P<y>@IDENT@) & 0xFF\\)|(?P<z>@IDENT@)) == M2C_FIELD\\(\\((?P=q) \\+ (?P=k)\\),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\);\\n[ \\t]*\\}",
+      "nearest": "^[ \\t]*{x} = M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\);",
+      "replace": "{lead}{v} = isSameBytePair({p}, {q} + {k});"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\);\\n(?P<mid>[^{}\\n]*\\n)(?P<lead>[ \\t]*)if \\((?P=t) == 0\\)",
+      "replace": "{mid}{lead}if (M2C_FIELD({p}, u8 *, 0) == 0)"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bisSameBytePair[ \\t]*\\(",
+    "text": "static inline s32 isSameBytePair(u8 *x, u8 *y) {\n    return x[0] == y[0] && x[1] == y[1];\n}\n\n"
+  },
+  "children": {
+    "all": "m2c_byte_pair_match_inline_predicate"
+  }
+}

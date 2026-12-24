@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_precomputed_loop_test_goto_loop",
+  "families": [
+    "m2c_precomputed_loop_test_goto_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a1>@IDENT@) == 0\\) \\{\\n[ \\t]*(?P<f1>@IDENT@) = (?P<i1>@IDENT@) < (?P<n1>(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*\\} else \\{\\n[ \\t]*goto (?P<r1>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<l1>@IDENT@);",
+      "replace": "{lead}if ({a1} != 0) {\n{lead}    goto {r1};\n{lead}}\n{lead}goto {l1};",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{f1} = 0 < {n1};\\n[ \\t]*{l1}:"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a2>@IDENT@) == 0\\) \\{\\n[ \\t]*(?P<f2>@IDENT@) = (?P<i2>@IDENT@) < (?P<n2>(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*goto (?P<l2>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<r2>@IDENT@);",
+      "replace": "{lead}if ({a2} != 0) {\n{lead}    goto {r2};\n{lead}}\n{lead}goto {l2};",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{f2} = 0 < {n2};\\n[ \\t]*{l2}:"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:f1@ = 0 < @SAME:n1@;\\n(?P<label>[ \\t]*@SAME:l1@:\\n)(?P<lead>[ \\t]*)if \\(@SAME:f1@ != 0\\) \\{",
+      "replace": "{label}{lead}if ({same:i1} < {same:n1}) {"
+    },
+    {
+      "match": "^[ \\t]*@SAME:f2@ = 0 < @SAME:n2@;\\n(?P<label>[ \\t]*@SAME:l2@:\\n)(?P<lead>[ \\t]*)if \\(@SAME:f2@ != 0\\) \\{",
+      "replace": "{label}{lead}if ({same:i2} < {same:n2}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<inc>@IDENT@ \\+= 1;)\\n[ \\t]*\\} else \\{\\n[ \\t]*goto (?P<r>@IDENT@);\\n[ \\t]*\\}",
+      "replace": "{lead}{inc}",
+      "where": [
+        {
+          "body_before": {
+            "has": "== 0\\) \\{\\n[ \\t]*\\w+ = 0 < "
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<set>@IDENT@ = 0;)\\n[ \\t]*if \\((?P<a>@IDENT@) == 0\\) \\{(?=\\n[ \\t]*@IDENT@ = 0 < )",
+      "replace": "{lead}if ({a} != 0) {\n{lead}    goto {same:r};\n{lead}}\n{lead}{set}"
+    }
+  ],
+  "children": {
+    "all": "m2c_precomputed_loop_test_goto_loop"
+  }
+}
