@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "or_mask_pair_fenced_split",
+  "description": "Two masks of one word joined by OR, which GCC merges into one `and` (`x = (x & M1) | (x & M2)`, or through two locals): the first part read in a `do { } while (0)`, then `x &= M2; x |= part;`, keeps both constants and both `and`s.",
+  "families": [
+    "or_mask_pair_fenced_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    },
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<x>[A-Za-z_][A-Za-z0-9_.>-]*)\\s*&\\s*(?P<m1>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*(?P=x)\\s*&\\s*(?P<m2>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*;\\s*(?P=x)\\s*=\\s*(?:(?P=a)\\s*\\|\\s*(?P=b)|(?P=b)\\s*\\|\\s*(?P=a))\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {x} & {m2};\n{lead}do { {a} = {x} & {m1}; } while (0);\n{lead}{x} &= {m2};\n{lead}{x} |= {a};"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<x>[A-Za-z_][A-Za-z0-9_.>-]*)\\s*=\\s*\\(\\s*(?P=x)\\s*&\\s*(?P<m1>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*\\)\\s*\\|\\s*\\(\\s*(?P=x)\\s*&\\s*(?P<m2>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*\\)\\s*;",
+      "replace": "{lead}{ unsigned int kept_bits; do { kept_bits = {x} & {m1}; } while (0); {x} &= {m2}; {x} |= kept_bits; }"
+    }
+  ],
+  "children": {
+    "all": "or_mask_pair_fenced_split"
+  }
+}
