@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "scale3_count_inline_helper",
+  "description": "Three f32 fields of one record scaled by one factor into temporaries, a u16 count stepped, then the three stored back, written as an inline helper (record, the three offsets, the factor, the count's address) that loads all three, scales them, counts and stores. SN GCC 2.8.1 -O2 -mfp32: the helper's own record pointer and load order give the target's address and registers; a 70-instruction N64 record append, 60 -> 0.",
+  "families": [
+    "scale3_count_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<addr>[^;{}\\n]+?)\\s*;\\s*(?P<t1>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P<k>(?:\\d+(?:\\.\\d*)?f|@IDENT@(?:\\[0\\])?))\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<t3>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<g>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o1)\\s*\\)\\s*=\\s*(?P=t1)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o2)\\s*\\)\\s*=\\s*(?P=t2)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o3)\\s*\\)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "must_vanish": ["q"],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}repair_scale3_count({addr:strip}, {o1}, {o2}, {o3}, {k}, &{g});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<addr>[^;{}\\n]+?)\\s*;\\s*(?P<t1>@IDENT@)\\s*=\\s*(?P<k>(?:\\d+(?:\\.\\d*)?f|@IDENT@(?:\\[0\\])?))\\s*\\*\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*(?P=k)\\s*\\*\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<t3>@IDENT@)\\s*=\\s*(?P=k)\\s*\\*\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<g>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o1)\\s*\\)\\s*=\\s*(?P=t1)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o2)\\s*\\)\\s*=\\s*(?P=t2)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o3)\\s*\\)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "must_vanish": ["q"],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}repair_scale3_count({addr:strip}, {o1}, {o2}, {o3}, {k}, &{g});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<addr>[^;{}\\n]+?)\\s*;\\s*(?P<t1>@IDENT@)\\s*=\\s*(?P<k>(?:\\d+(?:\\.\\d*)?f|@IDENT@(?:\\[0\\])?))\\s*\\*\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<t3>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<g>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o1)\\s*\\)\\s*=\\s*(?P=t1)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o2)\\s*\\)\\s*=\\s*(?P=t2)\\s*;\\s*M2C_FIELD\\(\\s*(?P=q),\\s*f32\\s*\\*,\\s*(?P=o3)\\s*\\)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "must_vanish": ["q"],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}repair_scale3_count({addr:strip}, {o1}, {o2}, {o3}, {k}, &{g});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@),\\s*f32\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P<k>(?:\\d+(?:\\.\\d*)?f|@IDENT@(?:\\[0\\])?))\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<t3>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<g>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o1)\\s*\\)\\s*=\\s*(?P=t1)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o2)\\s*\\)\\s*=\\s*(?P=t2)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o3)\\s*\\)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}repair_scale3_count({p}, {o1}, {o2}, {o3}, {k}, &{g});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<k>(?:\\d+(?:\\.\\d*)?f|@IDENT@(?:\\[0\\])?))\\s*\\*\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@),\\s*f32\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*(?P=k)\\s*\\*\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<t3>@IDENT@)\\s*=\\s*(?P=k)\\s*\\*\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<g>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o1)\\s*\\)\\s*=\\s*(?P=t1)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o2)\\s*\\)\\s*=\\s*(?P=t2)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o3)\\s*\\)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}repair_scale3_count({p}, {o1}, {o2}, {o3}, {k}, &{g});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<k>(?:\\d+(?:\\.\\d*)?f|@IDENT@(?:\\[0\\])?))\\s*\\*\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@),\\s*f32\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<t3>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\*\\s*(?P=k)\\s*;\\s*(?P<g>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o1)\\s*\\)\\s*=\\s*(?P=t1)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o2)\\s*\\)\\s*=\\s*(?P=t2)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p),\\s*f32\\s*\\*,\\s*(?P=o3)\\s*\\)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}repair_scale3_count({p}, {o1}, {o2}, {o3}, {k}, &{g});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_scale3_count\\s*\\(",
+    "text": "static inline void repair_scale3_count(void *record, s32 first, s32 second, s32 third, f32 scale, u16 *count) {\n    f32 x, y, z;\n\n    x = M2C_FIELD(record, f32 *, first);\n    y = M2C_FIELD(record, f32 *, second);\n    z = M2C_FIELD(record, f32 *, third);\n    x *= scale;\n    y *= scale;\n    z *= scale;\n    (*count)++;\n    M2C_FIELD(record, f32 *, first) = x;\n    M2C_FIELD(record, f32 *, second) = y;\n    M2C_FIELD(record, f32 *, third) = z;\n}\n\n"
+  },
+  "children": {
+    "all": "scale3_count_inline_helper"
+  }
+}
