@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "local_element_address_integer_sum",
+  "description": "`&v[i]` of a local or parameter base, written as the integer sum with the scaled index first: `((__typeof__(&(v)[0])) ((i) * sizeof((v)[0]) + (u32) (v)))`. GCC 2.8 then puts the index first in the `addu`, where the subscript puts the base first. index_first_address_sum does the same for a member base (`p->f`) only, and its index cannot hold a subscript of its own (`&v[idx[j * 3 + k]]`). SN GCC 2.8.1 -O2 N64 vertex walk: 10 -> 5 here, 0 with the member-base child.",
+  "families": [
+    "local_element_address_integer_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "daddu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>(?:=|\\(|,|\\breturn\\b)[ \\t]*)&[ \\t]*(?P<b>@IDENT@)[ \\t]*\\[(?![ \\t]*@INTEGER@[ \\t]*\\])(?P<i>[^\\[\\]\\n;]*(?:\\[[^\\[\\]\\n;]*\\])?[^\\[\\]\\n;]*)\\](?![ \\t]*(?:\\[|\\.|->))",
+      "replace": "{pre}((__typeof__(&({b})[0])) (({i:strip}) * sizeof(({b})[0]) + (u32) ({b})))"
+    }
+  ],
+  "children": {
+    "all": "local_element_address_integer_sum",
+    "each": {
+      "family": "local_element_address_integer_sum"
+    }
+  }
+}
