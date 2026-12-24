@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "quotient_into_divisor_local",
+  "description": "A scale factor worked out into a local of its own and applied to two or three values, `k = -limit / len; x *= k; z *= k;`, written into the divisor local that dies there: `len = -limit / len; x *= len; z *= len;`. SN GCC 2.8.1 -O2 -mfp32 then keeps the quotient in the divisor's register pair across the arms that computed it. Only when neither local is read again. A 107-instruction N64 friction step on a three-double velocity record, which the library took to 35 by reusing the dividend's local instead: 35 -> 0 with the factor in the length.",
+  "families": [
+    "quotient_into_divisor_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<num>-?[ \\t]*@IDENT@)[ \\t]*/[ \\t]*(?P<d>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>[^;{}=\\n]+?)[ \\t]*\\*=[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>[^;{}=\\n]+?)[ \\t]*\\*=[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<c>[^;{}=\\n]+?)[ \\t]*\\*=[ \\t]*(?P=q)[ \\t]*;",
+      "where": [
+        { "group_differs": { "group": "q", "from": ["d", "num"] } },
+        { "never_read_after": "q" },
+        { "never_read_after": "d" }
+      ],
+      "replace": "{lead}{d} = {num} / {d};\n{lead}{a} *= {d};\n{lead}{b} *= {d};\n{lead}{c} *= {d};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<num>-?[ \\t]*@IDENT@)[ \\t]*/[ \\t]*(?P<d>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>[^;{}=\\n]+?)[ \\t]*\\*=[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>[^;{}=\\n]+?)[ \\t]*\\*=[ \\t]*(?P=q)[ \\t]*;(?![ \\t]*\\n[^;{}\\n]*\\*=[ \\t]*(?P=q)[ \\t]*;)",
+      "where": [
+        { "group_differs": { "group": "q", "from": ["d", "num"] } },
+        { "never_read_after": "q" },
+        { "never_read_after": "d" }
+      ],
+      "replace": "{lead}{d} = {num} / {d};\n{lead}{a} *= {d};\n{lead}{b} *= {d};"
+    }
+  ],
+  "children": {
+    "all": "quotient_into_divisor_local"
+  }
+}
