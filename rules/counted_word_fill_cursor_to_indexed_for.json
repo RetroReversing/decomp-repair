@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "counted_word_fill_cursor_to_indexed_for",
+  "description": "A counted fill of a global word array written through a byte cursor stepped beside its counter, `p = (char *) &D + K; do { *((s32 *) p) = v; i -= 1; p -= 4; } while (i >= 0);` (or counting up with `while (i < N)`, also with each step in braces or a `do {} while (0)` fence, or the base spelled `&(&D)[i]`), written as the loop it was: `for (; i >= 0; i--) { ((s32 *) &D)[i] = v; }`. The compiler reduces the index to the cursor itself, and a cursor of the source's own costs the registers. A base written `D_X + K` (m2c's address of an array declared as a word) is read as the address. A countdown's own start written before the stored literal (`i = K; lit = v; p = ..`) goes into the for header after it, as the loop-invariant load does. Case: an N64 fixed-Huffman-table setup (SN GCC 2.8.1 -G0 -mips3 -O2): 3645 -> 800 with this rule, then disjoint_local_merge, symbol_arg_local_inline and word_flag_store_and_member_flags give 0. The judge decides.",
+  "families": [
+    "counted_word_fill_cursor_to_indexed_for",
+    "counted_word_fill_cursor_to_indexed_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\{\\s*(?P<i>@IDENT@)\\s*=\\s*(?P<a>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}\\s*(?P<pre>@IDENT@\\s*=\\s*-?(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*;)\\s*(?P<p>@IDENT@)(?=\\s*=[^;]*;[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?:>=|>))\\s*=\\s*(?:(?:\\(char \\*\\)\\s*)?&(?P<s1>@IDENT@)(?:\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))?|&\\(&(?P<s2>@IDENT@)\\)\\[(?P=i)\\]|(?P<s3>D_[0-9A-F]{8})\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*do\\s*\\{\\s*\\*\\s*\\(\\(\\s*(?P<t>s32|u32|int|f32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\)\\s*=\\s*(?P<val>-?(?:0[xX][0-9a-fA-F]+|[0-9]+)|@IDENT@)\\s*;\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=i)\\s*-=\\s*1\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=p)\\s*-=\\s*4\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P<rel>>=|>)\\s*(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{pre}\nfor ({i} = {a}; {i} {rel} {n}; {i}--) {\n(({t} *) &{s1}{s2}{s3})[{i}] = {val};\n}"
+    },
+    {
+      "match": "(?P<i>@IDENT@)\\s*=\\s*(?P<a>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*(?P<pre>@IDENT@\\s*=\\s*-?(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*;)\\s*(?P<p>@IDENT@)(?=\\s*=[^;]*;[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?:>=|>))\\s*=\\s*(?:(?:\\(char \\*\\)\\s*)?&(?P<s1>@IDENT@)(?:\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))?|&\\(&(?P<s2>@IDENT@)\\)\\[(?P=i)\\]|(?P<s3>D_[0-9A-F]{8})\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*do\\s*\\{\\s*\\*\\s*\\(\\(\\s*(?P<t>s32|u32|int|f32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\)\\s*=\\s*(?P<val>-?(?:0[xX][0-9a-fA-F]+|[0-9]+)|@IDENT@)\\s*;\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=i)\\s*-=\\s*1\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=p)\\s*-=\\s*4\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P<rel>>=|>)\\s*(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{pre}\nfor ({i} = {a}; {i} {rel} {n}; {i}--) {\n(({t} *) &{s1}{s2}{s3})[{i}] = {val};\n}"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)(?=\\s*=[^;]*;[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P<i>@IDENT@)\\s*(?:<))\\s*=\\s*(?:(?:\\(char \\*\\)\\s*)?&(?P<s1>@IDENT@)(?:\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))?|&\\(&(?P<s2>@IDENT@)\\)\\[(?P=i)\\]|(?P<s3>D_[0-9A-F]{8})\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*do\\s*\\{\\s*\\*\\s*\\(\\(\\s*(?P<t>s32|u32|int|f32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\)\\s*=\\s*(?P<val>-?(?:0[xX][0-9a-fA-F]+|[0-9]+)|@IDENT@)\\s*;\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=i)\\s*\\+=\\s*1\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=p)\\s*\\+=\\s*4\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P<rel><)\\s*(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "for (; {i} {rel} {n}; {i}++) {\n(({t} *) &{s1}{s2}{s3})[{i}] = {val};\n}"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)(?=\\s*=[^;]*;[\\s\\S]*?\\}\\s*while\\s*\\(\\s*(?P<i>@IDENT@)\\s*(?:>=|>))\\s*=\\s*(?:(?:\\(char \\*\\)\\s*)?&(?P<s1>@IDENT@)(?:\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))?|&\\(&(?P<s2>@IDENT@)\\)\\[(?P=i)\\]|(?P<s3>D_[0-9A-F]{8})\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+));\\s*do\\s*\\{\\s*\\*\\s*\\(\\(\\s*(?P<t>s32|u32|int|f32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\)\\s*=\\s*(?P<val>-?(?:0[xX][0-9a-fA-F]+|[0-9]+)|@IDENT@)\\s*;\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=i)\\s*-=\\s*1\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*(?:do\\s*\\{\\s*|\\{\\s*)?(?P=p)\\s*-=\\s*4\\s*;(?:\\s*\\}(?:\\s*while\\s*\\(0\\);)?)?\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*(?P<rel>>=|>)\\s*(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "for (; {i} {rel} {n}; {i}--) {\n(({t} *) &{s1}{s2}{s3})[{i}] = {val};\n}"
+    }
+  ],
+  "children": {
+    "all": "counted_word_fill_cursor_to_indexed_for",
+    "each": {
+      "family": "counted_word_fill_cursor_to_indexed_for_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
