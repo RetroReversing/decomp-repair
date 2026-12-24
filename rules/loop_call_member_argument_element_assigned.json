@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "loop_call_member_argument_element_assigned",
+  "description": "A record array element's array member passed to a call in a loop, `strcpy(dst, T[i].name);`, written with the element's address assigned in the argument: `strcpy(dst, (p = &T[i])->name);`. GCC 2.8 otherwise strength-reduces the member's address and the element's later reads into two stepped pointers, where the target steps one record pointer and adds the member's offset (`addiu $a1, $s2, 0x14` ... `lbu $v0, 0x1b9($s2)`). The assignment's place also sets the order of the loop's givs. Case: a 120-instruction N64 menu table builder, SN GCC 2.8.1, 1475 -> 0.",
+  "families": ["loop_call_member_argument_element_assigned"],
+  "archs": ["mips"],
+  "order": 3002,
+  "sites": [
+    {
+      "match": "^(?P<pre>[ \\t]*@IDENT@\\([^;{}]*?,[ \\t]*)(?P<arr>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<member>@IDENT@)(?P<post>[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {"inside_loop": true},
+        {"declared_as": {"group": "arr", "type": "(?P<rec>\\w+) \\[\\]"}}
+      ],
+      "declare": "{type_of:rec} *__el_{arr};",
+      "replace": "{pre}(__el_{arr} = &{arr}[{idx}])->{member}{post}"
+    }
+  ],
+  "children": {"all": "loop_call_member_argument_element_assigned"}
+}

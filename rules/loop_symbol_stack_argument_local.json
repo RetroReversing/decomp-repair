@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "loop_symbol_stack_argument_local",
+  "description": "An array symbol a loop already names, passed again as a call's fifth argument (the first one on the stack), written through a local set at the head of the function: `char *a = D_x; ... f(p, q, r, n, a, 0);`. With every saved register taken the local gets none, so GCC 2.8 rebuilds its address at the call in the reload register (`lui $t0; addiu $t0; sw $t0, 0x10($sp)`), where the symbol written in the call is loaded into `$v0`. The new local also leaves the loop's own uses of the symbol as they are. Case: a 120-instruction N64 menu table builder, SN GCC 2.8.1, 290 -> 0.",
+  "families": ["loop_symbol_stack_argument_local"],
+  "archs": ["mips"],
+  "order": 3000,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([^;(){},]*,[^;(){},]*,[^;(){},]*,[^;(){},]*,[ \\t]*)(?P<sym>D_[0-9A-Fa-f]{8})(?P<tail>[ \\t]*[,)][^;{}]*;)",
+      "where": [
+        {"declared_as": {"group": "sym", "type": "(?P<elem>\\w+) \\[\\]"}},
+        {"body_before": {"has": "\\b{sym}\\b"}}
+      ],
+      "declare": "{type_of:elem} *__arg_{sym} = {sym};",
+      "replace": "{lead}{call}__arg_{sym}{tail}"
+    }
+  ],
+  "children": {"all": "loop_symbol_stack_argument_local"}
+}
