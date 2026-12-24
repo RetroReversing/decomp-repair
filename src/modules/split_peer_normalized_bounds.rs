@@ -236,4 +236,13 @@ void f(int mode, int bound, int top, int far, int near) {
         }
         assert!(outcomes(SAMPLE, "#define near threshold").is_empty());
     }
+
+    #[test]
+    fn a_name_that_starts_with_case_is_no_label() {
+        // a crash report: `cases = 1;` was read as a label that ends at `case 2:`, so its arm ended before it began
+        let source = SAMPLE.replace("    case 2:", "    cases = 1;\n    case 2:");
+        assert!(outcomes(&source, "").iter().all(|child| child.contains("cases = 1;")));
+        let missing = SAMPLE.replace("    case 2:", "    case 9;\n    case 2:");
+        assert!(outcomes(&missing, "").is_empty());
+    }
 }
