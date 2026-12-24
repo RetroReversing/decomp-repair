@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_dead_store_inside_byte_buffer",
+  "families": [
+    "m2c_dead_store_inside_byte_buffer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c sizes a byte buffer to the next saved register and also declares a word inside it, assigned once and never read (`u8 sp68[0x18]; T *sp78; ... sp78 = v;`). GCC drops the dead local's store, but the target keeps the `sw` at that offset: the word is a member of the buffer's tail, so the store is written through the array, `*(T **)(sp68 + 0x10) = v;`. Case: an N64 text-drawing handler, KMC/SN GCC 2.8.1 -O2, 310 -> 0.",
+  "sites": [
+    {
+      "match": "(?P<head>\\bu8[ \\t]+sp(?P<b>[0-9A-F]+)\\[(?P<n>0x[0-9A-Fa-f]+|\\d+)\\];\\n[^{}()=\\[]*?)(?<=\\n)[ \\t]*(?P<ty>(?:s32|u32|int|M2C_UNK|u8|s8|char|f32)[ \\t]*\\*+|s32|u32|M2C_UNK)[ \\t]*(?P<v>sp(?P<o>[0-9A-F]+));\\n(?P<body>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "number_holds": "hex(o) >= hex(b) && hex(o) + 4 <= hex(b) + n && (hex(o) - hex(b)) % 4 == 0"
+        },
+        {
+          "only_assigned": "v"
+        }
+      ],
+      "replace": "{head}{body}{lead}*({ty:strip} *)(sp{b} + {=hex(o) - hex(b):x}) = {x};"
+    }
+  ],
+  "children": {
+    "all": "m2c_dead_store_inside_byte_buffer"
+  }
+}
