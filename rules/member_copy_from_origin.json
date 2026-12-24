@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "member_copy_from_origin",
+  "description": "A record member copied from a member that was itself just copied from another (`a->p1.x = a->pos.x; ... a->p2.x = a->p1.x;`), read from the first member instead (`a->p2.x = a->pos.x`). The values are the same; which member is named decides how cse forwards the store and so which copies the scheduler gets to order. SN64 GCC 2.8.1 -O2 -mfp32, a routine filling four 3-vectors of doubles: 2780 -> 0 with four such copies (each alone scores worse).",
+  "families": [
+    "member_copy_from_origin",
+    "member_copy_from_origin_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@(?:->|\\.)[\\w.]+)[ \\t]*=[ \\t]*(?P<a>@IDENT@(?:->|\\.)[\\w.]+)[ \\t]*;",
+      "nearest": "^[ \\t]*{a}[ \\t]*=[ \\t]*(?P<origin>@IDENT@(?:->|\\.)[\\w.]+)[ \\t]*;",
+      "replace": "{lead}{dst} = {origin};"
+    }
+  ],
+  "children": {
+    "all": "member_copy_from_origin",
+    "each": {
+      "family": "member_copy_from_origin_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
