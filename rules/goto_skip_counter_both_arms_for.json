@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "goto_skip_counter_both_arms_for",
+  "description": "m2c's goto form of a counted search whose mismatch arm repeats the counter step and jumps to the loop's tail, `i = 0; if (n != 0) { q = p + K; loop: if (A != B) { i += 1; goto next; } i += 1; BODY next: p += S; if (i >= n) { goto out; } goto loop; } out:` (also as the `while (1)` goto_backward_loop leaves), written as `i = 0; q = p + K; for (; i < n; i++, p += S) { if (A == B) { BODY } }`. The cursor steps (one or two) must be in the for header: in the body the SN build still differs. The body reads no counter and has no goto, break or continue. Case: an N64 sports game's record lookup by id and name (SN GCC 2.8.1 -O2): after goto_backward_loop and inferred_record_layout, 920 -> 0.",
+  "families": [
+    "goto_skip_counter_both_arms_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<n>[^;{}\\n=!&|]+?)\\s*!=\\s*0\\s*\\)\\s*\\{(?P<pre>(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<a>[^;{}\\n=&|?!]+?)\\s*!=\\s*(?P<b>[^;{}\\n=&|?!<>]+?)\\s*\\)\\s*\\{\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*goto\\s+(?P<next>@IDENT@)\\s*;\\s*\\}\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;(?P<body>(?:(?!\\b(?:(?P=c)|(?P=next)|break|continue|goto)\\b)[\\s\\S])*?)\\s*(?P=next)\\s*:\\s*(?P<p1>@IDENT@)\\s*\\+=\\s*(?P<k1>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*>=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(?\\s*(?P=n)\\s*\\)?\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*\\}(?=\\s*(?P=out)\\s*:)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = 0;{pre}\n{lead}for (; {c} < {n}; {c}++, {p1} += {k1}) {\n{lead}    if ({a} == {b}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<n>[^;{}\\n=!&|]+?)\\s*!=\\s*0\\s*\\)\\s*\\{(?P<pre>(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<a>[^;{}\\n=&|?!]+?)\\s*!=\\s*(?P<b>[^;{}\\n=&|?!<>]+?)\\s*\\)\\s*\\{\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*goto\\s+(?P<next>@IDENT@)\\s*;\\s*\\}\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;(?P<body>(?:(?!\\b(?:(?P=c)|(?P=next)|break|continue|goto)\\b)[\\s\\S])*?)\\s*(?P=next)\\s*:\\s*(?P<p1>@IDENT@)\\s*\\+=\\s*(?P<k1>\\w+)\\s*;\\s*(?P<p2>@IDENT@)\\s*\\+=\\s*(?P<k2>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*>=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(?\\s*(?P=n)\\s*\\)?\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*\\}(?=\\s*(?P=out)\\s*:)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = 0;{pre}\n{lead}for (; {c} < {n}; {c}++, {p1} += {k1}, {p2} += {k2}) {\n{lead}    if ({a} == {b}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<n>[^;{}\\n=!&|]+?)\\s*!=\\s*0\\s*\\)\\s*\\{(?P<pre>(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*(?P<loop>@IDENT@)\\s*:\\s*if\\s*\\(\\s*(?P<a>[^;{}\\n=&|?!]+?)\\s*!=\\s*(?P<b>[^;{}\\n=&|?!<>]+?)\\s*\\)\\s*\\{\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*goto\\s+(?P<next>@IDENT@)\\s*;\\s*\\}\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;(?P<body>(?:(?!\\b(?:(?P=c)|(?P=next)|break|continue|goto)\\b)[\\s\\S])*?)\\s*(?P=next)\\s*:\\s*(?P<p1>@IDENT@)\\s*\\+=\\s*(?P<k1>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*>=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(?\\s*(?P=n)\\s*\\)?\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}(?=\\s*(?P=out)\\s*:)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = 0;{pre}\n{lead}for (; {c} < {n}; {c}++, {p1} += {k1}) {\n{lead}    if ({a} == {b}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<n>[^;{}\\n=!&|]+?)\\s*!=\\s*0\\s*\\)\\s*\\{(?P<pre>(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?(?:\\s*@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*(?P<loop>@IDENT@)\\s*:\\s*if\\s*\\(\\s*(?P<a>[^;{}\\n=&|?!]+?)\\s*!=\\s*(?P<b>[^;{}\\n=&|?!<>]+?)\\s*\\)\\s*\\{\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;\\s*goto\\s+(?P<next>@IDENT@)\\s*;\\s*\\}\\s*(?P=c)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;(?P<body>(?:(?!\\b(?:(?P=c)|(?P=next)|break|continue|goto)\\b)[\\s\\S])*?)\\s*(?P=next)\\s*:\\s*(?P<p1>@IDENT@)\\s*\\+=\\s*(?P<k1>\\w+)\\s*;\\s*(?P<p2>@IDENT@)\\s*\\+=\\s*(?P<k2>\\w+)\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*>=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(?\\s*(?P=n)\\s*\\)?\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}(?=\\s*(?P=out)\\s*:)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = 0;{pre}\n{lead}for (; {c} < {n}; {c}++, {p1} += {k1}, {p2} += {k2}) {\n{lead}    if ({a} == {b}) {{body}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_skip_counter_both_arms_for"
+  }
+}
