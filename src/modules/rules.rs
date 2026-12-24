@@ -488,7 +488,7 @@ struct RowRead {
 
 /// `nearest`: the last match of `pattern` in `clean[opening..site]` that every path to the site has passed: no block it
 /// stands in closes before the site, and no label lies between. None when something it captured is assigned in between.
-fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Regex) -> Option<Vec<Option<usize>>> {
+pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Regex) -> Option<Vec<Option<usize>>> {
     let hit = finditer(pattern, clean, opening, site).pop()?;
     let (start, end) = (hit[0]?, hit[1]?);
     let between = slice(clean, end, site);
@@ -930,7 +930,7 @@ fn reads_as(wanted: &str, reads: &str) -> Option<Vec<(String, Text)>> {
 }
 
 /// The first declaration of `name` in `text` with the name taken out: the base type, its stars and its dimensions.
-fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
+pub fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
     let n: String = escape(name).iter().collect();
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])*(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
     let declaration = format!(
