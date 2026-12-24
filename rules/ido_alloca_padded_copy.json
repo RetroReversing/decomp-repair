@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "ido_alloca_padded_copy",
+  "description": "IDO -O2: a buffer of a run-time size on the stack (`$fp` frame, `addiu $t7, $v0, 7; and; subu $sp, $sp, $t8; addiu $t1, $sp, K`), filled by a copy of n bytes and zeroed up to the size. m2c drafts the buffer as one byte `sp20`, the copy as its remainder and four-byte loops, and the homes the size and the pointer are kept in across the calls as `sp60 = &sp20; sp5C = size;`. The source was `size = f(n); buf = __builtin_alloca(size); for (i = 0; i < n; i++) buf[i] = src[i]; for (; i < size; i++) buf[i] = 0;`: the two homes are the locals themselves, not a record, and a signed counter and length give the unrolled copy; each loop stays on one line, since IDO schedules the zero store by source line. Case: a 124-instruction N64 save writer (ido-7.1 -O2 -mips2), m2c draft 9671 -> 608, then unset_result_tested_after_call 337, m2c_defaulted_parameter_in_place 20, ido_sp_frame_gaps 0.",
+  "families": [
+    "ido_alloca_padded_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "subu"
+          ],
+          "argc": 3,
+          "arg0": "$sp",
+          "arg1": "$sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v0>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*(?P<t0>@IDENT@) = (?P=v0);\\s*(?P<i>@IDENT@) = 0;\\s*if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\s*(?P<m>@IDENT@) = (?P=n) & 3;\\s*if \\((?P=m) != 0\\) \\{\\s*(?P<d1>@IDENT@) = &?(?P<buf>@IDENT@);\\s*(?P<s1>@IDENT@) = (?P<src>@IDENT@);\\s*do \\{\\s*(?P<b1>@IDENT@) = \\*(?P=s1);\\s*(?P=i) \\+= 1;\\s*(?P=d1) \\+= 1;\\s*(?P=s1) \\+= 1;\\s*M2C_FIELD\\((?P=d1), u8 \\*, -1\\) = (?P=b1);\\s*\\} while \\((?P=m) != (?P=i)\\);\\s*if \\((?P=i) != (?P=n)\\) \\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=l):\\s*(?P<d2>@IDENT@) = &\\(&(?P=buf)\\)\\[(?P=i)\\];\\s*(?P<s2>@IDENT@) = (?P=src) \\+ (?P=i);\\s*do \\{\\s*(?P=i) \\+= 4;\\s*(?P=d2) \\+= 4;\\s*M2C_FIELD\\((?P=d2), u8 \\*, -4\\) = (?:\\(u8\\) )?M2C_FIELD\\((?P=s2), u8 \\*, 0\\);\\s*(?P<b2>@IDENT@) = M2C_FIELD\\((?P=s2), u8 \\*, 1\\);\\s*(?P=s2) \\+= 4;\\s*M2C_FIELD\\((?P=d2), u8 \\*, -3\\) = (?P=b2);\\s*M2C_FIELD\\((?P=d2), u8 \\*, -2\\) = (?:\\(u8\\) )?M2C_FIELD\\((?P=s2), u8 \\*, -2\\);\\s*M2C_FIELD\\((?P=d2), u8 \\*, -1\\) = (?:\\(u8\\) )?M2C_FIELD\\((?P=s2), u8 \\*, -1\\);\\s*\\} while \\((?P=i) != (?P=n)\\);\\s*\\}\\s*\\}\\s*if \\((?P=i) < (?P=v0)\\) \\{\\s*(?P<d3>@IDENT@) = &\\(&(?P=buf)\\)\\[(?P=i)\\];\\s*do \\{\\s*(?P=i) \\+= 1;\\s*\\*(?P=d3) = 0;\\s*(?P=d3) \\+= 1;\\s*\\} while \\((?P=i) < (?P=t0)\\);\\s*\\}\\s*(?P<home>@IDENT@) = &(?P=buf);\\s*(?P<size>@IDENT@) = (?P=t0);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "home",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "src",
+              "i",
+              "size",
+              "t0"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "v0",
+        "t0",
+        "m",
+        "buf",
+        "d1",
+        "s1",
+        "b1",
+        "d2",
+        "s2",
+        "b2",
+        "d3"
+      ],
+      "replace": "{lead}{size} = {call};\n{lead}{home} = __builtin_alloca({size});\n{lead}for ({i} = 0; {i} < {n}; {i}++) { {home}[{i}] = {src}[{i}]; }\n{lead}for (; {i} < {size}; {i}++) { {home}[{i}] = 0; }"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)u32 (?P<ctr>@SAME:i@);",
+      "companion": true,
+      "replace": "{lead2}s32 {ctr};"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu32 (?P<len>@SAME:n@)\\b",
+      "companion": true,
+      "replace": "s32 {len}"
+    }
+  ],
+  "children": {
+    "all": "ido_alloca_padded_copy"
+  }
+}
