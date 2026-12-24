@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_alignment_tested_copy_chain_memcpy",
+  "description": "m2c's reading of three chained builtin `memcpy` calls of an unknown alignment (GCC tests the addresses at run time and writes an `lwl`/`swl` loop and an `lw`/`sw` loop for each): the first copies into a frame buffer, the second from inside that buffer back, the third the buffer's start to where the second left off, each with its cursors and both loops written out, the steps of the next copy's pointers in the tails. Written back as the three `memcpy` calls, with the guessed `u8 sp[256];` and its `spXXX` markers as one buffer of the frame's size. Gated on the target's `lwl`/`swl` path. Case: an N64 rotation of a 0x800-byte buffer, 122 instructions (KMC GCC 2.7.2 -O2): the m2c draft scores 18801, this rule's child 0.",
+  "families": [
+    "m2c_alignment_tested_copy_chain_memcpy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 299,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8\\s+(?P<buf>@IDENT@)\\s*\\[\\s*\\d+\\s*\\]\\s*;\\s*M2C_UNK\\s+sp[0-9A-F]+\\s*;\\s*M2C_UNK\\s+sp[0-9A-F]+\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<frame>0x[0-9A-F]+)$"
+        }
+      ],
+      "replace": "{lead}u8 {buf}[{asm:frame}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<to>@IDENT@)\\s*;\\s*(?P<s>@IDENT@)\\s*=\\s*(?P<from>@IDENT@)\\s*;\\s*if\\s*\\([^{}]*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{[^{}]*?\\bM2C_UNALIGNED32\\b[^{}]*?\\b(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*\\(\\s*(?P=from)\\s*\\+\\s*(?P<n>0x[0-9A-F]+)\\s*\\)\\s*\\)\\s*;\\s*(?P<next>@IDENT@)\\s*=\\s*&sp(?P<k>[0-9A-F]+)\\s*;\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{[^{}]*?\\b(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*\\(\\s*(?P=from)\\s*\\+\\s*(?P=n)\\s*\\)\\s*\\)\\s*;\\s*(?P=next)\\s*=\\s*&sp(?P=k)\\s*;\\s*\\}",
+      "replace": "{lead}memcpy({to}, {from}, {n});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d2>@IDENT@)\\s*=\\s*(?P<to2>@IDENT@)\\s*;\\s*if\\s*\\([^{}]*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{[^{}]*?\\bM2C_UNALIGNED32\\b[^{}]*?\\b@SAME:next@\\s*\\+=\\s*0x10\\s*;\\s*(?P=d2)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*@SAME:next@\\s*!=\\s*&sp(?P<e>[0-9A-F]+)\\s*\\)\\s*;\\s*(?P<dst>@IDENT@)\\s*=\\s*(?P<at>@IDENT@\\s*\\+\\s*0x[0-9A-F]+)\\s*;\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{[^{}]*?\\b@SAME:next@\\s*\\+=\\s*0x10\\s*;\\s*(?P=d2)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*@SAME:next@\\s*!=\\s*&sp(?P=e)\\s*\\)\\s*;\\s*(?P=dst)\\s*=\\s*(?P=at)\\s*;\\s*\\}",
+      "replace": "{lead}memcpy({to2}, sp + 0x{same:k}, 0x{e} - 0x{same:k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s3>@IDENT@)\\s*=\\s*(?P<from3>@IDENT@)\\s*;\\s*if\\s*\\([^{}]*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{[^{}]*?\\bM2C_UNALIGNED32\\b[^{}]*?\\b(?P=s3)\\s*\\+=\\s*0x10\\s*;\\s*@SAME:dst@\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s3)\\s*!=\\s*&sp(?P<e3>[0-9A-F]+)\\s*\\)\\s*;\\s*return\\s*;\\s*\\}\\s*do\\s*\\{[^{}]*?\\b(?P=s3)\\s*\\+=\\s*0x10\\s*;\\s*@SAME:dst@\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s3)\\s*!=\\s*&sp(?P=e3)\\s*\\)\\s*;\\s*",
+      "replace": "{lead}memcpy({same:at}, {from3}, 0x{e3});\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_alignment_tested_copy_chain_memcpy",
+    "require_all_sites": true
+  }
+}
