@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "flag_read_off_passed_object",
+  "description": "A flag the draft names by its own global, which the target reads at an offset from the object the branch then passes to a call (addiu $sN, %lo(object); lw K($sN)): read it through a local object pointer, `p = (char *)object; *(s32 *)(p + K)`.",
+  "families": [
+    "flag_read_off_passed_object",
+    "flag_read_off_passed_object_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:\\(\\s*\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*&\\s*@IDENT@\\s*\\)|@IDENT@)\\s*!=\\s*0\\s*\\)(?P<open>\\s*\\{\\s*@IDENT@\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\)\\s*;@BODY@\\}(?:\\s*else\\s+if\\s*\\([^;{}]*?\\)\\s*\\{@BODY@\\})?(?:\\s*else\\s*\\{@BODY@\\})?)",
+      "where": [
+        {
+          "asm_matches": "addiu (?P<reg>\\$s[0-7]), \\$\\w+, %lo\\({base}\\)\\nlw \\$\\w+, (?P<off>0x[0-9A-F]+)\\((?P=reg)\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    char *flagObject = (char *)({base});\n{lead}    if (*(s32 *)(flagObject + {asm:off}) != 0){open}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(?\\s*(?:\\(\\s*\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*&\\s*@IDENT@\\s*\\)|@IDENT@)\\s*!=\\s*0\\s*\\)?(?P<open>\\s*&&\\s*\\(?\\s*@IDENT@\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\)[^;{}]*?\\)\\s*\\{@BODY@\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu (?P<reg>\\$s[0-7]), \\$\\w+, %lo\\({base}\\)\\nlw \\$\\w+, (?P<off>0x[0-9A-F]+)\\((?P=reg)\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    char *flagObject = (char *)({base});\n{lead}    if (*(s32 *)(flagObject + {asm:off}) != 0{open}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_read_off_passed_object",
+    "each": {
+      "family": "flag_read_off_passed_object_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
