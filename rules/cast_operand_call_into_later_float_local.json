@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "cast_operand_call_into_later_float_local",
+  "description": "An integer cast whose operand holds a vector macro or call, `t = (s32) (((DOT(a, b) + K) - K2) * S);`, in a function that later stores the same macro in a float local (the last such store names it) (`d = DOT(c, c);`): the first one is stored in that local too (`d = DOT(a, b); t = (s32) (((d + K) - K2) * S);`). One pseudo then carries both dot products, and SN GCC 2.8.1 -O2 picks the target's float registers for them. A 510-instruction N64 f64 contact impulse, 60 -> 0.",
+  "families": [
+    "cast_operand_call_into_later_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P<open>\\([ \\t]*\\([ \\t]*\\([ \\t]*)(?P<call>@IDENT@)(?P<args>@PARENS@)(?P<tail>[^;\\n]*);(?P<mid>[^\\x00]*^[ \\t]*(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P=call)\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(f32|f64|float|double)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "args",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{ind}{d} = {call}{args};\n{ind}{t} = (s32) {open}{d}{tail};{mid}"
+    }
+  ],
+  "children": {
+    "all": "cast_operand_call_into_later_float_local"
+  }
+}
