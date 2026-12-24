@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "held_member_table_index",
+  "description": "A float literal stored to a record, then a table entry read through a record member stored beside it: read the member into a local first, ahead of the literal store, so the index load is scheduled before that store (swc1 after lbu). Case: a scoreboard row's sprite set up under gcc-2.7.2-kmc -O2 -g, 60 -> 0.",
+  "families": ["held_member_table_index"],
+  "archs": ["mips"],
+  "order": 70,
+  "gate": [{"asm_has": ["swc1", "lbu"]}],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<lit>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+ = \\d+\\.\\d*f;)\\n[ \\t]*(?P<dst>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+) = (?P<tab>@IDENT@)\\[(?P<idx>@IDENT@->@IDENT@)\\];\\n",
+      "replace": "{ind}{\n{ind}    s32 held_index = {idx};\n{ind}    {lit}\n{ind}    {dst} = {tab}[held_index];\n{ind}}\n"
+    }
+  ],
+  "children": {"each": {"family": "held_member_table_index", "when_sites_over": 0, "max": 6}}
+}
