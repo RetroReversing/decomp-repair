@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "stride_factor_shift_pair",
+  "description": "A record stride m2c wrote as two products (`i * 0xA * 0x10`, or `(i + (i * 9)) * 0x10`), with the first factor written as the two shifts added that the target computes (`((i * 8) + (i << 1)) * 0x10`), every site in one child. SN GCC 2.8.1 folds `i * 0xA * 0x10` into one multiply by 160 (`sll 2; addu; sll 5`), and a 160-byte record subscript does the same, where the target has `sll 1; sll 3; addu; sll 4`; the two-shift factor keeps it. The guard asks the target for both shifts of one register and the add. Case: an N64 keyframe decoder (sn-n64-281 -O2), 1000 -> 0 as the last edit of a typed rewrite.",
+  "families": [
+    "stride_factor_shift_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x6|6)[Uu]?(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 2\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 4) + ({x} << 1)){tail}"
+    },
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0xA|10)[Uu]?(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 8) + ({x} << 1)){tail}"
+    },
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0xC|12)[Uu]?(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 2\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 8) + ({x} << 2)){tail}"
+    },
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x14|20)[Uu]?(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 2\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 4\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 16) + ({x} << 2)){tail}"
+    },
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x18|24)[Uu]?(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 3\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 4\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 16) + ({x} << 3)){tail}"
+    },
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x12|18)[Uu]?(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 4\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 16) + ({x} << 1)){tail}"
+    },
+    {
+      "match": "\\([ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=x)[ \\t]*\\*[ \\t]*(?:0x9|9)[Uu]?[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "(({x} * 8) + ({x} << 1))"
+    }
+  ],
+  "children": {
+    "all": "stride_factor_shift_pair"
+  }
+}
