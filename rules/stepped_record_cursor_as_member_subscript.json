@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "stepped_record_cursor_as_member_subscript",
+  "description": "m2c's cursor over a global record array, set to `i * S + (s32)BASE` before a do/while, read as `*(T *)((s8 *)cur + K)` and stepped `cur += S` right after `i += 1`: each read becomes a member of an anonymous record of size S subscripted by the counter, `((struct { char p[K]; T m; char q[S - K - sizeof(T)]; } *) BASE)[i].m`, the cursor's init and step gone (and so its declaration's last use). Every use of the cursor must be one of these, so it is faithful. Two cursors in one child. A plain `BASE + i * S + K` byte sum is not the same to GCC 2.7.2 (SN, -O2): there it scored 1950 where the member form was 0. The judge decides.",
+  "families": [
+    "stepped_record_cursor_as_member_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<cur>@IDENT@)\\s*=\\s*(?:\\(\\s*void\\s*\\*\\s*\\)\\s*)?\\(\\s*\\(*\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<s>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)*\\s*\\+\\s*\\(\\s*(?:s32|u32|int)\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\)\\s*;[ \\t]*\\n(?![\\s\\S]*=\\s*(?:\\(\\s*void\\s*\\*\\s*\\)\\s*)?\\([^;=]*\\+\\s*\\(\\s*(?:s32|u32|int)\\s*\\)\\s*@IDENT@\\s*\\)\\s*;)",
+      "must_vanish": [
+        "cur"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>@INTEGER@|f32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*@SAME:cur@\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)",
+      "replace": "((struct { char p[{k}]; {t} m; char q[{same:s} - {k} - sizeof({t})]; } *) {same:base})[{same:i}].m"
+    },
+    {
+      "match": "(?P<pre>@SAME:i@\\s*\\+=\\s*1\\s*;[ \\t]*\\n)[ \\t]*@SAME:cur@\\s*\\+=\\s*@SAME:s@\\s*;[ \\t]*\\n",
+      "replace": "{pre}"
+    },
+    {
+      "match": "^[ \\t]*(?P<cur2>@IDENT@)\\s*=\\s*(?:\\(\\s*void\\s*\\*\\s*\\)\\s*)?\\(\\s*\\(*\\s*(?P<i2>@IDENT@)\\s*\\*\\s*(?P<s2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)*\\s*\\+\\s*\\(\\s*(?:s32|u32|int)\\s*\\)\\s*(?P<base2>@IDENT@)\\s*\\)\\s*;[ \\t]*\\n",
+      "must_vanish": [
+        "cur2"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t2>@INTEGER@|f32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\s*\\)\\s*@SAME:cur2@\\s*\\+\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)",
+      "replace": "((struct { char p[{k2}]; {t2} m; char q[{same:s2} - {k2} - sizeof({t2})]; } *) {same:base2})[{same:i2}].m"
+    },
+    {
+      "match": "(?P<pre2>@SAME:i2@\\s*\\+=\\s*1\\s*;[ \\t]*\\n)[ \\t]*@SAME:cur2@\\s*\\+=\\s*@SAME:s2@\\s*;[ \\t]*\\n",
+      "replace": "{pre2}"
+    }
+  ],
+  "children": {
+    "all": "stepped_record_cursor_as_member_subscript"
+  }
+}
