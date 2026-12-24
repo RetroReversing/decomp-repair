@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "signed_digit_pair_shared_quotient",
+  "description": "A value split into its quotient and remainder by a literal as two statements, `hi = v / 10; lo = v % 10;` (or `v %= 10;` after the first), written through one quotient local shared by every pair: `q = v / 10; hi = q; v %= 10; lo = v;`. Under -g the reused quotient and the remainder taken in place give the target's registers and order; a block local per pair does not. KMC GCC 2.7.2 -O2 -g, an N64 race-time HUD drawing three two-digit numbers (171 instructions): 2290 -> 0.",
+  "families": [
+    "signed_digit_pair_shared_quotient"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^\\n;={}]+?) = (?P<v>@IDENT@) / (?P<k>\\d+);[ \\t]*\\n[ \\t]*(?P<b>[^\\n;={}]+?) = (?P=v) % (?P=k);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{lead}quot = {v} / {k};\n{lead}{a} = quot;\n{lead}{v} %= {k};\n{lead}{b} = {v};",
+      "declare": "s32 quot;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^\\n;={}]+?) = (?P<v>@IDENT@) / (?P<k>\\d+);[ \\t]*\\n[ \\t]*(?P=v) %= (?P=k);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{lead}quot = {v} / {k};\n{lead}{a} = quot;\n{lead}{v} %= {k};",
+      "declare": "s32 quot;"
+    }
+  ],
+  "children": {
+    "all": "signed_digit_pair_shared_quotient"
+  }
+}
