@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_typed_pointer_byte_step",
+  "description": "A Thumb m2c draft's byte step on a halfword pointer, which C scales a second time: `u16 *p; p += 2;` for `adds rN, #0x02` as `p += 1;`, and `p += (W - x) * 2;` as `p += (W - x);` (the target doubles the count once, `lsls rN, rN, #0x01`). pointer_byte_step reads MIPS immediates only. Every such step at once. Case: a GBA tile blit (agbcc -O2), one step of 2045 -> 0.",
+  "families": [
+    "thumb_typed_pointer_byte_step"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 186,
+  "sites": [
+    {
+      "match": "\\b(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*2[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16) \\*"
+          }
+        },
+        {
+          "asm_matches": "^adds r\\d+, #0x0?2$"
+        }
+      ],
+      "replace": "{p} += 1;"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*\\((?P<e>[^;()]+)\\)[ \\t]*\\*[ \\t]*2[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16) \\*"
+          }
+        },
+        {
+          "asm_matches": "^lsls r\\d+, r\\d+, #0x0?1$"
+        }
+      ],
+      "replace": "{p} += ({e});"
+    }
+  ],
+  "children": {
+    "all": "thumb_typed_pointer_byte_step"
+  }
+}

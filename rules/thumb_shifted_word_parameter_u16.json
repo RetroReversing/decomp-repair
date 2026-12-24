@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_word_parameter_u16",
+  "description": "m2c's word parameter read as `(u32) (arg0 << 0x10) >> 0x11`, where the target shifts the argument register in place (`lsls r0, r0, #0x10` then `lsrs r0, r0, #0x11`, so the full word is never read again), declared `u16` with those reads written `arg0 >> 1`. Case: a GBA tile blit (agbcc -O2) whose x and width parameters were halfwords: one step of 2045 -> 0.",
+  "families": [
+    "thumb_shifted_word_parameter_u16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^lsls r{n}, r{n}, #0x10$"
+        },
+        {
+          "asm_matches": "^lsrs r{n}, r{n}, #0x1[1-9a-f]$"
+        }
+      ],
+      "replace": "u16 arg{n}"
+    },
+    {
+      "match": "\\(u32\\)[ \\t]*\\(arg(?P<n>[0-3])[ \\t]*<<[ \\t]*0x10\\)[ \\t]*>>[ \\t]*0x1(?P<k>[1-9])",
+      "where": [
+        {
+          "asm_matches": "^lsls r{n}, r{n}, #0x10$"
+        },
+        {
+          "asm_matches": "^lsrs r{n}, r{n}, #0x1[1-9a-f]$"
+        }
+      ],
+      "replace": "(arg{n} >> {k})"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_word_parameter_u16"
+  }
+}
