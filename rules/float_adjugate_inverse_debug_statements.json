@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "float_adjugate_inverse_debug_statements",
+  "description": "A 3x3 matrix inverse written compactly, `f32 det = 1.0f / (aei - ahf - bdi + bgf + cdh - cge);` then `out[k] = (x - y) * det;`, under KMC GCC 2.7.2 -g: the determinant accumulated over four statements and divided into a second local, and each cofactor named in its own local before the store multiplies it. The statement boundaries are line labels, which make the assembler put the VR4300 nop before mul.s where the target has it. An N64 134-instruction inverse: 900 -> 0 (the parameter const, const_pointer_parameter).",
+  "families": [
+    "float_adjugate_inverse_debug_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:f32|float)[ \\t]+(?P<det>@IDENT@)[ \\t]*=[ \\t]*(?P<one>1\\.0f)[ \\t]*/[ \\t]*\\([ \\t]*(?P<a>[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?)[ \\t]+-[ \\t]+(?P<b>[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?)[ \\t]+-[ \\t]+(?P<c>[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?)[ \\t]+\\+[ \\t]+(?P<d>[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?)[ \\t]+\\+[ \\t]+(?P<e>[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?)[ \\t]+-[ \\t]+(?P<g>[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?\\*[^;{}()\\n+\\-*]+?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}f32 {det};\n{lead}f32 {det}_inverse;\n{lead}f32 {det}_part0, {det}_part1, {det}_part2, {det}_part3, {det}_part4, {det}_part5, {det}_part6, {det}_part7, {det}_part8;\n\n{lead}{det} = {a:strip} - {b:strip} - {c:strip};\n{lead}{det} += {d:strip};\n{lead}{det} += {e:strip};\n{lead}{det} = {det} - {g:strip};\n{lead}{det}_inverse = {one} / {det};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<out>@IDENT@)\\[(?P<k>[0-8])\\][ \\t]*=[ \\t]*\\((?P<x>[^;{}()\\n]*?[ \\t][-+][ \\t][^;{}()\\n]*?)\\)[ \\t]*\\*[ \\t]*@SAME:det@[ \\t]*;",
+      "replace": "{lead}{same:det}_part{k} = {x:strip};\n{lead}{out}[{k}] = {same:det}_part{k} * {same:det}_inverse;"
+    }
+  ],
+  "children": {
+    "all": "float_adjugate_inverse_debug_statements",
+    "require_all_sites": true
+  }
+}
