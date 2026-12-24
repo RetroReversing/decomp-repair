@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "vector_first_copy_third_fence",
+  "description": "A vector copied into two others, each then stepped by three `+=`: the third component of the first copy in a one-shot `do { d[2] = s[2]; } while (0);` (or `d.z = s.z`), which counts its source one loop deeper so it takes the float register ahead of the scale constants (GCC 2.8.1 local-alloc; `$f2`/`$f4` swapped without it). A search's one-shot alias blocks (`do { f64 *t = v; t[6] = e; } while (0);`) are written `v[6] = e;` in the same child, since the fence scores only without them. Case: a 112-instruction N64 bounds test (SN GCC 2.8.1 -O2 -mfp32), 80 -> 0.",
+  "families": [
+    "vector_first_copy_third_fence"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "do \\{ @IDENT@ \\*(?P<t>@IDENT@) = (?P<v>@IDENT@); (?P=t)\\[(?P<k>\\d+)\\] = (?P<e>[^;{}]+); \\} while \\(0\\);",
+      "replace": "{v}[{k}] = {e:strip};"
+    },
+    {
+      "match": "^(?P<head>(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\[\\d+\\] = (?P<s>@IDENT@)\\[\\d+\\];[ \\t]*\\n[ \\t]*(?P=d)\\[\\d+\\] = (?P=s)\\[\\d+\\];\\n)(?P=lead)(?P<third>(?P=d)\\[\\d+\\] = (?P=s)\\[\\d+\\];)(?P<tail>\\s+(?=(?P=d)\\[\\d+\\] \\+=[^;\\n]+;\\s+(?P=d)\\[\\d+\\] \\+=[^;\\n]+;\\s+(?P=d)\\[\\d+\\] \\+=[^;\\n]+;\\s+@IDENT@\\[\\d+\\] = (?P=s)\\[\\d+\\];))",
+      "replace": "{head}{lead}do { {third} } while (0);{tail}"
+    },
+    {
+      "match": "^(?P<head>(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\.x = (?P<s>@IDENT@)\\.x;[ \\t]*\\n[ \\t]*(?P=d)\\.y = (?P=s)\\.y;\\n)(?P=lead)(?P<third>(?P=d)\\.z = (?P=s)\\.z;)(?P<tail>\\s+(?=(?P=d)\\.[xyz] \\+=[^;\\n]+;\\s+(?P=d)\\.[xyz] \\+=[^;\\n]+;\\s+(?P=d)\\.[xyz] \\+=[^;\\n]+;\\s+@IDENT@\\.x = (?P=s)\\.x;))",
+      "replace": "{head}{lead}do { {third} } while (0);{tail}"
+    }
+  ],
+  "children": {
+    "all": "vector_first_copy_third_fence"
+  }
+}
