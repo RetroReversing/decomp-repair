@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "append_index_starts_at_zero_in_arms",
+  "description": "A row filled by `row[j++] = x;` whose first two elements a draft reads off the target's constant offsets, `j = 2; if (c) { row[0] = a; row[1] = b; } else { row[0] = c; row[1] = d; } row[j++] = ...`, written with the one append index from the start: `j = 0; if (c) { row[j++] = a; row[j++] = b; } else { row[j++] = c; row[j++] = d; }`. cse turns the arms' indexes back into the constants 0 and 1 and the index is 2 on both paths, so the target shows only `li $s0, 2` in the branch's delay slot; but the subscripts are then variable ones, so loop.c reduces the row's address into the same register as the later stores' (`sw $zero, 0($s1)`) instead of keeping a second row offset for `sym+offset` stores (`lui $at; addu $at, $at, $s3; sw %lo`). The arms' two stores and the values are unchanged. Case: an N64 racing game's high-score table (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 2477 -> 0 in one step, extra saved register and frame included. With a row pointer local (`row = T[i]; row[j++]`) it does not pay.",
+  "families": [
+    "append_index_starts_at_zero_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@)[ \\t]*=[ \\t]*2;[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<cond>(?:(?!\\b(?P=j)\\b)[^;{}])+?)\\)[ \\t]*\\{\\s*(?P<row>@IDENT@(?:\\[@IDENT@\\])?)\\[0\\][ \\t]*=(?![=])[ \\t]*(?P<a>(?:(?!\\b(?P=j)\\b)[^;{}])+?);\\s*(?P=row)\\[1\\][ \\t]*=(?![=])[ \\t]*(?P<b>(?:(?!\\b(?P=j)\\b)[^;{}])+?);\\s*\\}\\s*else\\s*\\{\\s*(?P=row)\\[0\\][ \\t]*=(?![=])[ \\t]*(?P<c>(?:(?!\\b(?P=j)\\b)[^;{}])+?);\\s*(?P=row)\\[1\\][ \\t]*=(?![=])[ \\t]*(?P<d>(?:(?!\\b(?P=j)\\b)[^;{}])+?);\\s*\\}(?=\\s*(?P=row)\\[(?P=j)\\+\\+\\][ \\t]*=)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{j} = 0;\n{lead}if ({cond}) {\n{lead}    {row}[{j}++] = {a};\n{lead}    {row}[{j}++] = {b};\n{lead}} else {\n{lead}    {row}[{j}++] = {c};\n{lead}    {row}[{j}++] = {d};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "append_index_starts_at_zero_in_arms"
+  }
+}
