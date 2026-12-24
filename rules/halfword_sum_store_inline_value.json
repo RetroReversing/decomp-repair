@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "halfword_sum_store_inline_value",
+  "description": "A halfword member given a sum with a signed member read in it (`items[i].y = i * 10 + p->top + 0x18;`) with the sum passed through a static inline function that takes and returns s32: the member is then loaded with a signed lh and the addends keep their registers, where the direct store loads lhu (the store truncates anyway) and swaps them. Case: a 122-instruction N64 menu row setup (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64): 225 -> 0 in one child.",
+  "families": [
+    "halfword_sum_store_inline_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "replace": "{indent}{dest} = __repair_wide_value({value});",
+      "match": "(?m)^(?P<indent>[ \\t]+)(?P<dest>@IDENT@(?:\\[[^\\]\\n;=]+\\])?(?:\\.|->)@IDENT@) = (?P<value>(?=[^;\\n]*\\+)[^;={}()\\n?]*\\b@IDENT@->@IDENT@[^;={}()\\n?]*);$"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "__repair_wide_value\\s*\\(int ",
+    "text": "static __inline__ int __repair_wide_value(int value) { return value; }\n"
+  },
+  "children": {
+    "each": {
+      "family": "halfword_sum_store_inline_value",
+      "when_sites_over": 1,
+      "max": 4
+    },
+    "all": "halfword_sum_store_inline_value"
+  }
+}
