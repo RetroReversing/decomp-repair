@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "case_arm_step_after_call",
+  "description": "A `v += K;` a draft puts among a switch arm's statements, written after the call that ends the arm, before its `break;`, in every arm that has it. KMC GCC 2.7.2 -O2 schedules the addition up over the arm's stores and calls' argument set-up, and where it lands depends on where the source has it: written after the call, the arm's argument registers are set first and the addition follows the constant loads.",
+  "families": [
+    "case_arm_step_after_call",
+    "case_arm_step_after_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bcase\\b[^:;{}\\n]*:[ \\t]*\\n(?:(?!\\bbreak\\b|\\bcase\\b)[^{}])*?)(?P<step>^[ \\t]*(?P<v>@IDENT@)[ \\t]*\\+=[ \\t]*\\w+[ \\t]*;[ \\t]*\\n)(?P<rest>(?:(?!\\bbreak\\b|\\bcase\\b|\\breturn\\b|\\bgoto\\b)[^{}])*?)(?P<call>^[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;[ \\t]*\\n)(?P<brk>[ \\t]*break[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "&[ \\t]*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{head}{rest}{call}{step}{brk}"
+    }
+  ],
+  "children": {
+    "all": "case_arm_step_after_call",
+    "each": {
+      "family": "case_arm_step_after_call_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
