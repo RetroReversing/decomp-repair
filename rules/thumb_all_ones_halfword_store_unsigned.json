@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_all_ones_halfword_store_unsigned",
+  "description": "An all-ones halfword stored through a signed pointer, `*(s16 *)0x05000000 = 0xFFFF;` (also `vs16`, `volatile s16`, `-1`, or `M2C_FIELD(base, s16 *, K) = 0xFFFF;`), whose target takes the value from the literal pool and stores that register (`ldr r2, =0x0000FFFF; adds r1, r2, #0; strh r1, [r0]`): the pointer was unsigned. agbcc keeps a signed halfword all-ones as -1 and builds it with `movs r2, #1; rsbs r2, r2, #0`. Offered only where the target's pooled 0x0000FFFF goes straight to a `strh`, not to a mask or a compare. Case: a 104-instruction GBA vertical blank handler (agbcc -mthumb-interwork -O2) backdrop colour store, 1200 -> 0 as the last step after gba_dma_register_block_constant_base, single_use_inline and embedded_assign_first_use.",
+  "families": [
+    "thumb_all_ones_halfword_store_unsigned"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\*[ \\t]*\\([ \\t]*(?:volatile[ \\t]+|v)?)s16(?P<rest>[ \\t]*\\*[ \\t]*\\)[ \\t]*0[xX][0-9A-Fa-f]+[ \\t]*=[ \\t]*(?:-[ \\t]*1|0[xX][fF]{4})[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<p>r\\d+), [^\\n]*0x0000FFFF\\n(?:adds (?P<q>r\\d+), (?P=p), #(?:0x0?)?0\\nstrh (?P=q), |strh (?P=p), )[^\\n]*$"
+        }
+      ],
+      "replace": "{open}u16{rest}"
+    },
+    {
+      "match": "(?P<open>\\bM2C_FIELD\\([^;{}\\n]*,[ \\t]*(?:volatile[ \\t]+|v)?)s16(?P<rest>[ \\t]*\\*[ \\t]*,[^;{}\\n]*\\)[ \\t]*=[ \\t]*(?:-[ \\t]*1|0[xX][fF]{4})[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<p>r\\d+), [^\\n]*0x0000FFFF\\n(?:adds (?P<q>r\\d+), (?P=p), #(?:0x0?)?0\\nstrh (?P=q), |strh (?P=p), )[^\\n]*$"
+        }
+      ],
+      "replace": "{open}u16{rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_all_ones_halfword_store_unsigned"
+  }
+}
