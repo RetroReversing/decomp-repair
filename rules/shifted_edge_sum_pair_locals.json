@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "shifted_edge_sum_pair_locals",
+  "description": "Two right and bottom edges packed into one command word, each a sum less one that is shifted into its field inside a call or macro's argument (`EMIT((((x + w - 1) << 2) & 0xFFF) << 12 | ((((y + h - 1) << 2) & 0xFFF)), ..);`), written with both sums held in block locals just before the statement, first field first. The target computes both sums before the first shift (`addu; addiu; addu; addiu; sll ...`); written in place GCC finishes the first field before it starts the second sum. Locals are plain integer sums of two names, so the program is the same. Case: an N64 text batch drawer's texture rectangle (302 instructions, SN GCC 2.8.1 -O2): 120 -> 0 as the last step after for_loop_test_at_top and reassociate.",
+  "families": [
+    "shifted_edge_sum_pair_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>@IDENT@\\s*\\()(?P<pre>[^;{}]*?)\\(\\(\\((?P<a>@IDENT@) \\+ (?P<b>@IDENT@) - 1\\) << (?P<s>\\d+)\\)(?P<mid>[^;{}]*?)\\(\\(\\((?P<c>@IDENT@) \\+ (?P<d>@IDENT@) - 1\\) << (?P=s)\\)(?P<post>[^;{}]*?)\\);",
+      "replace": "{ int first_edge = {a} + {b} - 1; int second_edge = {c} + {d} - 1; {head}{pre}((first_edge << {s}){mid}((second_edge << {s}){post}); }"
+    }
+  ],
+  "children": {
+    "all": "shifted_edge_sum_pair_locals"
+  }
+}
