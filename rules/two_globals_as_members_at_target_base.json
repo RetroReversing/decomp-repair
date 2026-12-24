@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "two_globals_as_members_at_target_base",
+  "description": "Two address-named scalar globals given constants, on either side of a call or one after the other (`D_8009CD60 = 2; f(); D_8009CCD8 = 2;`), where the target builds one lower address in a register and stores at two offsets from it (`addiu $v0, $v0, %lo(D_8009CC70)`; `sh $v1, 0x68($v0)`; `sh $v1, 0xF0($v0)` in a call's delay slot): the two are members of one record at that base, both stored before the call, the lower offset first. Scalars give each store its own `lui`, and a cast of the base's address folds back into them; only a record at the base keeps the register. Case: an N64 port's thread starter, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64: 825 -> 0. The call must not read or write either global, which the judge cannot see: check it.",
+  "families": [
+    "two_globals_as_members_at_target_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sb>D_(?P<b>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<vb>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<call>(?:[ \\t]*\\w+\\([^;{}\\n]*\\);\\n)?)[ \\t]*(?P<sa>D_(?P<a>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<va>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sa",
+            "type": "(?:signed |unsigned )?short(?: int)?|s16|u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "sb",
+            "type": "(?:signed |unsigned )?short(?: int)?|s16|u16"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sh \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sh \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; short low; char pad1[{=hex(b) - hex(a) - 2}]; short high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sa>D_(?P<a>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<va>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<call>(?:[ \\t]*\\w+\\([^;{}\\n]*\\);\\n)?)[ \\t]*(?P<sb>D_(?P<b>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<vb>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sa",
+            "type": "(?:signed |unsigned )?short(?: int)?|s16|u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "sb",
+            "type": "(?:signed |unsigned )?short(?: int)?|s16|u16"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sh \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sh \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; short low; char pad1[{=hex(b) - hex(a) - 2}]; short high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sb>D_(?P<b>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<vb>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<call>(?:[ \\t]*\\w+\\([^;{}\\n]*\\);\\n)?)[ \\t]*(?P<sa>D_(?P<a>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<va>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sa",
+            "type": "(?:signed |unsigned )?int|s32|u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "sb",
+            "type": "(?:signed |unsigned )?int|s32|u32"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sw \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sw \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; int low; char pad1[{=hex(b) - hex(a) - 4}]; int high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sa>D_(?P<a>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<va>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<call>(?:[ \\t]*\\w+\\([^;{}\\n]*\\);\\n)?)[ \\t]*(?P<sb>D_(?P<b>[0-9A-F]{8}))[ \\t]*=[ \\t]*(?P<vb>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sa",
+            "type": "(?:signed |unsigned )?int|s32|u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "sb",
+            "type": "(?:signed |unsigned )?int|s32|u32"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sw \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sw \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; int low; char pad1[{=hex(b) - hex(a) - 4}]; int high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
+    }
+  ],
+  "children": {
+    "all": "two_globals_as_members_at_target_base"
+  }
+}
