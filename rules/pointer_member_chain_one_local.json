@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "pointer_member_chain_one_local",
+  "description": "A member read through a pointer member, `G = o->tex->data;`, where the target loads both steps into one register (`lw $v1, 0x148($s4); ..; lw $v1, 0x18($v1)`) and the draft loads the pointer into another (`lw $v0, 0x148($s4); ..; lw $v1, 0x18($v0)`): both reads go through one local, `{ void *chain; chain = o->tex; chain = ((__typeof__(o->tex)) chain)->data; G = chain; }`. KMC GCC 2.7.2 -O2: written as one expression the pointer is a pseudo of its own that takes the lowest register free over its short life; one local set twice is a single quantity with one register. The judge decides every child.",
+  "families": [
+    "pointer_member_chain_one_local",
+    "pointer_member_chain_one_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dest>@IDENT@)\\s*=\\s*(?P<ptr>@IDENT@\\s*->\\s*@IDENT@)\\s*->\\s*(?P<field>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\n(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)lw (?P=r), 0x[0-9A-Fa-f]+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *chain;\n{lead}    chain = {ptr};\n{lead}    chain = ((__typeof__({ptr})) chain)->{field};\n{lead}    {dest} = chain;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "pointer_member_chain_one_local",
+    "each": {
+      "family": "pointer_member_chain_one_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
