@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_ternary_bound_and_literal_pointer_symbol",
+  "description": "Two m2c shapes on Game Boy Advance code. A compare against a ternary of two literal bounds, `if (v > (c ? A : B)) { ...; }`, written as two arms that each compare and run the body (agbcc cross-jumps them into one compare). A RAM pointer global read through its literal address, `*(void **)0x3005888` or through a local holding it, named as the symbol `D_03005888`, so the address is loaded as a symbol and copied for the reload (agbcc -O2, a 76-instruction velocity step: each half alone is worse, together 430 -> 0).",
+  "families": [
+    "thumb_ternary_bound_and_literal_pointer_symbol",
+    "thumb_ternary_bound_or_literal_pointer_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 646,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*(?P<op>>=|<=|>(?!>)|<(?!<))[ \\t]*\\((?P<c>[^?;{}\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>-?(?:0x[0-9A-Fa-f]{1,7}|\\d{1,9}))[ \\t]*:[ \\t]*(?P<b>-?(?:0x[0-9A-Fa-f]{1,7}|\\d{1,9}))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{(?P<body>[^{}:?]*)\\}(?![ \\t\\n]*else\\b)",
+      "replace": "{lead}if ({c}) {\n{lead}    if ({v} {op} {a}) {{body}}\n{lead}} else if ({v} {op} {b}) {{body}}"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>void|u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*lit_(?P<a>3[0-9A-F]{6}|2[0-9A-F]{6})\\b",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\blit_{a}[ \\t]*=[ \\t]*0x0*{a}[ \\t]*;"
+          }
+        }
+      ],
+      "declare": "extern {t} *D_0{a};",
+      "replace": "D_0{a}"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>void|u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0*(?P<a>3[0-9A-F]{6}|2[0-9A-F]{6})\\b",
+      "declare": "extern {t} *D_0{a};",
+      "replace": "D_0{a}"
+    }
+  ],
+  "children": {
+    "all": "thumb_ternary_bound_and_literal_pointer_symbol",
+    "each": {
+      "family": "thumb_ternary_bound_or_literal_pointer_symbol",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
