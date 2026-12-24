@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_vcall_stored_object_reread",
+  "families": [
+    "m2c_vcall_stored_object_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "description": "m2c's draft of a virtual call on an object just stored into a member: it keeps calling through the parameter (`member = p; t = *p; t->slot(p + t->delta, ..)`), where the source read the member back (the target loads through a copy of the parameter), and its `p + delta` on a `void **` scales a byte delta by 4. Both written as the member read, with a byte add. Case: an N64 SN GCC 2.8.1 tempo handler (723 from 943 alone; exact with the iterator slot records).",
+  "sites": [
+    {
+      "match": "^(?P<k>[ \\t]*)(?P<store>M2C_FIELD\\((?P<o>@IDENT@), void \\*\\*\\*, \\w+\\)) = (?P<p>@IDENT@);(?P<between>[^{}]*?)\\n(?P<k2>[ \\t]*)(?P<t>@IDENT@) = \\*(?P=p);\\n(?P<k3>[ \\t]*)(?P<lead>M2C_FIELD\\((?P=t), [^;{}]*?\\(\\*\\*\\)\\([^;{}]*\\), \\w+\\))\\((?P=p) \\+ (?P<adj>M2C_FIELD\\((?P=t), s16 \\*, \\w+\\))",
+      "replace": "{k}{store} = {p};{between}\n{k2}{t} = *{store};\n{k3}{lead}((s8 *){store} + {adj}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vcall_stored_object_reread"
+  }
+}
