@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "rounded_quotient_int_local",
+  "description": "m2c's `v = -0.5; if (c) { v = 0.5; } r = x - ((f64) (s32) (v + (x / K)) * K);` (or the same with the choice already a conditional expression) written as the source had it: the quotient in a local of its own first, the rounded value in an integer local, `q = x / K; n = (s32) (q + ((c) ? 0.5 : -0.5)); r = x - ((f64) n * K);`. GCC 2.7.2 then divides before it loads 0.0 for the compare. All three parts at once: the quotient local alone is halfway, the conditional alone is worse. A 53-instruction N64 double tangent under KMC 2.7.2 -O1: 1045 -> 0 on m2c's draft.",
+  "families": [
+    "rounded_quotient_int_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?:do )?\\{ )?)(?P<var>@IDENT@) = (?P<a>\\(?-?\\d+\\.\\d*\\)?);\\n[ \\t]*if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=var) = (?P<b>\\(?-?\\d+\\.\\d*\\)?);\\n[ \\t]*\\}\\n(?P<i>[ \\t]*)(?P<pre>[^;{}\\n]*\\((?:f64|double)\\) )\\(s32\\) \\((?P=var) \\+ \\((?P<num>@IDENT@) / (?P<den>\\d+\\.\\d*|@IDENT@)\\)\\)(?P<post>[^;{}\\n]*);",
+      "where": [
+        {
+          "never_read_after": "var"
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{var}"
+          }
+        }
+      ],
+      "replace": "{lead}__round_q = {num} / {den};\n{i}__round_n = (s32) (__round_q + (({c}) ? {b} : {a}));\n{i}{pre}__round_n{post};",
+      "declare": "f64 __round_q; s32 __round_n;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:(?:do )?\\{ )?)(?P<pre>[^;{}\\n]*\\((?:f64|double)\\) )\\(s32\\) \\(\\(\\((?P<c>[^;{}?\\n]+)\\) \\? (?P<b>\\(?-?\\d+\\.\\d*\\)?) : (?P<a>\\(?-?\\d+\\.\\d*\\)?)\\) \\+ \\((?P<num>@IDENT@) / (?P<den>\\d+\\.\\d*|@IDENT@)\\)\\)(?P<post>[^;{}\\n]*);",
+      "replace": "{lead}__round_q = {num} / {den};\n__round_n = (s32) (__round_q + (({c}) ? {b} : {a}));\n{pre}__round_n{post};",
+      "declare": "f64 __round_q; s32 __round_n;"
+    }
+  ],
+  "children": {
+    "all": "rounded_quotient_int_local"
+  }
+}
