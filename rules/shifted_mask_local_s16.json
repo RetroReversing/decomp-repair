@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "shifted_mask_local_s16",
+  "description": "A word local that walks a bit mask one place left each pass and tests bit 15 (`bits <<= 1; if (bits & 0x8000)`), written as the halfword the game declared: `s16 bits; ... bits <<= 1; if (bits < 0)`. The target shifts the value into the top half and branches on its sign (`sll $v0, $v0, 16; bgez`); the cast `(s16) bits < 0` alone leaves the local a word and keeps other registers. SN64 GCC 2.8.1 -O2 -mfp32, a 226-instruction N64 lane set-up routine: 2350 -> 0 as one step.",
+  "families": [
+    "shifted_mask_local_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*(?:<<=[ \\t]*1|=[ \\t]*(?P=v)[ \\t]*(?:<<[ \\t]*1|\\*[ \\t]*2))[ \\t]*;(?P<gap>[ \\t]*\\n[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*0x8000[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 16\\nb(?:ltz|gez)l? (?P=r),"
+        }
+      ],
+      "replace": "{lead}{v} <<= 1;{gap}if ({v} < 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+@SAME:v@[ \\t]*;",
+      "replace": "{lead}s16 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "shifted_mask_local_s16",
+    "require_all_sites": true
+  }
+}
