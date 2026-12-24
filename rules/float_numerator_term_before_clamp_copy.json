@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_numerator_term_before_clamp_copy",
+  "description": "m2c's `d = x; if (d < K) { d = K; } f(.., (x + (K2 - x) * S) / d);` written with the numerator's second term held in a local before the clamped copy: `{ f32 numTerm = (K2 - x) * S; d = x; if (d < K) { d = K; } f(.., (x + numTerm) / d); }`. KMC GCC 2.7.2 -O2 -g then loads the term's constants and copies x in the target's order, with the multiply in the compare branch's delay slot; the one-expression form computes the term after the clamp. An N64 camera-mode switch, 1025 -> 0.",
+  "families": [
+    "float_numerator_term_before_clamp_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*;(?P<clamp>\\s*if\\s*\\(\\s*(?P=d)\\s*[<>]=?\\s*[^;{}()]+?\\)\\s*\\{\\s*(?P=d)\\s*=\\s*[^;{}]+?;\\s*\\})(?!\\s*else\\b)\\s*\\n[ \\t]*(?P<pre>[^;{}\\n]*?\\()(?P=x)\\s*\\+\\s*(?P<term>\\(\\s*[^;{}()]*?\\b(?P=x)\\b[^;{}()]*?\\)\\s*\\*\\s*[0-9]+(?:\\.[0-9]+)?f)\\s*\\)\\s*/\\s*(?P=d)\\b(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 numTerm = {term};\n{lead}    {d} = {x};{clamp}\n{lead}    {pre}{x} + numTerm) / {d}{post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_numerator_term_before_clamp_copy"
+  }
+}
