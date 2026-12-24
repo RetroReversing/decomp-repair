@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "packed_channels_narrow_shift_in_place",
+  "families": [
+    "packed_channels_narrow_shift_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 310,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|s16|int)\\s+(?P<r>@IDENT@)\\s*=\\s*(?P<re>[^;{}]+);[ \\t]*\\n(?P<second>[ \\t]*)(?:s32|s16|int)\\s+(?P<g>@IDENT@)\\s*=\\s*(?P<ge>[^;{}]+);(?P<mid>[\\s\\S]*?)\\n(?P<slead>[ \\t]*)(?P<dst>[^;=\\n{}]+?)\\s*=\\s*\\(\\s*(?P=r)\\s*<<\\s*(?P<n>[0-9]+)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*(?P=g)\\s*<<\\s*(?P<m>[0-9]+)\\s*\\)\\s*\\|\\s*\\(\\s*(?P<a>\\([^;{}]+?\\))\\s*\\|\\s*(?P<b>@IDENT@)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{lead}s16 {r} = {re:strip};\n{second}s16 {g} = {ge:strip};{mid}\n{slead}{r} <<= {n};\n{slead}{g} <<= {m};\n{slead}{dst} = {a} | ({g} | ({r} | {b}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|s16|int)\\s+(?P<r>@IDENT@)\\s*=\\s*(?P<re>[^;{}]+);[ \\t]*\\n(?P<second>[ \\t]*)(?:s32|s16|int)\\s+(?P<g>@IDENT@)\\s*=\\s*(?P<ge>[^;{}]+);(?P<mid>[\\s\\S]*?)\\n(?P<slead>[ \\t]*)(?P<dst>[^;=\\n{}]+?)\\s*=\\s*\\(\\s*(?P=r)\\s*<<\\s*(?P<n>[0-9]+)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*(?P=g)\\s*<<\\s*(?P<m>[0-9]+)\\s*\\)\\s*\\|\\s*\\(\\s*(?P<b>@IDENT@)\\s*\\|\\s*(?P<a>\\([^;{}]+?\\))\\s*\\)\\s*\\)\\s*;",
+      "replace": "{lead}s16 {r} = {re:strip};\n{second}s16 {g} = {ge:strip};{mid}\n{slead}{r} <<= {n};\n{slead}{g} <<= {m};\n{slead}{dst} = {a} | ({g} | ({r} | {b}));"
+    }
+  ],
+  "children": {
+    "all": "packed_channels_narrow_shift_in_place"
+  }
+}
