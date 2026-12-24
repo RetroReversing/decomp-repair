@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ido_call_test_v0_busy_guarded_pointer",
+  "description": "IDO -O2: `if (f(x) == 0) { p = g->list[i]; if (p->a != 0) ..` whose pointer copy sits in `$v1` in the target (`move $v1, $a0; lbu 1($v1)`) and in `$v0` in ours, nothing else differing. uopt gives the `$v0` return register a live range only in blocks that read a call's result; the block that loads the pointer reads none, so `$v0` is free there. The result kept in a local and read by an empty `if (r) {}` in that block forbids `$v0` to the pointer and emits nothing (docs/learnings/finding/ido-empty-if-on-call-result-makes-v0-busy.md in decompdecomp; `ido_call_result_v0_busy_guarded_vcalls` is the same lever for virtual calls). The empty test must follow the pointer's load: before it, nothing changes. Case: an N64 vehicle-pair scan under ido-5.3, 7 register rows to 0. The local and the test are scaffolding.",
+  "families": [
+    "ido_call_test_v0_busy_guarded_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "or",
+          "argc": 3,
+          "arg0": "$v1",
+          "arg1": "$a0"
+        },
+        {
+          "op": "move",
+          "argc": 2,
+          "arg0": "$v1",
+          "arg1": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<call>@IDENT@@PARENS@)\\s*==\\s*0\\s*\\)\\s*\\{(?P<gap>\\s*)(?P<set>(?P<p>@IDENT@)\\s*=\\s*[^;{}=]+;)(?P<gap2>\\s*)(?=if\\s*\\(\\s*\\(*(?P=p)->)",
+      "where": [
+        {
+          "asm_matches": "^(?:move \\$v1, \\$a0|or \\$v1, \\$a0, \\$zero)$"
+        },
+        {
+          "body_through": {
+            "lacks": "\\bcall_result\\b"
+          }
+        }
+      ],
+      "declare": "s32 call_result;",
+      "replace": "{lead}call_result = {call};\n{lead}if (call_result == 0) {{gap}{set}{gap2}if (call_result) {}{gap2}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_test_v0_busy_guarded_pointer"
+  }
+}

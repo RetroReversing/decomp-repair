@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "ido_held_count_guarded_do_continue",
+  "description": "IDO -O2: a counted `for` whose bound is a member read through a global (`j < g->n`) and whose body is one `if (g->list[j] == x) { if (.. calls ..) { .. } }`. The target holds the count in one register from the guard on: `lbu $v0; blez $v0`, the mismatch path (a `bnel` with the counter's step in its slot) goes to the test without reading anything again, and only the path through the calls reads the pointer and the count again just before `addiu $s1, 1; slt $at, $s1, $v0; bnez; addiu $s0, 4`. The `for` reads both on every path, gives the count a `$tN` (every later temporary one off) and ends in a `bnel`. A trailing `continue;` in the outer `if` keeps the empty join after the inner `if` as a block of its own, where uopt can place the two loads, and the guard with a do-while and `++j` in its test keeps the counter beside the stepped offset (in the `for`, uopt then tests the offset against `n * 4` and drops the counter: 1330 -> 2265; the do-while without the `continue` is 1330, both 325). Case: a 283-instruction N64 vehicle-pair scan under ido-5.3. Offered when the body is that single `if` with no `continue` or `goto`, and the target reads the count again right before the step.",
+  "families": [
+    "ido_held_count_guarded_do_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "blez"
+        }
+      ]
+    },
+    {
+      "asm_has": [
+        {
+          "op": "slt"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@(?:->|\\.)@IDENT@)\\s*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i))\\s*\\)\\s*\\{(?P<pre>\\s*)(?P<head>if\\s*@PARENS@\\s*\\{)(?P<body>\\s*if\\s*@PARENS@\\s*\\{@BODY@\\})(?P<end>\\s*)\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^l(?:bu|b|hu|h|w) (?P<r>\\$\\w+), (?P<o>0x[0-9A-Fa-f]+)\\(\\$\\w+\\)\\naddiu (?P<c>\\$\\w+), (?P=c), (?:0x)?1\\n(?:\\S+:\\n)?slt \\$at, (?P=c), (?P=r)\\nbnez \\$at, "
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}if ({n} > 0) {\n{lead}    do {{pre}{head}{body}\n{lead}            continue;{end}}\n{lead}    } while (++{i} < {n});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_held_count_guarded_do_continue"
+  }
+}

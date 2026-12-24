@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "ido_case_arm_else_break_shared_return",
+  "description": "IDO -O2: a `switch` whose arms are each `if (C) { .. } return K;` with `default: return K;` last. The target returns K at the end of each arm (`b; addiu $v0, $zero, K` right after its store) but sends each arm's failed test to the one last `b; addiu $v0, K` of the switch, where ours branches to the arm's own. The arm is `if (C) { .. } else { break; } return K;` with one `return K;` after the switch. With `return K; } break;` (the return inside the block) the branches are right too, but the label the `else` leaves before the return is gone, and as1 then fills a later `bnez`'s slot with the argument move the target has above it, behind a `nop` (one instruction short). Case: an N64 vehicle-state announcer under ido-5.3, four branch rows. The arms' last `if` before `default:` keeps falling into it. Offered for a function with one `switch`.",
+  "families": [
+    "ido_case_arm_else_break_shared_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jr"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<label>^[ \\t]*case\\s[^:;{}]*:[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<ifs>if\\s*@PARENS@\\s*\\{@BODY@)\\}(?P<gap>\\s*)return (?P<k>@IDENT@|-?\\w+);(?=\\s*case\\b)",
+      "where": [
+        {
+          "body_through": {
+            "lacks": "\\bswitch\\b[\\s\\S]*\\bswitch\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ifs",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{label}{lead}{ifs}} else {\n    {lead}break;\n{lead}}{gap}return {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)default\\s*:\\s*return @SAME:k@;\\s*\\}",
+      "where": [
+        {
+          "body_through": {
+            "lacks": "\\bswitch\\b[\\s\\S]*\\bswitch\\b"
+          }
+        }
+      ],
+      "replace": "{lead}default:\n{lead}    break;\n{lead}}\n{lead}return {same:k};"
+    }
+  ],
+  "children": {
+    "all": "ido_case_arm_else_break_shared_return",
+    "require_all_sites": true
+  }
+}
