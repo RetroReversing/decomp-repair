@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "return_arm_tail_into_arms",
+  "description": "`if (a) { A } else if (b) { B return; } T; return;` written as the three arms it came from, the tail in each arm that reaches it: `if (a) { A T; } else if (b) { B } else { T; } return;`. The program is unchanged (the middle arm returned before the tail, the other two paths run it). GCC 2.8's jump.c cross-jumps the two copies of T and lays the arms out in written order, so the first arm jumps to the shared tail that follows the last one; with the early return the middle arm is moved and the first arm falls into the tail. Case: an N64 end-of-round handler (SN GCC 2.8.1 -O2): 1930 -> 850.",
+  "families": [
+    "return_arm_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c1>[^\\n;{}]*)\\)[ \\t]*\\{(?P<a>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<c2>[^\\n;{}]*)\\)[ \\t]*\\{(?P<b>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n[ \\t]+return[ \\t]*;)[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<tail>(?!return\\b|goto\\b|break\\b|continue\\b|if\\b|for\\b|while\\b|do\\b|switch\\b|else\\b)[^\\n{}:]*;)[ \\t]*\\n(?=(?P=lead)return[ \\t]*;)",
+      "replace": "{lead}if ({c1}) {{a}\n{lead}    {tail}\n{lead}} else if ({c2}) {{b}\n{lead}} else {\n{lead}    {tail}\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "return_arm_tail_into_arms"
+  }
+}

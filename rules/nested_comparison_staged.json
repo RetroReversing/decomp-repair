@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "nested_comparison_staged",
+  "description": "A comparison of a comparison with its own bound, `(v < K) < K` (always true), written with the inner result staged: `({ s32 nested_cmp = v < K; nested_cmp; }) < K`. Written directly, GCC 2.8 folds the outer test away; with the result in a variable it keeps `slti; slti; bnel` as a target that was compiled from a macro or inline test of a test does. The program is unchanged. Case: an N64 end-of-round handler (SN GCC 2.8.1 -O2): 800 -> 80, and exact with the source's other locals.",
+  "families": [
+    "nested_comparison_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<a>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*<[ \\t]*(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)[ \\t]*<[ \\t]*(?P=n)(?![0-9A-Za-z_])",
+      "replace": "({ int nested_cmp = {a} < {n}; nested_cmp; }) < {n}"
+    }
+  ],
+  "children": {
+    "all": "nested_comparison_staged"
+  }
+}

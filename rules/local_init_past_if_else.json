@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "local_init_past_if_else",
+  "description": "A local's constant written before an `if`/`else` that never names it (`v = K; if (c) { .. } else { .. }`), written after it. The program is unchanged: neither arm reads or writes the local, its address is never taken, nothing before it opens a loop or switch (so a `break` or `continue` in an arm stays inside that arm's own loops) and no `goto` is in either arm. Before the branch GCC 2.8 sets the constant ahead of both arms; after the join it lands in each arm's last delay slot (`j; move $a0, $zero`), and the register is free for the arm. Case: an N64 end-of-round handler (SN GCC 2.8.1 -O2): 2320 -> 1930.",
+  "families": [
+    "local_init_past_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<pre>^\\{[ \\t]*\\n(?:(?!\\b(?:for|while|do|switch|goto)\\b)[\\s\\S])*?\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;[ \\t]*\\n(?P<branch>(?P=lead)if[ \\t]*\\((?:(?!\\b(?P=v)\\b)[^\\n;{}])*\\)[ \\t]*\\{(?:(?!\\b(?:(?P=v)|goto|return)\\b|\\n(?P=lead)\\})[\\s\\S])*?\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{(?:(?!\\b(?:(?P=v)|goto|return)\\b|\\n(?P=lead)\\})[\\s\\S])*?\\n(?P=lead)\\}[ \\t]*\\n)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{branch}{lead}{v} = {k};\n"
+    }
+  ],
+  "children": {
+    "all": "local_init_past_if_else"
+  }
+}
