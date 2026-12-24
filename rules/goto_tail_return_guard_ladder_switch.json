@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "goto_tail_return_guard_ladder_switch",
+  "description": "m2c's draft of a three-case `switch` whose last two cases end alike, written as `if (v == K1) { A; goto L; } if (v >= K2) { if (v != K2) { return; } B; L: T } else { if (v != K0) { return; } C }` at the function's end, written back as the `switch` with T in both cases (GCC cross-jumps them). Taken only when nothing but closing braces follows and no loop stands before it, so `return` and leaving the switch are the same. Case: a 354-instruction N64 pause-menu drawer (KMC GCC 2.7.2 -O2 -g): 10833 -> 0 with every other edit in place.",
+  "families": [
+    "goto_tail_return_guard_ladder_switch"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*==\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{(?P<a>(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)\\s*goto\\s+(?P<lab>@IDENT@)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=v)\\s*>=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P=k2)\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}(?P<b>(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)\\s*(?P=lab)\\s*:(?P<t>(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?(?:\\{(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?\\}(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)?(?:\\{(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?\\}(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)?(?:\\{(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?\\}(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)?)\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}(?P<c>(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?(?:\\{(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?\\}(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)?(?:\\{(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?\\}(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)?(?:\\{(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?\\}(?:(?!\\b(?:goto|break|continue|case|default|return)\\b)[^{}])*?)?)\\s*\\}(?=[\\s}]*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": ">",
+            "than": "k0"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k0}:{c}\n{lead}    break;\n{lead}case {k1}:{a}{t}\n{lead}    break;\n{lead}case {k2}:{b}{t}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_return_guard_ladder_switch"
+  }
+}
