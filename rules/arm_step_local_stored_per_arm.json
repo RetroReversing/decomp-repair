@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "arm_step_local_stored_per_arm",
+  "description": "m2c joins the two arms of a damped value's step through one local stored after the `if`: `if (c) { v = F - K; } else { v = F + K; } F = v;`. The game stored the field in each arm, so the compiler reloads and crosses the arms differently. Written as `v = F - K; F = v;` and `v = F + K; F = v;` in the arms (the same values in the same places, so faithful whatever reads `v` later). Case: a 276-instruction N64 boat roll and pitch state machine (KMC GCC 2.7.2 -O2 -g): from a chain of older families and two other edits, 380 -> 0.",
+  "families": [
+    "arm_step_local_stored_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@) = (?P<f>M2C_FIELD\\([^;\\n]*?\\)) (?P<p>[-+]) (?P<k>\\w+);\\n(?P<mid>[ \\t]*\\} else \\{\\n)(?P<j>[ \\t]*)(?P=v) = (?P=f) (?P<q>[-+]) (?P<m>\\w+);\\n(?P<close>[ \\t]*\\})\\n[ \\t]*(?P=f) = (?P=v);",
+      "replace": "{v} = {f} {p} {k};\n{j}{f} = {v};\n{mid}{j}{v} = {f} {q} {m};\n{j}{f} = {v};\n{close}"
+    }
+  ],
+  "children": {
+    "all": "arm_step_local_stored_per_arm"
+  }
+}
