@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_operand_inline_getter_signed",
+  "description": "`switch_operand_inline_getter` with a getter returning `int`, for a signed tag: the unsigned getter turns the compare tree's `slti` into unsigned compares. The inlined return value is a pseudo of its own, so GCC copies it to a second register (`addu $a0, $v1, $zero`). Case: an N64 text drawer (SN GCC 2.8.1), a signed state field: 130 -> one register row.",
+  "families": [
+    "switch_operand_inline_getter_signed",
+    "switch_operand_inline_getter_signed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*)(?P<o>@IDENT@)->(?P<f>@IDENT@)(?P<tail>\\s*\\))",
+      "replace": "{head}({ __inline__ int get_{f}(__typeof__({o}) p_) { return p_->{f}; } get_{f}({o}); }){tail}"
+    }
+  ],
+  "children": {
+    "all": "switch_operand_inline_getter_signed",
+    "each": {
+      "family": "switch_operand_inline_getter_signed_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

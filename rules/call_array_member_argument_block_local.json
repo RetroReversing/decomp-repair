@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "call_array_member_argument_block_local",
+  "description": "A call whose last argument is a member of an indexed record, `f(a, fmt, tab[i].name);`, with that address staged in a block local first, `{ void *v = tab[i].name; f(a, fmt, v); }`: the index's address is computed before the other arguments' `lui`s (`lui $v0, %hi(index)` ahead of `lui $a1, %hi(fmt)`). Case: an N64 text drawer (SN GCC 2.8.1): two rows -> 0.",
+  "families": [
+    "call_array_member_argument_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[{;:]\\s*)(?P<fn>@IDENT@)\\((?P<head>[^;(){}]+),\\s*(?P<e>@IDENT@\\[@IDENT@\\]\\.@IDENT@)\\s*\\);",
+      "replace": "{pre}{ void *repair_arg = {e}; {fn}({head}, repair_arg); }"
+    }
+  ],
+  "children": {
+    "all": "call_array_member_argument_block_local"
+  }
+}

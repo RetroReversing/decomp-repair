@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "bool_compare_renormalised",
+  "description": "A comparison flag normalised a second time, `v = a != K;` -> `v = a != K; v = v != 0;` (what a BOOL helper around the comparison does). Where `v` was set to 0 just before, GCC's cse replaces the zero operand of `sltu` with `v`; the second normalisation keeps `$zero` (`sltu $v1, $zero, $v0`). Case: an N64 text drawer (SN GCC 2.8.1): one register row -> 0.",
+  "families": [
+    "bool_compare_renormalised"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    },
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[{;]\\s*)(?P<v>@IDENT@)\\s*=\\s*(?P<a>@IDENT@(?:->@IDENT@|\\.@IDENT@)?)\\s*!=\\s*(?P<k>[0-9]+)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{v} = {a} != {k};\n{v} = {v} != 0;"
+    }
+  ],
+  "children": {
+    "all": "bool_compare_renormalised"
+  }
+}
