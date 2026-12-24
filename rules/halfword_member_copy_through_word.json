@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "halfword_member_copy_through_word",
+  "description": "A halfword copied from one member to another (`obj->value = rec.value;`, or `*(s16 *) a = *(s16 *) b;`) staged through a block-scoped word local (`{ s32 copied_word = rec.value; obj->value = copied_word; }`). A direct halfword-to-halfword copy is moved without extension, and GCC loads it `lhu`; through an s32 local the load is the signed `lh` the target has, and the local is a pseudo of its own, apart from any constant stored right after. SN GCC 2.8.1 -G0 -mips3 -O2: a list-item activation routine that saves a global halfword and then overwrites it, 200 -> 0 (with a second local for the constant already there) and from the plain stores as well.",
+  "families": [
+    "halfword_member_copy_through_word",
+    "halfword_member_copy_through_word_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;",
+      "replace": "{lead}{ s32 copied_word = {rhs}; {lhs} = copied_word; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>\\*[ \\t]*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<rhs>\\*[ \\t]*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)[^;={}\\n]+?)[ \\t]*;",
+      "replace": "{lead}{ s32 copied_word = {rhs}; {lhs} = copied_word; }"
+    }
+  ],
+  "children": {
+    "all": "halfword_member_copy_through_word",
+    "each": {
+      "family": "halfword_member_copy_through_word_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
