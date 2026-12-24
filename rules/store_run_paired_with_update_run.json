@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "store_run_paired_with_update_run",
+  "description": "Flag stores of one value to several records, then each record's field updated (`a.vis = 1; b.vis = 1; ..; a.y += d; b.y += d; ..`), as m2c lists them from the scheduled target, written record by record (`a.vis = 1; a.y += d; b.vis = 1; b.y += d;`), the order of the source's per-record helper: GCC 2.8 schedules the stores ahead itself, and its loads of the other records land where the target has them. Case: a 304-instruction N64 function setting four widgets (SN GCC 2.8.1 -G0 -mips3 -O2), 60 -> 0.",
+  "families": [
+    "store_run_paired_with_update_run",
+    "store_run_paired_with_update_run_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<s0>^[ \\t]+[^\\n=]*(?P<a0>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P<v>\\w+);[ \\t]*\\n)(?P<s1>^[ \\t]+[^\\n=]*(?P<a1>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P=v);[ \\t]*\\n)(?P<s2>^[ \\t]+[^\\n=]*(?P<a2>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P=v);[ \\t]*\\n)(?P<s3>^[ \\t]+[^\\n=]*(?P<a3>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P=v);[ \\t]*\\n)(?P<mid>[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n)?(?P<u0>^[ \\t]+[^\\n=]*(?P=a0)\\w+\\)? = [^\\n]*(?P=a0)[^\\n]*;[ \\t]*\\n)(?P<u1>^[ \\t]+[^\\n=]*(?P=a1)\\w+\\)? = [^\\n]*(?P=a1)[^\\n]*;[ \\t]*\\n)(?P<u2>^[ \\t]+[^\\n=]*(?P=a2)\\w+\\)? = [^\\n]*(?P=a2)[^\\n]*;[ \\t]*\\n)(?P<u3>^[ \\t]+[^\\n=]*(?P=a3)\\w+\\)? = [^\\n]*(?P=a3)[^\\n]*;[ \\t]*\\n)",
+      "replace": "{s0}{u0}{s1}{u1}{s2}{u2}{s3}{u3}{mid}"
+    },
+    {
+      "match": "(?P<s0>^[ \\t]+[^\\n=]*(?P<a0>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P<v>\\w+);[ \\t]*\\n)(?P<s1>^[ \\t]+[^\\n=]*(?P<a1>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P=v);[ \\t]*\\n)(?P<s2>^[ \\t]+[^\\n=]*(?P<a2>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P=v);[ \\t]*\\n)(?P<mid>[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n)?(?P<u0>^[ \\t]+[^\\n=]*(?P=a0)\\w+\\)? = [^\\n]*(?P=a0)[^\\n]*;[ \\t]*\\n)(?P<u1>^[ \\t]+[^\\n=]*(?P=a1)\\w+\\)? = [^\\n]*(?P=a1)[^\\n]*;[ \\t]*\\n)(?P<u2>^[ \\t]+[^\\n=]*(?P=a2)\\w+\\)? = [^\\n]*(?P=a2)[^\\n]*;[ \\t]*\\n)",
+      "replace": "{s0}{u0}{s1}{u1}{s2}{u2}{mid}"
+    },
+    {
+      "match": "(?P<s0>^[ \\t]+[^\\n=]*(?P<a0>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P<v>\\w+);[ \\t]*\\n)(?P<s1>^[ \\t]+[^\\n=]*(?P<a1>&@IDENT@(?: \\+ 1)?\\)+->|\\b@IDENT@\\.)\\w+\\)? = (?P=v);[ \\t]*\\n)(?P<mid>[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n)?(?P<u0>^[ \\t]+[^\\n=]*(?P=a0)\\w+\\)? = [^\\n]*(?P=a0)[^\\n]*;[ \\t]*\\n)(?P<u1>^[ \\t]+[^\\n=]*(?P=a1)\\w+\\)? = [^\\n]*(?P=a1)[^\\n]*;[ \\t]*\\n)",
+      "replace": "{s0}{u0}{s1}{u1}{mid}"
+    }
+  ],
+  "children": {
+    "all": "store_run_paired_with_update_run",
+    "each": {
+      "family": "store_run_paired_with_update_run_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

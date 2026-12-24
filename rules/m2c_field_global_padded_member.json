@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_field_global_padded_member",
+  "description": "m2c's `M2C_FIELD(&G, s32 *, 0x9C)`, a field of a global it has no type for, written as a member of a padded record, `((struct { char pad[0x9C]; s32 v; } *) &G)->v`. GCC 2.8 then holds `&G` in a register and addresses the fields off it (`lui; addiu; sw v0, 0x9c(a0)`), where the raw cast folds each into `%lo(G+0x9C)`. Case: a 304-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2), ten single records, 10055 -> 930 after goto_pretest_cursor_block_index.",
+  "families": [
+    "m2c_field_global_padded_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\s*&(?P<g>@IDENT@)\\s*,\\s*(?P<ty>s8|u8|s16|u16|s32|u32|f32)\\s*\\*\\s*,\\s*(?P<o>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)",
+      "replace": "((struct { char pad[{o}]; {ty} v; } *) &{g})->v"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_global_padded_member"
+  }
+}

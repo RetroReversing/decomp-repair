@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_register_counter_suffix_merge",
+  "description": "m2c's `var_a3`, `var_a3_2`, `var_a3_3`, ... (one s32 per independent value it saw in a register) written as the one variable `var_a3`, all at once: they live in one register in the target, so never at the same time. Merging them two at a time can gain nothing until the last. Case: a 304-instruction N64 function with a dozen counted loops sharing one counter (SN GCC 2.8.1 -G0 -mips3 -O2), 70 -> 0 after goto_pretest_cursor_block_index's chain.",
+  "families": [
+    "m2c_register_counter_suffix_merge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 (?P<v>var_(?:a[0-3]|t[0-9]|v[01]|s[0-7]))_[0-9]+;[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32 {v};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<v>var_(?:a[0-3]|t[0-9]|v[01]|s[0-7]))_[0-9]+\\b",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32 {v};"
+          }
+        }
+      ],
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_register_counter_suffix_merge"
+  }
+}
