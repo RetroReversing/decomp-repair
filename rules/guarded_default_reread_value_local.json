@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "guarded_default_reread_value_local",
+  "description": "m2c's default-then-override before a call that passes the tested word again, `v = A; if (M2C_FIELD(r, s32 *, K) >= N) { v = B; } f(.., M2C_FIELD(r, s32 *, K), v);`, written with the word read once into a local and both values in arms, `n = M2C_FIELD(..); if (n >= N) { v = B; } else { v = A; } f(.., n, v);`. Same meaning. SN GCC 2.8.1 then keeps the default's address in the saved register the target uses (the arm is a block of its own) and reads the word straight into the argument register; neither half does it alone. Case: a 246-instruction N64 status text builder (SN GCC 2.8.1 -O2 -mips3), 185 -> 0 as the last step.",
+  "families": [
+    "guarded_default_reread_value_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d>&?@IDENT@);[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<e>M2C_FIELD\\([^;{}\\n]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\))[ \\t]*(?P<op>>=|<=|>|<|==|!=)[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P=v)[ \\t]*=[ \\t]*(?P<o>&?@IDENT@);[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<mid>(?:(?P=lead)@IDENT@[ \\t]*=[ \\t]*&?@IDENT@;[ \\t]*\\n)?)(?P=lead)(?P<head>@IDENT@\\([^;{}()\\n]*?,[ \\t]*)(?P=e)(?P<tail>[ \\t]*[,)][^;{}\\n]*;)",
+      "declare": "s32 __reread_{k};",
+      "replace": "{lead}__reread_{k} = {e};\n{lead}if (__reread_{k} {op} {k}) {\n{ind}{v} = {o};\n{lead}} else {\n{ind}{v} = {d};\n{lead}}\n{mid}{lead}{head}__reread_{k}{tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_default_reread_value_local"
+  }
+}
