@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "condition_record_base_element_address_local",
+  "description": "A test of a global record's member guards a call that passes the address of one of its array elements, `if (G.m != 0) { ...; f(.., &G.arr[i], ..); }`, and the target materialises G's address in a register right after the test. The record's address is assigned in the condition, `if ((rec = &G)->m != 0)`, and the element's address gets its own local before the call, `elem = &rec->arr[i]; f(.., elem, ..);`. Written with the subscript in place, GCC strength-reduces a pointer that walks the array and keeps G's full address in a saved register (one more save, a larger frame); with the pointer in the condition alone the address is added after the argument's other parts. Neither half is exact alone (measured; the pass was not traced). Case: an N64 sports game's score table drawer (SN GCC 2.8.1, -G0 -mips3 -O2), 974 -> 480 with the condition alone, 999 with the element local alone, 0 with both.",
+  "families": [
+    "condition_record_base_element_address_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<cond>\\bif[ \\t]*\\()(?P<g>@IDENT@)\\.(?P<m>@IDENT@)(?P<cmp>(?:[ \\t]*!=[ \\t]*0)?\\)[ \\t]*\\{)(?P<pre>[^}]*?(?:\\}[^}]*?)??)(?P<lead>\\n[ \\t]*)(?P<call>(?:@IDENT@[ \\t]*=[ \\t]*)?@IDENT@[ \\t]*\\([^;{}]*?)&[ \\t]*(?P=g)\\.(?P<arr>@IDENT@)\\[(?P<i>@IDENT@)\\](?P<tail>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$[av]\\d, \\$s\\d, %lo\\({g}\\)$"
+        }
+      ],
+      "declare": "__typeof__(&{g}) __rec_{g}; __typeof__(&{g}.{arr}[0]) __elem_{g}_{arr};",
+      "replace": "{cond}(__rec_{g} = &{g})->{m}{cmp}{pre}{lead}__elem_{g}_{arr} = &__rec_{g}->{arr}[{i}];{lead}{call}__elem_{g}_{arr}{tail}"
+    }
+  ],
+  "children": {
+    "all": "condition_record_base_element_address_local"
+  }
+}
