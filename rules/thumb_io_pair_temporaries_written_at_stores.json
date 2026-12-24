@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_io_pair_temporaries_written_at_stores",
+  "description": "Two halfword values copied to two pairs of I/O registers that m2c writes through a derived pointer and two temporaries, `p = ((void *)0x04000018 + 2) - 6; a = *(u16 *)0x03004A70; M2C_FIELD(p, u16 *, 0) = a; b = *(u16 *)0x030047E8; M2C_FIELD(p, u16 *, 2) = b; M2C_FIELD((void *)0x04000010, u16 *, 0) = a; M2C_FIELD((void *)0x04000010, u16 *, 2) = b;`, written as four stores, each with its register's constant address and the RAM read at the store: the game wrote both background scroll registers with plain assignments and agbcc made the pointer and kept the values in r3 and r2 itself. One child, because the pointer and the values only pay off together (inlining one temporary at a time stalls). Only RAM (0x02/0x03 region) u16 reads and I/O (0x0400xxxx) destinations, so nothing between the two reads of one address can change it; the pointer and both temporaries must not be named again. Case: a 104-instruction GBA vertical blank handler (agbcc -mthumb-interwork -O2), 1995 -> 0 after gba_dma_register_block_constant_base and thumb_all_ones_halfword_store_unsigned.",
+  "families": [
+    "thumb_io_pair_temporaries_written_at_stores"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<e>\\(\\(void \\*\\)0[xX]0400[0-9A-Fa-f]{4} [-+] (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\) [-+] (?:0[xX][0-9A-Fa-f]+|[0-9]+)|\\(void \\*\\)0[xX]0400[0-9A-Fa-f]{4} [-+] (?:0[xX][0-9A-Fa-f]+|[0-9]+)|\\(void \\*\\)0[xX]0400[0-9A-Fa-f]{4})[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<r1>\\*\\(u16 \\*\\)0[xX]0[23][0-9A-Fa-f]{6})[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*(?P<ty>u16|s16)[ \\t]*\\*[ \\t]*,[ \\t]*0[ \\t]*\\)[ \\t]*=[ \\t]*(?P=a)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<r2>\\*\\(u16 \\*\\)0[xX]0[23][0-9A-Fa-f]{6})[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*,[ \\t]*2[ \\t]*\\)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P<k>\\(void \\*\\)0[xX]0400[0-9A-Fa-f]{4})[ \\t]*,[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*,[ \\t]*0[ \\t]*\\)[ \\t]*=[ \\t]*(?P=a)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=k)[ \\t]*,[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*,[ \\t]*2[ \\t]*\\)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?:(?P=p)|(?P=a)|(?P=b))\\b)",
+      "replace": "{l}M2C_FIELD(({e}), {ty} *, 0) = {r1};\n{l}M2C_FIELD(({e}), {ty} *, 2) = {r2};\n{l}M2C_FIELD({k}, {ty} *, 0) = {r1};\n{l}M2C_FIELD({k}, {ty} *, 2) = {r2};\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_io_pair_temporaries_written_at_stores"
+  }
+}
