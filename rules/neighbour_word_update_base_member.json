@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "neighbour_word_update_base_member",
+  "description": "A word a draft names as its own global (`D_8001BAA4`, directly or through a `__base_` pointer) that the target never names, reading and then writing it at an offset from a neighbouring symbol's address held in a register (`addiu $v1, $v0, %lo(state)` ... `lw $v0, 0x14($v1)` ... `sw $v0, 0x14($v1)`): written as a member of a record at that symbol, `((struct { char pad[0x14]; int m; } *) &state)->m`. A member keeps the symbol's address in a register with the offset in the load and store; a plain global, `M2C_FIELD(state, int *, 0x14)` or a cast sum folds it into `%lo`. neighbour_store_through_base_register is its zero-store twin. An N64 sound start-up function (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 550 -> 0.",
+  "families": [
+    "neighbour_word_update_base_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\*[ \\t]*__base_(?P<v>D_[0-9A-Fa-f]{8})\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "int|s32|u32|unsigned(?: int)?"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^lw \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sw \\$\\w+, (?P=k)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(((struct { char pad[{asm:k}]; int m; } *) &{asm:base})->m)"
+    },
+    {
+      "match": "(?<![\\w&.>])(?P<v>D_[0-9A-Fa-f]{8})\\b(?![ \\t]*[\\[.])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "int|s32|u32|unsigned(?: int)?"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\({v}\\))[\\s\\S]*?^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\((?P<base>\\w+)\\)$[\\s\\S]*?^lw \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sw \\$\\w+, (?P=k)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(((struct { char pad[{asm:k}]; int m; } *) &{asm:base})->m)"
+    }
+  ],
+  "children": {
+    "all": "neighbour_word_update_base_member"
+  }
+}
