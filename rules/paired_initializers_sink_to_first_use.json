@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "paired_initializers_sink_to_first_use",
+  "description": "The last declarator of two neighbouring initialised lines, `f32 ax = p->a[0], .., az = p->a[2];` and its `bz`, assigned just before their first use, past writes to one local array: `center[0] = ..; center[1] = ..; az = p->a[2]; bz = p->b[2]; center[2] = ..`. The later loads shorten their lives, so GCC gives them the float register and the constant takes the next. KMC GCC 2.7.2 -O2 -g, a 176-instruction N64 frame builder: 235 -> 0.",
+  "families": [
+    "paired_initializers_sink_to_first_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head1>(?P<type>f32|f64|s32|u32)[ \\t]+[^;{}\\n]+?),[ \\t]*(?P<z>@IDENT@)[ \\t]*=[ \\t]*(?P<zfrom>@IDENT@(?:->|\\.)@IDENT@(?:\\[[0-9]+\\])?)[ \\t]*;[ \\t]*\\n(?P<head2>[ \\t]*(?P=type)[ \\t]+[^;{}\\n]+?),[ \\t]*(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P<wfrom>@IDENT@(?:->|\\.)@IDENT@(?:\\[[0-9]+\\])?)[ \\t]*;[ \\t]*\\n(?P<decls>(?:[ \\t]*(?:f32|f64|s32|u32)[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*\\n)?)(?P<run>[ \\t]*(?P<arr>@IDENT@)\\[[0-9]+\\][ \\t]*=(?!=)(?![^;\\n]*\\b(?:(?P=z)|(?P=w))\\b)(?![^;\\n]*[A-Za-z_][ \\t]?\\()[^;={}\\n]+;[ \\t]*\\n(?:[ \\t]*(?P=arr)\\[[0-9]+\\][ \\t]*=(?!=)(?![^;\\n]*\\b(?:(?P=z)|(?P=w))\\b)(?![^;\\n]*[A-Za-z_][ \\t]?\\()[^;={}\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?P=arr)\\[[0-9]+\\][ \\t]*=(?!=)(?![^;\\n]*\\b(?:(?P=z)|(?P=w))\\b)(?![^;\\n]*[A-Za-z_][ \\t]?\\()[^;={}\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?P=arr)\\[[0-9]+\\][ \\t]*=(?!=)(?![^;\\n]*\\b(?:(?P=z)|(?P=w))\\b)(?![^;\\n]*[A-Za-z_][ \\t]?\\()[^;={}\\n]+;[ \\t]*\\n)?)(?=[ \\t]*[^;{}\\n]*\\b(?:(?P=z)|(?P=w))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "f32 \\[[0-9]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{head1};\n{head2};\n{lead}{type} {z}, {w};\n{decls}{run}{lead}{z} = {zfrom};\n{lead}{w} = {wfrom};\n"
+    }
+  ],
+  "children": {
+    "all": "paired_initializers_sink_to_first_use"
+  }
+}
