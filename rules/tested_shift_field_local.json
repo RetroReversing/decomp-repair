@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "tested_shift_field_local",
+  "description": "A shifted field tested inside a flag test, `if (flags & M) { if (((flags >> S) & N) == C) {..`, held in a local declared with the other locals. The source computes the field before the flag test (`srl; andi` ahead of the `lui; and`) and keeps it in its own register. Case: the previous line must be a local declaration. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a fill-rectangle builder: 430 -> 0.",
+  "families": [
+    "tested_shift_field_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    },
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<last>[ \\t]*(?:u8|u16|u32|s8|s16|s32|int|unsigned int)[ \\t]+@IDENT@(?:[ \\t]*=[^;\\n]*)?;)(?P<gap>\\s*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>@IDENT@)[ \\t]*&[ \\t]*(?P<mask>0x[0-9A-Fa-f]+)\\)[ \\t]*\\{(?P<mid>\\s*)if[ \\t]*\\(\\(\\((?P=x)[ \\t]*>>[ \\t]*(?P<s>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*&[ \\t]*(?P<m>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*(?P<cmp>==|!=)[ \\t]*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "replace": "{last}\n{lead}s32 tested_field = ({x} >> {s}) & {m};{gap}{lead}if ({x} & {mask}) {{mid}if (tested_field {cmp} {c})"
+    }
+  ],
+  "children": {
+    "all": "tested_shift_field_local"
+  }
+}
