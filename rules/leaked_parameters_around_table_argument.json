@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "leaked_parameters_around_table_argument",
+  "families": [
+    "leaked_parameters_around_table_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A call whose one real argument is a table element, with the caller's own first and second parameters written before and after it (`f(arg0, T[i], arg1)`), leaked registers m2c took for arguments: `f(T[i])`. The callee is unmatched, so no prototype or matched definition says its arity (callee_arity_trim needs one); the target loads only `$a0` for the call. A 270-instruction N64 function, SN GCC 2.7.2 -O2: reverting only this edit of the exact source scores 575.",
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\([ \\t]*(?P<a>@PARAM0@)[ \\t]*,[ \\t]*(?P<m>@IDENT@\\[@IDENT@\\])[ \\t]*,[ \\t]*(?P<b>@PARAM1@)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, [^\\n]*\\njal "
+        }
+      ],
+      "replace": "{f}({m})"
+    }
+  ],
+  "children": {
+    "all": "leaked_parameters_around_table_argument"
+  }
+}

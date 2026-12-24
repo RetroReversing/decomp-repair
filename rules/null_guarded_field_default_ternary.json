@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "null_guarded_field_default_ternary",
+  "families": [
+    "null_guarded_field_default_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A table's record pointer held in a local to read a field with a default (`e = T[k]; v = K; if (e != NULL) { v = B(e, O); v = v + K; }`), written as one conditional that reads the table in both places: `v = T[k] != NULL ? B(T[k], O) + K : K;`. The target keeps the pointer in `$v0` and the value in the argument register only then. SN GCC 2.7.2 -O2, a 270-instruction N64 function: 50 -> 0 (both call sites at once).",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@\\[@IDENT@\\]);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>\\w+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=e)[ \\t]*!=[ \\t]*(?:NULL|0)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<head>[^;{}\\n]*?)\\b(?P=e)\\b(?P<rest>[^;{}\\n]*);[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P=k);[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}{v} = {src} != NULL ? {head}{src}{rest} + {k} : {k};"
+    }
+  ],
+  "children": {
+    "all": "null_guarded_field_default_ternary"
+  }
+}
