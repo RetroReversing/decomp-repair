@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "picked_bound_test_into_arms",
+  "description": "A value picked by an `if`/`else` (`if (c) { v = A; } else { v = B; }`) and compared once after the join (`if (x == v) { S; }`), written as the test in each arm with the arm's own value, the arms in the other order: `if (!(c)) { if (x == B) { S; } } else { if (x == A) { S; } }`. Same behaviour: the local is read nowhere else and A and B stay under the same condition. SN GCC 2.8.1 -O2 cross-jumps the two tests' tails back into one compare and store, but only after register allocation, so the store's pointer counts two references and takes the register the target gives it, and `x` is loaded in both arms (`lh` in each). Case: an N64 bowling game's player lookup (91 instructions): 465 -> 0 (560 with the arms in their written order).",
+  "families": [
+    "picked_bound_test_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}]+);\\s*\\}\\s*if\\s*\\(\\s*(?P<x>(?:(?!\\b(?P=v)\\b)[^;{}=\\n])+?)[ \\t]*(?P<op>==|!=)[ \\t]*(?P=v)\\s*\\)\\s*\\{\\s*(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*;)\\s*\\}(?!\\s*else\\b)(?!(?:[\\s\\S]*?)\\b(?P=v)\\b)",
+      "replace": "{i}if (!{c}) {\n{i}    if ({x:strip} {op} {b:strip}) {\n{i}        {body:strip}\n{i}    }\n{i}} else {\n{i}    if ({x:strip} {op} {a:strip}) {\n{i}        {body:strip}\n{i}    }\n{i}}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}]+);\\s*\\}\\s*if\\s*\\(\\s*(?P=v)[ \\t]*(?P<op>==|!=)[ \\t]*(?P<x>(?:(?!\\b(?P=v)\\b)[^;{}=\\n])+?)\\s*\\)\\s*\\{\\s*(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*;)\\s*\\}(?!\\s*else\\b)(?!(?:[\\s\\S]*?)\\b(?P=v)\\b)",
+      "replace": "{i}if (!{c}) {\n{i}    if ({x:strip} {op} {b:strip}) {\n{i}        {body:strip}\n{i}    }\n{i}} else {\n{i}    if ({x:strip} {op} {a:strip}) {\n{i}        {body:strip}\n{i}    }\n{i}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "picked_bound_test_into_arms"
+  }
+}
