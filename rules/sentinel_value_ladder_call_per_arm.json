@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "sentinel_value_ladder_call_per_arm",
+  "description": "m2c's `if ((v != S) && (v == K)) { A } else { B } f(..);` was `if (v == S) { B; f(..); } else if (v == K) { A; f(..); } else { B; f(..); }`: the target reloads v for the second test, and the constants of the three calls are hoisted out of the loop. Case: a scoreboard row's height picked by the player, gcc-2.7.2-kmc -O2 -g, 5492 -> 60.",
+  "families": ["sentinel_value_ladder_call_per_arm"],
+  "archs": ["mips"],
+  "order": 70,
+  "gate": [{"asm_has": ["beq", "bne"]}],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]+)if \\(\\(?(?P<v>@IDENT@) != (?P<s>-?\\d+)\\)? && \\(?(?P=v) == (?P<k>-?\\d+)\\)?\\) \\{\\n(?P<a>[^\\0]*?\\n)(?P=ind)\\} else \\{\\n(?P<b>[^\\0]*?\\n)(?P=ind)\\}\\n(?P=ind)(?P<call>@IDENT@\\([^;{}\\n]*\\);)",
+      "replace": "{ind}if ({v} == {s}) {\n{b}{ind}    {call}\n{ind}} else if ({v} == {k}) {\n{a}{ind}    {call}\n{ind}} else {\n{b}{ind}    {call}\n{ind}}"
+    }
+  ],
+  "children": {"all": "sentinel_value_ladder_call_per_arm"}
+}
