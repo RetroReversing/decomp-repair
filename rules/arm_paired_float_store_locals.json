@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "arm_paired_float_store_locals",
+  "description": "The last two statements of a block store a scaled call result and a second scaled value to two globals (`G = f(..) * K; H = (..) * K;`): write both into locals of a nested block first, then store (`{ f32 a = f(..) * K; f32 b = (..) * K; G = a; H = b; }`). gcc 2.7.2 -O2 -g then computes both before either store and keeps the two arms of an if/else in different float registers, so they are not cross-jumped. Case: an N64 racing hit setup, 1550 -> 0 with float_store_guarded_negate_ternary.",
+  "families": [
+    "arm_paired_float_store_locals",
+    "arm_paired_float_store_locals_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 161,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<a>@IDENT@\\([^;{}\\n]*\\)\\s*\\*\\s*[0-9][0-9.]*f?)\\s*;[ \\t]*\\n[ \\t]*(?P<h>@IDENT@)\\s*=\\s*(?P<b>\\([^;{}\\n]*\\)\\s*\\*\\s*[0-9][0-9.]*f?)\\s*;(?=\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}f32 __value_{g} = {a};\n{lead}f32 __value_{h} = {b};\n\n{lead}{g} = __value_{g};\n{lead}{h} = __value_{h};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_paired_float_store_locals",
+    "each": {
+      "family": "arm_paired_float_store_locals_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -623,3 +623,37 @@ fn a_resolve_gets_a_slot_local_and_the_next_a_dead_test() {
         assert!(run(&src.replace(from, to)).is_empty(), "{to}");
     }
 }
+
+#[test]
+fn a_guarded_negate_is_one_ternary_store() {
+    use decomprepair_core::value::Value;
+    let asm = Value::str("\tneg.s $f0, $f2\n");
+    let run = |src: &str| registry::run("rule:float_store_guarded_negate_ternary", &Context::new(src, "f").with("asm", asm.clone())).expect("the rule runs");
+    let src = "void f(float a) {\n    float side;\n    side = a;\n    G.push = V;\n    if (!(side >= 0.0f)) {\n        G.push = -V;\n    }\n}\n";
+    assert_eq!(run(src)[0].1, src.replace("G.push = V;\n    if (!(side >= 0.0f)) {\n        G.push = -V;\n    }", "G.push = (side >= 0.0f) ? V : -V;"));
+    let inline = run(&src.replace("!(side >= 0.0f)", "!((a * b) + c >= 0.0f)"));
+    assert!(inline[0].1.contains("f32 __push_side;") && inline[0].1.contains("G.push = (__push_side >= 0.0f) ? V : -V;"), "{inline:?}");
+    assert!(run(&src.replace("G.push = -V;", "G.push = -W;")).is_empty());
+}
+
+#[test]
+fn a_pair_of_scaled_stores_goes_through_block_locals() {
+    use decomprepair_core::value::Value;
+    let asm = Value::str("\tmul.s $f0, $f0, $f2\n");
+    let run = |src: &str| registry::run("rule:arm_paired_float_store_locals", &Context::new(src, "f").with("asm", asm.clone())).expect("the rule runs");
+    let src = "void f(float *v, int c) {\n    if (c) {\n        G = len(v) * 0.5f;\n        H = (v[0] + v[1]) * 0.5f;\n    }\n}\n";
+    let out = run(src);
+    assert!(out[0].1.contains("f32 __value_G = len(v) * 0.5f;\n        f32 __value_H = (v[0] + v[1]) * 0.5f;\n\n        G = __value_G;\n        H = __value_H;"), "{out:?}");
+    // the second value reads the first global, or another statement follows the pair
+    assert!(run(&src.replace("(v[0] + v[1])", "(G + v[1])")).is_empty());
+    assert!(run(&src.replace("0.5f;\n    }", "0.5f;\n        g();\n    }")).is_empty());
+}
+
+#[test]
+fn a_member_pointer_stored_and_read_through_is_held() {
+    let src = "typedef struct { s32 k; s32 s; } Body;\ntypedef struct { Body *body; } Obj;\nvoid f(Obj *a) {\n    s32 x;\n\n    G.body = a->body;\n    G.kind = a->body->k;\n    G.state = a->body->s;\n}\n";
+    let out = registry::run("rule:stored_member_pointer_shared_local", &Context::new(src, "f")).expect("the rule runs");
+    assert!(out[0].1.contains("Body *__held_a_body;") && out[0].1.contains("__held_a_body = a->body;\n    G.body = __held_a_body;\n    G.kind = __held_a_body->k;\n    G.state = __held_a_body->s;"), "{out:?}");
+    let one = src.replace("    G.state = a->body->s;\n", "").replace("    G.kind = a->body->k;\n", "");
+    assert!(registry::run("rule:stored_member_pointer_shared_local", &Context::new(one.as_str(), "f")).expect("the rule runs").is_empty());
+}
