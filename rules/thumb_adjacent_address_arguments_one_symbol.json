@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_adjacent_address_arguments_one_symbol",
+  "description": "A call given nearby fixed work-RAM addresses as literals (`f(0x03004784, 0x03004786, 0x03004788, 0x0300478A)`) where the target loads only the first from its pool and adds to it (`ldr r0, =0x03004784; adds r1, r0, #2; adds r2, r0, #4`): the source took them from one symbol (`extern u8 D_03004784[];`, `D_03004784 + 2`). agbcc loads each literal integer from its own pool word, but derives symbol+constant from the register already holding the symbol. Only calls whose two to four arguments are all such literals, in r0 upwards. A 130-instruction screen set-up (agbcc -mthumb-interwork -O2): 1200 -> 0.",
+  "families": [
+    "thumb_adjacent_address_arguments_one_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>(?!(?:if|while|for|switch|sizeof|return)\\b)@IDENT@)[ \\t]*\\([ \\t]*0x(?P<a>0[23][0-9A-F]{6})[ \\t]*,[ \\t]*0x(?P<b>0[23][0-9A-F]{6})[ \\t]*,[ \\t]*0x(?P<c>0[23][0-9A-F]{6})[ \\t]*,[ \\t]*0x(?P<d>0[23][0-9A-F]{6})[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr r0, \\S+ @ =0x{a}$\n^\\s*adds r1, r0, #(?P<ob>0x[0-9A-Fa-f]+|\\d+)$\n^\\s*adds r2, r0, #(?P<oc>0x[0-9A-Fa-f]+|\\d+)$\n^\\s*adds r3, r0, #(?P<od>0x[0-9A-Fa-f]+|\\d+)$",
+          "holds": "hex(b) == hex(a) + hex(ob) && hex(c) == hex(a) + hex(oc) && hex(d) == hex(a) + hex(od)"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "{f}((s32)D_{a}, (s32)(D_{a} + {=hex(b) - hex(a)}), (s32)(D_{a} + {=hex(c) - hex(a)}), (s32)(D_{a} + {=hex(d) - hex(a)}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>(?!(?:if|while|for|switch|sizeof|return)\\b)@IDENT@)[ \\t]*\\([ \\t]*0x(?P<a>0[23][0-9A-F]{6})[ \\t]*,[ \\t]*0x(?P<b>0[23][0-9A-F]{6})[ \\t]*,[ \\t]*0x(?P<c>0[23][0-9A-F]{6})[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr r0, \\S+ @ =0x{a}$\n^\\s*adds r1, r0, #(?P<ob>0x[0-9A-Fa-f]+|\\d+)$\n^\\s*adds r2, r0, #(?P<oc>0x[0-9A-Fa-f]+|\\d+)$",
+          "holds": "hex(b) == hex(a) + hex(ob) && hex(c) == hex(a) + hex(oc)"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "{f}((s32)D_{a}, (s32)(D_{a} + {=hex(b) - hex(a)}), (s32)(D_{a} + {=hex(c) - hex(a)}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>(?!(?:if|while|for|switch|sizeof|return)\\b)@IDENT@)[ \\t]*\\([ \\t]*0x(?P<a>0[23][0-9A-F]{6})[ \\t]*,[ \\t]*0x(?P<b>0[23][0-9A-F]{6})[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr r0, \\S+ @ =0x{a}$\n^\\s*adds r1, r0, #(?P<ob>0x[0-9A-Fa-f]+|\\d+)$",
+          "holds": "hex(b) == hex(a) + hex(ob)"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "{f}((s32)D_{a}, (s32)(D_{a} + {=hex(b) - hex(a)}))"
+    }
+  ],
+  "children": {
+    "all": "thumb_adjacent_address_arguments_one_symbol"
+  }
+}
