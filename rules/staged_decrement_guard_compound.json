@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "staged_decrement_guard_compound",
+  "description": "m2c stages a guarded countdown through two locals, `t = G - 1; v = t; if (G != 0) { G = v; if (v == 0) {`, where the source wrote `if (G != 0) { G--; if (G == 0) {`: the staged value takes a register of its own. Only when the first local is not read again and the second is next assigned, not read. Case: a 195-instruction N64 screen state handler (SN GCC 2.8.1 -O2), 1320 -> 1305 alone, and with the split globals written as one record 1320 -> 0.",
+  "families": [
+    "staged_decrement_guard_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@) - 1;\\s*(?P<v>@IDENT@) = (?P=t);\\s*if \\((?P=g) != 0\\) \\{\\s*(?P=g) = (?P=v);\\s*if \\((?P=v) == 0\\) \\{(?![^\\0]*?\\b(?P=t)\\b)(?=(?:(?!\\b(?P=v)\\b)[^\\0])*(?:\\b(?P=v)[ \\t]*=[^=]|$(?![^\\0])))",
+      "replace": "{l}if ({g} != 0) {\n{l}    {g}--;\n{l}    if ({g} == 0) {"
+    }
+  ],
+  "children": {
+    "all": "staged_decrement_guard_compound"
+  }
+}
