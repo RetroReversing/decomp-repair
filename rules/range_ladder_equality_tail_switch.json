@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "range_ladder_equality_tail_switch",
+  "description": "m2c's reading of a GCC `switch` with a two-value (or longer) case range and one case above it, and no default: `if (v >= A) { if (v < B) { a } else if (v == C) { c } }`, written back as `switch (v) { case C: c break; case A ... (B) - 1: a break; }`, each arm with its own copy of any call they end with. The compiler cross-jumps the shared call itself; a case that falls through into the other, or the `if` ladder, allocates the saved registers another way. The equality arm is written first, where the target lays it out. Case: a 45-instruction N64 message handler (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), a virtual call then a call for one value and the call alone for two below it: the ladder 550, a fall-through switch 981, this child 0.",
+  "families": [
+    "range_ladder_equality_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*>=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<lo>(?:(?!\\b(?:break|continue|case|default|goto)\\b)[\\s\\S])*?)^(?P=l2)\\}\\s*else\\s*(?P<open>\\{\\s*)?if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<hi>(?:(?!\\b(?:break|continue|case|default|goto)\\b)[\\s\\S])*?)\\}(?(open)\\s*\\})[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "b"
+          }
+        },
+        {
+          "asm_matches": "^sltiu? (?P<t>\\$\\w+), (?P<s>\\$\\w+), \\S+\\n(?:.+\\n)?(?:bnez|bnezl|bnel) (?P=t), (?:\\$zero, )?\\S+\\n(?:.+\\n)?sltiu? (?P=t), (?P=s), \\S+\\n(?:.+\\n)?(?:bnez|bnezl|bnel) (?P=t), (?:\\$zero, )?\\S+$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c}:\n{hi}{lead}    break;\n{lead}case {a} ... ({b}) - 1:\n{lo}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "range_ladder_equality_tail_switch"
+  }
+}
