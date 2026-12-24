@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "staged_member_copy_between_elements",
+  "description": "A member of one array element copied into a member of another element found through a computed index, `p->a[p->n - 6].x = table[i].y;`, written through a block local of the source's type, `{ __typeof__(table[i].y) staged = table[i].y; p->a[p->n - 6].x = staged; }`. Written as one statement, GCC 2.8 expands the destination's address first (`lw` of the index before the source's address is built); through the local the source is read first, as the target has it. Case: an SN GCC 2.8.1 -O2 N64 sort that records two scores per round: 905 -> 0 with both stores staged.",
+  "families": [
+    "staged_member_copy_between_elements",
+    "staged_member_copy_between_elements_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "lbu",
+        "lb",
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh",
+        "sb",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@\\[[^\\[\\];\\n]*(?:->|\\.)[^\\[\\];\\n]*\\]\\.@IDENT@)\\s*=\\s*(?P<rhs>@IDENT@\\[[^\\[\\];\\n]*(?:\\[[^\\[\\];\\n]*\\][^\\[\\];\\n]*)?\\]\\.@IDENT@)\\s*;",
+      "replace": "{lead}{\n{lead}    __typeof__({rhs}) staged = {rhs};\n{lead}    {lhs} = staged;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "staged_member_copy_between_elements",
+    "each": {
+      "family": "staged_member_copy_between_elements_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "loaded_index_pair_unsigned",
+  "description": "Two index locals read from arrays and compared with each other, `s32 a = order[i - 1]; s32 b = order[i]; .. a < b`, declared `u32`, as the target compares them (`sltu`). For values loaded unsigned (byte or halfword arrays) nothing else changes; a child for signed elements compiles to other loads and the judge refuses it. Case: an SN GCC 2.8.1 -O2 N64 sort of player indexes: 200 -> 0.",
+  "families": [
+    "loaded_index_pair_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        "lbu",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<a>@IDENT@) = (?P<x>@IDENT@\\[[^\\[\\];\\n]+\\]);\\n(?P<lead2>[ \\t]*)s32 (?P<b>@IDENT@) = (?P<y>@IDENT@\\[[^\\[\\];\\n]+\\]);(?P<mid>[\\s\\S]*?\\b)(?P<cmp>(?P=a) (?:<|>|<=|>=) (?P=b)\\b|(?P=b) (?:<|>|<=|>=) (?P=a)\\b)",
+      "replace": "{lead}u32 {a} = {x};\n{lead2}u32 {b} = {y};{mid}{cmp}"
+    }
+  ],
+  "children": {
+    "all": "loaded_index_pair_unsigned"
+  }
+}

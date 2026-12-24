@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "byte_element_address_integer_sum",
+  "description": "A byte pointer set to an element found by a member, `u8 *end = &order[p->n];`, written as the integer sum with the index first, `u8 *end = (u8 *) (p->n + (s32) order);`. GCC keeps a pointer sum's pointer as the `addu`'s first operand however it is written; the integer sum keeps the written order (`addu $t0, $v0, $a2`, the count's register first). One byte per element, so the address is the same. Case: an SN GCC 2.8.1 -O2 N64 sort of player indexes: 5 -> 0.",
+  "families": [
+    "byte_element_address_integer_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>u8|s8|char)\\s*\\*\\s*(?P<v>@IDENT@)\\s*=\\s*(?:&(?P<p>@IDENT@)\\[(?P<i>@IDENT@->@IDENT@)\\]|(?P<q>@IDENT@)\\s*\\+\\s*(?P<j>@IDENT@->@IDENT@))\\s*;",
+      "replace": "{lead}{ty} *{v} = ({ty} *) ({i}{j} + (s32) {p}{q});"
+    }
+  ],
+  "children": {
+    "all": "byte_element_address_integer_sum"
+  }
+}
