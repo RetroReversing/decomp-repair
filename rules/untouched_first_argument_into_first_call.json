@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "untouched_first_argument_into_first_call",
+  "description": "m2c's parameter list that starts at arg1 (it never saw $a0 read, so it dropped the first parameter) while the first call of the function gets the caller's $a0 untouched as its own first argument, which m2c also leaves out: `s32 f(f32 *arg1, s32 arg2) { .. g(0, arg1, 0, arg2, &D);` is `s32 f(s32 arg0, f32 *arg1, s32 arg2) { .. g(arg0, 0, arg1, 0, arg2, &D);`, the callee's prototype widened with it. Without the extra argument every register argument of that call sits one register low. Taken where the target saves $a1 before the call. Case: an N64 hydro-racing game's hit handler (KMC GCC 2.7.2 -O2 -g): 236 -> 0 with its source otherwise right.",
+  "families": [
+    "untouched_first_argument_into_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<type>[^,()]*?[ *])arg1\\b",
+      "replace": "s32 arg0, {type}arg1"
+    },
+    {
+      "match": "(?P<lead>\\{[^(){}]*;\\s*)(?P<callee>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)\\((?P<args>[^;]*)\\);",
+      "where": [
+        {
+          "asm_matches": "\\A[^j]*?addu \\$s[0-7], \\$a1, \\$zero\\n[^j]*?jal {callee}$"
+        }
+      ],
+      "replace": "{lead}{callee}(arg0, {args});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t*]+)(?P<callee>@IDENT@)\\((?P<first>[^()\\n]+)\\)(?=;)",
+      "where": [
+        {
+          "asm_matches": "\\A[^j]*?addu \\$s[0-7], \\$a1, \\$zero\\n[^j]*?jal {callee}$"
+        }
+      ],
+      "replace": "{lead}{callee}(s32, {first})"
+    }
+  ],
+  "children": {
+    "all": "untouched_first_argument_into_first_call"
+  }
+}

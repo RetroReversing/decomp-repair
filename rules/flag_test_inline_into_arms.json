@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "flag_test_inline_into_arms",
+  "description": "m2c's flag assigned last in both arms of an `if`/`else`, after other statements (a call), and only tested by the `if` after the join (`if (d >= 0.0f) { f(); c = d >= 0.0f; } else { g(); c = d < 0.0f; } if (c) { BODY }`), written with each arm's own test around BODY (`... f(); if (d >= 0.0f) { BODY } } else { g(); if (d < 0.0f) { BODY } }`): the source had the body in both arms and GCC 2.7.2's jump2 cross-jumped the two into the one copy the target shows. Unlike flag_test_body_into_arms the flag goes, and the arms may hold earlier statements. The flag must not be read afterwards or in BODY. Case: an N64 hydro-racing game's hit handler that turns a vector after a rotate call (KMC GCC 2.7.2 -O2 -g): 665 -> 0.",
+  "families": [
+    "flag_test_inline_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n{};]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<pre1>[^{}:]*?;[ \\t]*\\n)(?P<in1>[ \\t]*)(?P<v>@IDENT@) = (?P<a>[^;{}\\n]+);\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<pre2>[^{}:]*?;[ \\t]*\\n)(?P<in2>[ \\t]*)(?P=v) = (?P<b>[^;{}\\n]+);\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?\\)[ \\t]*\\{(?P<body>[^{}:]*)\\}(?![ \\t\\n]*else\\b)",
+      "replace": "{lead}if ({cond}) {\n{pre1}{in1}if ({a}) {{body}}\n{lead}} else {\n{pre2}{in2}if ({b}) {{body}}\n{lead}}",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_test_inline_into_arms"
+  }
+}
