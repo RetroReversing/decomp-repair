@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stored_count_flag_guard_loop_for",
+  "description": "m2c's counted loop whose count is stored and tested through a flag, `G = (t = E); c = t <= 0; if (!c) { do { B; i += 1; } while (i < G); }` (fences round either statement or the body optional) with `i = 0;` above it, written as the game's `G = E; for (i = 0; i < G; i++) { B; }`. The flag local is read nowhere else and the carrier's next mention is an assignment. Opening the fences alone scores worse (285 -> 810) and so does a guarded do-while (340) or a while (320): only the for gives GCC's copied entry test. Case: an N64 sound-variant picker (98 insns, sn-n64-281 -G0 -mips3 -O2), 285 -> 0.",
+  "families": [
+    "stored_count_flag_guard_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?:(?!\\b(?P=i)\\b)[^{}])*?\\n)(?P<lead>[ \\t]*)(?:do\\s*\\{\\s*)?(?P<g>@IDENT@)\\s*=\\s*\\(\\s*(?P<t>@IDENT@)\\s*=(?!=)\\s*(?P<e>[^;{}()\\n]+?)\\s*\\)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*(?P<c>@IDENT@)\\s*=(?!=)\\s*(?P=t)\\s*<=\\s*0\\s*;\\s*if\\s*\\(\\s*!\\s*(?P=c)\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P<body>[^{}]*?;)\\s*(?:(?P=i)\\s*\\+=\\s*1|(?P=i)\\s*\\+\\+)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=g)\\s*\\)\\s*;\\s*\\}(?![\\s\\S]*?\\b(?P=c)\\b)(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t)\\b\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{lead}{g} = {e};\n{lead}for ({i} = 0; {i} < {g}; {i}++) {\n{lead}    {body:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "stored_count_flag_guard_loop_for"
+  }
+}
