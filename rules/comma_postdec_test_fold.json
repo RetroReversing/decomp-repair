@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "comma_postdec_test_fold",
+  "description": "A post-decrement test spelled out with a temporary inside a condition, `((t = G), (G = t - 1, t > 0))` or `(t = G, G = t - 1, t > 0)`, written `(G-- > 0)` (also `++`, any comparison with a literal). Same program. SN N64 GCC 2.8.1 -O2 copies the loaded value for `G-- > 0` (`lw $v0; move $v1, $v0; addiu $v0, $v0, -1; blez $v1`), while the temporary spelling loads straight into $v1 and has no move. Case: an N64 stored-block decompressor of 159 instructions whose three byte refills each had it: 330 -> 0.",
+  "families": [
+    "comma_postdec_test_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<t>@IDENT@)\\s*=(?!=)\\s*(?P<x>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*\\)\\s*,\\s*\\(\\s*(?P=x)\\s*=(?!=)\\s*(?P=t)\\s*(?P<s>[-+])\\s*1\\s*,\\s*(?P=t)\\s*(?P<op>>=|<=|!=|==|>|<)\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+)U?)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({x}{s}{s} {op} {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\(\\s*(?P<t>@IDENT@)\\s*=(?!=)\\s*(?P<x>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*,\\s*(?P=x)\\s*=(?!=)\\s*(?P=t)\\s*(?P<s>[-+])\\s*1\\s*,\\s*(?P=t)\\s*(?P<op>>=|<=|!=|==|>|<)\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+)U?)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({x}{s}{s} {op} {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "comma_postdec_test_fold"
+  }
+}
