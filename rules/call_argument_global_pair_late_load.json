@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "call_argument_global_pair_late_load",
+  "description": "Two neighbouring word globals passed as arguments before a `?:` argument of the same call, `f(c, D_A, D_B, x ? x : y);`, read through a byte pointer, `*(s32 *)((char *)&D_A)`: GCC then holds the address in a register when it expands the call, so it does not load the values into pseudos ahead of the `?:`'s branch, and loads them into the argument registers after it, as a by-value pair or a record's members would (KMC GCC 2.7.2 -O2 -g: 570 -> 0). The same values and types.",
+  "families": [
+    "call_argument_global_pair_late_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<call>\\b@IDENT@\\([^;{}()?]*, )(?P<a>D_[0-9A-F]{8}), (?P<b>D_[0-9A-F]{8})(?P<post>(?=,)[^;{}]*\\?[^;{}]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<ta>s32|u32|f32)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?P<tb>s32|u32|f32)"
+          }
+        }
+      ],
+      "replace": "{call}*({type_of:ta} *)((char *)&{a}), *({type_of:tb} *)((char *)&{b}){post}"
+    }
+  ],
+  "children": {
+    "all": "call_argument_global_pair_late_load"
+  }
+}
