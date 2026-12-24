@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "element_member_offset_local",
+  "description": "A member of an indexed record passed to a call, `f(p->items[i].m, x)`, with the byte offset held in a local first, `s32 off = i * sizeof(p->items[0]) + offset of m; f(off + (u8 *) p->items, x)`. GCC 2.8.1 then adds the member's offset to the index product before it loads the base (`addiu v1,v1,0x50; lw v0; addu v0,v0,v1`), where the member expression loads the base first.",
+  "families": [
+    "element_member_offset_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<fn>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<base>@IDENT@->@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<member>@IDENT@)(?P<rest>(?:,[^;{}]*)?)\\);[ \\t]*$",
+      "replace": "{lead}{ s32 repair_off = {idx} * sizeof({base}[0]) + (s32) &((__typeof__(&{base}[0])) 0)->{member};\n{lead}    {fn}((__typeof__(&{base}[0].{member}[0])) (repair_off + (u8 *) {base}){rest});\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "element_member_offset_local",
+      "max": 6
+    }
+  }
+}
