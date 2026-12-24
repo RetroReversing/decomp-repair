@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "loop_leading_return_into_else",
+  "description": "A head-tested loop whose exit is a leading `if (c) { return x; }` (`for (;;i++)` or `while (1)`), written with the rest of the body in the positive arm and the return in the `else`: `if (!(c)) { rest } else { return x; }`. Same meaning (`continue` and `break` in the rest still bind to the loop). SN GCC 2.8.1 (N64) keeps the test at the head and jumps back with a `j` only when the exit is the `else`; with the exit first the later `return 0` leaves the loop body in another place (`beqz` to it instead of the target's `bnez` over a `j`). loop_else_break does the same for a `break` or exit `goto` only. Case: an N64 list walk calling a vtable method (32 instructions, SN GCC 2.8.1 -G0 -mips3 -O2): 510 -> 0; no family gave it from 510 (prove_chain, all families, 91 children).",
+  "families": [
+    "loop_leading_return_into_else",
+    "loop_leading_return_into_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:for[ \\t]*\\([^;{}()]*;[ \\t]*;[^{};]*\\)|while[ \\t]*\\(1\\))[ \\t]*\\{)[ \\t]*\\n(?P<ind>[ \\t]+)if[ \\t]*\\((?P<c>[^{};\\n]+)\\)[ \\t]*\\{\\s*return[ \\t]+(?P<x>[^;{}\\n]+);\\s*\\}[ \\t]*\\n(?P<rest>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}",
+      "replace": "{lead}{head}\n{ind}if (!({c:strip})) {\n{rest}\n{ind}} else {\n{ind}    return {x};\n{ind}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_leading_return_into_else",
+    "each": {
+      "family": "loop_leading_return_into_else_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
