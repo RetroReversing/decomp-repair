@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "range_clamp_limit_held_local",
+  "families": [
+    "range_clamp_limit_held_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^;{}\\n]+? < )(?P<lit>[0-9]+\\.[0-9]+f)\\) \\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<var>@IDENT@) = (?P=lit);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bheld_limit\\b"
+          }
+        }
+      ],
+      "declare": "f32 held_limit;",
+      "replace": "{lead}if ({cond}(held_limit = {lit})) {\n{ind}{var} = held_limit;"
+    },
+    {
+      "match": "(?P<open>, )@SAME:lit@(?P<close>, )",
+      "replace": "{open}held_limit{close}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "range_clamp_limit_held_local"
+  }
+}
