@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "adjacent_block_move_loop_assign",
+  "description": "m2c's GCC block-move loop between two adjacent records of one object, the end pointer being the destination itself: `dst = X + D; src = X + S; end = dst; do { four word copies; src += 0x10; dst += 0x10; } while (src != end);` written as the struct assignment it was (D - S bytes of X's element type). Only where neither cursor is read afterwards. An N64 cue update (SN GCC 2.8.1 -O2 -mfp32): the loop written by hand in otherwise exact C scored 1540, the assignment 0.",
+  "families": [
+    "adjacent_block_move_loop_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = (?P<base>[^;\\n]+?) \\+ (?P<d>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*(?P<src>@IDENT@) = (?P=base) \\+ (?P<s>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*(?P<end>@IDENT@) = (?P=dst);\\n(?P<mid>(?:[ \\t]*(?:D_\\w+|M2C_FIELD\\(&\\w+, [^()\\n]*\\)) = [^;{}\\n]*;\\n)?(?:[ \\t]*(?:D_\\w+|M2C_FIELD\\(&\\w+, [^()\\n]*\\)) = [^;{}\\n]*;\\n)?(?:[ \\t]*(?:D_\\w+|M2C_FIELD\\(&\\w+, [^()\\n]*\\)) = [^;{}\\n]*;\\n)?(?:[ \\t]*(?:D_\\w+|M2C_FIELD\\(&\\w+, [^()\\n]*\\)) = [^;{}\\n]*;\\n)?)[ \\t]*do \\{\\n[ \\t]*(?:M2C_FIELD\\((?P=dst), s32 \\*, 0\\)|\\*\\(s32 \\*\\) ?\\((?P=dst) \\+ 0\\)) = (?:\\(s32\\) )?(?:M2C_FIELD\\((?P=src), s32 \\*, 0\\)|\\*\\(s32 \\*\\) ?\\((?P=src) \\+ 0\\));\\n[ \\t]*(?:M2C_FIELD\\((?P=dst), s32 \\*, 4\\)|\\*\\(s32 \\*\\) ?\\((?P=dst) \\+ 4\\)) = (?:\\(s32\\) )?(?:M2C_FIELD\\((?P=src), s32 \\*, 4\\)|\\*\\(s32 \\*\\) ?\\((?P=src) \\+ 4\\));\\n[ \\t]*(?:M2C_FIELD\\((?P=dst), s32 \\*, 8\\)|\\*\\(s32 \\*\\) ?\\((?P=dst) \\+ 8\\)) = (?:\\(s32\\) )?(?:M2C_FIELD\\((?P=src), s32 \\*, 8\\)|\\*\\(s32 \\*\\) ?\\((?P=src) \\+ 8\\));\\n[ \\t]*(?:M2C_FIELD\\((?P=dst), s32 \\*, (?:0xC|12)\\)|\\*\\(s32 \\*\\) ?\\((?P=dst) \\+ (?:0xC|12)\\)) = (?:\\(s32\\) )?(?:M2C_FIELD\\((?P=src), s32 \\*, (?:0xC|12)\\)|\\*\\(s32 \\*\\) ?\\((?P=src) \\+ (?:0xC|12)\\));\\n[ \\t]*(?P=src) \\+= (?:0x10|16);\\n[ \\t]*(?P=dst) \\+= (?:0x10|16);\\n[ \\t]*\\} while \\((?:(?P=src) != (?P=end))\\);",
+      "where": [
+        {
+          "never_read_after": "src"
+        },
+        {
+          "never_read_after": "dst"
+        },
+        {
+          "body_before": {
+            "has": "(?:void|u8|s8|char) \\*{dst};"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?:void|u8|s8|char) \\*{src};"
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {base} + {d};\n{lead}{src} = {base} + {s};\n{lead}{end} = {dst};\n{mid}{lead}{\n{lead}    struct __repair_move { s32 w[((({d}) - ({s})) * sizeof(*({base}))) / 4]; };\n{lead}    *(struct __repair_move *) {dst} = *(struct __repair_move *) {src};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "adjacent_block_move_loop_assign"
+  }
+}
