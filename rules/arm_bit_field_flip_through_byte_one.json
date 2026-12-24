@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "arm_bit_field_flip_through_byte_one",
+  "description": "A one-bit field flipped from the local that holds it (`dir = o->f; ... o->f = dir ^ 1;` or `= !dir;`): the 1 stands in a `u8` local of its own, `{ u8 one = 1; o->f = dir ^ one; }`. old_agbcc then takes the 1 a nearby `& 1` left in a register instead of folding the flip into a compare or a new constant; a `u32` or `s32` local changes nothing. `!dir` is taken only when `dir` was read from the field itself. A GBA object's movement routine: 3175 (`^ 1`) and 3325 (`!`) -> 330.",
+  "families": [
+    "arm_bit_field_flip_through_byte_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*\\^[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|u16|u32|unsigned \\w+) : 1(?: at .*)?"
+          }
+        }
+      ],
+      "replace": "{lead}{ u8 bit_one = 1; {o}->{f} = {x} ^ bit_one; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*!(?P<x>@IDENT@)[ \\t]*;",
+      "nearest": "^[ \\t]*(?:(?:u8|u16|u32|s32|s16|int)[ \\t]+)?{x}[ \\t]*=[ \\t]*(?P<same>{o}->{f})[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|u16|u32|unsigned \\w+) : 1(?: at .*)?"
+          }
+        }
+      ],
+      "replace": "{lead}{ u8 bit_one = 1; {o}->{f} = {x} ^ bit_one; }"
+    }
+  ],
+  "children": {
+    "all": "arm_bit_field_flip_through_byte_one"
+  }
+}

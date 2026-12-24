@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_field_set_value_first",
+  "description": "A one-bit field of a byte set to 1 (`o->f = 1;`, or a local that holds the 1, in the function or a `static` helper it calls). old_agbcc masks the byte into the mask's register before it loads the value, however the field store is spelled. Where the target loads the value first and ors into it (`movs r1, #0x20; movs r0, #0x21; rsbs r0, r0, #0; ands r0, r2; orrs r1, r0`), the source worked on the byte: the bit in one word local, the mask in the next, the byte's address and both constants from the record's declaration. A GBA object's movement routine: 285 -> 70.",
+  "families": [
+    "thumb_bit_field_set_value_first",
+    "thumb_bit_field_set_value_first_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 bit_value = {type_of:mask}; s32 bit_mask = {=-1 - mask:x}; bit_value |= bit_mask & ((u8 *){o})[{type_of:byte}]; ((u8 *){o})[{type_of:byte}] = bit_value; }"
+    },
+    {
+      "in": "body",
+      "match": "(?P<head>\\b(?:u8|u16|u32|s8|s16|s32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;(?P<mid>[\\s\\S]*?))(?P<lead>^[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P=v)(?:[ \\t]*\\+[ \\t]*0)?[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"
+          }
+        }
+      ],
+      "replace": "{head}{lead}{ s32 bit_value = {type_of:mask}; s32 bit_mask = {=-1 - mask:x}; bit_value |= bit_mask & ((u8 *){o})[{type_of:byte}]; ((u8 *){o})[{type_of:byte}] = bit_value; }"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 bit_value = {type_of:mask}; s32 bit_mask = {=-1 - mask:x}; bit_value |= bit_mask & ((u8 *){o})[{type_of:byte}]; ((u8 *){o})[{type_of:byte}] = bit_value; }"
+    },
+    {
+      "in": "helpers",
+      "match": "(?P<head>\\b(?:u8|u16|u32|s8|s16|s32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;(?P<mid>[\\s\\S]*?))(?P<lead>^[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P=v)(?:[ \\t]*\\+[ \\t]*0)?[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"
+          }
+        }
+      ],
+      "replace": "{head}{lead}{ s32 bit_value = {type_of:mask}; s32 bit_mask = {=-1 - mask:x}; bit_value |= bit_mask & ((u8 *){o})[{type_of:byte}]; ((u8 *){o})[{type_of:byte}] = bit_value; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_field_set_value_first",
+    "each": {
+      "family": "thumb_bit_field_set_value_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_field_clear_mask_first",
+  "description": "A one-bit field of a byte cleared (`o->f = 0;`, in the function or a `static` helper it calls), written on the byte with the mask in a word local (`s32 m = -0x21; m &= byte; byte = m;`): the result stays in the mask's register, as in a target with `movs r0, #0x21; rsbs r0, r0, #0; ands r0, r1; strb r0`. The byte and the mask come from the record's declaration. A GBA object's movement routine: 60 -> 50.",
+  "families": [
+    "thumb_bit_field_clear_mask_first",
+    "thumb_bit_field_clear_mask_first_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 bit_mask = {=-1 - mask:x}; bit_mask &= ((u8 *){o})[{type_of:byte}]; ((u8 *){o})[{type_of:byte}] = bit_mask; }"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 bit_mask = {=-1 - mask:x}; bit_mask &= ((u8 *){o})[{type_of:byte}]; ((u8 *){o})[{type_of:byte}] = bit_mask; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_field_clear_mask_first",
+    "each": {
+      "family": "thumb_bit_field_clear_mask_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
