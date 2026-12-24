@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_cast_or_operand_mask",
+  "description": "m2c's `(u8) v | x` written `(v & 0xFF) | x`: the same value, but agbcc keeps the 0xFF mask as an `ands` with a constant register it shares with the other masks of the loop, where the cast is a pair of shifts. Case: a GBA tile blit that replaces one byte of a halfword (agbcc -O2): 210 -> 1311 the other way round, last step but one of 2045 -> 0.",
+  "families": [
+    "thumb_byte_cast_or_operand_mask"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 187,
+  "gate": [
+    {
+      "asm_has": [
+        "ands"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(u8\\)[ \\t]*(?P<v>@IDENT@)(?=[ \\t]*\\|(?![|=]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} & 0xFF)"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_cast_or_operand_mask"
+  }
+}
