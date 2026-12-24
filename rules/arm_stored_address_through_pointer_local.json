@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "arm_stored_address_through_pointer_local",
+  "description": "Switch arms that each store a global record's address into an object (`obj->state = &D_A;`), where m2c kept the address in a saved-register local in only some arms (and in two locals, `var_s1` and `var_s1_2`). The source set one record pointer in each arm and stored that: every such store, and every use of m2c's `var_sN` address locals, goes through one fresh pointer `__rec`, and an arm that zeroes the record's first word by name zeroes it through the pointer (`__rec = &SYM; *__rec = 0;`), so the address is built in the saved register first. KMC GCC 2.7.2 -O2 -g then writes the target's `lui/addiu $s1` before `sw $zero, 0($s1)`. An arm's flag word staged in m2c's `var_v0_N` temporary and stored at once is stored directly (the temporary swaps $v0/$v1 at the shared tail). Case: a 281-instruction N64 launcher setup switch, goto tails already written out (goto_arm_tail_inline): 7080 to 0.",
+  "families": [
+    "arm_stored_address_through_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)var_s\\d(?:_\\d+)? = &(?P<sym>@IDENT@);",
+      "replace": "{lead}__rec = &{sym};",
+      "declare": "s32 *__rec;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>\\(?)\\*var_s\\d(?:_\\d+)?(?P<close>\\)?) = 0;",
+      "replace": "{lead}{open}*__rec{close} = 0;",
+      "declare": "s32 *__rec;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>M2C_FIELD\\([^;\\n]+?\\)) = var_s\\d(?:_\\d+)?;",
+      "replace": "{lead}{dst} = __rec;",
+      "declare": "s32 *__rec;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sym>@IDENT@) = 0;[ \\t]*(?=\\n[\\s\\S]*?= &(?P=sym);)",
+      "replace": "{lead}__rec = &{sym};\n{lead}*__rec = 0;",
+      "declare": "s32 *__rec;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>M2C_FIELD\\([^;\\n]+?\\)) = &(?P<sym>@IDENT@);",
+      "replace": "{lead}__rec = &{sym};\n{lead}{dst} = __rec;",
+      "declare": "s32 *__rec;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>var_v0(?:_\\d+)?) = (?P<e>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<dst>M2C_FIELD\\([^;\\n]+?\\)) = (?P=t);",
+      "replace": "{lead}{dst} = {e};"
+    }
+  ],
+  "children": {
+    "all": "arm_stored_address_through_pointer_local"
+  }
+}
