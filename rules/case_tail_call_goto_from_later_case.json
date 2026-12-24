@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "case_tail_call_goto_from_later_case",
+  "description": "A call that ends a `switch` case (`f(); break;`) and is written again as the `else` arm at the end of a later case (`} else { f(); } break;`), with the later arm written as a `goto` to a label on the earlier call. GCC's cross-jumping keeps the later copy of two equal tails, so written twice the call lands after the later case and the earlier case jumps forward; the target that has it once inside the earlier case needs the `goto`. N64 game mode loop (KMC GCC 2.7.2 -O2 -g): 500 -> 0 after the trailing stores are written in both if arms.",
+  "families": [
+    "case_tail_call_goto_from_later_case"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\n(?P<ind>[ \\t]*)(?P<s>@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<mid>\\s*break;\\s*case\\b[^\\n]*:(?:(?!\\bswitch\\b)[\\s\\S])*?\\}\\s*else\\s*\\{)\\s*(?P=s)(?P<close>\\s*\\})(?=\\s*break;)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bshared_call\\b"
+          }
+        }
+      ],
+      "replace": "\nshared_call:\n{ind}{s}{mid} goto shared_call;{close}"
+    }
+  ],
+  "children": {
+    "all": "case_tail_call_goto_from_later_case"
+  }
+}
