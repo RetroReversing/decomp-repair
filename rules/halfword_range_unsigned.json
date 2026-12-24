@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "halfword_range_unsigned",
+  "description": "A range test on a halfword local, `v >= K && v <= M`, written as the one unsigned comparison it came from, `(u16)(v - K) < (M - K + 1)`, and `v < K || v > M` as its negation. SN GCC 2.8.1 keeps the two signed tests on an `s16` (`sll`; `sra`; `slti`; `slti`) where the target has `addiu -K; andi 0xffff; sltiu`. Same truth value for every s16 and u16 value. Case: a 123-instruction N64 tally routine (sn-n64-281 -O2), 1100 -> 0.",
+  "families": ["halfword_range_unsigned", "halfword_range_unsigned_one"],
+  "archs": ["mips"],
+  "gate": [{"asm_has": ["sltiu"]}],
+  "children": {"all": "halfword_range_unsigned", "each": {"family": "halfword_range_unsigned_one"}},
+  "sites": [
+    {
+      "match": "(?P<lead>\\(|&&|\\|\\|)(?P<gap>\\s*)(?P<v>@IDENT@)\\s*>=\\s*(?P<lo>0x[0-9A-Fa-f]+|[0-9]+)\\s*&&\\s*(?P=v)\\s*<=\\s*(?P<hi>0x[0-9A-Fa-f]+|[0-9]+)(?=\\s*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {"declared_as": {"group": "v", "type": "[su]16 ?"}},
+        {"group_compares": {"group": "hi", "op": ">=", "than": "lo"}}
+      ],
+      "replace": "{lead}{gap}(u16)({v} - {lo}) < ({hi} - {lo} + 1)"
+    },
+    {
+      "match": "(?P<lead>\\(|\\|\\|)(?P<gap>\\s*)(?P<v>@IDENT@)\\s*<\\s*(?P<lo>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\|\\|\\s*(?P=v)\\s*>\\s*(?P<hi>0x[0-9A-Fa-f]+|[0-9]+)(?=\\s*(?:\\)|\\|\\|))",
+      "where": [
+        {"declared_as": {"group": "v", "type": "[su]16 ?"}},
+        {"group_compares": {"group": "hi", "op": ">=", "than": "lo"}}
+      ],
+      "replace": "{lead}{gap}(u16)({v} - {lo}) > ({hi} - {lo})"
+    }
+  ]
+}
