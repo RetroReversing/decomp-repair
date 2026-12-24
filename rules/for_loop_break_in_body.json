@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "for_loop_break_in_body",
+  "description": "A counted `for (i = K; i < n; i++)` written `for (i = K;; i++) { if (!(i < n)) break; .. }` (the body not wrapped in braces of its own, which compiles to other code here), which GCC 2.8 does not rotate (no guard before it and no test at the bottom) but still strength-reduces. Unlike `for_loop_test_at_top`'s `while (1)`, a `continue` in the body still runs the step, so this form is the one for a loop whose body has `continue`. Taken only when the target jumps back with `j`. Case: an SN GCC 2.8.1 -O2 N64 sort of 137 instructions whose swap loop skips pairs with `continue`: 1320 -> 0 as the last edit.",
+  "families": [
+    "for_loop_break_in_body",
+    "for_loop_break_in_body_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@) = (?P<init>[^;{}\\n]+?)\\s*;\\s*(?P<cond>(?P=i) (?:<|<=|!=) [^;{}\\n]+?)\\s*;\\s*(?P<step>(?P=i)(?:\\+\\+| \\+= [^;(){}\\n]+)|\\+\\+(?P=i))\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "replace": "{lead}for ({i} = {init};; {step}) {\n{lead}    if (!({cond})) break;{body}}"
+    }
+  ],
+  "children": {
+    "all": "for_loop_break_in_body",
+    "each": {
+      "family": "for_loop_break_in_body_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

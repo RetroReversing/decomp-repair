@@ -20,11 +20,27 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@ = &(?!\\s)[^;{}\\n]+;)[ \\t]*\\n(?P=lead)for\\s*\\(\\s*(?P<i>@IDENT@) = (?P<init>[^;{}\\n]+?)\\s*;\\s*(?P<cond>(?P=i) (?:<|<=|!=) [^;{}\\n]+?)\\s*;\\s*(?P<step>(?P=i)(?:\\+\\+| \\+= [^;(){}\\n]+)|\\+\\+(?P=i))\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
-      "replace": "{lead}{i} = {init};\n{lead}{pre}\n{lead}while (1) {\n{lead}    if (!({cond})) break;\n{lead}    {{body}}\n{lead}    {step};\n{lead}}"
+      "replace": "{lead}{i} = {init};\n{lead}{pre}\n{lead}while (1) {\n{lead}    if (!({cond})) break;\n{lead}    {{body}}\n{lead}    {step};\n{lead}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
     },
     {
       "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@) = (?P<init>[^;{}\\n]+?)\\s*;\\s*(?P<cond>(?P=i) (?:<|<=|!=) [^;{}\\n]+?)\\s*;\\s*(?P<step>(?P=i)(?:\\+\\+| \\+= [^;(){}\\n]+)|\\+\\+(?P=i))\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
-      "replace": "{lead}{i} = {init};\n{lead}while (1) {\n{lead}    if (!({cond})) break;\n{lead}    {{body}}\n{lead}    {step};\n{lead}}"
+      "replace": "{lead}{i} = {init};\n{lead}while (1) {\n{lead}    if (!({cond})) break;\n{lead}    {{body}}\n{lead}    {step};\n{lead}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
     }
   ],
   "children": {
