@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_staged_shift_compare_arms",
+  "description": "m2c's compare tree over a halfword local whose `<< 16` the compiler put in the branch delay slots: arms stage `do { s = v << 0x10; } while (0);`, one arm ends at `block_N: f = v << 0x10; s = f;` that others reach by goto, and the call after the join passes `s >> 0x10`. Written back as `(s16) v` at the call with the staged statements, the label and its gotos gone, so the compare tree reads as the switch it came from (embedded_if_tree_switch takes it next), and a `u16` local passed that way declared `s16`. Case: a text box drawer (SN GCC 2.8.1 -O2, 100 instructions): this then embedded_if_tree_switch, 1520 -> 250.",
+  "families": [
+    "m2c_staged_shift_compare_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*do \\{ (?P<s>@IDENT@) = (?P<v>@IDENT@) << 0x10; \\} while \\(0\\);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<label>block_[0-9]+):[ \\t]*\\n[ \\t]*(?P<f>@IDENT@) = @SAME:v@ << 0x10;[ \\t]*\\n[ \\t]*@SAME:s@ = (?P=f);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*goto @SAME:label@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:s@ >> 0x10\\b",
+      "replace": "(s16) {same:v}"
+    },
+    {
+      "match": "\\bu16 @SAME:v@;",
+      "replace": "s16 {same:v};",
+      "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<a>@IDENT@) >= (?P<k>[0-9]+);[ \\t]*\\n[ \\t]*if \\((?P=g)\\) \\{",
+      "replace": "{lead}if ({a} >= {k}) {",
+      "companion": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b[^=\\n]*\\bif\\b"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_staged_shift_compare_arms"
+  }
+}
