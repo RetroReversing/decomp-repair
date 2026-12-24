@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "switch_zero_returns_goto_exit",
+  "description": "A value function with a `switch` that returns 0 from many places and ends in `return 0;`: every other `return 0;` written `goto zero_exit;` to that one. GCC keeps one `move $v0,$zero` block at the end that each arm jumps to, where a return per arm sets `$v0` itself. Unlike `switch_zero_returns_break_tail` it holds with a `return 0;` already after the switch and with nested switches, since a `goto` means the same from any depth. A KMC GCC 2.7.2 -g menu state machine with two switches (7955 -> 0; its m2c draft 10720 -> 4425).",
+  "families": [
+    "switch_zero_returns_goto_exit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "return[ \\t]+0[ \\t]*;(?!\\s*\\}\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bzero_exit\\s*:"
+          }
+        }
+      ],
+      "replace": "goto zero_exit;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)return[ \\t]+0[ \\t]*;(?=\\s*\\}\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        }
+      ],
+      "replace": "zero_exit:\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "switch_zero_returns_goto_exit",
+    "require_all_sites": true
+  }
+}
