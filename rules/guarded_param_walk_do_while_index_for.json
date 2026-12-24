@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "id": "guarded_param_walk_do_while_index_for",
+ "description": "m2c's walk of a zero-terminated word list through a byte cursor copied from a pointer, `if (*p != 0) { q = p; do { ..*(s32 *)q..; q += 4; ..; } while (*(s32 *)q != 0); }`, written as the loop it came from, `for (i = 0; p[i] != 0; i++) { ..p[i].. }`. The guard is the for's own first test and GCC makes the cursor itself, set in the loop's preheader after the hoisted addresses, so the parameter keeps its argument register for the stores and the first test (with the cursor in C it is copied to a saved register in the prologue). The body writes neither pointer apart from the one step, nothing after the step reads them, and the cursor is not read after the loop. Fences round the copy and the step, as a searched best has them, are taken with it, as is a one-shot do-while round an `if` in the function, which alone keeps the chain at 700. Case: a 57-instruction N64 menu layout routine (SN GCC 2.8.1 -G0 -mips3 -O2): 1130 -> 630, then the library's conditional_ternary and a store swap to 0.",
+ "families": [
+  "guarded_param_walk_do_while_index_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 99,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\*\\s*(?P<p>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P<q>@IDENT@)\\s*=\\s*(?P=p)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*do\\s*\\{(?=(?:(?!\\bcontinue\\b|\\bgoto\\b|\\b(?P=p) ?(?:=[^=]|\\+\\+|--|[-+]=)|\\b(?P=q) ?(?:=[^=]|\\+\\+|--|[-+]=))[\\s\\S])*?(?:do\\s*\\{\\s*)?(?P=q)\\s*\\+=\\s*4\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?(?:(?!\\b(?P=q)\\b|\\b(?P=p)\\b|\\bcontinue\\b|\\bbreak\\b)[^{}])*?\\}\\s*while\\s*\\(\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P=q)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=q)\\b))",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:s32|u32|int) \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "q",
+      "type": "(?:char|s8|u8) \\*"
+     }
+    }
+   ],
+   "declare": "s32 __index_{q};",
+   "replace": "{lead}for (__index_{q} = 0; {p}[__index_{q}] != 0; __index_{q}++) {"
+  },
+  {
+   "match": "^(?P<close>[ \\t]*)\\}\\s*while\\s*\\(\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*@SAME:q@\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}",
+   "replace": "{close}}"
+  },
+  {
+   "match": "^[ \\t]*(?:do\\s*\\{\\s*)?@SAME:q@\\s*\\+=\\s*4\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?[ \\t]*\\n",
+   "replace": ""
+  },
+  {
+   "match": "\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*@SAME:q@\\b",
+   "replace": "{same:p}[__index_{same:q}]"
+  },
+  {
+   "match": "do\\s*\\{\\s*(?=if\\s*@PARENS@\\s*\\{[^{}]*\\}\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)",
+   "companion": true,
+   "replace": ""
+  },
+  {
+   "match": "\\}\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+   "companion": true,
+   "where": [
+    {
+     "body_before": {
+      "has": "do\\s*\\{\\s*if\\s*\\([^;{}]*\\)\\s*\\{[^{}]*\\Z"
+     }
+    }
+   ],
+   "replace": "}"
+  }
+ ],
+ "children": {
+  "all": "guarded_param_walk_do_while_index_for"
+ }
+}
