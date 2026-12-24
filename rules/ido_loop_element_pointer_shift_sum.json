@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "ido_loop_element_pointer_shift_sum",
+  "description": "A loop that tests one record of an array behind an `||`, `if (key == K || key == h->a[j].id)`, where the target has `lw base; sll t, j, 5; beq key, K; addu p, base, t; lhu 0(p)`: the element's address is a pointer local set before the test, spelled as a byte sum with a shift, `p = (Rec *) ((u32) h->a + (j << 5));`. IDO -O2 (uopt) strength-reduces the subscript, `h->a + j` and `j * 0x20` into a second induction variable (`addiu 0x20` each pass), but never a shift. In the same child, the holder reloaded after the store goes through its local (`h = e->hdr; n = h->count;`, m2c: `n = e->hdr->count;`), which keeps it in its register at the loop's `bnel`, and m2c's scaled copy of a stored index (`t = n * 4; n++; *(u32 *) (G + t) = v;`) is the post-increment it came from, `((u32 *) G)[n++] = v;`. The shift amount is the target's own. A 96-instruction N64 record search (ido-7.1 -O2 -mips2): 1110 -> 150 with the pointer, 30 with the reload, 0 with the post-increment; the last two alone are worse (1130, 1890).",
+  "families": [
+    "ido_loop_element_pointer_shift_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<head>\\(*(?P<key>@IDENT@) == (?P<k>\\w+)\\)*) \\|\\| (?P<open>\\(*)(?P=key) == (?P<h>@IDENT@)->(?P<a>@IDENT@)\\[(?P<j>@IDENT@)\\]\\.(?P<m>@IDENT@)(?P<close>\\)*)\\)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "h",
+            "member": "a",
+            "type": "(?P<elem>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<base>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\n(?:\\.?\\w+:\\n)?sll (?P<off>\\$\\w+), \\$\\w+, (?P<shift>\\d+)\\nbeq \\$\\w+, \\$\\w+, \\S+\\naddu (?P<ptr>\\$\\w+), (?P=base), (?P=off)\\nl[bhw]u? \\$\\w+, 0x[0-9A-Fa-f]+\\((?P=ptr)\\)$"
+        }
+      ],
+      "declare": "{type_of:elem} *__elem_{a};",
+      "replace": "{lead}__elem_{a} = ({type_of:elem} *) ((u32) {h}->{a} + ({j} << {asm:shift}));\n{lead}if ({head} || {open}{key} == __elem_{a}->{m}{close})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<load>@IDENT@->@IDENT@)->(?P<m>@IDENT@);",
+      "companion": true,
+      "nearest": "^[ \\t]*(?P<h>@IDENT@) = {load};",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{h} = {load};\n{lead}{n} = {h}->{m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) \\* 4;\\s*(?P=n)(?:\\+\\+| \\+= 1);\\s*\\*\\((?P<type>u32|s32|f32) \\*\\) \\((?P<g>@IDENT@) \\+ (?P=t)\\) = (?P<v>[^;{}]+);(?=(?:(?!(?<![\\w.>])(?P=t)\\b)[\\s\\S])*?(?<![\\w.>])(?P=t) = )",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:char|u8|s8) (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{t}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:do|for)\\b(?:(?!\\b(?:do|for)\\b)[\\s\\S])*(?<![\\w.>]){t}\\b(?:(?!\\b(?:do|for)\\b)[\\s\\S])*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}(({type} *) {g})[{n}++] = {v};"
+    }
+  ],
+  "children": {
+    "all": "ido_loop_element_pointer_shift_sum"
+  }
+}
