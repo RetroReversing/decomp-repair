@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "global_packet_copy_then_step",
+  "description": "One two-word display-list packet written through a copy of a global cursor that m2c steps after the stores, `p = G; M2C_FIELD(p, s32 *, 4) = B; M2C_FIELD(p, s32 *, 0) = A; G += 8;` (bytes, although the draft may type G as a word pointer), written as the SDK's own shape: the cursor held in a local, copied for the packet and stepped before the stores, then written back, `{ unsigned char *next = (unsigned char *) G; p = (void *) next; next += 8; ..; G = (void *) next; }`. The target shows it as a register copy followed by `addiu` 8 on the source register, ahead of both stores. In the same child a `typedef struct { u16 value; } __repair_global_u16;` wrapper an earlier repair put round a halfword global is taken off again (`extern u16 X;`, `X.value` -> `X`): with it the cursor step alone is worse, without the step it changes nothing. The unwrap is offered only beside the step. Case: a 66-instruction N64 frame routine (SN GCC 2.8.1 -O2 -mfp32), 705 -> 0; the step alone 1310, the unwrap alone 705.",
+  "families": [
+    "global_packet_copy_then_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>[A-Za-z_]\\w*);(?=\\s*M2C_FIELD\\((?P=p), [\\w ]+\\*+, [04]\\) = [^;{}\\n]+;\\s*M2C_FIELD\\((?P=p), [\\w ]+\\*+, [04]\\) = [^;{}\\n]+;\\s*(?P=g) \\+= 8;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or) \\$\\w+, (?P<c>\\$\\w+), \\$zero\\naddiu (?P=c), (?P=c), 0x8$"
+        }
+      ],
+      "replace": "{lead}{ unsigned char *__next = (unsigned char *) {g};\n{lead}{p} = (void *) __next;\n{lead}__next += 8;"
+    },
+    {
+      "match": "^(?P<tail>[ \\t]*)@SAME:g@ \\+= 8;",
+      "replace": "{tail}{same:g} = (void *) __next; }"
+    },
+    {
+      "match": "typedef struct \\{ u16 value; \\} __repair_global_u16;\\s*extern __repair_global_u16 (?P<n>@IDENT@);",
+      "in": "declarations",
+      "replace": "extern u16 {n};",
+      "companion": true
+    },
+    {
+      "match": "\\b@SAME:n@\\.value\\b",
+      "replace": "{same:n}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "global_packet_copy_then_step"
+  }
+}
