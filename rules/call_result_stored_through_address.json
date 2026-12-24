@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "call_result_stored_through_address",
+  "description": "A call's result assigned to a plain local (`stage = Resolve(slot, &base);`) written through the local's own address (`*&stage = Resolve(slot, &base);`). old_agbcc keeps an addressed local in memory through CSE, so the inlined helper's return pseudo stays the one the first member read uses and the local's copy is made from it (`adds r0, r1; adds r4, r0; adds r0, #0x2c` instead of `adds r4, r1; adds r0, r4`); the address is purged later, so no stack slot appears. A GBA setup function with a static inline handle resolver (192 instructions): 10 -> 0, the two register rows left after its dead bit16 test.",
+  "families": [
+    "call_result_stored_through_address"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\([^;{}]*\\))\\s*;[ \\t]*$",
+      "replace": "{lead}*&{var} = {call};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_result_stored_through_address",
+      "max": 8
+    }
+  }
+}
