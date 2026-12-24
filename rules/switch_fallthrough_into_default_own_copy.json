@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "switch_fallthrough_into_default_own_copy",
+  "description": "A case that makes one call and falls into `default:`, with the other cases written after the default (`case 10: f(..); default: s = -2; r = 1; if (i == p->sel) { p->sel = -1; } break; case 2: ...`), written as a case of its own with the default's body (its call in `do { } while (0);`) and the default moved to the end of the switch; both copies read the compared value into a local before the two constant assignments. Same program. The compiler cross-jumps the copy back into the default, so the case leaves by a `j` with a `nop` into the default's load and the default's block lies last. Each part alone scores worse. Case: a 157-instruction N64 status-text handler (SN GCC 2.8.1 -O2), 680 -> 0.",
+  "families": [
+    "switch_fallthrough_into_default_own_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ci>[ \\t]*)case[ \\t]+(?P<k>\\w+):[ \\t]*\\n(?P<ai>[ \\t]+)(?P<call>@IDENT@\\([^\\n]*\\);)[ \\t]*\\n(?P=ci)default:[ \\t]*\\n(?P=ai)(?P<s1>@IDENT@ = -?\\w+;)[ \\t]*\\n(?P=ai)(?P<s2>@IDENT@ = -?\\w+;)[ \\t]*\\n(?P=ai)if \\((?P<a>@IDENT@) == (?P<load>[^\\n]+)\\) \\{[ \\t]*\\n(?P<then>[^{}]*\\n)(?P=ai)\\}[ \\t]*\\n(?P=ai)break;[ \\t]*\\n(?P<rest>[\\s\\S]*?\\bbreak;[ \\t]*\\n)(?P<close>(?:(?P=ci)\\}|(?!(?P=ci))[ \\t]*\\})[ \\t]*\\n)",
+      "declare": "s32 __own_{k};",
+      "replace": "{ci}case {k}:\n{ai}do { {call} } while (0);\n{ai}__own_{k} = {load};\n{ai}{s1}\n{ai}{s2}\n{ai}if ({a} == __own_{k}) {\n{then}{ai}}\n{ai}break;\n{rest}{ci}default:\n{ai}__own_{k} = {load};\n{ai}{s1}\n{ai}{s2}\n{ai}if ({a} == __own_{k}) {\n{then}{ai}}\n{ai}break;\n{close}"
+    }
+  ],
+  "children": {
+    "all": "switch_fallthrough_into_default_own_copy"
+  }
+}
