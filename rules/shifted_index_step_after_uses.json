@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "shifted_index_step_after_uses",
+  "description": "m2c's sign-extended halfword index with its step written before the calls that take the element, `t = v << 0x10; v += 1; o = (t >> 0x10) * K; f(a + o); g(b + o);`, written as the source had it: the offset from the counter itself and the step after the uses, `o = (s16) v * K; f(a + o); g(b + o); v += 1;`. The step only filled a slot in the target; written early it costs an extra register copy around the calls. Same program: the statements up to the block's end name neither the counter nor leave the block. Case: a 117-instruction N64 pose-matrix loop (SN GCC 2.8.1 -O2), 175 -> 115, then 0 with the other steps.",
+  "families": [
+    "shifted_index_step_after_uses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*(?:\\+=[ \\t]*1|=[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*1)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<o>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*>>[ \\t]*(?:0x10|16)[ \\t]*\\)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P<uses>[^{}]*\\n)(?P<close>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "uses",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "uses",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "uses",
+            "word": "return"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{o} = (s16) {v} * {k};\n{uses}{lead}{v} += 1;\n{close}}"
+    }
+  ],
+  "children": {
+    "all": "shifted_index_step_after_uses"
+  }
+}

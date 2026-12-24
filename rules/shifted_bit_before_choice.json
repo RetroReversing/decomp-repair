@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "shifted_bit_before_choice",
+  "description": "A shifted-one bit test that follows an `if`/`else` which only picks values, `if (c) { .. } else { .. } if ((1 << (K - i)) & m) {`, with the bit computed into a local before the choice, as the source had it: `bit = 1 << (K - i); if (c) { .. } else { .. } if (bit & m) {`. GCC 2.8.1 then builds the mask ahead of the first branch (`li 1; sllv` behind the test) and tests `and`, where the inline form folds to `srav; andi 1` after the join. Same value: the index is not named in either arm and no arm holds a block or a call. Case: a 117-instruction N64 pose-matrix loop (SN GCC 2.8.1 -O2), m2c-shaped best 1135 -> 540 alone.",
+  "families": [
+    "shifted_bit_before_choice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<guard>[^\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<then>[^{}()]*)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<other_arm>[^{}()]*)\\}[ \\t]*\\n(?P<lead2>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*1[ \\t]*<<[ \\t]*\\([ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*-[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)[ \\t]*\\)[ \\t]*&[ \\t]*(?P<mask>[^()&|\\n]+)\\)[ \\t]*\\{",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "other_arm",
+            "word": "{i}"
+          }
+        }
+      ],
+      "declare": "s32 shifted_bit;",
+      "replace": "{lead}shifted_bit = 1 << ({k} - {i});\n{lead}if ({guard}) {\n{then}} else {\n{other_arm}}\n{lead2}if (shifted_bit & {mask:strip}) {"
+    }
+  ],
+  "children": {
+    "all": "shifted_bit_before_choice"
+  }
+}
