@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "goto_counted_cursor_search_record_loop",
+  "families": [
+    "goto_counted_cursor_search_record_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<flag>@IDENT@)\\s*-=\\s*1\\s*;\\s*\\n[ \\t]*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n[ \\t]*(?P<count>@IDENT@)\\s*=\\s*(?P<limit>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P<cursor>@IDENT@)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*&?\\s*(?P<base>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P<label>@IDENT@)\\s*:\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=count)\\s*\\)\\s*goto\\s+(?P<done>@IDENT@)\\s*;\\s*\\{\\s*(?P<type>@INTEGER@)\\s+(?P<rec>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P<etype>u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=cursor)\\s*\\+\\s*(?P<off>(?:0x[0-9A-Fa-f]+|\\d+))U?\\s*\\)\\s*;\\s*(?P=cursor)\\s*\\+=\\s*(?P<stride>(?:0x[0-9A-Fa-f]+|\\d+))U?\\s*;\\s*if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P<set>(?P=flag)\\s*=\\s*1\\s*;)\\s*goto\\s+(?P=done)\\s*;\\s*\\}\\s*(?:else\\s*\\{(?P<els>[^{}]*)\\}\\s*)?(?P=i)\\s*(?:\\+=\\s*1\\s*;|\\+\\+\\s*;)\\s*\\}\\s*goto\\s+(?P=label)\\s*;\\s*(?P=done)\\s*:[ \\t]*;?",
+      "replace": "{lead}{flag} = 0;\n{lead}{i} = 0;\n{lead}while (1) {\n{lead}    if ({i} >= {limit}) break;\n{lead}    {\n{lead}        {type} {rec} = ((struct { {etype} a[{stride}]; } *) &{base})[{i}].a[{off}];\n{lead}        if ({cond:strip}) {\n{lead}            {set}\n{lead}            break;\n{lead}        } else {\n{els:strip}\n{lead}        }\n{lead}        {i} += 1;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n[ \\t]*(?P<count>@IDENT@)\\s*=\\s*(?P<limit>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P<cursor>@IDENT@)\\s*=\\s*\\(\\s*u32\\s*\\)\\s*&?\\s*(?P<base>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P<label>@IDENT@)\\s*:\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=count)\\s*\\)\\s*goto\\s+(?P<done>@IDENT@)\\s*;\\s*\\{\\s*(?P<type>@INTEGER@)\\s+(?P<rec>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P<etype>u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=cursor)\\s*\\+\\s*(?P<off>(?:0x[0-9A-Fa-f]+|\\d+))U?\\s*\\)\\s*;\\s*(?P=cursor)\\s*\\+=\\s*(?P<stride>(?:0x[0-9A-Fa-f]+|\\d+))U?\\s*;\\s*if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P<set>[^{};]+;)\\s*goto\\s+(?P=done)\\s*;\\s*\\}\\s*(?:else\\s*\\{(?P<els>[^{}]*)\\}\\s*)?(?P=i)\\s*(?:\\+=\\s*1\\s*;|\\+\\+\\s*;)\\s*\\}\\s*goto\\s+(?P=label)\\s*;\\s*(?P=done)\\s*:[ \\t]*;?",
+      "replace": "{lead}{i} = 0;\n{lead}while (1) {\n{lead}    if ({i} >= {limit}) break;\n{lead}    {\n{lead}        {type} {rec} = ((struct { {etype} a[{stride}]; } *) &{base})[{i}].a[{off}];\n{lead}        if ({cond:strip}) {\n{lead}            {set}\n{lead}            break;\n{lead}        } else {\n{els:strip}\n{lead}        }\n{lead}        {i} += 1;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_counted_cursor_search_record_loop"
+  }
+}
