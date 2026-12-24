@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "sum_left_member_before_call",
+  "description": "A test whose sum has a narrow record member on the left of a call, `if (p->top + f(p) < p->count)`, where the target loads the member before the `jal` (into a saved register) and ours reads it after: GCC expands the calls of a sum first, so the member had been read into a local of its own, `left = p->top; if (left + f(p) < p->count)`. The local is s32 (the member's own narrow type keeps another load and extension). Case: a 77-instruction N64 list-scrolling handler calling a virtual method through an inline function (SN GCC 2.8.1 -O2): 230 -> 0.",
+  "families": ["sum_left_member_before_call"],
+  "archs": ["mips"],
+  "order": 63,
+  "gate": [{"asm_has": ["jal", "jalr"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<base>@IDENT@)->(?P<member>@IDENT@) \\+ (?P<call>@IDENT@@PARENS@) (?P<op><=|>=|<|>) (?P<rhs>[^;{}\\n]+)\\)[ \\t]*\\{",
+      "where": [
+        {"member_declared_as": {"base": "base", "member": "member", "type": "s8|s16|u8|u16|s32|short|int|char|signed char|unsigned char|unsigned short"}}
+      ],
+      "declare": "s32 __left_{base}_{member};",
+      "replace": "{lead}__left_{base}_{member} = {base}->{member};\n{lead}if (__left_{base}_{member} + {call} {op} {rhs}) {"
+    }
+  ],
+  "children": {"all": "sum_left_member_before_call"}
+}

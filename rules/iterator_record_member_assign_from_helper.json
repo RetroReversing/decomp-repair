@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "iterator_record_member_assign_from_helper",
+  "description": "A one-member iterator record assigned whole from a helper that returns it, `cur = list_begin(l);`, where the target writes the value to a second stack slot and then to the iterator's own (`lw; sw A; sw B`) and ours writes the iterator's slot only: the member was assigned from the returned record's member, `cur.node = list_begin(l).node;`. The member's name is the one the statements before already use on that local. Case: a 77-instruction N64 list-scrolling handler (SN GCC 2.8.1 -O2, the returned record a BLKmode `{ Node *node; char dummy[0]; }`): 111 -> 0.",
+  "families": ["iterator_record_member_assign_from_helper"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@) = (?P<f>@IDENT@)(?P<args>@PARENS@);",
+      "nearest": "\\b{var}\\.(?P<member>@IDENT@)\\b",
+      "replace": "{lead}{var}.{member} = {f}{args}.{member};"
+    }
+  ],
+  "children": {"all": "iterator_record_member_assign_from_helper"}
+}
