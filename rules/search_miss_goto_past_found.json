@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "search_miss_goto_past_found",
+  "families": [
+    "search_miss_goto_past_found"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A bounded test loop that leaves by `break` when one test fails and stores the result on its last pass (`for (k = 0; k < 2; k++) { if (out) { break; } if (k == 1) { first = i; } }`, or m2c's `do { if (!(out)) { k += 1; .. if (k >= 2U) { first = i; break; } } else { break; } } while (1);`): the failing test jumps past the store instead, and the store follows the loop (`if (out) { goto repair_miss_first; } .. } first = i; repair_miss_first:;`). The target branches straight from the test past the store, with no counter test or flag. KMC GCC 2.7.2 -O2 -g, a 217-instruction N64 frustum culler with two such loops: 830 -> 50 (for form) and 4945 -> 50 (do form).",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>for[ \\t]*\\([ \\t]*(?P<k>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*(?P=k)[ \\t]*<[ \\t]*(?P<n>\\d+)U?;[ \\t]*(?:(?P=k)\\+\\+|(?P=k)[ \\t]*\\+=[ \\t]*1)\\)[ \\t]*\\{[ \\t]*\\n)(?P<test>[ \\t]*if[ \\t]*\\([^;{}\\n]+\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*break;[ \\t]*\\n(?P<testend>[ \\t]*\\}[ \\t]*\\n)[ \\t]*if[ \\t]*\\((?P=k)[ \\t]*==[ \\t]*(?P<m>\\d+)U?\\)[ \\t]*\\{\\s*(?P<found>(?P<v>@IDENT@)[ \\t]*=[ \\t]*[^;{}\\n]+;)\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "plus": 1,
+            "than": "m"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "found",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "{lead}{open}{test}{lead}        goto repair_miss_{v};\n{testend}{lead}}\n{lead}{found}\n{lead}repair_miss_{v}:;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{\\s*if[ \\t]*\\(!\\((?P<cond>[^;{}\\n]+)\\)\\)[ \\t]*\\{(?P<steps>\\s*@IDENT@[ \\t]*\\+=[ \\t]*\\w+;(?:\\s*@IDENT@[ \\t]*\\+=[ \\t]*\\w+;)?)\\s*if[ \\t]*\\((?P<k>@IDENT@)[ \\t]*>=[ \\t]*(?P<n>\\w+)\\)[ \\t]*\\{\\s*(?P<found>(?P<v>@IDENT@)[ \\t]*=[ \\t]*[^;{}\\n]+;)\\s*break;\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*break;\\s*\\}\\s*\\}[ \\t]*while[ \\t]*\\(1\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "found",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    if ({cond}) {\n{lead}        goto repair_miss_{v};\n{lead}    }{steps}\n{lead}} while ({k} < {n});\n{lead}{found}\n{lead}repair_miss_{v}:;"
+    }
+  ],
+  "children": {
+    "all": "search_miss_goto_past_found",
+    "each": {
+      "family": "search_miss_goto_past_found",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
