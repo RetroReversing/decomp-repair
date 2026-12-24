@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "guarded_shift_computed_before_store",
+  "families": [
+    "guarded_shift_computed_before_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "SN GCC 2.8.1 reloads a parameter into $a0 before the first call of a guarded block (a move the C has no reason for, because $a0 still holds it) when the source computed a later shift early under the same test: `n = count; obj->f = 0; if (n != 0) { .. size = n << 9; .. }` also had `if (n != 0) { size = n << 9; }` right after `n = count;`. The dead early copy is removed by the compiler but leaves a label that forgets what $a0 holds. An N64 function with a switch on a flag field: 100 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<n>@IDENT@) = (?P<src>[^;{}\\n]+);\\n(?=(?:[^\\n{}]*;\\n)?(?:[^\\n{}]*;\\n)?[ \\t]*if \\((?P=n) != 0\\) \\{[\\s\\S]*?\\b(?P<t>@IDENT@) = (?P=n) << (?P<k>\\d+);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:move \\$a0, \\$s\\d|addu \\$a0, \\$s\\d, \\$zero)\\njal "
+        }
+      ],
+      "replace": "{i}{n} = {src};\n{i}if ({n} != 0) { {t} = {n} << {k}; }\n"
+    }
+  ],
+  "children": {
+    "all": "guarded_shift_computed_before_store"
+  }
+}
