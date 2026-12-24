@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_inplace_handle_offset_dead_test",
+  "description": "A resolved handle added to its base in one statement, `e = (T *) (*(u16 *) e + base);`, where the target loads the halfword into the pointer's own register and adds the base there (`ldrh r5, [r5]; adds r5, r5, r0`); old_agbcc takes a scratch register (`ldrh r1, [r5]; adds r5, r1, r0`). Written as the load into the variable, a test of bit 16 of the offset (always false for a halfword, so it compiles to nothing) and the add. Same value on every path. old_agbcc -mthumb-interwork -O2, a 314-instruction GBA object state update: 20 -> 0 (with the handle variable also reused for the other branch's value).",
+  "families": [
+    "thumb_inplace_handle_offset_dead_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)[ \\t]*=[ \\t]*\\((?P<T>@IDENT@)[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\*\\(u16[ \\t]*\\*\\)[ \\t]*(?P=e)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{ {e} = ({T} *) (u32) *(u16 *) {e};\n{lead}  if ((u32) {e} & 0x10000) {e} = 0;\n{lead}  {e} = ({T} *) ((u32) {e} + {base}); }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_inplace_handle_offset_dead_test",
+      "max": 4
+    }
+  }
+}
