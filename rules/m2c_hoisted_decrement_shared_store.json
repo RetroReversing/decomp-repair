@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_decrement_shared_store",
+  "description": "m2c's countdown in two arms whose decrement GCC hoisted into each guard's delay slot and stored once in a shared labelled block (`v = G - 1; if (G <= 0) {..} goto dec; .. v = G - 1; if (G <= 0) {..} else { dec: G = v; }`), written as the source had it: no temporary, `G--;` at the shared block. G is not written between the guard and that block, so it means the same. KMC GCC 2.7.2 -g then keeps the value in $v0. Case: a 420-instruction N64 menu scroll handler, 80 -> 20.",
+  "families": [
+    "m2c_hoisted_decrement_shared_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*-\\s*1\\s*;[ \\t]*\\n(?P<h1>[ \\t]*if\\s*\\(\\s*(?P=g)\\s*<=\\s*0\\s*\\)\\s*\\{)(?P<m1>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)\\s*=\\s*(?P=g)\\s*-\\s*1\\s*;[ \\t]*\\n(?P<h2>[ \\t]*if\\s*\\(\\s*(?P=g)\\s*<=\\s*0\\s*\\)\\s*\\{)(?P<m2>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\b@IDENT@[ \\t]*:\\s*)(?P=g)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{h1}{m1}{h2}{m2}{g}--;",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_decrement_shared_store"
+  }
+}

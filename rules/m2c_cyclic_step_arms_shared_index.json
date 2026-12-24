@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_cyclic_step_arms_shared_index",
+  "description": "m2c's down and up steps of a cyclic index in two arms, each through its own temporaries (`t = i - 1; v = t; if (t & 0x8000) v = K;` and `a = i + 1; ..; b = a & -(a < N);`, GCC's branch-free form of a wrap), written as the source had them, with one local for both arms: `v = i - 1; if (v < 0) v = K;` and `v = i + 1; if (v >= N) v = 0;`. KMC GCC 2.7.2 -g then steps both arms in one register and keeps the copy back to the index after the flag test, which stops cross-jumping the two arms. Case: a 420-instruction N64 menu scroll handler, 7250 -> 2878 alone and needed for the match.",
+  "families": [
+    "m2c_cyclic_step_arms_shared_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<i>@IDENT@)\\s*-\\s*1\\s*;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)\\s*&\\s*0x8000\\s*\\)\\s*\\{(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)\\b(?P<a>@IDENT@)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;(?P<m2>(?:(?!\\b(?P=a)\\b)[\\s\\S])*?)\\b(?P<b>@IDENT@)\\s*=\\s*(?P=a)\\s*&\\s*-\\s*\\(\\s*(?P=a)\\s*<\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;(?P<m3>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)\\b(?P=b)\\b(?P<m4>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[\\s\\S])*?)\\b(?P=b)\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l1}{v} = {i} - 1;\n{l1}if ({v} < 0) {{mid}{v} = {i} + 1;{m2}if ({v} >= {n}) {\n{l1}{v} = 0;\n{l1}}{m3}{v}{m4}{v}",
+      "drop_unused": [
+        "t",
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_cyclic_step_arms_shared_index"
+  }
+}
