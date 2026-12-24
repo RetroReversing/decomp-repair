@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "max_zero_greater_spelling",
+  "description": "A clamp to zero written `x < 0 ? 0 : x` rewritten as the SDK macros' `MAX(x, 0)`, `x > 0 ? x : 0`. GCC 2.8 turns the second into a maximum computed once into a register (`bgez; move reg, $zero`), where the first distributes the following mask and shift into both arms. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a fill-rectangle builder with four clamped coordinates (the SDK's scissored fill rectangle): 3590 -> 0 with nothing else changed.",
+  "families": [
+    "max_zero_greater_spelling"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez",
+        "bgtz",
+        "blez",
+        "bltz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\((?P<x>[^()?;{}\\n]+?|[^()?;{}\\n]*\\([^()?;{}\\n]*\\)[^()?;{}\\n]*?)\\)\\s*<\\s*0\\s*\\?\\s*0\\s*:\\s*\\((?P=x)\\)\\)",
+      "replace": "(({x}) > 0 ? ({x}) : 0)"
+    },
+    {
+      "match": "\\(\\s*(?P<x>[^()?;{}=<>&|\\n]+?)\\s*<\\s*0\\s*\\)\\s*\\?\\s*0\\s*:\\s*(?P=x)(?![\\w.\\[(>-])",
+      "replace": "({x}) > 0 ? {x} : 0"
+    },
+    {
+      "match": "(?P<lead>\\(\\s*)(?P<x>[A-Za-z_][\\w.>\\-]*)\\s*<\\s*0\\s*\\?\\s*0\\s*:\\s*(?P=x)(?=\\s*\\))",
+      "replace": "{lead}{x} > 0 ? {x} : 0"
+    }
+  ],
+  "children": {
+    "all": "max_zero_greater_spelling"
+  }
+}

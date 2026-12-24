@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "fill_colour_halfword_local",
+  "description": "A packed RGBA5551 fill colour kept in a word local (`u32 c = ((r << 8) & 0xF800) | ((g << 3) & 0x7C0) | ((b >> 2) & 0x3E) | 1;`, later written as `(c << 16) | c`) declared `u16`. Every bit of the value is under 0xFFFF so the program is unchanged, while SN GCC 2.8.1 then ORs the last term into the value's own register and fills the branch delay slot the way the target does. -G0 -mips3 -O2 -mfp64, a fill-rectangle builder: 205 -> 0.",
+  "families": [
+    "fill_colour_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u32|s32|int|unsigned int)\\s+(?P<name>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]*&\\s*0x[Ff]800\\s*\\)[^;{}]*&\\s*0x7[Cc]0\\s*\\)[^;{}]*);",
+      "replace": "{lead}u16 {name} = {expr:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u32|s32|int|unsigned int)[ \\t]+(?P<name>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?\\b(?P=name)\\s*=\\s*[^;{}]*&\\s*0x[Ff]800\\s*\\)[^;{}]*&\\s*0x7[Cc]0\\s*\\)[^;{}]*;)",
+      "replace": "{lead}u16 {name};{mid}"
+    }
+  ],
+  "children": {
+    "all": "fill_colour_halfword_local"
+  }
+}
