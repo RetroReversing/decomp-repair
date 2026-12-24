@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "guarded_constant_stores_flag_local",
+  "description": "A guard that stores one small constant into two globals, where the target holds that constant in a saved register (`addiu $sN, $zero, K`, filling the branch's delay slot): a local set to the constant before the calls that precede the guard, stored from the local. Written as literals the constant gets $v1, and a later address then takes the saved register the constant had (SN GCC 2.8.1 -G0 -mips3 -O2, the end of an N64 bowling game's screen set-up, 90 -> 0).",
+  "families": [
+    "guarded_constant_stores_flag_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<c1>[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)\\n(?P<c2>[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)\\n(?P<head>(?P<li>[ \\t]*)if[ \\t]*\\([^{};\\n]*\\)[ \\t\\n]*\\{[ \\t]*\\n)(?P<i1>[ \\t]*)(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[1-9]);(?P<gap>[ \\t\\n]*)(?P<g2>@IDENT@)[ \\t]*=[ \\t]*(?P=k);",
+      "replace": "{li}__flag_{k} = {k};\n{c1}\n{c2}\n{head}{i1}{g1} = __flag_{k};{gap}{g2} = __flag_{k};",
+      "declare": "s32 __flag_{k};",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s[0-7], \\$zero, (0x)?{k}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c1>[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)\\n(?P<head>(?P<li>[ \\t]*)if[ \\t]*\\([^{};\\n]*\\)[ \\t\\n]*\\{[ \\t]*\\n)(?P<i1>[ \\t]*)(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[1-9]);(?P<gap>[ \\t\\n]*)(?P<g2>@IDENT@)[ \\t]*=[ \\t]*(?P=k);",
+      "replace": "{li}__flag_{k} = {k};\n{c1}\n{head}{i1}{g1} = __flag_{k};{gap}{g2} = __flag_{k};",
+      "declare": "s32 __flag_{k};",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s[0-7], \\$zero, (0x)?{k}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_constant_stores_flag_local",
+      "max": 4
+    }
+  }
+}
