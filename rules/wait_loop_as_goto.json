@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "wait_loop_as_goto",
+  "description": "A wait loop whose body is calls, `do { poll(); draw(); } while (!(FLAGS & 2));`, written as a label and a backward `goto` (`repair_wait: poll(); draw(); if (!(FLAGS & 2)) goto repair_wait;`). Same program. GCC 2.x's loop pass does not see a goto loop, so it hoists no address out of it: needed when the exit test goes through a local (`!((v = FLAGS) & 2)`), whose extra load made old_agbcc keep the flag's address in a saved register across the calls. A 706-instruction GBA screen (old_agbcc -mthumb-interwork -O2): 395 -> 0 as the last step.",
+  "families": [
+    "wait_loop_as_goto"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)do[ \\t]*\\{(?P<body>\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*(?:\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)?(?:\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)?(?:\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)?(?:\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)?(?:\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*)?)\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P<cond>[^;{}]*)\\)[ \\t]*;",
+      "replace": "repair_wait:\n{lead}{body:strip}\n{lead}if ({cond})\n{lead}    goto repair_wait;"
+    }
+  ],
+  "children": {
+    "all": "wait_loop_as_goto"
+  }
+}
