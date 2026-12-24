@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_pair_drop_then_flush_fenced",
+  "description": "A bit reader's buffer and count stored to their globals with the drop folded in (`G1 = buf >> K; G2 = count - K;`), where the target shifts and decrements the two registers first and then stores them: `buf >>= K; count -= K; do { G1 = buf; G2 = count; } while (0);` (gzip's DUMPBITS(K) before the write back, the stores in their own one-shot block). Taken only when neither local is named after the pair. Case: an N64 (SN GCC 2.8.1 -O2) inflate loop of 137 instructions, with the fence 60 -> 0.",
+  "families": [
+    "global_pair_drop_then_flush_fenced"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<b>@IDENT@)[ \\t]*>>[ \\t]*(?P<k>[1-9])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g2>@IDENT@)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*-[ \\t]*(?P=k)[ \\t]*;(?![\\s\\S]*\\b(?:(?P=b)|(?P=n))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "g1",
+              "g2",
+              "n"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^srl (?P<r>\\$\\w+), (?P=r), {k}\\naddiu (?P<s>\\$\\w+), (?P=s), -0x{k}\\nsw (?P=r), %lo\\({g1}\\)"
+        }
+      ],
+      "replace": "{lead}{b} >>= {k};\n{lead}{n} -= {k};\n{lead}do { {g1} = {b}; {g2} = {n}; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "global_pair_drop_then_flush_fenced"
+  }
+}
