@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "offset_test_and_range_member_share_double",
+  "description": "A condition that tests `E - K < C` and then a member twice against a range, `if (a->z - K < 0.0 && mid && p->x >= A && p->x < B) { body }`, written with one `f64` local holding first the difference and then the member: `v = a->z - K; if (v < 0.0 && mid) { v = p->x; if (v >= A && v < B) { body } }`. Same tests in the same order. One variable living across the blocks is allocated by GCC's global allocator, so the difference lands in the register the target subtracts in place (an 887-instruction N64 drawing routine, SN GCC 2.8.1 -O2: 320 -> 0).",
+  "families": [
+    "offset_test_and_range_member_share_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<e>[^;{}&|()\\n]+?)[ \\t]*-[ \\t]*(?P<k>\\d+\\.\\d+)[ \\t]*<[ \\t]*(?P<c>\\d+\\.\\d+)[ \\t]*&&[ \\t]*(?P<mid>[^;{}&|\\n]+?)[ \\t]*&&[ \\t]*(?P<m>[A-Za-z_]\\w*(?:->|\\.)\\w+)[ \\t]*(?P<ge>>=?)[ \\t]*(?P<lo>-?\\d+\\.\\d+)[ \\t]*&&[ \\t]*(?P=m)[ \\t]*(?P<le><=?)[ \\t]*(?P<hi>-?\\d+\\.\\d+)[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\n(?P=lead)\\}(?![ \\t\\n]*else\\b)",
+      "replace": "{lead}__repair_range_value = {e:strip} - {k};\n{lead}if (__repair_range_value < {c} && {mid:strip}) {\n{lead}    __repair_range_value = {m};\n{lead}    if (__repair_range_value {ge} {lo} && __repair_range_value {le} {hi}) {{body}\n{lead}    }\n{lead}}",
+      "declare": "f64 __repair_range_value;"
+    }
+  ],
+  "children": {
+    "all": "offset_test_and_range_member_share_double"
+  }
+}

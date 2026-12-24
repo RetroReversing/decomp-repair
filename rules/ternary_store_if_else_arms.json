@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ternary_store_if_else_arms",
-  "description": "A variable assigned a parenthesised conditional expression, `G = (c) ? a : b;` (m2c's spelling of a value picked on both paths), written as the if/else that stores it in each arm: `if (c) { G = a; } else { G = b; }`. Same stores on every path. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) cross-jumps the two arms' stores into one `sb` after the join, as the target shows it, but with the store after the join CSE no longer knows what the global holds, so later reads of it are loaded again (`lb $v1, %lo(G)($v1)` where the conditional expression keeps the stored value and sign-extends it with `sll`/`sra`). Case: a 751-instruction N64 race-setup routine whose colour index is picked by a mode test and then read for three calls' arguments: 865 -> 0 with the rest of the function in place. One child per site, and all sites in one.",
+  "description": "A variable assigned a parenthesised conditional expression, `G = (c) ? a : b;` (m2c's spelling of a value picked on both paths), written as the if/else that stores it in each arm: `if (c) { G = a; } else { G = b; }`. Same stores on every path. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) cross-jumps the two arms' stores into one `sb` after the join, as the target shows it, but with the store after the join CSE no longer knows what the global holds, so later reads of it are loaded again (`lb $v1, %lo(G)($v1)` where the conditional expression keeps the stored value and sign-extends it with `sll`/`sra`). Case: a 751-instruction N64 race-setup routine whose colour index is picked by a mode test and then read for three calls' arguments: 865 -> 0 with the rest of the function in place. One child per site, and all sites in one. The second site is the same for an element of an array, its condition written without parentheses, `flags[j] = c ? 1 : f(x);`: the if/else stores in each arm and the value is loaded again for the test that follows (an 887-instruction N64 drawing routine, SN GCC 2.8.1 -O2: 915 -> 0 with the rest in place).",
   "families": [
     "ternary_store_if_else_arms",
     "ternary_store_if_else_arms_one"
@@ -13,6 +13,10 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*\\((?P<cond>[^;{}?:\\n]+?)\\)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)[ \\t]*;",
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    {lhs} = {a:strip};\n{lead}} else {\n{lead}    {lhs} = {b:strip};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@[ \\t]*\\[[^\\]\\n;=]+\\])[ \\t]*=(?!=)[ \\t]*(?P<cond>[^;{}?:=(),\\n]+?(?:(?:==|!=|<=|>=)[^;{}?:=(),\\n]+?)?)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)[ \\t]*;",
       "replace": "{lead}if ({cond:strip}) {\n{lead}    {lhs} = {a:strip};\n{lead}} else {\n{lead}    {lhs} = {b:strip};\n{lead}}"
     }
   ],

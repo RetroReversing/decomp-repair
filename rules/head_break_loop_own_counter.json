@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "head_break_loop_own_counter",
+  "description": "A loop tested by a `break` at its head (`i = 0; while (1) { if (i >= n) { break; } ... }` or `for (i = 0; ; i++)`) given a counter of its own, in a block around it: `{ s32 i; ... }`. Offered only when the shared counter is not read after the loop before it is set again. The compiler then allocates that loop's counter apart from the other loops' one (an 887-instruction N64 drawing routine, SN GCC 2.8.1 -O2: the two such loops' counters sat in the target's $s4 and $s3, the others in $s0; 470 -> 0 with the rest in place).",
+  "families": [
+    "head_break_loop_own_counter",
+    "head_break_loop_own_counter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;\\n]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<open>while[ \\t]*\\([ \\t]*1[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*>=[^;{}\\n]+\\)[ \\t]*\\{\\s*break;\\s*\\})(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?P<t>s32|u32|int)"
+          }
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "replace": "{lead}{\n{lead}{type_of:t} {var};\n\n{lead}{var} = {init:strip};\n{lead}{open}{body}\n{lead}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>for[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*=[^;\\n]+;[ \\t]*;[^)\\n]*\\)[ \\t]*\\{)(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?P<t>s32|u32|int)"
+          }
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "replace": "{lead}{\n{lead}{type_of:t} {var};\n\n{lead}{open}{body}\n{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "head_break_loop_own_counter",
+    "each": {
+      "family": "head_break_loop_own_counter_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

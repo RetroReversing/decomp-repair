@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "counted_for_test_as_head_break",
+  "description": "A counted `for (i = INIT; i < BOUND; i++) { body }` loop written with its test as a `break` at the head, `for (i = INIT; ; i++) { if (i >= BOUND) { break; } body }`. Same iterations, `continue` still reaches the step. GCC does not rotate the loop: the test stays at the top with a `j` back to it instead of a copy at the bottom (an 887-instruction N64 drawing routine, SN GCC 2.8.1 -O2: two such loops, 1220 -> 0 with the rest in place).",
+  "families": [
+    "counted_for_test_as_head_break",
+    "counted_for_test_as_head_break_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;\\n]+?)[ \\t]*;[ \\t]*(?P=var)[ \\t]*<(?![<=])[ \\t]*(?P<bound>[^;\\n]+?)[ \\t]*;[ \\t]*(?P<step>(?P=var)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=var))[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({var} = {init:strip}; ; {step:strip}) {\n{lead}    if ({var} >= {bound:strip}) {\n{lead}        break;\n{lead}    }{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_test_as_head_break",
+    "each": {
+      "family": "counted_for_test_as_head_break_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
