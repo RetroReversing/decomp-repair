@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "word_half_member_block_copy",
+  "description": "A word and the halfword after it copied by two stores, `*(s32 *)d = *(s32 *)s; *(s16 *)(d + 4) = *(s16 *)(s + 4);`, where the target loads both into temporaries before it stores either (`lw $t0, 0(s); lh $t1, 4(s); sw; sh`): the one six byte block copy, `__builtin_memcpy((s32 *)(s32)d, (s32 *)(s32)s, 6);` (the casts through s32 keep GCC from seeing a byte pointer, which makes it `lwl`/`lwr`). When the draft stages both addresses in locals just before the copy (`d = A; s = B;`, often fenced with another statement in `do { } while (0);`) the addresses are written in the call. An N64 table refresh routine (SN GCC 2.8.1 -G0 -mips3 -O2): 245 -> 30 with the addresses inline and the fence opened, 0 after reload_temp_inline.",
+  "families": [
+    "word_half_member_block_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "do\\s*\\{\\s*(?P<stmt>[^;{}\\n]+;)\\s*(?P<d>@IDENT@) = (?P<de>[^;{}\\n]+);\\s*(?P<s>@IDENT@) = (?P<se>[^;{}\\n]+);\\s*\\}\\s*while\\s*\\(0\\);\\s*\\*\\([su]32 \\*\\) ?(?P=d) = \\*\\([su]32 \\*\\) ?(?P=s);\\s*\\*\\([su]16 \\*\\) ?\\((?P=d) \\+ 4\\) = \\*\\([su]16 \\*\\) ?\\((?P=s) \\+ 4\\);",
+      "where": [
+        {
+          "asm_matches": "lw\\s+\\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\n\\s*lhu?\\s+\\$\\w+, 0x4\\((?P=b)\\)"
+        },
+        {
+          "never_read_after": "s"
+        }
+      ],
+      "replace": "{stmt}\n__builtin_memcpy((s32 *)(s32)({de}), (s32 *)(s32)({se}), 6);"
+    },
+    {
+      "match": "(?P<d>@IDENT@) = (?P<de>[^;{}\\n]+);\\s*(?P<s>@IDENT@) = (?P<se>[^;{}\\n]+);(?!\\s*\\}\\s*while)\\s*\\*\\([su]32 \\*\\) ?(?P=d) = \\*\\([su]32 \\*\\) ?(?P=s);\\s*\\*\\([su]16 \\*\\) ?\\((?P=d) \\+ 4\\) = \\*\\([su]16 \\*\\) ?\\((?P=s) \\+ 4\\);",
+      "where": [
+        {
+          "asm_matches": "lw\\s+\\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\n\\s*lhu?\\s+\\$\\w+, 0x4\\((?P=b)\\)"
+        },
+        {
+          "never_read_after": "s"
+        }
+      ],
+      "replace": "__builtin_memcpy((s32 *)(s32)({de}), (s32 *)(s32)({se}), 6);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\([su]32 \\*\\) ?(?P<d>@IDENT@) = \\*\\([su]32 \\*\\) ?(?P<s>@IDENT@);\\s*\\*\\([su]16 \\*\\) ?\\((?P=d) \\+ 4\\) = \\*\\([su]16 \\*\\) ?\\((?P=s) \\+ 4\\);",
+      "where": [
+        {
+          "asm_matches": "lw\\s+\\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\n\\s*lhu?\\s+\\$\\w+, 0x4\\((?P=b)\\)"
+        }
+      ],
+      "replace": "{lead}__builtin_memcpy((s32 *)(s32){d}, (s32 *)(s32){s}, 6);"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "word_half_member_block_copy",
+      "max": 8
+    }
+  }
+}
