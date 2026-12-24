@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_alignment_tested_copy_arms_memcpy",
+  "description": "m2c's reading of a builtin `memcpy` of unknown alignment and constant length (GCC tests `(src | dst) & 3` at run time and writes an `lwl`/`swl` loop and an `lw`/`sw` loop): two four-word `M2C_FIELD` loops under that test, as two arms or with the first ending in `return;`, written back as the `__builtin_memcpy` they came from. The last site makes the empty loop that polls a field through `M2C_FIELD` read it `volatile`, in the same child: alone it changes no score until the address is held in a register. Gated on the target's `lwl`/`swl` path. Case: an N64 frame-buffer exchange, 108 instructions (SN GCC 2.8.1 -O2): the m2c draft scores 13835, this rule's child 1315, then 0 by indexed_symbol_records and symbol_address_local.",
+  "families": [
+    "m2c_alignment_tested_copy_arms_memcpy",
+    "m2c_alignment_tested_copy_arms_memcpy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<s>@IDENT@)\\s*\\|\\s*(?P<d>@IDENT@)\\s*\\)\\s*&\\s*3\\s*\\)\\s*\\{\\s*@IDENT@\\s*=\\s*(?P=s)\\s*\\+\\s*(?P<n>0x[0-9A-F]+|\\d+)\\s*;\\s*do\\s*\\{\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\([^;{}]*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*@IDENT@\\s*=\\s*(?P=s)\\s*\\+\\s*(?P=n)\\s*;\\s*do\\s*\\{\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\([^;{}]*\\)\\s*;\\s*\\}",
+      "replace": "{lead}__builtin_memcpy((void *) {d}, (void *) {s}, {n});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*(?P<s>@IDENT@)\\s*\\|\\s*(?P<d>@IDENT@)\\s*\\)\\s*&\\s*3\\s*\\)\\s*\\{\\s*@IDENT@\\s*=\\s*(?P=s)\\s*\\+\\s*(?P<n>0x[0-9A-F]+|\\d+)\\s*;\\s*do\\s*\\{\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=\\s*M2C_UNALIGNED32\\(\\s*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\([^;{}]*\\)\\s*;\\s*return\\s*;\\s*\\}\\s*@IDENT@\\s*=\\s*(?P=s)\\s*\\+\\s*(?P=n)\\s*;\\s*do\\s*\\{\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*M2C_FIELD\\(\\s*(?P=d)\\s*,[^;]*=[^;]*M2C_FIELD\\(\\s*(?P=s)\\s*,[^;]*;\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\([^;{}]*\\)\\s*;(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}__builtin_memcpy((void *) {d}, (void *) {s}, {n});"
+    },
+    {
+      "match": "(?P<lead>\\bdo\\s*\\{\\s*\\}\\s*while\\s*\\(\\s*M2C_FIELD\\(\\s*&?\\s*@IDENT@\\s*,\\s*)(?P<type>[su](?:8|16|32)\\s*\\*)",
+      "replace": "{lead}volatile {type}"
+    }
+  ],
+  "children": {
+    "all": "m2c_alignment_tested_copy_arms_memcpy",
+    "each": {
+      "family": "m2c_alignment_tested_copy_arms_memcpy_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
