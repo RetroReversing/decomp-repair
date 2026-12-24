@@ -68,8 +68,9 @@ pub fn arms_of(clean: &[char], opening: usize, end: usize) -> Option<Vec<Option<
             depth += 1;
         } else if c == '}' || c == ')' {
             depth -= 1;
-        } else if depth == 0 && clean[at..].starts_with(&cs("case")) && !is_word(clean[at - 1]) {
-            let colon = clean[at..].iter().position(|&x| x == ':')?;
+        } else if depth == 0 && clean[at..].starts_with(&cs("case")) && !is_word(clean[at - 1]) && !clean.get(at + 4).is_some_and(|&c| is_word(c)) {
+            // (a name that only starts with `case` took the next label's colon: an arm that ended before it began)
+            let colon = clean[at..end].iter().position(|&x| matches!(x, ':' | ';' | '{' | '}')).filter(|&c| clean[at + c] == ':')?;
             labels.push((true, at, at + colon + 1));
         } else if depth == 0 && default_re.match_at(slice_from(clean, at), 0).is_some() && !is_word(clean[at - 1]) {
             let colon = clean[at..].iter().position(|&x| x == ':')?;
