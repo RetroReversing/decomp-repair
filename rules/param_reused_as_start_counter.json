@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "param_reused_as_start_counter",
+  "families": [
+    "param_reused_as_start_counter"
+  ],
+  "description": "A local started from a parameter plus a constant and used as the running value, with the parameter itself read once more at the end (`p->top = y; line = y + 5; ... line += 10; ... p->height = line + 5 - y;`), written as the source that steps the parameter: the parameter takes the local's name, its start value is kept in a fresh local, and the constants are added by statements of their own (`start = line; p->top = line; line += 5; ... line += 5; p->height = line - start;`). The target copies the parameter's register (`move $fp, $s2; sh $s2, 0x24($s3); addiu $s2, $s2, 5`) and adds the last constant to the counter before the subtraction. The parameter must be named nowhere else, and the counter nowhere after the last store. SN GCC 2.8.1 -G0 -mips3 -O2, a 99-instruction N64 menu layout: 980 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 320,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<f>@IDENT@)\\s*=\\s*(?P<y>@IDENT@);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)\\s*=\\s*(?P=y)\\s*\\+\\s*(?P<k>\\d+|0x[0-9A-Fa-f]+);(?P<mid>[^\\x00]*?)\\n(?P<lead2>[ \\t]*)(?P<out>[^;{}=\\n]+?)\\s*=\\s*(?P=c)\\s*\\+\\s*(?P<k2>\\d+|0x[0-9A-Fa-f]+)\\s*-\\s*(?P=y);(?P<tail>[^\\x00]*)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{y}"
+          }
+        }
+      ],
+      "declare": "s32 __start_{y};",
+      "replace": "{lead}__start_{y} = {c};\n{lead}{p}->{f} = {c};\n{lead}{c} += {k};{mid}\n{lead2}{c} += {k2};\n{lead2}{out} = {c} - __start_{y};{tail}"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|int)[ \\t]+@SAME:c@;[ \\t]*\\n",
+      "replace": "",
+      "companion": true
+    },
+    {
+      "match": "(?P<t>\\b(?:s32|u32|int))[ \\t]+@SAME:y@\\b(?=\\s*[,)])",
+      "in": "signature",
+      "replace": "{t} {same:c}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "param_reused_as_start_counter",
+    "require_all_sites": true
+  }
+}
