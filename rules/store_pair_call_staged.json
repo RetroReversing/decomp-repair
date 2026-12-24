@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "store_pair_call_staged",
+  "description": "Two halfword members stored into a record and the record passed straight to a call (`p->x = A; p->y = B; f(p);`, repeated for each thing drawn), with both values read into `s16` locals before the first store. That is what a `static inline` setter with `s16` parameters compiles to: both sources load as halfwords (`lhu`) before the first `sh`, and the second store sits in the call's delay slot. Plain member stores load the second value after the first store, and word-sized locals load it with `lw`. Every such run of the body in one child, or one at a time. Case: N64 HUD drawer (SN GCC 2.8.1 -G0 -mips3 -O2), 2195 -> 0.",
+  "families": [
+    "store_pair_call_staged",
+    "store_pair_call_staged_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)(?P<op>->|\\.)(?P<first>@IDENT@)\\s*=\\s*(?P<a>(?:[^;{}()=+\\-]|\\+(?!\\+)|-(?!-))+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?:[^;{}()=+\\-]|\\+(?!\\+)|-(?!-))+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>&?(?P=obj))\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "second",
+            "from": [
+              "first"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{obj}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "first",
+            "type": "[su]16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "second",
+            "type": "[su]16"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s16 staged_{first} = {a};\n{lead}    s16 staged_{second} = {b};\n{lead}    {obj}{op}{first} = staged_{first};\n{lead}    {obj}{op}{second} = staged_{second};\n{lead}    {callee}({arg});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "store_pair_call_staged",
+    "each": {
+      "family": "store_pair_call_staged_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
