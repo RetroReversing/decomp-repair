@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "condition_flag_materialize",
+  "description": "A two-test condition written as a zeroed flag the second test sets: `if (A && B < C) S` becomes `f = 0; if (A) f = B < C; if (f) S`, as an inlined boolean helper compiles (a `move $vN, $zero` before the first branch and a `sltiu`/`slti` feeding the second), also from two nested ifs ending in a constant store (400 -> 0, SN GCC 2.8.1 -O2).",
+  "families": [
+    "and_condition_flag_materialize",
+    "and_condition_flag_materialize_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "slti",
+        "slt",
+        "sltu",
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:->|[^;{}()&|?]|@PARENS@)+?)\\s*&&\\s*(?P<b>(?:->|[^;{}()&|=<>!?]|@PARENS@)+?\\s*(?:==|!=|<=|>=|<(?!<)|>(?!>))\\s*(?:->|[^;{}()&|=<>!?]|@PARENS@)+?)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "replace": "{lead}{\n{lead}    int and_flag = 0;\n{lead}    if ({a}) {\n{lead}        and_flag = {b};\n{lead}    }\n{lead}    if (and_flag) {{body}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:->|[^;{}()&|?]|@PARENS@)+?)\\s*\\)\\s*\\{(?P<pre>[^{}]*;)\\s*if\\s*\\(\\s*(?P<b>(?:->|[^;{}()&|=<>!?]|@PARENS@)+?\\s*(?:==|!=|<=|>=|<(?!<)|>(?!>))\\s*(?:->|[^;{}()&|=<>!?]|@PARENS@)+?)\\s*\\)\\s*\\{\\s*(?P<store>@IDENT@\\s*=\\s*[0-9]+\\s*;)\\s*\\}\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{\n{lead}    int and_flag = 0;\n{lead}    if ({a}) {{pre}\n{lead}        and_flag = {b};\n{lead}    }\n{lead}    if (and_flag) {\n{lead}        {store}\n{lead}    }\n{lead}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "goto"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "and_condition_flag_materialize",
+    "each": {
+      "family": "and_condition_flag_materialize_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
