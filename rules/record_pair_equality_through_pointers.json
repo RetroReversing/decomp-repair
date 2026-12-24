@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "record_pair_equality_through_pointers",
+  "families": [
+    "record_pair_equality_through_pointers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 561,
+  "gate": [
+    {
+      "asm_has": [
+        "xor",
+        "bne",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<head>return\\s+|@IDENT@\\s*=\\s*)(?P<a>@IDENT@)\\.(?P<m>@IDENT@)\\s*==\\s*(?P<b>@IDENT@[\\w.>-]*[\\w])\\.(?P=m)\\s*&&\\s*(?P=a)\\.(?P<n>@IDENT@)\\s*==\\s*(?P=b)\\.(?P=n)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<rec>\\w+)"
+          }
+        }
+      ],
+      "declare": "{type_of:rec} *__left_{a}, *__right_{a};",
+      "replace": "{lead}__left_{a} = &{a};\n{lead}__right_{a} = &{b};\n{lead}{head}__left_{a}->{m} == __right_{a}->{m} && __left_{a}->{n} == __right_{a}->{n};"
+    }
+  ],
+  "children": {
+    "all": "record_pair_equality_through_pointers"
+  }
+}
