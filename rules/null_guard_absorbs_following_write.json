@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "null_guard_absorbs_following_write",
+  "description": "`if (P != NULL) { *P |= a; } *P &= b; if (C) { .. }` - a write through the guarded pointer (and the `if` after it) left below its null guard - moved into the guard: the target branches past all of it when P is null (`beqz` to the join after the later `if`, not to the write). Changes what a null P does, which the target's branch decides. Two sites: with the following `if` and without it. Case: a 376-instruction N64 scene drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 1430 before; with the loop-bound hoist and the symbol-address families the rest closes, without this it stops at 50.",
+  "families": [
+    "null_guard_absorbs_following_write",
+    "null_guard_absorbs_following_write_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>[A-Za-z_][\\w.\\[\\]\\->]*?)(?P<cmp>(?: != (?:NULL|0))?)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?P<write>\\n(?P=lead)\\*(?P=p)\\s*[&|^+\\-]?=[^;{}\\n]*;)(?P<tail>\\n(?P=lead)if @PARENS@ \\{@BODY@\\n(?P=lead)\\}(?!\\s*else\\b))",
+      "replace": "{lead}if ({p}{cmp}) {{body}{write}{tail}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>[A-Za-z_][\\w.\\[\\]\\->]*?)(?P<cmp>(?: != (?:NULL|0))?)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?P<write>\\n(?P=lead)\\*(?P=p)\\s*[&|^+\\-]?=[^;{}\\n]*;)",
+      "replace": "{lead}if ({p}{cmp}) {{body}{write}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "null_guard_absorbs_following_write",
+    "each": {
+      "family": "null_guard_absorbs_following_write_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
