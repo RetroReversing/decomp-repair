@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "tile_index_parts_base_locals",
+  "families": [
+    "tile_index_parts_base_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "description": "An element of a two-dimensional table addressed by hand, `p = ((v >> 4) * K) + (r * K2) + SYM;`, whose low nibble `(v & 0xF)` is used by a later statement: the shifted index, the nibble and the table's address each held in a local declared together in a block around those statements (`{ s32 i = v >> 4; s32 s = v & 0xF; u8 *base = (u8 *) SYM; p = (i * K) + (r * K2) + base; ... s ... }`). Same values. SN GCC 2.8.1 then masks the nibble before it loads the table's address, so the target has `andi $t0, $t0, 0xF; lui $a1, %hi(SYM)` with the address in its own register and `addu $v1, $a0, $a1`; the three steps only pay off together. Case: a 62-instruction N64 tile loader (sn-n64-281 -G0 -mips3 -O2), from m2c's draft: 620 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P<idx>\\(\\s*\\(s32\\)\\s*\\(\\s*(?P<v>@IDENT@)\\s*<<\\s*0x10\\s*\\)\\s*>>\\s*0x14\\s*\\))\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*(?P<other>\\(\\s*@IDENT@\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*\\+\\s*(?P<sym>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?)(?<=[;}])(?P<head>\\s*[^\\s{};][^{};]*?)\\(\\s*(?P<v2>@IDENT@)\\s*&\\s*0xF\\s*\\)(?P<after>[^{};]*;)",
+      "where": [
+        {
+          "group_equals_any": {"group": "v2", "of": ["v"]}
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({sym}\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __tile_index = {idx};\n{lead}    s32 __tile_sub = {v} & 0xF;\n{lead}    u8 *__tile_base = (u8 *) {sym};\n\n{lead}    {p} = (__tile_index * {k}) + {other} + __tile_base;{mid}{head}__tile_sub{after}\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(\\s*(?P<idx>\\(?\\s*(?P<v>@IDENT@)\\s*>>\\s*4\\s*\\)?)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*(?P<other>\\(\\s*@IDENT@\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*\\+\\s*(?P<sym>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?)(?<=[;}])(?P<head>\\s*[^\\s{};][^{};]*?)\\(\\s*(?P<v2>@IDENT@)\\s*&\\s*0xF\\s*\\)(?P<after>[^{};]*;)",
+      "where": [
+        {
+          "group_equals_any": {"group": "v2", "of": ["v"]}
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({sym}\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __tile_index = {idx};\n{lead}    s32 __tile_sub = {v} & 0xF;\n{lead}    u8 *__tile_base = (u8 *) {sym};\n\n{lead}    {p} = (__tile_index * {k}) + {other} + __tile_base;{mid}{head}__tile_sub{after}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "tile_index_parts_base_locals"
+  }
+}
