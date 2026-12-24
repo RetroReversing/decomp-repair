@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "early_field_read_temp_in_run",
+  "description": "A field read into a temporary ahead of two sibling updates and stored last (`t = F(h, k); F(h, a) = ..; F(h, b) = ..; F(h, k) = t - x + y;`, a draft's copy of the order the scheduler produced) written as the plain update between the two siblings, in the run's field order. N64, SN GCC 2.8.1 -G0 -mips3 -O2: a 70-instruction chunk relocator, 255 -> 235, then 0 with the guarded loop and element pointer rules.",
+  "families": [
+    "early_field_read_temp_in_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<m>@IDENT@)\\((?P<h>@IDENT@), (?P<off>0x[0-9A-Fa-f]+)\\);[ \\t]*\\n(?P<a>[ \\t]*(?P=m)\\((?P=h), 0x[0-9A-Fa-f]+\\) = [^;{}\\n]*;[ \\t]*\\n)(?P<b>[ \\t]*(?P=m)\\((?P=h), 0x[0-9A-Fa-f]+\\) = [^;{}\\n]*;[ \\t]*\\n)[ \\t]*(?P=m)\\((?P=h), (?P=off)\\) = (?P=t)(?P<rest>[^;{}\\n]*);[ \\t]*\\n",
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{a}{lead}{m}({h}, {off}) = {m}({h}, {off}){rest};\n{b}"
+    }
+  ],
+  "children": {
+    "all": "early_field_read_temp_in_run"
+  }
+}

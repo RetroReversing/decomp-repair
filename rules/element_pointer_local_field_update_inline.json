@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "element_pointer_local_field_update_inline",
+  "description": "m2c's element pointer local (`rec = BASE + (i << K); FIELD(rec, off) = FIELD(rec, off) - x + y;`, through a field macro) written straight in the update as `FIELD(BASE + i * (1 << K), off)`. Each half alone leaves the two address sums' operand order wrong; together they give the target's `addu $v1,$a0,$v1` and `addu $a0,$a0,$v0`. N64, SN GCC 2.8.1 -G0 -mips3 -O2: a 70-instruction chunk relocator, 25 -> 0.",
+  "families": [
+    "element_pointer_local_field_update_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<base>[^;=\\n]+?) \\+ \\((?P<i>@IDENT@) << 2\\);[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)\\((?P=r), (?P<off>[^,()\\n]+)\\) = (?P=m)\\((?P=r), (?P=off)\\)(?P<rest>[^;{}\\n]*);",
+      "must_vanish": [
+        "r"
+      ],
+      "replace": "{lead}{m}({base} + {i} * 4, {off}) = {m}({base} + {i} * 4, {off}){rest};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<base>[^;=\\n]+?) \\+ \\((?P<i>@IDENT@) << 3\\);[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)\\((?P=r), (?P<off>[^,()\\n]+)\\) = (?P=m)\\((?P=r), (?P=off)\\)(?P<rest>[^;{}\\n]*);",
+      "must_vanish": [
+        "r"
+      ],
+      "replace": "{lead}{m}({base} + {i} * 8, {off}) = {m}({base} + {i} * 8, {off}){rest};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<base>[^;=\\n]+?) \\+ \\((?P<i>@IDENT@) << 4\\);[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)\\((?P=r), (?P<off>[^,()\\n]+)\\) = (?P=m)\\((?P=r), (?P=off)\\)(?P<rest>[^;{}\\n]*);",
+      "must_vanish": [
+        "r"
+      ],
+      "replace": "{lead}{m}({base} + {i} * 16, {off}) = {m}({base} + {i} * 16, {off}){rest};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<base>[^;=\\n]+?) \\+ \\((?P<i>@IDENT@) << 5\\);[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)\\((?P=r), (?P<off>[^,()\\n]+)\\) = (?P=m)\\((?P=r), (?P=off)\\)(?P<rest>[^;{}\\n]*);",
+      "must_vanish": [
+        "r"
+      ],
+      "replace": "{lead}{m}({base} + {i} * 32, {off}) = {m}({base} + {i} * 32, {off}){rest};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<base>[^;=\\n]+?) \\+ \\((?P<i>@IDENT@) << 6\\);[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)\\((?P=r), (?P<off>[^,()\\n]+)\\) = (?P=m)\\((?P=r), (?P=off)\\)(?P<rest>[^;{}\\n]*);",
+      "must_vanish": [
+        "r"
+      ],
+      "replace": "{lead}{m}({base} + {i} * 64, {off}) = {m}({base} + {i} * 64, {off}){rest};"
+    }
+  ],
+  "children": {
+    "all": "element_pointer_local_field_update_inline"
+  }
+}
