@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "ternary_argument_local_before_step",
+  "description": "A counter step followed by a call with an argument chosen by `?:` from a comparison (`y += 14; f(p, (i == s->sel) ? 5 : 0, y);`), written with the choice in a block local set before the step (`{ int sel = (i == s->sel) ? 5 : 0; y += 14; f(p, sel, y); }`). KMC GCC and SN GCC 2.8.1 -O2 expand the written order: the choice's compare and branch then come before the step's `addiu`, as in the target (`bne; move $a1, $zero; addiu $a1, $zero, 5; addiu $v0, $s2, 0xe`), where the ternary in the argument list puts the step first. The stepped name must be an integer declared in the function and differ from everything the choice reads, and both arms are literals, so the program is unchanged. An N64 list menu drawer, SN GCC 2.8.1 -O2: 860 -> 0.",
+  "families": [
+    "ternary_argument_local_before_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*(?P<sign>[+\\-])=[ \\t]*(?P<n>[0-9][0-9A-Fa-fx]*);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<head>[^;?:(){}\\n]*,[ \\t]*)\\(?(?P<l>[A-Za-z_][A-Za-z0-9_>.\\-]*)[ \\t]*(?P<op>==|!=)[ \\t]*(?P<r>[A-Za-z0-9_][A-Za-z0-9_>.\\-]*)\\)?[ \\t]*\\?[ \\t]*(?P<a>-?[0-9][0-9A-Fa-fx]*)[ \\t]*:[ \\t]*(?P<b>-?[0-9][0-9A-Fa-fx]*)(?P<tail>,[^;?{}\\n]*)\\);[ \\t]*$",
+      "replace": "{lead}{ int sel = ({l} {op} {r}) ? {a} : {b};\n{lead}{x} {sign}= {n};\n{lead}{f}({head}sel{tail}); }",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "l",
+              "r"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ternary_argument_local_before_step",
+      "max": 8
+    }
+  }
+}
