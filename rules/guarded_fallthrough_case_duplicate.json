@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guarded_fallthrough_case_duplicate",
+  "description": "A switch case that leaves on a guard and otherwise falls into the next case (`case 1: if (mode != 1) { break; } case 4: BODY break;`), written as two cases that each have the body, the first under the reversed test (`case 1: if (mode == 1) { BODY } break; case 4: BODY break;`). Same meaning. GCC cross-jumps the two copies into one run, so the jump table still enters it from both labels, but before that the flow pass counts every read twice: the address of a global read in the body gains references and takes an earlier call-saved register, which moves the register of each value behind it. Case: a 520-instruction N64 message screen (SN GCC 2.8.1 -O2) with a button poll in a `do` loop, 1025 -> 0.",
+  "families": [
+    "guarded_fallthrough_case_duplicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)case (?P<first>\\w+):[ \\t]*\\n(?P<in2>[ \\t]*)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*!=\\s*(?P<value>-?\\w+)\\s*\\)\\s*\\{\\s*break;\\s*\\}[ \\t]*\\n(?P=ind)case (?P<second>\\w+):[ \\t]*\\n(?P<body>[\\s\\S]+?\\n)(?P=in2)break;(?=[ \\t]*\\n[ \\t]*(?:case\\b|default\\b|\\}))",
+      "replace": "{ind}case {first}:\n{in2}if ({var} == {value}) {\n{body}{in2}}\n{in2}break;\n{ind}case {second}:\n{body}{in2}break;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)case (?P<first>\\w+):[ \\t]*\\n(?P<in2>[ \\t]*)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*==\\s*(?P<value>-?\\w+)\\s*\\)\\s*\\{\\s*break;\\s*\\}[ \\t]*\\n(?P=ind)case (?P<second>\\w+):[ \\t]*\\n(?P<body>[\\s\\S]+?\\n)(?P=in2)break;(?=[ \\t]*\\n[ \\t]*(?:case\\b|default\\b|\\}))",
+      "replace": "{ind}case {first}:\n{in2}if ({var} != {value}) {\n{body}{in2}}\n{in2}break;\n{ind}case {second}:\n{body}{in2}break;"
+    }
+  ],
+  "children": {
+    "all": "guarded_fallthrough_case_duplicate"
+  }
+}
