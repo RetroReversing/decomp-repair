@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "fence_after_address_table",
+  "description": "A two-entry table filled with two addresses (`titles[0] = A; titles[1] = B;`), followed by an empty `do { } while (0);` as a debug statement leaves behind: without it SN's GCC scheduler loads the next statement's global address before the last store (`lui $v1, %hi(players)` then `sw $v0, 0x144($sp)`), with it the store comes first as in the target. It changes nothing the program does. SN N64 gcc -O2, a 569-instruction stats screen: 60 -> 0 as the last step.",
+  "families": [
+    "fence_after_address_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[0\\][ \\t]*=[ \\t]*(?P<s>@IDENT@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\[1\\][ \\t]*=[ \\t]*(?P<t>@IDENT@);[ \\t]*(?=\\n(?![ \\t]*do\\b))",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "b",
+            "of": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a}[0] = {s};\n{lead}{b}[1] = {t};\n{lead}do { } while (0);"
+    }
+  ],
+  "children": {
+    "all": "fence_after_address_table"
+  }
+}
