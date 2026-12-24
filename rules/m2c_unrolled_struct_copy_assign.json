@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "m2c_unrolled_struct_copy_assign",
+  "description": "m2c's draft of a large record assignment GCC expands as a block move: an alignment test with two unrolled 16-byte loops (`M2C_UNALIGNED32` words if either pointer is misaligned, `(s32)` words if not) followed by up to three tail words, and the loop of a word-aligned copy that keeps its first two words in temporaries. Each is written back as the `memcpy` GCC expands it from (the aligned one as a block-scoped record of words; the temporaries reloaded from the last 16 bytes, so later reads keep their values). Case: an N64 save-record copy, 75 instructions (SN GCC 2.8.1 -O2): the saved best 1085, this rule on m2c's draft with the call's unused arguments then dropped 0.",
+  "families": [
+    "m2c_unrolled_struct_copy_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\(s32\\) (?P<s>@IDENT@) \\| \\(s32\\) (?P<d>@IDENT@)\\) & 3\\) \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\)\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P<base>@IDENT@) \\+ (?P<n>0x[0-9A-F]+)\\)?\\);\\s*\\}\\s*else \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P=base) \\+ (?P=n)\\)?\\);\\s*\\}\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\)\\);",
+      "nearest": "^[ \\t]*{s} = \\(?{base} \\+ (?P<k>0x[0-9A-F]+)\\)?;",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}memcpy({d}, {s}, {n} - {k} + 12);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\(s32\\) (?P<s>@IDENT@) \\| \\(s32\\) (?P<d>@IDENT@)\\) & 3\\) \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\)\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P<base>@IDENT@) \\+ (?P<n>0x[0-9A-F]+)\\)?\\);\\s*\\}\\s*else \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P=base) \\+ (?P=n)\\)?\\);\\s*\\}\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\)\\);(?![ \\t]*\\n[ \\t]*M2C_FIELD\\([^\\n]*= M2C_UNALIGNED32)",
+      "nearest": "^[ \\t]*{s} = \\(?{base} \\+ (?P<k>0x[0-9A-F]+)\\)?;",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}memcpy({d}, {s}, {n} - {k} + 8);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\(s32\\) (?P<s>@IDENT@) \\| \\(s32\\) (?P<d>@IDENT@)\\) & 3\\) \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\)\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P<base>@IDENT@) \\+ (?P<n>0x[0-9A-F]+)\\)?\\);\\s*\\}\\s*else \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P=base) \\+ (?P=n)\\)?\\);\\s*\\}\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);(?![ \\t]*\\n[ \\t]*M2C_FIELD\\([^\\n]*= M2C_UNALIGNED32)",
+      "nearest": "^[ \\t]*{s} = \\(?{base} \\+ (?P<k>0x[0-9A-F]+)\\)?;",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}memcpy({d}, {s}, {n} - {k} + 4);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\(s32\\) (?P<s>@IDENT@) \\| \\(s32\\) (?P<d>@IDENT@)\\) & 3\\) \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\)\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\)\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P<base>@IDENT@) \\+ (?P<n>0x[0-9A-F]+)\\)?\\);\\s*\\}\\s*else \\{\\s*do \\{\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != \\(?(?P=base) \\+ (?P=n)\\)?\\);\\s*\\}(?![ \\t]*\\n[ \\t]*M2C_FIELD\\([^\\n]*= M2C_UNALIGNED32)",
+      "nearest": "^[ \\t]*{s} = \\(?{base} \\+ (?P<k>0x[0-9A-F]+)\\)?;",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}memcpy({d}, {s}, {n} - {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{\\s*(?P<t1>@IDENT@) = M2C_FIELD\\((?P<s>@IDENT@), s32 \\*, 0\\);\\s*(?P<t2>@IDENT@) = M2C_FIELD\\((?P=s), [^,()\\n]+, 4\\);\\s*M2C_FIELD\\((?P<d>@IDENT@), s32 \\*, 0\\) = (?P=t1);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 4\\) = (?P=t2);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 8\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 8\\);\\s*M2C_FIELD\\((?P=d), [^,()\\n]+, 0xC\\) = (?:\\(s32\\) )?M2C_FIELD\\((?P=s), [^,()\\n]+, 0xC\\);\\s*(?P=s) \\+= 0x10;\\s*(?P=d) \\+= 0x10;\\s*\\}\\s*while \\((?P=s) != (?P<e>@IDENT@)\\);",
+      "nearest": "^[ \\t]*{s} = \\(?(?P<base>@IDENT@) \\+ (?P<k>0x[0-9A-F]+)\\)?;\\s*{e} = \\(?(?P=base) \\+ (?P<n>0x[0-9A-F]+)\\)?;",
+      "where": [
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{lead}{ typedef struct { s32 w[({n} - {k}) / 4]; } __block_{d}; *(__block_{d} *) {d} = *(__block_{d} *) {s}; }\n{lead}{t1} = *(s32 *) ((char *) {e} - 0x10);\n{lead}{t2} = *(s32 *) ((char *) {e} - 0xC);"
+    }
+  ],
+  "children": {
+    "all": "m2c_unrolled_struct_copy_assign"
+  }
+}
