@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "element_copy_source_exchange",
+  "description": "An array element copied into another just before a second element is stored into a further slot through an inline accessor (`d = a[j].m; out[0] = (void *) (get(a));`): the two sources exchanged, each read written directly. The compiler loads the two slots in written order, so only which slot each reads differs (SN GCC 2.8.1 -G0 -mips3 -O2, the list iterators of an N64 bowling game's screen set-up, 2 -> 0).",
+  "families": [
+    "element_copy_source_exchange"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "return[ \\t]+(?P<p>@IDENT@)\\[(?P<k>[0-9]+)\\]\\.(?P<n>@IDENT@);",
+      "replace": "return  {p}[{k}].{n};",
+      "companion": true
+    },
+    {
+      "match": "^(?P<li>[ \\t]*)(?P<d>@IDENT@\\[[0-9]+\\]\\.@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)\\[(?P<j>[0-9]+)\\]\\.(?P<m>@IDENT@);[ \\t]*\\n(?P<o>[ \\t]*@IDENT@\\[[0-9]+\\][ \\t]*=[ \\t]*\\(void \\*\\) )\\((?P<h>@IDENT@)\\((?P=a)\\)\\);",
+      "replace": "{li}{d} = {a}[{same:k}].{m};\n{o}({a}[{j}].{m});"
+    }
+  ],
+  "children": {
+    "all": "element_copy_source_exchange",
+    "require_all_sites": true
+  }
+}
