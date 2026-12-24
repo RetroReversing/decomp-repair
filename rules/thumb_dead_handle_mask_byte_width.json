@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_dead_handle_mask_byte_width",
+  "families": ["thumb_dead_handle_mask_byte_width"],
+  "archs": ["arm"],
+  "order": 122,
+  "sites": [
+    {
+      "match": "if[ \\t]*\\([ \\t]*\\([ \\t]*u16[ \\t]*\\)[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?(?P<v>@IDENT@)[ \\t]*&[ \\t]*0x10000[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "replace": "if ((u8)(u32){v} & 0x100) {v} = 0;"
+    },
+    {
+      "match": "if[ \\t]*\\([ \\t]*\\([ \\t]*u16[ \\t]*\\)[ \\t]*(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?(?P<v>@IDENT@)[ \\t]*&[ \\t]*0x10000[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "in": "helpers",
+      "replace": "if ((u8)(u32){v} & 0x100) {v} = 0;"
+    }
+  ],
+  "children": {
+    "each": {"family": "thumb_dead_handle_mask_byte_width", "max": 8}
+  }
+}
