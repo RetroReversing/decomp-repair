@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "element_address_array_base_local",
-  "description": "An element's address taken through a local holding the array's base (`base = D; p = &base[i];`): GCC 2.8 then loads the base with `lui; addiu` before the index and adds it as the second operand (395 -> 0 and 820 -> 50 before a web split, SN GCC 2.8.1 -O2).",
+  "description": "An element's address taken through a local holding the array's base (`base = D; p = &base[i];`): GCC 2.8 then loads the base with `lui; addiu` before the index and adds it as the second operand (395 -> 0 and 820 -> 50 before a web split, SN GCC 2.8.1 -O2). An array of pointers too (`T **slot = &table[i];`, 60 -> 0 on a 91-instruction N64 function).",
   "families": [
     "element_address_array_base_local",
     "element_address_array_base_local_one"
@@ -19,16 +19,16 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<type>(?!return\\b|else\\b)@IDENT@)\\s*\\*\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<cast>\\([^;{}()]*\\*+\\s*\\)\\s*)?&\\s*(?P<arr>@IDENT@)\\s*\\[\\s*(?P<idx>[A-Za-z_][A-Za-z_0-9]*)\\s*\\]\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?!return\\b|else\\b)@IDENT@)\\s*(?P<stars>\\*+)\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<cast>\\([^;{}()]*\\*+\\s*\\)\\s*)?&\\s*(?P<arr>@IDENT@)\\s*\\[\\s*(?P<idx>[A-Za-z_][A-Za-z_0-9]*)\\s*\\]\\s*;",
       "where": [
         {
           "declared_as": {
             "group": "arr",
-            "type": "[A-Za-z_][A-Za-z_0-9 ]*\\s*\\[[0-9A-Za-z_ ]*\\]"
+            "type": "[A-Za-z_][A-Za-z_0-9 *]*\\s*\\[[0-9A-Za-z_ ]*\\]"
           }
         }
       ],
-      "replace": "{lead}__typeof__({arr}[0]) *{var}_base = {arr};\n{lead}{type} *{var} = {cast}&{var}_base[{idx}];"
+      "replace": "{lead}__typeof__({arr}[0]) *{var}_base = {arr};\n{lead}{type} {stars}{var} = {cast}&{var}_base[{idx}];"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<cast>\\([^;{}()]*\\*+\\s*\\)\\s*)?&\\s*(?P<arr>@IDENT@)\\s*\\[\\s*(?P<idx>[A-Za-z_][A-Za-z_0-9]*)\\s*\\]\\s*;",
@@ -36,7 +36,7 @@
         {
           "declared_as": {
             "group": "arr",
-            "type": "[A-Za-z_][A-Za-z_0-9 ]*\\s*\\[[0-9A-Za-z_ ]*\\]"
+            "type": "[A-Za-z_][A-Za-z_0-9 *]*\\s*\\[[0-9A-Za-z_ ]*\\]"
           }
         }
       ],
