@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "zero_store_before_else_if_into_arms",
+  "description": "A zero store before an `if` / `else if` / `else` chain whose last arm assigns the same local before reading it, written at the head of the first two arms instead: `v = 0; if (A) { x; } else if (B) { y; } else { v = 1; }` as `if (A) { v = 0; x; } else if (B) { v = 0; y; } else { v = 1; }`. Same program. GCC then puts the store after the test's call and into the branch's delay slot. constant_init_into_both_arms does this only for a plain `if`/`else`. A retry prompt in an N64 game (sn-n64-281 -O2 -mfp64): 160 -> 0.",
+  "families": [
+    "zero_store_before_else_if_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>\\w+)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\((?P<c>(?:(?!\\b(?P=v)\\b)[^\\n{}])*)\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P<a>(?:(?!\\b(?P=v)\\b)(?!\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P=lead)\\}[ \\t]*else if\\s*\\((?P<c2>(?:(?!\\b(?P=v)\\b)[^\\n{}])*)\\)[ \\t]*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?P=v)\\b)(?!\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<tail>(?:(?!\\b(?P=v)\\b)(?!\\n(?P=lead)\\})[\\s\\S])*?\\b(?P=v)\\s*=[^=])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{ind}{v} = 0;\n{ind}{a}{lead}} else if ({c2:strip}) {\n{ind}{v} = 0;\n{b}{lead}} else {\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "zero_store_before_else_if_into_arms"
+  }
+}
