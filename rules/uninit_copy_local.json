@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "uninit_copy_local",
-  "description": "A local the code reads before it ever writes, initialised from a second, never-set local (`float a;` -> `float a_start; float a = a_start;`): agbcc keeps the copy (`adds r6, r4, #0` out of a register nothing wrote), which no plain declaration gives.",
+  "description": "A local whose first use after its declaration is a read, initialised from a second, never-set local (`float a;` -> `float a_start; float a = a_start;`): agbcc keeps the copy (`adds r6, r4, #0` out of a register nothing wrote), which no plain declaration gives. A first use that is `a = ...`, `&a` or `for (a = ...` gets no child.",
   "families": [
     "uninit_copy_local"
   ],
@@ -11,7 +11,7 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]+)(?P<type>float|f32|s32|u32|int)[ \\t]+(?P<var>@IDENT@)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]+)(?P<type>float|f32|s32|u32|int)[ \\t]+(?P<var>@IDENT@)[ \\t]*;(?=(?:(?!(?<![\\w.>])(?P=var)\\b)[\\s\\S])*?(?<!&)(?<!& )(?<![\\w.>])(?P=var)\\b(?=\\s*(?:[),;?:\\]<>*/%|^&]|==|!=|\\+(?!\\+)|-(?!-|>)|\\+\\+|--)))",
       "replace": "{lead}{type} {var}_start;\n{lead}{type} {var} = {var}_start;"
     }
   ],
