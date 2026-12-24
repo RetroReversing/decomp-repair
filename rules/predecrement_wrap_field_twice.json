@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "predecrement_wrap_field_twice",
+  "description": "A halfword field stepped down and wrapped, spelled as m2c draws its two stores (`n = p->count; t = p->f - 1; w = (s32) (t + n) % n; p->f = (u16) t; p->f = (u16) w;` with `t` an `s16`), written as the two updates of the field: `p->f--; p->f = ((s16) p->f + n) % n;`. KMC and SN GCC keep the decremented value in the load's register and store it in the jump's delay slot (`lhu $a2; addiu $a2, -1; .. j; sh $a2`), then the remainder with the next call; the scratch locals give other registers and leave the first store behind the division. Case: a 264-instruction N64 popup menu handler (SN GCC 2.8.1 -O2), the cursor's step up through its list. The one-shot `do { f(); } while (0);` a search left round the call after it is opened in the same child: either edit alone is worse.",
+  "families": [
+    "predecrement_wrap_field_twice"
+  ],
+  "sites": [
+    {
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lv}--;\n{lv} = ((s16) {lv} + {nexpr}) % {nexpr};",
+      "match": "(?P<n>@IDENT@)\\s*=\\s*(?P<nexpr>[^;={}]+?(?:->|\\.)\\s*@IDENT@\\)*)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<lv>[^;=]+?)\\s*-\\s*1\\s*;\\s*(?P<w>@IDENT@)\\s*=\\s*(?:\\(s32\\)\\s*)?\\(\\s*(?P=t)\\s*\\+\\s*(?P=n)\\s*\\)\\s*%\\s*(?P=n)\\s*;\\s*(?P=lv)\\s*=\\s*\\(u16\\)\\s*(?P=t)\\s*;\\s*(?P=lv)\\s*=\\s*\\(u16\\)\\s*(?P=w)\\s*;"
+    },
+    {
+      "match": "do\\s*\\{\\s*(?P<call>@IDENT@\\([^;{}]*\\)\\s*;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [],
+      "replace": "{call}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "predecrement_wrap_field_twice"
+  },
+  "archs": [
+    "mips"
+  ]
+}

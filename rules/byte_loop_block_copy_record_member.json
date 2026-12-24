@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "byte_loop_block_copy_record_member",
+  "description": "A hand-written copy of a block between two offsets of one global, sixteen bytes a pass through an inner byte loop (`d = (u8 *) &S + A; s = (u8 *) &S + B; e = (u8 *) &S + E; do { i = 0; while (1) { if (i < 16) { d[i] = s[i]; i++; } else { break; } } s += 0x10; d += 0x10; } while (s != e);`), written as the assignment of one record member to another. The target's `lwl`/`swl` path beside an `lw`/`sw` one is GCC's copy of a byte-aligned record with its alignment test at run time; the members reached through the record keep the symbol in one base register with both offsets added to it (`addiu $a0, $a1, 0x2e; addiu $v1, $a1, 0x2ee`), where casts of `(u8 *) &S + A` fold each address into a symbol of its own. Case: a 264-instruction N64 popup menu handler (SN GCC 2.8.1 -O2), a pin-record restore.",
+  "families": [
+    "byte_loop_block_copy_record_member"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "where": [],
+      "replace": "typedef struct { u8 b[{c} - {b}]; } repair_copy_block;\n((struct { u8 pad[{a}]; repair_copy_block v; } *) &{sym})->v = ((struct { u8 pad[{b}]; repair_copy_block v; } *) &{sym})->v;",
+      "match": "u8\\s*\\*\\s*(?P<d>@IDENT@)\\s*=\\s*\\(u8\\s*\\*\\)\\s*&\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<a>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*u8\\s*\\*\\s*(?P<s>@IDENT@)\\s*=\\s*\\(u8\\s*\\*\\)\\s*&\\s*(?P=sym)\\s*\\+\\s*(?P<b>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*u8\\s*\\*\\s*(?P<e>@IDENT@)\\s*=\\s*\\(u8\\s*\\*\\)\\s*&\\s*(?P=sym)\\s*\\+\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*do\\s*\\{\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=i)\\s*<\\s*16\\s*\\)\\s*\\{\\s*(?P=d)\\[(?P=i)\\]\\s*=\\s*(?P=s)\\[(?P=i)\\]\\s*;\\s*(?P=i)\\+\\+\\s*;\\s*\\}\\s*else\\s*\\{\\s*break\\s*;\\s*\\}\\s*\\}\\s*(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\)\\s*;"
+    }
+  ],
+  "children": {
+    "all": "byte_loop_block_copy_record_member"
+  },
+  "archs": [
+    "mips"
+  ]
+}
