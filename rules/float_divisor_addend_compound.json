@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "float_divisor_addend_compound",
+  "description": "A quotient by an `f32` local plus a literal (`x = n / (d + 1.0f);`, `d` not read again) with the sum made in the local first (`d += 1.0f; x = n / d;`). GCC 2.7.2 -g leaves a different gap between the literal's load and the next `mul.s`: the sum is its own statement, so the hazard nop the target has is emitted. Case: a 258-instruction N64 proximity-sound function (gcc-2.7.2-kmc -O2 -g), 100 -> 0.",
+  "families": [
+    "float_divisor_addend_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<num>[^;\\n]+?)[ \\t]*/[ \\t]*\\([ \\t]*(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>\\d+\\.\\d*f)[ \\t]*\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(f32|float)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "num",
+            "word": "{d}"
+          }
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "replace": "{ind}{d} += {k};\n{ind}{x} = {num} / {d};"
+    }
+  ],
+  "children": {
+    "all": "float_divisor_addend_compound"
+  }
+}
