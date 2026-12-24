@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "global_pointer_member_load_after_stores",
+  "description": "A global pointer read through `->` (`D->tex`) that the target loads after stores through another pointer, where the draft's load is hoisted above them: read as the only member of a record at its own address, `((struct { __typeof__(D) p; } *) &D)->p->tex` (the source declared `extern T *D[]` and read `D[0]`, or kept the pointer in a record). A plain scalar global cannot alias a store to a struct member, so KMC GCC 2.7.2 schedules its load ahead of a display list's first words; as a member it may alias, and the load stays behind them. The program is the same. A compiler without __typeof__ rejects the child. Case: a 569-instruction N64 ribbon drawer (KMC GCC 2.7.2 -O2 -g): 1290 -> 30 (with the local narrowed and the scale written as a conditional, 0).",
+  "families": [
+    "global_pointer_member_load_after_stores",
+    "global_pointer_member_load_after_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&*\\])])(?P<v>@IDENT@)(?P<arrow>\\s*->)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { __typeof__({v}) p; } *) &{v})->p{arrow}"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_member_load_after_stores",
+    "each": {
+      "family": "global_pointer_member_load_after_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

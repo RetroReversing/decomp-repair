@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "default_then_computed_override_ternary",
+  "description": "A word local given a literal and overwritten with a computed value under a test (`scale = 0x400; if (!(f <= 8.0f)) { scale = 8192.0 / f; }`), written as the conditional it came from, `scale = (f <= 8.0f) ? 0x400 : (s32) (8192.0 / f);`. The cast keeps the conversion the assignment made. The test does not name the local, so the value is the same. KMC GCC 2.7.2 puts the join's label ahead of the no-op after the float-to-int move, one instruction earlier than in the `if` form. default_override_operand_ternary takes two literals only. Case: a 569-instruction N64 ribbon drawer (KMC GCC 2.7.2 -O2 -g): 10 -> 0.",
+  "families": [
+    "default_then_computed_override_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9a-fA-F]+|-?\\d+);\\n[ \\t]*if \\(!\\((?P<c>[^\\n{};?]+)\\)\\)\\s*\\{\\s*(?P=v) = (?P<e>[^;{}\\n?]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({c}) ? {k} : (s32) ({e});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9a-fA-F]+|-?\\d+);\\n[ \\t]*if \\((?P<c>(?!!\\()[^\\n{};?]+)\\)\\s*\\{\\s*(?P=v) = (?P<e>[^;{}\\n?]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = !({c}) ? {k} : (s32) ({e});"
+    }
+  ],
+  "children": {
+    "all": "default_then_computed_override_ternary"
+  }
+}
