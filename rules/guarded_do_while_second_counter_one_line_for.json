@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "guarded_do_while_second_counter_one_line_for",
+  "description": "m2c's guarded `j = 0; .. if (n >= 0) { do { f(); j++; k--; } while (n >= j); }` as the loop it was, `for (j = 0; j <= n; j++) { f(); k--; }`, on one source line. Same program. The body steps `k` before the `for` steps `j`, which decides the temporaries of the two narrowings, and as1 orders the compare among them by line number, so the line matters.",
+  "families": [
+    "guarded_do_while_second_counter_one_line_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq",
+        "bne",
+        "bnez",
+        "bnel",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@) = 0;(?P<mid>[^{}]*?)\\n[ \\t]*if \\((?P<n>@IDENT@) >= 0\\) \\{\\s*do \\{\\s*(?P<f>@IDENT@\\(\\);)\\s*(?P=j)(?:\\+\\+| \\+= 1);\\s*(?P<k>@IDENT@)(?P<step>--|\\+\\+| [-+]= 1);\\s*\\} while \\((?:(?P=n) >= (?P=j)|(?P=j) <= (?P=n))\\);\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "j",
+              "n"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{j}"
+          }
+        }
+      ],
+      "replace": "{lead}{mid:strip}\n{lead}for ({j} = 0; {j} <= {n}; {j}++) { {f} {k}{step}; }"
+    }
+  ],
+  "children": {
+    "all": "guarded_do_while_second_counter_one_line_for"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "loop_tail_or_not_guard_continue",
+  "description": "A `for` body that ends in `if (A || !(B)) { REST }`, written as the guard that skips it, `if (!(A) && (B)) { continue; }` and REST in a plain block. Same program: the `if` is the last statement of the loop, so its false path is the `continue`. The nested form's extra join block gives IDO -O2 (uopt) other live-range priorities: it hoists the address of a global that REST reads and writes into a saved register and spills the loop bound. The stand-ins an earlier search left for that go in the same child: an empty `if (n > 0) { }`, and a global's read-modify-write through `*(s32 *)((u32)&G)`. or_guard_continue takes only a test without the `!`. Case: a 189-instruction N64 function that walks a model's parts and tests a point against each (ido-5.3 -O2 -mips2 -G 0): the typed source 2890 -> 0 by the guard alone; its stand-in-laden saved best 113 -> 63.",
+  "families": [
+    "loop_tail_or_not_guard_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq",
+        "bne",
+        "bnez",
+        "bnel",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<head>[^{}\\n]*)\\)[ \\t]*\\{(?P<pre>(?:[^{}]|\\{@BODY@\\})*?)(?P<in>\\n[ \\t]*)if[ \\t]*\\((?P<a>[^;{}|&\\n]+?)[ \\t]*\\|\\|[ \\t]*!(?P<b>@PARENS@)\\)(?=[ \\t]*\\{@BODY@\\}\\s*\\})",
+      "replace": "{lead}for ({head}) {{pre}{in}if (!({a}) && {b}) { continue; }{in}"
+    },
+    {
+      "match": "^[ \\t]*if \\(@IDENT@ > 0\\) \\{[ \\t]*\\}[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)\\(\\(u32\\)[ \\t]*&(?P<g>@IDENT@)\\)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{g}"
+    }
+  ],
+  "children": {
+    "all": "loop_tail_or_not_guard_continue"
+  }
+}

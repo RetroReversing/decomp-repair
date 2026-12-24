@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_quotient_squared_through_local",
+  "description": "A float local set to a quotient and then squared in place, `s = a / b; .. s = s * s;`, with the quotient in a local of its own, `q = a / b; .. s = q * q;`. Same value. IDO -O2 keeps one register for the reused local, so a value that lives across calls makes the quotient `$f20`/`$f22` too, where the target divides into `$f0` and only the square is saved.",
+  "families": [
+    "float_quotient_squared_through_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<q>[^;{}=\\n]+ / [^;{}=\\n]+);(?P<mid>[^{}]*?(?:\\{[ \\t]*\\}[^{}]*?)?)(?<![\\w.>])(?P=s) = (?P=s) \\* (?P=s);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{s}"
+          }
+        }
+      ],
+      "declare": "f32 __quotient_{s};",
+      "replace": "{lead}__quotient_{s} = {q};{mid}{s} = __quotient_{s} * __quotient_{s};"
+    }
+  ],
+  "children": {
+    "all": "float_quotient_squared_through_local"
+  }
+}
