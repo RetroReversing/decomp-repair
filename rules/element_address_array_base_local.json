@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "element_address_array_base_local",
+  "description": "An element's address taken through a local holding the array's base (`base = D; p = &base[i];`): GCC 2.8 then loads the base with `lui; addiu` before the index and adds it as the second operand (395 -> 0 and 820 -> 50 before a web split, SN GCC 2.8.1 -O2).",
+  "families": [
+    "element_address_array_base_local",
+    "element_address_array_base_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?!return\\b|else\\b)@IDENT@)\\s*\\*\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<cast>\\([^;{}()]*\\*+\\s*\\)\\s*)?&\\s*(?P<arr>@IDENT@)\\s*\\[\\s*(?P<idx>[A-Za-z_][A-Za-z_0-9]*)\\s*\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "[A-Za-z_][A-Za-z_0-9 ]*\\s*\\[[0-9A-Za-z_ ]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}__typeof__({arr}[0]) *{var}_base = {arr};\n{lead}{type} *{var} = {cast}&{var}_base[{idx}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<cast>\\([^;{}()]*\\*+\\s*\\)\\s*)?&\\s*(?P<arr>@IDENT@)\\s*\\[\\s*(?P<idx>[A-Za-z_][A-Za-z_0-9]*)\\s*\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "[A-Za-z_][A-Za-z_0-9 ]*\\s*\\[[0-9A-Za-z_ ]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({arr}[0]) *{var}_base = {arr};\n{lead}    {var} = {cast}&{var}_base[{idx}];\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "element_address_array_base_local",
+    "each": {
+      "family": "element_address_array_base_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
