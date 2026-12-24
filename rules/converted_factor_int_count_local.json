@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "converted_factor_int_count_local",
+  "description": "A float local that takes a converted integer inside a product (`d = a * (t = (f32) (n + 1));`) and is read once more as a factor a few lines on (`len = t * k;`), the integer held in a fresh `s32` local instead and converted at both reads: `count = n + 1; d = a * (f32) count; ... len = (f32) count * k;`. GCC still converts once, but into a scratch register rather than the float local's own, which also frees that local's register for the rest of the function. Case: a 356-instruction N64 arc set-up (gcc 2.7.2 -g), 20 -> 0.",
+  "families": [
+    "converted_factor_int_count_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]+)(?P<lhs>@IDENT@[ \\t]*=[ \\t]*[^;=\\n]*\\*[ \\t]*)\\((?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*(?P<e>\\([^;\\n()]*\\))\\)[ \\t]*;(?P<mid>\\n[^\\0]*?=[ \\t]*)(?P=t)(?P<tail>[ \\t]*\\*[^;\\n]*;)",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "declare": "s32 converted_count;",
+      "replace": "{ind}converted_count = {e};\n{ind}{lhs}(f32) converted_count;{mid}(f32) converted_count{tail}"
+    }
+  ],
+  "children": {
+    "all": "converted_factor_int_count_local"
+  }
+}
