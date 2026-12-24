@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "member_address_through_held_base",
+  "families": [
+    "member_address_through_held_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 560,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<head>(?!(?:if|for|while|else|switch|case|do)\\b)[^;{}\\n]*?)&\\s*(?P<g>@IDENT@)\\.(?P<m>@IDENT@)(?P<tail>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<rec>\\w+)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\n(?:.*\\n)?addiu \\$\\w+, (?P=r), (?:0x)?[0-9A-Fa-f]+$"
+        }
+      ],
+      "declare": "{type_of:rec} *__held_{g};",
+      "replace": "{lead}__held_{g} = &{g};\n{lead}{head}&__held_{g}->{m}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<head>(?!(?:if|for|while|else|switch|case|do)\\b)[^;{}\\n]*?)\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+)\\s*\\)(?P<tail>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<elem>u8|s8|char) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\n(?:.*\\n)?addiu \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "declare": "{type_of:elem} *__held_{g};",
+      "replace": "{lead}__held_{g} = {g};\n{lead}{head}(__held_{g} + {k}){tail}"
+    }
+  ],
+  "children": {
+    "all": "member_address_through_held_base"
+  }
+}
