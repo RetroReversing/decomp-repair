@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "goto_loop_exit_arm_while",
+  "description": "m2c's `goto` loop where the arm that leaves the loop simply falls off the end of the test (`loop: if (C) { f(); if (A) { .. } else { ..; goto loop; } }`) written as the `while (C) { f(); if (A) { ..; break; } else { .. } }` it came from. agbcc rotates a `while` with an early exit (the test and first arm move to the bottom, entered by a `b`), which the `goto` form never gives. Case: a GBA text window's word-wrap routine (old_agbcc -O2, 62 instructions), 2120 -> 0.",
+  "families": [
+    "goto_loop_exit_arm_while"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>@IDENT@)[ \\t]*:\\s*\\n[ \\t]*if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<pre>[^{}]*?)^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<test>[^;{}\\n]+)\\)\\s*\\{[ \\t]*\\n(?P<exit>@BODY@)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<rest>@BODY@?)\\bgoto\\s+(?P=loop)\\s*;\\s*\\}\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {"group_lacks": {"group": "exit", "word": "break"}},
+        {"group_lacks": {"group": "exit", "word": "continue"}},
+        {"group_lacks": {"group": "rest", "word": "break"}},
+        {"group_lacks": {"group": "rest", "word": "continue"}}
+      ],
+      "replace": "{lead}while ({cond}) {\n{pre}{ind}if ({test}) {\n{exit}{ind}break;\n{ind}} else {\n{rest}{ind}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_exit_arm_while"
+  }
+}
