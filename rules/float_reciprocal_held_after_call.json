@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_reciprocal_held_after_call",
+  "description": "`t = f(..); .. g(.., 1.0f / t); .. h(.., 1.0f / t);` as `t = f(..); __recip_t = 1.0f / t; .. g(.., __recip_t);`: the target divides once in the delay slot of the branch after the call and keeps the quotient in a saved float register, where m2c writes the division back at the use. Part of an exact 251-instruction N64 boat-jump routine under KMC 2.7.2 with -g.",
+  "families": [
+    "float_reciprocal_held_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<call>@IDENT@\\([^;{}\\n]*\\));(?=[\\s\\S]*\\b1\\.0f / (?P=x)\\b)(?![\\s\\S]*\\b(?P=x) *(?:[-+*/]?=[^=]|\\+\\+|--))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b1\\.0f / {x}\\b"
+          }
+        }
+      ],
+      "declare": "f32 __recip_{x};",
+      "replace": "{lead}{x} = {call};\n{lead}__recip_{x} = 1.0f / {x};"
+    },
+    {
+      "match": "\\b1\\.0f / @SAME:x@\\b(?![.\\[(]|->)",
+      "replace": "__recip_{same:x}"
+    }
+  ],
+  "children": {
+    "all": "float_reciprocal_held_after_call",
+    "require_all_sites": true
+  }
+}
