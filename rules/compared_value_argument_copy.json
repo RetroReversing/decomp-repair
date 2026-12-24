@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "compared_value_argument_copy",
+  "families": [
+    "compared_value_argument_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "description": "A value loaded into a local, compared against a constant to choose a second value, then passed to the next call (`n = x->f; c = 0; if (n != 1) { c = 's'; } f(buf, fmt, n, c);`): pass a copy made right after the load (`n = x->f; n_arg = n;` ... `f(buf, fmt, n_arg, c)`). SN GCC 2.8.1 otherwise loads straight into the argument register, where the target loads another register, sets the second value's zero first and moves the value to its argument register in the branch's delay slot (115 -> 0 on a 638-instruction N64 score-sheet drawer).",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}=]+?)\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@\\s*=\\s*[^;{}]+;[ \\t]*\\n)?[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?:!=|==)\\s*[0-9A-Fa-fx]+\\s*\\)\\s*\\{[^{}]*\\}[ \\t]*\\n)(?P<pre>[ \\t]*@IDENT@\\s*\\([^;{}]*?,\\s*)(?P=var)(?P<post>\\s*(?:,[^;{}]*)?\\)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 {var}_arg;\n{lead}    {var} = {expr:strip};\n{lead}    {var}_arg = {var};\n{mid}{pre}{var}_arg{post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "compared_value_argument_copy"
+  }
+}
