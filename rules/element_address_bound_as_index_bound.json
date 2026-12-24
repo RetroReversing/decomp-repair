@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "element_address_bound_as_index_bound",
+  "description": "A loop bound compared as element addresses, `(A + k) >= &A[N]` or `&A[k] < &A[N]`, as a pointer walk rewritten to a counter leaves it, written as the counter against the count, `k >= N`: the compiler keeps the counter's signed compare (`slt`) where the addresses compare unsigned (`sltu`), and can strength-reduce the element's address itself (SN GCC 2.8.1 -O2, a three-loop record function: 150 -> 0).",
+  "families": [
+    "element_address_bound_as_index_bound",
+    "element_address_bound_as_index_bound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<a>@IDENT@)\\s*\\+\\s*(?P<k>@IDENT@)\\s*\\)\\s*(?P<op><=|>=|!=|==|<|>)\\s*&(?P=a)\\[(?P<n>\\w+)\\]",
+      "replace": "{k} {op} {n}",
+      "where": [
+        {
+          "declared_type": {"group": "k", "kind": "integer"}
+        }
+      ]
+    },
+    {
+      "match": "&(?P<a>@IDENT@)\\[(?P<k>@IDENT@)\\]\\s*(?P<op><=|>=|!=|==|<|>)\\s*&(?P=a)\\[(?P<n>\\w+)\\]",
+      "replace": "{k} {op} {n}",
+      "where": [
+        {
+          "declared_type": {"group": "k", "kind": "integer"}
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "element_address_bound_as_index_bound",
+    "each": {
+      "family": "element_address_bound_as_index_bound_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
