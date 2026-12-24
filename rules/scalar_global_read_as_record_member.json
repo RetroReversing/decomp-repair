@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "scalar_global_read_as_record_member",
+  "description": "A scalar `extern f32 D;` read that the target keeps behind stores through another pointer (a display list's words), where the draft's load and the arithmetic on it are hoisted above them: read as a member of a record at its own address, `((struct { f32 m; } *) &D)->m` (the source declared it a member, for example a point's `x` and `z`). A plain scalar cannot alias a store to a struct member, so KMC GCC 2.7.2 schedules the load and a following division first; as a member it may alias and stays behind the stores. The program is the same. All reads in one child, or one read each. Case: a 569-instruction N64 ribbon drawer (KMC GCC 2.7.2 -O2 -g) reading two of them after nine display-list words: 5560 -> 0 with both.",
+  "families": [
+    "scalar_global_read_as_record_member",
+    "scalar_global_read_as_record_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&\\]])(?<!& )(?P<v>D_[0-9A-Fa-f]{8})\\b(?!\\s*(?:[\\[.(]|->|\\+\\+|--|(?:<<|>>|[-+*/%|&^])?=(?!=)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({v}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "((struct { f32 m; } *) &{v})->m"
+    }
+  ],
+  "children": {
+    "all": "scalar_global_read_as_record_member",
+    "each": {
+      "family": "scalar_global_read_as_record_member_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
