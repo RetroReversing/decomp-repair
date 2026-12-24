@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "counted_for_test_as_if_else",
+  "description": "A counted `for (i = INIT; i < BOUND; i++) { BODY }` loop written with its test around the body, `for (i = INIT; ; i++) { if (i < BOUND) { BODY } else { break; } }`. Same iterations, `continue` still reaches the step. GCC does not rotate the loop, keeps the exit test at the top with a `j` back to it, and loop.c still hoists an invariant global's `%hi` and the array's address; neither the `continue; } break;` form nor a `break` at the head gives those registers. Case: a 52-instruction N64 search with two nested loops (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2013 -> 110 with both loops rewritten, then `return_as_break` to 0.",
+  "families": [
+    "counted_for_test_as_if_else",
+    "counted_for_test_as_if_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;\\n]+?)[ \\t]*;[ \\t]*(?P=var)[ \\t]*<(?![<=])[ \\t]*(?P<bound>[^;\\n]+?)[ \\t]*;[ \\t]*(?P<step>(?P=var)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=var))[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({var} = {init:strip}; ; {step:strip}) {\n{lead}    if ({var} < {bound:strip}) {{body}\n{lead}    } else {\n{lead}        break;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_test_as_if_else",
+    "each": {
+      "family": "counted_for_test_as_if_else_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
