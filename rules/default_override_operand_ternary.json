@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "default_override_operand_ternary",
-  "description": "A local given a literal and overwritten under a test, then read once as the first operand of the next statement (`v = -0.5; if (c) { v = 0.5; } n = (s32) (v + q);`), written as the conditional where it is read, `n = (s32) (((c) ? 0.5 : -0.5) + q);`, and the local dropped (libm's ROUND macro). The local is declared in the body and named nowhere else, so the value is the same. KMC GCC 2.7.2 -O1, a 38-instruction cosine: 835 -> 510 alone on m2c's draft, then double_literal_global reaches 0.",
+  "description": "A local given a literal and overwritten under a test, then read once as the first operand of the next statement (`v = -0.5; if (c) { v = 0.5; } n = (s32) (v + q);`), written as the conditional where it is read, `n = (s32) (((c) ? 0.5 : -0.5) + q);`, and the local dropped (libm's ROUND macro). The local is declared in the body and named nowhere else, so the value is the same. KMC GCC 2.7.2 -O1, a 38-instruction cosine: 835 -> 510 alone on m2c's draft, then double_literal_global reaches 0. Also the local read as a right operand, `x = e + v;` (the default then a literal or a name, the override braced or not, or already `v = (c) ? B : A;`), written `x = e + ((c) ? B : A);` with the declaration kept; the test and the statement have no calls. A 56-instruction double sine: m2c's draft 830 -> 510, then double_literal_global 0.",
   "families": [
     "default_override_operand_ternary"
   ],
@@ -13,6 +13,18 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?:f32|f64|float|double|s32|u32|int)[ \\t]+(?P<var>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<between>(?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^{}])*?)(?<![\\w.>])(?P=var)\\s*=\\s*(?P<k>\\(?\\s*-?\\s*\\d+(?:\\.\\d*)?(?:[eE][-+]?\\d+)?[fF]?\\s*\\)?)\\s*;\\s*if\\s*\\(\\s*(?P<cond>(?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^;{}])+?)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P<w>@IDENT@|\\(?\\s*-?\\s*\\d+(?:\\.\\d*)?(?:[eE][-+]?\\d+)?[fF]?\\s*\\)?)\\s*;\\s*\\}\\s*(?P<pre>[A-Za-z_](?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^;{}])*?\\(\\s*)(?<![\\w.>])(?P=var)(?=\\s*[-+*/](?![-+=>]))(?P<post>(?:(?!(?<![\\w.>])(?P=var)(?!\\w))[^;{}])*;)(?![\\s\\S]*(?<![\\w.>])(?P=var)(?!\\w))",
       "replace": "{lead}{between:strip}\n{lead}{pre}(({cond}) ? {w:strip} : {k:strip}){post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\n[ \\t]*if \\((?P<c>(?![^\\n]*(?:\\+\\+|--|[^=!<>\\n]=[^=]))(?![^\\n]*\\b(?P=v)\\b)(?![^\\n]*\\w\\()[^\\n{};]+?)\\)\\s*\\{\\s*(?P=v) = (?P<b>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\s*\\}(?!\\s*else\\b)\\n(?P<i>[ \\t]*)(?P<pre>(?![^\\n;]*\\w\\()(?![^\\n;]*(?:\\+\\+|--))@IDENT@ = [^\\n;{}?=]*?[^-+*/(\\n][ \\t]*[-+*/][ \\t]*)(?<![\\w.>])(?P=v)\\b(?P<post>[^\\n;{}?=]*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{pre}(({c:strip}) ? {b} : {a}){post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\n[ \\t]*if \\((?P<c>(?![^\\n]*(?:\\+\\+|--|[^=!<>\\n]=[^=]))(?![^\\n]*\\b(?P=v)\\b)(?![^\\n]*\\w\\()[^\\n{};]+?)\\)\\s*(?P=v) = (?P<b>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));(?!\\s*else\\b)\\n(?P<i>[ \\t]*)(?P<pre>(?![^\\n;]*\\w\\()(?![^\\n;]*(?:\\+\\+|--))@IDENT@ = [^\\n;{}?=]*?[^-+*/(\\n][ \\t]*[-+*/][ \\t]*)(?<![\\w.>])(?P=v)\\b(?P<post>[^\\n;{}?=]*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{pre}(({c:strip}) ? {b} : {a}){post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\((?P<c>(?![^\\n]*(?:\\+\\+|--))(?![^\\n]*\\b(?P=v)\\b)(?![^\\n]*\\w\\()[^\\n{};?]+?)\\) \\? (?P<b>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)) : (?P<a>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\n(?P<i>[ \\t]*)(?P<pre>(?![^\\n;]*\\w\\()(?![^\\n;]*(?:\\+\\+|--))@IDENT@ = [^\\n;{}?=]*?[^-+*/(\\n][ \\t]*[-+*/][ \\t]*)(?<![\\w.>])(?P=v)\\b(?P<post>[^\\n;{}?=]*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{pre}(({c:strip}) ? {b} : {a}){post};"
     }
   ],
   "children": {
