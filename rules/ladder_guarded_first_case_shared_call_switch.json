@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "ladder_guarded_first_case_shared_call_switch",
+  "description": "m2c's goto ladder for a three-case `switch` with no default, every case ending in the same call and the lowest case calling only when a condition holds: `t = E; if (t == B) { j = A; goto L; } if (t < C) { if (t != L) { return R; } if (no) { return R; } j = A; goto L; } if (t != C) { return R; } j = A; L: f(j); goto M; } return R; } M: return R;`. Written as `switch (E) { case L: if (!(no)) { f(A); } break; case B: f(A); break; case C: f(A); break; }`: GCC 2.x cross-jumps the three calls into one and builds the middle-first compare tree. Case: a 93-instruction N64 menu input handler (SN GCC 2.8.1), saved draft 1000 -> 0 by this edit alone.",
+  "families": [
+    "ladder_guarded_first_case_shared_call_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?);\\s*if\\s*\\(\\s*(?P=t)\\s*==\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P<j>@IDENT@)\\s*=\\s*(?P<a>@IDENT@);\\s*goto\\s+(?P<l>@IDENT@);\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P<k0>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P<ret>return[^;{}]*;)\\s*\\}\\s*if\\s*\\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P=ret)\\s*\\}\\s*(?P=j)\\s*=\\s*(?P=a);\\s*goto\\s+(?P=l);\\s*\\}\\s*if\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P=k2)\\s*\\)\\s*\\{\\s*(?P=ret)\\s*\\}\\s*(?P=j)\\s*=\\s*(?P=a);\\s*(?P=l):\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=j)\\s*\\);\\s*goto\\s+(?P<m>@IDENT@);\\s*\\}\\s*(?P=ret)\\s*\\}\\s*(?P=m):\\s*(?P=ret)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1",
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case {k0}:\n{lead}    if (!({c:strip})) {\n{lead}        {f}({a});\n{lead}    }\n{lead}    break;\n{lead}case {k1}:\n{lead}    {f}({a});\n{lead}    break;\n{lead}case {k2}:\n{lead}    {f}({a});\n{lead}    break;\n{lead}}\n        }\n        {ret}\n    }\n{m}:\n    {ret}",
+      "must_vanish": [
+        "t",
+        "j"
+      ],
+      "drop_unused": [
+        "t",
+        "j"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ladder_guarded_first_case_shared_call_switch"
+  }
+}
