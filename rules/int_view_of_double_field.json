@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "int_view_of_double_field",
+  "description": "A double member m2c typed as an integer word, because the game also zeroes it as two words: read as `(f64)*(s32 *)(p + K)` and stored back through `(s32)`, where the target loads it with `ldc1` at K. Written as `*(f64 *)(p + K)` at every such read and store together. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 camera update: 3695 -> 2795.",
+  "families": [
+    "int_view_of_double_field"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:@IDENT@:[ \\t]*)?)\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*(?P=k)\\s*\\)\\s*(?P<op>[-+])\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<value>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^sdc1 \\$\\w+, {k}\\("
+        }
+      ],
+      "replace": "{lead}*(f64 *)({p} + {k}) = *(f64 *)({p} + {k}) {op} {value};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:@IDENT@:[ \\t]*)?)\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<value>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^sdc1 \\$\\w+, {k}\\("
+        }
+      ],
+      "replace": "{lead}*(f64 *)({p} + {k}) = {value};"
+    },
+    {
+      "match": "\\(\\s*(?:f64|double)\\s*\\)\\s*\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldc1 \\$\\w+, {k}\\("
+        }
+      ],
+      "replace": "*(f64 *)({p} + {k})"
+    }
+  ],
+  "children": {
+    "all": "int_view_of_double_field"
+  }
+}
