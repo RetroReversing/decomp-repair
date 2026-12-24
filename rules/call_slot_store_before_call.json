@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_slot_store_before_call",
-  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces). A second site takes a field store through a cast pointer sum (`*(s32 *)((u8 *)p + 0x1C) = 0;`, slot `sw $zero, 0x1C($s0)`) after a call, the call's fences (`{ { f(); } }`, `do { f(); } while (0);`, two deep at most) kept around it. A third site takes a byte subscript store of an earlier value (`r = f(3); p[0x43C] = t;`, slot `sb $v0, 0x43C($s2)`: the first call's `$v0` stored in the second call's slot) after a call whose result is assigned, the store's value and base not that result: `p[0x43C] = t; r = f(3);`.",
+  "description": "A global stored after a call where the target stores it in the call's delay slot (`jal f; sb $v0, %lo(G)($v1)`): the store came first, `G = 1; f();`. Unlike statement_hoist_over_call it reads that slot from the target, so it also works in a body with labels and gotos and for a plain local on the right. A call with a string in it is left alone (its text is blanked, a run of spaces). A second site takes a field store through a cast pointer sum (`*(s32 *)((u8 *)p + 0x1C) = 0;`, slot `sw $zero, 0x1C($s0)`) after a call, the call's fences (`{ { f(); } }`, `do { f(); } while (0);`, two deep at most) kept around it. A third site takes a byte subscript store of an earlier value (`r = f(3); p[0x43C] = t;`, slot `sb $v0, 0x43C($s2)`: the first call's `$v0` stored in the second call's slot) after a call whose result is assigned, the store's value and base not that result: `p[0x43C] = t; r = f(3);`. A fourth site takes a call through a pointer whose result is followed by a global written and read straight back (`cb(e); G = x; x = G;`, the step m2c leaves between kept after the call): where the target stores the global in the `jalr`'s delay slot, the source published it first, `G = x; cb(e); x = G;` (a display-list cursor handed to a draw callback).",
   "families": [
     "call_slot_store_before_call"
   ],
@@ -60,6 +60,39 @@
         }
       ],
       "replace": "{lead}{lhs} = {k};\n{lead}{r} = {f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=\\S)(?P<f>@IDENT@)[ \\t]*\\((?P<args>(?:[^;{}()\\\"'\\s][^;{}()\\\"'\\n]*)?)\\)[ \\t]*;[ \\t]*\\n(?P<step>(?:[ \\t]*@IDENT@[ \\t]*[+\\-]=[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)[ \\t]*;[ \\t]*\\n)?)[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<x2>@IDENT@)[ \\t]*=[ \\t]*(?P<g2>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "x2",
+            "of": [
+              "x"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "g2",
+            "of": [
+              "g"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jalr \\$\\w+\\nsw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{g} = {x};\n{lead}{f}({args});\n{step}{lead}{x} = {g};"
     }
   ],
   "children": {
