@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "guarded_flag_swap_reread_step_after_if",
+  "description": "A member tested against a constant, kept in a local and used to swap a global (old saved into another member), then passed to a call that lost it: read the member again at each use, store the old global straight into the save member and pass the member as the call's second argument. A step repeated before an `if` and at its end (a branch-likely delay slot read twice) is written once, after the `if`.",
+  "families": [
+    "guarded_flag_swap_reread_step_after_if",
+    "guarded_flag_swap_reread_step_after_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 50,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@)\\s*=\\s*(?P<mem>@IDENT@\\s*->\\s*@IDENT@)\\s*;\\s*\\n(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<key>-?\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\s*\\n(?P<in>[ \\t]*)(?P<old>@IDENT@)\\s*=\\s*(?P<global>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P=global)\\s*=\\s*(?P=v)\\s*;\\s*\\n[ \\t]*(?P<save>@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P=old)\\s*;\\s*\\n[ \\t]*(?P<call>@IDENT@)\\s*\\(\\s*(?P<arg>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "\n{lead}if ({mem} != {key}) {\n{in}{save} = {global};\n{in}{global} = {mem};\n{in}((void (*)(void *, s32)){call})({arg}, {mem});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*\\+=\\s*(?P<step>0[xX][0-9a-fA-F]+|[0-9]+)\\s*;[ \\t]*\\n(?P<body>[ \\t]*if\\s*\\([^\\n]*\\)\\s*\\{[ \\t]*\\n[^{}]*?(?:\\{[^{}]*\\}[^{}]*?)??)[ \\t]*(?P=var)\\s*\\+=\\s*(?P=step)\\s*;[ \\t]*\\n(?P<close>[ \\t]*\\})",
+      "replace": "{body}{close}\n{lead}{var} += {step};"
+    }
+  ],
+  "children": {
+    "all": "guarded_flag_swap_reread_step_after_if",
+    "each": {
+      "family": "guarded_flag_swap_reread_step_after_if_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
