@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "global_element_member_pointer_store",
+  "description": "A store to a member of a global array element with a variable index, `table[k].m = value;`, written through a pointer local to the element, `{ __typeof__(table[0]) *p = &table[k]; p->m = value; }`: the same object. GCC 2.7.2 expands the subscript used as an lvalue as a memory address and forms the table's address first; with the element's address taken as a value the scaled index is computed first, the table's address after it, and the store goes to the member's offset from their sum (`sll; addu; subu; sll; lui $v1; addiu $v1; addu $v0, $v0, $v1; ... sw $v1, 0x34($v0)`). Offered only where the target adds a freshly built table address second and stores at an offset from the sum. One 74-instruction N64 function (sn-n64-281 -G0 -mips3 -O2): 3030 -> 0 with this edit alone, where no other family made a child.",
+  "families": [
+    "global_element_member_pointer_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 163,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)\\[(?P<idx>[A-Za-z_]\\w*)\\]\\.(?P<m>@IDENT@)\\s*=\\s*(?P<value>[^;\\n=][^;\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), (?P=b), [^\\n]+\\naddu (?P<e>\\$\\w+), \\$\\w+, (?P=b)\\n(?:lui [^\\n]*\\n)?(?:addiu [^\\n]*\\n)?s[bhw] \\$\\w+, \\w+\\((?P=e)\\)$"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({base}[0]) *element_ptr = &{base}[{idx}]; element_ptr->{m} = {value}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_element_member_pointer_store",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
