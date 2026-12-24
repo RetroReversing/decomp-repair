@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_guard_increment",
+  "description": "m2c's counter whose increment GCC hoisted above the guard into the branch's delay slot (`t = G + 1; if (G != 0) { G = t; if (t == K ..) }`), written as the source had it, `if (G != 0) { G++; if (G == K ..) }`, the temporary gone. Nothing runs between the read and the store, and G is read back right after it. KMC GCC 2.7.2 -g then keeps the loaded value in $v1 and the stepped one too. Case: a 420-instruction N64 menu scroll handler, 20 -> 0.",
+  "families": [
+    "m2c_hoisted_guard_increment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<head>[ \\t]*if\\s*\\(\\s*(?P=g)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n)(?P<ind>[ \\t]*)(?P=g)\\s*=\\s*(?P=t)\\s*;(?P<mid>[ \\t]*\\n[ \\t]*if\\s*\\(\\s*\\(*\\s*)(?P=t)\\b(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{ind}{g}++;{mid}{g}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_guard_increment"
+  }
+}
