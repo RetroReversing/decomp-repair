@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "min_then_max_value_copy",
+  "description": "A running minimum then maximum of one value (`if (v < lo) { lo = v; } if (v > hi) { hi = v; }`), with the maximum side reading a copy of the value taken before the minimum test (`other = v; ...; if (hi < other) hi = other;`). The target keeps the copy in the minimum branch's delay slot (`beqz; move a2,a0; move a1,a0` then `slt v0,t0,a2`) where the direct spelling gives `bnel` and a compare on the value itself. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a 150-instruction N64 score-difference panel: 1205 -> 905, and needed for the exact match. An inlined MAX helper, a ternary, and a second read of the member gave the same code as the direct spelling.",
+  "families": [
+    "min_then_max_value_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*<\\s*(?P<lo>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=lo)\\s*=\\s*(?P=v)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*>\\s*(?P<hi>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=hi)\\s*=\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|int|long)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "hi",
+            "from": [
+              "v",
+              "lo"
+            ]
+          }
+        }
+      ],
+      "declare": "s32 __max_copy_{v};",
+      "replace": "{lead}__max_copy_{v} = {v};\n{lead}if ({v} < {lo}) {\n{lead}    {lo} = {v};\n{lead}}\n{lead}if ({hi} < __max_copy_{v}) {\n{lead}    {hi} = __max_copy_{v};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*<\\s*(?P<lo>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=lo)\\s*=\\s*(?P=v)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<hi>@IDENT@)\\s*<\\s*(?P=v)\\s*\\)\\s*\\{\\s*(?P=hi)\\s*=\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|int|long)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "hi",
+            "from": [
+              "v",
+              "lo"
+            ]
+          }
+        }
+      ],
+      "declare": "s32 __max_copy_{v};",
+      "replace": "{lead}__max_copy_{v} = {v};\n{lead}if ({v} < {lo}) {\n{lead}    {lo} = {v};\n{lead}}\n{lead}if ({hi} < __max_copy_{v}) {\n{lead}    {hi} = __max_copy_{v};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "min_then_max_value_copy"
+  }
+}
