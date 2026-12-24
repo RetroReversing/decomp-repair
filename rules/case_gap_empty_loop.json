@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "case_gap_empty_loop",
+  "description": "An empty `do { } while (0);` between a case's closing `break;` or `return;` and the next `case` or `default` label. GCC 2.7.2 does not follow a jump into a label whose previous non-note is a loop end, so common subexpression elimination stops carrying a constant held in a saved register into that arm: the arm loads the constant again (`addiu $v0, $zero, 2; sw $v0`) instead of storing the saved register, which also changes which constant gets $s0. The empty loop at the head of the case (case_head_empty_loop) sits after the label and does not do this. Behaviour is unchanged. Case: an N64 racing game's mode update switch (KMC GCC 2.7.2, -g, 232 instructions): 305 -> 0 for the arm before the second case.",
+  "families": [
+    "case_gap_empty_loop",
+    "case_gap_empty_loop_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<jump>break|return[^;{}\\n]*);[ \\t]*\\n(?=[ \\t]*(?:case\\b[^\\n]*|default[ \\t]*):)",
+      "replace": "{lead}{jump};\n{lead}do { } while (0);\n"
+    }
+  ],
+  "children": {
+    "all": "case_gap_empty_loop",
+    "each": {
+      "family": "case_gap_empty_loop_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
