@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "null_test_body_guard_return",
+  "description": "A function whose success path is wrapped in a null test, with the failure statements and their return after it (`if (p != NULL) { BODY return A; } FAIL; return B;`), written as the guard that leaves first, `if (p == NULL) { FAIL; return B; } { BODY return A; }`. The same program. KMC GCC 2.7.2 -g merges the guard's failure statements into an identical `default:` arm inside BODY and keeps that copy between the switch and the code after it, as the target has it. Case: a 183-instruction N64 pickup initialiser, a 16-case switch with a failing default, 560 -> 0.",
+  "families": [
+    "null_test_body_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "(?m)^    if \\((?P<p>@IDENT@) != (?P<zero>NULL|0)\\) \\{\\n(?P<body>(?s:.)+?\\n        return [\\w.]+;\\n)    \\}\\n(?P<fail>    [^\\s{}r][^\\n{}]*;\\n(?:    [^\\s{}r][^\\n{}]*;\\n)?)    return (?P<ret>[\\w.]+);\\n\\}",
+      "replace": "    if ({p} == {zero}) {\n{fail}        return {ret};\n    }\n    {\n{body}    }\n}"
+    }
+  ],
+  "children": {
+    "all": "null_test_body_guard_return"
+  }
+}
