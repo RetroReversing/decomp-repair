@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "shared_converted_call_argument",
+  "description": "A float scaled into an unsigned parameter, `f(a, x * 255.0f, ..)`, at several calls, where the target converts into the same saved register each time and only then moves it to the argument register: the source set one `u32` local and passed it. Declares `u32 shared_converted;` once and assigns it before each such call: above a call that takes the converted call's first argument too, or above two plain stores the target makes after the conversion. Case: an N64 KMC GCC 2.7.2 -O2 -g sound trigger, three calls, 3945 -> 0.",
+  "families": [
+    "shared_converted_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]+@IDENT@\\((?P<a>@IDENT@)\\);[ \\t]*\\n)(?P<ind>[ \\t]+)(?P<head>(?:[^;\\n(){}?=]*=[ \\t]*)?@IDENT@\\((?P=a),[ \\t]*)(?P<e>[\\w>.-]+ \\* \\d+\\.\\d*f?(?: \\+ \\d+\\.\\d*f?)?)(?P<tail>,[^;\\n{}?]*\\);)",
+      "replace": "{ind}shared_converted = {e};\n{pre}{ind}{head}shared_converted{tail}",
+      "declare": "u32 shared_converted;"
+    },
+    {
+      "match": "(?P<pre>^[ \\t]+@IDENT@ = @IDENT@;[ \\t]*\\n[ \\t]+@IDENT@ = @IDENT@;[ \\t]*\\n)(?P<ind>[ \\t]+)(?P<head>(?:[^;\\n(){}?=]*=[ \\t]*)?@IDENT@\\([^;\\n(){}?,]*,[ \\t]*)(?P<e>[\\w>.-]+ \\* \\d+\\.\\d*f?(?: \\+ \\d+\\.\\d*f?)?)(?P<tail>,[^;\\n{}?]*\\);)",
+      "replace": "{ind}shared_converted = {e};\n{pre}{ind}{head}shared_converted{tail}",
+      "declare": "u32 shared_converted;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]+)(?P<head>(?:[^;\\n(){}?=]*=[ \\t]*)?@IDENT@\\([^;\\n(){}?,]*,[ \\t]*)(?P<e>[\\w>.-]+ \\* \\d+\\.\\d*f?(?: \\+ \\d+\\.\\d*f?)?)(?P<tail>,[^;\\n{}?]*\\);)",
+      "replace": "{ind}shared_converted = {e};\n{ind}{head}shared_converted{tail}",
+      "declare": "u32 shared_converted;"
+    }
+  ],
+  "children": {
+    "all": "shared_converted_call_argument"
+  }
+}

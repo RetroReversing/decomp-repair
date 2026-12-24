@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "switch_far_case_with_default",
+  "description": "The target walks a binary compare tree for a `switch` whose values (4, 10 to 14) are dense enough for a jump table: the source also named a far value that does what `default` does (`case 0x63:`, the code a lookup returns for an unknown input). Its compare is deleted as a branch to the default's own block, but it widens the range past ten per case, so GCC writes the tree. Adds `case 0x63:` above each `default:` (N64 KMC GCC 2.7.2 -O2 -g sound trigger with two such switches: 9975 -> 3945; switch_table_density goes the other way).",
+  "families": [
+    "switch_far_case_with_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)default[ \\t]*:",
+      "replace": "{indent}case 0x63:\n{indent}default:"
+    }
+  ],
+  "children": {
+    "all": "switch_far_case_with_default"
+  }
+}
