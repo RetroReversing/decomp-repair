@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_while_counter_test",
+  "description": "m2c's flag for a counted loop whose first test it folded to a constant, `f = 0 < N; i = 0; while (1) { if (f != 0) { ...; i += 1; ...; f = i < N; } else { break; } }`: the test written from the counter, `if (i < N)`; the flag's assignments stay (dead, GCC drops them). The same program, as the flag is 0 < N with i at 0 on entry and i < N after each pass, and nothing else writes it. With the constant GCC 2.7.2 computes `li $a0, 1` where the target tests `slti $v0, $s0, 3` at the loop's head with a `j` back to it. `folded_loop_test_inline` does this for the label-and-goto form only. Case: a 196-instruction N64 bowling game's player load (SN GCC 2.8.1 -G0 -mips3 -O2), 350 -> 140, 0 with counter_step_after_passing_call.",
+  "families": [
+    "m2c_flag_while_counter_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "(?P<lead>\\b(?P<f>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*<[ \\t]*(?P<n>\\d+)[ \\t]*;\\s*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*if\\s*\\()[ \\t]*(?P=f)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?(?P<tail>\\)(?:(?!\\b(?P=f)\\b)[\\s\\S])*?\\b(?P=f)[ \\t]*=[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P=n)[ \\t]*;)",
+      "replace": "{lead}{i} < {n}{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_while_counter_test"
+  }
+}

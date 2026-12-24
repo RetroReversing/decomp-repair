@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "counter_step_after_passing_call",
+  "description": "A counter stepped a few statements above a call that passes it, `i += 1; a = ..; f(.., i);`, written with the step after the call, `a = ..; f(.., i); i += 1;`, when the target copies the counter into an argument register before stepping it (`addu $a2, $s0, $zero; ...; addiu $s0, $s0, 0x1`): the call was given the old value and the step only moved above the `jal`. m2c can put the step first, which passes one more than the game does. Offered only when the statements between name neither the counter nor open a block, and the counter is the call's last argument. Case: a 196-instruction N64 bowling game's player load (SN GCC 2.8.1 -G0 -mips3 -O2), 140 -> 0.",
+  "families": [
+    "counter_step_after_passing_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?![^\\n]*\\b(?P=i)\\b)[^{}\\n]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=i)\\b)[^{}\\n]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=i)\\b)[^{}\\n]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=i)\\b)[^{}\\n]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=i)\\b)[^{}\\n]*;[ \\t]*\\n)?)(?P<call>[ \\t]*@IDENT@[ \\t]*\\([^;{}\\n]*,[ \\t]*(?P=i)[ \\t]*\\)[ \\t]*;[ \\t]*\\n)",
+      "replace": "{mid}{call}{ind}{i} += 1;\n",
+      "where": [
+        {
+          "asm_matches": "^addu \\$a[0-3], (?P<r>\\$\\w+), \\$zero\\n(?:(?!jal )[^\\n]+\\n)??(?:(?!jal )[^\\n]+\\n)??(?:(?!jal )[^\\n]+\\n)??(?:(?!jal )[^\\n]+\\n)??addiu (?P=r), (?P=r), 0x1$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "counter_step_after_passing_call"
+  }
+}
