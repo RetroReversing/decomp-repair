@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_alignment_tested_word_loops_memcpy",
+  "description": "m2c's draft of GCC's inline builtin copy of unknown alignment: `if ((S | D) & 3) { do { four M2C_UNALIGNED32 word copies; S += 0x10; D += 0x10; } while (S != END); } else { the same with s32 words }`, followed by the copy's last words, written back as `memcpy(D, S, N);`. The sibling of alignment_tested_copy_memcpy, which reads the loops written with a record. END is the source's base plus a constant (N is that constant less the start's, plus 4 for each tail word) or a local holding start + N. The three sites together are one child. Case: an N64 save-record routine, 230 instructions (SN GCC 2.8.1 -O2), a 0x94C-byte record with a 12-byte tail and two 0x50-byte records.",
+  "families": [
+    "m2c_alignment_tested_word_loops_memcpy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\+\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+));(?P<between>[^{}]*?)if\\s*\\(\\s*\\(*\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P=s)\\s*\\|\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P<d>@IDENT@)\\s*\\)*\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*\\(?\\s*(?P=x)\\s*\\+\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*\\);\\s*(?P<after>(?:@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*4\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*4\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*8\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*8\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0xC\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0xC\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*\\(?\\s*(?P=x)\\s*\\+\\s*(?P=k2)\\s*\\)?\\s*\\);\\s*(?P=after)\\s*\\}\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\);",
+      "replace": "{lead}{s} = {x} + {k1};{between}memcpy({d}, {s}, {=k2 - k1 + 12:x});\n{lead}{after}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\+\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+));(?P<between>[^{}]*?)if\\s*\\(\\s*\\(*\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P=s)\\s*\\|\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P<d>@IDENT@)\\s*\\)*\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*\\(?\\s*(?P=x)\\s*\\+\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*\\);\\s*(?P<after>(?:@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*4\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*4\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*8\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*8\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0xC\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0xC\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*\\(?\\s*(?P=x)\\s*\\+\\s*(?P=k2)\\s*\\)?\\s*\\);\\s*(?P=after)\\s*\\}",
+      "replace": "{lead}{s} = {x} + {k1};{between}memcpy({d}, {s}, {=k2 - k1 + 0:x});\n{lead}{after}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+));(?P<between>[\\s\\S]*?)(?<=\\n)(?P<lead2>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P=base);(?P<mid>[^{}]*?)if\\s*\\(\\s*\\(*\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P=s)\\s*\\)?\\s*\\|\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P<d>@IDENT@)\\s*\\)*\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\);\\s*(?P<after>(?:@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*4\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*4\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*8\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*8\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0xC\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0xC\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\);\\s*(?P=after)\\s*\\}",
+      "replace": "{lead}{e} = {base} + {n};{between}{lead2}{s} = {base};{mid}memcpy({d}, {s}, {n});\n{lead2}{after}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if\\s*\\(\\s*\\(*\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P=s)\\s*\\)?\\s*\\|\\s*(?:\\(s32\\)\\s*|\\(u32\\)\\s*)?(?P<d>@IDENT@)\\s*\\)*\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*4\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*8\\)\\);\\s*M2C_FIELD\\((?P=d),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\s*=\\s*M2C_UNALIGNED32\\(M2C_FIELD\\((?P=s),\\s*M2C_UNK\\s*\\*,\\s*0xC\\)\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\);\\s*(?P<after>(?:@IDENT@\\s*=\\s*[^;{}\\n]+;)?)\\s*\\}\\s*else\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*4\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*4\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*8\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*8\\);\\s*M2C_FIELD\\((?P=d),\\s*s32\\s*\\*,\\s*0xC\\)\\s*=\\s*\\(s32\\)\\s*M2C_FIELD\\((?P=s),\\s*s32\\s*\\*,\\s*0xC\\);\\s*(?P=s)\\s*\\+=\\s*0x10;\\s*(?P=d)\\s*\\+=\\s*0x10;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*(?P=e)\\s*\\);\\s*(?P=after)\\s*\\}",
+      "replace": "{lead}{e} = {s} + {n};\n{lead}memcpy({d}, {s}, {n});\n{lead}{after}"
+    }
+  ],
+  "children": {
+    "all": "m2c_alignment_tested_word_loops_memcpy"
+  }
+}
