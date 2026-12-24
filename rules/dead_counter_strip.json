@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "dead_counter_strip",
+  "description": "A search's `dead_count` counters (dead_narrow_counter, dead_loop_length) taken out again, once later edits made them unneeded or harmful: their declarations, increments and the `else` arms holding only them. GBA object scan, agbcc -O2, 49 instructions: prove_chain added five loop-length counters (895 -> 835), then two more steps reached 465 and stalled; removing the counters alone is byte-identical. The counters are the search's own and never read; a `dead_count` the C does read would be left undeclared and fail to compile.",
+  "families": [
+    "dead_counter_strip"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?:[ \\t]*\\n)?[ \\t]*\\belse\\s*\\{\\s*dead_count\\w*\\+\\+;\\s*(?:dead_count\\w*\\+\\+;\\s*)?\\}",
+      "replace": ""
+    },
+    {
+      "match": "[ \\t]*\\b(?P<c>dead_count\\w*)\\s*=\\s*\\(\\s*(?P=c)\\s*\\+\\s*1\\s*\\)\\s*&\\s*7;(?:[ \\t]*\\n)?",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*dead_count\\w*\\+\\+;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:u8|s16)[ \\t]+dead_count\\w*[ \\t]*=[ \\t]*0(?:[ \\t]*,[ \\t]*dead_count\\w*[ \\t]*=[ \\t]*0)?;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "dead_counter_strip"
+  }
+}
