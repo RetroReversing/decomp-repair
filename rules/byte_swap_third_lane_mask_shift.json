@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "byte_swap_third_lane_mask_shift",
+  "description": "The second byte of a byte-swapped word written as a shift and a high mask (`(c >> 8) & 0xFF00`, m2c's spelling of the two instructions) moved to the lane form the source had, `((c >> 16) & 0xFF) << 8`. Both give the same value; GCC otherwise computes `c >> 8` once for this lane and the `(c >> 8) & 0xFF` lane beside it, where the target shifts twice. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a fill-rectangle display-list builder swapping a colour: 830 -> 395.",
+  "families": [
+    "byte_swap_third_lane_mask_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    },
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[|(=]\\s*)\\(\\s*\\(?\\s*(?P<x>@IDENT@)\\s*\\)?\\s*>>\\s*(?:8|0x8)\\s*\\)\\s*&\\s*(?:0x[Ff][Ff]00|65280)(?![\\w])",
+      "replace": "{lead}((({x} >> 0x10) & 0xFF) << 8)"
+    }
+  ],
+  "children": {
+    "all": "byte_swap_third_lane_mask_shift"
+  }
+}
