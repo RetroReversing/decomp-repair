@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "running_offset_from_counter",
+  "description": "A counted `do` loop that walks a word array by a byte cursor beside a counter and keeps a running offset (`acc = K; if (n > 0) { p = base; do { f(.., y + acc, *(s32 *)p); p += 4; acc += step; i += 1; } while (i < n); }`, or m2c's form with the value loaded into a temporary and the steps written before the call), written as the `for` loop it came from: `f(.., y + (K + i * step), ((s32 *)base)[i])`. GCC strength-reduces `i * step` back into the running register, set in the loop's preheader after the guard, and combines the constant there, where the hand-kept variable is set before the preceding call and takes another register. When the steps are written before the call, the running value the call passes is the unstepped one only if the target computes it from the register before stepping it, which the guard asks. Case: an N64 text-box drawing function (SN GCC 2.8.1 -O2), 780 -> 30, then 0 with register_name_merge+init_pair_role_swap.",
+  "families": [
+    "running_offset_from_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addu",
+          "argc": 3
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do\\s*\\{\\s*)?(?P<acc>@IDENT@)\\s*=\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;\\s*do\\s*\\{\\s*(?P<pre>@IDENT@\\s*\\((?:(?!\\b(?P=acc)\\b)[^;{}])*?\\+\\s*)\\b(?P=acc)\\b(?!\\s*[*/%.\\[-])(?P<mid>(?:(?!\\b(?P=acc)\\b)[^;{}])*?)\\(?\\s*\\*\\s*\\(\\s*(?P<t>s32|u32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\)?(?P<post>(?:(?!\\b(?P=acc)\\b)[^;{}])*?;)\\s*(?P=p)\\s*\\+=\\s*4\\s*;\\s*(?P=acc)\\s*\\+=\\s*(?P<s>@IDENT@)\\s*;\\s*(?P<j>@IDENT@)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\}",
+      "replace": "{lead}for ({j} = 0; {j} < {n}; {j}++) {\n{lead}    {pre}{k} + {j} * {s}{mid}(({t} *){base})[{j}]{post}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do\\s*\\{\\s*)?(?P<acc>@IDENT@)\\s*=\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*if\\s*\\(\\s*(?P<n>@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;\\s*do\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P<t>s32|u32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*;\\s*(?P=acc)\\s*\\+=\\s*(?P<s>@IDENT@)\\s*;\\s*(?P=p)\\s*\\+=\\s*4\\s*;\\s*(?P<j>@IDENT@)\\s*\\+=\\s*1\\s*;\\s*(?P<pre>@IDENT@\\s*\\((?:(?!\\b(?P=acc)\\b)[^;{}])*?\\+\\s*)\\b(?P=acc)\\b(?!\\s*[*/%.\\[-])(?P<mid>(?:(?!\\b(?P=acc)\\b)[^;{}])*?)\\b(?P=v)\\b(?P<post>(?:(?!\\b(?P=acc)\\b)[^;{}])*?;)\\s*\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "(?:addu|addiu)\\s+\\$\\w+, \\$\\w+, (?P<r>\\$s\\d)\\s[\\s\\S]*?addu\\s+(?P=r), (?P=r), \\$\\w+"
+        }
+      ],
+      "replace": "{lead}for ({j} = 0; {j} < {n}; {j}++) {\n{lead}    {pre}{k} + {j} * {s}{mid}(({t} *){base})[{j}]{post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "running_offset_from_counter"
+  }
+}
