@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "xori_tested_equality_xor",
-  "description": "An `if (x == K)` (or `!=`) on a literal where the target tests the value with `xori $r, $r, K` and a branch of `$r` against zero (`xori $v0, $v0, 0x6; beql $v0, $zero`), written as the source had it, `if ((x ^ K) == 0)`. GCC 2.7.2 compiles `x == K` to `li $at, K; bne`/`beq`, never `xori`; m2c writes the `^` from the target, and a rewrite by hand from a matched neighbour's spelling loses it. Only literals the listing spells the same way are taken (single digits, and hex in lower case). KMC GCC 2.7.2 -G0 -mips3 -O2, a 131-instruction N64 racer path-target picker: 1275 -> 1060 (then 0 with selected_base_reads_into_arms).",
+  "description": "A test `x == K` (or `!=`) on a literal, in an `if`, an operand of `&&`/`||` or a `return`, where the target tests the value with `xori $r, $r, K` and a branch of `$r` against zero (`xori $v0, $v0, 0x6; beql $v0, $zero`), written as the source had it, `if ((x ^ K) == 0)`. GCC 2.7.2 compiles `x == K` to `li $at, K; bne`/`beq`, never `xori`; m2c writes the `^` from the target, and a rewrite by hand from a matched neighbour's spelling loses it. Only literals the listing spells the same way are taken (single digits, and hex in lower case). KMC GCC 2.7.2 -G0 -mips3 -O2, a 131-instruction N64 racer path-target picker: 1275 -> 1060 (then 0 with selected_base_reads_into_arms). Inside a loop, SN GCC 2.8.1 -O2 also hoists K into a saved register for `x != K` where the target keeps `xori; bnez` (150 instructions, a predicate inside `&&` and two arms: 1205 -> 0).",
   "families": [
     "xori_tested_equality_xor",
     "xori_tested_equality_xor_one"
@@ -19,13 +19,13 @@
   ],
   "sites": [
     {
-      "match": "\\bif[ \\t]*\\([ \\t]*(?P<x>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*(?P<op>==|!=)[ \\t]*(?P<k>[0-9]+|0x[0-9a-fA-F]+)[ \\t]*\\)",
+      "match": "(?P<lead>(?:\\bif[ \\t]*\\(|&&?|\\|\\|?|\\breturn\\b)[ \\t]*\\(*[ \\t]*)(?P<x>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*(?P<op>==|!=)[ \\t]*(?P<k>[0-9]+|0x[0-9a-fA-F]+)(?P<tail>[ \\t]*(?:\\)|;|&|\\|))",
       "where": [
         {
           "asm_matches": "^xori (?P<r>\\$\\w+), \\$\\w+, (?:{k}|0x{k})\\n(?:(?:beq|bne)l? (?P=r), \\$zero,|(?:beq|bne)zl? (?P=r),)"
         }
       ],
-      "replace": "if (({x} ^ {k}) {op} 0)"
+      "replace": "{lead}({x} ^ {k}) {op} 0{tail}"
     }
   ],
   "children": {
