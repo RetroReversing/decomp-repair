@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "picked_value_into_operand",
+  "description": "A float (or integer) local that m2c sets to one value, overwrites under a test (`v = A; if (c) { v = B; }`, or already `v = (c) ? B : A;`) and then reads once in the next statement, written as the conditional expression inside that statement: `x = e + ((c) ? B : A);`. Same value: the test has no calls, assignments or steps, the one read is the local's last mention, and the statement has no calls. guarded_constant_ternary stops at the statement form, and local inlining only copies a non-literal expression with two reads or more. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O1 expands the sum's left operand (the division) before the branches, as the target has it; as a statement the pick comes first. Case: a 56-instruction N64 double sine, m2c's draft 830 -> 510 with the pool's globals left, 1040 -> 0 once they are literals (double_literal_global).",
+  "families": [
+    "picked_value_into_operand",
+    "picked_value_into_operand_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.d",
+        "c.lt.d",
+        "c.le.s",
+        "c.lt.s",
+        "slt",
+        "slti",
+        "sltu",
+        "sltiu",
+        "beq",
+        "bne",
+        "bgez",
+        "bltz",
+        "blez",
+        "bgtz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\n[ \\t]*if \\((?P<c>(?![^\\n]*(?:\\+\\+|--|[^=!<>\\n]=[^=]))(?![^\\n]*\\b(?P=v)\\b)(?![^\\n]*\\w\\()[^\\n{};]+?)\\)\\s*\\{\\s*(?P=v) = (?P<b>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\s*\\}(?!\\s*else\\b)\\n(?P<i>[ \\t]*)(?P<pre>(?![^\\n;]*\\w\\()(?![^\\n;]*(?:\\+\\+|--))@IDENT@ = [^\\n;{}?=]*?)\\b(?P=v)\\b(?P<post>[^\\n;{}?=]*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{pre}(({c:strip}) ? {b} : {a}){post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\n[ \\t]*if \\((?P<c>(?![^\\n]*(?:\\+\\+|--|[^=!<>\\n]=[^=]))(?![^\\n]*\\b(?P=v)\\b)(?![^\\n]*\\w\\()[^\\n{};]+?)\\)\\s*(?P=v) = (?P<b>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));(?!\\s*else\\b)\\n(?P<i>[ \\t]*)(?P<pre>(?![^\\n;]*\\w\\()(?![^\\n;]*(?:\\+\\+|--))@IDENT@ = [^\\n;{}?=]*?)\\b(?P=v)\\b(?P<post>[^\\n;{}?=]*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{pre}(({c:strip}) ? {b} : {a}){post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\((?P<c>(?![^\\n]*(?:\\+\\+|--))(?![^\\n]*\\b(?P=v)\\b)(?![^\\n]*\\w\\()[^\\n{};?]+?)\\) \\? (?P<b>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)) : (?P<a>(?:\\(\\s*-?\\s*(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)\\s*\\)|-?(?:\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|0[xX][0-9a-fA-F]+|\\d+)|@IDENT@));\\n(?P<i>[ \\t]*)(?P<pre>(?![^\\n;]*\\w\\()(?![^\\n;]*(?:\\+\\+|--))@IDENT@ = [^\\n;{}?=]*?)\\b(?P=v)\\b(?P<post>[^\\n;{}?=]*);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}{pre}(({c:strip}) ? {b} : {a}){post};"
+    }
+  ],
+  "children": {
+    "all": "picked_value_into_operand",
+    "each": {
+      "family": "picked_value_into_operand_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
