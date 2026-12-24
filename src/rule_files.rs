@@ -156,6 +156,10 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
     if has_required && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a rule with a \"required\" site has no \"children.each\": one other site alone would go without it".into());
     }
+    let has_present = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("present") == Some(&Json::Bool(true))));
+    if has_present && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
+        out.push("a rule with a \"present\" site has no \"children.each\": that site alone changes nothing".into());
+    }
     let whole = |key: &str| rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get(key).is_some()));
     if (whole("companion") || whole("must_vanish")) && rule.get("children").and_then(|c| c.get("each")).is_some_and(|e| *e != Json::Null) {
         out.push("a rule with a \"companion\" or a \"must_vanish\" site has no \"children.each\": one site alone would go without the others".into());
@@ -238,7 +242,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "must_vanish", "nearest", "inline_reads", "spare_local"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -315,7 +319,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for")))
         .collect();
-    for key in ["required", "companion"] {
+    for key in ["required", "companion", "present"] {
         if site.get(key).is_some_and(|v| !matches!(v, Json::Bool(_))) {
             out.push(format!("\"{key}\" is true or false"));
         }
@@ -958,6 +962,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             required: matches!(site.get("required"), Some(Json::Bool(true))),
             declare: site.get("declare").and_then(Json::as_str).map(chars),
             companion: matches!(site.get("companion"), Some(Json::Bool(true))),
+            present: matches!(site.get("present"), Some(Json::Bool(true))),
             nearest: site.get("nearest").and_then(Json::as_str).map(str::to_string),
             spare_local: site.get("spare_local").map(|spec| {
                 let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();

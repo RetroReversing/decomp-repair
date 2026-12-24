@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_global_handle_read_through_slot_local",
+  "description": "A resolve macro that takes a handle's address and reads the handle before the relocation base (`#define R(o, slot) { u32 base; o = (T *)*(slot); base = B; if (o) ... }`) goes through a local for the global's address, the base read in between: the target loads the global's address, the base's address, the base and only then the handle (`ldr r1, =G; ldr r0, =B; ldr r0, [r0]; ldr r6, [r1]`). Nothing is written between the two reads. A GBA enemy's setup, old_agbcc -mthumb-interwork -O2: 265 -> 20.",
+  "families": [
+    "thumb_global_handle_read_through_slot_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<head>#define[ \\t]+@IDENT@\\([ \\t]*(?P<o>@IDENT@),[ \\t]*(?P<s>@IDENT@)\\)[ \\t]*\\{[ \\t]*)u32[ \\t]+(?P<b>@IDENT@);[ \\t]*(?P=o)[ \\t]*=[ \\t]*(?P<cast>\\([^()\\n;]*\\*[ \\t]*\\))[ \\t]*\\*\\([ \\t]*(?P=s)[ \\t]*\\);[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<g>@IDENT@);",
+      "replace": "{head}u16 **handle_slot = ({s}); u32 {b} = {g}; {o} = {cast}*handle_slot;"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_handle_read_through_slot_local"
+  }
+}
