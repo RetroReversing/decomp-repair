@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "offset_pointer_above_call",
+  "description": "`x = f(..);` then `p = base + K;`: the pointer set on the line before the call, so it is live across it and its address is computed in the call's run-up.",
+  "families": [
+    "offset_pointer_above_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?=[^\\n]*\\n[ \\t]*(?P<p>@IDENT@) = )(?P<lead>[ \\t]*)(?P<res>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\((?:(?!\\b(?P=p)\\b)[^;{}\\n])*\\));[ \\t]*\\n(?P<lead2>[ \\t]*)(?P=p) = (?P<b>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "res",
+            "from": [
+              "p",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead2}{p} = {b} + {k};\n{lead}{res} = {call};"
+    }
+  ],
+  "children": {
+    "all": "offset_pointer_above_call"
+  }
+}
