@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_zero_store_inline_value",
+  "description": "A halfword member set to 0 (`rec.pos = 0;`) in a branch where another local is already known to be 0: old_agbcc stores that register (`strh r6`), but the target makes a fresh zero (`movs r1, #0; ldr r0, =rec; strh r1, [r0, #N]`). A zero that reaches the store through a static inline function's return value is a new constant cse does not swap for the known register, so the rule writes `rec.pos = inline_zero_u16();` with `static inline u16 inline_zero_u16(void) { return 0; }` in front: the same program. Case: a 124-instruction GBA fade handler (old_agbcc -O2), 350 -> 0.",
+  "families": [
+    "thumb_zero_store_inline_value"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:\\.|->)@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)^movs r\\d+, #(?:0x)?0+\\nldr r\\d+, [^\\n]*\\nstrh r\\d+, \\[r\\d+"
+        }
+      ],
+      "replace": "{lead}{lhs} = inline_zero_u16();"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\binline_zero_u16\\s*\\([^)]*\\)\\s*\\{",
+    "text": "static inline u16 inline_zero_u16(void) {\n    return 0;\n}\n"
+  },
+  "children": {
+    "all": "thumb_zero_store_inline_value",
+    "each": {"family": "thumb_zero_store_inline_value", "max": 8}
+  }
+}
