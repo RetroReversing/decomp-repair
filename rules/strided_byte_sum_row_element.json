@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "id": "strided_byte_sum_row_element",
+ "description": "A halfword or word element of a table of fixed-size rows behind a byte pointer, written as the byte sum `*(u16 *) (base + col * 2 + row * 32)`, as the element of a row array, `((u16 (*)[32 / sizeof(u16)]) base)[row][col]`: the same address. SN GCC adds the column term to the row-plus-base sum for the array form (`addu $v0,$v0,$v1; addu $a0,$a0,$v0`), where the written sum keeps its own order, and every later register follows. Every such access in the function at once. An N64 sports game's wear-grid update (SN GCC 2.8.1 -G0 -mips3 -O2): 1280 -> 340 with three more steps, then 0.",
+ "families": [
+  "strided_byte_sum_row_element",
+  "strided_byte_sum_row_element_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 97,
+ "sites": [
+  {
+   "match": "\\*[ \\t]*\\([ \\t]*(?P<ty>(?:u16|s16|short|unsigned short))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<col>@IDENT@)[ \\t]*\\*[ \\t]*2\\b[ \\t]*\\+[ \\t]*(?P<row>@IDENT@)[ \\t]*\\*[ \\t]*(?P<stride>0x10|0x20|0x40|0x80|0x100|8|16|32|64|128|256)\\b[ \\t]*\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "base",
+      "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "row",
+      "from": [
+       "col"
+      ]
+     }
+    }
+   ],
+   "replace": "(({ty} (*)[{stride} / sizeof({ty})]) {base})[{row}][{col}]"
+  },
+  {
+   "match": "\\*[ \\t]*\\([ \\t]*(?P<ty>(?:u16|s16|short|unsigned short))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<row>@IDENT@)[ \\t]*\\*[ \\t]*(?P<stride>0x10|0x20|0x40|0x80|0x100|8|16|32|64|128|256)\\b[ \\t]*\\+[ \\t]*(?P<col>@IDENT@)[ \\t]*\\*[ \\t]*2\\b[ \\t]*\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "base",
+      "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "row",
+      "from": [
+       "col"
+      ]
+     }
+    }
+   ],
+   "replace": "(({ty} (*)[{stride} / sizeof({ty})]) {base})[{row}][{col}]"
+  },
+  {
+   "match": "\\*[ \\t]*\\([ \\t]*(?P<ty>(?:u32|s32|f32|int|float|unsigned int))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<col>@IDENT@)[ \\t]*\\*[ \\t]*4\\b[ \\t]*\\+[ \\t]*(?P<row>@IDENT@)[ \\t]*\\*[ \\t]*(?P<stride>0x10|0x20|0x40|0x80|0x100|8|16|32|64|128|256)\\b[ \\t]*\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "base",
+      "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "row",
+      "from": [
+       "col"
+      ]
+     }
+    }
+   ],
+   "replace": "(({ty} (*)[{stride} / sizeof({ty})]) {base})[{row}][{col}]"
+  },
+  {
+   "match": "\\*[ \\t]*\\([ \\t]*(?P<ty>(?:u32|s32|f32|int|float|unsigned int))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<row>@IDENT@)[ \\t]*\\*[ \\t]*(?P<stride>0x10|0x20|0x40|0x80|0x100|8|16|32|64|128|256)\\b[ \\t]*\\+[ \\t]*(?P<col>@IDENT@)[ \\t]*\\*[ \\t]*4\\b[ \\t]*\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "base",
+      "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "row",
+      "from": [
+       "col"
+      ]
+     }
+    }
+   ],
+   "replace": "(({ty} (*)[{stride} / sizeof({ty})]) {base})[{row}][{col}]"
+  }
+ ],
+ "children": {
+  "all": "strided_byte_sum_row_element",
+  "each": {
+   "family": "strided_byte_sum_row_element_one",
+   "when_sites_over": 1,
+   "max": 6
+  }
+ }
+}
