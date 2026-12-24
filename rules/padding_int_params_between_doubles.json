@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "padding_int_params_between_doubles",
+  "families": [
+    "padding_int_params_between_doubles"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c puts `s32` parameters nothing reads among a function's `f64` ones: two after the pair that arrives in $f12/$f14, one after the last double. Each moves every later stack load 4 bytes up from the target's (a camera setup with eight doubles, SN GCC 2.8.1 -O2: 658 -> 635, the rest then matched). The child drops them all; a parameter the body reads does not compile, so it is never offered as a match.",
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?P<keep>\\bf64[ \\t]+@IDENT@[ \\t]*,[ \\t]*)s32[ \\t]+@IDENT@[ \\t]*,[ \\t]*s32[ \\t]+@IDENT@[ \\t]*,[ \\t]*(?=f64\\b)",
+      "replace": "{keep}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<keep>\\bf64[ \\t]+@IDENT@[ \\t]*,[ \\t]*)s32[ \\t]+@IDENT@[ \\t]*,[ \\t]*(?=s32\\b)",
+      "replace": "{keep}"
+    }
+  ],
+  "children": {
+    "all": "padding_int_params_between_doubles"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "zero_word_pair_double_member",
+  "families": [
+    "zero_word_pair_double_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c writes a double member set to 0.0 as two word members stored zero (`s32 m20; s32 m24;` ... `R.m20 = 0; R.m24 = 0;`). One `f64 m20;` and one store: the game's compiler then schedules the pair as a double (a 132-instruction camera setup, with its pool doubles written as literals, 890 -> 490 and 0 after statement moves; SN GCC 2.8.1 -O2).",
+  "gate": [
+    {
+      "asm_has": [
+        "sdc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rec>@IDENT@)(?P<op>\\.|->)m(?P<p>[0-9A-F]*)0 = 0;[ \\t]*\\n[ \\t]*(?P=rec)(?P=op)m(?P=p)4 = 0;",
+      "replace": "{lead}{rec}{op}m{p}0 = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rec>@IDENT@)(?P<op>\\.|->)m(?P<p>[0-9A-F]*)8 = 0;[ \\t]*\\n[ \\t]*(?P=rec)(?P=op)m(?P=p)C = 0;",
+      "replace": "{lead}{rec}{op}m{p}8 = 0;"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)s32 m(?P<p>[0-9A-F]*)0;[ \\t]*\\n[ \\t]*s32 m(?P=p)4;",
+      "replace": "{lead}f64 m{p}0;",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, 0x{p}0\\((?P<b>\\$\\w+)\\)\\nsw \\$zero, 0x{p}4\\((?P=b)\\)$"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)s32 m(?P<p>[0-9A-F]*)8;[ \\t]*\\n[ \\t]*s32 m(?P=p)C;",
+      "replace": "{lead}f64 m{p}8;",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, 0x{p}8\\((?P<b>\\$\\w+)\\)\\nsw \\$zero, 0x{p}C\\((?P=b)\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "zero_word_pair_double_member"
+  }
+}
