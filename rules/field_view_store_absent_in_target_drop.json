@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "field_view_store_absent_in_target_drop",
+  "description": "A constant store through a generated field view of a global (`(((__repair_view8C_s32 *)&G)->field) = 1;`) at an offset the target never stores to: a search invented it to move a score, and the program has no such store.",
+  "families": [
+    "field_view_store_absent_in_target_drop",
+    "field_view_store_absent_in_target_drop_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*\\(\\(\\(__repair_view(?P<off>[0-9A-F]+)_[su](?:8|16|32) \\*\\)&@IDENT@\\)->field\\)[ \\t]*=[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bs[bhw] \\$\\w+, 0x{off}\\()\\S+"
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "field_view_store_absent_in_target_drop",
+    "each": {
+      "family": "field_view_store_absent_in_target_drop_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

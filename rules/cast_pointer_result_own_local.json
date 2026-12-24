@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "cast_pointer_result_own_local",
+  "description": "A count local first holding a call's pointer result as an integer (`n = (u32) (f(x)); e = ((u8 *) n)[0] == 0 && ((u8 *) n)[1] == 0;`), later set to small constants: the pointer is a local of its own, and one-shot `do { } while (0)` wrappers round the call go with it.",
+  "families": [
+    "cast_pointer_result_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ do \\{ |do \\{ |)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*\\((?P<call>@IDENT@@PARENS@)\\)[ \\t]*;(?: \\} while \\(0\\); \\} while \\(0\\);| \\} while \\(0\\);|)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<flag>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\(u8 \\*\\)[ \\t]*(?P=v)\\)\\[0\\][ \\t]*==[ \\t]*0\\)[ \\t]*&&[ \\t]*\\(\\(\\(u8 \\*\\)[ \\t]*(?P=v)\\)\\[1\\][ \\t]*==[ \\t]*0\\)[ \\t]*;",
+      "declare": "u8 *__result_{v};",
+      "replace": "{lead}__result_{v} = (u8 *) ({call});\n{lead2}{flag} = (__result_{v}[0] == 0) && (__result_{v}[1] == 0);"
+    }
+  ],
+  "children": {
+    "all": "cast_pointer_result_own_local"
+  }
+}

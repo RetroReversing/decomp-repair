@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "call_argument_global_address_taken",
+  "description": "A scalar global passed to a call by value (`f(a, G, b)`) where the target builds the global's address in an argument register (`addiu $a1, $a1, %lo(G)`) and never loads it: the argument is `&G`.",
+  "families": [
+    "call_argument_global_address_taken",
+    "call_argument_global_address_taken_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<lead>[(,][ \\t]*)(?P<v>@IDENT@)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|s16|u16|s8|u8|f32)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$\\w+, %lo\\({v}\\)$"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bl[bhw]u? \\$\\w+, %lo\\({v}\\))\\S+"
+        }
+      ],
+      "replace": "{lead}&{v}"
+    }
+  ],
+  "children": {
+    "all": "call_argument_global_address_taken",
+    "each": {
+      "family": "call_argument_global_address_taken_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
