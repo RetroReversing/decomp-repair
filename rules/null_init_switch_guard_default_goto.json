@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "null_init_switch_guard_default_goto",
+  "description": "A pointer cleared before a `switch` that sets it in every case and tested against null right after (`p = 0; switch (x) {...} if (p != 0) { use p }`) written as the `switch` whose `default:` jumps past the use. The target's range check branches straight past the use with no clear of the pointer and no null test. One N64 voice function (KMC GCC 2.7.2 -g): 2400 -> 290.",
+  "families": [
+    "null_init_switch_guard_default_goto"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?:0|NULL);[ \\t]*\\n(?P<lead>[ \\t]*switch[ \\t]*@PARENS@[ \\t]*\\{)(?P<cases>@BODY@)(?P<close>\\n(?P<ind>[ \\t]*)\\})[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=p)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\)[ \\t]*\\{(?P<then>@BODY@)\\}(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cases",
+            "word": "default"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}{cases}\n{ind}default:\n{ind}    goto past_{p};{close}{then}\n{ind}past_{p}:;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "null_init_switch_guard_default_goto",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
