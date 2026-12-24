@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "duplicated_flag_after_refill_loop",
+  "description": "m2c's copy of a delay-slot computation: `x = E; k = G; if (k == 0) { do { ...; x = E; } while (k == 0); }` is one refill loop with the value taken once after it, `k = G; while (k == 0) { ... } x = E;` (the compiler duplicates the loop test and fills its delay slot with E itself). Taken only when E names neither x nor the count. Case: an N64 (SN GCC 2.8.1 -O2) inflate loop's first bit refill, 85 -> 0 as one of the last edits.",
+  "families": ["duplicated_flag_after_refill_loop"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n=]+);[ \\t]*\\n(?P<load>[ \\t]*(?P<k>@IDENT@)[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n)[ \\t]*if[ \\t]*\\([ \\t]*(?P=k)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*do[ \\t]*\\{(?P<body>[\\s\\S]*?)\\n[ \\t]*(?P=x)[ \\t]*=[ \\t]*(?P=e);[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=k)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [{"group_differs": {"group": "x", "from": ["k"]}}],
+      "replace": "{load}{lead}while ({k} == 0) {{body}\n{lead}}\n{lead}{x} = {e};"
+    }
+  ],
+  "children": {"all": "duplicated_flag_after_refill_loop"}
+}
