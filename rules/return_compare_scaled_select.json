@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "return_compare_scaled_select",
+  "families": ["return_compare_scaled_select"],
+  "archs": ["mips"],
+  "order": 70,
+  "gate": [{"asm_has": [{"op": "sll"}]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<cond>[^;{}?\\n]*?(?:&&|\\|\\||==|!=|<=|>=| < | > )[^;{}?\\n]*?)[ \\t]*;",
+      "where": [{"asm_matches": "^(?:slt|sltu|slti|sltiu) (?P<b>\\$\\w+), [^\\n]*\\nsll \\$[vat]\\d, (?P=b), 1$"}],
+      "replace": "{lead}return ({cond:strip}) ? 2 : 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<cond>[^;{}?\\n]*?(?:&&|\\|\\||==|!=|<=|>=| < | > )[^;{}?\\n]*?)[ \\t]*;",
+      "where": [{"asm_matches": "^(?:slt|sltu|slti|sltiu) (?P<b>\\$\\w+), [^\\n]*\\nsll \\$[vat]\\d, (?P=b), 2$"}],
+      "replace": "{lead}return ({cond:strip}) ? 4 : 0;"
+    }
+  ],
+  "children": {"all": "return_compare_scaled_select"}
+}
