@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "element_address_int_base_local",
+  "description": "An element's address `dst = &table[i];` as integer arithmetic on a block's own copy of the table's address: `{ s32 element_base = (s32)table; dst = (void *)((i) * sizeof(*table) + element_base); }`. GCC 2.8 (SN) then adds the scaled index first (`addu v0, v0, base`), with the table's address load ahead of the scaling. Every such statement of the function in one child, and one child for each.",
+  "families": [
+    "element_address_int_base_local",
+    "element_address_int_base_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*&\\s*(?P<table>@IDENT@)\\s*\\[(?P<index>[^\\[\\];{}]+)\\]\\s*;",
+      "replace": "{lead}{ s32 element_base = (s32){table}; {dst} = (void *)(({index:strip}) * sizeof(*{table}) + element_base); }"
+    }
+  ],
+  "children": {
+    "all": "element_address_int_base_local",
+    "each": {
+      "family": "element_address_int_base_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
