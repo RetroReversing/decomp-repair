@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "state_ladder_constants_in_block_locals",
+  "description": "A state read once and tested against two constants that the arms store back (`v = p->st; if (v == 2) {...} if (p->st != 1) { p->st = 1; ret = 1; } else { p->st = 2; }`): the value and both constants are read back from locals set in blocks of their own, the equal arm comes first, and the other arm returns the stored state as an s16. IDO -O2 folds the s16 conversion of a constant it can see and puts a constant a test names in the instruction; a local set in an earlier block and read as `(x | 0)` keeps its register and its conversion (`sll $v1, $a2, 16; sra $t3, $v1, 16; or $v1, $t3, $zero` before the return's own). Any one of the three locals alone is worse: the state must take the first register and the constants the next two. A u8 parameter's redundant `& 0xFF` in a test, which moves every temporary by one, goes in the same child. Follows narrow_return_single_exit_wide_local: an N64 timer update of 84 instructions (ido-5.3 -O2 -mips2), 1000 to 0.",
+  "families": [
+    "state_ladder_constants_in_block_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*\\(\\((?:s16|short)[ \\t]*\\*\\)[^;={}\\n]+\\)|@IDENT@[ \\t]*->[ \\t]*@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*(?P<k1>\\d+)[ \\t]*\\)(?P<b1>\\s*\\{@BODY@\\}\\s*)if[ \\t]*\\([ \\t]*\\(?(?P=load)\\)?[ \\t]*==[ \\t]*(?P<k2>\\d+)[ \\t]*\\)\\s*\\{\\s*(?P=load)[ \\t]*=[ \\t]*(?P=k1)[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=load)[ \\t]*=[ \\t]*(?P=k2)[ \\t]*;\\s*(?P<open>\\{?)[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P=k2)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "asm_matches": "^or (?P<u>\\$v[01]), (?P<t>\\$t\\d), \\$zero\\nsll \\$v0, (?P=u), 16"
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{load}"
+          }
+        }
+      ],
+      "declare": "s32 __first, __second;",
+      "replace": "{lead}if (1) {\n{lead}  {v} = {load};\n{lead}}\n{lead}if (1) {\n{lead}  __first = {k1};\n{lead}}\n{lead}if (({v} | 0) == (__first | 0)){b1}if (1) {\n{lead}  __second = {k2};\n{lead}}\n{lead}if (({v} | 0) == (__second | 0)) {\n{lead}  {load} = __first | 0;\n{lead}} else {\n{lead}  {load} = __second | 0;\n{lead}  {open}{r} = (s16) (__second | 0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*\\(\\((?:s16|short)[ \\t]*\\*\\)[^;={}\\n]+\\)|@IDENT@[ \\t]*->[ \\t]*@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*(?P<k1>\\d+)[ \\t]*\\)(?P<b1>\\s*\\{@BODY@\\}\\s*)if[ \\t]*\\([ \\t]*\\(?(?P=load)\\)?[ \\t]*!=[ \\t]*(?P<k2>\\d+)[ \\t]*\\)\\s*\\{\\s*(?P=load)[ \\t]*=[ \\t]*(?P=k2)[ \\t]*;\\s*(?P<open>\\{?)[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P=k2)[ \\t]*;(?P<go>(?:[ \\t]*goto[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\})?)\\s*\\}\\s*else\\s*\\{\\s*(?P=load)[ \\t]*=[ \\t]*(?P=k1)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "asm_matches": "^or (?P<u>\\$v[01]), (?P<t>\\$t\\d), \\$zero\\nsll \\$v0, (?P=u), 16"
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{load}"
+          }
+        }
+      ],
+      "declare": "s32 __first, __second;",
+      "replace": "{lead}if (1) {\n{lead}  {v} = {load};\n{lead}}\n{lead}if (1) {\n{lead}  __first = {k1};\n{lead}}\n{lead}if (({v} | 0) == (__first | 0)){b1}if (1) {\n{lead}  __second = {k2};\n{lead}}\n{lead}if (({v} | 0) == (__second | 0)) {\n{lead}  {load} = __first | 0;\n{lead}} else {\n{lead}  {load} = __second | 0;\n{lead}  {open}{r} = (s16) (__second | 0);{go}\n{lead}}"
+    },
+    {
+      "companion": true,
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*&[ \\t]*0xFF[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|unsigned char)"
+          }
+        }
+      ],
+      "replace": "if ({p})"
+    }
+  ],
+  "children": {
+    "all": "state_ladder_constants_in_block_locals"
+  }
+}
