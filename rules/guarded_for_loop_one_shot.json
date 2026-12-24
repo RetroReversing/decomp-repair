@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guarded_for_loop_one_shot",
+  "description": "A counted `for` loop that is the whole body of an `if`, written inside a one-shot `do { } while (0)` (the shape of a statement-like macro). GCC 2.x counts references inside a loop more, so the loop's counter outranks a pointer read throughout the function and takes the earlier register: the target keeps the counter in $a2 and the header pointer in $a3 where ours has them exchanged. N64, SN GCC 2.8.1 -G0 -mips3 -O2: a 70-instruction chunk relocator, 235 -> 25.",
+  "families": [
+    "guarded_for_loop_one_shot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<guard>[ \\t]*if[ \\t]*\\([^;{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<loop>for[ \\t]*\\((?P<i>@IDENT@) = 0; (?P=i) < [^;{}\\n]+; [^;{}()\\n]+\\)[ \\t]*\\{(?P<body>@BODY@)\\})(?P<tail>[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{guard}{lead}do { {loop} } while (0);{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guarded_for_loop_one_shot",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
