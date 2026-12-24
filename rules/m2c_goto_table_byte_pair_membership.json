@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_table_byte_pair_membership",
+  "families": [
+    "m2c_goto_table_byte_pair_membership"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "m2c's nested goto draft of \"every listed entry is in the record table\" (an outer counted loop that stops at an empty entry, an inner loop stepping a cursor by the record size and comparing the key's two bytes with two bytes at a fixed offset) written as while (1) loops with breaks and a `static inline` pair predicate that reads the record's pair through a local pointer to it. Only all together match: N64, SN GCC 2.8.1 -O2, draft 1734 -> 0 (helper alone 1469, inner loop and helper 1034).",
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<outer>@IDENT@):\\n[ \\t]*if \\((?P<i>@IDENT@) < (?P<rows>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) \\{\\n(?P<head>[\\s\\S]*?)[ \\t]*if \\((?P<empty>@IDENT@) == 0\\) \\{\\n[ \\t]*(?P<j>@IDENT@) = 0;\\n[ \\t]*(?P<cur>@IDENT@) = &(?P<base>@IDENT@);\\n(?P<inner>@IDENT@):\\n[ \\t]*(?P<m>@IDENT@) = 0;\\n[ \\t]*if \\((?P=j) < (?P<count>@IDENT@)\\) \\{\\n[ \\t]*if \\(M2C_FIELD\\((?P<key>@IDENT@), u8 \\*, 0\\) == M2C_FIELD\\((?P=cur), u8 \\*, (?P<off>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{\\n[ \\t]*(?P=m) = M2C_FIELD\\((?P=key), u8 \\*, 1\\) == M2C_FIELD\\(\\((?P=cur) \\+ (?P=off)\\), u8 \\*, 1\\);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=m) != 0\\) \\{\\n[ \\t]*(?P<found>@IDENT@) = 1;\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=cur) \\+= (?P<stride>(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*(?P=j) \\+= 1;\\n[ \\t]*goto (?P=inner);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\((?P=found) == 0\\) \\{\\n[ \\t]*return (?P<miss>(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*\\}\\n[ \\t]*goto (?P=outer);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<tail>@IDENT@);\\n[ \\t]*\\}\\n(?P=tail):\\n[ \\t]*return (?P<done>(?:0x[0-9A-Fa-f]+|[0-9]+));",
+      "replace": "{lead}while (1) {\n{lead}    if ({i} >= {rows}) {\n{lead}        break;\n{lead}    }\n{head}{lead}    if ({empty} != 0) {\n{lead}        break;\n{lead}    }\n{lead}    {j} = 0;\n{lead}    while (1) {\n{lead}        if ({j} >= {count}) {\n{lead}            break;\n{lead}        }\n{lead}        if (isSameBytePairAt((u8 *) {key}, (u8 *) &{base} + {j} * {stride}, {off})) {\n{lead}            {found} = 1;\n{lead}            break;\n{lead}        }\n{lead}        {j} += 1;\n{lead}    }\n{lead}    {i} += 1;\n{lead}    if ({found} == 0) {\n{lead}        return {miss};\n{lead}    }\n{lead}}\n{lead}return {done};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bisSameBytePairAt[ \\t]*\\(",
+    "text": "static inline s32 isSameBytePairAt(u8 *x, u8 *record, s32 offset) {\n    u8 *y = record + offset;\n\n    return x[0] == y[0] && x[1] == y[1];\n}\n\n"
+  },
+  "children": {
+    "all": "m2c_goto_table_byte_pair_membership"
+  }
+}
