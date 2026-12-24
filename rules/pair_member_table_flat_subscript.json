@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "pair_member_table_flat_subscript",
+  "description": "A record's table of pairs read through a counter, `uvA.t[i][0]` and `uvA.t[i][1]` with a member `s32 t[4][2];`, written as the flat table, (&uvA.t[0][0])[i * 2] and [i * 2 + 1]. KMC GCC 2.7.2 then steps two pointers, one at the table and one a word on, where the row form computes one address for both. The member form of pair_table_flat_subscript. A 385-instruction billboard quad with two copied texture tables: 1900 -> 0 with for_header_steps_to_body (-g).",
+  "families": [
+    "pair_member_table_flat_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "sites": [
+    {
+      "match": "\\b(?P<b>@IDENT@)(?P<op>\\.|->)(?P<m>@IDENT@)\\[[ \\t]*(?P<i>[A-Za-z_]\\w*)[ \\t]*\\]\\[[ \\t]*0[ \\t]*\\]",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "m",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|f32) \\[\\d*\\]\\[2\\]"
+          }
+        }
+      ],
+      "replace": "(&{b}{op}{m}[0][0])[{i} * 2]"
+    },
+    {
+      "match": "\\b(?P<b>@IDENT@)(?P<op>\\.|->)(?P<m>@IDENT@)\\[[ \\t]*(?P<i>[A-Za-z_]\\w*)[ \\t]*\\]\\[[ \\t]*1[ \\t]*\\]",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "m",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|f32) \\[\\d*\\]\\[2\\]"
+          }
+        }
+      ],
+      "replace": "(&{b}{op}{m}[0][0])[{i} * 2 + 1]"
+    }
+  ],
+  "children": {
+    "all": "pair_member_table_flat_subscript",
+    "require_all_sites": true
+  }
+}
