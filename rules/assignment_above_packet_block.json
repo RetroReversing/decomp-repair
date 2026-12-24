@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "assignment_above_packet_block",
+  "description": "A colour (or other) local computed right after a display-list packet's block moved above it, where the source had it: `{ Gfx *_g = gfx++; .. }` followed by `color = E;` or a `{ .. color = E; }` block, swapped. The scheduler then loads the operands before the packet's stores, as the target does. The assigned expression must not name the cursor. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a fill-rectangle builder: 865 -> 0.",
+  "families": [
+    "assignment_above_packet_block",
+    "assignment_above_packet_block_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pkt>\\{[ \\t]*Gfx[ \\t]*\\*[ \\t]*_g[ \\t]*=[^\\n]*_g->[^\\n]*\\}[ \\t]*;?)[ \\t]*\\n[ \\t]*(?P<stmt>\\{[ \\t]*[us]32 [^\\n{}]*=[^\\n{}]*\\}|(?!gfx)@IDENT@[ \\t]*=(?![=])[^;{}\\n]*;)[ \\t]*$",
+      "replace": "{lead}{stmt}\n{lead}{pkt}"
+    }
+  ],
+  "children": {
+    "all": "assignment_above_packet_block",
+    "each": {
+      "family": "assignment_above_packet_block_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
