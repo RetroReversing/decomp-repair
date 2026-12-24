@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_pair_empty_inline_predicate",
+  "families": [
+    "m2c_byte_pair_empty_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "m2c's flag for \"both leading bytes of this record are zero\" (an if/else that stores 0 or `second == 0` in a local) written as a call of a `static inline` two-byte predicate. N64, SN GCC 2.8.1 -O2: the inlined predicate gives the target's sltiu flag (15 -> 0).",
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if[ \\t]*\\([ \\t]*\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P<p>@IDENT@) \\+ 0\\)\\)[ \\t]*!=[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P<v>@IDENT@) = 0;\\s*\\}\\s*else\\s*\\{\\s*(?P=v) = \\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P=p) \\+ 1\\)\\)[ \\t]*==[ \\t]*0;\\s*\\}",
+      "replace": "{v} = isEmptyBytePair((u8 *) {p});"
+    },
+    {
+      "match": "if[ \\t]*\\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*!=[ \\t]*0\\)\\s*\\{\\s*(?P<v>@IDENT@) = 0;\\s*\\}\\s*else\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}",
+      "replace": "{v} = isEmptyBytePair((u8 *) {p});"
+    },
+    {
+      "match": "(?P<v>@IDENT@) = 0;(?P<gap>\\n[ \\t]*)if[ \\t]*\\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*==[ \\t]*0\\)\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}",
+      "replace": "{v} = isEmptyBytePair((u8 *) {p});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bisEmptyBytePair[ \\t]*\\(",
+    "text": "static inline s32 isEmptyBytePair(u8 *record) {\n    return record[0] == 0 && record[1] == 0;\n}\n\n"
+  },
+  "children": {
+    "all": "m2c_byte_pair_empty_inline_predicate"
+  }
+}
