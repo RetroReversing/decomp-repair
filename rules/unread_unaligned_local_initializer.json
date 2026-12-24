@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "unread_unaligned_local_initializer",
+  "description": "An eight-byte unaligned copy from a global into the stack that nothing reads (`lwl`/`lwr` at 0x0, 0x3, 0x4, 0x7 then `swl`/`swr` to `$sp`): a local initialized from a byte-aligned constant and never used, which the draft leaves out, so its frame is too small and the copy is missing. When the C never names the global, the local is declared from it at the head of the function: `struct UnreadCopy8 { char c[8]; } unread8 = *(struct UnreadCopy8 *)&G;`. SN64 GCC 2.8.1 -O2, an N64 menu setup: 1460 -> 0 on otherwise exact C without the local, and 1000 -> 16 on a searched draft.",
+  "families": [
+    "unread_unaligned_local_initializer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl"
+      ]
+    },
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=\\S)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<a>\\$\\w+), \\$\\w+, %lo\\((?P<sym>\\w+)\\)\\nlwl (?P<x>\\$\\w+), 0x0\\((?P=a)\\)\\nlwr (?P=x), 0x3\\((?P=a)\\)\\nlwl (?P<y>\\$\\w+), 0x4\\((?P=a)\\)\\nlwr (?P=y), 0x7\\((?P=a)\\)\\nswl (?P=x), (?:0x[0-9A-Fa-f]+|\\d+)\\(\\$sp\\)$",
+          "unnamed_in_body": "sym"
+        }
+      ],
+      "replace": "{lead}struct UnreadCopy8 { char c[8]; } unread8 = *(struct UnreadCopy8 *)&{asm:sym};\n{lead}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:sym}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern unsigned char {asm:sym}[];\n"
+  },
+  "children": {
+    "all": "unread_unaligned_local_initializer"
+  }
+}
