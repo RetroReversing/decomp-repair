@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "loop_condition_or_prefix_flag",
+  "description": "A `do ... while` condition of three `||` terms, `(a && b) || c || (d && e)`, with its first two held in a flag, `({ int f = 0; if ((a && b) || c) { f = 1; } f; }) || (d && e)`: the source tested a small inline predicate first. Written flat, GCC branches from each term straight to the loop head; with the predicate it materialises 0 or 1 in a register (`move v1,zero; ... li v1,1; bnez v1,head`) and only then tests the rest. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a 128-instruction N64 turn-advance routine: 1240 -> 435 (the flat condition against the flag, same as a `static __inline__` predicate).",
+  "families": [
+    "loop_condition_or_prefix_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\}\\s*while\\s*\\(\\s*\\((?P<a>[^();{}]{0,120}&&[^();{}]{0,120})\\)\\s*\\|\\|\\s*(?P<b>@IDENT@[\\w.>-]{0,80})\\s*\\|\\|\\s*(?P<c>\\([^();{}]{0,160}\\))\\s*\\)\\s*;",
+      "replace": "} while (({ int __repair_flag = 0; if (({a}) || {b}) { __repair_flag = 1; } __repair_flag; }) || {c});"
+    }
+  ],
+  "children": {
+    "all": "loop_condition_or_prefix_flag"
+  }
+}

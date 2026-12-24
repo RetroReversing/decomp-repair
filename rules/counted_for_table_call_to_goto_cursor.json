@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "counted_for_table_call_to_goto_cursor",
+  "description": "A counted `for` that only calls a function on each element of a global pointer table, `for (i = 0; i < n; i++) { f(T[i]->m); }`, written as the hand-rolled cursor loop, `cursor = T; i = 0; loop: if (i < n) { item = *cursor++; i++; f(item->m); goto loop; }`. GCC rotates the `for` (a guard before the loop and the test at its end) and keeps its own induction registers; the goto loop keeps the test at the top with a `j` back and the counter's step in the exit branch's delay slot. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, the same 128-instruction N64 routine: 2806 with the `for`, 1070 with this child, then 125 with loop_condition_or_prefix_flag and exact with the last store in a one-pass fence.",
+  "families": [
+    "counted_for_table_call_to_goto_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@)\\s*;\\s*(?:(?P=i)\\+\\+|\\+\\+(?P=i))\\s*\\)\\s*\\{\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\[\\s*(?P=i)\\s*\\]\\s*(?P<m>->[^;{}]{0,120}?)\\s*\\)\\s*;\\s*\\}",
+      "replace": "{lead}{\n{lead}    __typeof__(&{t}[0]) __repair_cursor;\n{lead}    {i} = 0;\n{lead}    __repair_cursor = {t};\n{lead}__repair_loop_{i}:\n{lead}    if ({i} < {n}) {\n{lead}        __typeof__(*__repair_cursor) __repair_item = *__repair_cursor++;\n{lead}        {i}++;\n{lead}        {f}(__repair_item{m});\n{lead}        goto __repair_loop_{i};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_table_call_to_goto_cursor"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_loop_postinc_cursor_call_split",
+  "description": "A hand-rolled loop whose test steps the counter and whose call steps a cursor, `if (i++ < n) { f((*c++)->m); goto loop; }`, written with the element taken first and the counter stepped in the body, `if (i < n) { __typeof__(*c) item = *c++; i++; f(item->m); goto loop; }`. GCC copies the old counter for the post-increment in the test (`move v0,s1; slt v0,v0,v1`) and loads the member ahead of the cursor step; with the statements split the counter is compared in place and its step fills the exit branch's delay slot, as in the target. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a 128-instruction N64 turn-advance routine: 435 -> 125 (then exact with a one-pass fence on the last store).",
+  "families": [
+    "goto_loop_postinc_cursor_call_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<i>@IDENT@)\\+\\+\\s*<\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\(\\s*\\*\\s*(?P<c>@IDENT@)\\+\\+\\s*\\)\\s*(?P<m>->[^;{}]{0,120}?)\\s*\\)\\s*;",
+      "replace": "{lead}if ({i} < {n}) {\n{lead}    __typeof__(*{c}) __repair_item = *{c}++;\n{lead}    {i}++;\n{lead}    {f}(__repair_item{m});"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_postinc_cursor_call_split"
+  }
+}
