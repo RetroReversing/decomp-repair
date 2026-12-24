@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "id": "literal_chain_head_sink",
+  "description": "A chain of one float literal into elements of one array, `m[3][3] = m[0][0] = m[1][1] = 1.0f;`, followed by plain stores of other elements of it: the chain's outermost target (the last one stored) written after those stores instead, `m[0][0] = m[1][1] = 1.0f; m[3][0] = x; .. m[3][3] = 1.0f;`. The target stores that element after the values that follow, and no order of whole statements gives it. The stores moved past write other elements and read no subscript. Case: an N64 racing game's translation matrix set-up before guMtxF2L (145 instructions, KMC GCC 2.7.2 -O2 -g), 20 -> 0.",
+  "families": [
+    "literal_chain_head_sink",
+    "literal_chain_head_sink_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<t2>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v2>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i3>[ \\t]*)(?P<t3>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v3>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t3",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{i2}{t2} ={v2};\n{i3}{t3} ={v3};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<t2>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v2>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i3>[ \\t]*)(?P<t3>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v3>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t3",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{i2}{t2} ={v2};\n{i3}{t3} ={v3};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<t2>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v2>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i3>[ \\t]*)(?P<t3>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v3>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t3",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{i2}{t2} ={v2};\n{i3}{t3} ={v3};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<t2>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v2>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{i2}{t2} ={v2};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i2>[ \\t]*)(?P<t2>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v2>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i3>[ \\t]*)(?P<t3>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v3>[^;={}\\[\\n]+);[ \\t]*\\n(?P<i4>[ \\t]*)(?P<t4>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v4>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t3",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t4",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{i2}{t2} ={v2};\n{i3}{t3} ={v3};\n{i4}{t4} ={v4};\n{lead}{head} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<base>@IDENT@)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=[ \\t]*(?P<rest>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?[ \\t]*=[ \\t]*)(?P<k>-?\\d+\\.\\d*f?)[ \\t]*;[ \\t]*\\n(?P<i1>[ \\t]*)(?P<t1>(?P=base)\\[\\w+\\](?:\\[\\w+\\])?)[ \\t]*=(?P<v1>[^;={}\\[\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "head"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{rest}{k};\n{i1}{t1} ={v1};\n{lead}{head} = {k};"
+    }
+  ],
+  "children": {
+    "all": "literal_chain_head_sink",
+    "each": {
+      "family": "literal_chain_head_sink_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
