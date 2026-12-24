@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "record_cast_copy_doubleword",
+  "description": "A two-word record assigned from a cast address, `p->pos = *(Pos *) &q[i];`, where the target loads both words into ordinary registers (`lw v1, 4; lw v0, 0; sw v0, 0; sw v1, 4`): one 64-bit copy, `*(long long *) &p->pos = *(long long *) &q[i];`. GCC 2.7.2 copies the record as a block move, which clobbers $a0-$a3 and so pushes every value live across it into other registers. Case: an N64 mesh display-list builder's vertex copy (1104 instructions, gcc-2.7.2-kmc -O2 -g), 4430 -> 2276 and on to 0.",
+  "families": [
+    "record_cast_copy_doubleword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*(?P<src>[^;\\n]+?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), 0x4\\((?P<s>\\$\\w+)\\)\\nlw (?P<a>\\$\\w+), 0x0\\((?P=s)\\)\\nsw (?P=a), 0x0\\((?P<d>\\$\\w+)\\)\\nsw (?P=b), 0x4\\((?P=d)\\)"
+        }
+      ],
+      "replace": "{lead}*(long long *) &{dst} = *(long long *) &{src};"
+    }
+  ],
+  "children": {
+    "all": "record_cast_copy_doubleword"
+  }
+}
