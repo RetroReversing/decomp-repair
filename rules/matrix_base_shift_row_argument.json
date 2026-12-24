@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "matrix_base_shift_row_argument",
+  "description": "A 4x4 float matrix picked out of a global table by a shifted index, `G + (i << 6)`, written as a row of an array of matrices, `((f32 (*)[16]) G)[i]`. Same address. IDO orders the `addu` of a decayed array element base first (`addu $a1, $base, $index`), and a raw sum (or `&T[i]`) index first; the operands' order also decides which temporary is freed first, so the registers after it follow.",
+  "families": [
+    "matrix_base_shift_row_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[,(][ \\t]*)(?P<g>@IDENT@) \\+ \\((?P<i>[^;{}()\\n]+) << 6\\)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)$"
+        }
+      ],
+      "replace": "{open}((f32 (*)[16]) {g})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "matrix_base_shift_row_argument"
+  }
+}
