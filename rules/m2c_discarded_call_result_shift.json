@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "m2c_discarded_call_result_shift",
+  "description": "m2c gives each call's float result to the NEXT call when a result is copied in that call's delay slot (`jal f; jal f; mov.s $fs2, $fv0`): the draft has `f(); a = f(); b = f(); c = g(..);` (the first result dropped, the last read from a different callee whose result nobody has) where the source was `a = f(); b = f(); c = f(); g(..);`. Also the two-call form. Only where the target has mov.s. Case: a 234-instruction N64 particle spawner drawing three random numbers before a vector rotation (KMC GCC 2.7.2 -O2 -g), 4333 -> 4103, then 309 with staged_narrow_store.",
+  "families": [
+    "m2c_discarded_call_result_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\(\\);\\n[ \\t]*(?P<a>@IDENT@) = (?P<f2>@IDENT@)\\(\\);\\n[ \\t]*(?P<b>@IDENT@) = (?P<f3>@IDENT@)\\(\\);\\n[ \\t]*(?P<c>@IDENT@) = (?P<g>@IDENT@)\\((?P<args>[^;\\n]*)\\);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "f2",
+            "of": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "f3",
+            "of": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{a} = {f}();\n{ind}{b} = {f}();\n{ind}{c} = {f}();\n{ind}{g}({args});"
+    },
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\(\\);\\n[ \\t]*(?P<a>@IDENT@) = (?P<f2>@IDENT@)\\(\\);\\n[ \\t]*(?P<c>@IDENT@) = (?P<g>@IDENT@)\\((?P<args>[^;\\n]*)\\);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "f2",
+            "of": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{a} = {f}();\n{ind}{c} = {f}();\n{ind}{g}({args});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_discarded_call_result_shift",
+      "max": 4
+    }
+  }
+}
