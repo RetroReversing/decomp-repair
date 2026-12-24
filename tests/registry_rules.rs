@@ -553,3 +553,73 @@ fn the_last_of_two_resolves_loads_the_base_over_its_pointer() {
         assert!(run(&src.replacen(from, to, 1)).is_empty(), "{from}");
     }
 }
+
+#[test]
+fn a_record_that_fits_a_register_gets_a_longer_last_array() {
+    let run = |src: &str| thumb_children("rule:thumb_record_trailing_one_array_widened", src, "\tstrb r0, [r1, #0x00]\n");
+    let src = "typedef struct {\n    u8 a;\n    u8 b;\n    u8 c;\n    u8 data[1];\n} Rec;\n\nvoid f(Rec *p, s32 i) {\n    p->a = 2;\n    p->data[i] = p->data[i + 1];\n}\n";
+    assert_eq!(run(src), [src.replace("data[1];\n}", "data[64];\n}")]);
+    // another size, the record named elsewhere, and a pointer that leaves the function or steps by the record's size
+    for (from, to) in [("    u8 c;\n", ""), ("} Rec;\n", "} Rec;\nextern Rec all[4];\n"), ("p->a = 2;", "g(p);"), ("p->a = 2;", "p++;"), ("p->a = 2;", "i = sizeof(*p);")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_resolver_takes_the_slot_and_the_bank() {
+    let run = |src: &str| thumb_children("rule:thumb_handle_resolver_takes_slot_and_bank", src, "\tldrh r1, [r1, #0x00]\n");
+    let src = "extern u32 B;\nstatic inline Obj *res(u16 *h)\n{\n    u32 base = B;\n    Obj *o = (Obj *)h;\n    if (o != NULL)\n        o = (Obj *)(*h + base);\n    return o;\n}\nvoid f(Obj *p) {\n    Obj *q = res(p->link);\n    g(q);\n}\n";
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("*res(u16 **slot, u32 *bank)\n{\n    u16 *h = *slot;\n    u32 base;\n    do { base = *bank; } while (0);\n    if (h != 0)\n        h = (u16 *)(*h + base);\n    return (Obj *)h;\n}\n"), "{}", out[0]);
+    assert!(out[0].contains("Obj *q = res(&p->link, (u32 *)&B);"), "{}", out[0]);
+    // a second call, or an argument that has no address
+    assert!(run(&src.replace("g(q);", "g(res(p->next));")).is_empty());
+    assert!(run(&src.replace("res(p->link)", "res(h(p))")).is_empty());
+}
+
+#[test]
+fn two_clamp_scratch_locals_are_one() {
+    let run = |src: &str| thumb_children("rule:thumb_clamp_scratch_locals_joined", src, "\tlsrs r0, r1, #5\n");
+    let src = "void f(Obj *p) {\n    s32 i;\n    u32 end; s32 t; s32 u;\n    t = p->y >> 5; t--; i = t > 0 ? (s16)t : 0;\n    u = p->y + 0xF0; end = (u >> 5) + 1 < p->w ? (s16)((u >> 5) + 1) : p->w;\n    for (; i <= end; i++) {\n        g(i);\n    }\n}\n";
+    assert_eq!(run(src), [src.replace(" s32 u;", "").replace("    u = ", "    t = ").replace("(u >> 5)", "(t >> 5)")]);
+    // the first value is still read, either address is taken, or the second set may not run
+    for (from, to) in [("g(i);", "g(t);"), ("g(i);", "g(u);"), ("t--;", "h(&t);"), ("    u = p", "    if (i)\n    u = p"), ("+ 0xF0;", "+ t;")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_handle_copy_is_read_after_the_handle() {
+    let run = |src: &str| thumb_children("rule:thumb_handle_copy_dead_read_after_source", src, "\tldrh r3, [r3, #0x00]\n");
+    let src = "void f(u16 *h, u32 base) {\n    Obj *o;\n    do {\n        o = (Obj *)h;\n        if (o) {\n            o = (Obj *)(*(u16 *)o + base);\n        }\n    } while (0);\n    g(o);\n    k(h, 1);\n    j();\n}\n";
+    assert_eq!(run(src), [src.replace("    Obj *o;\n", "    Obj *o;\n    u8 dead_copy = 0;\n").replace("    k(h, 1);\n", "    k(h, 1);\n    dead_copy = (u8)(u32)o;\n")]);
+    // a copy that may not run, a real loop's end or a label between, and a handle that is not named again
+    for (from, to) in [("        o = (Obj *)h;", "        if (base)\n        o = (Obj *)h;"), ("while (0)", "while (base)"), ("    g(o);", "    goto out;"), ("k(h, 1)", "k(o, 1)")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_resolve_macro_reads_the_handle_through_a_slot_local() {
+    let run = |src: &str| thumb_children("rule:thumb_global_handle_read_through_slot_local", src, "\tldrh r3, [r3, #0x00]\n");
+    let src = "extern u32 B;\n#define RES(o, slot) { u32 base; o = (Obj *)*(slot); base = B; if (o) o = (Obj *)(*(u16 *)o + base); }\nvoid f(void) {\n    Obj *p;\n    RES(p, &G)\n    g(p);\n}\n";
+    assert_eq!(run(src), [src.replace("u32 base; o = (Obj *)*(slot); base = B;", "u16 **handle_slot = (slot); u32 base = B; o = (Obj *)*handle_slot;")]);
+    assert!(run(&src.replace("base = B;", "base = h();")).is_empty());
+}
+
+#[test]
+fn a_resolve_gets_a_slot_local_and_the_next_a_dead_test() {
+    let run = |src: &str| thumb_children("rule:thumb_resolve_slot_local_with_dead_test", src, "\tldrh r5, [r5, #0x00]\n");
+    let src = "void f(Obj *a) {\n    Obj *e;\n    Def *d;\n    e = (Obj *)res(&a->link, &B);\n    d = cur;\n    if (d)\n        d = (Def *)(*(u16 *)d + B);\n    if (a->link)\n        g(e, d);\n    h(d);\n    if (a->link)\n        g(e, d);\n}\n";
+    let want = src
+        .replace("    Def *d;\n", "    Def *d;\n    u16 **slot;\n")
+        .replace("    e = (Obj *)res(&a->link, &B);", "    slot = &a->link;\n    e = (Obj *)res(slot, &B);")
+        .replace("d = (Def *)(*(u16 *)d + B);", "{ d = (Def *)(u32)*(u16 *)d; if ((u32)d & 0x10000) d = 0; d = (Def *)((u32)d + B); }")
+        .replacen("if (a->link)", "if (*slot)", 1);
+    assert_eq!(run(src), [want]);
+    // the record moves, the first resolve may not run, a word offset may have bit 16 set, and one part is missing
+    for (from, to) in [("h(d);", "a = a->next;"), ("    e = (Obj", "    if (d)\n    e = (Obj"), ("*(u16 *)d", "*(u32 *)d"), ("if (a->link)", "if (d->x)")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
+    }
+}

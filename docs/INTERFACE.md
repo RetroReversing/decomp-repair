@@ -325,6 +325,21 @@ void     decomprepair_search_free(size_t handle);
 handoff_budget}`; `reason` is empty while the search runs, then `matched`, `exhausted` or `variant_limit`. The best source's text comes with the answer that
 says `done`; before then, keep the sources you were handed (the engine does not repeat them).
 
+## Fence depths: `fence_depths`
+
+For a caller that has the compiler. A one-shot loop (`do { } while (0)`) emits no code and makes the references inside it
+count once more in GCC's register allocation order; these three say how deep each statement must stand for every value to
+get the target's register. Thumb (agbcc and old_agbcc) only.
+
+- `fence_depths.sites` (source, function): `[(kind, start, end)]`, the places a loop can stand, in the function and the
+  `static` helpers it calls; `kind` is `statement`, `test` (an `if`'s condition alone) or `half` (the second half of an `&&`).
+- `fence_depths.apply` (source, function, `[[site, depth], ...]`): the source with those loops, or `none`.
+- `fence_depths.solve` (function, base, rows, probes, limit): `base` is `[lreg dump, greg dump, assembly]` of the source
+  compiled with `-dl -dg -dp`, `rows` the judge's `[mark, target, candidate]` rows, and each probe `[site, lreg, greg,
+  assembly]` of the source with that site one deep. Answers `(values, reproduced, [(pseudo, has, wants, operands)], local,
+  [(operands still wrong, [(site, depth)])])`, best plan first; `none` when a dump is missing. The caller judges the plans:
+  they are predictions.
+
 ## Python (ctypes) example
 
 Documentation only; nothing in this repository runs it.

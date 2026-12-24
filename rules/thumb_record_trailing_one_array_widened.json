@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_record_trailing_one_array_widened",
+  "description": "A record the file declares with a last member `u8 data[1];` and a size of 2 or 4 bytes, reached only through one pointer parameter, gets `u8 data[64];`: a record that fits a register has an integer mode, and the compiler then folds the array's offset into the store (`adds r0, r1, r2; strb [r0, #3]`) where the original, a larger record, works out `&p->data` first (`adds r1, r6, #3; adds r1, r1, r7`). No access changes place: every member keeps its offset, and nothing takes the record's size, copies it or steps the pointer. A GBA serial code unpacker (old_agbcc -mthumb-interwork -O2): 3280 -> 0.",
+  "families": [
+    "thumb_record_trailing_one_array_widened"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\btypedef\\s+struct(?:\\s+@IDENT@)?\\s*\\{\\s*(?:u8\\s+@IDENT@\\s*;\\s*u8\\s+@IDENT@\\s*;\\s*u8\\s+@IDENT@\\s*;|u8\\s+@IDENT@\\s*;|u16\\s+@IDENT@\\s*;\\s*u8\\s+@IDENT@\\s*;)\\s*u8\\s+(?P<m>@IDENT@)\\s*\\[\\s*)1(?P<tail>\\s*\\]\\s*;\\s*\\}\\s*(?P<rec>@IDENT@)\\s*;)(?![\\s\\S]*\\b(?P=rec)\\b)",
+      "replace": "{head}64{tail}",
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "\\b@SAME:rec@\\s*\\*\\s*(?P<p>@IDENT@)\\b(?![\\s\\S]*\\b@SAME:rec@\\b)",
+      "replace": "{same:rec} *{p}",
+      "required": true,
+      "present": true
+    },
+    {
+      "match": "(?<![\\w.>])(?P<q>@SAME:p@)->@SAME:m@\\s*\\[(?![\\s\\S]*(?:(?<![\\w.>])@SAME:p@\\b(?!->)|\\bsizeof\\b|\\b@SAME:rec@\\b))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){q}\\b(?!->)|\\bsizeof\\b"
+          }
+        }
+      ],
+      "replace": "{q}->{same:m}[",
+      "required": true,
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "thumb_record_trailing_one_array_widened"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_clamp_scratch_locals_joined",
+  "description": "Two scratch locals declared together, the first for a maximum's value and the second for the sum a minimum below reads twice (`t = p->y >> 5; t--; i = t > 0 ? (s16)t : 0; u = p->y + 0xF0; end = (u >> 5) + 1 < w ? (s16)((u >> 5) + 1) : w;`), are one local: the first is not read again once the second is set. The shared pseudo lives across both and takes the register the target has for it (`lsrs r0, r1, #5` for ours `lsrs r1, r1, #5`). A GBA map camera, old_agbcc -mthumb-interwork -O2: 110 -> 0 with both of its loops, register rows only.",
+  "families": [
+    "thumb_clamp_scratch_locals_joined"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "(?P<decl>\\bs32[ \\t]+(?P<t>@IDENT@);)\\s*s32[ \\t]+(?P<u>@IDENT@);(?P<mid>(?:(?!\\b(?:(?P=u)|goto)\\b)[^{}])*?\\b(?P=t)[ \\t]*=(?!=)(?:(?!\\b(?:(?P=u)|goto)\\b)[^{}])*?;\\s*)(?P=u)(?P<set>[ \\t]*=[ \\t]*(?:(?!\\b(?:(?P=u)|(?P=t))\\b)[^;{}])*;\\s*@IDENT@[ \\t]*=[ \\t]*(?:(?!\\b(?:(?P=u)|(?P=t))\\b)[^;{}])*)\\b(?P=u)\\b(?P<two>(?:(?!\\b(?:(?P=u)|(?P=t))\\b)[^;{}])*)\\b(?P=u)\\b(?P<end>(?:(?!\\b(?:(?P=u)|(?P=t))\\b)[^;{}])*;)(?=(?P<tail>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\}))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{u}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*(?:{t}|{u})\\b"
+          }
+        }
+      ],
+      "replace": "{decl}{mid}{t}{set}{t}{two}{t}{end}"
+    }
+  ],
+  "children": {
+    "all": "thumb_clamp_scratch_locals_joined"
+  }
+}

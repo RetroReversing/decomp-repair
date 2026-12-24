@@ -11,6 +11,7 @@
 //! `"byte_array"` is an `extern u8 name[];` above the function.
 //! Also: `@PARAM0@`..`@PARAM9@` in a pattern or a template is the name of the function's parameter of that number;
 //! `"companion": true` is a site that only edits beside another (`void *arg0` retyped because the body steps it);
+//! `"present": true` is a site that only has to be there and lend its groups (its replacement may be its own text);
 //! `"must_vanish": [group]` makes no child when the function still uses the local afterwards; the guards
 //! `{"declared_as": {"group", "type"}}` (a declaration written `f32 [3]`), `{"body_before": {"has" | "lacks": regex}}` and
 //! `{"body_through": ...}`; and `{asm:name:f32}`, a captured word written as a float literal.
@@ -460,6 +461,9 @@ pub struct SiteSpec {
     pub declare: Option<Text>,
     /// `"companion"`: this site's edits only make sense beside another site's, so they alone make no child.
     pub companion: bool,
+    /// `"present"`: this site only has to be there (with `required`) and lend its groups to later `@SAME:`s; its
+    /// replacement may be the text itself, and alone it makes no child.
+    pub present: bool,
     /// `"nearest"`: a pattern, `{group}` standing for the site's text, whose last match before the site lends it its
     /// named groups (`nearest_before`).
     pub nearest: Option<String>,
@@ -1561,7 +1565,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 continue;
             }
             // a site whose replacement is the text already there is no change: `; a++, a++)` with its two steps swapped
-            if out.as_slice() == &source[start..hit[1].unwrap()] {
+            if !site.present && out.as_slice() == &source[start..hit[1].unwrap()] {
                 continue;
             }
             if let Some(rows) = &site.row_table {
@@ -1641,7 +1645,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     found.sort();
     let every_site = (0..compiled.len()).all(|n| taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
     let missed = (0..compiled.len()).any(|n| rule.sites[n].required && !taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
-    let alone = !(0..compiled.len()).any(|n| !rule.sites[n].companion && taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
+    let alone = !(0..compiled.len()).any(|n| !rule.sites[n].companion && !rule.sites[n].present && taken_by.iter().any(|&(start, site)| site == n && found.iter().any(|e| e.0 == start)));
     if found.is_empty() || alone || rule.require_all && !every_site || missed {
         return Some(vec![]);
     }
@@ -1804,6 +1808,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     drop_unused: vec![],
                     declare: None,
                     companion: false,
+                    present: false,
                     nearest: None,
                     spare_local: None,
                     must_vanish: vec![],

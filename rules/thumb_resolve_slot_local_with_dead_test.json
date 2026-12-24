@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_slot_local_with_dead_test",
+  "description": "A member's handle resolved through a helper that takes the member's address (`e = (T *)res(&a->link, &G);`), tested again right after another handle is resolved in place (`p = (T *)(*(u16 *)p + G);`): the member's address goes into a local, the first later test reads the handle through it (`if (*slot)`), and the in-place resolve gets the never-true bit 16 test that keeps its offset in the handle's own register (`ldrh r5, [r5]; adds r5, r5, r0`). Together, since each alone is far worse: the test ends cse's path, and the slot then keeps the member's address in the register the target has for it. What is left is an order of registers: fence_depths solves it. A GBA object state, old_agbcc -mthumb-interwork -O2: 10 -> 65, then 0 with two fences.",
+  "families": [
+    "thumb_resolve_slot_local_with_dead_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@[ \\t]*=[ \\t]*(?:\\([^()\\n;]*\\*[ \\t]*\\)[ \\t]*)?@IDENT@\\([ \\t]*)&(?P<m>(?P<a>@IDENT@)->@IDENT@)(?P<rest>,[ \\t]*&@IDENT@[ \\t]*\\);)(?![\\s\\S]*(?<![\\w.>])(?P=a)[ \\t]*(?:=(?!=)|\\+\\+|--|[-+]=))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\Z"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse|:)\\s*\\Z|\\bgoto\\b"
+          }
+        }
+      ],
+      "declare": "u16 **slot;",
+      "replace": "{lead}slot = &{m};\n{lead}{e}slot{rest}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\([^()\\n;]*\\*[ \\t]*\\))[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<g>@IDENT@)[ \\t]*\\);",
+      "replace": "{ {p} = {cast}(u32)*(u16 *){p}; if ((u32){p} & 0x10000) {p} = 0; {p} = {cast}((u32){p} + {g}); }"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<q>@SAME:m@)[ \\t]*\\)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bif[ \\t]*\\([ \\t]*{q}[ \\t]*\\)"
+          }
+        }
+      ],
+      "replace": "if (*slot)"
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_slot_local_with_dead_test",
+    "require_all_sites": true
+  }
+}

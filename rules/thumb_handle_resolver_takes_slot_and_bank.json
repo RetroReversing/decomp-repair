@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_handle_resolver_takes_slot_and_bank",
+  "description": "A `static inline` resolver that takes a handle's value and reads the relocation base itself (`Resolve(u16 *h) { u32 base = G; ...`), called with a member, takes the member's address and the base's address (`Resolve(u16 **slot, u32 *bank)`, `Resolve(&obj->link, &G)`) and loads both itself, the base in a one-shot loop: the target works out the member's address and the base's address before it loads either (`adds r1, r7, #0; adds r1, #0x84; ldr r0, =G; ldr r1, [r1]; ldr r0, [r0]`). The signature without the loop scores worse. Only for a helper with one call in the function and none before it. A GBA actor state chooser, old_agbcc -mthumb-interwork -O2: 20 -> 10, then 0 with thumb_handle_resolve_bit16_guard.",
+  "families": [
+    "thumb_handle_resolver_takes_slot_and_bank"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bstatic\\s+(?:__?)?inline(?:__)?\\s+(?:struct\\s+)?@IDENT@\\s*\\*\\s*(?P<f>@IDENT@)\\s*\\(\\s*)u16\\s*\\*\\s*(?P<h>@IDENT@)(?P<open>\\s*\\)\\s*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)u32[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<o>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=o)(?:[ \\t]*!=[ \\t]*(?:NULL|0))?[ \\t]*\\)\\s*(?P=o)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?P=b)[ \\t]*\\);[ \\t]*\\n[ \\t]*return[ \\t]+(?P=o);[ \\t]*\\n(?P<shut>[ \\t]*\\})(?![\\s\\S]*\\b(?P=f)\\b)",
+      "replace": "{head}u16 **slot, u32 *bank{open}{lead}u16 *{h} = *slot;\n{lead}u32 {b};\n{lead}do { {b} = *bank; } while (0);\n{lead}if ({h} != 0)\n{lead}    {h} = (u16 *)(*{h} + {b});\n{lead}return ({t} *){h};\n{shut}",
+      "required": true
+    },
+    {
+      "match": "\\b(?P<f2>@SAME:f@)\\s*\\([ \\t]*(?P<m>@IDENT@->@IDENT@(?:->@IDENT@)?)[ \\t]*\\)(?![\\s\\S]*\\b@SAME:f@\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{f2}\\b"
+          }
+        }
+      ],
+      "replace": "{same:f}(&{m}, (u32 *)&{same:g})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "thumb_handle_resolver_takes_slot_and_bank"
+  }
+}

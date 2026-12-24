@@ -999,6 +999,21 @@ fn a_parameter_token_is_the_functions_own_name_and_a_companion_needs_company() {
 }
 
 #[test]
+fn a_present_site_has_to_be_there_and_changes_nothing_alone() {
+    let rule = with_sites(
+        r#"{"match": "\\bkeep\\((?P<v>@IDENT@)\\)", "present": true, "required": true, "replace": "keep({v})"},
+           {"match": "\\bdrop\\(@SAME:v@\\)", "replace": "gone({same:v})"}"#,
+    );
+    let source = "void f(s32 a) {\n    keep(a);\n    drop(a);\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), source.replace("drop(a)", "gone(a)"));
+    // not there, another value, or nothing else to change: no child
+    assert!(only_child(&rule, &source.replace("keep(a);", ""), "").is_none());
+    assert!(only_child(&rule, &source.replace("drop(a)", "drop(b)"), "").is_none());
+    assert!(only_child(&rule, &source.replace("drop(a);", ""), "").is_none());
+    refused(&with_site(r#"{"present": 1}"#), "present");
+}
+
+#[test]
 fn declared_as_reads_the_declaration_without_its_name() {
     let rule = |ty: &str| with_sites(&format!(r#"{{"match": "\\b(?P<v>@IDENT@)\\[1\\]", "where": [{{"declared_as": {{"group": "v", "type": "{ty}"}}}}], "replace": "{{v}}.y"}}"#));
     let source = "extern u8 table[];\nvoid f(f32 *p) {\n    f32 k, a[3], b[4];\n    s32 c[3];\n    unsigned int *q;\n    g(a[1], b[1], c[1], p[1], q[1], table[1], other[1]);\n}\n";
