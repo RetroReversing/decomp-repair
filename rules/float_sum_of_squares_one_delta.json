@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "float_sum_of_squares_one_delta",
+  "description": "Two float differences each in its own local and summed as squares, `dx = a; dz = b; d = dx * dx + dz * dz;`, written through the first local alone: `dx = a; d = dx * dx; dx = b; d += dx * dx;`. Neither local is read again before it is next assigned. KMC GCC 2.7.2 then computes both differences into one register and squares the first before the second is computed, as the target does. Case: a 593-instruction N64 HUD direction-marker drawer (gcc-2.7.2-kmc -O2 -g), the last 40 points.",
+  "families": [
+    "float_sum_of_squares_one_delta"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>@IDENT@) = (?P<first>[^;{}\\n]+);\\n[ \\t]*(?P<b>@IDENT@) = (?P<second>[^;{}\\n]+);\\n[ \\t]*(?P<s>@IDENT@) = (?P=a) \\* (?P=a) \\+ (?P=b) \\* (?P=b);(?=(?:(?!\\b(?P=a)\\b)[\\s\\S])*(?:\\b(?P=a)[ \\t]*=(?!=)|\\Z))(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*(?:\\b(?P=b)[ \\t]*=(?!=)|\\Z))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "second",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+            "b"
+          ]
+          }
+        }
+      ],
+      "replace": "{ind}{a} = {first};\n{ind}{s} = {a} * {a};\n{ind}{a} = {second};\n{ind}{s} += {a} * {a};"
+    }
+  ],
+  "children": {
+    "all": "float_sum_of_squares_one_delta"
+  }
+}

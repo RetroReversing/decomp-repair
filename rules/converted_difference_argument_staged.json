@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "converted_difference_argument_staged",
+  "description": "A call argument that truncates a float, subtracts a float from the whole number and truncates again, `f(a, (s32) ((s32) (x) - y), b);` (m2c writes it with `(f32)` casts too), staged in an integer local of its own: `staged = x; staged = staged - y; f(a, staged, b);`. Same value. KMC GCC 2.7.2 then does both truncations through the argument's own register (`mfc1 $a2, $f2; mtc1 $a2, $f16`) where the nested expression goes through `$v0`. Case: a 593-instruction N64 HUD direction-marker drawer with six such calls (gcc-2.7.2-kmc -O2 -g), 1145 -> 605 on the typed rewrite.",
+  "families": [
+    "converted_difference_argument_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\((?P<pre>[^;{}\\n]*?, )(?P<cast>(?:\\(f32\\) )?)\\(s32\\) \\((?:\\(f32\\) )?\\(s32\\) \\((?P<a>[^;(){}\\n]+)\\) - (?P<b>[^;(){}\\n]+)\\)(?P<post>(?:,[^;{}\\n]*)?)\\);",
+      "where": [],
+      "replace": "{ind}{ s32 staged_difference;\n{ind}  staged_difference = {a};\n{ind}  staged_difference = staged_difference - {b};\n{ind}  {f}({pre}{cast}staged_difference{post}); }"
+    }
+  ],
+  "children": {
+    "all": "converted_difference_argument_staged"
+  }
+}

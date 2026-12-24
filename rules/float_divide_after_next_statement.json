@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "float_divide_after_next_statement",
+  "description": "A float quotient by a literal written in one statement and followed by another assignment, `v = (k - x) / 4.0f; w = ...;`, written with the division after that assignment: `v = k - x; w = ...; v /= 4.0f;`. The next statement does not name `v`, so the values are the same. The numerator's constant then lives across the other statement, which KMC GCC 2.7.2's loop pass hoists into a saved register when it is also the divisor. Case: a 593-instruction N64 HUD direction-marker drawer (gcc-2.7.2-kmc -O2 -g), 245 -> 0.",
+  "families": [
+    "float_divide_after_next_statement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = \\((?P<num>[^;{}()\\n]+)\\) / (?P<div>[0-9]+\\.[0-9]*f);\\n(?P<next>[ \\t]*@IDENT@ = [^;{}\\n]+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{ind}{v} = {num};\n{next}\n{ind}{v} /= {div};"
+    }
+  ],
+  "children": {
+    "all": "float_divide_after_next_statement"
+  }
+}
