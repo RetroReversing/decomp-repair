@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "converted_pair_offset_deferred",
-  "description": "Two locals set one after the other from a converted expression minus a constant, `x = (s32) (a * s) - 0x20; y = (s32) (b * s) - 0x20;`, written as the two conversions first and then the two subtractions, `x = (s32) (a * s); y = (s32) (b * s); x -= 0x20; y -= 0x20;`. Same values: the second expression does not read the first local. GCC 2.7.2 (KMC -O2 -g) converts straight into the local's saved register and subtracts in place (`mfc1 $s3; .. addiu $s3, $s3, -0x20`) only when the subtraction is a statement of its own; written in one expression it converts into $v0 and subtracts into the saved register. Both pairs split in one child: one alone is no closer (255, 55 and 110; both 0 on a 134-instruction N64 bitmap drawer).",
+  "description": "Two locals set one after the other from a converted expression minus a constant, `x = (s32) (a * s) - 0x20; y = (s32) (b * s) - 0x20;`, written as the two conversions first and then the two subtractions, `x = (s32) (a * s); y = (s32) (b * s); x -= 0x20; y -= 0x20;`. Same values: the second expression does not read the first local. GCC 2.7.2 (KMC -O2 -g) converts straight into the local's saved register and subtracts in place (`mfc1 $s3; .. addiu $s3, $s3, -0x20`) only when the subtraction is a statement of its own; written in one expression it converts into $v0 and subtracts into the saved register. Both pairs split in one child: one alone is no closer (255, 55 and 110; both 0 on a 134-instruction N64 bitmap drawer). An added constant is split the same way, `x1 = (s32) (a) + 1; y1 = (s32) (b) + 1;` as the conversions and then the two increments: SN GCC 2.8.1, a 586-instruction tiled sprite drawer, 865 -> 0 (splitting one alone 420 and 460).",
   "families": [
     "converted_pair_offset_deferred"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<e1>\\(\\s*@INTEGER@\\s*\\)\\s*\\([^;{}=\\n]+\\))\\s*-\\s*(?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?!(?P=a)\\b)(?P<b>@IDENT@)\\s*=\\s*(?![^;\\n]*\\b(?P=a)\\b)(?P<e2>\\(\\s*@INTEGER@\\s*\\)\\s*\\([^;{}=\\n]+\\))\\s*-\\s*(?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<e1>\\(\\s*@INTEGER@\\s*\\)\\s*\\([^;{}=\\n]+\\))\\s*(?P<o1>[-+])\\s*(?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?!(?P=a)\\b)(?P<b>@IDENT@)\\s*=\\s*(?![^;\\n]*\\b(?P=a)\\b)(?P<e2>\\(\\s*@INTEGER@\\s*\\)\\s*\\([^;{}=\\n]+\\))\\s*(?P<o2>[-+])\\s*(?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\s*;",
       "where": [
         {
           "declared_type": {
@@ -33,7 +33,7 @@
           }
         }
       ],
-      "replace": "{lead}{a} = {e1};\n{lead}{b} = {e2};\n{lead}{a} -= {k1};\n{lead}{b} -= {k2};"
+      "replace": "{lead}{a} = {e1};\n{lead}{b} = {e2};\n{lead}{a} {o1}= {k1};\n{lead}{b} {o2}= {k2};"
     }
   ],
   "children": {
