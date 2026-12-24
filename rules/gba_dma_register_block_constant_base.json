@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "gba_dma_register_block_constant_base",
-  "description": "A GBA DMA transfer m2c wrote as three `M2C_FIELD((void *)0x040000D4, T *, K)` stores from a plain stack temp: the SDK macro keeps the channel's registers in one volatile base pointer, so each store is at an offset of one loaded address (repeating the constant gives separate address arithmetic). The temp is declared volatile, the three stores become `dmaRegs[0..2]` in a block of their own and the discarded read of the control word is added. A GBA fill-a-block-with-zero function (old_agbcc -O2): 1220 -> 25, then 0 with thumb_void_returns_call_result. A second form, the base held in a local (`lit = 0x040000D4;`) with the destination and control word staged in locals first, is taken the same way (a GBA soft reset check: 1370 -> 760, then 0 with gba_io_read_volatile_wait_loop and assignment_at_use). Further fills from the same temp become blocks of their own, and a call given only the control word's read-back (r0 left by the last transfer) is called with no argument through a cast. A boot routine with four fills: draft 4035 -> 0.",
+  "description": "A GBA DMA transfer m2c wrote as three `M2C_FIELD((void *)0x040000D4, T *, K)` stores from a plain stack temp: the SDK macro keeps the channel's registers in one volatile base pointer, so each store is at an offset of one loaded address (repeating the constant gives separate address arithmetic). The temp is declared volatile, the three stores become `dmaRegs[0..2]` in a block of their own and the discarded read of the control word is added. A GBA fill-a-block-with-zero function (old_agbcc -O2): 1220 -> 25, then 0 with thumb_void_returns_call_result. A second form, the base held in a local (`lit = 0x040000D4;`) with the destination and control word staged in locals first, is taken the same way (a GBA soft reset check: 1370 -> 760, then 0 with gba_io_read_volatile_wait_loop and assignment_at_use). Further fills from the same temp become blocks of their own, and a call given only the control word's read-back (r0 left by the last transfer) is called with no argument through a cast. A boot routine with four fills: draft 4035 -> 0. A copy from a fixed address, with no stack temp (the source and destination written as constants or globals), is taken the same way (a GBA OAM and affine register update, agbcc -O2: the draft after m2c_value_temporaries_readback 650 -> 0).",
   "families": [
     "gba_dma_register_block_constant_base"
   ],
@@ -48,6 +48,15 @@
         }
       ],
       "replace": "{lead}{tmp} = {val};\n{lead}{\n{lead}    volatile u32 *dmaRegs = (volatile u32 *){base};\n{lead}    dmaRegs[0] = (u32)&{tmp};\n{lead}    dmaRegs[1] = (u32)({dst});\n{lead}    dmaRegs[2] = {ctl};\n{lead}    dmaRegs[2];\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<base>\\(void \\*\\)0x0?40000[B-Db-d][0-9A-Fa-f]),[ \\t]*(?:s16|u16|s32|u32)[ \\t]*\\*{1,2},[ \\t]*0\\)[ \\t]*=[ \\t]*(?P<src>[^;{}& \\t][^;{}]*);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=base),[ \\t]*(?:s16|u16|s32|u32)[ \\t]*\\*{1,2},[ \\t]*4\\)[ \\t]*=[ \\t]*(?P<dst>[^;{}&]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=base),[ \\t]*s32[ \\t]*\\*,[ \\t]*8\\)[ \\t]*=[ \\t]*(?P<ctl>0x[89A-Fa-f][0-9A-Fa-f]{7});",
+      "where": [
+        {
+          "asm_matches": "^str r\\d+, \\[(?P<b>r\\d+), #(?:0x0?)?8\\]\\nldr r\\d+, \\[(?P=b), #(?:0x0?)?8\\]$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    volatile u32 *dmaRegs = (volatile u32 *){base};\n{lead}    dmaRegs[0] = (u32)({src});\n{lead}    dmaRegs[1] = (u32)({dst});\n{lead}    dmaRegs[2] = {ctl};\n{lead}    dmaRegs[2];\n{lead}}"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(M2C_FIELD\\(\\(void \\*\\)0x0?40000[B-Db-d][0-9A-Fa-f],[ \\t]*s32[ \\t]*\\*,[ \\t]*8\\)\\);",
