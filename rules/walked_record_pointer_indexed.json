@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "walked_record_pointer_indexed",
+  "description": "A typed record pointer set to an array before a counted loop and stepped once per pass beside the counter (`p = recs; while (1) { if (i >= n) { break; } ..; p++; i++; }`, or the step in a `for`), written as the element taken by the counter at the head of the body (`p = &recs[i];`) with the step gone. GCC 2.8.1 (SN) and 2.7.2 give the indexed form a base pointer of its own that steps the record size, with a member address such as `p->key` computed from it in the inner loop's preheader; the walked pointer is strength-reduced once more to base plus member offset. Byte and void pointers are left alone. Case: a 104-instruction N64 save-record matcher, 1051 -> 0.",
+  "families": [
+    "walked_record_pointer_indexed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<arr>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?:for|while|if|do|switch)\\b)[^{}])*?)(?P<head>(?P<lead>[ \\t]*)while[ \\t]*\\([ \\t]*1[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*>=[^(){};\\n]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<body>(?:(?!\\n(?P=lead)\\}|\\b(?P=p) = |\\b(?P=p)\\+\\+|\\b(?P=p)--|\\b(?P=p) \\+= |\\b(?P=p) -= )[\\s\\S])*?)\\n(?P<ind>[ \\t]+)(?P=p)\\+\\+;(?P<post>(?:(?!\\b(?P=p)\\b)[^{}()])*?)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "arr",
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?!(?:u8|s8|char|unsigned char|signed char|void) )\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{pre}{head}{lead}    {p} = &{arr}[{i}];\n{body}{post}\n{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<arr>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?:for|while|if|do|switch)\\b)[^{}])*?)(?P<head>(?P<lead>[ \\t]*)for[ \\t]*\\([^;{}]*;[ \\t]*(?P<i>@IDENT@)[ \\t]*<[^;{}]*;[ \\t]*(?P=i)\\+\\+[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<body>(?:(?!\\n(?P=lead)\\}|\\b(?P=p) = |\\b(?P=p)\\+\\+|\\b(?P=p)--|\\b(?P=p) \\+= |\\b(?P=p) -= )[\\s\\S])*?)\\n(?P<ind>[ \\t]+)(?P=p)\\+\\+;(?P<post>(?:(?!\\b(?P=p)\\b)[^{}()])*?)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "arr",
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?!(?:u8|s8|char|unsigned char|signed char|void) )\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{pre}{head}{lead}    {p} = &{arr}[{i}];\n{body}{post}\n{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<arr>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<pre>(?:(?!\\b(?:for|while|if|do|switch)\\b)[^{}])*?)(?P<head>(?P<lead>[ \\t]*)for[ \\t]*\\([^;{}]*;[ \\t]*(?P<i>@IDENT@)[ \\t]*<[^;{}]*;[ \\t]*(?P=i)\\+\\+)[ \\t]*,[ \\t]*(?P=p)\\+\\+(?P<tail>[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<body>(?:(?!\\n(?P=lead)\\}|\\b(?P=p) = |\\b(?P=p)\\+\\+|\\b(?P=p)--|\\b(?P=p) \\+= |\\b(?P=p) -= )[\\s\\S])*?)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "arr",
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?!(?:u8|s8|char|unsigned char|signed char|void) )\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{pre}{head}{tail}{lead}    {p} = &{arr}[{i}];\n{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "walked_record_pointer_indexed"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_alignment_tested_end_local_copy_memcpy",
+  "description": "m2c's reading of a builtin copy of unknown alignment inside a loop body, with the end address set earlier (`e = base + K2;` before the inner loop), `s = base + K1; if ((s | d) & 3) { do { <unaligned words> s += 0x10; d += 0x10; } while (s != e); <tail> } else { do { <words> s += 0x10; d += 0x10; } while (s != e); <tail> }` with the same tail in both arms, written as `__builtin_memcpy((void *) d, (void *) s, K2 - K1);` and the tail once; GCC folds the constant. Gated on the target's `lwl`/`swl` path. Case: a 104-instruction N64 save-record matcher (SN GCC 2.8.1 -O2): the copy is needed for the match, two hand-written struct loops score 410 where the one copy scores 0.",
+  "families": [
+    "m2c_alignment_tested_end_local_copy_memcpy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?!\\s*if\\b)",
+      "companion": true,
+      "replace": "{e} = {base} + {k2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\s*=\\s*(?P<b>@SAME:base@)\\s*\\+\\s*(?P<k1>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*if\\s*\\(\\s*\\(\\s*(?P=s)\\s*\\|\\s*(?P<d>@IDENT@)\\s*\\)\\s*&\\s*3\\s*\\)\\s*\\{\\s*do\\s*\\{(?=[^{}]*?(?:M2C_UNALIGNED32|unaligned))[^{}]*?\\b(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*@SAME:e@\\s*\\)\\s*;(?P<tail>[^{}]*?)\\}\\s*else\\s*\\{\\s*do\\s*\\{[^{}]*?\\b(?P=s)\\s*\\+=\\s*0x10\\s*;\\s*(?P=d)\\s*\\+=\\s*0x10\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=s)\\s*!=\\s*@SAME:e@\\s*\\)\\s*;(?P=tail)\\}",
+      "replace": "{lead}{s} = {b} + {k1};\n{lead}__builtin_memcpy((void *) {d}, (void *) {s}, {same:k2} - {k1});{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_alignment_tested_end_local_copy_memcpy"
+  }
+}
