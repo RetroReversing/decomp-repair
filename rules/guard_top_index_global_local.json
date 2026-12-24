@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "guard_top_index_global_local",
+  "description": "A counter-guarded block that later scales an unsigned halfword global into a record offset reads that global into a local as the block's first statement: GCC 2.8 loads it beside the guard, before the block's other tests, and keeps it in one register for every address made from it.",
+  "families": [
+    "guard_top_index_global_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>if\\s*\\(\\s*@IDENT@\\s*<\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{)(?P<body>[\\s\\S]*?)\\(\\s*(?P<g>@IDENT@)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+",
+      "where": [
+        {
+          "asm_matches": "lhu\\s+\\$\\w+,\\s*%lo\\({g}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{head}\ns32 __rule_index = {g};{body}(__rule_index * {k}) +"
+    }
+  ],
+  "children": {
+    "all": "guard_top_index_global_local"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "table_row_record_store_subscript",
+  "description": "A row pointer read from a table of pointers, stepped by index times record size and written through with a whole-record assignment, is the two-dimensional subscript ((T **) table)[i][j] = record: GCC 2.8 then forms the row and the element in the target's order.",
+  "families": [
+    "table_row_record_store_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<p>@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*(?P<t>@IDENT@)\\s*\\)\\s*\\)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?P<T>@IDENT@)\\s*\\*\\s*\\)\\s*(?P=p)\\s*=\\s*(?P<src>\\*\\s*\\(\\s*(?P=T)\\s*\\*\\s*\\)\\s*@IDENT@)\\s*;",
+      "where": [
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "((({T} **) {t}))[{i}][{j}] = {src} ;"
+    }
+  ],
+  "children": {
+    "all": "table_row_record_store_subscript"
+  }
+}
