@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "stack_outputs_passed_through_one_argument_callee",
+  "description": "A callee whose matched C takes only the first parameter but forwards the other registers: the call is given the three stack addresses the target sets ($a1, $a2, jal, $a3 in the slot), the prototype loses its parameter list, a third buffer m2c typed M2C_UNK gets the second's type and size, and an unused `u8 sp[N]` frame scaffold goes.",
+  "families": [
+    "stack_outputs_passed_through_one_argument_callee"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)\\(&(?P<g>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$sp, 0x(?P<a>[0-9A-F]+)\\naddiu \\$a2, \\$sp, 0x(?P<b>[0-9A-F]+)\\njal [^\\n]+\\naddiu \\$a3, \\$sp, 0x(?P<c>[0-9A-F]+)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{f}\\("
+          }
+        }
+      ],
+      "replace": "{f}(&{g}, (void *) &sp{asm:a}, (void *) &sp{asm:b}, (void *) &sp{asm:c});"
+    },
+    {
+      "match": "^void @SAME:f@\\(void \\*\\);",
+      "in": "declarations",
+      "replace": "void {same:f}();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s8|u8|char) (?P<b>sp\\w+)\\[(?P<n>\\w+)\\];[ \\t]*\\n[ \\t]*M2C_UNK sp(?P<off>\\w+);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a3, \\$sp, 0x{off}$"
+        }
+      ],
+      "replace": "{lead}{t} {b}[{n}];\n{lead}{t} sp{off}[{n}];"
+    },
+    {
+      "match": "^[ \\t]*u8 sp\\[\\d+\\];[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "stack_outputs_passed_through_one_argument_callee"
+  }
+}
