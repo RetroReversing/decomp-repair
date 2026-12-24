@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "counter_temp_preincrement",
+  "description": "A loop counter kept as a temporary and copied back, `do { n = c + 1; f(x, n & 0xFFFF); ...; c = n; if (!(cond)) break; } while ((s16) n < end);` (m2c's two names for one register pair), written as the s16 counter stepped in the call: `do { f(x, (u16) ++c); ... } while (cond && c < end);`, with later uses of n reading c. SN GCC 2.8.1 keeps the old and new count in two saved registers and narrows only at the compare only in this form (N64, -G0 -mips3 -O2: 341 -> 0; the temporary form keeps the counter in a caller-saved register).",
+  "families": [
+    "counter_temp_preincrement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "do[ \\t]*\\{[ \\t]*\\n(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<c>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<pre>[ \\t]*@IDENT@\\s*\\([^;{}]*?)\\b(?P=n)(?P<mask>\\s*&\\s*0xFFFF)(?P<post>[^;{}]*\\)\\s*;[ \\t]*\\n)(?P<mid>[^{}]*?)(?:[ \\t]*(?P=c)\\s*=\\s*(?P=n)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\)\\s*break\\s*;|[ \\t]*if\\s*\\(\\s*!\\s*\\((?P<cond2>[^;{}]+?)\\)\\s*\\)\\s*break\\s*;[ \\t]*\\n[ \\t]*(?P=c)\\s*=\\s*(?P=n)\\s*;)[ \\t]*\\n(?P<close>[ \\t]*)\\}\\s*while\\s*\\(\\s*\\(\\s*s16\\s*\\)\\s*(?P=n)\\s*<\\s*(?P<end>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "c"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "do {\n{pre}(u16) ++{c}{post}{mid}{close}} while ({cond}{cond2} && {c} < {end});",
+      "drop_unused": [
+        "n"
+      ]
+    },
+    {
+      "companion": true,
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)[ \\t]+@SAME:c@[ \\t]*;",
+      "replace": "{lead}s16 {same:c};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*@IDENT@\\s*\\([^;{}]*?,\\s*)\\b@SAME:n@\\b(?P<post>\\s*[,)][^;{}]*;)",
+      "replace": "{lead}{same:c}{post}"
+    }
+  ],
+  "children": {
+    "all": "counter_temp_preincrement"
+  }
+}
