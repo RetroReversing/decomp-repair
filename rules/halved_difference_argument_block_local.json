@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "halved_difference_argument_block_local",
+  "description": "A call argument (s16)(((K - m) >> S) + B + C): the halved difference held in a block local and added after B (N64 SN GCC -O2).",
+  "families": [
+    "halved_difference_argument_block_local",
+    "halved_difference_argument_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>@IDENT@\\([^;{}]*?)\\((?P<cast>s16|u16|s32)\\)\\(\\(\\((?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*-[ \\t]*(?P<m>[^;(){}]+?)\\)[ \\t]*>>[ \\t]*(?P<s>\\d+)\\)[ \\t]*\\+[ \\t]*(?P<b>(?:[^;(){}]|@PARENS@)+?)[ \\t]*\\+[ \\t]*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<tail>,[^;{}]*\\));[ \\t]*$",
+      "replace": "{ind}{\n{ind}    s32 __half = ({k} - {m:strip}) >> {s};\n{ind}    {head}({cast})({b:strip} + __half + {c}){tail};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "halved_difference_argument_block_local",
+    "each": {
+      "family": "halved_difference_argument_block_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
