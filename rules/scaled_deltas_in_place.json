@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "scaled_deltas_in_place",
+  "description": "Two deltas scaled by one factor and each applied twice (`x -= dx * k; y -= dy * k; vx -= dx * k; vy -= dy * k;`), written as `dx *= k; dy *= k;` and then applied plain, when neither is read afterwards. The one product register per delta is what the target's `mul.d` pair followed by four adds or subtracts shows. SN GCC 2.8.1 -O2 -mfp32: 670 -> 475.",
+  "families": [
+    "scaled_deltas_in_place",
+    "scaled_deltas_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<scale>(?:(?:f32|f64|float|double)[ \\t]+)?(?P<k>@IDENT@)\\s*=\\s*[^;{}]+;)[ \\t]*\\n[ \\t]*(?P<a>[^;=\\n{}]+?)\\s*=\\s*(?P=a)\\s*(?P<ao>[-+])\\s*(?P<t>@IDENT@)\\s*\\*\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*(?P<b>[^;=\\n{}]+?)\\s*=\\s*(?P=b)\\s*(?P<bo>[-+])\\s*(?P<u>@IDENT@)\\s*\\*\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*(?P<c>[^;=\\n{}]+?)\\s*=\\s*(?P=c)\\s*(?P<co>[-+])\\s*(?P=t)\\s*\\*\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*(?P<d>[^;=\\n{}]+?)\\s*=\\s*(?P=d)\\s*(?P<do>[-+])\\s*(?P=u)\\s*\\*\\s*(?P=k)\\s*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        }
+      ],
+      "replace": "{lead}{scale}\n{lead}{t} *= {k};\n{lead}{u} *= {k};\n{lead}{a} = {a} {ao} {t};\n{lead}{b} = {b} {bo} {u};\n{lead}{c} = {c} {co} {t};\n{lead}{d} = {d} {do} {u};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<scale>(?:(?:f32|f64|float|double)[ \\t]+)?(?P<k>@IDENT@)\\s*=\\s*[^;{}]+;)[ \\t]*\\n[ \\t]*(?P<a>[^;=\\n{}]+?)\\s*(?P<ao>[-+])=\\s*(?P<t>@IDENT@)\\s*\\*\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*(?P<b>[^;=\\n{}]+?)\\s*(?P<bo>[-+])=\\s*(?P<u>@IDENT@)\\s*\\*\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*(?P<c>[^;=\\n{}]+?)\\s*(?P<co>[-+])=\\s*(?P=t)\\s*\\*\\s*(?P=k)\\s*;[ \\t]*\\n[ \\t]*(?P<d>[^;=\\n{}]+?)\\s*(?P<do>[-+])=\\s*(?P=u)\\s*\\*\\s*(?P=k)\\s*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        }
+      ],
+      "replace": "{lead}{scale}\n{lead}{t} *= {k};\n{lead}{u} *= {k};\n{lead}{a} {ao}= {t};\n{lead}{b} {bo}= {u};\n{lead}{c} {co}= {t};\n{lead}{d} {do}= {u};"
+    }
+  ],
+  "children": {
+    "all": "scaled_deltas_in_place",
+    "each": {
+      "family": "scaled_deltas_in_place_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

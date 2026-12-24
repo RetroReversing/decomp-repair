@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "staged_weighted_sum_fold",
+  "description": "A weighted sum staged in its own result (`v = A; v *= x; v += y * B;`), written as the one expression `v = x * A + y * B;`. SN GCC 2.8.1 -O2 -mfp32, four arms of a camera update: 740 -> 670.",
+  "families": [
+    "staged_weighted_sum_fold",
+    "staged_weighted_sum_fold_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "add.d",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<first>[\\w.\\[\\]]+)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*\\*=\\s*(?P<x>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*\\+=\\s*(?P<term>[\\w.\\[\\]]+\\s*\\*\\s*[\\w.\\[\\]]+)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "term",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {x} * {first} + {term};"
+    }
+  ],
+  "children": {
+    "all": "staged_weighted_sum_fold",
+    "each": {
+      "family": "staged_weighted_sum_fold_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
