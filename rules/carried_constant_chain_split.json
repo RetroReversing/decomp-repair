@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "carried_constant_chain_split",
+  "description": "One value stored to three places through an m2c carrier and a chain, `t = v; a = b = v; c = t;`, written as three stores `b = v; c = v; a = v;` (t is read nowhere else). GCC gives the three stores the registers and order of the separate statements. An early-out arm of a float projection leaf (SN GCC 2.8.1 -O2, an N64 game, 85 instructions) storing a float literal through three pointers: 60 -> 50, then with the one-pass `do` removed and one sum's operands swapped 0.",
+  "families": [
+    "carried_constant_chain_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@|\\d+(?:\\.\\d*)?(?:[eE]-?\\d+)?[fFuUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>\\*?@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<b>\\*?@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<c>\\*?@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "c",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {v};\n{lead}{c} = {v};\n{lead}{a} = {v};"
+    }
+  ],
+  "children": {
+    "all": "carried_constant_chain_split"
+  }
+}
