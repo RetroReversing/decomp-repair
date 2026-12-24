@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "arm_temp_store_hoisted_after_if",
+  "description": "Both arms of an `if`/`else` compute the same value into a temporary of their own and store it to the same pointer target (`then = base + off; *entry = then;` / `else: v = base + off; *entry = v;`, m2c's copy of the one statement after the join), written with the store once after the `if` as `*entry = base + off;`. The temporaries' assignments stay (another use may read them). Stored in each arm, KMC/SN GCC keeps the address in a saved register across the call and copies it to `$a0`, costing one more callee-saved register; after the join the target computes it again (`addu $v0,$s5,$s0` in the `j`'s delay slot and on the fall-through, then one `sw`). Case: an N64 menu-entry builder (87 instructions, sn-n64-281 -G0 -mips3 -O2), 561 -> 185, then fence_strip -> 0.",
+  "families": [
+    "arm_temp_store_hoisted_after_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)\\s*\\{(?P<a>(?:(?!^(?P=il)\\})[\\s\\S])*?\\n)(?P<p1>[ \\t]*(?:do[ \\t]*\\{[ \\t]*)?(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?![^;\\n]*(?:\\+\\+|--))[^;{}()=\\n]+);(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?[ \\t]*\\n)[ \\t]*(?P<lv>\\*[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=t1);[ \\t]*\\n(?P=il)\\}\\s*else\\s*\\{(?P<b>(?:(?!^(?P=il)\\})[\\s\\S])*?\\n)(?P<p2>[ \\t]*(?:do[ \\t]*\\{[ \\t]*)?(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P=e);(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?[ \\t]*\\n)[ \\t]*(?P=lv)[ \\t]*=[ \\t]*(?P=t2);[ \\t]*\\n(?P=il)\\}(?![ \\t]*\\n?[ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t1",
+            "type": "(?:(?:s32|u32|int|unsigned int|long|unsigned long) ?|.*\\*+ ?)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t2",
+            "type": "(?:(?:s32|u32|int|unsigned int|long|unsigned long) ?|.*\\*+ ?)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lv",
+            "word": "{t1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lv",
+            "word": "{t2}"
+          }
+        }
+      ],
+      "replace": "{il}if ({c}) {{a}{p1}{il}} else {{b}{p2}{il}}\n{il}{lv} = {e};"
+    }
+  ],
+  "children": {
+    "all": "arm_temp_store_hoisted_after_if"
+  }
+}
