@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "ido_vararg_out_pointer_reader",
+  "description": "A variadic reader m2c wrote with fixed parameters: `cur = &arg2;`, then arms `if (mask & K) { t = (s32) (cur + 3) & ~3; p = *(s32 *) t; cur = t + 4; *p = field; }` that store fields through the caller's pointers, the last arm's rounding above its test and `return t;` after it. The original is `void f(.., s32 mask, ...)` with `if (mask & K) *va_arg(ap, T *) = field;` in every arm. All in one child: `...` for the parameters from the one whose address is taken, `cur` started after the last named one, the SDK macro's comma form (round, step, read below) in each arm, no returned cursor and a `void` return. IDO keeps the last arm's dead `addiu $v0, $v0, 4` for the comma form, and as1 lifts its rounding above the test only when `$v0` is not a result: `s32` leaves order rows no spelling of the arm closes. IDO 7.1 -O2 -mips2, an N64 flight game's nine-field record getter: the draft 7880 -> 0.",
+  "families": [
+    "ido_vararg_out_pointer_reader"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\(?&(?P<first>@IDENT@)\\)?\\s*&\\s*\\(?~\\(?3\\)*\\s*;\\s*(?P<cur>@IDENT@)\\s*=\\s*(?P=t)\\s*\\+\\s*4;\\s*\\*\\(+s32 \\*\\)\\s*\\(*\\*\\(+s32 \\*\\)\\s*(?P=t)\\)*\\s*=\\s*(?P<x>[^;{}]*?\\b(?P<e>[suf](?:8|16|32|64)) \\*[^;{}]*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "s8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "first",
+            "type": "s8|s32|u32"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$sp, 0x[0-9a-f]*[37bBfF]\\n[\\s\\S]*^addiu \\$v0, \\$v0, 0x4\\ns[bhw] \\$\\w+, 0x0\\(\\$\\w+\\)\\n(?:\\.?\\w+:\\n)?jr \\$ra"
+        }
+      ],
+      "replace": "**({e} **) (({cur} = (s8 *) (((s32) {cur} + 3) & ~3)), ({cur} += 4), ({cur} - 4)) = {x};",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "(?P<head>\\b(?:s32|u32|int) (?P<last>@IDENT@)),\\s*(?:s8|s32|u32) @SAME:first@\\b[^.]*$",
+      "replace": "{head}, ...",
+      "required": true
+    },
+    {
+      "match": "@SAME:cur@\\s*=\\s*&@SAME:first@;",
+      "replace": "{same:cur} = (s8 *) (&{same:last} + 1);",
+      "required": true
+    },
+    {
+      "match": "(?P<t>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\(+@SAME:cur@\\s*\\+\\s*3\\)+\\s*&\\s*\\(?~\\(?3\\)*\\s*;\\s*(?P<p>@IDENT@)\\s*=\\s*\\*\\(+s32 \\*\\)\\s*(?P=t)\\)*;\\s*@SAME:cur@\\s*=\\s*(?P=t)\\s*\\+\\s*4;\\s*\\*(?P=p)\\s*=\\s*(?P<x>[^;{}]*?\\b(?P<e>[suf](?:8|16|32|64)) \\*[^;{}]*);",
+      "replace": "**({e} **) (({same:cur} = (s8 *) (((s32) {same:cur} + 3) & ~3)), ({same:cur} += 4), ({same:cur} - 4)) = {x};",
+      "drop_unused": [
+        "t",
+        "p"
+      ],
+      "required": true
+    },
+    {
+      "match": "(?P<t>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\(+@SAME:cur@\\s*\\+\\s*3\\)+\\s*&\\s*\\(?~\\(?3\\)*\\s*;\\s*(?P<test>if\\s*@PARENS@\\s*\\{\\s*)(?P<p>@IDENT@)\\s*=\\s*\\*\\(+s32 \\*\\)\\s*(?P=t)\\)*;\\s*(?P=t)\\s*\\+=\\s*4;\\s*\\*(?P=p)\\s*=\\s*(?P<x>[^;{}]*?\\b(?P<e>[suf](?:8|16|32|64)) \\*[^;{}]*);(?P<close>\\s*\\})\\s*return\\s*\\(?(?P=t)\\)?;",
+      "replace": "{test}**({e} **) (({same:cur} = (s8 *) (((s32) {same:cur} + 3) & ~3)), ({same:cur} += 4), ({same:cur} - 4)) = {x};{close}",
+      "drop_unused": [
+        "t",
+        "p"
+      ],
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "\\bs32\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "void ",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_vararg_out_pointer_reader"
+  }
+}
