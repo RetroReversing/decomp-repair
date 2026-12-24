@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "goto_arm_return_tail_swap",
+  "description": "A guard whose arm only goes away (`if (c) { x += 4; goto L; }`) in front of a short run that returns, the last statements of its block, written the other way round (`if (!(c)) { run; return; } x += 4; goto L;`), and a local set just before the guard that the run reads is set inside the new arm. The two say the same, but GCC lays the blocks out in source order, so the target's `beqz` to the shared return (the local's `addiu` in its slot) with the step and the jump behind it needs the returning arm first. Case: a 33-instruction N64 word-at-a-time string length (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the library's chain of m2c's draft left at 35 (register rows), 35 -> 0 with this alone; the swap without the sink stays at 35.",
+  "families": [
+    "goto_arm_return_tail_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?m)^(?P<set>[ \\t]*(?P<var>@IDENT@) = [^;{}\\n]+;[ \\t]*\\n)(?P<lead>[ \\t]*)if \\((?P<cond>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<back>(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?[ \\t]*goto @IDENT@;[ \\t]*\\n)[ \\t]*\\}[ \\t]*\\n(?P<rest>[ \\t]*[^;{}:\\n]*\\b(?P=var)\\b[^;{}:\\n]*;[ \\t]*\\n(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?[ \\t]*return\\b[^;{}\\n]*;[ \\t]*\\n)(?P<end>[ \\t]*\\})",
+      "replace": "{lead}if (!({cond})) {\n{set}{rest}{lead}}\n{back}{end}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\((?P<cond>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<back>(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?[ \\t]*goto @IDENT@;[ \\t]*\\n)[ \\t]*\\}[ \\t]*\\n(?P<rest>(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}:\\n]+;[ \\t]*\\n)?[ \\t]*return\\b[^;{}\\n]*;[ \\t]*\\n)(?P<end>[ \\t]*\\})",
+      "replace": "{lead}if (!({cond})) {\n{rest}{lead}}\n{back}{end}"
+    }
+  ],
+  "children": {
+    "all": "goto_arm_return_tail_swap"
+  }
+}
