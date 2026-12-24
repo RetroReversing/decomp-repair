@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "sum_accumulated_before_call_argument",
+  "description": "A running total passed on with one more term and a last one, `f(sum + (a * 17) + (b * 0x9D));`, the total not read again: the source added the first term to the total, `sum += a * 17; f(sum + b * 0x9D);`, and the target adds it into the total's own saved register (`addu $s1, $s1, $v0`) before the call's argument is formed (`jal f; addu $a0, $s1, $a0`). The same value: the sum is evaluated left to right either way. Case: a 133-instruction N64 SN GCC 2.8.1 -G0 -mips3 -O2 record setup: a step of its 1100 -> 0.",
+  "families": [
+    "sum_accumulated_before_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<call>@IDENT@)\\((?P<acc>@IDENT@) \\+ (?P<x>\\([^\\n]*\\)) \\+ (?P<y>\\([^\\n]*\\))\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "acc",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "acc"
+        },
+        {
+          "asm_matches": "^addu (?P<s>\\$s\\d), (?P=s), \\$\\w+$\\n[\\s\\S]{0,200}?^jal \\w+\\naddu \\$a0, (?P=s), \\$\\w+$"
+        }
+      ],
+      "replace": "{ind}{acc} += {x:strip};\n{ind}{call}({acc} + {y});"
+    }
+  ],
+  "children": {
+    "all": "sum_accumulated_before_call_argument"
+  }
+}
