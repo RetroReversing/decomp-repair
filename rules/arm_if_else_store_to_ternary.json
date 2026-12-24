@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "arm_if_else_store_to_ternary",
+  "description": "A variable stored in both arms of an `if`/`else` (`if (c) { G = a; } else { G = b; }`), or stepped in one and set in the other (`if (c) { v--; } else { v = k; }`), written as one conditional store, `G = (c) ? a : b;` / `v = (c) ? v - 1 : k;`. Same stores on every path. old_agbcc -O2 then makes one value and one store after the join, so a global's address is taken once and hoisted out of the loop, and a narrow local is updated without an extra copy. Case: a GBA save routine: the magic word stored each retry pass, 3677 -> 865, and the retry countdown, 865 -> 0.",
+  "families": [
+    "arm_if_else_store_to_ternary",
+    "arm_if_else_store_to_ternary_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<lhs>@IDENT@)\\s*=(?!=)\\s*(?P<a>[^;{}=?:,\\n]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lhs)\\s*=(?!=)\\s*(?P<b>[^;{}=?:,\\n]+?)\\s*;\\s*\\}",
+      "replace": "{lead}{lhs} = ({cond:strip}) ? {a:strip} : {b:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\n\\s*(?P<lhs>@IDENT@)\\s*=(?!=)\\s*(?P<a>[^;{}=?:,\\n]+?)\\s*;\\s*else\\s+(?P=lhs)\\s*=(?!=)\\s*(?P<b>[^;{}=?:,\\n]+?)\\s*;",
+      "replace": "{lead}{lhs} = ({cond:strip}) ? {a:strip} : {b:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<var>@IDENT@)--\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=(?!=)\\s*(?P<k>-?\\w+)\\s*;\\s*\\}",
+      "replace": "{lead}{var} = ({cond:strip}) ? {var} - 1 : {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\n\\s*(?P<var>@IDENT@)--\\s*;\\s*else\\s+(?P=var)\\s*=(?!=)\\s*(?P<k>-?\\w+)\\s*;",
+      "replace": "{lead}{var} = ({cond:strip}) ? {var} - 1 : {k};"
+    }
+  ],
+  "children": {
+    "all": "arm_if_else_store_to_ternary",
+    "each": {
+      "family": "arm_if_else_store_to_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
