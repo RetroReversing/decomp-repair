@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "narrow_return_single_exit_wide_local",
+  "description": "Early returns of constants become one exit: every `return K;` sets a word local and jumps to a single `return __ret;`, in a function that returns s16. IDO -O2 folds the s16 conversion of a returned constant; of a word local that several paths set it keeps it, as `sll $v0, x, 16; sra $tN, $v0, 16; or $v0, $tN, $zero` on every path, which the target must show. A function drafted as s32 gets its s16 return in the same child: either change alone leaves the score as it is (an N64 timer update of 84 instructions, ido-5.3 -O2 -mips2: 2760, and 1000 with both; then state_ladder_constants_in_block_locals makes it 0).",
+  "families": [
+    "narrow_return_single_exit_wide_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\b(?:s32|int)\\b(?!\\s*\\*)[ \\t]*",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<t>\\$t\\d), (?P<u>\\$v[01]), 16\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?or (?P=u), (?P=t), \\$zero"
+        }
+      ],
+      "replace": "s16 "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<k>-?\\d+)[ \\t]*;(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<t>\\$t\\d), (?P<u>\\$v[01]), 16\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?or (?P=u), (?P=t), \\$zero"
+        },
+        {
+          "body_before": {
+            "has": "\\breturn[ \\t]+-?\\d+[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b(?![ \\t]+-?\\d+[ \\t]*;)|\\b__ret\\b|\\b__out\\b"
+          }
+        }
+      ],
+      "declare": "s32 __ret;",
+      "replace": "{lead}{ __ret = {k}; goto __out; }\n{lead}__out:\n{lead}return __ret;",
+      "required": true
+    },
+    {
+      "match": "\\breturn[ \\t]+(?P<k>-?\\d+)[ \\t]*;(?!\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<t>\\$t\\d), (?P<u>\\$v[01]), 16\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?or (?P=u), (?P=t), \\$zero"
+        }
+      ],
+      "declare": "s32 __ret;",
+      "replace": "{ __ret = {k}; goto __out; }",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "narrow_return_single_exit_wide_local"
+  }
+}
