@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "global_step_after_index_use",
+  "description": "A global counter used as a subscript and stepped several statements later (`guMtxF2L(m, &T[G]); ..; load(&T[G]); ..; G++;`), the step moved up to right after a statement that reads `[G]`: GCC computes the stepped value beside the element's address (`addu` then `addiu G, 1`) however late the store lands. Only brace-free statements are crossed, none naming G and with no `if` or `return`, and only when the target loads a global, adds 1 and stores it with no jump between. Case: a textured sprite drawer of an N64 game (512 instructions, KMC GCC 2.7.2 -O2 -g), where the step moved over six display-list packets closed the last differing rows.",
+  "families": [
+    "global_step_after_index_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<use>[ \\t]*[^{}\\n]*\\[\\s*(?P<g>@IDENT@)\\s*\\][^{}\\n]*;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?P=g)\\b)[^{}])*?;[ \\t]*\\n)(?P<step>[ \\t]*(?:(?P=g)\\s*\\+\\+|\\+\\+\\s*(?P=g)|(?P=g)\\s*\\+=\\s*1)\\s*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "if"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\((?P<s>\\w+)\\)\\(\\$\\w+\\)\\n(?:(?!^[jb])[\\s\\S])*?^addiu (?P<t>\\$\\w+), (?P=r), (?:0x)?1\\n(?:(?!^[jb])[\\s\\S])*?^sw (?P=t), %lo\\((?P=s)\\)\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{use}{step}{mid}"
+    }
+  ],
+  "children": {
+    "all": "global_step_after_index_use"
+  }
+}
