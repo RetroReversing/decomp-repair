@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "unknown_symbol_address_byte_add",
+  "description": "m2c's `index + &sym` with `extern M2C_UNK sym;` (a ROM or data base address) written `index + (u8 *) &sym`. An `M2C_UNK` is a word, so the draft's sum scales the index by 4 (`sll v0, index, 2` that the target lacks); the target adds it unscaled. Case: an N64 loader (SN GCC 2.8.1 -O2) whose m2c draft needed this beside its switch and pointer fixes (220 -> 0).",
+  "families": [
+    "unknown_symbol_address_byte_add",
+    "unknown_symbol_address_byte_add_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<i>\\b@IDENT@)[ \\t]*\\+[ \\t]*&(?P<n>@IDENT@)\\b(?![\\[.]|->)",
+      "where": [
+        {
+          "asm_matches": "%lo\\({n}\\)"
+        }
+      ],
+      "replace": "{i} + (u8 *) &{n}"
+    }
+  ],
+  "children": {
+    "all": "unknown_symbol_address_byte_add",
+    "each": {
+      "family": "unknown_symbol_address_byte_add_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
