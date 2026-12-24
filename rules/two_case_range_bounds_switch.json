@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "two_case_range_bounds_switch",
+  "description": "m2c's reading of a GCC `switch` over two adjacent case ranges, `if (v >= 5U) { if (v < 0xAU) { b } } else { a }`, written back as `switch (v) { case 0 ... 4: a; break; case 5 ... 9: b; break; }`. The `U` on both bounds means the ranges are exactly the values each arm ran for, signed or unsigned v alike. The switch tests both bounds before either arm (`sltiu; bnez low; sltiu; beqz end; j high`) with the low arm first, where the `if` form runs the high test in the fall-through path. Arms holding break, case or default are left alone. Case: a 123-instruction N64 flag toggle over object buckets (KMC GCC 2.7.2 -O2): the draft 6920 -> 6200 alone; with typed loops byte-identical.",
+  "families": [
+    "two_case_range_bounds_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*>=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[uU][ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<[ \\t]*(?P<m>0[xX][0-9A-Fa-f]+|\\d+)[uU][ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<hi>(?:(?!\\b(?:break|case|default)\\b)[\\s\\S])*?)^(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<lo>(?:(?!\\b(?:break|case|default)\\b)[\\s\\S])*?)^(?P=lead)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "m",
+            "op": ">",
+            "than": "k"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case 0 ... {k} - 1:\n{lo}{lead}    break;\n{lead}case {k} ... {m} - 1:\n{hi}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "two_case_range_bounds_switch"
+  }
+}
