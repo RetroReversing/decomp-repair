@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "equal_guard_read_other_operand",
+  "description": "inside `if (a == b) {` read the other of the two equal memory operands: the compiler reuses whichever address is still in a register",
+  "families": [
+    "equal_guard_read_other_operand"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*(?P<a>@IDENT@(?:\\[[^\\]\\n;{}]*\\]|(?:->|\\.)@IDENT@))\\s*==\\s*(?P<b>@IDENT@(?:\\[[^\\]\\n;{}]*\\]|(?:->|\\.)@IDENT@))\\s*\\)\\s*\\{(?P<mid>[^;}]*?)(?<![=!<>])=(?!=)\\s*)(?P=a)(?P<tail>\\s*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{head}{b}{tail}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*(?P<a>@IDENT@(?:\\[[^\\]\\n;{}]*\\]|(?:->|\\.)@IDENT@))\\s*==\\s*(?P<b>@IDENT@(?:\\[[^\\]\\n;{}]*\\]|(?:->|\\.)@IDENT@))\\s*\\)\\s*\\{(?P<mid>[^;}]*?)(?<![=!<>])=(?!=)\\s*)(?P=b)(?P<tail>\\s*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{head}{a}{tail}"
+    }
+  ],
+  "children": {
+    "all": "equal_guard_read_other_operand"
+  }
+}
