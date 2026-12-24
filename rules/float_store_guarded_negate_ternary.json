@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "float_store_guarded_negate_ternary",
+  "description": "A float value stored, then stored again negated when a test fails (`x = v; if (!(side >= 0.0f)) { x = -v; }`), written as one ternary over a side local (`side = EXPR; x = (side >= 0.0f) ? v : -v;`). Same value stored; gcc 2.7.2 -O2 -g then stores once from the branch delay slot with no extra compare nop. Case: an N64 racing hit record's push sign, 200 -> 0.",
+  "families": [
+    "float_store_guarded_negate_ternary",
+    "float_store_guarded_negate_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 160,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]+?)\\s*=\\s*(?P<v>[A-Za-z_][\\w.>-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\(\\s*(?P<side>@IDENT@)\\s*>=\\s*0\\.0f\\s*\\)\\s*\\)\\s*\\{\\s*(?P=lhs)\\s*=\\s*-\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "v",
+              "side"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lhs:strip} = ({side} >= 0.0f) ? {v} : -{v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]+?)\\s*=\\s*(?P<v>[A-Za-z_][\\w.>-]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\(\\s*(?P<expr>[^;{}\\n]+?)\\s*>=\\s*0\\.0f\\s*\\)\\s*\\)\\s*\\{\\s*(?P=lhs)\\s*=\\s*-\\s*(?P=v)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "expr",
+            "word": "{lhs}"
+          }
+        }
+      ],
+      "declare": "f32 __push_side;",
+      "replace": "{lead}__push_side = {expr:strip};\n{lead}{lhs:strip} = (__push_side >= 0.0f) ? {v} : -{v};"
+    }
+  ],
+  "children": {
+    "all": "float_store_guarded_negate_ternary",
+    "each": {
+      "family": "float_store_guarded_negate_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

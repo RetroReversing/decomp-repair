@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "stored_member_pointer_shared_local",
+  "description": "A member pointer stored to one field and then read through again for the next stores (`R.body = a->body; R.kind = a->body->kind; R.state = a->body->state;`), held in a local (`held = a->body; R.body = held; R.kind = held->kind;`). The stores between may alias, so gcc 2.7.2 reads the member again for each unless the source holds it. Case: an N64 racing hit record's setup, 1365 -> 0.",
+  "families": [
+    "stored_member_pointer_shared_local",
+    "stored_member_pointer_shared_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 162,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>[A-Za-z_][\\w.]*)\\s*=\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<s2>[A-Za-z_][\\w.]*)\\s*=\\s*(?P=p)->(?P=m)->(?P<f2>\\w+)\\s*;\\n[ \\t]*(?P<s3>[A-Za-z_][\\w.]*)\\s*=\\s*(?P=p)->(?P=m)->(?P<f3>\\w+)\\s*;\\n[ \\t]*(?P<s4>[A-Za-z_][\\w.]*)\\s*=\\s*(?P=p)->(?P=m)->(?P<f4>\\w+)\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<type>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:type}__held_{p}_{m};",
+      "replace": "{lead}__held_{p}_{m} = {p}->{m};\n{lead}{first} = __held_{p}_{m};\n{lead}{s2} = __held_{p}_{m}->{f2};\n{lead}{s3} = __held_{p}_{m}->{f3};\n{lead}{s4} = __held_{p}_{m}->{f4};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>[A-Za-z_][\\w.]*)\\s*=\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<s2>[A-Za-z_][\\w.]*)\\s*=\\s*(?P=p)->(?P=m)->(?P<f2>\\w+)\\s*;\\n[ \\t]*(?P<s3>[A-Za-z_][\\w.]*)\\s*=\\s*(?P=p)->(?P=m)->(?P<f3>\\w+)\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<type>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:type}__held_{p}_{m};",
+      "replace": "{lead}__held_{p}_{m} = {p}->{m};\n{lead}{first} = __held_{p}_{m};\n{lead}{s2} = __held_{p}_{m}->{f2};\n{lead}{s3} = __held_{p}_{m}->{f3};"
+    }
+  ],
+  "children": {
+    "all": "stored_member_pointer_shared_local",
+    "each": {
+      "family": "stored_member_pointer_shared_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
