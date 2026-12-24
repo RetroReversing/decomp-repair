@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "compound_chain_expression_all",
+  "description": "A value built by an assignment and one or two compound updates (`v = a; v -= b; v *= s;` or `v = a - b; v *= s;`), every such chain written as one expression (`v = ((a) - b) * s;`) in one child, the three-step shape first. `update_chain_fold` folds one chain at a time and offers only the first six, so a function with a dozen such chains stalls part way: folding some and not others moves which pseudo takes which register. KMC GCC 2.7.2 (`-g`): a 175-instruction matrix-to-quaternion routine with twelve chains, where the one expression leaves the difference in the destination's own register (`sub.s $f6, $f6, $f0; mul.s $f6, $f6, $f10`); 230 from the greedy chain, exact with every chain folded and the existing store-run and const-parameter repairs. Only `+ - * & | ^ <<` fold, and an operand that names `v` is left alone.",
+  "families": [
+    "compound_chain_expression_all",
+    "compound_chain_expression_one"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*(?P<o1><<|[-+*&|^])=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*(?P<o2><<|[-+*&|^])=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t2>[^;{}\\n]+?)\\s*;",
+      "replace": "{lead}{v} = (({e0:strip}) {o1} {t1:strip}) {o2} {t2:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=(?!=)\\s*(?P<e0>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=v)\\s*(?P<o1><<|[-+*&|^])=\\s*(?![^;{}\\n]*\\b(?P=v)\\b)(?P<t1>[^;{}\\n]+?)\\s*;",
+      "replace": "{lead}{v} = ({e0:strip}) {o1} {t1:strip};"
+    }
+  ],
+  "children": {
+    "all": "compound_chain_expression_all",
+    "each": {
+      "family": "compound_chain_expression_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
