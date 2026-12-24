@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "sign_change_bit_tests",
+  "description": "m2c writes a test that a value changed sign as bit arithmetic on the two sign bits, `(((u32) ~a >> 0x1F) & ((u32) b >> 0x1F)) || (((u32) a >> 0x1F) & ((u32) ~b >> 0x1F))`, which the compiler evaluates with the registers of the two sign bits exchanged. Written as the comparisons the game had, `(((s32) a >= 0) && ((s32) b < 0)) || (((s32) a < 0) && ((s32) b >= 0))` (the casts keep the meaning whatever the locals' signedness), the older value's shift comes first and the registers agree. All tests in one child. Case: a 276-instruction N64 boat roll and pitch state machine (KMC GCC 2.7.2 -O2 -g), two tests: 1200 -> 765 from a chain of older families, and one of the three steps to 0.",
+  "families": [
+    "sign_change_bit_tests"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\(\\(\\(u32\\) ~(?P<a>@IDENT@) >> (?:0x1F|31)\\) & \\(\\(u32\\) (?P<b>@IDENT@) >> (?:0x1F|31)\\)\\) \\|\\| \\(\\(\\(u32\\) (?P=a) >> (?:0x1F|31)\\) & \\(\\(u32\\) ~(?P=b) >> (?:0x1F|31)\\)\\)",
+      "replace": "(((s32) {a} >= 0) && ((s32) {b} < 0)) || (((s32) {a} < 0) && ((s32) {b} >= 0))"
+    }
+  ],
+  "children": {
+    "all": "sign_change_bit_tests"
+  }
+}
