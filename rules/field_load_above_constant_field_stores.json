@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "field_load_above_constant_field_stores",
+  "description": "A record member copied from another object's member after one to three constant or address stores to the same record (`rec[n].cb = f; rec[n].type = 12; rec[n].message = self->message;`), written above them: the target loads the member first, fills the constants after the load and stores it last. Case: a 269-instruction N64 menu builder (SN GCC 2.8.1 -O2): 205 -> 0.",
+  "families": [
+    "field_load_above_constant_field_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stores>(?P<rec>@IDENT@(?:\\[@IDENT@\\])?(?:\\.|->))@IDENT@ = (?:&?@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?:(?P=rec)@IDENT@ = (?:&?@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*)?(?:(?P=rec)@IDENT@ = (?:&?@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*)?)(?P<load>(?P=rec)@IDENT@ = @IDENT@->@IDENT@;)",
+      "replace": "{lead}{load}\n{lead}{stores:strip}"
+    }
+  ],
+  "children": {
+    "all": "field_load_above_constant_field_stores"
+  }
+}
