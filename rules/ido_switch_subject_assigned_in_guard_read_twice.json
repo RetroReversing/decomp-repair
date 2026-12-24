@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_switch_subject_assigned_in_guard_read_twice",
+  "description": "IDO -O2: `if (.. f(x) != (v = p->state)) { switch (v) {`. The target compares `beq $v0, $v1`, the call's result first; with the member assigned to a local inside the comparison ours is `beq $v1, $v0`. The member written in both places, `f(x) != p->state) { switch (p->state)`, is one load for uopt too, in the target's operand order. Case: an N64 vehicle-state announcer under ido-5.3, one row. Offered when the local has no other use and nothing stands between the test and the `switch`.",
+  "families": [
+    "ido_switch_subject_assigned_in_guard_read_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq",
+            "beql",
+            "bne",
+            "bnel"
+          ],
+          "argc": 3,
+          "arg0": "$v0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<cmp>[!=]=\\s*)\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}()=,]+?)\\s*\\)(?P<mid>[\\s)]*\\{\\s*switch\\s*\\(\\s*)(?P=v)(?P<end>\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne)l? \\$v0, \\$v1, "
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{cmp}{e}{mid}{e}{end}"
+    }
+  ],
+  "children": {
+    "all": "ido_switch_subject_assigned_in_guard_read_twice"
+  }
+}

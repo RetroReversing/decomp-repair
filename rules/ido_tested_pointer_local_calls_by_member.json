@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_tested_pointer_local_calls_by_member",
+  "description": "IDO -O2: `p = g->list[i]; if (p->a != 0) { f(p); } else if (p->b != 0) { h(p); } ..`. The target loads the element into `$a0`, copies it (`move $v1, $a0`), tests the bytes after the first through the copy and calls with `$a0` as it stands. One local for both uses is one register and no copy. The tests read the local and each call names the element again, `f(g->list[i])`: uopt then keeps two values of the one load. Case: an N64 vehicle-pair scan under ido-5.3, 325 -> 230. Offered for a local set from a subscripted member, tested by a member and passed alone to a call in the tested block.",
+  "families": [
+    "ido_tested_pointer_local_calls_by_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "or",
+          "argc": 3,
+          "arg1": "$a0",
+          "arg2": "$zero"
+        },
+        {
+          "op": "move",
+          "argc": 2,
+          "arg1": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<test>\\bif\\s*\\(\\s*\\(*(?P<p>@IDENT@)->[^;{}]*\\)\\s*\\{\\s*)(?P<f>@IDENT@)\\(\\s*(?P=p)\\s*\\)\\s*;",
+      "nearest": "^[ \\t]*{p}\\s*=\\s*(?P<load>@IDENT@(?:->|\\.)@IDENT@\\[@IDENT@\\]);",
+      "where": [
+        {
+          "asm_matches": "^(?:move (?P<c>\\$v[01]), \\$a0|or (?P<d>\\$v[01]), \\$a0, \\$zero)$"
+        }
+      ],
+      "replace": "{test}{f}({load});"
+    }
+  ],
+  "children": {
+    "all": "ido_tested_pointer_local_calls_by_member"
+  }
+}

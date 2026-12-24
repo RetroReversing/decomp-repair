@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "ido_element_compare_through_local",
+  "description": "IDO -O2: `if (g->list[j] == q->m) { if (g->list[j] != NULL && f(g->list[j]) ..`, a pointer element compared with a member and then tested and passed on. The target branches `bnel $a0, $t2` with the element first; the plain compare is `bnel $t2, $a0` whichever side it is written on. The element read into a local first, `v = g->list[j]; if (v == q->m) { if (v != NULL && f(v) ..`, is the target's order. All three reads go through the local: with the call's argument left as the element, the loop's count moves to `$v1`. Case: an N64 vehicle-pair scan under ido-5.3, the last operand row. Offered when the element's array is declared in its record as pointers.",
+  "families": [
+    "ido_element_compare_through_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "bnel",
+            "beql",
+            "bne",
+            "beq"
+          ],
+          "argc": 3,
+          "arg0": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>(?P<g>@IDENT@)->(?P<m>@IDENT@)\\[(?P<j>@IDENT@)\\])\\s*==\\s*(?P<x>@IDENT@(?:->|\\.)@IDENT@)\\s*\\)\\s*\\{(?P<gap>\\s*)if\\s*\\((?P<o1>\\s*\\(?\\s*)(?P=e)\\s*!=\\s*(?P<z>NULL|0)(?P<o2>\\s*\\)?\\s*&&\\s*\\(?\\s*)(?P<f>@IDENT@)\\(\\s*(?P=e)\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "g",
+            "member": "m",
+            "type": "(?P<rec>(?:struct )?\\w+) \\* ?\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{m}_entry\\b"
+          }
+        },
+        {
+          "asm_matches": "^b(?:nel|eql|ne|eq) \\$a0, \\$t\\d, "
+        }
+      ],
+      "declare": "{type_of:rec} *{m}_entry;",
+      "replace": "{lead}{m}_entry = {e};\n{lead}if ({m}_entry == {x}) {{gap}if ({o1}{m}_entry != {z}{o2}{f}({m}_entry)"
+    }
+  ],
+  "children": {
+    "all": "ido_element_compare_through_local"
+  }
+}
