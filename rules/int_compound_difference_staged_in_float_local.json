@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "int_compound_difference_staged_in_float_local",
+  "description": "An integer eased towards a float value, `p->n += (s32) ((t - p->n) * K);`, worked out in place in a float local the function already has: `f = t; f -= p->n; p->n += (s32) (f * K);`. The target subtracts and leaves the difference in that local's call-saved register (`sub.s $f20,$f20,$f0`); an expression takes scratch registers. Taken only where the local's next mention after the statement, if any, sets it. One N64 function (KMC GCC 2.7.2 -O2 -g, two sites): 85 -> 5.",
+  "families": [
+    "int_compound_difference_staged_in_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*(?:f32|float)[ \\t]+(?P<f>@IDENT@)[ \\t]*;)(?P<a>[\\s\\S]*?)(?<=[;{}:]\\n)(?P<lead1>[ \\t]*)(?P<lv1>[A-Za-z_][\\w.>-]*)[ \\t]*\\+=[ \\t]*\\(s32\\)[ \\t]*\\([ \\t]*\\((?P<t1>[^;{}=]+?)[ \\t]*-[ \\t]*(?P=lv1)[ \\t]*\\)[ \\t]*\\*[ \\t]*(?P<k1>-?[0-9.]+f)[ \\t]*\\)[ \\t]*;(?P<m>(?:(?!\\b(?P=f)\\b)[\\s\\S])*(?:\\b(?P=f)[ \\t]*=(?!=)(?![^;]*\\b(?P=f)\\b)[\\s\\S]*?)?)(?<=[;{}:]\\n)(?P<lead2>[ \\t]*)(?P<lv2>[A-Za-z_][\\w.>-]*)[ \\t]*\\+=[ \\t]*\\(s32\\)[ \\t]*\\([ \\t]*\\((?P<t2>[^;{}=]+?)[ \\t]*-[ \\t]*(?P=lv2)[ \\t]*\\)[ \\t]*\\*[ \\t]*(?P<k2>-?[0-9.]+f)[ \\t]*\\)[ \\t]*;(?P<z>(?:(?!\\b(?P=f)\\b)[\\s\\S])*(?:\\b(?P=f)[ \\t]*=(?!=)(?![^;]*\\b(?P=f)\\b)[\\s\\S]*)?)\\Z",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$f(?:s\\d+|2\\d|3\\d)), (?P=r), \\$\\w+"
+        }
+      ],
+      "replace": "{d}{a}{lead1}{f} = {t1};\n{lead1}{f} -= {lv1};\n{lead1}{lv1} += (s32) ({f} * {k1});{m}{lead2}{f} = {t2};\n{lead2}{f} -= {lv2};\n{lead2}{lv2} += (s32) ({f} * {k2});{z}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*(?:f32|float)[ \\t]+(?P<f>@IDENT@)[ \\t]*;)(?P<a>[\\s\\S]*?)(?<=[;{}:]\\n)(?P<lead1>[ \\t]*)(?P<lv1>[A-Za-z_][\\w.>-]*)[ \\t]*\\+=[ \\t]*\\(s32\\)[ \\t]*\\([ \\t]*\\((?P<t1>[^;{}=]+?)[ \\t]*-[ \\t]*(?P=lv1)[ \\t]*\\)[ \\t]*\\*[ \\t]*(?P<k1>-?[0-9.]+f)[ \\t]*\\)[ \\t]*;(?P<z>(?:(?!\\b(?P=f)\\b)[\\s\\S])*(?:\\b(?P=f)[ \\t]*=(?!=)(?![^;]*\\b(?P=f)\\b)[\\s\\S]*)?)\\Z",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$f(?:s\\d+|2\\d|3\\d)), (?P=r), \\$\\w+"
+        }
+      ],
+      "replace": "{d}{a}{lead1}{f} = {t1};\n{lead1}{f} -= {lv1};\n{lead1}{lv1} += (s32) ({f} * {k1});{z}"
+    }
+  ],
+  "children": {
+    "all": "int_compound_difference_staged_in_float_local",
+    "each": {
+      "family": "int_compound_difference_staged_in_float_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
