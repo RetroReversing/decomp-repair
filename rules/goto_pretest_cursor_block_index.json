@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "goto_pretest_cursor_block_index",
+  "description": "m2c's goto form of a counted loop that tests before the body and steps a byte cursor over fixed-size records, `p = &G; loop_N: t = i < n; i += 1; if (t != 0) { ..p..; p += K; goto loop_N; }` (also `t = n < i; .. if (t == 0)`), written as `while (1) { if (!(i < n)) break; { s8 *p = (s8 *) &G + (i * K); ..p.. } i += 1; }`, which GCC 2.8 keeps unrotated (top test, `j` back, the step in its slot) and strength-reduces. The body must not read the counter or the flag, and neither the cursor nor the counter is read after the loop before it is set again. m2c writes the step in bytes over an `M2C_UNK *`, which C scales by four. Case: a 304-instruction N64 function moving two dozen runs of 0xCC-byte widgets (SN GCC 2.8.1 -G0 -mips3 -O2): 25860 -> 10055 on m2c's draft, then 0 with m2c_field_global_padded_member, the pair offset made a record step and two store lines paired.",
+  "families": [
+    "goto_pretest_cursor_block_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<label>@IDENT@)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<i>@IDENT@)\\s*<\\s*(?P<bound>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=i)\\s*\\+=\\s*1\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|continue|break|return|(?P=i)|(?P=t))\\b)[^{}])*?)[ \\t]*(?P<cur>@IDENT@)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*;[ \\t]*\\n[ \\t]*goto\\s+(?P=label)\\s*;[ \\t]*\\n[ \\t]*\\}(?=(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?(?:\\b(?P=cur)\\s*=(?!=)|(?![\\s\\S])))(?=(?:(?!\\b(?P=i)\\b)[\\s\\S])*?(?:\\b(?P=i)\\s*=(?!=)|(?![\\s\\S])))",
+      "nearest": "^[ \\t]*{cur} = &(?P<sym>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?:M2C_UNK|M2C_UNK8|s8|u8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{lead}    if (!({i} < {bound})) break;\n{lead}    {\n{lead}        s8 *{cur} = (s8 *) &{sym} + ({i} * {k});\n{body}{lead}    }\n{lead}    {i} += 1;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<label>@IDENT@)[ \\t]*:[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<bound>[^;{}\\n<]+?)\\s*<\\s*(?P<i>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=i)\\s*\\+=\\s*1\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=t)\\s*==\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|continue|break|return|(?P=i)|(?P=t))\\b)[^{}])*?)[ \\t]*(?P<cur>@IDENT@)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*;[ \\t]*\\n[ \\t]*goto\\s+(?P=label)\\s*;[ \\t]*\\n[ \\t]*\\}(?=(?:(?!\\b(?P=cur)\\b)[\\s\\S])*?(?:\\b(?P=cur)\\s*=(?!=)|(?![\\s\\S])))(?=(?:(?!\\b(?P=i)\\b)[\\s\\S])*?(?:\\b(?P=i)\\s*=(?!=)|(?![\\s\\S])))",
+      "nearest": "^[ \\t]*{cur} = &(?P<sym>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?:M2C_UNK|M2C_UNK8|s8|u8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{lead}    if ({bound} < {i}) break;\n{lead}    {\n{lead}        s8 *{cur} = (s8 *) &{sym} + ({i} * {k});\n{body}{lead}    }\n{lead}    {i} += 1;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_pretest_cursor_block_index"
+  }
+}

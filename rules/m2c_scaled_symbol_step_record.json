@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_symbol_step_record",
+  "description": "m2c's `p = &G + 0xCC;` for the record after `G`, where `&G` is an `M2C_UNK *` and C scales the byte step by four: each use of `p` (`M2C_FIELD(p, ..)`, a record view's `(T *) p`) written as the element address `((void *) ((struct { char s[0xCC]; } *) &G + 1))` and the assignment gone, which is the offset m2c meant, off `&G`'s register (`addiu a2, v1, 0xcc`). Case: a 304-instruction N64 function whose two adjacent widgets are set together (SN GCC 2.8.1 -G0 -mips3 -O2).",
+  "families": [
+    "m2c_scaled_symbol_step_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addiu"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*&(?P<g>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+)\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, {k}$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?P<pre>M2C_FIELD\\(\\s*|\\*\\)\\s*)@SAME:p@\\b",
+      "replace": "{pre}((void *) ((struct { char s[{same:k}]; } *) &{same:g} + 1))"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_symbol_step_record"
+  }
+}
