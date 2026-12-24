@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "member_self_step_postfix",
+  "description": "A member (or local) stepped by one through its own value, `a->cnt = a->cnt - 1;` (or `+ 1`), written as the postfix step `a->cnt--;` (`a->cnt++;`). Same value. IDO -O2 treats the two differently: the compound form leaves the loaded byte a one-use value uopt made, coloured $v0, and reloads it after the store for a following `a->p[a->cnt]` subscript; the postfix step keeps the member as one load/store candidate that takes $v1 beside the call result and reuses the stepped value (`lbu $v1; blez; addiu $t3, $v1, -1; sb $t3; andi $t5, $t3, 0xff`). Case: a 575-instruction N64 name-entry handler (ido-5.3 -O2 -mips2): 15 -> 0 as the last edit, after the dispatch order was fixed.",
+  "families": [
+    "member_self_step_postfix",
+    "member_self_step_postfix_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@\\s*(?:->|\\.)\\s*@IDENT@)\\s*=\\s*(?P=lhs)\\s*-\\s*1\\s*;",
+      "replace": "{lead}{lhs}--;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@\\s*(?:->|\\.)\\s*@IDENT@)\\s*=\\s*(?P=lhs)\\s*\\+\\s*1\\s*;",
+      "replace": "{lead}{lhs}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@\\s*(?:->|\\.)\\s*@IDENT@)\\s*-=\\s*1\\s*;",
+      "replace": "{lead}{lhs}--;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@\\s*(?:->|\\.)\\s*@IDENT@)\\s*\\+=\\s*1\\s*;",
+      "replace": "{lead}{lhs}++;"
+    }
+  ],
+  "children": {
+    "all": "member_self_step_postfix",
+    "each": {
+      "family": "member_self_step_postfix_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
