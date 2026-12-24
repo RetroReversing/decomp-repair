@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "search_loop_bound_scoped_one_shot",
+  "description": "A found-flag search written `for (;;) { if (i < G) { if (MISS) { p++; i++; continue; } else { found = 1; } } break; }`, with the bound held in a block local and the loop inside a one-shot `do { } while (0)`: `{ s32 n = G; do { for (;;) { if (i < n) ... } } while (0); }`. The extra loop level makes GCC weigh the bound's references above the found flag's, so the hoisted bound takes $a3 and the flag $t0 where ours has them exchanged. The bound is read once, which the loop pass already did: the body only steps its counters and sets the flag. N64, SN GCC 2.8.1 -G0 -mips3 -O2: a 199-instruction menu builder, 30 -> 0 (the local alone and the scope alone: 30 and 425).",
+  "families": [
+    "search_loop_bound_scoped_one_shot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\(;;\\)[ \\t]*\\{(?P<open>\\s*if[ \\t]*\\((?P<i>@IDENT@)[ \\t]*<[ \\t]*)(?P<bound>@IDENT@)(?P<mid>\\)[ \\t]*\\{\\s*if[ \\t]*\\([^;{}\\n]*\\)[ \\t]*\\{)(?P<steps>\\s*@IDENT@\\+\\+;(?:\\s*@IDENT@\\+\\+;)?)(?P<rest>\\s*continue;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P<found>@IDENT@) = 1;\\s*\\}\\s*\\}\\s*break;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "bound",
+            "from": [
+              "i",
+              "found"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "steps",
+            "word": "{bound}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}s32 loop_bound = {bound};\n{lead}do {\n{lead}for (;;) {{open}loop_bound{mid}{steps}{rest}\n{lead}} while (0);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "search_loop_bound_scoped_one_shot"
+  }
+}
