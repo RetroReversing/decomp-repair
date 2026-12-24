@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "pointer_local_call_arguments_by_symbol",
+  "description": "A local set once to a symbol (`p = state;`) and passed to calls, where the target builds the symbol's address in an argument register again instead of copying the saved register: every such argument names the symbol (GCC shares the address again where the original did).",
+  "families": [
+    "pointer_local_call_arguments_by_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "companion": true,
+      "match": "^(?P<line>[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a[0-3], %hi\\({sym}\\)$"
+        }
+      ],
+      "replace": "{line} "
+    },
+    {
+      "match": "(?P<lead>@IDENT@\\([ \\t]*)@SAME:p@(?=[ \\t]*[,)])",
+      "replace": "{lead}{same:sym}"
+    }
+  ],
+  "children": {
+    "all": "pointer_local_call_arguments_by_symbol"
+  }
+}
