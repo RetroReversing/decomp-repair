@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "staged_sum_copy_back_compound",
+  "description": "A sum staged in a temporary, copied back and then stepped from the temporary (`t = v + e; v = t; if (c) { v = t - K; }`, m2c's reading of a halfword accumulator) with the added term held in a local of its own first, `__term = e; t = v + __term;`: the term is then loaded as a word (`lw`) before the narrow add, not as its low halfword (`lhu`). The program is the same. Case: a text box drawer (SN GCC 2.8.1 -O2): 50 -> 0.",
+  "families": [
+    "staged_sum_copy_back_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ )?(?P<t>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<e>[^;{}]+?);(?: \\} while \\(0\\);)?[ \\t]*\\n[ \\t]*(?:do \\{ )?(?P=v) = (?P=t);(?: \\} while \\(0\\);)?[ \\t]*\\n(?=[ \\t]*if \\([^;{}]+\\) \\{\\s*(?:do \\{ )?(?P=v) = (?P=t) - [0-9]+;)",
+      "replace": "{lead}__term_{t} = {e};\n{lead}{t} = {v} + __term_{t};\n{lead}{v} = {t};\n",
+      "declare": "s32 __term_{t};"
+    }
+  ],
+  "children": {
+    "all": "staged_sum_copy_back_compound"
+  }
+}
