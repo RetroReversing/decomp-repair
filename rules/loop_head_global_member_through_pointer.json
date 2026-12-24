@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "loop_head_global_member_through_pointer",
+  "description": "The first statement of a loop body stores a member of a global record (`G.f = K;`) and the target keeps the record's address in a register of its own at the loop head (`lui $t0; addiu $a0, $t0; sw $v0, 4($a0)`), with a value saved across the loop's calls in the last saved register. Written through a pointer set at the head of the body: `__typeof__(G) *__loop_G;` ... `__loop_G = &G; __loop_G->f = K;`. GCC 2.x then allocates the hoisted address and the saved value the other way round. Case: an N64 sports game's 510-instruction scoreboard drawer (SN GCC 2.8.1 -G0 -mips3 -O2): 2179 -> 34.",
+  "families": [
+    "loop_head_global_member_through_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<loop>\\b(?:for|while)[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\.(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<v>[^;{}=\\n]+);",
+      "replace": "{loop}{lead}__loop_{g} = &{g};\n{lead}__loop_{g}->{f} = {v};",
+      "declare": "__typeof__({g}) *__loop_{g};"
+    }
+  ],
+  "children": {
+    "all": "loop_head_global_member_through_pointer"
+  }
+}
