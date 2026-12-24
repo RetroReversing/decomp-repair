@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "global_element_member_store_arrow",
+  "description": "A store to a member of a global array element with a variable index, `table[k].m = value;`, written `(table + k)->m = value;`: the same object. GCC 2.7.2 expands the subscript as a symbolic memory address, computing the value first and storing through `%lo(table+off)` (`addiu $v0; lui $at; addu $at,$at,idx; sw $v0, %lo(table+off)($at)`); the sum forms the element's address first and stores at the member's offset from it (`addu $v1,$a1,$t0; addiu $v0; sw $v0, 0x20($v1)`), the base hoisted out of the loop. One store per child, where global_element_arrow_member stops at the first eight reads of a body. 720 -> 0 on a 220-instruction N64 slot reset function (KMC GCC 2.7.2 -G0 -mips3 -O2 -g).",
+  "families": [
+    "global_element_member_store_arrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 163,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)\\[(?P<idx>[A-Za-z_]\\w*)\\]\\.(?P<m>@IDENT@) = ",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<e>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:addiu [^\\n]*\\n)?sw \\$\\w+, \\w+\\((?P=e)\\)$"
+        }
+      ],
+      "replace": "{lead}({base} + {idx})->{m} = "
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_element_member_store_arrow",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}
