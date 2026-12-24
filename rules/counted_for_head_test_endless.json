@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "counted_for_head_test_endless",
+  "description": "A counted `for (i = A; i < N; i++) { BODY }` written as `i = A; for (;;) { if (i < N) { BODY i++; continue; } break; }`. GCC rotates a loop whose test is in its header into a guarded test at the bottom; this shape keeps the `slti` at the loop head with a `j` back to it, while loop.c still sees a loop (it hoists an invariant global's `lui` and a strength-reduced pointer as before). Case: a 74-instruction N64 function looping over 100 records of 0x5C bytes (SN64 GCC 2.8.1 -G0 -mips3 -O2 -mgas), 440 -> 0 with only its first loop rewritten (both rewritten: 480, so each loop is also offered alone). Not offered for a body that says `continue`.",
+  "families": [
+    "counted_for_head_test_endless",
+    "counted_for_head_test_endless_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "slti",
+            "slt",
+            "sltiu",
+            "sltu"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<init>[^;{}\\n]+?)\\s*;\\s*(?P<cond>(?P=var)\\s*<=?\\s*[^;{}\\n]+?)\\s*;\\s*(?P<step>(?P=var)\\s*(?:\\+\\+|\\+=\\s*[^)\\n]+?)|\\+\\+\\s*(?P=var))\\s*\\)\\s*\\{(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {init};\n{lead}for (;;) {\n{lead}    if ({cond}) {{body}\n{lead}        {step};\n{lead}        continue;\n{lead}    }\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_head_test_endless",
+    "each": {
+      "family": "counted_for_head_test_endless_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
