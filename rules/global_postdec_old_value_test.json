@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "global_postdec_old_value_test",
-  "description": "m2c's `G -= 1; if (G < K)` for a global counter whose target tests the OLD value: IDO -O1 loads the word once, compares that register (`slti $a0, $t3, 1`), subtracts one from the same register and stores it in the branch's delay slot. That is `if (G-- < K)`; the draft tests the new value, a different program, so a site is taken only when the target's code has the load of that global, the compare on the loaded register and the `addiu -1` on it right after. Also `G = G - 1;`, `G--;` and `--G;` before the test. Case: an N64 menu-input function of 184 instructions (ido-7.1 -g3 -O1 -mips1), four such tests, 1200 -> 0 with nothing else changed. The last two sites are the test for zero, `G -= 1; if (G == 0)` as `if (G-- == 0)`, for a global of any width: the target compares the loaded register (`sltiu $s0, $t0, 1`) and subtracts from the same one right after (`addiu $t1, $t0, -1`), where the draft reads the stored value again. Case: a 1614-instruction N64 results screen's u8 pass counter (ido-5.3 -O1 -mips1 -G 0), 4605 -> 0 as the last edit.",
+  "description": "m2c's `G -= 1; if (G < K)` for a global counter whose target tests the OLD value: IDO -O1 loads the word once, compares that register (`slti $a0, $t3, 1`), subtracts one from the same register and stores it in the branch's delay slot. That is `if (G-- < K)`; the draft tests the new value, a different program, so a site is taken only when the target's code has the load of that global, the compare on the loaded register and the `addiu -1` on it right after. Also `G = G - 1;`, `G--;` and `--G;` before the test. Case: an N64 menu-input function of 184 instructions (ido-7.1 -g3 -O1 -mips1), four such tests, 1200 -> 0 with nothing else changed. The last two sites are the test for zero, `G -= 1; if (G == 0)` as `if (G-- == 0)`, for a global of any width: the target compares the loaded register (`sltiu $s0, $t0, 1`) and subtracts from the same one right after (`addiu $t1, $t0, -1`), where the draft reads the stored value again. Case: a 1614-instruction N64 results screen's u8 pass counter (ido-5.3 -O1 -mips1 -G 0), 4605 -> 0 as the last edit. Last site: m2c's comma spelling of the same test in a condition, `(G -= 1, (G > 0))`, as `(G-- > 0)`, taken only when the target copies the loaded value, subtracts from the loaded register and branches on the copy (SN GCC 2.8.1 -O2; a 137-instruction N64 inflate loop, 560 -> 350 on the draft alone).",
   "families": [
     "global_postdec_old_value_test",
     "global_postdec_old_value_test_one"
@@ -15,7 +15,9 @@
       "asm_has": [
         "slti",
         "sltiu",
-        "slt"
+        "slt",
+        "blez",
+        "bgtz"
       ]
     }
   ],
@@ -64,6 +66,15 @@
         }
       ],
       "replace": "{lead}if ({var}-- == 0)"
+    },
+    {
+      "match": "\\(\\s*(?P<var>@IDENT@)\\s*-=\\s*1\\s*,\\s*\\(?\\s*(?P=var)\\s*(?P<op>>|>=|!=)\\s*(?P<k>0|1)\\s*\\)?\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({var}\\)\\(\\$\\w+\\)\\naddu (?P<c>\\$\\w+), (?P=r), \\$zero\\naddiu (?P=r), (?P=r), -0x1\\n(?:blez|bgtz|beqz|bnez) (?P=c), "
+        }
+      ],
+      "replace": "({var}-- {op} {k})"
     }
   ],
   "children": {
