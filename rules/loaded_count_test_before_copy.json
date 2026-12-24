@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "loaded_count_test_before_copy",
+  "description": "A count loaded from a record, kept in a local, scaled and tested for zero (`c = r->n; b = c * 2; if (r->n != 0) { .. }`, or m2c's form with `b` computed from its own read of `r->n` above the record pointer's copy), where the target tests the loaded register and scales the copy (`lw $a0, 8($s2); addu $s5, $a0, $zero; beqz $a0; sll $fp, $s5, 1`). GCC 2.7.2's cse makes the longer-lived copy stand for the load after `c = load`, so a test written after the copy reads the copy. The test taken into a flag before the copy (`nonZero = r->n != 0; c = r->n; b = c * 2; .. if (nonZero)`) keeps the load: combine folds the flag back into the branch (hydro-thunder func_801EFF50, KMC 2.7.2 -O2 -g, 70 -> 60, then reused_temp_split 0).",
+  "families": [
+    "loaded_count_test_before_copy",
+    "loaded_count_test_before_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "beqzl",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<b>@IDENT@) = \\(\\((?P<t>@IDENT@) \\*\\) (?P<a>@IDENT@)\\)->(?P<f>@IDENT@) \\* (?P<k>[0-9A-Fa-fxX]+);\\s*(?P<m>@IDENT@ = \\(\\((?P=t) \\*\\) (?P=a)\\)->@IDENT@ & [0-9A-Fa-fxX]+;)\\s*(?P<r>@IDENT@) = \\((?P=t) \\*\\) (?P=a);\\s*(?P<mid>(?:@IDENT@ = [^;{}]+;\\s*)?(?:@IDENT@ = [^;{}]+;\\s*)?(?:@IDENT@ = [^;{}]+;\\s*)?)(?P<c>@IDENT@) = (?P=r)->(?P=f);\\s*if \\((?P=r)->(?P=f) != 0\\) (?P<body>\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\}(?:\\s*else\\s*\\{[^{}]*\\})?)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{r} = ({t} *) {a};\n{lead}{m}\n{lead}{ s32 nonZero = {r}->{f} != 0;\n{lead}{c} = {r}->{f};\n{lead}{b} = {c} * {k};\n{lead}{mid:strip}\n{lead}if (nonZero) {body} }"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<c>@IDENT@) = (?P<r>@IDENT@)->(?P<f>@IDENT@);\\s*(?P<b>@IDENT@) = (?P=c) (?P<op>\\*|<<) (?P<k>[0-9A-Fa-fxX]+);\\s*(?P<mid>(?:@IDENT@ = [^;{}]+;\\s*)?(?:@IDENT@ = [^;{}]+;\\s*)?(?:@IDENT@ = [^;{}]+;\\s*)?)if \\((?:(?P=r)->(?P=f)|(?P=c)) != 0\\) (?P<body>\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\}(?:\\s*else\\s*\\{[^{}]*\\})?)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "b",
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 nonZero = {r}->{f} != 0;\n{lead}{c} = {r}->{f};\n{lead}{b} = {c} {op} {k};\n{lead}{mid:strip}\n{lead}if (nonZero) {body} }"
+    }
+  ],
+  "children": {
+    "all": "loaded_count_test_before_copy",
+    "each": {
+      "family": "loaded_count_test_before_copy_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
