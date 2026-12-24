@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "self_linked_list_record_view",
+  "description": "m2c's constructor of an object holding a list sentinel at +8 and its type pointer at +0x10 (`t = &D + 8;` before the first type store, byte-offset field stores) as a record view of D with the type stored before the sentinel's address is taken. Also fixes the draft's `&D + 8` on a word-sized extern, which is +0x20.",
+  "families": [
+    "self_linked_list_record_view"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*&?(?P<sym>@IDENT@) \\+ 8;[ \\t]*\\n[ \\t]*M2C_FIELD\\(&?(?P=sym), [^,;()]+, 0x10\\) = (?P<a>[^;{}]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), [^,;()]+, 4\\) = (?P=t);[ \\t]*\\n[ \\t]*M2C_FIELD\\(&?(?P=sym), [^,;()]+, 8\\) = (?P=t);[ \\t]*\\n[ \\t]*M2C_FIELD\\(&?(?P=sym), [^,;()]+, 0x10\\) = (?P<b>[^;{}]+);",
+      "where": [
+        {
+          "asm_matches": "^sw (?P<r>\\$\\w+), (?:0x)?4\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((SelfListOwner *)&{sym})->type = {a};\n{lead}{t} = &((SelfListOwner *)&{sym})->next;\n{lead}M2C_FIELD({t}, void **, 4) = {t};\n{lead}((SelfListOwner *)&{sym})->next = {t};\n{lead}((SelfListOwner *)&{sym})->type = {b};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*SelfListOwner;",
+    "text": "typedef struct { char pad[8]; void *next; void *prev; void *type; } SelfListOwner;\n"
+  },
+  "children": {
+    "all": "self_linked_list_record_view"
+  }
+}
