@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "nested_call_before_preceding_read",
+  "description": "`v = M2C_FIELD(..); d = f(g(..), ..);`: the inner call made first, its result in a block local, then the read, then the outer call, so the read lands between the two calls.",
+  "families": [
+    "nested_call_before_preceding_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<local>@IDENT@) = (?P<read>M2C_FIELD\\([^;\\n]*\\));[ \\t]*\\n[ \\t]*(?P<dst>@IDENT@) = (?P<outer>@IDENT@)\\((?P<inner>@IDENT@@PARENS@)(?P<rest>[,)][^;\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "dst"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({inner}) nested_result = {inner};\n{lead}    {local} = {read};\n{lead}    {dst} = {outer}(nested_result{rest};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_call_before_preceding_read"
+  }
+}

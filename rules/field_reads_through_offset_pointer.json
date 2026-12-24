@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "field_reads_through_offset_pointer",
+  "description": "A local holds `base + K` and m2c still reads and stores `M2C_FIELD(base, T, K)` through the base after it: written through the local, `M2C_FIELD(p, T, 0)`, so the whole run addresses one register.",
+  "families": [
+    "field_reads_through_offset_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<b>@IDENT@), (?P<t>[^(),;]+), (?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\)",
+      "nearest": "^[ \\t]*(?P<p>@IDENT@) = {b} \\+ {off};",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "M2C_FIELD({p}, {t}, 0)"
+    }
+  ],
+  "children": {
+    "all": "field_reads_through_offset_pointer"
+  }
+}
