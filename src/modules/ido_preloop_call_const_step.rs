@@ -243,6 +243,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let (ls, _) = span(&lm, 0);
         let loop_abs = body_start + ls;
         let (loop_line_start, loop_indent) = line_indent(clean, loop_abs);
+        // A loop on the line of the function's `{`: no statement line comes before it to change, and its line starts before
+        // the body does (a deep search panicked: "slice index starts at 63 but ends at 0").
+        if loop_line_start < body_start {
+            continue;
+        }
 
         // Find the loop's `{ ... }` body.
         let Some(brace_rel) = clean[loop_abs..body_end].iter().position(|&c| c == '{') else {
@@ -510,5 +515,12 @@ void f(void) {
 ";
         let out = variants(&cs(before), &cs("f"));
         assert!(out.is_empty(), "{:?}", out.iter().map(|(_, c)| st(c)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_loop_on_the_line_of_the_opening_brace_is_left_alone() {
+        let one_line = "void f(s32 i) { while (i) {\n        h(200);\n        i--;\n    }\n}\n";
+        assert!(variants(&cs(one_line), &cs("f")).is_empty());
+        assert!(variants(&cs(&format!("s32 a;\n{one_line}")), &cs("f")).is_empty());
     }
 }
