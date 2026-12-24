@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "shift_before_call_wide_result",
+  "description": "A field copied to a local, passed to a call, and used after it in ((K - t) >> S) + C: the halved value is computed before the call into a word-wide result, the field passed directly, and C added after (N64 SN GCC -O2).",
+  "families": [
+    "shift_before_call_wide_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<mem>[^;\\n=]+);[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\((?P<a>[^;,()]+),[ \\t]*(?P=t)(?P<rest>,[^;()]*)\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*\\(\\((?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*-[ \\t]*(?P=t)\\)[ \\t]*>>[ \\t]*(?P<s>\\d+)\\)[ \\t]*\\+[ \\t]*(?P<c>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<next>[^\\n{}()]*=[ \\t]*0;[ \\t]*\\n|)",
+      "replace": "{ind}{y} = ({k} - {mem:strip}) >> {s};\n{ind}{callee}({a}, {mem:strip}{rest});\n{next}{ind}{y} += {c};\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)s16[ \\t]+@SAME:y@;",
+      "replace": "{ind}s32 {same:y};"
+    },
+    {
+      "match": "(?P<pre>[(,][ \\t]*)@SAME:y@(?P<post>[ \\t]*,)",
+      "replace": "{pre}(s16){same:y}{post}"
+    }
+  ],
+  "children": {
+    "all": "shift_before_call_wide_result"
+  }
+}
