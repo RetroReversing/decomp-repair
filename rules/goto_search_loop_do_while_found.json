@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "goto_search_loop_do_while_found",
+  "description": "A search that m2c leaves as a goto loop whose miss arm steps and jumps back, `loop: if (A != B) { i += 1; p += K; if (i < N) { goto loop; } }`, written `do { if (A == B) { goto loop_found; } i += 1; p += K; } while (i < N); loop_found:;`. The same program, but a loop to GCC's loop pass: it hoists what the compare reads (and keeps the copy the code after the loop reads through), while the limit, tested after the exit, is reloaded each pass. `break` for the `goto` gives a rotated loop with the limit hoisted. An N64 racing game's part drawer (KMC GCC 2.7.2 -G0 -mips3 -O2 -g): 540 -> 0.",
+  "families": [
+    "goto_search_loop_do_while_found"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>@IDENT@)[ \\t]*:\\s*if[ \\t]*\\((?P<a>[^;{}&|\\n]+?)[ \\t]+!=[ \\t]+(?P<b>[^;{}&|\\n]+?)\\)[ \\t]*\\{(?![^{}]*\\b(?:break|continue)\\b)(?P<steps>[^{}]*?;)\\s*if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*(?:\\{\\s*goto[ \\t]+(?P=loop)[ \\t]*;\\s*\\}|goto[ \\t]+(?P=loop)[ \\t]*;)\\s*\\}(?![\\s\\S]*\\b(?:(?P=loop)_found|goto[ \\t]+(?P=loop))\\b)",
+      "replace": "{lead}do {\n{lead}    if ({a} == {b}) {\n{lead}        goto {loop}_found;\n{lead}    }{steps}\n{lead}} while ({cond});\n{lead}{loop}_found:;"
+    }
+  ],
+  "children": {
+    "all": "goto_search_loop_do_while_found"
+  }
+}
