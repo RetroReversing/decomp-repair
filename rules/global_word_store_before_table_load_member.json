@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "global_word_store_before_table_load_member",
-  "description": "A word store to a scalar global, `G = v;`, that the target keeps above the table load of the next statement (`swc1 $f0, %lo(G)($at); lui $at, %hi(T); addu $at, $at, $v0; lw $v0, %lo(T)($at)`), written as a member of a one-member record at the same address, `((struct { __typeof__(G) m; } *) &G)->m = v;`. The address and the value are unchanged. GCC 2.7.2's scheduler (sched.c true_dependence) lets a structure member load at a varying address pass a store to a scalar at a fixed address, so the next statement's `T[i].member` load rises above the store and the add that feeds it; a member store keeps them in source order. Every such store of the function is taken together (the two arms of an if each have one, and each alone is worse). Case: an N64 racing game's track view setup of 181 instructions (KMC GCC 2.7.2 -O2 -g), a height stored in both arms before the next record's model pointer is read, 590 -> 0. A second site takes a run of scalar global stores (byte, halfword, word, float or pointer) followed in the target by a load through a saved or argument register: without the member form GCC moves the pointer load above the stores. Case: a sphere-against-plane loop of 198 instructions (-g), five contact globals, 3680 -> 0.",
+  "description": "A word store to a scalar global, `G = v;`, that the target keeps above the table load of the next statement (`swc1 $f0, %lo(G)($at); lui $at, %hi(T); addu $at, $at, $v0; lw $v0, %lo(T)($at)`), written as a member of a one-member record at the same address, `((struct { __typeof__(G) m; } *) &G)->m = v;`. The address and the value are unchanged. GCC 2.7.2's scheduler (sched.c true_dependence) lets a structure member load at a varying address pass a store to a scalar at a fixed address, so the next statement's `T[i].member` load rises above the store and the add that feeds it; a member store keeps them in source order. Every such store of the function is taken together (the two arms of an if each have one, and each alone is worse). Case: an N64 racing game's track view setup of 181 instructions (KMC GCC 2.7.2 -O2 -g), a height stored in both arms before the next record's model pointer is read, 590 -> 0. A second site takes a run of scalar global stores (byte, halfword, word, float or pointer) followed in the target by a load through a saved or argument register: without the member form GCC moves the pointer load above the stores. Case: a sphere-against-plane loop of 198 instructions (-g), five contact globals, 3680 -> 0. A third site takes `G = 1;` where the target loads the 1 into a register of its own for the store and loads 1 again later (`addiu $v0, $zero, 1; sw $v0, %lo(G)($v1); ...; addiu $a0, $zero, 1`): a plain scalar store lets GCC share one register between the two constants and sinks the store to where the second one is set; the member store keeps both. Case: an N64 game's list removal of 35 instructions (SN GCC 2.8.1 -O2), a mode flag set before an inlined search whose result starts at 1, 615 -> 0.",
   "families": [
     "global_word_store_before_table_load_member",
     "global_word_store_before_table_load_member_one"
@@ -44,6 +44,15 @@
         },
         {
           "asm_matches": "^s(?:wc1|w|h|b) \\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\n(?:lui \\$at, %hi\\(\\w+\\)\\ns(?:wc1|w|h|b) \\$\\w+, %lo\\(\\w+\\)\\(\\$at\\)\\n)?(?:lui \\$at, %hi\\(\\w+\\)\\ns(?:wc1|w|h|b) \\$\\w+, %lo\\(\\w+\\)\\(\\$at\\)\\n)?l(?:wc1|w|h|hu|b|bu) \\$\\w+, (?:0x)?[0-9A-Fa-f]+\\(\\$(?:[svt][0-9]|a[0-3])\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { __typeof__({g}) m; } *) &{g})->m = {rhs};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<rhs>1);[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, (?:0x)?1\\n[\\s\\S]{0,80}?^sw (?P=r), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^addiu \\$\\w+, \\$zero, (?:0x)?1$"
         }
       ],
       "replace": "{lead}((struct { __typeof__({g}) m; } *) &{g})->m = {rhs};"
