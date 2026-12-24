@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arm_return_mask_pair_member_base_inverted",
+  "description": "A GBA leaf that returns a masked or bit-inverted byte of a record through a member pointer in each of two guarded returns (`if (C) return 1 & p->m->f; return 1 & ~p->m->f;`): the target loads the member pointer before the mask constant (`ldr r1, [r2, #0x18]; movs r0, #1; ldrb r1`) and runs the other arm first. Each arm takes the member pointer into a local, then the mask into a local, and the condition is inverted with the arms swapped. The same values are read and returned. old_agbcc -mthumb-interwork -O2: 320 -> 0 on a 29-instruction handle-resolving leaf, where the inversion alone scores 120 and the locals alone 320.",
+  "families": [
+    "arm_return_mask_pair_member_base_inverted"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bics"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<c>[^\\n;{}]+?)\\s*\\)\\s*return\\s+(?P<k>1|__repair_mask)\\s*&\\s*(?P<n>~?)\\s*(?P<p>@IDENT@)->(?P<f>@IDENT@)->(?P<g>@IDENT@)\\s*;\\s*return\\s+(?P<k2>1|__repair_mask)\\s*&\\s*(?P<n2>~?)\\s*(?P=p)->(?P=f)->(?P=g)\\s*;",
+      "replace": "if (!({c})) { __typeof__({p}->{f}) __repair_base = {p}->{f}; int __repair_one = 1; return __repair_one & {n2}__repair_base->{g}; } { __typeof__({p}->{f}) __repair_base = {p}->{f}; int __repair_one = 1; return __repair_one & {n}__repair_base->{g}; }"
+    }
+  ],
+  "children": {
+    "all": "arm_return_mask_pair_member_base_inverted"
+  }
+}
