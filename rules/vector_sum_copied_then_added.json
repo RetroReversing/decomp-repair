@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "vector_sum_copied_then_added",
+  "description": "Three components each written as a sum of the same element of one vector and a term (`v[0] = v[6] + p->x * k; v[1] = v[7] + ...; v[2] = ...;`, or `d.x = s.x + a; d.y = ...; d.z = ...;`, as m2c reads a vector copy followed by a scaled add) written as the copy, then the three `+=`: `d = s; d += term;`. The original copied the whole vector first, so the copied words are stored before any of the adds and the sums start from registers. Only when the three statements are adjacent, no term indexes an array or has a top-level + or - (so the sum is not reassociated), the array subscripts differ, and the record form's destination is another name than its source and no term reads it. Case: a 112-instruction N64 bounds test building two points a ray's length apart (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 745 -> 160, then a guard return and one fence to 0.",
+  "families": [
+    "vector_sum_copied_then_added"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\[(?P<i0>\\d+)\\][ \\t]*=[ \\t]*(?P<s>@IDENT@)\\[(?P<j0>\\d+)\\][ \\t]*\\+(?![+=])[ \\t]*(?P<r0>(?:[^;\\n=\\[\\]+\\-{}]|->|\\* ?-){1,200}?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=d)\\[(?P<i1>\\d+)\\][ \\t]*=[ \\t]*(?P=s)\\[(?P<j1>\\d+)\\][ \\t]*\\+(?![+=])[ \\t]*(?P<r1>(?:[^;\\n=\\[\\]+\\-{}]|->|\\* ?-){1,200}?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=d)\\[(?P<i2>\\d+)\\][ \\t]*=[ \\t]*(?P=s)\\[(?P<j2>\\d+)\\][ \\t]*\\+(?![+=])[ \\t]*(?P<r2>(?:[^;\\n=\\[\\]+\\-{}]|->|\\* ?-){1,200}?)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "j0",
+            "from": [
+              "i0",
+              "i1",
+              "i2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "j1",
+            "from": [
+              "i0",
+              "i1",
+              "i2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "j2",
+            "from": [
+              "i0",
+              "i1",
+              "i2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d}[{i0}] = {s}[{j0}];\n{lead}{d}[{i1}] = {s}[{j1}];\n{lead}{d}[{i2}] = {s}[{j2}];\n{lead}{d}[{i0}] += {r0:strip};\n{lead}{d}[{i1}] += {r1:strip};\n{lead}{d}[{i2}] += {r2:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\.x[ \\t]*=[ \\t]*(?P<s>@IDENT@)\\.x[ \\t]*\\+(?![+=])[ \\t]*(?P<r0>(?:[^;\\n=\\[\\]+\\-{}]|->|\\* ?-){1,200}?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=d)\\.y[ \\t]*=[ \\t]*(?P=s)\\.y[ \\t]*\\+(?![+=])[ \\t]*(?P<r1>(?:[^;\\n=\\[\\]+\\-{}]|->|\\* ?-){1,200}?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=d)\\.z[ \\t]*=[ \\t]*(?P=s)\\.z[ \\t]*\\+(?![+=])[ \\t]*(?P<r2>(?:[^;\\n=\\[\\]+\\-{}]|->|\\* ?-){1,200}?)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r0",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r1",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r2",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{lead}{d}.x = {s}.x;\n{lead}{d}.y = {s}.y;\n{lead}{d}.z = {s}.z;\n{lead}{d}.x += {r0:strip};\n{lead}{d}.y += {r1:strip};\n{lead}{d}.z += {r2:strip};"
+    }
+  ],
+  "children": {
+    "all": "vector_sum_copied_then_added"
+  }
+}
