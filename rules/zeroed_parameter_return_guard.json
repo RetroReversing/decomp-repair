@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "zeroed_parameter_return_guard",
+  "description": "A search's zero-through-a-parameter scaffold around a whole-body guard (`p = q; q = 0; if (!(c)) { ...; } return q;`) written as the guard return it stands for: `p = q; if (c) { return 0; } { ... } return 0;`. Only together: dropping the zeroing alone scores worse. Case: a 112-instruction N64 bounds test (SN GCC 2.8.1 -O2), 160 -> 75, then an opened pair of fences and a fence on the third vector copy to 0.",
+  "families": [
+    "zeroed_parameter_return_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<keep>^[ \\t]*@IDENT@ = (?P<z>@IDENT@);[ \\t]*\\n)[ \\t]*(?P=z) = 0;[ \\t]*\\n",
+      "replace": "{keep}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!\\((?P<c>[^{};\\n]+)\\)\\) \\{(?P<body>@BODY@)\\}\\s*return (?P<r>@SAME:z@);(?=\\s*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{r}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    return 0;\n{lead}}\n{lead}{\n{body}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "zeroed_parameter_return_guard",
+    "require_all_sites": true
+  }
+}
