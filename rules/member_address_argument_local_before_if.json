@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "member_address_argument_local_before_if",
+  "description": "A member's address passed to a call (`f(out, obj, &p->pos)`) that follows a one-arm `if` in the same block of work, held in a pointer local set just before that `if` (`p_pos_arg = &p->pos; if (c) { .. } .. f(out, obj, p_pos_arg);`). The target computes the argument register from a saved register right before the earlier branch (`addiu $a2, $s1, 4; bnez`), where the address written at the call is computed beside the `jal`. The local is `void *`. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g) N64 racing game's sphere hull test, 235 instructions: with the radius read before the `if`, the last 2 rows.",
+  "families": [
+    "member_address_argument_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<obj>@IDENT@);(?P<between>[\\s\\S]*?)\\n(?P<lead>[ \\t]*)(?P<head>if \\([^{};\\n]+\\) \\{)(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)(?P<mid>[^}]*?[(,][ \\t]*)&[ \\t]*(?P=obj)->(?P<m>@IDENT@)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "addiu \\$a[0-3], \\$s[0-7], [^\\n]+\\n(?:[^\\n]+\\n)?b(?:eq|ne|eqz|nez)l? "
+        }
+      ],
+      "replace": "{dl}{type} *{obj};\n{dl}void *{obj}_{m}_arg;{between}\n{lead}{obj}_{m}_arg = &{obj}->{m};\n{lead}{head}{arm}}{mid}{obj}_{m}_arg"
+    }
+  ],
+  "children": {
+    "all": "member_address_argument_local_before_if"
+  }
+}
