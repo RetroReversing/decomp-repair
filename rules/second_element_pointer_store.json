@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "second_element_pointer_store",
+  "families": [
+    "second_element_pointer_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "Two stores of one value to elements 0 and 1 of a table held in a pointer, with element 1's address passed on later (`p = table; p[0].f = v; p[1].f = v; .. g(&p[1])`): element 0 stored through the table and element 1 through the pointer set to it (`table[0].f = v; p = &table[1]; p->f = v; .. g(p)`). SN GCC 2.8.1 -O2 then keeps the value in one register for both stores and the call, and forms element 1's address once beside the table's (`addiu $a0, $v0, 0x4c; .. sw $a1, 0x40($a0)`) instead of folding it into the store's offset (`sw $a1, 0x8c($v0)`). Case: a 70-instruction N64 menu setup function, 590 -> 60, then 0 with the guard's flag byte as an unsized array.",
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\[0\\]\\.(?P<f>@IDENT@)\\s*=\\s*(?P<v>[0-9A-Za-z_]+)\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\[1\\]\\.(?P=f)\\s*=\\s*(?P=v)\\s*;(?P<mid>[\\s\\S]*?)&(?P=p)\\[1\\]",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}{base}[0].{f} = {v};\n{lead}{p} = &{base}[1];\n{lead}{p}->{f} = {v};{mid}{p}"
+    }
+  ],
+  "children": {
+    "all": "second_element_pointer_store"
+  }
+}
