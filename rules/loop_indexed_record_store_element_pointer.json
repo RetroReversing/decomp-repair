@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "loop_indexed_record_store_element_pointer",
+  "description": "A member of a record array element stored in a loop, `T[i].m = 1;`, written through a pointer to the element set just before: `e = &T[i]; e->m = 1;`. GCC 2.8 strength-reduces the subscript form into a second stepped pointer, which takes a saved register the target does not spend: the target steps only the byte offset and adds the table's address at the store (`lui; addiu; addu; sw`). Case: a 120-instruction N64 menu table builder, SN GCC 2.8.1, 535 -> 0.",
+  "families": ["loop_indexed_record_store_element_pointer", "loop_indexed_record_store_element_pointer_one"],
+  "archs": ["mips"],
+  "order": 3001,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<member>@IDENT@)[ \\t]*=[ \\t]*(?P<val>[0-9]+|@IDENT@)[ \\t]*;",
+      "where": [
+        {"inside_loop": true},
+        {"declared_as": {"group": "arr", "type": "(?P<rec>\\w+) \\[\\]"}}
+      ],
+      "declare": "{type_of:rec} *__el_{arr};",
+      "replace": "{lead}__el_{arr} = &{arr}[{idx}];\n{lead}__el_{arr}->{member} = {val};"
+    }
+  ],
+  "children": {
+    "all": "loop_indexed_record_store_element_pointer",
+    "each": {"family": "loop_indexed_record_store_element_pointer_one", "when_sites_over": 1, "max": 6}
+  }
+}
