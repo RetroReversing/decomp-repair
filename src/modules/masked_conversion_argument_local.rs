@@ -64,7 +64,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let line: String = clean[line_start..line_end].iter().collect();
         let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
         let statement_is_call = line.trim_end().ends_with(");") && !line.contains('=') && !line.trim_start().starts_with("return");
-        if let (true, Some(mask), true) = (float, mask, statement_is_call) {
+        if let (true, Some(mask), true) = (float, mask, statement_is_call && line_start > part.opening) {
             let local = if used == 0 { "conv".to_string() } else { format!("conv{used}") };
             let all: String = source.iter().collect();
             if !all.contains(&local) {
@@ -100,6 +100,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_call_on_the_line_of_the_opening_brace_is_left_alone() {
+        // that line starts before the body does, so there is no line in it to put `conv = ...;` on
+        let src: Vec<char> = "void f(f32 x) { g((s32) (x * 2.0f) & 0xFF);\n}\n".chars().collect();
+        assert!(variants(&src, &['f']).is_empty());
+    }
 
     #[test]
     fn the_conversion_goes_to_a_local_and_the_mask_stays() {
