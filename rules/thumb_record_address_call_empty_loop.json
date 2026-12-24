@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "thumb_record_address_call_empty_loop",
+  "description": "A record's address put in a local for a call, the record then read by name (`d = &REC; setup(d); x = REC.f;`), where the target loads the address again after the call and keeps that second copy for the direct reads. An empty `do { } while (0);` after the call ends the stretch cse follows, so the direct reads load the address themselves and a loop around them hoists it. A GBA screen loop (old_agbcc -O2): 4175 -> 0.",
+  "families": [
+    "thumb_record_address_call_empty_loop",
+    "thumb_record_address_call_empty_loop_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&(?P<s>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<call>@IDENT@\\([ \\t]*(?P=p)[ \\t]*\\))[ \\t]*;(?!\\s*do[ \\t]*\\{[ \\t]*\\})(?=[\\s\\S]*\\b(?P=s)\\.)",
+      "replace": "{lead}{p} = &{s};\n{lead}{call};\n{lead}do { } while (0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_record_address_call_empty_loop",
+    "each": {
+      "family": "thumb_record_address_call_empty_loop_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_resolve_call_keeps_second_test",
+  "description": "A handle tested by the caller and again by the inline helper that resolves it (`if (h) p = resolve(h); else p = 0;`), where the target keeps the second test (`cmp r4, #0; beq` right after the first). cse drops it from every plain spelling. The helper written out at the call, in the result's own register, with a test of bit 16 of the halfword (never set) before the null test and after the load: jump.c then has no known value to thread. old_agbcc -O2, a GBA actor update: 1600 -> 10.",
+  "families": [
+    "thumb_guarded_resolve_call_keeps_second_test",
+    "thumb_guarded_resolve_call_keeps_second_test_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<h>@IDENT@(?:->@IDENT@)?)(?:[ \\t]*!=[ \\t]*(?:0|NULL))?[ \\t]*\\)\\s*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=h)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\(u16 \\*(?P<q>\\w+)\\) \\{ u32 (?P<w>\\w+) = (?P<G>\\w+); if \\((?P=q)(?: != 0)?\\) (?:\\{ )?(?P=q) = \\(u16 \\*\\) ?\\(\\*(?P=q) \\+ (?P=w)\\); (?:\\} )?return \\((?P<T>(?:struct )?\\w+ \\*)\\) ?(?P=q); \\}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({h}) {\n{lead}    u32 *resolve_bank = (u32 *)&{type_of:G};\n{lead}    u32 resolve_base;\n{lead}    {p} = ({type_of:T}){h};\n{lead}    do { resolve_base = *resolve_bank; } while (0);\n{lead}    if ((u16)(u32){p} & 0x10000) {p} = 0;\n{lead}    if ({p}) {\n{lead}        {p} = ({type_of:T})(u32)*(u16 *){p};\n{lead}        if ((u16)(u32){p} & 0x10000) {p} = 0;\n{lead}        {p} = ({type_of:T})((u32){p} + resolve_base);\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_resolve_call_keeps_second_test",
+    "each": {
+      "family": "thumb_guarded_resolve_call_keeps_second_test_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

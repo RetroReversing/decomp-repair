@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "arm_constant_pair_second_read_first",
+  "description": "Two constants the game keeps in ROM (`extern const u16`), read together in two sibling arms: into two locals in one (`u16 a = K1; s32 b = K2;`), as a call's last two arguments in the other (`f(o, K1, K2);`). The target reads the second one first in both. Each half alone is worse (820 -> 4080 and 3885) and both together are 665 in a GBA object's movement routine (old_agbcc -O2), so one child has both. Constants have no order the program could tell.",
+  "families": [
+    "arm_constant_pair_second_read_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([ \\t]*(?:[\\w>.&, \\t-]*,)?[ \\t]*(?P<g1>D_[0-9A-Fa-f]{8})[ \\t]*,[ \\t]*)(?P<g2>D_[0-9A-Fa-f]{8})[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{ s32 second_first = {g2}; {call}second_first); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>u8|u16|s16|u32|s32)[ \\t]+(?P<a>@IDENT@)[ \\t]*=[ \\t]*@SAME:g1@[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t2>u8|u16|s16|u32|s32)[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*@SAME:g2@[ \\t]*;",
+      "replace": "{lead}{t2} {b} = {same:g2};\n{lead}{t1} {a} = {same:g1};"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<all>^extern[ \\t]+const[ \\t]+(?:u8|u16|s16|s32)[ \\t]+@SAME:g1@[ \\t]*;)",
+      "present": true,
+      "required": true,
+      "replace": "{all}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<all>^extern[ \\t]+const[ \\t]+(?:u8|u16|s16|s32)[ \\t]+@SAME:g2@[ \\t]*;)",
+      "present": true,
+      "required": true,
+      "replace": "{all}"
+    }
+  ],
+  "children": {
+    "all": "arm_constant_pair_second_read_first",
+    "require_all_sites": true
+  }
+}
