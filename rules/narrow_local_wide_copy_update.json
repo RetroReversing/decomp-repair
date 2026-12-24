@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "narrow_local_wide_copy_update",
+  "description": "A narrow local updated under a test inside a loop (`if (c) { m |= t[i]; }`, m s16) written through a word copy made before the test: `{ s32 w = m; if (c) { w |= t[i]; } m = w; }`. The same values are stored, so the child means the same. SN GCC 2.8.1 sign-extends the narrow local into the copy before the branch (`sll $v0, $t1, 16; sra $v1, $v0, 16; ..; beqz; or $v1, $v1, $v0; addu $t1, $v1, $zero`), where the compound assignment on the narrow local itself extends nothing. Case: a 58-instruction N64 predicate over a bit table (sn-n64-281 -G0 -mips3 -O2), clean rewrite 810 -> 0; a `s16` copy was 380.",
+  "families": [
+    "narrow_local_wide_copy_update",
+    "narrow_local_wide_copy_update_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)\\s*(?P<op>[|&^+\\-]=)\\s*(?P<e>[^;{}=]+?)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su](?:16|8)"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^(?:sll (?P<t>\\$\\w+), \\$\\w+, (?:16|24)\\nsra \\$\\w+, (?P=t), (?:16|24)|andi \\$\\w+, \\$\\w+, 0x(?:ffff|ff))\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??b(?:eq|ne)z "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __rep_wide_{v} = {v};\n\n{lead}    if {c} {\n{lead}        __rep_wide_{v} {op} {e};\n{lead}    }\n{lead}    {v} = __rep_wide_{v};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<c>@PARENS@)\\s*(?P<v>@IDENT@)\\s*(?P<op>[|&^+\\-]=)\\s*(?P<e>[^;{}=]+?)\\s*;(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su](?:16|8)"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^(?:sll (?P<t>\\$\\w+), \\$\\w+, (?:16|24)\\nsra \\$\\w+, (?P=t), (?:16|24)|andi \\$\\w+, \\$\\w+, 0x(?:ffff|ff))\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??b(?:eq|ne)z "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __rep_wide_{v} = {v};\n\n{lead}    if {c} {\n{lead}        __rep_wide_{v} {op} {e};\n{lead}    }\n{lead}    {v} = __rep_wide_{v};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "narrow_local_wide_copy_update",
+    "each": {
+      "family": "narrow_local_wide_copy_update_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
