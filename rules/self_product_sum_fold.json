@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "self_product_sum_fold",
+  "description": "An integer added to its own product, `v + (v * 4)` or `x + (x * 0x10)`, written as the one product the source had, `v * 5`, `x * 0x11`. m2c keeps a compiler's shift-and-add in two terms; GCC 2.x expands a product itself and reads a memory operand once, where the written sum reads it twice or allocates another register. Integer operands only (a `*(u16 *)` style read or a declared integer), so the value is the same. Case: a 133-instruction N64 SN GCC 2.8.1 -G0 -mips3 -O2 record setup: a step of its 1100 -> 0.",
+  "families": [
+    "self_product_sum_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<lead>(?:\\(|=|,|\\breturn) *)(?P<e>\\(\\*\\((?:u8|s8|u16|s16|u32|s32) \\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)) \\+ \\((?P=e) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?P<end>\\)|;|,| \\+)",
+      "replace": "{lead}{e} * {=hex(k) + 1}{end}"
+    },
+    {
+      "match": "(?P<lead>(?:\\(|=|,|\\breturn) *)(?P<e>@IDENT@) \\+ \\((?P=e) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?P<end>\\)|;|,| \\+)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?:unsigned |signed )?(?:char|short|int)|u8|s8|u16|s16|u32|s32"
+          }
+        }
+      ],
+      "replace": "{lead}{e} * {=hex(k) + 1}{end}"
+    }
+  ],
+  "children": {
+    "all": "self_product_sum_fold"
+  }
+}
