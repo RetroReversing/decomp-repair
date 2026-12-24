@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_dead_test_before_null_retest",
+  "description": "A handle resolved in place and then tested again with a member (`if (p) { ...; p = (T *)((u32)p + base); } if (p && p->kind == 4)`): when the target's first null branch lands on the second test and ours jumps past the whole block (jump threading joins the two tests), a third dead bit 16 test of the pointer stands between them (`if ((u16)(u32)p & 0x10000) p = 0;`, never true for a u16). It compiles to nothing. A GBA sprite synchroniser (old_agbcc -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "thumb_resolve_dead_test_before_null_retest"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<sum>(?<![\\w.>])(?P<h>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:u8|char)[ \\t]*\\*|u32|s32)[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*@IDENT@[ \\t]*\\)[ \\t]*;(?:[ \\t\\n]*\\})?)(?P<gap>[ \\t]*\\n(?P<lead>[ \\t]*))if[ \\t]*\\([ \\t]*(?P=h)[ \\t]*&&",
+      "replace": "{sum}\n{lead}if ((u16)(u32){h} & 0x10000) {h} = 0;{gap}if ({h} &&"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_resolve_dead_test_before_null_retest",
+      "max": 4
+    }
+  }
+}

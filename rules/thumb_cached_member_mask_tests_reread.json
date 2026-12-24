@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "thumb_cached_member_mask_tests_reread",
+  "description": "A word local that caches one member and is only masked by constants (`flags = p->flags; if (flags & 0x404) ... else if (flags & 0x202)`): every use becomes the member itself and the local goes. The compiler still loads it once, but the last test then has a fresh result register (`ands r0, r1`) where the dying local's own took it (`ands r1, r0`). Only when nothing between the load and the last test can change the member: no call, no store through a pointer or to a member of that name. A GBA object's state (old_agbcc -mthumb-interwork -O2): 10 -> 0, and no single use alone moves it.",
+  "families": [
+    "thumb_cached_member_mask_tests_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and",
+        "tst"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<p>@IDENT@)->(?P<m>@IDENT@))[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<!->)(?<![\\w.])(?P=t)\\b(?![ \\t]*&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "body_before": {
+            "has": "[;{}]\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e",
+        "steady": true
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_cached_member_mask_tests_reread",
+      "max": 4
+    }
+  }
+}

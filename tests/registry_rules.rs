@@ -477,3 +477,79 @@ fn flag_bits_around_a_zero_store_go_through_the_dead_pointer() {
     assert!(run(&src.replace("o->b = 1;", "o->b = 1;\n    g(e);"), asm).is_empty(), "the pointer is still read");
     assert!(run(src, &asm.replace("strb", "strh")).is_empty());
 }
+
+const RESOLVE: &str = "void f(Obj *o, u32 base) {\n    s32 n;\n    Obj *self = o;\n    Obj *p = o->link;\n    if (p) {\n        p = (Obj *)(u32)*(u16 *)p;\n        p = (Obj *)((u32)p + base);\n    }\n    n = 1;\n    g(p, self, n);\n}\n";
+
+#[test]
+fn a_resolved_handle_gets_a_dead_test_or_identical_arms() {
+    let asm = "\tldrh r5, [r5, #0x00]\n\tadds r5, r5, r0\n";
+    let run = |rule: &str, src: &str| thumb_children(&format!("rule:{rule}"), src, asm);
+    let tested = |cleared: &str| RESOLVE.replace("*(u16 *)p;\n", &format!("*(u16 *)p;\n        if ((u16)(u32)p & 0x10000) {cleared} = 0;\n"));
+    assert_eq!(run("thumb_dead_bit16_test_other_local", RESOLVE), [tested("base")]);
+    assert_eq!(run("thumb_dead_bit16_test_other_local", &tested("p")), [tested("base")]);
+    assert_eq!(run("thumb_dead_bit16_test_other_local", &tested("base")), [tested("p")]);
+    assert_eq!(run("thumb_dead_bit16_test_parameter_copy", RESOLVE), [tested("self")]);
+    assert_eq!(run("thumb_dead_bit16_test_parameter_copy", &tested("p")), [tested("self")]);
+    assert_eq!(run("thumb_reloc_add_in_identical_arms", RESOLVE), [RESOLVE.replace("        p = (Obj *)((u32)p + base);", "        if (o) p = (Obj *)((u32)p + base);\n        else p = (Obj *)((u32)p + base);")]);
+    for rule in ["thumb_dead_bit16_test_other_local", "thumb_dead_bit16_test_parameter_copy", "thumb_reloc_add_in_identical_arms"] {
+        // a word may have bit 16 set, and a braceless `if` holds only the load
+        assert!(run(rule, &RESOLVE.replace("*(u16 *)p", "*(u32 *)p")).is_empty(), "{rule}");
+        assert!(run(rule, &RESOLVE.replace("if (p) {\n", "if (p)\n").replace("    }\n    n = 1", "    n = 1")).is_empty(), "{rule}");
+    }
+}
+
+#[test]
+fn a_resolved_handle_is_tested_dead_before_its_null_retest() {
+    let run = |src: &str| thumb_children("rule:thumb_resolve_dead_test_before_null_retest", src, "\tldrh r5, [r5, #0x00]\n");
+    let src = RESOLVE.replace("    n = 1;\n", "    if (p && p->kind == 4)\n        n = 1;\n");
+    assert_eq!(run(&src), [src.replace("    if (p && ", "    if ((u16)(u32)p & 0x10000) p = 0;\n    if (p && ")]);
+    assert!(run(&src.replace("p && p->kind", "o && o->kind")).is_empty());
+}
+
+#[test]
+fn a_dead_zero_stands_between_a_load_and_its_copy() {
+    let run = |src: &str| thumb_children("rule:thumb_dead_zero_between_load_and_copy", src, "\tldr r0, [r0, #0x00]\n");
+    let src = "void f(Obj *o) {\n    s32 n;\n    u16 *t;\n    Obj *q;\n    t = o->link;\n    q = (Obj *)t;\n    n = 1;\n    g(t, q, n);\n}\n";
+    assert_eq!(run(src), [src.replace("    q = (Obj", "    n = 0;\n    q = (Obj")]);
+    // the only integer still holds a value that is read
+    assert!(run(&src.replace("    n = 1;\n", "").replace("    t = o", "    n = 1;\n    t = o")).is_empty());
+}
+
+#[test]
+fn a_cached_member_is_read_again_by_each_mask_test() {
+    let run = |src: &str| thumb_children("rule:thumb_cached_member_mask_tests_reread", src, "\tands r0, r1\n");
+    let src = "typedef struct { u32 fl; s32 a; u16 h; } Obj;\nvoid f(Obj *p) {\n    s32 t;\n\n    p->a = 2;\n    t = p->fl;\n    if (t & 0x404)\n        p->a = 0;\n    else if (t & 0x202)\n        p->a = 1;\n}\n";
+    assert_eq!(run(src), [src.replace("    s32 t;\n", "").replace("    t = p->fl;\n", "").replace("(t &", "(p->fl &")]);
+    // a use that sees the local's own type, a narrower local or member, a store to the member, and a guarded load
+    for (from, to) in [("(t & 0x202)", "(t < 0)"), ("s32 t;", "u8 t;"), ("t = p->fl", "t = p->h"), ("p->a = 0;", "p->fl = 0;"), ("p->a = 2;", "if (p->a)")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{from}");
+    }
+}
+
+const RESOLVER: &str = "extern u32 B;\nextern u16 *A;\nstatic inline u16 *res(u16 **slot, u32 *bank) {\n    u16 *e;\n    u32 base;\n    e = *slot;\n    do { base = *bank; } while (0);\n    if (e != NULL) {\n        e = (u16 *)(u32)*e;\n        e = (u16 *)((u32)e + base);\n    }\n    return e;\n}\n";
+
+#[test]
+fn a_resolver_call_is_opened_on_its_result() {
+    let run = |src: &str| thumb_children("rule:thumb_resolve_helper_opened_in_result", src, "\tldrh r6, [r6, #0x00]\n");
+    let src = format!("{RESOLVER}void f(Obj *o) {{\n    Obj *p;\n    p = (Obj *)res(&o->link, &B);\n    g(p);\n}}\n");
+    let out = run(&src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("        u16 **slot_ = &o->link;\n        u32 *bank_ = &B;\n        u32 base_;\n        p = (Obj *)*slot_;\n"), "{}", out[0]);
+    assert!(out[0].contains("            p = (Obj *)((u32)p + base_);\n        }\n    }\n    g(p);"), "{}", out[0]);
+    // a helper that does something else
+    assert!(run(&src.replace("    return e;", "    n++;\n    return e;")).is_empty());
+    assert!(run(&src.replace("(u32)*e;", "(u32)e[1];")).is_empty());
+}
+
+#[test]
+fn the_last_of_two_resolves_loads_the_base_over_its_pointer() {
+    let run = |src: &str| thumb_children("rule:thumb_resolve_pair_last_base_in_bank_pointer", src, "\tldrh r6, [r6, #0x00]\n");
+    let src = format!("{RESOLVER}void f(Obj *o) {{\n    u16 *p;\n    u16 *q;\n    s32 n;\n    n = 0;\n    p = res(&o->link, &B);\n    n = h(p);\n    if (n) {{\n        o->a = 1;\n    }} else {{\n        q = res(&A, &B);\n        g(q);\n    }}\n}}\n");
+    let out = run(&src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("    u32 *bank_;\n") && out[0].contains("        bank_ = &B;\n") && out[0].contains("            bank_ = (u32 *)*bank_;\n"), "{}", out[0]);
+    // another base, a loop or a label between them, and a first call that may not run
+    for (from, to) in [("q = res(&A, &B)", "q = res(&A, &C)"), ("if (n) {\n        o->a = 1;\n    } else {", "for (;;) {"), ("n = h(p);", "n = h(p);\nout:"), ("n = 0;\n", "if (o)\n")] {
+        assert!(run(&src.replacen(from, to, 1)).is_empty(), "{from}");
+    }
+}
