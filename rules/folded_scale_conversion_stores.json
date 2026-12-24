@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "folded_scale_conversion_stores",
+  "description": "Two literal 0x400 stores beside `d = 0.5f;` and an unsigned conversion of d * 2048.0f: all three were `d * 2048.0f`. cse folds the first two conversions to 0x400, and what they leave (2^31 loaded early, their labels) splits the last product from its constants, so it stays a mov.s and mul.s (SN GCC 2.8.1).",
+  "families": [
+    "folded_scale_conversion_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*0\\.5f\\s*;\\s*if\\s*@PARENS@\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=t)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P=t)\\s*\\*=\\s*2048\\.0f\\s*;\\s*(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=t)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}{d} = 0.5f;\n{lead}{mid:strip}\n{lead}{p} = {d} * 2048.0f;\n{lead}{q} = {d} * 2048.0f;\n{lead}{r} = {d} * 2048.0f;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*0\\.5f\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=d)\\s*;\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P=t)\\s*\\*=\\s*2048\\.0f\\s*;\\s*(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=t)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}{d} = 0.5f;\n{lead}{mid:strip}\n{lead}{p} = {d} * 2048.0f;\n{lead}{q} = {d} * 2048.0f;\n{lead}{r} = {d} * 2048.0f;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*0\\.5f\\s*;\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=d)\\s*\\*\\s*2048\\.0f\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{lead}{d} = 0.5f;\n{lead}{mid:strip}\n{lead}{p} = {d} * 2048.0f;\n{lead}{q} = {d} * 2048.0f;\n{lead}{r} = {d} * 2048.0f;"
+    }
+  ],
+  "children": {
+    "all": "folded_scale_conversion_stores"
+  }
+}
