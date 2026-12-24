@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "record_pointer_reads_from_table",
+  "families": [
+    "record_pointer_reads_from_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "Field reads through a record pointer local taken from a table (`e = T[k]; ...; *p = B(e, 0x1A) + K; *q = D[B(e, 0x1C)];`), written through the table itself, `B(T[k], 0x1A)`: after the stores between them GCC 2.7.2 loads the index and the pointer again, as the target does, where the local keeps one register. One child for every such read.",
+  "sites": [
+    {
+      "match": "\\b(?P<m>@IDENT@)\\((?P<e>@IDENT@),[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?=[^;\\n]*;)",
+      "nearest": "^[ \\t]*{e} = (?P<src>@IDENT@\\[@IDENT@\\]);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\][ \\t]*=[^=]|\\*[ \\t]*[A-Za-z_]\\w*(?:\\+\\+)?[ \\t]*="
+          }
+        }
+      ],
+      "replace": "{m}({src}, {k})"
+    }
+  ],
+  "children": {
+    "all": "record_pointer_reads_from_table"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "conditional_stack_argument_local",
+  "families": [
+    "conditional_stack_argument_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A call's last argument written as a conditional of two literals (`f(.., ((C) ? A : B));`), worked out in a local of its own before the call: the test runs before the register arguments are loaded and the value waits in a temporary for its `sw` to the argument's stack slot, as the target has it. SN GCC 2.7.2 -O2, a 270-instruction N64 function: reverting only this edit of the exact source scores 1505.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([^;{}\\n]*),[ \\t]*\\(\\((?P<test>[^;{}\\n?]+)\\)[ \\t]*\\?[ \\t]*(?P<yes>\\w+|\\x27.\\x27)[ \\t]*:[ \\t]*(?P<no>\\w+|\\x27.\\x27)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$t\\d, 0x1[0-9A-Fa-f]\\(\\$sp\\)$"
+        }
+      ],
+      "declare": "s32 __last_argument;",
+      "replace": "{lead}__last_argument = (({test}) ? {yes} : {no});\n{lead}{call}, __last_argument);"
+    }
+  ],
+  "children": {
+    "all": "conditional_stack_argument_local"
+  }
+}
