@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "call_arg_above_stores_extern_volatile",
+  "description": "A call with a constant argument that the target loads before the global stores ahead of the `jal`, leaving the delay slot a `nop` (`li $a0, 13; li $v0, 1; lui $at, %hi(G); sw $v0, %lo(G)($at); lui $at, %hi(H); sw $v0, %lo(H)($at); jal f; nop`): GCC 2.x reorg's backward scan stops at a volatile store (resource_conflicts_p), so the argument insn cannot be moved into the slot. With plain globals ours puts `li $a0` in the slot. So the game declared the first stored global `volatile` (a flag another path tests). The sibling of call_slot_extern_volatile_store, which is for a store in the slot itself. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g: 310 -> 0 on a 263-instruction N64 track event starter (`gPendingLoadFlags = 1; gMenuResult = 1; id = random(13);`).",
+  "families": [
+    "call_arg_above_stores_extern_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?!volatile\\b|const\\b|struct\\b|union\\b|enum\\b)(?P<type>(?:unsigned[ \\t]+|signed[ \\t]+)?@IDENT@)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$zero, \\w+\\n(?:addiu \\$v\\d, \\$zero, \\w+\\n)?lui \\$at, %hi\\({g}\\)\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\n(?:lui \\$at, %hi\\(\\w+\\)\\ns[bhw] \\$\\w+, %lo\\(\\w+\\)\\(\\$at\\)\\n)?(?:lui \\$at, %hi\\(\\w+\\)\\ns[bhw] \\$\\w+, %lo\\(\\w+\\)\\(\\$at\\)\\n)?jal \\w+\\nnop$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_arg_above_stores_extern_volatile",
+      "max": 4
+    }
+  }
+}
