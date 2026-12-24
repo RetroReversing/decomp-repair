@@ -130,7 +130,7 @@ fn store(text: &str) -> Option<Store> {
 }
 
 /// Size of a scalar member type, or `None` when it is not one this module can size.
-fn scalar_size(ty: &str, stars: &str) -> Option<i64> {
+pub fn scalar_size(ty: &str, stars: &str) -> Option<i64> {
     if !stars.is_empty() {
         return Some(4);
     }

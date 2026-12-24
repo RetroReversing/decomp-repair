@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "arm_bit_field_compare_through_local",
+  "description": "A one-bit field compared with a masked member (`if (o->f == (p->flags & 1))`): the field is read into a word local first, so old_agbcc extracts it before it loads the other side instead of comparing the two bytes in place. A comma keeps it one statement wherever the `if` stands. A GBA object's movement routine: 1415 -> 1200.",
+  "families": [
+    "arm_bit_field_compare_through_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*==[ \\t]*(?P<e>\\([^;{}()=+?,]*&[^;{}()=+?,]*\\))[ \\t]*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|u16|u32|unsigned \\w+) : 1(?: at .*)?"
+          }
+        }
+      ],
+      "declare": "u32 bit_{f};",
+      "replace": "if ((bit_{f} = {o}->{f}, bit_{f} == {e}))"
+    }
+  ],
+  "children": {
+    "all": "arm_bit_field_compare_through_local"
+  }
+}

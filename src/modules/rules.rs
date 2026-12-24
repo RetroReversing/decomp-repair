@@ -983,7 +983,126 @@ fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usi
     let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
     // `R *` or `struct R`: one record, not an array of them or a pointer to a pointer
     let owner = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec())?;
-    reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member))?)
+    reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member).or_else(|| bit_field(text, &owner, member)))?)
+}
+
+/// How `member_declared_as` reads a bit-field: `u8 : 1 at 0x28 bit 5 mask 0x20`, its unit's type, its width, and (when the record's
+/// members before it can be placed) the byte that holds it, its lowest bit there and all the bits it takes. The first field of a unit has the low
+/// bits, as on every little-endian target: the mask is not a big-endian one's. A field in two bytes has no place, and neither
+/// has one where compilers differ: past the end of its unit, or beside a field of another unit.
+fn bit_field(text: &[char], record: &[char], member: &[char]) -> Option<String> {
+    let member: String = member.iter().collect();
+    let body = record_body(text, record)?;
+    let declared = re(r"^((?:(?:unsigned|signed)\s+)?[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*:\s*(\w+)\Z");
+    let more = re(r"^([A-Za-z_]\w*)\s*:\s*(\w+)\Z");
+    let part = |t: &[char], m: &[Option<usize>], k: usize| -> String { t[m[2 * k].unwrap()..m[2 * k + 1].unwrap()].iter().collect() };
+    let mut bits = Some(0u64); // where the next member may start; none once a member of unknown size was passed
+    let mut unit = None; // the size in bits of the unit the previous bit-field stands in
+    for statement in body.split(|c| *c == ';') {
+        let statement = strip(statement);
+        if statement.is_empty() {
+            continue;
+        }
+        if !statement.contains(&':') {
+            unit = None;
+            bits = bits.and_then(|at| plain_members(text, statement, at));
+            continue;
+        }
+        let mut ty = String::new();
+        for (k, one) in statement.split(|c| *c == ',').enumerate() {
+            let one = strip(one);
+            let (name, width) = if k == 0 {
+                let m = declared.search(one, 0)?;
+                ty = part(one, &m, 1).split_whitespace().collect::<Vec<_>>().join(" ");
+                (part(one, &m, 2), part(one, &m, 3))
+            } else {
+                let m = more.search(one, 0)?;
+                (part(one, &m, 1), part(one, &m, 2))
+            };
+            let width = literal(&cs(&width)).filter(|w| *w > 0)?;
+            let size = super::member_run_pointer_view::scalar_size(&ty, "").map(|bytes| bytes as u64 * 8);
+            let at = bits.zip(size).and_then(|(at, size)| {
+                (unit.is_none_or(|before| before == size) && at % size + width <= size).then_some(at)
+            });
+            if name == member {
+                let place = at.filter(|at| at % 8 + width <= 8).map(|at| format!(" at 0x{:X} bit {} mask 0x{:X}", at / 8, at % 8, ((1u64 << width) - 1) << (at % 8)));
+                return Some(format!("{ty} : {width}{}", place.unwrap_or_default()));
+            }
+            unit = size;
+            bits = at.map(|at| at + width);
+        }
+    }
+    None
+}
+
+/// The bit after the plain members `statement` declares (`u8 a[4], *b`), the first of them starting at bit `at` or later.
+/// `None` when the size of one is not known. A record inside another is placed only when a word aligns it anyway: some
+/// compilers align every record to a word.
+fn plain_members(text: &[char], statement: &[char], at: u64) -> Option<u64> {
+    let first = re(r"^((?:(?:const|volatile|unsigned|signed|struct|long)\s+)*[A-Za-z_]\w*)(?=[\s*])").search(statement, 0)?;
+    let ty: String = statement[first[2]?..first[3]?].iter().collect::<String>().split_whitespace().filter(|w| !matches!(*w, "const" | "volatile")).collect::<Vec<_>>().join(" ");
+    let declarator = re(r"^(\**)\s*(?:(?:const|volatile)\s+)?[A-Za-z_]\w*\s*((?:\[\s*\w+\s*\]\s*)*)\Z");
+    let mut bytes = at.div_ceil(8);
+    for one in statement[first[3]?..].split(|c| *c == ',') {
+        let one = strip(one);
+        let m = declarator.search(one, 0)?;
+        let stars: String = one[m[2]?..m[3]?].iter().collect();
+        let (size, align) = match super::member_run_pointer_view::scalar_size(&ty, &stars) {
+            Some(size) => (size as u64, size as u64),
+            None => (record_size(text, &cs(ty.strip_prefix("struct ").unwrap_or(&ty)))?, 4),
+        };
+        let mut count = 1u64;
+        for n in re(r"\w+").find_all(&one[m[4]?..m[5]?]) {
+            count = count.checked_mul(literal(&one[m[4]? + n[0]?..m[4]? + n[1]?])?)?;
+        }
+        bytes = bytes.div_ceil(align) * align + size.checked_mul(count)?;
+    }
+    bytes.checked_mul(8)
+}
+
+/// The size of a record that holds plain members only, one of them a word; `None` for any other.
+fn record_size(text: &[char], record: &[char]) -> Option<u64> {
+    let body = record_body(text, record)?;
+    let word = re(r"\*|\b(?:s32|u32|int|f32|float|long)\b");
+    // a record that holds itself does not compile; a pointer to one has a size of its own
+    let inner = super::rx(&[&cs(&format!(r"\b{}\b\s*(?!\s*\*)", escape(record).iter().collect::<String>()))], 0);
+    if body.contains(&':') || word.search(&body, 0).is_none() || inner.search(&body, 0).is_some() {
+        return None;
+    }
+    let end = body.split(|c| *c == ';').map(strip).filter(|s| !s.is_empty()).try_fold(0, |at, s| plain_members(text, s, at))?;
+    Some((end / 8).div_ceil(4) * 4)
+}
+
+/// What the struct whose tag or typedef name is `record` declares between its braces; `None` for a union, which has no order,
+/// and for a record with another written inside it.
+fn record_body(text: &[char], record: &[char]) -> Option<Text> {
+    let (opening, named) = (re(r"\bstruct\s*([A-Za-z_]\w*)?\s*\{"), re(r"\s*(__attribute__\s*\(\(\s*\w+\s*\)\)\s*)?([A-Za-z_]\w*)"));
+    opening.find_all(text).iter().find_map(|m| {
+        let open = m[1]? - 1;
+        let close = super::update_chain_block_local::matching(text, open)?;
+        let tag = m[2].map(|a| &text[a..m[3].unwrap()]);
+        let after = named.match_at(text, close + 1);
+        let marked = after.as_ref().is_some_and(|n| n[2].is_some());
+        let after = after.map(|n| &text[n[4].unwrap()..n[5].unwrap()]);
+        let body = &text[open + 1..close];
+        // a packed (or otherwise marked) record is laid out like any other only while it is all bit-fields
+        if marked && body.split(|c| *c == ';').any(|s| !strip(s).is_empty() && !s.contains(&':')) {
+            return None;
+        }
+        ((tag == Some(record) || after == Some(record)) && !body.contains(&'{')).then(|| body.to_vec())
+    })
+}
+
+/// Where the function that `at` stands in starts: after the last declaration or definition before it that has ended.
+fn helper_start(clean: &[char], at: usize) -> usize {
+    let (mut depth, mut from) = (0i64, 0);
+    for (k, c) in clean[..at].iter().enumerate() {
+        depth += i64::from(*c == '{') - i64::from(*c == '}');
+        if depth == 0 && matches!(c, ';' | '}') {
+            from = k + 1;
+        }
+    }
+    from
 }
 
 /// The first base of the C++ class or struct `record`: `B` of `struct D : public B {`.
@@ -1471,7 +1590,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if let Some((base, member, wanted)) = &g.member_declared {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
-                    let read = member_declared_like(&part.clean, header, (top, part.end), text(base), text(member), wanted);
+                    // a helper's own parameters and locals, for a site in one: another helper may use the name for another type
+                    let own = if start < top { (helper_start(&part.clean, start), end) } else { (top, part.end) };
+                    let read = member_declared_like(&part.clean, header, own, text(base), text(member), wanted);
                     types.extend(read.iter().flatten().cloned());
                     return read.is_some();
                 }
@@ -1533,7 +1654,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             // (a type that did not take part would leave a declaration without one: no edit)
             let Some(template) = fill_types(&fill_captures(site_template, &captured), &types) else { continue };
-            let Some(template) = fill_computed(&template, &|n: &str| group_or_capture(&code_text, &hit, names, &captured, n)) else { continue };
+            // (arithmetic on what a type read, as on a bit-field's mask, too)
+            let numbers = |n: &str| match types.iter().find(|(name, _)| name == n) {
+                Some((_, read)) => Some(read.iter().collect()),
+                None => group_or_capture(&code_text, &hit, names, &captured, n),
+            };
+            let Some(template) = fill_computed(&template, &numbers) else { continue };
             let declare = match site.declare.as_ref().map(|text| fill_types(text, &types)) {
                 Some(None) => continue,
                 filled => filled.flatten(),

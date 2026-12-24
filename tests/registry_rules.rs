@@ -657,3 +657,127 @@ fn a_member_pointer_stored_and_read_through_is_held() {
     let one = src.replace("    G.state = a->body->s;\n", "").replace("    G.kind = a->body->k;\n", "");
     assert!(registry::run("rule:stored_member_pointer_shared_local", &Context::new(one.as_str(), "f")).expect("the rule runs").is_empty());
 }
+
+const ONE_BIT: &str = "typedef struct { u8 pad[0x28]; u8 kind : 3; u8 dirX : 1; u8 spare : 1; u8 dirY : 1; u16 speed; } Obj;\n";
+
+#[test]
+fn a_one_bit_field_store_works_on_its_byte() {
+    let run = |rule: &str, src: &str| registry::run(&format!("rule:{rule}"), &Context::new(src, "f")).expect("the rule runs");
+    let set = "{ s32 bit_value = 0x20; s32 bit_mask = -0x21; bit_value |= bit_mask & ((u8 *)o)[0x28]; ((u8 *)o)[0x28] = bit_value; }";
+    let body = format!("{ONE_BIT}void f(Obj *o) {{\n    o->dirY = 1;\n    o->speed = 1;\n}}\n");
+    assert_eq!(run("thumb_bit_field_set_value_first", &body)[0].1, body.replace("o->dirY = 1;", set));
+    // a helper that names its 1
+    let helper = format!("{ONE_BIT}static __inline__ void turn(Obj *o) {{\n    u16 up = 1;\n    o->speed = 0;\n    o->dirY = up + 0;\n}}\nvoid f(Obj *a) {{\n    turn(a);\n}}\n");
+    assert_eq!(run("thumb_bit_field_set_value_first", &helper)[0].1, helper.replace("o->dirY = up + 0;", set));
+    assert!(run("thumb_bit_field_set_value_first", &helper.replace("o->speed = 0;", "up = o->speed;")).is_empty());
+    let clear = body.replace("o->dirY = 1;", "o->dirY = 0;");
+    assert_eq!(run("thumb_bit_field_clear_mask_first", &clear)[0].1, clear.replace("o->dirY = 0;", "{ s32 bit_mask = -0x21; bit_mask &= ((u8 *)o)[0x28]; ((u8 *)o)[0x28] = bit_mask; }"));
+    // a wider field, a plain member, a record nobody declares
+    for (from, to) in [("u8 dirY : 1", "u8 dirY : 2"), ("u8 dirY : 1", "u8 dirY"), ("(Obj *o)", "(Other *o)")] {
+        assert!(run("thumb_bit_field_set_value_first", &body.replace(from, to)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_one_bit_field_is_flipped_and_compared_through_locals() {
+    let run = |rule: &str, src: &str| registry::run(&format!("rule:{rule}"), &Context::new(src, "f")).expect("the rule runs");
+    let src = format!("{ONE_BIT}void f(Obj *o, u32 dir) {{\n    dir = o->dirX;\n    if (dir != o->speed) {{\n        o->dirX = !dir;\n    }}\n}}\n");
+    let flipped = "{ u8 bit_one = 1; o->dirX = dir ^ bit_one; }";
+    assert_eq!(run("arm_bit_field_flip_through_byte_one", &src)[0].1, src.replace("o->dirX = !dir;", flipped));
+    let xor = src.replace("!dir;", "dir ^ 1;").replace("dir = o->dirX;", "dir = o->speed;");
+    assert_eq!(run("arm_bit_field_flip_through_byte_one", &xor)[0].1, xor.replace("o->dirX = dir ^ 1;", flipped));
+    // `!dir` is `dir ^ 1` only for the bit itself
+    assert!(run("arm_bit_field_flip_through_byte_one", &src.replace("dir = o->dirX;", "dir = o->speed;")).is_empty());
+    let test = format!("{ONE_BIT}void f(Obj *o, Obj *p) {{\n    if (o->dirX == (p->speed & 1)) {{\n        p->speed = 0;\n    }}\n}}\n");
+    let out = run("arm_bit_field_compare_through_local", &test);
+    assert!(out[0].1.contains("{\n    u32 bit_dirX;\n") && out[0].1.contains("    if ((bit_dirX = o->dirX, bit_dirX == (p->speed & 1))) {"), "{out:?}");
+    assert!(run("arm_bit_field_compare_through_local", &test.replace("o->dirX ==", "o->speed ==")).is_empty());
+    assert!(run("arm_bit_field_compare_through_local", &test.replace("p->speed & 1", "next(p) & 1")).is_empty());
+}
+
+#[test]
+fn two_rom_constants_are_read_second_first_in_both_arms() {
+    let run = |src: &str| registry::run("rule:arm_constant_pair_second_read_first", &Context::new(src, "f")).expect("the rule runs");
+    let src = "extern const u16 D_08000010;\nextern const u16 D_08000012;\nextern const u16 D_08000014;\nvoid f(Obj *o) {\n    if (o->a) {\n        u16 step = D_08000010;\n        s32 top = D_08000014;\n        g(step, top);\n    } else {\n        u16 step = D_08000012;\n        s32 top = D_08000014;\n        g(step, top);\n        slow(o, D_08000012, D_08000014);\n    }\n}\n";
+    let out = run(src);
+    assert!(out[0].1.contains("u16 step = D_08000010;\n        s32 top = D_08000014;"), "{out:?}");
+    assert!(out[0].1.contains("s32 top = D_08000014;\n        u16 step = D_08000012;"), "{out:?}");
+    assert!(out[0].1.contains("{ s32 second_first = D_08000014; slow(o, D_08000012, second_first); }"), "{out:?}");
+    // one half alone, or a global the program can change
+    assert!(run(&src.replace("slow(o, D_08000012, D_08000014);", "")).is_empty());
+    assert!(run(&src.replace("extern const u16 D_08000014", "extern volatile u16 D_08000014")).is_empty());
+}
+
+#[test]
+fn a_dead_factor_is_scaled_in_place() {
+    use decomprepair_core::value::Value;
+    let asm = Value::str("\tmuls r0, r1\n");
+    let run = |src: &str| registry::run("rule:thumb_dead_factor_scaled_in_place", &Context::new(src, "f").with("asm", asm.clone())).expect("the rule runs");
+    let src = "typedef struct { s32 rate; f32 gain; } Mix;\ns32 f(Mix *mix, u32 longest) {\n    u32 bytes;\n    bytes = divide(longest * mix->rate, 1000);\n    return bytes;\n}\n";
+    assert_eq!(run(src)[0].1, src.replace("bytes = divide(longest * mix->rate, 1000);", "{ longest *= mix->rate; bytes = divide(longest, 1000); }"));
+    // read again, in the same call too; a float factor; a signed local
+    for (from, to) in [("return bytes;", "return bytes + longest;"), ("1000);", "longest);"), ("mix->rate", "mix->gain"), ("u32 longest", "s32 longest"), ("mix->rate", "longest"), ("    bytes = div", "    g(&longest);\n    bytes = div")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_trailing_pointer_arrays_index_goes_before_its_place() {
+    let run = |src: &str| registry::run("rule:thumb_trailing_array_index_before_member_offset", &Context::new(src, "f")).expect("the rule runs");
+    let src = "typedef struct { s32 *bank; s32 pad[2]; Slot *objs[1]; } Group;\nvoid f(Group *g, s32 i) {\n    g->objs[i]->on = 1;\n    top->groups[top->cur]->objs[i]->on = 1;\n}\n";
+    let out = run(src);
+    assert!(out[0].1.contains("    ((__typeof__(g))((__typeof__(g->objs[0]) *)g + i))->objs[0]->on = 1;"), "{out:?}");
+    assert!(out[0].1.contains("(__typeof__(top->groups[top->cur]->objs[0]) *)top->groups[top->cur] + i))->objs[0]->on"), "{out:?}");
+    // a pointer to the elements, in this record or another; an array that is not at the end
+    assert!(run(&src.replace("*objs[1];", "**objs;")).is_empty());
+    assert!(run(&format!("typedef struct {{ Slot **objs; }} Other;\n{src}")).is_empty());
+    assert!(run(&src.replace("*objs[1];", "*objs[1]; s32 more;")).is_empty());
+}
+
+#[test]
+fn a_pass_over_flag_records_reads_its_countdown_back() {
+    let run = |src: &str| registry::run("rule:thumb_flag_record_countdown_rereads", &Context::new(src, "f")).expect("the rule runs");
+    let src = "typedef struct { u8 a : 1; u8 on : 1; u8 timer : 6; } __attribute__((packed)) Flag;\nvoid f(Flag *r, s32 n) {\n    s32 t;\n    for (; n > 0; n--) {\n        if (r->on && !(K & n)) {\n            r->a = 1;\n            r->on = 0;\n        }\n        t = r->timer;\n        if (t > 0) {\n            r->timer = t - 1;\n            if (r->timer == 0) {\n                r->a = 0;\n            }\n        }\n        r++;\n    }\n}\n";
+    let out = run(src);
+    assert!(out[0].1.contains("if ((s32)(((u8 *)r)[0x0] << 30) < 0 && !(K & n)) {\n            r->a = 1;\n            do { r->on = 0; } while (0);"), "{out:?}");
+    assert!(out[0].1.contains("r->timer = t - 1;\n            t = r->timer;\n            if (t == 0) {"), "{out:?}");
+    // the local read afterwards, a wider flag, and a packed record with a plain member before the flags
+    for (from, to) in [("        r++;", "        r += t;"), ("u8 on : 1", "u8 on : 2"), ("{ u8 a : 1;", "{ u8 k; u8 a : 1;")] {
+        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_records_address_call_is_followed_by_an_empty_loop() {
+    let run = |src: &str| registry::run("rule:thumb_record_address_call_empty_loop", &Context::new(src, "f")).expect("the rule runs");
+    let src = "void f(void) {\n    Rec *d;\n    d = &REC;\n    setup(d);\n    REC.mode = 1;\n    d->on = 1;\n}\n";
+    let out = run(src);
+    assert_eq!(out[0].1, src.replace("setup(d);", "setup(d);\n    do { } while (0);"));
+    assert!(run(&out[0].1).is_empty());
+    assert!(run(&src.replace("REC.mode", "d->mode")).is_empty());
+}
+
+#[test]
+fn a_guarded_resolve_call_is_written_out_with_dead_tests() {
+    let run = |src: &str| registry::run("rule:thumb_guarded_resolve_call_keeps_second_test", &Context::new(src, "f")).expect("the rule runs");
+    let src = "static inline Body *resolve(u16 *h) {\n    u32 base = BANK;\n    if (h) h = (u16 *)(*h + base);\n    return (Body *)h;\n}\nvoid f(Actor *a) {\n    Body *p;\n    u16 *h = a->handle;\n    if (h)\n        p = resolve(h);\n    else\n        p = 0;\n    p->x = 1;\n}\n";
+    let out = run(src);
+    assert!(out[0].1.contains("    if (h) {\n        u32 *resolve_bank = (u32 *)&BANK;") && out[0].1.contains("            p = (Body *)((u32)p + resolve_base);\n        }\n    }\n    else\n        p = 0;"), "{out:?}");
+    // another handle resolved than the one tested, and a helper that does something else
+    assert!(run(&src.replace("resolve(h);", "resolve(a->other);")).is_empty());
+    assert!(run(&src.replace("(*h + base)", "(*h - base)")).is_empty());
+}
+
+#[test]
+fn a_compared_resolve_goes_through_a_slot_first_helper() {
+    let run = |src: &str| registry::run("rule:thumb_compared_resolve_slot_first_seeded", &Context::new(src, "f")).expect("the rule runs");
+    let src = "static inline Obj *Resolve(u32 *bank, u16 **slot) {\n    u16 *h = *slot; u32 base; do { base = *bank; } while (0); if (h != 0) h = (u16 *)(*h + base); return (Obj *)h;\n}\nvoid f(Obj *obj) {\n    Obj *self = obj;\n    self->step = 0;\n    if (self->x < Resolve(&BANK, &SLOT)->x)\n        g(obj);\n}\n";
+    let test = |side: &str| format!("if ((resolved_x = 0, resolved_x = (Obj *)resolve_slot_first(&SLOT, &BANK), {side}->x < ((volatile __typeof__(*resolved_x) *)resolved_x)->x))");
+    let out = run(src);
+    assert!(out[0].1.contains("static inline u32 resolve_slot_first(u16 **slot, u32 *anchor)") && out[0].1.contains("    Obj *resolved_x;\n") && out[0].1.contains(&test("obj")), "{out:?}");
+    // the copy moved on, so it is read itself; the helper with its arguments the other way round
+    assert!(run(&src.replace("self->step = 0;", "obj = obj->next;"))[0].1.contains(&test("self")));
+    let swapped = src.replace("u32 *bank, u16 **slot", "u16 **slot, u32 *bank").replace("&BANK, &SLOT", "&SLOT, &BANK");
+    assert!(run(&swapped)[0].1.contains(&test("obj")));
+    assert!(run(&src.replace("(*h + base)", "(*h - base)")).is_empty());
+}

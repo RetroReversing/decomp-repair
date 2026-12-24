@@ -1137,6 +1137,37 @@ fn member_declared_as_reads_the_records_definition() {
 }
 
 #[test]
+fn a_bit_field_reads_with_its_byte_and_mask() {
+    let rule = with_sites(r#"{"match": "\\bR\\((?P<b>\\w+), (?P<m>\\w+)\\);", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "u8 : 1 at (?P<byte>\\w+) bit \\d mask (?P<mask>\\w+)"}}], "replace": "s({type_of:byte}, {type_of:mask}, {=-1 - mask:x});"}"#);
+    let run = |members: &str, m: &str| only_child(&rule, &format!("typedef struct {{ s32 x; u8 n; }} In;\ntypedef struct {{ {members} }} O;\nvoid f(O *o) {{\n    R(o, {m});\n}}\n"), "");
+    let told = |members: &str, m: &str, says: &str| assert!(run(members, m).unwrap().contains(says), "{members} {m}");
+    let bits = "u8 a : 3; u8 dir : 1; u8 b : 3, last : 1;";
+    told(bits, "dir", "s(0x0, 0x8, -0x9);");
+    told(bits, "last", "s(0x0, 0x80, -0x81);");
+    // after arrays, pointers, a halfword's alignment, a record a word aligns, and a full unit
+    told(&format!("u8 k; const u16 h; u8 pad[2][0x3]; void *p, **q; In in[2]; {bits}"), "dir", "s(0x24, 0x8, -0x9);");
+    told("u8 a : 7; u8 b : 1; u8 c : 1;", "c", "s(0x1, 0x1, -0x2);");
+    // another width, another unit, a plain member, no such member
+    for (members, m) in [(bits, "b"), ("u32 dir : 1;", "dir"), ("u8 dir;", "dir"), (bits, "gone")] {
+        assert!(run(members, m).is_none(), "{members} {m}");
+    }
+    // no place: an unknown size before it, a union, a record inside, or fields compilers lay out differently
+    for members in ["Gone g; u8 dir : 1;", "union { s32 w; } v; u8 dir : 1;", "u8 a : 5; u8 b : 5; u8 dir : 1;", "u32 a : 3; u8 dir : 1;", "struct In2 *p; In2 i; u8 dir : 1;"] {
+        assert!(run(members, "dir").is_none(), "{members}");
+    }
+    // without asking for the place, its width alone
+    let width = with_sites(r#"{"match": "\\bR\\((?P<b>\\w+), (?P<m>\\w+)\\);", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "\\w+ : 1(?: at .*)?"}}], "replace": "ok();"}"#);
+    assert!(only_child(&width, "typedef struct { Gone g; u32 dir : 1; } O;\nvoid f(O *o) {\n    R(o, dir);\n}\n", "").is_some());
+}
+
+#[test]
+fn a_helper_site_reads_the_helpers_own_parameter() {
+    let rule = with_sites(r#"{"in": "helpers", "match": "(?P<b>\\w+)->(?P<m>\\w+) = 1;", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "u8 : 1 at (?P<byte>\\w+) .*"}}], "replace": "s({type_of:byte});"}"#);
+    let source = "typedef struct { u8 on : 1; } A;\ntypedef struct { s32 n; u8 on : 1; } B;\nstatic inline void g(A *o) { o->on = 0; }\nstatic inline void h(B *o) { o->on = 1; }\nvoid f(A *o, B *b) {\n    g(o);\n    h(b);\n}\n";
+    assert!(only_child(&rule, source, "").unwrap().contains("s(0x4);"));
+}
+
+#[test]
 fn an_all_ones_byte_or_keeps_a_wide_element_whole() {
     let rule = shipped("byte_or_all_ones_wide_temp");
     let asm = "glabel f\nldrb r0, [r1]\norrs r0, r2\nstrb r0, [r1]\nendlabel f\n";

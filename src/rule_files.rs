@@ -379,6 +379,11 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     for guard in guards {
         out.extend(guard_problems(guard, &compiled)?);
     }
+    let typed = |name: &str| {
+        guards.iter().any(|g| {
+            ["declared_as", "member_declared_as"].iter().any(|k| g.get(k).and_then(|spec| spec.get("type")).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
+        })
+    };
     let number = |name: &str| {
         compiled.names.contains_key(name)
             || guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
@@ -393,7 +398,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     let text = &template;
     for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), &text, 0, text.len()) {
         let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
-        if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(|n| number(n))) {
+        if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(|n| number(n) || typed(n))) {
             out.push(format!("\"replace\" has {{={expression}}}, which is not arithmetic on groups the site captures"));
         }
     }
