@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "float_square_into_base_local",
+  "families": [
+    "float_square_into_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<lhs>[^;={}\\n]+) = (?P<x>-?[0-9.]+f?) - \\((?P<y>-?[0-9.]+f?) - (?P=a) \\* (?P=a)\\) \\* (?P<z>-?[0-9.]+f?);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "a"
+        }
+      ],
+      "replace": "{i}{\n{i}    f32 half_{a} = {e};\n{i}    {a} = half_{a} * half_{a};\n{i}    {lhs} = {x} - ({y} - {a}) * {z};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "float_square_into_base_local"
+  }
+}

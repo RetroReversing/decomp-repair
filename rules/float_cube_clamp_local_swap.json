@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "float_cube_clamp_local_swap",
+  "families": [
+    "float_cube_clamp_local_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}]+);\\n[ \\t]*(?P<b>@IDENT@) = (?P=a) \\* (?P=a) \\* (?P=a);\\n(?P<j>[ \\t]*)if \\((?P=b) < (?P<lo>-?[0-9.]+f?)\\) \\{\\s*(?P=b) = (?P<lv>-?[0-9.]+f?);\\s*\\} else if \\((?P=b) > (?P<hi>-?[0-9.]+f?)\\) \\{\\s*(?P=b) = (?P<hv>-?[0-9.]+f?);\\s*\\}\\n(?P<k>[ \\t]*)(?P<lhs>[^;={}\\n]+) = (?P=b)(?P<tail>[-+*/ 0-9.f]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{b} = {e};\n{i}{a} = {b} * {b} * {b};\n{j}if ({a} < {lo}) {\n{j}    {a} = {lv};\n{j}} else if ({a} > {hi}) {\n{j}    {a} = {hv};\n{j}}\n{k}{lhs} = {a}{tail};"
+    }
+  ],
+  "children": {
+    "all": "float_cube_clamp_local_swap"
+  }
+}

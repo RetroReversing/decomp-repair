@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "float_product_sum_compare_local",
+  "families": [
+    "float_product_sum_compare_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>[^;{}<>=&|?\\n]+\\*[^;{}<>=&|?\\n]+\\+[^;{}<>=&|?\\n]+\\*[^;{}<>=&|?\\n]+?) (?P<op><=|<|>=|>) (?P<k>-?[0-9.]+f?f)\\) \\{",
+      "declare": "f32 product_sum;",
+      "replace": "{i}product_sum = {e};\n{i}if (product_sum {op} {k}) {"
+    }
+  ],
+  "children": {
+    "all": "float_product_sum_compare_local"
+  }
+}
