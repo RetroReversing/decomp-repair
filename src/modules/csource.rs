@@ -275,6 +275,180 @@ fn code_only_uncached(text: &[char]) -> Vec<char> {
     out
 }
 
+// ------------------------------------------------------------------------------------------ NONMATCH wrappers
+// pret and SAT-R style projects write an unmatched function as `NONMATCH("asm/x.inc", void Foo(args)) { draft }
+// END_NONMATCH`. No definition was found in it, so a match was appended as a second one and never compiled (a GBA
+// game with about 190 such functions). `find` returns the whole wrapper and `get` the draft as plain C.
+
+/// `name.ljust(len(m))` for each `X_LABEL(y)` that means `name` (`sa2__x` or `x` for `SA2_LABEL(x)`): same length.
+fn spelled(text: &[char], name: &[char]) -> Vec<char> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    if !text.windows(6).any(|w| w.iter().collect::<String>() == "_LABEL") { return text.to_vec(); }
+    let re = RE.get_or_init(|| rx(&[&cs(r"\b([A-Za-z0-9]+)_LABEL\s*\(\s*(\w+)\s*\)")], 0));
+    sub_with(re, text, |t, m| {
+        let whole = &t[m[0].unwrap()..m[1].unwrap()];
+        let arg = grp(t, m, 2).unwrap();
+        let mut long: Vec<char> = grp(t, m, 1).unwrap().iter().map(|c| c.to_ascii_lowercase()).collect();
+        long.extend(cs("__"));
+        long.extend_from_slice(arg);
+        if (name == arg || name == &long[..]) && name.len() <= whole.len() {
+            let mut out = name.to_vec();
+            out.resize(whole.len(), ' ');
+            out
+        } else {
+            whole.to_vec()
+        }
+    })
+}
+
+/// One wrapper: its bounds, where its declaration is, the ranges that are the wrapper's and not the function's, and
+/// how many `#if`s above it what replaces it must close first.
+#[derive(Clone, Debug)]
+pub struct Wrapper {
+    pub start: usize,
+    pub end: usize,
+    decl: (usize, usize),
+    dropped: Vec<(usize, usize)>,
+    pub held: usize,
+}
+
+fn conditional_line_rx() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| rx(&[&cs(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b.*$")], MULTILINE))
+}
+
+/// The directives of each `#if ... #endif` of `clean`: (start, end, opens a group, closes it).
+fn groups(clean: &[char]) -> Vec<Vec<(usize, usize)>> {
+    let (mut stack, mut out): (Vec<Vec<(usize, usize)>>, Vec<Vec<(usize, usize)>>) = (vec![], vec![]);
+    for m in conditional_line_rx().find_all(clean) {
+        let at = (m[0].unwrap(), m[1].unwrap());
+        let kind: String = grp(clean, &m, 1).unwrap().iter().collect();
+        if matches!(kind.as_str(), "if" | "ifdef" | "ifndef") {
+            stack.push(vec![at]);
+        } else if let Some(top) = stack.last_mut() {
+            top.push(at);
+            if kind == "endif" { out.push(stack.pop().unwrap()); }
+        }
+    }
+    out
+}
+
+fn has_code(t: &[char]) -> bool {
+    t.iter().any(|c| matches!(c, ';' | '{' | '}'))
+}
+
+/// Grow a wrapper over the conditionals it cuts through: a header split between two branches, or an END_NONMATCH
+/// inside its own `#if`. Only directives and headers are taken in, never other code; an `#if` above that also holds
+/// declarations stays (`held`).
+fn cut(clean: &[char], mut start: usize, mut end: usize) -> (usize, usize, Vec<Vec<(usize, usize)>>, usize) {
+    let (mut taken, mut held): (Vec<Vec<(usize, usize)>>, usize) = (vec![], 0);
+    if conditional_line_rx().search(sl(clean, start, end), 0).is_none() { return (start, end, taken, held); }
+    let all = groups(clean);
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for group in &all {
+            let inside = group.iter().filter(|d| start <= d.0 && d.0 < end).count();
+            if inside == 0 || inside == group.len() || taken.contains(group) { continue; }
+            let opens = group[0].0;
+            let closes = group[group.len() - 1].1;
+            let after = find_char(clean, '\n', closes);
+            let high = end.max(if after < 0 { clean.len() } else { after as usize + 1 });
+            if has_code(sl(clean, end, high)) { continue; }
+            if opens < start && has_code(sl(clean, opens, start)) {
+                held += 1;
+            } else {
+                start = start.min(opens);
+            }
+            end = high;
+            grew = true;
+            taken.push(group.clone());
+        }
+    }
+    (start, end, taken, held)
+}
+
+/// Each NONMATCH wrapper of `text`, in order.
+pub fn wrappers(text: &[char]) -> Vec<Wrapper> {
+    crate::index::cached(text, "csource.wrappers", || wrappers_uncached(text))
+}
+
+fn wrappers_uncached(text: &[char]) -> Vec<Wrapper> {
+    static OPEN: OnceLock<Regex> = OnceLock::new();
+    static END: OnceLock<Regex> = OnceLock::new();
+    static NEXT: OnceLock<Regex> = OnceLock::new();
+    let needle = cs("END_NONMATCH");
+    if !text.windows(needle.len()).any(|w| w == &needle[..]) { return vec![]; }
+    let open = OPEN.get_or_init(|| rx(&[&cs(r"^[ \t]*NONMATCH\s*\(")], MULTILINE));
+    let ending = END.get_or_init(|| rx(&[&cs(r"\bEND_NONMATCH\b")], 0));
+    let next = NEXT.get_or_init(|| rx(&[&cs(r"\bNONMATCH\s*\(")], 0));
+    let (clean, code) = (blank(text), code_only(text));
+    let mut out = vec![];
+    for m in open.find_all(&code) {
+        let (m0, m1) = (m[0].unwrap(), m[1].unwrap());
+        let (mut depth, mut comma, mut close) = (0i64, None, None);
+        for i in m1 - 1..code.len() {
+            let c = code[i];
+            depth += (c == '(') as i64 - (c == ')') as i64;
+            if depth == 0 { close = Some(i); break; }
+            if depth == 1 && c == ',' && comma.is_none() { comma = Some(i); }
+        }
+        let (Some(comma), Some(close)) = (comma, close) else { continue };
+        let Some(finish) = ending.search(&code, close) else { continue };
+        let (e0, e1) = (finish[0].unwrap(), finish[1].unwrap());
+        if next.search(&code, close).map_or(false, |n| n[0].unwrap() < e0) { continue; }
+        let mut keyword = m0;
+        while keyword < m1 && py_isspace(code[keyword]) { keyword += 1; }
+        let newline = find_char(text, '\n', e1);
+        let end = if newline < 0 { text.len() } else { newline as usize + 1 };
+        let mut dropped = vec![(keyword, comma + 1), (close, close + 1), (e0, e1)];
+        let (start, end, taken, held) = cut(&clean, m0, end);
+        for group in &taken {
+            dropped.extend(group.iter().copied());
+            for pair in group.windows(2) {
+                let (a, b) = (pair[0].1, pair[1].0);
+                if !(a <= keyword && keyword < b) && !has_code(sl(&clean, a, b)) { dropped.push((a, b)); }
+            }
+        }
+        out.push(Wrapper { start, end, decl: (comma + 1, close), dropped, held });
+    }
+    out
+}
+
+/// `text` with its wrappers written as spaces, leaving plain definitions at the same offsets and lines.
+pub fn unwrap(text: &[char]) -> Vec<char> {
+    let mut out = text.to_vec();
+    for w in wrappers(text) {
+        for (a, b) in w.dropped {
+            for c in &mut out[a..b.min(text.len())] {
+                if *c != '\n' && *c != '\r' { *c = ' '; }
+            }
+        }
+    }
+    out
+}
+
+/// The definition at `(a, b)` by itself: exactly the text's, or for a wrapper its draft as plain C.
+pub fn plain(text: &[char], a: usize, b: usize) -> Vec<char> {
+    if wrappers(text).is_empty() { return sl(text, a, b).to_vec(); }
+    let un = unwrap(text);
+    if sl(&un, a, b) == sl(text, a, b) { return sl(text, a, b).to_vec(); }
+    let lines: Vec<&[char]> = sl(&un, a, b).split(|&c| c == '\n').map(|l| {
+        let mut e = l.len();
+        while e > 0 && py_isspace(l[e - 1]) { e -= 1; }
+        &l[..e]
+    }).collect();
+    let mut out = strip(&lines.join(&'\n')).to_vec();
+    out.push('\n');
+    out
+}
+
+/// What must be written before code that replaces the span `(a, b)`.
+pub fn closing(text: &[char], a: usize, b: usize) -> Vec<char> {
+    let held = wrappers(text).iter().find(|w| (w.start, w.end) == (a, b)).map_or(0, |w| w.held);
+    cs(&"#endif\n".repeat(held))
+}
+
 // ---------------------------------------------------------------------------------------------------- find
 
 fn attribute_rx() -> &'static Regex {
@@ -286,7 +460,34 @@ fn attribute_rx() -> &'static Regex {
 /// shared index (`crate::index`): a draft pass asks it about the same function from hundreds of repairs, as Python's `lru_cache` did.
 pub fn find(text: &[char], name: &[char]) -> Option<(usize, usize)> {
     let key: String = std::iter::once("csource.find\u{0}").flat_map(|s| s.chars()).chain(name.iter().copied()).collect();
-    crate::index::cached(text, &key, || find_uncached(text, name))
+    crate::index::cached(text, &key, || find_wrapped(text, name))
+}
+
+/// `find_uncached`, taking a NONMATCH wrapper and a `X_LABEL(y)` spelling of the name into account.
+fn find_wrapped(text: &[char], name: &[char]) -> Option<(usize, usize)> {
+    let written = spelled(text, name);
+    let found = find_uncached(&written, name);
+    let found_wrappers = wrappers(text);
+    if found_wrappers.is_empty() { return found; }
+    let mut last = 0;
+    for i in 0..name.len().saturating_sub(1) {
+        if name[i] == ':' && name[i + 1] == ':' { last = i + 2; }
+    }
+    let mut p = cs(r"(?<![\w:~])");
+    p.extend(escape(&name[last..]));
+    p.extend(cs(r"\s*\("));
+    let named = rx(&[&p], 0);
+    let code = code_only(&written);
+    for w in found_wrappers {
+        if named.search(sl(&code, w.decl.0, w.decl.1 + 1), 0).is_some() {
+            // a definition of its own before the wrapper wins; one inside it is the wrapper's other header
+            return match found {
+                Some((a, b)) if b <= w.start => Some((a, b)),
+                _ => Some((w.start, w.end)),
+            };
+        }
+    }
+    found
 }
 
 fn find_uncached(text: &[char], name: &[char]) -> Option<(usize, usize)> {
@@ -450,12 +651,12 @@ pub fn marker_above(text: &[char], at: isize) -> isize {
 
 /// `get(text, name)`: the source of the function (or its stub), `None` when absent.
 pub fn get(text: &[char], name: &[char]) -> Option<Vec<char>> {
-    find(text, name).map(|(a, b)| text[a..b].to_vec())
+    find(text, name).map(|(a, b)| plain(text, a, b))
 }
 
 /// `replace(text, name, code)`: `code` in place of the function (or stub); appended when the function is absent.
 pub fn replace(text: &[char], name: &[char], code: &[char]) -> Vec<char> {
-    let mut c = code.to_vec();
+    let mut c = if wrappers(code).is_empty() { code.to_vec() } else { plain(code, 0, code.len()) };
     while c.first() == Some(&'\n') { c.remove(0); }
     while c.last() == Some(&'\n') { c.pop(); }
     c.push('\n');
@@ -470,6 +671,7 @@ pub fn replace(text: &[char], name: &[char], code: &[char]) -> Vec<char> {
         }
         Some((a, b)) => {
             let mut out = text[..a].to_vec();
+            out.extend(closing(text, a, b));
             out.extend(c);
             out.extend_from_slice(&text[b..]);
             out
@@ -504,7 +706,7 @@ pub fn at_file_scope(text: &[char], at: isize) -> Option<bool> {
 pub fn opens_body(text: &[char], span: (isize, isize), name: &[char]) -> Option<bool> {
     let (a, b) = span;
     if a < 0 || b < a || b as usize > text.len() { return None; }
-    let clean = blank(&text[a as usize..b as usize]);
+    let clean = blank(&spelled(text, name)[a as usize..b as usize]);
     let mut simple_start = 0;
     let mut i = 0;
     while i + 1 < name.len() {
@@ -804,5 +1006,52 @@ mod find_cache_tests {
         assert_ne!(find(&a, &cs("f")), find(&b, &cs("f")));
         assert_eq!(find(&a, &cs("f")), first);
         assert_eq!(find(&a, &cs("h")), None);
+    }
+}
+
+#[cfg(test)]
+mod nonmatch_tests {
+    use super::*;
+
+    fn found(text: &str, name: &str) -> Option<String> {
+        find(&cs(text), &cs(name)).map(|(a, b)| cs(text)[a..b].iter().collect())
+    }
+    fn got(text: &str, name: &str) -> String {
+        get(&cs(text), &cs(name)).unwrap().iter().collect()
+    }
+    fn placed(text: &str, name: &str, code: &str) -> String {
+        replace(&cs(text), &cs(name), &cs(code)).iter().collect()
+    }
+
+    const WRAPPED: &str = "int before(void) { return 1; }\n\nNONMATCH(\"asm/a.inc\", void sub_1(int *p))\n{\n    if (*p) {\n        *p = 0;\n    }\n}\nEND_NONMATCH\n\nint after(void) { return 2; }\n";
+
+    #[test]
+    fn a_wrapper_is_found_whole_read_as_plain_c_and_replaced_whole() {
+        let span = found(WRAPPED, "sub_1").unwrap();
+        assert!(span.starts_with("NONMATCH(") && span.ends_with("END_NONMATCH\n"), "{span}");
+        let code = got(WRAPPED, "sub_1");
+        assert!(code.starts_with("void sub_1(int *p)\n{") && !code.contains("NONMATCH"), "{code}");
+        let out = placed(WRAPPED, "sub_1", "void sub_1(int *p)\n{\n    *p = 0;\n}");
+        assert_eq!(out, "int before(void) { return 1; }\n\nvoid sub_1(int *p)\n{\n    *p = 0;\n}\n\nint after(void) { return 2; }\n");
+        // the wrapper sent back is written as plain C
+        assert!(!placed(WRAPPED, "sub_1", &span).contains("asm/a.inc"));
+        assert_eq!(found(WRAPPED, "nothing"), None);
+    }
+
+    #[test]
+    fn a_header_split_between_branches_and_a_label_macro() {
+        let text = "#if (GAME == 1)\nNONMATCH(\"asm/c.inc\",\n         u32 SA2_LABEL(sub_2)(int a))\n#else\nu32 SA2_LABEL(sub_2)(int a)\n#endif\n{\n    return a;\n}\nEND_NONMATCH\nint keep;\n";
+        for name in ["sa2__sub_2", "sub_2"] {
+            let code = got(text, name);
+            assert!(!code.contains('#') && !code.contains("NONMATCH") && code.matches("sub_2").count() == 1, "{code}");
+            assert_eq!(placed(text, name, "u32 f(int a) { return a; }"), "u32 f(int a) { return a; }\nint keep;\n");
+        }
+        assert!(found("u32 SA2_LABEL(sub_3)(void)\n{\n}\n", "sa2__sub_3").is_some());
+    }
+
+    #[test]
+    fn an_if_that_also_holds_declarations_stays_and_is_closed_first() {
+        let text = "#if (GAME == 1)\nextern int x;\nNONMATCH(\"asm/a.inc\", void a(void))\n#else\nvoid a(void)\n#endif\n{\n    b();\n}\n#if (GAME == 1)\nEND_NONMATCH\n#endif\nint keep;\n";
+        assert_eq!(placed(text, "a", "void a(void) {}"), "#if (GAME == 1)\nextern int x;\n#endif\nvoid a(void) {}\nint keep;\n");
     }
 }
