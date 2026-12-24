@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "pointee_loaded_before_zero_global_stores",
+  "description": "A word read through a pointer and stored right after a run of global zero stores (`A = 0; B = 0; D[0] = *p;`): the target loads the word before the run, so it was read into a local first (SN GCC 2.8.1).",
+  "families": [
+    "pointee_loaded_before_zero_global_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<run>@IDENT@\\s*=\\s*0\\s*;\\s*@IDENT@\\s*=\\s*0\\s*;(?:\\s*@IDENT@\\s*=\\s*0\\s*;)?)(?P<gap>\\s*)(?P<d>@IDENT@(?:\\[\\w+\\])?)\\s*=\\s*\\*\\s*(?P<p>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<elem>u32|s32) \\*"
+          }
+        }
+      ],
+      "declare": "{type_of:elem} __loaded_{p};",
+      "replace": "{lead}__loaded_{p} = *{p};\n{lead}{run}{gap}{d} = __loaded_{p};"
+    }
+  ],
+  "children": {
+    "all": "pointee_loaded_before_zero_global_stores"
+  }
+}
