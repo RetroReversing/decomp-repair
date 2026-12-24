@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "or_packed_halfword_parameters_u16",
+  "description": "m2c's word parameters of a function whose body is one store of many of them ORed into a halfword, all declared `u16` together. The word width changes which high registers agbcc gives the stack arguments and the order it loads them, so the whole prologue differs; one parameter at a time does not pay. A GBA packed control-word writer with fourteen parameters, agbcc -O2: 2606 -> 200, then 0 with halfword_store_volatile_pointer_parameter.",
+  "families": [
+    "or_packed_halfword_parameters_u16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "orr",
+        "orrs"
+      ]
+    },
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<all>^[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*[^;{}=]*\\|[^;{}=]*\\|[^;{}=]*;)",
+      "required": true,
+      "replace": "{all}",
+      "present": true
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)(?P<gap>[ \\t]+)(?P<name>@IDENT@)(?=[ \\t]*\\)|[ \\t]*$)",
+      "replace": "u16{gap}{name}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)(?P<gap>[ \\t]+)(?P<name>@IDENT@)(?=\\s*,)",
+      "replace": "u16{gap}{name}"
+    }
+  ],
+  "children": {
+    "all": "or_packed_halfword_parameters_u16"
+  }
+}

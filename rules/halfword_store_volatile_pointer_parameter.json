@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "halfword_store_volatile_pointer_parameter",
+  "description": "A u16 or s16 pointer parameter declared `volatile`, where the target extends a computed value to 16 bits in its own register just before the `strh` that stores it (`lsls r4, r4, #16; lsrs r4, r4, #16; strh r4, [r0]`). Without `volatile` agbcc folds the extension into the halfword store; a volatile store keeps it, as the game's own register-style parameter did. A GBA packed control-word writer, agbcc -O2: 200 -> 0 once its word parameters were halfwords.",
+  "families": ["halfword_store_volatile_pointer_parameter"],
+  "archs": ["arm"],
+  "order": 95,
+  "gate": [{"asm_has": ["strh"]}],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<![^,(])(?P<space>\\s*)(?P<ty>u16|s16)(?P<mid>\\s*\\*\\s*)(?P<name>@IDENT@)",
+      "where": [
+        {"asm_matches": "^(?:lsls?) (?P<r>r\\d), (?P=r), #(?:0x)?0?10\\n(?:lsrs?|asrs?) (?P=r), (?P=r), #(?:0x)?0?10\\nstrh (?P=r), "}
+      ],
+      "replace": "{space}volatile {ty}{mid}{name}"
+    }
+  ],
+  "children": {"all": "halfword_store_volatile_pointer_parameter"}
+}
