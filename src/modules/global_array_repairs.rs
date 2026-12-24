@@ -15,13 +15,16 @@ fn lit(t: &str) -> Text {
     cs(t)
 }
 
+/// The other types a scalar of declared type `t` is tried with, never a narrower one: reading or writing a word global as a
+/// halfword or a byte is another program (a relocation base became `extern s16 D_03000000;` and scored better on its way to
+/// nothing). Where the target does load it narrower, `field_width_repairs` says so from the target's own instructions.
 fn scalars_of(t: &[char]) -> &'static [&'static str] {
     match st(t).as_str() {
         "M2C_UNK" => &["u32", "s32", "f32"],
-        "s32" => &["u32", "s8", "u8", "s16", "u16", "f32"],
-        "u32" => &["s32", "u8", "s8", "u16", "s16"],
-        "s16" => &["u16", "s8", "u8"],
-        "u16" => &["s16", "u8"],
+        "s32" => &["u32", "f32"],
+        "u32" => &["s32"],
+        "s16" => &["u16"],
+        "u16" => &["s16"],
         "s8" => &["u8"],
         "u8" => &["s8"],
         _ => &["u8"],
@@ -392,6 +395,14 @@ mod tests {
         assert_eq!(st(&all[0].1), src.replace("extern u16 gFlags;", "extern s16 gFlags;"));
         let s8 = "extern s8 gB;\nvoid f(void) {\n    if (gB != 0 && (gB & 0x40)) {\n        g();\n    }\n}\n";
         assert_eq!(flips(s8), [s8.replace("extern s8 gB;", "extern u8 gB;")]);
+    }
+
+    #[test]
+    fn a_global_is_never_narrowed() {
+        for (ty, tried) in [("s32", vec!["u32", "f32"]), ("u32", vec!["s32"]), ("s16", vec!["u16"]), ("u16", vec!["s16"])] {
+            let src = format!("extern {ty} D_03000000;\nu32 f(u32 v) {{\n    return v + D_03000000;\n}}\n");
+            assert_eq!(flips(&src), tried.iter().map(|t| src.replace(&format!("extern {ty}"), &format!("extern {t}"))).collect::<Vec<_>>());
+        }
     }
 
     #[test]

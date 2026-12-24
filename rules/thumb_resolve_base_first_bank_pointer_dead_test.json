@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_base_first_bank_pointer_dead_test",
+  "description": "A handle resolved in place with the relocation base read before the handle is copied (`base = G; e = (T *)h; if (e) e = (T *)(*(u16 *)e + base);`), where the target loads the base's address, copies the handle, then loads the base: the address goes into a pointer first, the base is read through it in a one-shot loop after the copy, and the halfword is loaded into the handle itself with the never-true bit 16 test before the add. A GBA spawn routine resolving an allocation call's result, old_agbcc -mthumb-interwork -O2: 200 -> 140, not exact.",
+  "families": [
+    "thumb_resolve_base_first_bank_pointer_dead_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;\\s*(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<t>\\([ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*\\))[ \\t]*(?P<h>@IDENT@)[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=e)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\)\\s*(?P<open>\\{\\s*)?(?P=e)[ \\t]*=[ \\t]*(?P=t)[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=e)[ \\t]*\\+[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;(?(open)\\s*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "e",
+              "g",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "g",
+              "h"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse|\\bdo)\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}{ __typeof__({g}) *bank__ = &{g}; {e} = {t}{h}; do { {b} = *bank__; } while (0); }\n{lead}if ({e}) { {e} = {t}(u32)*(u16 *){e}; if ((u32){e} & 0x10000) {e} = 0; {e} = {t}((u32){e} + {b}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_base_first_bank_pointer_dead_test"
+  }
+}

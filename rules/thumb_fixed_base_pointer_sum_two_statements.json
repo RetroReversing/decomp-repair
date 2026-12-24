@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "thumb_fixed_base_pointer_sum_two_statements",
+  "description": "A pointer set to a fixed memory base plus a computed offset in one expression (`map = (u16 *)(0x06000000 + ((cnt & 0x1F00) << 3));`) as two statements, the offset first and the base added to the pointer itself (`map = (u16 *)(offset); map = (u16 *)((u8 *)map + 0x06000000);`): the target shifts into the pointer's own register and adds the base there (`lsls r7, r2, #3; adds r7, r7, r1` for our `lsls r0, r2, #3; adds r7, r0, r1`). Beside it, a copy through two post-increments (`*dst++ = *src++;`) as the store and the two steps, which swaps the order of the two adds. A GBA graphics loader, old_agbcc -mthumb-interwork -O2: 20 -> 10 each, 0 together.",
+  "families": [
+    "thumb_fixed_base_pointer_sum_two_statements",
+    "thumb_fixed_base_pointer_sum_two_statements_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<k>0[xX]0?[2-9A-Fa-f][0-9A-Fa-f]{6})[ \\t]*\\+[ \\t]*(?P<e>@PARENS@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:struct )?\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse|\\bdo)\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "{p} = ({t} *){e}; {p} = ({t} *)((u8 *){p} + {k});"
+    },
+    {
+      "match": "(?<![\\w.>*)])\\*[ \\t]*(?P<d>@IDENT@)[ \\t]*\\+\\+[ \\t]*=[ \\t]*\\*[ \\t]*(?P<s>@IDENT@)[ \\t]*\\+\\+[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{ *{d} = *{s}; {d}++; {s}++; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_fixed_base_pointer_sum_two_statements",
+    "each": {
+      "family": "thumb_fixed_base_pointer_sum_two_statements_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

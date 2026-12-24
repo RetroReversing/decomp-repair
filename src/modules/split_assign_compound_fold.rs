@@ -9,7 +9,10 @@
 //! (`allocation_lever` only spells the compound out as `x = x - (e)`).
 //!
 //! Only `+ - * & | ^ <<` fold: they give the same low bits whatever the width of `x`, so the fold is the same
-//! program even when `x` is narrower than `E`. `>>`, `/` and `%` are left alone.
+//! program even when `x` is narrower than `E`. `>>`, `/` and `%` are left alone, and so are a first statement that a
+//! test or a loop decides (`if (v & 0x10000) v = 0; v += base;`: folded, the add would run only with it), and a pointer,
+//! whose step is scaled by its own type and not by `E`'s.
+use super::csource::blank;
 use super::goto_structure_repairs;
 use super::integer_repair_support::IDENT;
 use super::pattern_repairs::{finditer, group, re, span};
@@ -57,7 +60,18 @@ fn word_in(word: &str, text: &str) -> bool {
     false
 }
 
-fn fold_at(source: &[char], m: &[Option<usize>]) -> Option<(usize, usize, String)> {
+/// Whether a statement starting at `at` always runs with the one after it: what stands before it ends a statement or opens
+/// a block, rather than being an `if (...)`, a loop's head, `else` or `do`.
+fn unconditional(clean: &[char], at: usize) -> bool {
+    clean[..at].iter().rev().find(|c| !c.is_whitespace()).is_some_and(|c| ";{}:".contains(*c))
+}
+
+/// Whether `x` is declared a pointer somewhere above `at` (a product `a * x;` reads the same, and only costs a child).
+fn pointer(clean: &[char], at: usize, x: &str) -> bool {
+    re(&format!(r"\w\s*\*+\s*(?:const\s+)?{x}\s*[;,=)]")).search(&clean[..at], 0).is_some()
+}
+
+fn fold_at(source: &[char], clean: &[char], m: &[Option<usize>]) -> Option<(usize, usize, String)> {
     let x: String = group(source, m, 2).iter().collect();
     let y: String = group(source, m, 6).iter().collect();
     if x != y {
@@ -83,6 +97,11 @@ fn fold_at(source: &[char], m: &[Option<usize>]) -> Option<(usize, usize, String
         return None;
     }
     let (start, _) = span(m, if open.is_some() { 1 } else { 2 });
+    if !unconditional(clean, start) || pointer(clean, start, &x) {
+        return None;
+    }
+    let atom = re(r"(?:\w+|\w+\s*\([^()]*\))\Z").match_at(&cs(&e), 0).is_some();
+    let e = if atom { e } else { format!("({e})") };
     let end = m[1].unwrap();
     Some((start, end, format!("{x} = ({rhs}) {op} {e};")))
 }
@@ -110,9 +129,10 @@ fn folds(source: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if !src.contains("=") {
         return vec![];
     }
+    let clean = blank(source);
     let mut edits: Vec<(usize, usize, String)> = vec![];
     for m in finditer(re_pair(), source, 0, source.len()) {
-        if let Some(edit) = fold_at(source, &m) {
+        if let Some(edit) = fold_at(source, &clean, &m) {
             edits.push(edit);
         }
     }
@@ -177,6 +197,23 @@ mod tests {
         let out = run(src);
         assert!(out.len() >= 2, "{:?}", out);
         assert!(out.iter().any(|t| !t.contains("goto loop_2") && t.contains("a = ((a & m)) - n;")), "{:?}", out);
+    }
+
+    #[test]
+    fn a_conditional_first_statement_is_not_folded() {
+        // A handle resolve's never-true bit test: folded, the base was added only when the test held.
+        for first in ["if (v & 0x10000) v = 0;", "if (v & 0x10000) { v = 0; }", "if (c) g(); else v = 0;", "while (c--) v = 0;", "if (c) do { v = 0; } while (0);"] {
+            let src = format!("u32 h(u32 v, u32 base, s32 c) {{\n    {first}\n    v += base;\n    return v;\n}}\nu32 f(u32 v) {{ return h(v, 1, 0); }}\n");
+            assert!(run(&src).is_empty(), "{first}: {:?}", run(&src));
+        }
+        assert_eq!(run("u32 f(u32 v, s32 c) { if (c) { v = 0; v += c; } return v; }").len(), 1);
+    }
+
+    #[test]
+    fn the_operand_keeps_its_own_grouping_and_a_pointer_its_scale() {
+        let out = run("s32 f(s32 b, s32 c) { s32 a; a = b; a -= b - c; return a; }");
+        assert!(out[0].contains("a = (b) - (b - c);"), "{}", out[0]);
+        assert!(run("u16 *f(u8 *b) { u16 *p; p = (u16 *)b; p += 4; return p; }").is_empty());
     }
 
     #[test]

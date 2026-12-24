@@ -1,6 +1,7 @@
 //! init_placement_repairs.py: where a local's first value is set: `s32 i = 0;` at the top, or the assignment a few
 //! statements later. Only plain leading statements are crossed (no control flow), never past a read of the variable.
 use super::integer_repair_support::{edit, view};
+use super::local_inline_repairs::changed;
 use super::pattern_repairs::{group, lstrip, re, rstrip, slice, slice_from};
 use super::cs;
 
@@ -65,11 +66,23 @@ pub fn variants(source: &[char], name: &[char], limit: usize) -> Vec<(String, Te
         } {
             continue;
         }
+        // A copied value must still be the same where the assignment lands: the statements crossed may set it, and any
+        // call or store may change one that isn't the function's own (an upper-case macro is a constant).
+        let copied = ident.match_at(value, 0).is_some() && re(r"(?!D_)[A-Z][A-Z0-9_]*\Z").match_at(value, 0).is_none();
+        let own = copied && {
+            let head = slice(clean, clean[..part.opening].iter().rposition(|&c| c == ';' || c == '}').map_or(0, |p| p + 1), start);
+            re(&format!(r"[\w*]\s+\**{value_str}\s*[;,=)\[]|\*\s*{value_str}\s*[;,=)\[]")).search(head, 0).is_some()
+                && re(&format!(r"(?&)\s*{value_str}\b")).search(part.body(), 0).is_none()
+        };
         let indent = group(region, &decl, 1);
         let var_str: String = variable.iter().collect();
         let mention = re(&format!(r"\b{var_str}\b"));
         for stop in statements(clean, end, part.end, 8) {
             if mention.search(slice(clean, end, stop), 0).is_some() {
+                break;
+            }
+            let crossed = slice(clean, end, stop);
+            if copied && if own { changed(&value_str, crossed) } else { re(r"\(|=|\+\+|--").search(crossed, 0).is_some() } {
                 break;
             }
             let mut replacement: Text = indent.to_vec();
@@ -106,5 +119,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), 6).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_copied_value_does_not_cross_what_may_change_it() {
+        let constant = run("void f(s32 a) {\n    s32 i = 0;\n    g(a);\n    a = 3;\n    h(i);\n}\n");
+        assert_eq!(constant.len(), 2, "{constant:?}");
+        let own = run("void f(s32 a) {\n    s32 i = a;\n    g(1);\n    a = 3;\n    h(i);\n}\n");
+        assert_eq!(own.len(), 1, "{own:?}");
+        assert!(own[0].contains("g(1);\n    i = a;\n    a = 3;"));
+        assert!(run("void f(void) {\n    s32 i = gCount;\n    g(1);\n    h(i);\n}\n").is_empty());
     }
 }

@@ -86,6 +86,21 @@ pub fn loop_ranges(part: &View) -> Vec<(usize, usize)> {
     ranges
 }
 
+/// `(start, end)` of each loop a backward `goto` makes: from its label to the jump. A local mentioned in one may be read on
+/// the next pass, so no textual order proves it dead there.
+pub fn goto_loops(clean: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
+    let region = slice(clean, from, to);
+    let mut labels: HashMap<Text, usize> = HashMap::new();
+    for m in re(&format!(r"(?<=[;{{}}:])\s*({IDENT})\s*:(?!:)")).find_all(region) {
+        labels.insert(group(region, &m, 1).to_vec(), from + m[2].unwrap());
+    }
+    re(&format!(r"\bgoto\s+({IDENT})\s*;"))
+        .find_all(region)
+        .iter()
+        .filter_map(|jump| labels.get(group(region, jump, 1)).filter(|&&at| at < from + jump[0].unwrap()).map(|&at| (at, from + jump[1].unwrap())))
+        .collect()
+}
+
 /// `jump_crosses(part, start, end)`: a `goto` and its label are on different sides of `[start, end)`, or a target is missing.
 pub fn jump_crosses(part: &View, start: usize, end: usize) -> bool {
     let clean = &part.clean;
@@ -127,6 +142,7 @@ pub fn counter_reuse_variants(source: &[char], name: &[char]) -> Variants {
     let clean = &part.clean;
     let eq = re(r"\s*=(?!=)");
     let mut result: Variants = vec![];
+    let repeated = goto_loops(clean, part.opening, part.end);
     for (ci, (counter, counter_refs)) in active.iter().enumerate() {
         let first = counter_refs[0];
         if eq.match_at(clean, first.1).is_none() || !in_ranges(&loops, first.0) {
@@ -136,7 +152,7 @@ pub fn counter_reuse_variants(source: &[char], name: &[char]) -> Variants {
             if ti == ci
                 || temp.type_(&part) != counter.type_(&part)
                 || temp_refs.last().unwrap().1 > first.0
-                || temp_refs.iter().any(|&(s, _)| in_ranges(&loops, s))
+                || temp_refs.iter().any(|&(s, _)| in_ranges(&loops, s) || in_ranges(&repeated, s))
                 || jump_crosses(&part, temp_refs[0].0, first.0)
             {
                 continue;
@@ -405,7 +421,8 @@ fn plain_shift_merges(source: &[char], name: &[char], header: &[char]) -> Result
 fn lifetime_variants(source: &[char], name: &[char], header: &[char]) -> Result<Variants, TooDeep> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let clean = &part.clean;
-    let loops = loop_ranges(&part);
+    let mut loops = loop_ranges(&part);
+    loops.extend(goto_loops(clean, part.opening, part.end));
     let active = active_locals(&part);
     let mut result: Variants = parameter_split_variants(source, name, header);
     result.extend(masked_phase_reuse(source, name)?);
@@ -545,6 +562,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locals_live_round_a_goto_loop_are_not_merged() {
+        // m2c's loop: `carried` is read on every pass, so `fresh`, first written after it in the text, can't take its place.
+        let source = cs("void f(s32 *o) {\n    s32 carried;\n    s32 fresh;\n    carried = o[0];\nloop_1:\n    if (o[1] < 9) {\n        o[1] = carried + 1;\n        fresh = o[2];\n        o[3] = fresh;\n        goto loop_1;\n    }\n}\n");
+        let out = variants(&source, &cs("f"), &[]).ok().unwrap();
+        assert!(out.iter().all(|(_, t)| t.iter().collect::<String>().contains("fresh = o[2]")), "{out:?}");
+        let straight: Text = source.iter().collect::<String>().replace("loop_1:\n", "").replace("        goto loop_1;\n", "").chars().collect();
+        let out = variants(&straight, &cs("f"), &[]).ok().unwrap();
+        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>().contains("carried = o[2]")), "{out:?}");
+    }
 
     #[test]
     fn a_final_in_place_shift_is_written_plain_with_the_merge() {

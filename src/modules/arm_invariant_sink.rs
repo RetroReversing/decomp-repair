@@ -76,14 +76,15 @@ fn next_if(clean: &[char], start: usize, limit: usize) -> Result<Option<Arms>, (
                 return Ok(None);
             }
             let then_close = close_at(clean, then_open);
+            if then_close < 0 {
+                return Ok(None);
+            }
             let rest = lstrip(slice_from(clean, (then_close + 1) as usize));
             if !re(r"else\b").match_at(rest, 0).is_some() {
                 return Ok(Some((then_open, then_close, None, 0)));
             }
-            if then_close < 0 {
-                return Err(());
-            }
-            let else_open = find_from(clean, '{', then_close as usize).ok_or(())?;
+            // `else h();` as the last thing in the file has no brace after it: not two arms, and no reason to give up.
+            let Some(else_open) = find_from(clean, '{', then_close as usize) else { return Ok(None) };
             if strip(slice(clean, (then_close + 1) as usize, else_open)) != ['e', 'l', 's', 'e'] {
                 return Ok(None);
             }
@@ -236,5 +237,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         n if n.starts_with("arm_invariant_sink.") => Some("ni".into()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_else_without_braces_is_answered() {
+        let source = |last: &str| cs(&format!("void f(s32 a, s32 b) {{\n    s32 x;\n\n    x = a + 1;\n    if (b) {{\n        g(x);\n    }} {last}\n}}\n"));
+        assert_eq!(variants(&source("else\n        h();"), &cs("f")), Ok(vec![]));
+        assert!(variants(&source("else {\n        h();\n    }"), &cs("f")).is_ok_and(|v| !v.is_empty()));
     }
 }

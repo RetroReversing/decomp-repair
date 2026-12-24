@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "thumb_macro_resolve_pair_dead_store_tests",
+  "description": "Two handles resolved one after another through the draft's macros, the first a global's (`RESOLVE2(player, &D_03003E1C)`), the second a member's (`RESOLVE(child, a->child)`), before calls of a `static inline` setter that stores two literal zeros: each resolve is written out with a never-true bit 16 test whose dead store names another place than the handle (the global itself, the member through its slot), the member's address goes into a local that the setter calls' tests read through, and those calls pass the zero local the function starts with. The stores never run (the test is on a zero-extended halfword); they only change which local global.c gives a register first, so `ldrh r6, [r6]; adds r6, r6, r0` replaces `ldrh r1, [r6]; adds r6, r1, r0`. All in one child: every part alone is worse (20 -> 30 to 5965). A GBA actor state, old_agbcc -mthumb-interwork -O2: 20 -> 0.",
+  "families": [
+    "thumb_macro_resolve_pair_dead_store_tests"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<whole>\\#define[ \\t]+(?P<vm>@IDENT@)\\((?P<o>@IDENT@),[ \\t]*(?P<v>@IDENT@)\\)[ \\t]+\\{[ \\t]*u32[ \\t]+(?P<b>@IDENT@);[ \\t]*(?P=o)[ \\t]*=[ \\t]*\\((?P<ty>@IDENT@)[ \\t]*\\*\\)\\((?P=v)\\);[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<bank>@IDENT@);[ \\t]*if[ \\t]*\\((?P=o)\\)[ \\t]*\\{[ \\t]*(?P=o)[ \\t]*=[ \\t]*\\((?P=ty)[ \\t]*\\*\\)\\(u32\\)\\*\\(u16[ \\t]*\\*\\)(?P=o);[ \\t]*(?P=o)[ \\t]*=[ \\t]*\\((?P=ty)[ \\t]*\\*\\)\\(\\(u32\\)(?P=o)[ \\t]*\\+[ \\t]*(?P=b)\\);[ \\t]*\\}[ \\t]*\\})",
+      "replace": "{whole}"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<whole2>\\#define[ \\t]+(?P<sm>@IDENT@)\\((?P<o2>@IDENT@),[ \\t]*(?P<v2>@IDENT@)\\)[ \\t]+\\{[ \\t]*u16[ \\t]*\\*\\*[ \\t]*(?P<s2>@IDENT@)[ \\t]*=[ \\t]*\\((?P=v2)\\);[ \\t]*u32[ \\t]+(?P<b2>@IDENT@)[ \\t]*=[ \\t]*@SAME:bank@;[ \\t]*(?P=o2)[ \\t]*=[ \\t]*\\((?P<ty2>@SAME:ty@)[ \\t]*\\*\\)[ \\t]*\\*(?P=s2);[ \\t]*if[ \\t]*\\((?P=o2)\\)[ \\t]*(?P=o2)[ \\t]*=[ \\t]*\\((?P=ty2)[ \\t]*\\*\\)\\(\\*\\(u16[ \\t]*\\*\\)(?P=o2)[ \\t]*\\+[ \\t]*(?P=b2)\\);[ \\t]*\\})",
+      "replace": "{whole2}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<def>^[ \\t]*static\\s+(?:__)?inline(?:__)?\\s+void\\s+)(?P<set>@IDENT@)(?P<params>[ \\t]*\\([^(){};]*)(?P<open>\\)\\s*\\{)(?P<pre>[^{}]*\\{[^{}]*?->@IDENT@[ \\t]*=[ \\t]*)0(?P<mid>[ \\t]*;\\s*[^{};=]*->@IDENT@[ \\t]*=[ \\t]*)0(?P<post>[ \\t]*;[^{}]*\\}\\s*\\})",
+      "replace": "{def}{set}{params}{open}{pre}0{mid}0{post}\n{def}{set}__zero{params}, s32 zero__{open}{pre}zero__{mid}zero__{post}"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)@SAME:sm@[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*\\)[ \\t]*;?[ \\t]*\\n[ \\t]*@SAME:vm@[ \\t]*\\([ \\t]*(?P<q>@IDENT@)[ \\t]*,[ \\t]*(?P<m>(?P<a>@IDENT@)->@IDENT@)[ \\t]*\\)[ \\t]*;?(?![\\s\\S]*(?<![\\w.>])(?:(?P=a)[ \\t]*(?:=(?!=)|\\+\\+|--|[-+]=)|(?:\\+\\+|--)[ \\t]*(?P=a)\\b(?![ \\t]*->)))",
+      "nearest": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<zero>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\Z"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse|:)\\s*\\Z|\\bgoto\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q",
+              "a"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "declare": "u32 base__{q}; u16 **slot__{q};",
+      "replace": "{lead}{ u16 **s = &{g}; base__{q} = {same:bank}; {p} = ({same:ty} *)*s; }\n{lead}if ({p}) { {p} = ({same:ty} *)(u32)*(u16 *){p}; if ((u32){p} & 0x10000) {g} = 0; {p} = ({same:ty} *)((u32){p} + base__{q}); }\n{lead}slot__{q} = &{m}; {q} = ({same:ty} *)*slot__{q};\n{lead}if ({q}) { {q} = ({same:ty} *)(u32)*(u16 *){q}; if ((u32){q} & 0x10000) do { *slot__{q} = (u16 *){zero}; } while (0); {q} = ({same:ty} *)((u32){q} + base__{q}); }"
+    },
+    {
+      "required": true,
+      "match": "(?<![\\w.>])(?P<set1>@SAME:set@)(?P<head>[ \\t]*\\([^;{}]*?(?<![\\w.>&]))(?P<m1>@SAME:m@)(?P<rest>[^;{}]*)\\)[ \\t]*;",
+      "nearest": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<zero>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": ",[ \\t]*{m1}[ \\t]*\\)"
+          }
+        }
+      ],
+      "replace": "{set1}__zero{head}*slot__{same:q}{rest}, {zero});"
+    },
+    {
+      "required": true,
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<m2>@SAME:m@)[ \\t]*\\)(?P<gap>\\s*)(?P<set2>@SAME:set@)(?P<args>[ \\t]*\\([^;{}]*)\\)[ \\t]*;",
+      "nearest": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<zero>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": ",[ \\t]*{m2}[ \\t]*\\)"
+          }
+        }
+      ],
+      "replace": "if (*slot__{same:q}){gap}{set2}__zero{args}, {zero});"
+    }
+  ],
+  "children": {
+    "all": "thumb_macro_resolve_pair_dead_store_tests",
+    "require_all_sites": true
+  }
+}

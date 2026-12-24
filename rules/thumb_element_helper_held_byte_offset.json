@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "thumb_element_helper_held_byte_offset",
+  "description": "An array of pointers reached twice at one index through a `static inline` helper that indexes it (`it = *Slot(o->list, i); ... *Slot(o->list, i) = 0;`): the byte offset is computed once into a local and both accesses go through a helper that adds it to the array's address (`off = i * 4; it = *Slot__at(o->list->items, off);`), as the target keeps the scaled index in a register across the call between them. The index must not change between the two. A GBA list walker, old_agbcc -mthumb-interwork -O2: 285 -> 70 after thumb_global_read_and_store_through_one_local, then 10 with thumb_constant_argument_forwarding_inline and 0 with thumb_handle_resolve_bit16_zero_base.",
+  "families": [
+    "thumb_element_helper_held_byte_offset"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<def>^[ \\t]*static\\s+(?:__)?inline(?:__)?\\s+(?P<t>(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*)[ \\t]*\\*[ \\t]*)(?P<f>@IDENT@)(?P<rest>[ \\t]*\\([ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*(?P<l>@IDENT@)[ \\t]*,[ \\t]*(?:u32|s32|int)[ \\t]+(?P<n>@IDENT@)[ \\t]*\\)\\s*\\{\\s*return[ \\t]*&[ \\t]*(?P=l)[ \\t]*->[ \\t]*(?P<arr>@IDENT@)[ \\t]*\\[[ \\t]*(?P=n)[ \\t]*\\][ \\t]*;\\s*\\})",
+      "replace": "{def}{f}{rest}\nstatic inline {t}*{f}__at({t}*array, u32 offset) { return ({t}*)((u32)array + offset); }"
+    },
+    {
+      "required": true,
+      "match": "(?<=[;{}])(?P<gap>\\s*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<f1>@SAME:f@)[ \\t]*\\([ \\t]*(?P<b1>[\\w>-]+)[ \\t]*,[ \\t]*(?P<i>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{f1}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "declare": "u32 offset__{f1};",
+      "replace": "{gap}offset__{f1} = {i} * 4; {x} = *{f1}__at({b1}->{same:arr}, offset__{f1});"
+    },
+    {
+      "required": true,
+      "match": "\\*[ \\t]*(?P<f2>@SAME:f@)[ \\t]*\\([ \\t]*(?P<b2>[\\w>-]+)[ \\t]*,[ \\t]*(?P<i2>@SAME:i@)[ \\t]*\\)",
+      "nearest": "(?<=[;{}])\\s*@IDENT@[ \\t]*=[ \\t]*\\*[ \\t]*{f2}[ \\t]*\\([ \\t]*[\\w>-]+[ \\t]*,[ \\t]*(?P<held>{i2})[ \\t]*\\)[ \\t]*;",
+      "replace": "*{f2}__at({b2}->{same:arr}, offset__{f2})"
+    }
+  ],
+  "children": {
+    "all": "thumb_element_helper_held_byte_offset"
+  }
+}

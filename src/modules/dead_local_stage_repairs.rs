@@ -1,6 +1,7 @@
 //! dead_local_stage_repairs.py: an operand staged in a local that is dead at the statement. Complete.
 use super::csource::{blank, find, index_mentions, source_output_limit, spread_candidate_indices as spread, strip};
 use super::global_pointer_run_repairs::{blocks as blocks_of, statements};
+use super::integer_lifetime_repairs::goto_loops;
 use super::pattern_repairs::{close, close_paren, group, lstrip, re, re_m, rstrip, slice, slice_from, span};
 use super::product_operand_reuse_repairs::{binary_operators, compound, strip_side};
 use super::{cs, rx};
@@ -25,6 +26,11 @@ fn mentions(text: &[char], name: &str, lo: usize, hi: usize) -> Vec<usize> {
 
 fn is_write(text: &[char], start: usize, end: usize) -> bool {
     let after = slice(text, end, end + 400);
+    // `if (c) x = 1;` writes x only sometimes
+    let lead = rstrip(slice(text, start.saturating_sub(60), start));
+    if !(matches!(lead.last(), None | Some(';' | '{' | '}' | ':')) || re(r"\bfor\s*\(\Z").search(lead, 0).is_some()) {
+        return false;
+    }
     let assigned = re(r"\s*=(?!=)\s*([^;]*);").match_at(after, 0);
     let before = strip(slice(text, start.saturating_sub(2), start));
     let Some(assigned) = assigned else { return false };
@@ -45,7 +51,12 @@ fn block_of(blocks: &[(usize, usize)], position: usize) -> Option<(usize, usize)
     best
 }
 
-fn covered(clean: &[char], blocks: &[(usize, usize)], name: &str, sequence: &[usize]) -> bool {
+/// Where control can come in from elsewhere: each label, `case` and `default`.
+fn entries(clean: &[char]) -> Vec<usize> {
+    re(r"(?<=[;{}:])\s*(?:case\b[^:;{}]*|[A-Za-z_]\w*\s*):(?!:)").find_all(clean).iter().map(|m| m[0].unwrap()).collect()
+}
+
+fn covered(clean: &[char], blocks: &[(usize, usize)], entries: &[usize], name: &str, sequence: &[usize]) -> bool {
     let word = re(&format!(r"(?<![\w.>]){name}\b"));
     let mut writes = vec![];
     for &position in sequence {
@@ -54,15 +65,17 @@ fn covered(clean: &[char], blocks: &[(usize, usize)], name: &str, sequence: &[us
             writes.push(position);
             continue;
         }
-        if !writes.iter().any(|&w| matches!(block_of(blocks, w), Some(b) if b.0 <= position && position < b.1)) {
+        if !writes.iter().any(|&w| matches!(block_of(blocks, w), Some(b) if b.0 <= position && position < b.1)
+            && !entries.iter().any(|&e| w < e && e <= position)) {
             return false;
         }
     }
     true
 }
 
+/// The loops of a body, as the spans between their braces, and from the label to the jump for one a `goto` makes.
 pub fn loops_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize)> {
-    let mut result = vec![];
+    let mut result = goto_loops(clean, opening, end);
     let region = slice(clean, opening, end);
     for lp in re(r"\b(?:do|while|for)\b").find_all(region) {
         let mut at = opening + lp[1].unwrap();
@@ -91,19 +104,47 @@ pub fn loops_of(clean: &[char], opening: usize, end: usize) -> Vec<(usize, usize
 
 #[allow(clippy::too_many_arguments)]
 pub fn dead(clean: &[char], end: usize, blocks: &[(usize, usize)], loops: &[(usize, usize)], name: &str, stop: usize, start: usize) -> bool {
-    dead_at(clean, blocks, loops, name, &mentions(clean, name, 0, end), stop, start)
+    dead_at(clean, blocks, &entries(&clean[..end.min(clean.len())]), loops, name, &mentions(clean, name, 0, end), stop, start)
 }
 
-fn dead_at(clean: &[char], blocks: &[(usize, usize)], loops: &[(usize, usize)], name: &str, occurrences: &[usize], stop: usize, start: usize) -> bool {
-    let later = &occurrences[occurrences.partition_point(|&p| p < stop)..];
-    let inner = loops.iter().filter(|lp| lp.0 <= start && start < lp.1).min_by_key(|lp| lp.1 - lp.0);
-    if let Some(lp) = inner {
-        let within = &later[..later.partition_point(|&p| p < lp.1)];
-        let wrap = &occurrences[occurrences.partition_point(|&p| p < lp.0)..occurrences.partition_point(|&p| p < start)];
-        covered(clean, blocks, name, &[within, wrap].concat()) && covered(clean, blocks, name, later)
-    } else {
-        covered(clean, blocks, name, later)
+/// A loop's span with what it runs on every pass besides its body: a `for`'s test and step, a `while`'s test, before or after.
+fn whole_loop(clean: &[char], (first, last): (usize, usize)) -> (usize, usize) {
+    if first == 0 || clean[first - 1] != '{' {
+        return (first, last);
     }
+    let head = rstrip(&clean[..first - 1]);
+    if head.last() == Some(&')') {
+        let mut depth = 0i32;
+        for at in (0..head.len()).rev() {
+            depth += (head[at] == ')') as i32 - (head[at] == '(') as i32;
+            if depth == 0 {
+                let is_for = rstrip(&head[..at]).ends_with(&['f', 'o', 'r']);
+                let begin = if is_for { head[at..].iter().position(|&c| c == ';').map_or(at, |p| at + p + 1) } else { at };
+                return (begin, last);
+            }
+        }
+        return (first, last);
+    }
+    let tail = slice(clean, last, clean.len());
+    let end = re(r"\}\s*while\s*(?=\()").match_at(tail, 0).and_then(|m| close_paren(clean, last + m[1].unwrap())).unwrap_or(last);
+    (first, end.max(last))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dead_at(clean: &[char], blocks: &[(usize, usize)], entries: &[usize], loops: &[(usize, usize)], name: &str, occurrences: &[usize], stop: usize, start: usize) -> bool {
+    let later = &occurrences[occurrences.partition_point(|&p| p < stop)..];
+    if !covered(clean, blocks, entries, name, later) {
+        return false;
+    }
+    // Every loop round the statement comes back to what stands before it, the outer ones too.
+    loops.iter().filter(|lp| lp.0 <= start && start < lp.1).all(|&lp| {
+        let (first, last) = whole_loop(clean, lp);
+        let within = &later[..later.partition_point(|&p| p < last)];
+        let wrap = &occurrences[occurrences.partition_point(|&p| p < first)..occurrences.partition_point(|&p| p < start)];
+        // A `continue` or a jump may reach the next pass without what is written further down.
+        let skips = re(r"\b(?:continue|goto\s+\w+)\s*;").find_all(slice(clean, stop, last)).iter().any(|m| stop + m[1].unwrap() != last);
+        covered(clean, blocks, entries, name, &if skips { wrap.to_vec() } else { [within, wrap].concat() })
+    })
 }
 
 fn spans_of(clean: &[char], hit: &[Option<usize>]) -> Vec<(usize, usize)> {
@@ -290,6 +331,7 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
     let pointers = find_all_names(&pointer_re, body, 1);
     let blocks = blocks_of(&clean, opening, end);
     let loops = loops_of(&clean, opening, end);
+    let entries = entries(&clean[..end]);
     let mut out = reuse_initialized_load(source, &clean, opening, end, &blocks, &integers);
     let index_key = format!("dead_local_stage.mentions\u{0}{}", txt(name));
     let mentions = crate::index::cached(source, &index_key, || {
@@ -325,7 +367,7 @@ pub fn variants(source: &[char], name: &[char]) -> Out {
                     let available = *availability[idx].get_or_insert_with(|| {
                         let at = occurrences.partition_point(|&p| p < start);
                         occurrences.get(at).is_none_or(|&p| p >= stop)
-                            && dead_at(&clean, &blocks, &loops, name, occurrences, stop, start)
+                            && dead_at(&clean, &blocks, &entries, &loops, name, occurrences, stop, start)
                     });
                     if available {
                         let stage = Stage { start, operand_start: a, operand_end: b, local: name, pointer: *pointer };
@@ -370,6 +412,27 @@ mod tests {
         let local = cs("old");
         let indexed = index_mentions(&source, [&local].into_iter());
         assert_eq!(indexed[local.as_slice()], mentions(&source, "old", 0, source.len()));
+    }
+
+    fn staged(body: &str) -> Vec<String> {
+        let source = format!("void f(s32 *o, s32 n) {{\n    s32 i;\n    s32 x;\n{body}}}\n");
+        variants(&cs(&source), &cs("f")).into_iter().map(|(_, t)| txt(&t)).filter(|t| t.contains("i = (") || t.contains("i = n")).collect()
+    }
+
+    #[test]
+    fn a_local_the_next_pass_reads_is_not_dead() {
+        let use_ = "x = o[0] + (n & 7);\n        o[1] = x;";
+        assert!(!staged(&format!("    i = 0;\n    o[2] = i;\n    {use_}\n")).is_empty());
+        for body in [
+            format!("    for (i = 0; i < 9; i++) {{\n        {use_}\n    }}\n"),
+            format!("    i = 0;\n    while (i < 9) {{\n        i++;\n        do {{\n            {use_}\n        }} while (o[3]);\n    }}\n"),
+            format!("    i = 0;\nloop_1:\n    if (i < 9) {{\n        i = i + 1;\n        {use_}\n        goto loop_1;\n    }}\n"),
+            format!("    i = 0;\n    while (n) {{\n        o[4] = i;\n        {use_}\n        if (o[3]) continue;\n        i = 2;\n    }}\n"),
+            format!("    i = 0;\n    {use_}\n    if (n) i = 1;\n    o[2] = i;\n"),
+            format!("    i = 0;\n    {use_}\n    switch (n) {{\n    case 1:\n        i = 1;\n        break;\n    case 2:\n        o[2] = i;\n    }}\n"),
+        ] {
+            assert!(staged(&body).is_empty(), "{body}{:?}", staged(&body));
+        }
     }
 
     #[test]
