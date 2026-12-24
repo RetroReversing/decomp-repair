@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "guarded_clamp_local_argument_ternary",
+  "description": "A global copied to a local, clamped by an `if`, and passed once to the next call (`v = D_X; if (v >= K) { v = L; } f(a, v, b);`) written as the choice in the argument, `f(a, !(D_X >= K) ? D_X : L, b);`: GCC then stores the stack arguments before it ahead of the branch and loads what follows after it (KMC GCC 2.7.2 -O2 -g HUD screen setup: 2495 -> 570, then call_argument_global_pair_late_load gives 0).",
+  "families": [
+    "guarded_clamp_local_argument_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<g>D_[0-9A-F]{8});\\n[ \\t]*if \\((?P=v) >= (?P<k>0x[0-9A-Fa-f]+U?|\\d+U?)\\) \\{\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+U?|\\d+U?);\\n[ \\t]*\\}\\n[ \\t]*(?P<call>@IDENT@\\((?:(?!\\b(?P=v)\\b)[^;{}()?])*, )(?P=v)(?P<post>(?=[,)])(?:(?!\\b(?P=v)\\b)[^;{}()?])*\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u32"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{lead}{call}!({g} >= {k}) ? {g} : {k2}{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<g>D_[0-9A-F]{8});\\n[ \\t]*if \\((?P=v) >= (?P<k>0x[0-9A-Fa-f]+U?|\\d+U?)\\) \\{\\n[ \\t]*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+U?|\\d+U?);\\n[ \\t]*\\}\\n[ \\t]*(?P<call>@IDENT@\\((?:(?!\\b(?P=v)\\b)[^;{}()?])*, )(?P=v)(?P<post>(?=[,)])(?:(?!\\b(?P=v)\\b)[^;{}()?])*\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{lead}{call}!({g} >= {k}) ? {g} : {k2}{post}"
+    }
+  ],
+  "children": {
+    "all": "guarded_clamp_local_argument_ternary"
+  }
+}

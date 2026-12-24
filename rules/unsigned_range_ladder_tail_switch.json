@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "unsigned_range_ladder_tail_switch",
+  "description": "m2c's unsigned range ladder ending a void function, `if ((u32) g >= A) { if ((u32) g < B) { X } else { if (g != C) { return; } Y } }`, written as the switch it was compiled from: `switch ((u32) g) { case A ... B - 1: X break; case C: Y break; }`. GCC lays a switch's compare tree out ahead of every arm (`sltiu 2; bnez; sltiu 4; bnez; li 5; beq; j`), the ladder branches round each arm (KMC GCC 2.7.2 -O2 -g HUD overlay: 2495 -> 1835).",
+  "families": [
+    "unsigned_range_ladder_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(u32\\) (?P<g>@IDENT@) >= (?P<a>\\d+)U?\\) \\{\\n[ \\t]*if \\(\\(u32\\) (?P=g) < (?P<b>\\d+)U?\\) \\{(?P<first>@BODY@)\\}\\s*else\\s*\\{\\s*if \\((?:\\(u32\\) )?(?P=g) != (?P<c>\\d+)U?\\) \\{\\s*return;\\s*\\}(?P<second>@BODY@)\\}\\s*\\}(?=\\s*\\}\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "first",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "second",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}switch ((u32) {g}) {\n{lead}case {a} ... {b} - 1:{first}    break;\n{lead}case {c}:{second}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_range_ladder_tail_switch"
+  }
+}
