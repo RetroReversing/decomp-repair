@@ -304,6 +304,11 @@ pub fn variants(
 ) -> R<Vec<(String, Text)>> {
     let none: Vec<(String, Text)> = vec![];
     let asm: &[char] = asm.unwrap_or(&[]);
+    // The registers are MIPS's: for another processor nothing here can tell whether the target passes the argument, and a
+    // guess is another program (`setCmdByte(0)` became `setCmdByte(self, 0)` on a GBA game).
+    if arch.is_some_and(|a| a != &cs("mips")[..]) {
+        return Ok(none);
+    }
     let Some(span) = find(source, name) else { return Ok(none) };
     let clean = blank(source);
     let Some(opening) = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{') else { return Ok(none) };

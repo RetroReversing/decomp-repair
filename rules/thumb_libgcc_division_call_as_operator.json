@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_libgcc_division_call_as_operator",
+  "description": "A draft that calls libgcc's 32-bit division helpers by name (`x = __modsi3(a, 15);`), as m2c writes the target's `bl __modsi3`, with the C operator (`a % 15`). GCC knows its own division call is a const libcall, so gcse moves address loads across it and the values around it get other registers than across an ordinary call. The result keeps the type the helper is declared with (`__typeof__` of the call, which is never made). Only where the callee has libgcc's name: a stripped game's `sub_...` needs the app to name it first. All the calls in one child. A GBA menu, old_agbcc -mthumb-interwork -O2: 11942 -> 4640.",
+  "families": [
+    "thumb_libgcc_division_call_as_operator"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>__modsi3)[ \\t]*\\([ \\t]*(?P<a>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*,[ \\t]*(?P<b>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*\\)",
+      "replace": "((__typeof__({f}({a}, {b})))((s32)({a}) % (s32)({b})))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>__divsi3)[ \\t]*\\([ \\t]*(?P<a>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*,[ \\t]*(?P<b>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*\\)",
+      "replace": "((__typeof__({f}({a}, {b})))((s32)({a}) / (s32)({b})))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>__umodsi3)[ \\t]*\\([ \\t]*(?P<a>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*,[ \\t]*(?P<b>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*\\)",
+      "replace": "((__typeof__({f}({a}, {b})))((u32)({a}) % (u32)({b})))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>__udivsi3)[ \\t]*\\([ \\t]*(?P<a>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*,[ \\t]*(?P<b>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*\\)",
+      "replace": "((__typeof__({f}({a}, {b})))((u32)({a}) / (u32)({b})))"
+    }
+  ],
+  "children": {
+    "all": "thumb_libgcc_division_call_as_operator"
+  }
+}

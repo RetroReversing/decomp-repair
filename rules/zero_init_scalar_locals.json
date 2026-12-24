@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "zero_init_scalar_locals",
-  "description": "Uninitialised integer locals declared with `= 0` (`s32 max; u32 i;` -> `s32 max = 0; u32 i = 0;`), all of the function's own (indented four spaces) at once. The dead stores are removed again, but old_agbcc runs gcse with them still there: the size of its expression hash table follows the count of insns, the table's order gives the registers gcse makes their numbers, and reload gives the spilled ones their stack slots in number order. A target whose frame has the right size and the right instructions with three slots rotated among a reloaded pointer, a shifted value and a flag word is one dead store count away. GBA old_agbcc -mthumb-interwork -O2, a 286-instruction sound-engine buffer size function: 608 -> 0 with four locals initialised (three dead stores are enough, one or two change nothing). A local that is read is read only after its own assignment, so the program is unchanged.",
+  "description": "Uninitialised integer locals declared with `= 0` (`s32 max; u32 i;` -> `s32 max = 0; u32 i = 0;`), all of the function's own (indented four spaces) at once. The dead stores are removed again, but old_agbcc runs gcse with them still there: the size of its expression hash table follows the count of insns, the table's order gives the registers gcse makes their numbers, and reload gives the spilled ones their stack slots in number order. A target whose frame has the right size and the right instructions with three slots rotated among a reloaded pointer, a shifted value and a flag word is one dead store count away. GBA old_agbcc -mthumb-interwork -O2, a 286-instruction sound-engine buffer size function: 608 -> 0 with four locals initialised (three dead stores are enough, one or two change nothing). Only a local that is assigned before every read is initialised, so the program is unchanged: one the draft reads uninitialised stands for a register the target never set (`saved_reg_r4`), and zeroed it would store through address 0.",
   "families": [
     "zero_init_scalar_locals"
   ],
@@ -12,7 +12,12 @@
   "sites": [
     {
       "match": "^(?P<lead>    )(?P<type>u8|s8|u16|s16|u32|s32|int|unsigned int)[ \\t]+(?P<name>@IDENT@);[ \\t]*$",
-      "replace": "{lead}{type} {name} = 0;"
+      "replace": "{lead}{type} {name} = 0;",
+      "where": [
+        {
+          "never_read_after": "name"
+        }
+      ]
     }
   ],
   "children": {

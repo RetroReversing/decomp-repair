@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_argument_forwarding_inline",
+  "description": "A call with a local first and a fixed address second (`release(it, 0x03003E30)`) made through a `static inline` that only forwards its two parameters: the arguments go through the inline's own pseudos, so the literal is loaded after the first argument is copied into r0 (`adds r0, r4, #0; ldr r1, =K`) where a direct call loads it first. The first such call of the function, when the file declares the callee with two parameters. A GBA list walker, old_agbcc -mthumb-interwork -O2: 310 -> 250 alone, 70 -> 10 beside thumb_element_helper_held_byte_offset.",
+  "families": [
+    "thumb_constant_argument_forwarding_inline"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "ldr"
+          ],
+          "arg0": "r1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)(?P<args>[ \\t]*\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*0[xX]0?[2-9A-Fa-f][0-9A-Fa-f]{6}[ \\t]*\\))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>])[A-Za-z_]\\w*[ \\t]*\\([ \\t]*[A-Za-z_]\\w*[ \\t]*,[ \\t]*0[xX]0?[2-9A-Fa-f][0-9A-Fa-f]{6}[ \\t]*\\)"
+          }
+        }
+      ],
+      "replace": "{f}__forward{args}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<ext>[ \\t]*(?:extern[ \\t]+)?)(?P<ret>(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+[ \\t]*|[ \\t]+))(?P<f2>@SAME:f@)[ \\t]*\\([ \\t]*(?P<p1>(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+)?)(?:[ \\t]*\\b@IDENT@)?[ \\t]*,[ \\t]*(?P<p2>(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+)?)(?:[ \\t]*\\b@IDENT@)?[ \\t]*\\)[ \\t]*;",
+      "replace": "{ext}{ret}{f2}({p1}, {p2});\nstatic inline {ret}{f2}__forward({p1} first, {p2} second) { return {f2}(first, second); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_argument_forwarding_inline"
+  }
+}

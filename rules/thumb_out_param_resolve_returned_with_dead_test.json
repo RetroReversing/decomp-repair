@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "thumb_out_param_resolve_returned_with_dead_test",
+  "description": "A handle resolved by a `static inline` helper that hands the pointer back through an out parameter (`gs(&a->link, &G, &e);`): the helper returns it instead (`*&e = gs__returned(slot, &G);`, the local still a stack home its address was taken for), with the never-true bit 16 test between the halfword load and the add that keeps the offset in the handle's own register (`ldrh r1, [r1]; adds r1, r1, r0` for our `ldrh r2, [r1]; adds r1, r2, r0`), and the handle's address goes into a local that the last later read of the handle goes through. The test ends cse's path, so a constant the code before the call shared with the code after it is held in a local too (a mask in `|=`, a literal an integer local already has). All in one child: each part alone is far worse. GBA object code, old_agbcc -mthumb-interwork -O2: 10 -> 0 on two functions, one with the constants and one without.",
+  "families": [
+    "thumb_out_param_resolve_returned_with_dead_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<def>[ \\t]*static\\s+(?:__)?inline(?:__)?)\\s+void\\s+(?P<f>@IDENT@)[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\*[ \\t]*(?P<s>@IDENT@)[ \\t]*,[ \\t]*u32[ \\t]*\\*[ \\t]*(?P<k>@IDENT@)[ \\t]*,[ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\*[ \\t]*(?P<o>@IDENT@)[ \\t]*\\)\\s*\\{\\s*u16[ \\t]*\\*[ \\t]*(?P<h>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P=s)[ \\t]*;\\s*u32[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P=k)[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=h)[ \\t]*\\)\\s*\\{?\\s*(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;\\s*\\}?\\s*(?:(?P=s)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*;\\s*\\*[ \\t]*(?P=o)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=s)|\\*[ \\t]*(?P=o)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h))[ \\t]*;\\s*\\}(?![\\s\\S]*\\b(?P=f)\\b)",
+      "replace": "{def} {t} *{f}__returned(u16 **{s}, u32 *{k}) {\n    u16 *{h} = *{s};\n    u32 {b} = *{k};\n    if ({h}) {\n        {h} = (u16 *)(u32)*{h};\n        if ((u32){h} & 0x10000) {h} = 0;\n        {h} = (u16 *)((u32){h} + {b});\n    }\n    {s} = (u16 **){h};\n    return ({t} *){s};\n}"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<f2>@SAME:f@)[ \\t]*\\([ \\t]*&[ \\t]*(?P<m>(?:(?P<a>@IDENT@)->)?@IDENT@)[ \\t]*,[ \\t]*(?P<g>&[ \\t]*@IDENT@)[ \\t]*,[ \\t]*&[ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b@SAME:f@\\b)(?![\\s\\S]*(?<![\\w.>])(?:(?P=a)[ \\t]*(?:=(?!=)|\\+\\+|--|[-+]=)|(?:\\+\\+|--)[ \\t]*(?P=a)\\b(?![ \\t]*->)))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\Z"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse|:)\\s*\\Z|\\bgoto\\b|\\b{f2}\\b"
+          }
+        }
+      ],
+      "declare": "u16 **slot__{f2};",
+      "replace": "{lead}slot__{f2} = &{m};\n{lead}*&{v} = {f2}__returned(slot__{f2}, {g});"
+    },
+    {
+      "required": true,
+      "match": "(?<![\\w.>&*])(?P<q>@SAME:m@)(?=[ \\t]*\\))(?![\\s\\S]*(?<![\\w.>])@SAME:m@(?![\\w\\[]))",
+      "where": [
+        {
+          "body_before": {
+            "has": "&[ \\t]*{q}[ \\t]*,"
+          }
+        }
+      ],
+      "replace": "*slot__{same:f}"
+    },
+    {
+      "companion": true,
+      "match": "(?P<or>\\|=[ \\t]*)(?P<n>0[xX][0-9A-Fa-f]{3,8})[ \\t]*;(?=[\\s\\S]*\\b@SAME:f@\\b[\\s\\S]*\\|=[ \\t]*(?P=n)[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\Z"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse|:)[^;{}]*\\Z|\\bgoto\\b|\\|=[ \\t]*{n}[ \\t]*;"
+          }
+        }
+      ],
+      "declare": "s32 mask__{n};",
+      "replace": "{or}(mask__{n} = {n});"
+    },
+    {
+      "companion": true,
+      "match": "(?P<or2>\\|=[ \\t]*)(?P<n2>@SAME:n@)[ \\t]*;",
+      "replace": "{or2}mask__{n2};"
+    },
+    {
+      "companion": true,
+      "match": "(?P<to>(?:->|\\.)[ \\t]*@IDENT@[ \\t]*=[ \\t]*)(?P<w>0[xX](?:[1-7][0-9A-Fa-f]|[1-9A-Fa-f])|[1-9]|[1-9][0-9])[ \\t]*;",
+      "nearest": "^[ \\t]*(?P<kept>@IDENT@)[ \\t]*=[ \\t]*{w}[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "kept",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\([ \\t]*&[ \\t]*(?:[A-Za-z_]\\w*->)?[A-Za-z_]\\w*[ \\t]*,[ \\t]*&[ \\t]*[A-Za-z_]\\w*[ \\t]*,[ \\t]*&[ \\t]*[A-Za-z_]\\w*[ \\t]*\\)[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "{to}{kept};"
+    }
+  ],
+  "children": {
+    "all": "thumb_out_param_resolve_returned_with_dead_test"
+  }
+}

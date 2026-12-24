@@ -39,6 +39,18 @@ pub fn changed(name: &str, text: &[char]) -> bool {
     )
 }
 
+/// Whether reading `expression` again is another access: it names something the file declares or defines as volatile, or a
+/// hardware register.
+pub fn volatile_read(clean: &[char], expression: &[char]) -> bool {
+    const WORD: &str = r"\b(?:volatile|v[us](?:8|16|32|64))\b";
+    has(WORD, expression)
+        || re(r"(?<!\w)[A-Za-z_]\w*").find_all(expression).iter().any(|m| {
+            let name = st(&expression[m[0].unwrap()..m[1].unwrap()]);
+            name.starts_with("REG_")
+                || re_m(&format!(r"{WORD}[^;(){{}}\n]*\b{name}\b|^[ \t]*#[ \t]*define[ \t]+{name}\b[^\n]*{WORD}")).search(clean, 0).is_some()
+        })
+}
+
 /// `(start, stop, local, expression start, expression end)`.
 type Assignment = (usize, usize, Text, usize, usize);
 
@@ -169,7 +181,7 @@ pub fn variants(source: &[char], name: &[char], limit: usize) -> Vec<(Text, Text
         }
         let uses: Vec<usize> = re(&format!(r"\b{l}\b")).find_all(body).iter().map(|h| end + h[0].unwrap()).collect();
         let needed = if literal.match_at(&expression, 0).is_some() { 1 } else { 2 };
-        if uses.len() < needed {
+        if uses.len() < needed || volatile_read(clean, &expression) {
             continue;
         }
         let edits: Vec<Vec<Edit>> = uses.iter().map(|&u| vec![(u, u + local.len(), spelled(clean, u, local.len(), &expression))]).collect();
@@ -368,6 +380,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_volatile_read_is_not_made_again() {
+        let source = |ty: &str| cs(&format!("extern {ty} D_03000B38;\nvoid f(void) {{\n    u8 cur = D_03000B38;\n    if (cur == 0)\n        g(cur);\n}}\n"));
+        assert_eq!(variants(&source("u8"), &cs("f"), 8).len(), 3);
+        for ty in ["volatile u8", "vu8", "u8 volatile"] {
+            assert!(variants(&source(ty), &cs("f"), 8).is_empty(), "{ty}");
+        }
+        let register = cs("#define KEYS (*(vu16 *)0x04000130)\nvoid f(void) {\n    u16 k = KEYS;\n    g(k);\n    h(k);\n}\n");
+        assert!(variants(&register, &cs("f"), 8).is_empty());
+    }
 
     #[test]
     fn every_use_is_offered_when_there_are_more_uses_than_the_limit() {
