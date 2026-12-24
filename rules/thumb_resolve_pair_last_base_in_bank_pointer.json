@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_pair_last_base_in_bank_pointer",
+  "description": "Two calls of the file's own `static inline` handle resolver on the same relocation base, the second reached only through the first, where the target loads the second base over the pointer to it (`ldr r4, [r4]`): both are written out with one function-level pointer to the base, and the second resolve, its last reader, loads the base into that pointer (`bank = (u32 *)*bank;`). A GBA scene loop (old_agbcc -mthumb-interwork -O2): 25 -> 15.",
+  "families": [
+    "thumb_resolve_pair_last_base_in_bank_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead1>[ \\t]*)(?P<r1>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>@IDENT@)[ \\t]*\\([ \\t]*(?P<slot1>(?:\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&?[ \\t]*@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*,[ \\t]*(?P<bank1>(?:\\([ \\t]*u32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&?[ \\t]*@IDENT@)[ \\t]*\\)[ \\t]*;(?P<mid>[^{}]*(?:\\{[^{}]*\\}[ \\t\\n]*(?:else[ \\t\\n]*)?)?\\{?[^{}]*?\\n)(?P<lead2>[ \\t]*)(?P<r2>@IDENT@)[ \\t]*=[ \\t]*(?P<f2>@IDENT@)[ \\t]*\\([ \\t]*(?P<slot2>(?:\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&?[ \\t]*@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*,[ \\t]*(?P<bank2>(?:\\([ \\t]*u32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&?[ \\t]*@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f1",
+            "definition": "\\(u16 \\*\\*(?P<s>\\w+), u32 \\*(?P<k>\\w+)\\) \\{ u16 \\*(?P<e>\\w+); u32 (?P<b>\\w+); (?P=e) = \\*(?P=s); (?:do \\{ )?(?P=b) = \\*(?P=k);(?: \\} while \\(0\\);)? if \\((?P=e)(?: != (?:0|NULL))?\\) (?:(?P=e) = \\(u16 \\*\\)\\((?:\\(u32\\))?\\*(?P=e) \\+ (?P=b)\\);|\\{ (?P=e) = \\(u16 \\*\\)\\(u32\\)\\*(?P=e);(?: if \\((?:\\(u16\\))?\\(u32\\)(?P=e) & 0x10000\\) (?:(?P=e)|(?P=b)) = 0;)? (?P=e) = \\(u16 \\*\\)\\(\\(u32\\)(?P=e) \\+ (?P=b)\\); \\}) return (?:\\(\\w[\\w ]*\\*\\) ?)?(?P=e); \\}"
+          }
+        },
+        {
+          "helper_like": {
+            "group": "f2",
+            "definition": "\\(u16 \\*\\*(?P<s>\\w+), u32 \\*(?P<k>\\w+)\\) \\{ u16 \\*(?P<e>\\w+); u32 (?P<b>\\w+); (?P=e) = \\*(?P=s); (?:do \\{ )?(?P=b) = \\*(?P=k);(?: \\} while \\(0\\);)? if \\((?P=e)(?: != (?:0|NULL))?\\) (?:(?P=e) = \\(u16 \\*\\)\\((?:\\(u32\\))?\\*(?P=e) \\+ (?P=b)\\);|\\{ (?P=e) = \\(u16 \\*\\)\\(u32\\)\\*(?P=e);(?: if \\((?:\\(u16\\))?\\(u32\\)(?P=e) & 0x10000\\) (?:(?P=e)|(?P=b)) = 0;)? (?P=e) = \\(u16 \\*\\)\\(\\(u32\\)(?P=e) \\+ (?P=b)\\); \\}) return (?:\\(\\w[\\w ]*\\*\\) ?)?(?P=e); \\}"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "bank1",
+            "of": [
+              "bank2"
+            ]
+          }
+        },
+        {
+          "body_through": {
+            "has": "{f1}[ \\t]*\\([^;]*;(?:(?!\\b(?:for|while|goto|switch|case|default)\\b|(?<=\\w):)[\\s\\S])*\\b{f2}[ \\t]*\\([^;]*;\\Z"
+          }
+        }
+      ],
+      "declare": "u32 *bank_;",
+      "replace": "{pre}{lead1}{\n{lead1}    u16 *entry_;\n{lead1}    u32 base_;\n{lead1}    u16 **slot_ = {slot1};\n{lead1}    bank_ = {bank1};\n{lead1}    entry_ = *slot_;\n{lead1}    do { base_ = *bank_; } while (0);\n{lead1}    if (entry_) entry_ = (u16 *)((u32)*entry_ + base_);\n{lead1}    {r1} = entry_;\n{lead1}}{mid}{lead2}{\n{lead2}    u16 *entry_;\n{lead2}    u16 **slot_ = {slot2};\n{lead2}    entry_ = *slot_;\n{lead2}    bank_ = (u32 *)*bank_;\n{lead2}    if (entry_) {\n{lead2}        entry_ = (u16 *)(u32)*entry_;\n{lead2}        if ((u16)(u32)entry_ & 0x10000) entry_ = 0;\n{lead2}        entry_ = (u16 *)((u32)entry_ + (u32)bank_);\n{lead2}    }\n{lead2}    {r2} = entry_;\n{lead2}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_resolve_pair_last_base_in_bank_pointer",
+      "max": 4
+    }
+  }
+}

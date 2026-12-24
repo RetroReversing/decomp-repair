@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_dead_bit16_test_parameter_copy",
+  "description": "A heap handle resolved in place in a record pointer, load and add as two statements, with or without the dead bit 16 test between them (thumb_dead_bit16_test_other_local): the test's body clears the function's copy of a pointer (`T *self = actor;`). The loaded halfword is never above 0xFFFF, so nothing is cleared, but the reference moves the copy's priority in old_agbcc and the load stays in the handle's register (`ldrh r7, [r7]; adds r7, r7, r0`). A GBA object's walk state (old_agbcc -mthumb-interwork -O2): 10 -> 0, where clearing the handle or the base gives 100.",
+  "families": [
+    "thumb_dead_bit16_test_parameter_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}][ \\t\\n]*)(?P<load>(?P<h>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*;)(?P<gap>[ \\t\\n]*)(?:if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\([ \\t]*u32[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*&[ \\t]*0x10000[ \\t]*\\)[ \\t]*@IDENT@[ \\t]*=[ \\t]*0[ \\t]*;[ \\t\\n]*)?(?P<sum>(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:u8|char)[ \\t]*\\*|u32|s32)[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?:\\([ \\t]*[us]32[ \\t]*\\)[ \\t]*)?(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;)",
+      "nearest": "^[ \\t]+(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*(?P<self>@IDENT@)[ \\t]*=[ \\t]*(?P<from>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "self",
+            "from": [
+              "h",
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{load}{gap}if ((u16)(u32){h} & 0x10000) {self} = 0;{gap}{sum}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_dead_bit16_test_parameter_copy",
+      "max": 4
+    }
+  }
+}

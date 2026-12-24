@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "thumb_dead_bit16_test_other_local",
+  "description": "A heap handle resolved in place in a record pointer (`p = (T *)(u32)*(u16 *)p; if ((u32)p & 0x10000) p = 0; p = (T *)((u8 *)p + base);`): the test is never true, since p was just loaded from a halfword, but which local its body clears counts as a reference in old_agbcc's allocator. Clearing the relocation base instead of the handle (or the handle instead of the base) swaps the registers of the handle and the longer-lived value beside it; a split load and add without the test gets it, clearing the base. thumb_handle_resolve_bit16_zero_base is the same for a `u16 *` handle. A GBA object's state chooser (old_agbcc -mthumb-interwork -O2): 55 -> 0.",
+  "families": [
+    "thumb_dead_bit16_test_other_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}][ \\t\\n]*)(?P<load>(?P<h>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*;)(?P<gap>[ \\t\\n]*)(?P<test>if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\([ \\t]*u32[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*&[ \\t]*0x10000[ \\t]*\\)[ \\t]*)(?P=h)[ \\t]*=[ \\t]*0[ \\t]*;(?P<gap2>[ \\t\\n]*)(?P<sum>(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:u8|char)[ \\t]*\\*|u32|s32)[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?:\\([ \\t]*[us]32[ \\t]*\\)[ \\t]*)?(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{load}{gap}{test}{base} = 0;{gap2}{sum}"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t\\n]*)(?P<load>(?P<h>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*;)(?P<gap>[ \\t\\n]*)(?P<test>if[ \\t]*\\([ \\t]*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\([ \\t]*u32[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*&[ \\t]*0x10000[ \\t]*\\)[ \\t]*)(?P<other>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<gap2>[ \\t\\n]*)(?P<sum>(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:u8|char)[ \\t]*\\*|u32|s32)[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?:\\([ \\t]*[us]32[ \\t]*\\)[ \\t]*)?(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "other",
+            "of": [
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{load}{gap}{test}{h} = 0;{gap2}{sum}"
+    },
+    {
+      "match": "(?P<pre>[;{}][ \\t\\n]*)(?P<load>(?P<h>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*;)(?P<gap>[ \\t\\n]*)(?P<sum>(?P=h)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:u8|char)[ \\t]*\\*|u32|s32)[ \\t]*\\)[ \\t]*(?P=h)[ \\t]*\\+[ \\t]*(?:\\([ \\t]*[us]32[ \\t]*\\)[ \\t]*)?(?P<base>@IDENT@)[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{pre}{load}{gap}if ((u16)(u32){h} & 0x10000) {base} = 0;{gap}{sum}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_dead_bit16_test_other_local",
+      "max": 4
+    }
+  }
+}

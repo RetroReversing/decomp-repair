@@ -1381,3 +1381,43 @@ fn a_loops_address_index_and_position_are_written_as_the_target_works_them_out()
     assert_eq!(applied("ido_loop_element_address_as_pointer_sum", source, asm)[0].1, source.replace("i, &D_10[i]", "i, D_10 + i"));
     assert!(applied("ido_loop_element_address_as_pointer_sum", source, "jal g\n").is_empty());
 }
+
+#[test]
+fn helper_like_reads_the_called_helper() {
+    let rule = with_sites(r#"{"match": "(?P<f>\\w+)\\((?P<a>\\w+)\\);", "where": [{"helper_like": {"group": "f", "definition": "\\(s32 (?P<x>\\w+)\\) \\{ G = (?P=x) \\+ (?P<k>\\w+); \\}"}}], "replace": "G = {a} + {type_of:k};"}"#);
+    let run = |helper: &str| only_child(&rule, &format!("extern s32 G;\n{helper}\nvoid f(s32 v) {{\n    set(v);\n}}\n"), "");
+    let out = run("static inline void set(s32 n)\n{\n    /* adds */\n    G = n + K;\n}").expect("a helper with that body");
+    assert!(out.contains("    G = v + K;\n"), "{out}");
+    // another body, more after it, not a helper of the file, only declared, and a literal the squeezed text would hide
+    for helper in [
+        "static inline void set(s32 n) { G = n - K; }",
+        "static inline void set(s32 n) { G = n + K; G++; }",
+        "static inline void set(s32 n, s32 m) { G = n + K; }",
+        "void set(s32 n) { G = n + K; }",
+        "static void set(s32 n);",
+        "static inline void set(s32 n) { G = n + K; \"x\"; }",
+    ] {
+        assert!(run(helper).is_none(), "{helper}");
+    }
+    refused(&with_site(r#"{"where": [{"helper_like": {"group": "nope", "definition": "x"}}]}"#), "helper_like");
+    refused(&with_site(r#"{"where": [{"helper_like": {"group": "v"}}]}"#), "helper_like");
+}
+
+#[test]
+fn a_steady_read_is_written_out_only_while_the_member_stays() {
+    let rule = with_sites(r#"{"match": "^[ \\t]*(?P<t>\\w+) = (?P<e>\\w+->\\w+);[ \\t]*\\n", "replace": "", "inline_reads": {"local": "t", "value": "e", "steady": true}, "drop_unused": ["t"]}"#);
+    let run = |between: &str, tail: &str| {
+        only_child(&rule, &format!("#define BIT(p) ((p)->b >> 3)\n#define CLR(p) ((p)->fl = 0)\nvoid f(Obj *p, s32 *q) {{\n    s32 t;\n    s32 n;\n    t = p->fl;\n    if (t & 1) {{\n{between}    }}\n    if (t & 2) p->a = 1;\n{tail}}}\n"), "")
+    };
+    let out = run("        if (BIT(p)) p->a = 0;\n        n = 0;\n        { u32 v = BIT(p); p->c = v; }\n        n++;\n        p->c--;\n", "    g(p);\n    p->fl = 0;\n").expect("only other members are stored");
+    assert!(out.contains("    if (p->fl & 1) {\n") && out.contains("    if (p->fl & 2) p->a = 1;\n") && !out.contains("s32 t;"), "{out}");
+    // a call, a macro that stores, the member itself, a store through a pointer or an index, the record changed
+    for between in ["        g(p);\n", "        CLR(p);\n", "        p->fl = 0;\n", "        p->fl |= 4;\n", "        n = p->fl++;\n", "        ++p->fl;\n", "        if (n) n = 0; else ++p->fl;\n", "        *q = 0;\n", "        q[1] = 0;\n", "        ++*q;\n", "        p->fn->go();\n", "        (*p->go)(p);\n", "        p = 0;\n"] {
+        assert!(run(between, "").is_none(), "{between}");
+    }
+    // a store after the last read, which a loop's next pass comes after
+    let looped = "void f(Obj *p) {\n    s32 t;\n    t = p->fl;\n    while (p->n) {\n        if (t & 1) p->a = 1;\n        p->fl = 0;\n    }\n}\n";
+    assert!(only_child(&rule, looped, "").is_none());
+    assert!(only_child(&rule, &looped.replace("p->fl = 0", "p->n = 0"), "").is_some());
+    refused(&with_site(r#"{"inline_reads": {"local": "v", "value": "v", "steady": false}}"#), "inline_reads");
+}

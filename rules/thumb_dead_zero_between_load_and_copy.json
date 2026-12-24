@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_dead_zero_between_load_and_copy",
+  "description": "A member loaded into one local and copied into another by the next statement (`t = o->m; q = (T *)t;`) where the target keeps the load in t's register and copies it (`ldr r0, [r0]; adds r6, r0, #0x0`) and ours the other way round: old_agbcc's cse swaps the destinations of a load and the copy right after it when the copy lives longer. Any statement between them that is deleted later stops it: here an integer local the function sets again before it reads it is cleared. A GBA object's state (old_agbcc -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "thumb_dead_zero_between_load_and_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\([^;()]*\\*[ \\t]*\\))[ \\t]*(?P=t)[ \\t]*;",
+      "spare_local": {
+        "as": "z",
+        "type": "s32|u32|int"
+      },
+      "replace": "{lead}{t} = {src};\n{lead2}{z} = 0;\n{lead2}{q} = {cast}{t};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_dead_zero_between_load_and_copy",
+      "max": 4
+    }
+  }
+}

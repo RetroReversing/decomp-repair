@@ -31,6 +31,9 @@
 //! longer needs there (`spare_local`), the guard `{"inside_loop": true}` asks that the site is in a loop's body, and
 //! `"children": {"cross": {"family", "max"}}` is one child for each choice of one edit of every site, for halves that
 //! only pay off together and stand at one of many places.
+//! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
+//! file with that parameter list and body, so a site can write the body out where it is called; and `"steady": true` in
+//! `inline_reads`, a value read from a member that nothing between the statement and the last use can have changed.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -232,6 +235,8 @@ pub struct Guard {
     pub member_declared: Option<(String, String, String)>,
     /// `derives_from`: the group naming a C++ class or struct, and how its first base's name reads.
     pub derives: Option<String>,
+    /// `helper_like`: `group` names a function of the file whose parameter list and body read like this pattern.
+    pub helper: Option<String>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
     /// `inside_loop`: the site stands in the braces of a `for`, `while` or `do`.
@@ -466,6 +471,8 @@ pub struct SiteSpec {
     /// `"inline_reads"`: (local group, value group). The site is the statement assigning the local; every later read of
     /// it in that block is replaced by the value, which reads memory again, as the target does.
     pub inline_reads: Option<(String, String)>,
+    /// `"steady": true` in `inline_reads`: the member the value reads cannot change before the last use.
+    pub steady: bool,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -922,6 +929,21 @@ fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name:
     reads_as(wanted, &reads?)
 }
 
+/// `helper_like`: the parameter list and body of the `static` or `inline` function `name` of the file, as one line with
+/// single spaces and without comments (`(u16 **slot) { u16 *e = *slot; return e; }`), read as `wanted`, all of it.
+fn helper_like(part: &View, wanted: &str, name: &[char]) -> Option<Vec<(String, Text)>> {
+    let helper = view(&part.source, name)?;
+    let (from, to) = signature_span(&helper)?;
+    let line = helper.clean[..from].iter().rposition(|&c| matches!(c, ';' | '}')).map_or(0, |p| p + 1);
+    re(r"\b(?:static|inline|__inline__)\b").search(slice(&helper.clean, line, from), 0)?;
+    // a literal is blank in `clean`: a body with one would read as another body
+    if hidden(&part.source).iter().any(|h| !h.comment && from <= h.start && h.start < helper.end) {
+        return None;
+    }
+    let text = |a: usize, b: usize| slice(&helper.clean, a, b).iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    reads_as(wanted, &format!("({}) {}", text(from, to), text(helper.opening, helper.end)))
+}
+
 fn reads_as(wanted: &str, reads: &str) -> Option<Vec<(String, Text)>> {
     let (wanted, reads) = (Regex::new(&cs(&format!(r"(?:{wanted})\Z")), 0).ok()?, cs(reads));
     let m = wanted.match_at(&reads, 0)?;
@@ -1058,10 +1080,55 @@ fn only_assigned(part: &View, name: &[char]) -> bool {
     declared == 1 && finditer(&word, body, 0, body.len()).len() == assigned + 1
 }
 
+/// Whether the member `value` ends in (`p->flags`) holds what it held at `from` whenever `body[from..to]` runs: no call but
+/// to a macro of the file that itself calls and stores nothing, and no store through a pointer, an index or a member of
+/// that name. A store to another member of the record leaves it alone.
+fn member_is_steady(part: &View, value: &[char], body: &[char], (from, to): (usize, usize)) -> bool {
+    let Some(member) = re(r"^[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*(?:->|\.)([A-Za-z_]\w*)\Z").match_at(value, 0) else { return false };
+    let member = &value[member[2].unwrap()..member[3].unwrap()];
+    let call = re(r"\b(?!(?:if|while|for|switch|return|sizeof)\b)([A-Za-z_]\w*)\s*\(");
+    let write = re(r"\+\+|--|(?<![=!<>])(?:<<|>>|[-+*/%|&^])?=(?!=)");
+    let harmless = |callee: &[char]| {
+        let name: String = escape(callee).iter().collect();
+        let defined = super::rx(&[&cs(&format!(r"^[ \t]*#[ \t]*define[ \t]+{name}\([^)\n]*\)(?P<body>[^\n\\]*)$"))], MULTILINE);
+        let found = defined.find_all(&part.source);
+        found.len() == 1 && {
+            let text = &part.source[found[0][2].unwrap()..found[0][3].unwrap()];
+            call.search(text, 0).is_none() && write.search(text, 0).is_none()
+        }
+    };
+    let between = slice(body, from, to);
+    if finditer(&call, between, 0, between.len()).iter().any(|m| !harmless(&between[m[2].unwrap()..m[3].unwrap()])) {
+        return false;
+    }
+    // a call through a pointer
+    if re(r"\)\s*\(\s*\)|\(\s*\*\s*[\w.>-]+\s*\)\s*\(").search(between, 0).is_some() {
+        return false;
+    }
+    // what a store writes: a plain name (no `*` before it), or a member of another name
+    let named = re(r"(?:(?:->|\.)\s*(?P<m>[A-Za-z_]\w*)|(?:^|[;{}(,:=]|\belse|\bdo|\w\s)\s*(?P<v>(?!(?:else|do|return)\b)[A-Za-z_]\w*))\s*\Z");
+    finditer(&write, between, 0, between.len()).iter().all(|m| {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        let step = matches!(between[a..b], ['+', '+'] | ['-', '-']);
+        let before = &between[..a];
+        match named.search(before, 0) {
+            Some(hit) => hit[2].is_none_or(|k| before[k..hit[3].unwrap()] != *member),
+            // `++n`, `--p->count`: the name after it
+            None => {
+                step && re(r"^\s*[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*(?!\w|\s*(?:->|\.|\[))").match_at(&between[b..], 0).is_some_and(|t| {
+                    let target: String = between[b..][..t[1].unwrap()].iter().collect();
+                    target.rsplit(['>', '.']).next().is_some_and(|last| cs(last.trim()) != *member)
+                })
+            }
+        }
+    })
+}
+
 /// The reads `inline_reads` rewrites: `local` is assigned once (at `statement`, from `value`), every other mention is a
 /// read after it in the same block, the value writes nothing and calls only the file's function-like macros, and no name
-/// it reads is changed before the last read. `None` when any of that fails.
-fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], statement: (usize, usize)) -> Option<Vec<Edit>> {
+/// it reads is changed before the last read. `steady` asks too that the member it reads is not (`member_is_steady`).
+/// `None` when any of that fails.
+fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], statement: (usize, usize), steady: bool) -> Option<Vec<Edit>> {
     let body_end = part.end.min(part.clean.len());
     let body = &part.clean[part.opening..body_end];
     let text: String = value.iter().collect();
@@ -1129,6 +1196,11 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
         reads.push((part.opening + a, part.opening + b, put));
     }
     let last = reads.last()?.1 - part.opening;
+    // in a loop that starts after the statement, what follows the last read runs before the next pass reads again
+    let looped = re(r"\b(?:for|while|do|goto)\b").search(&body[to..last], 0).is_some();
+    if steady && !member_is_steady(part, value, body, (to, if looped { close } else { last })) {
+        return None;
+    }
     let between = &body[to..last];
     if re(r"\b(?:case|default|goto)\b").search(between, 0).is_some() {
         return None;
@@ -1399,6 +1471,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     types.extend(read.iter().flatten().cloned());
                     return read.is_some();
                 }
+                if let Some(wanted) = &g.helper {
+                    let read = if value.is_empty() { None } else { helper_like(&part, wanted, value) };
+                    types.extend(read.iter().flatten().cloned());
+                    return read.is_some();
+                }
                 if let Some(wanted) = &g.derives {
                     let base = if value.is_empty() { None } else { [&part.clean[..], &blank(header)[..]].iter().find_map(|text| base_of(text, value)) };
                     let read = base.and_then(|base| reads_as(wanted, &base));
@@ -1498,7 +1575,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let (Some((la, lb)), Some((va, vb))) = (group(local), group(value)) else { continue };
                 let local = strip(&part.clean[la..lb]).to_vec();
                 let text = carried(source, &part.clean, &marks, va, vb);
-                let Some(reads) = inlined_reads(&part, &local, strip(&part.clean[va..vb]), strip(&text), (start, hit[1].unwrap())) else { continue };
+                let Some(reads) = inlined_reads(&part, &local, strip(&part.clean[va..vb]), strip(&text), (start, hit[1].unwrap()), site.steady) else { continue };
                 if reads.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
                     continue;
                 }
@@ -1731,6 +1808,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     spare_local: None,
                     must_vanish: vec![],
                     inline_reads: None,
+                    steady: false,
                 }
             })
             .collect(),

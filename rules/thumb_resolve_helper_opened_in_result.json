@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_helper_opened_in_result",
+  "description": "A call of the file's own `static inline` handle resolver (`child = Resolve(&actor->child, &gRelocBase);`, which loads the handle and the relocation base, and adds the base to the halfword the handle points at) written out where it is called, on the result's own variable: the slot's and the base's addresses in locals, the base load in a `do { } while (0)`, a dead bit 16 test clearing the base. An inlined helper keeps its result in a scratch register of its own and reaches the slot through its parameter; the target loads the offset into the variable's register (`ldrh r6, [r6]`). The reverse of thumb_named_resolve_open_to_helper. A GBA object's setup (old_agbcc -mthumb-interwork -O2): 400 -> 0.",
+  "families": [
+    "thumb_resolve_helper_opened_in_result",
+    "thumb_resolve_helper_opened_in_result_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<slot>(?:\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&?[ \\t]*@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*,[ \\t]*(?P<bank>(?:\\([ \\t]*u32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&?[ \\t]*@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?P<rt>(?:struct )?\\w+) \\*"
+          }
+        },
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\(u16 \\*\\*(?P<s>\\w+), u32 \\*(?P<k>\\w+)\\) \\{ u16 \\*(?P<e>\\w+); u32 (?P<b>\\w+); (?P=e) = \\*(?P=s); (?:do \\{ )?(?P=b) = \\*(?P=k);(?: \\} while \\(0\\);)? if \\((?P=e)(?: != (?:0|NULL))?\\) (?:(?P=e) = \\(u16 \\*\\)\\((?:\\(u32\\))?\\*(?P=e) \\+ (?P=b)\\);|\\{ (?P=e) = \\(u16 \\*\\)\\(u32\\)\\*(?P=e);(?: if \\((?:\\(u16\\))?\\(u32\\)(?P=e) & 0x10000\\) (?:(?P=e)|(?P=b)) = 0;)? (?P=e) = \\(u16 \\*\\)\\(\\(u32\\)(?P=e) \\+ (?P=b)\\); \\}) return (?:\\(\\w[\\w ]*\\*\\) ?)?(?P=e); \\}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u16 **slot_ = {slot};\n{lead}    u32 *bank_ = {bank};\n{lead}    u32 base_;\n{lead}    {r} = ({type_of:rt} *)*slot_;\n{lead}    do { base_ = *bank_; } while (0);\n{lead}    if ({r} != 0) {\n{lead}        {r} = ({type_of:rt} *)(u32)*(u16 *){r};\n{lead}        if ((u16)(u32){r} & 0x10000) base_ = 0;\n{lead}        {r} = ({type_of:rt} *)((u32){r} + base_);\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_helper_opened_in_result",
+    "each": {
+      "family": "thumb_resolve_helper_opened_in_result_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

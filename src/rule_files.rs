@@ -342,8 +342,10 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     }
     if let Some(spec) = site.get("inline_reads") {
         let known = |key: &str| spec.get(key).is_some_and(|g| group_known(g, &compiled));
-        if !(matches!(spec, Json::Object(_)) && keys(spec) == BTreeSet::from(["local", "value"]) && known("local") && known("value")) {
-            out.push("\"inline_reads\" is {\"local\": g, \"value\": g} with groups the pattern has: the statement's local and its value".into());
+        let steady = spec.get("steady").is_none_or(|s| matches!(s, Json::Bool(true)));
+        let shape = matches!(spec, Json::Object(_)) && keys(spec).into_iter().filter(|k| *k != "steady").eq(["local", "value"]);
+        if !(shape && steady && known("local") && known("value")) {
+            out.push("\"inline_reads\" is {\"local\": g, \"value\": g} with groups the pattern has: the statement's local and its value; \"steady\": true beside them when the value is a member nothing may change before the last use".into());
         }
     }
     if let Some(drop) = site.get("drop_unused") {
@@ -403,12 +405,12 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         for m in crate::modules::pattern_repairs::re(rules::TYPE_CAPTURE).find_all(&text) {
             let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
             let read = guards.iter().any(|g| {
-                ["declared_as", "member_declared_as", "derives_from"].iter().any(|k| {
-                    g.get(k).and_then(|spec| spec.get("type").or_else(|| spec.get("base"))).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>")))
+                ["declared_as", "member_declared_as", "helper_like", "derives_from"].iter().any(|k| {
+                    g.get(k).and_then(|spec| spec.get("type").or_else(|| spec.get("definition")).or_else(|| spec.get("base"))).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>")))
                 })
             });
             if !read {
-                out.push(format!("\"{key}\" names {{type_of:{name}}}, which no \"declared_as\" or \"member_declared_as\" type, or \"derives_from\" base, of the site has a group for"));
+                out.push(format!("\"{key}\" names {{type_of:{name}}}, which no \"declared_as\" or \"member_declared_as\" type, \"helper_like\" definition or \"derives_from\" base, of the site has a group for"));
             }
         }
     }
@@ -630,6 +632,15 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
         return Some(if good { vec![] } else { vec!["\"member_declared_as\" is {\"base\": g, \"member\": g, \"type\": regex} with groups the pattern has: a record or a pointer to one, its member, and the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["helper_like"]) {
+        let spec = guard.get("helper_like").unwrap();
+        let pattern = spec.get("definition").and_then(Json::as_str).filter(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN);
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["definition", "group"])
+            && spec.get("group").is_some_and(|g| group_known(g, compiled))
+            && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
+        return Some(if good { vec![] } else { vec!["\"helper_like\" is {\"group\": g, \"definition\": regex} with a group the pattern has: a `static` or `inline` function of the file, and its parameter list and body on one line, as `\\(s32 (?P<a>\\w+)\\) \\{ return (?P=a); \\}`".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["derives_from"]) {
         let spec = guard.get("derives_from").unwrap();
         let pattern = spec.get("base").and_then(Json::as_str).filter(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN);
@@ -658,7 +669,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -903,6 +914,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { member_declared: Some((text("base"), text("member"), text("type"))), ..Guard::default() };
                     }
+                    if let Some(spec) = g.get("helper_like") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group: text("group"), helper: Some(text("definition")), ..Guard::default() };
+                    }
                     if let Some(spec) = g.get("derives_from") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { group: text("group"), derives: Some(text("base")), ..Guard::default() };
@@ -953,6 +968,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                 (name("local"), name("value"))
             }),
+            steady: site.get("inline_reads").is_some_and(|spec| matches!(spec.get("steady"), Some(Json::Bool(true)))),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
