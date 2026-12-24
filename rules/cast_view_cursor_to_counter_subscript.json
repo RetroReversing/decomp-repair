@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "cast_view_cursor_to_counter_subscript",
+  "description": "A counted do-while filling a table through a cursor of m2c's, every access a cast view `((Rec *) p)->m` and the cursor stepped by the record's size beside the counter (`p = a; do { ((Rec *) p)->m = ..; p = (void *) ((0x10) + (s32) old); n += 1; } while (n < 7);`, also `p += K;`), written with the accesses subscripted by the counter, `((Rec *) a)[n].m`, and the cursor gone. loop.c then makes the cursor itself and sets it up after the addresses it hoists, where the source's own `p = a` sits before them. The judge refuses a step that is not the record's size. Case: a 106-instruction N64 menu entry list builder (SN GCC 2.8.1 -O2), 270 -> 0.",
+  "families": [
+    "cast_view_cursor_to_counter_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:do \\{ |\\{ )?(?P<o>@IDENT@) = (?P<p>@IDENT@);(?: \\})?(?: while \\(0\\);)?\\n(?=[\\s\\S]*?\\b(?P=p) = (?:\\(void \\*\\) )?\\(\\(?(?:0[xX][0-9a-fA-F]+|[0-9]+)\\)? \\+ \\(s32\\) (?P=o)\\);)",
+      "replace": "",
+      "drop_unused": [
+        "o"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@ = (?:\\(void \\*\\) )?\\(\\(?(?:0[xX][0-9a-fA-F]+|[0-9]+)\\)? \\+ \\(s32\\) @SAME:o@\\);\\n(?P<cnt>[ \\t]*(?P<n>@IDENT@)(?:\\+\\+| \\+= 1);\\n[ \\t]*\\} while \\((?P=n) (?:<|!=) (?:0[xX][0-9a-fA-F]+|[0-9]+)\\);)",
+      "replace": "{cnt}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)(?:\\+\\+| \\+= (?:0[xX][0-9a-fA-F]+|[0-9]+));\\n(?P<cnt>[ \\t]*(?P<n>@IDENT@)(?:\\+\\+| \\+= 1);\\n[ \\t]*\\} while \\((?P=n) (?:<|!=) (?:0[xX][0-9a-fA-F]+|[0-9]+)\\);)",
+      "replace": "{cnt}"
+    },
+    {
+      "match": "^[ \\t]*(?P<cur>@SAME:p@) = (?P<a>@IDENT@);\\n",
+      "replace": "",
+      "must_vanish": [
+        "cur"
+      ]
+    },
+    {
+      "match": "\\(\\((?P<t>@IDENT@) \\*\\) @SAME:p@\\)->",
+      "replace": "(({t} *) {same:a})[{same:n}]."
+    }
+  ],
+  "children": {
+    "all": "cast_view_cursor_to_counter_subscript"
+  }
+}
