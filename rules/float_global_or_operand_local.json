@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "float_global_or_operand_local",
+  "description": "A float global tested on the right of `||` against a literal (`if (x <= -0.3 || D[0] <= -0.3)`), loaded into an f32 local on its own line before the `if`: GCC 2.7.2 then keeps the second compare's conversion out of the first branch's delay slot (`c.le.d; bc1t; nop; cvt.d.s`), while the two compares stay separate branches. A KMC GCC 2.7.2 -g N64 menu input handler: 300 -> 0.",
+  "families": [
+    "float_global_or_operand_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.d",
+        "c.lt.d",
+        "c.eq.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{(?P<pre>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*(?P<op>==|<=|>=|<|>)[ \\t]*(?P<k>-?[0-9]+\\.[0-9]+f?)[ \\t]*\\|\\|[ \\t]*(?P<g>D_[0-9A-Fa-f]+(?:\\[[0-9]+\\])?|@IDENT@\\[[0-9]+\\])[ \\t]*(?P<op2>==|<=|>=|<|>)[ \\t]*(?P<k2>-?[0-9]+\\.[0-9]+f?)[ \\t]*\\)",
+      "replace": "{\n    f32 repair_right;\n{pre}{lead}repair_right = {g};\n{lead}if ({x} {op} {k} || repair_right {op2} {k2})"
+    }
+  ],
+  "children": {
+    "all": "float_global_or_operand_local"
+  }
+}
