@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "nested_ne_default_switch",
+  "description": "m2c's `if (E != A) { if (E == B) { b } else { d } } else { a }`, E read twice with no call in it, written as the switch with a default it came from, `switch (E) { case A: a break; case B: b break; default: d break; }`: GCC 2.x tests both cases first (`beq`, `beql`) and lays the arms out after them in source order, the default last, where the `if` pair lays the `!=` arm in line. nested_ne_expression_switch takes the ladder whose inner `if` has no `else`. Straight-line arms only; arms naming `break` or `continue` are left alone. Case: a 175-instruction N64 menu update (SN GCC 2.8.1 -G0 -mips3 -O2): after eight library steps from m2c's draft at 530, then 0.",
+  "families": [
+    "nested_ne_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq"
+          ],
+          "argc": 3
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<e>(?:->|(?!\\w\\(|\\w \\(|&&)[^;{}!=<>|\\n])+?)\\s*!=\\s*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\((?P=e)\\s*==\\s*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{(?P<b2>(?:(?!\\b(?:break|continue)\\b)[^{}])*)\\}\\s*else\\s*\\{(?P<d>(?:(?!\\b(?:break|continue)\\b)[^{}])*)\\}\\s*\\}\\s*else\\s*\\{(?P<b1>(?:(?!\\b(?:break|continue)\\b)[^{}])*)\\}",
+      "replace": "{lead}switch ({e:strip}) {\n{lead}case {a}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {b}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}default:\n{lead}    {d:strip}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_default_switch"
+  }
+}
