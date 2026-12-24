@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "cpp_embedded_object_virtual_call",
+  "description": "A virtual method called on an object embedded in another, `p->part.update(x)`: ncc knows the object's class there and calls the method directly (a `jal` to the mangled name), where the target goes through the object's vtable (`lh; lw $t9; jalr $t9`). Written through an address the front end can't see into, `(0, &p->part)->update(x)`; `(&p->part)->update(x)` and `(&p->part)[0].update(x)` are still the direct call. Case: an 803-instruction N64 boss update (IDO 7.1 ncc -O2 -mips2): 1125 -> 25, frame words left.",
+  "families": [
+    "cpp_embedded_object_virtual_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>)])(?P<p>@IDENT@)->(?P<m>@IDENT@)\\.(?P<f>@IDENT@)\\((?=[^;{}]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, 0x[0-9A-F]+\\((?P<v>\\$\\w+)\\)\\nlw \\$t9, 0x[0-9A-F]+\\((?P=v)\\)$"
+        }
+      ],
+      "replace": "(0, &{p}->{m})->{f}("
+    }
+  ],
+  "children": {
+    "all": "cpp_embedded_object_virtual_call"
+  }
+}

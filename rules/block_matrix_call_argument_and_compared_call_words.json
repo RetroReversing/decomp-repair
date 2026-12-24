@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "block_matrix_call_argument_and_compared_call_words",
+  "description": "The last frame words of an IDO routine whose matrices already stand in the blocks that fill them, every row right but the buffers' offsets and the spill slots: a call's argument that is itself a call, `f(a, b, g(k), n);` in a block that starts with a 4x4 matrix, takes a word declared above that matrix (`s32 w; f32 m[4][4]; .. w = g(k); f(a, b, w, n);`), and the float a call returns, compared with a global in a condition, one word at the top of the frame (`((d = dist(p, q)) < G)`, shared by every such test). Only together: an 803-instruction N64 boss update (IDO 7.1 ncc -O2 -mips2), 24 -> 0; the argument's word alone 24, the compared one alone 19.",
+  "families": [
+    "block_matrix_call_argument_and_compared_call_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<mat>f32 @IDENT@\\[4\\]\\[4\\];)(?P<mid>[^{}]*?\\n)(?P<l>[ \\t]*)(?P<call>@IDENT@\\([^;{}\\n]*, )(?P<g>@IDENT@\\([^;{}()\\n]*\\))(?P<rest>[^;{}()\\n]*\\);)",
+      "replace": "{i}s32 __call_word;\n{i}{mat}{mid}{l}__call_word = {g};\n{l}{call}__call_word{rest}"
+    },
+    {
+      "match": "\\((?P<c>@IDENT@@PARENS@) (?P<op>[<>]=?) (?P<g>@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^c\\.l[te]\\.s \\$fv0, \\$\\w+$"
+        }
+      ],
+      "declare": "f32 __call_float;",
+      "replace": "((__call_float = {c}) {op} {g})"
+    }
+  ],
+  "children": {
+    "all": "block_matrix_call_argument_and_compared_call_words",
+    "require_all_sites": true
+  }
+}
