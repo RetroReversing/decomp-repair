@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "never_set_local_return_zero",
+  "description": "A machine draft's `return v;` of a local that nothing ever sets, where the target clears `$v0` (`addu $v0, $zero, $zero`): the source returned the constant, `return 0;`. The draft lost the value because the zero stands alone in the arm's own block or delay slot. Reading the unset local was undefined, so any value is a faithful reading. Only when the local's first mention after its declaration is that return and nothing assigns it later. Case: a 59-instruction N64 frame-finished test (SN GCC 2.8.1 -G0 -mips3 -O2), 5 -> 0 as the last of three steps.",
+  "families": [
+    "never_set_local_return_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addu",
+            "move",
+            "or"
+          ],
+          "arg0": "$v0",
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<decl>\\b(?:s32|u32|int|s16|u16|s8|u8)\\s+(?P<v>@IDENT@)\\s*;)(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\breturn\\s+(?P=v)\\s*;(?![\\s\\S]*?\\b(?P=v)\\s*=[^=])(?![\\s\\S]*?\\b(?P=v)\\s*(?:\\+\\+|--|[-+*/|&^]=))(?![\\s\\S]*?(?:&|\\+\\+|--)\\s*(?P=v)\\b)",
+      "replace": "{decl}{mid}return 0;"
+    }
+  ],
+  "children": {
+    "all": "never_set_local_return_zero"
+  }
+}
