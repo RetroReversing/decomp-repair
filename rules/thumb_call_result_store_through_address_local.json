@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_store_through_address_local",
+  "description": "A call's result stored at a fixed RAM address, `*(u16 *)0x03000B24 = f(x);`, when the target builds that address before the call (`ldr r0, =0x03000B24; mov sl, r0; ...; bl f`): the address goes into a pointer local set just before, `__to_0x03000B24 = (u16 *)0x03000B24; *__to_0x03000B24 = f(x);`. agbcc expands the call of a plain assignment first and builds the address after it; the local builds it first, and the value then stays in a saved register for the later reads, which may keep their literal spelling. Case: a GBA affine-matrix setup that stores four trigonometry quotients and reads them back for the reference point (agbcc -O2, from the m2c draft: 2960 -> 2475 alone, 1690 with thumb_rom_table_reads_from_one_base, and the existing families then reach 0).",
+  "families": [
+    "thumb_call_result_store_through_address_local",
+    "thumb_call_result_store_through_address_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<t>u8|s8|u16|s16|u32|s32)\\s*\\*\\s*\\)\\s*(?P<a>0x0[234][0-9A-Fa-f]{6})\\s*=\\s*(?P<call>(?P<f>@IDENT@)@PARENS@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d, \\S+ @ ={a}\\n[^:]{0,200}?^bl {f}$"
+        }
+      ],
+      "declare": "{t} *__to_{a};",
+      "replace": "{lead}__to_{a} = ({t} *){a};\n{lead}*__to_{a} = {call};"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_result_store_through_address_local",
+    "each": {
+      "family": "thumb_call_result_store_through_address_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
