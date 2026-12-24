@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_limit_in_reused_local",
+  "description": "A counted loop over a byte global with a narrow counter (`for (i = 0; i < COUNT; i++) {`, `s8 i`), where only the register of the limit's load at the loop's end differs (`ldrb r4, [r5]; cmp r0, r4`, ours r2): the limit was loaded into a long-lived local the loop's body sets anew on every pass, so the load is its own instruction in that local's register. The loop is written with its test at the end: the counter widened into a fresh `s32`, the limit read into that `u32`, and the always false bit 16 test of a halfword between load and compare, which compiles to nothing but keeps the two apart. All parts are needed; the plain do-while scores as the `for`. Taken only when the local is dead at the loop's end (never_read_after: the body sets it first, and nothing after the loop reads it). GBA, agbcc -mthumb-interwork -O2, a sprite priority pass: 10 -> 0.",
+  "families": [
+    "thumb_loop_limit_in_reused_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*u32[ \\t]+(?:[^;(){}=*\\n]*,[ \\t]*)?(?P<k>@IDENT@)[ \\t]*[,;][\\s\\S]*?\\n)(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<from>\\d+)[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*(?:(?P=i)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=i))[ \\t]*\\)[ \\t]*\\{(?=[^}]*?[;{}]\\s*(?P=k)[ \\t]*=(?!=))(?P<body>@BODY@)(?=\\})",
+      "where": [
+        {
+          "never_read_after": "k"
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "[su](?:8|16)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\bcontinue\\b|(?<!&)&[ \\t]*{k}\\b"
+          }
+        }
+      ],
+      "declare": "s32 {i}_wide;",
+      "replace": "{pre}{lead}{i} = {from};\n{lead}if ({i} < {g}) for (;;) {{body}\n{lead}    {i}++;\n{lead}    {i}_wide = {i};\n{lead}    {k} = {g};\n{lead}    if ((u16) {k} & 0x10000) {k} = 0;\n{lead}    if ({i}_wide >= (s32) {k}) break;\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_limit_in_reused_local"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_reassigned_by_multiple",
+  "description": "A local set to a constant and, in the arm of the `if` that follows, set to a multiple of it (`step = 0x100; if (c) step = 0x400;`): the target shifts the register it already has (`lsls r3, r3, #2`) where ours builds the second constant anew (`movs r3, #0x80; lsls r3, #3`). The arm is written `step *= 4;`, which is the same value because nothing assigns the local between. GBA, old_agbcc -mthumb-interwork -O2, a scroll step doubled by a held button: 500 -> 0.",
+  "families": [
+    "thumb_constant_reassigned_by_multiple"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*(?:(?:[su](?:8|16|32)|int)[ \\t]+)?(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;(?P<mid>[^{}:]*?)\\bif[ \\t]*(?P<cond>@PARENS@)\\s*(?:\\{\\s*)?)(?P=x)[ \\t]*=[ \\t]*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{pre}{x} *= {=b / a};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{x}"
+          }
+        },
+        {
+          "number_holds": "a > 0 && b > a"
+        },
+        {
+          "asm_matches": "^lsls (?P<r>r\\d), (?P=r), #"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_constant_reassigned_by_multiple",
+      "max": 4
+    }
+  }
+}

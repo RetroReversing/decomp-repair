@@ -362,3 +362,118 @@ fn a_flag_pair_is_split_around_a_null_store() {
     assert_eq!(out.len(), 1, "{out:?}");
     assert!(out[0].1.contains("m0) | 4;\n    (((Rec_f_p *) p)->m20) = NULL;\n"), "{}", out[0].1);
 }
+
+/// The children of `rule` on `src` (its function `f`) with the target's listing `asm`.
+fn thumb_children(rule: &str, src: &str, asm: &str) -> Vec<String> {
+    use decomprepair_core::value::Value;
+    let ctx = Context::new(src, "f").with("asm", Value::str(asm));
+    registry::run(rule, &ctx).expect("the rule runs").into_iter().map(|(_, text)| text).collect()
+}
+
+#[test]
+fn a_constant_set_again_to_its_multiple_is_multiplied() {
+    let src = "extern u16 K;\nvoid f(void) {\n    s32 x = 0x100;\n\n    if (K & 1)\n        x = 0x400;\n    g(x);\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_constant_reassigned_by_multiple", src, "\tlsls r3, r3, #0x02\n");
+    assert_eq!(run(src), [src.replace("x = 0x400", "x *= 4")]);
+    // not a multiple, smaller, set in between or by the test, or behind a label
+    assert!(run(&src.replace("0x400", "0x401")).is_empty());
+    assert!(run(&src.replace("0x400", "0x80")).is_empty());
+    assert!(run(&src.replace("    if (K", "    x += h();\n    if (K")).is_empty());
+    assert!(run(&src.replace("K & 1", "x = K")).is_empty());
+    assert!(run(&src.replace("    if (K", "again:\n    if (K")).is_empty());
+}
+
+#[test]
+fn a_table_read_at_a_globals_index_holds_the_table_in_a_fenced_local() {
+    let asm = "\tldr r1, _1 @ =0x08001000\n\tldr r2, _2 @ =0x03001000\n\tldrb r2, [r2, #0x00]\n\tadds r1, r2, r1\n\tldrb r1, [r1, #0x00]\n";
+    let run = |src: &str, asm: &str| thumb_children("rule:thumb_table_base_fenced_index_read", src, asm);
+    let src = "extern u8 T[];\nextern u16 I;\nvoid f(void) {\n    if (g() < *(T + I)) h();\n}\n";
+    let read = "({ u8 *base_; u16 at_; u8 read_; do { do { do { base_ = T; } while (0); } while (0); } while (0); at_ = I; read_ = base_[at_]; read_; })";
+    assert_eq!(run(src, asm), [src.replace("*(T + I)", read)]);
+    assert_eq!(run(&src.replace("*(T + I)", "T[I]"), asm), [src.replace("*(T + I)", read)]);
+    // the target indexes from the other register; a table that is a pointer
+    assert!(run(src, &asm.replace("adds r1, r2, r1", "adds r2, r1, r2")).is_empty());
+    assert!(run(&src.replace("u8 T[]", "u8 *T"), asm).is_empty());
+}
+
+#[test]
+fn a_member_read_as_an_index_and_again_shares_a_local() {
+    let src = "typedef struct { u8 obj; } Node;\nvoid f(Node *n, u8 *h) {\n    Obj *o = &P->list[n->obj];\n    if (g(o)) {\n        h[2] = n->obj;\n    }\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_member_index_and_reread_one_local", src, "\tldrb r1, [r4, #0x00]\n");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("u32 obj_value;") && out[0].contains("list[obj_value = n->obj];"), "{}", out[0]);
+    assert!(out[0].contains("        obj_value = n->obj;\n        h[2] = obj_value;\n"), "{}", out[0]);
+    assert!(run(&src.replace("u8 obj;", "s32 obj;")).is_empty());
+    assert!(run(&src.replace("= n->obj;", "= m->obj;")).is_empty());
+}
+
+#[test]
+fn a_resolved_members_address_is_reread_deep() {
+    let src = "typedef struct { u8 pad[4]; u16 *link; } Obj;\nstatic inline u16 *res(u16 **s, u32 *a) { u16 *e; u32 b; e = *s; b = *a; if (e) e = (u16 *)(*e + b); return e; }\nvoid f(Obj *o) {\n    u16 *h = res(&o->link, &B);\n    g(o, 1);\n    if (o->link) { k(h); }\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_resolve_slot_local_deep_reread", src, "\tldrh r6, [r6, #0x00]\n");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("if (e) { e = (u16 *)(u32)*e; if ((u32)e & 0x10000) b = 0; e = (u16 *)((u32)e + b); } return e;"), "{}", out[0]);
+    assert!(out[0].contains("u16 **link_slot = &o->link; u16 *link_seen;"), "{}", out[0]);
+    assert!(out[0].contains("res(link_slot, &B);\n    do { g(o, 1); } while (0);\n    do { do { do { do { do { link_seen = *link_slot; }"), "{}", out[0]);
+    // the object is another one by then
+    assert!(run(&src.replace("    g(o, 1);", "    o = o->next;\n    g(o, 1);")).is_empty());
+}
+
+#[test]
+fn a_random_value_in_a_range_takes_its_span_before_the_call() {
+    let asm = "\tldrh r5, [r0, #0x00]\n\tldrh r6, [r0, #0x02]\n\tcmp r5, r6\n\tbcs _1\n\tsubs r4, r6, r5\n\tbl rnd\n\tadds r1, r4, #0x0\n\tbl mod\n";
+    let src = "void f(void *p) {\n    u16 a;\n    u16 b;\n    s32 r;\n    s32 q;\n    a = R->m0;\n    b = R->m2;\n    if ((u32) a < (u32) b) {\n        r = mod(rnd(p), b - a) + a;\n    } else if ((u32) b < (u32) a) {\n        q = a - b;\n        r = mod(rnd(), q) + b;\n    } else {\n        r = a;\n    }\n    b = 1;\n    g(r, q, b);\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_random_in_range_span_before_call", src, asm);
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("        u32 low_ = (u16) (R->m0);\n        u32 high_ = (u16) (R->m2);\n        if (low_ < high_) {\n            u32 span_ = high_ - low_;\n            r = mod(rnd(), span_) + low_;\n"), "{}", out[0]);
+    assert!(out[0].contains("            q = span_;\n            r = mod(rnd(), span_) + high_;\n"), "{}", out[0]);
+    assert_eq!(run(&src.replace("        q = a - b;\n        r = mod(rnd(), q) + b;", "        r = mod(rnd(), a - b);\n        r += b;")).len(), 1);
+    // a value read after the block, and an arm that adds the other bound
+    assert!(run(&src.replace("    b = 1;\n", "")).is_empty());
+    assert!(run(&src.replace("q) + b", "q) + a")).is_empty());
+}
+
+#[test]
+fn a_loop_limit_is_loaded_into_a_local_the_body_sets_first() {
+    let src = "extern u8 N;\nvoid f(void) {\n    s8 i;\n    u32 k;\n    for (i = 0; i < N; i++) {\n        { u8 *s = &T[i]; k = B; g(s, k); }\n        h(i);\n    }\n    for (k = 0; k <= 2; k++) g(0, k);\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_loop_limit_in_reused_local", src, "\tldrb r4, [r5, #0x00]\n");
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("    i = 0;\n    if (i < N) for (;;) {\n"), "{}", out[0]);
+    assert!(out[0].contains("        i++;\n        i_wide = i;\n        k = N;\n        if ((u16) k & 0x10000) k = 0;\n        if (i_wide >= (s32) k) break;\n    }\n"), "{}", out[0]);
+    // the local is read after the loop, carried between passes, or set in one arm only; a `continue` would skip the step
+    assert!(run(&src.replace("k = 0; k <= 2", "; k <= 2")).is_empty());
+    assert!(run(&src.replace("k = B; g(s, k);", "g(s, k); k = B;")).is_empty());
+    assert!(run(&src.replace("        { u8 *s", "        if (i) { u8 *s")).is_empty());
+    assert!(run(&src.replace("h(i);", "if (h(i)) continue;")).is_empty());
+}
+
+#[test]
+fn a_byte_command_is_volatile_and_its_mask_waits_for_the_pointer() {
+    let asm = "\tldrb r0, [r0, #0x00]\n\tadds r6, r0, #0x0\n";
+    let src = "void f(void) {\n    s32 c;\n    c = *(u8 *)0x03000000;\n    if (ok(c)) g(c);\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_byte_command_volatile_helper_cast", src, asm);
+    assert_eq!(run(src), [src.replace("*(u8 *)", "*(volatile u8 *)").replace("ok(c)", "ok((u8)c)")]);
+    assert!(run(&src.replace("s32 c;", "u8 c;")).is_empty());
+    let src = "void f(void) {\n    s32 m;\n    m = 0xEF;\n    { u8 *p = h(1) + 12; *p = m & *p; }\n    g(m);\n}\n";
+    let run = |src: &str| thumb_children("rule:thumb_mask_constant_after_helper_call", src, asm);
+    let out = run(src);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("{ u8 *p = h(1) + 12; m = 0xEF; *p = m & *p; }"), "{}", out[0]);
+    assert!(run(&src.replace("h(1)", "h(m)")).is_empty());
+}
+
+#[test]
+fn flag_bits_around_a_zero_store_go_through_the_dead_pointer() {
+    let asm = "\tmovs r1, #0x00\n\tmovs r0, #0x04\n\tldrb r2, [r5, #0x00]\n\torrs r0, r2\n\tstr r1, [r5, #0x20]\n\tmovs r1, #0x08\n\torrs r0, r1\n\tstrb r0, [r5, #0x00]\n";
+    let src = "void f(Obj *o) {\n    u16 *e = o->h;\n    g(e);\n    e = 0;\n    o->a = 1;\n    o->n = (s32)e;\n    o->b = 1;\n}\n";
+    let run = |src: &str, asm: &str| thumb_children("rule:thumb_flag_bits_set_through_dead_pointer", src, asm);
+    let out = run(src, asm);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].contains("    none_ = 0;\n    e = (u16 *)(u32)*((u8 *)o + 0x00);\n    bits_ = 0x04;\n    bits_ |= (u32)e;\n    o->n = none_;\n    *((u8 *)o + 0x00) = bits_ | 0x08;\n"), "{}", out[0]);
+    assert!(run(&src.replace("o->b = 1;", "o->b = 1;\n    g(e);"), asm).is_empty(), "the pointer is still read");
+    assert!(run(src, &asm.replace("strb", "strh")).is_empty());
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_member_index_and_reread_one_local",
+  "description": "A narrow member read as an index and read again for a later store (`obj = &objs[node->obj]; ... h[2] = node->obj;`): both reads go through one u32 local assigned right before each use. The local lives in two blocks, so the store's byte no longer takes the register of the call result it is stored through (ours moved that handle to another register first). Each read stays where it was. GBA, old_agbcc -mthumb-interwork -O2, a list walk that unlinks entries: 385 -> 20.",
+  "families": [
+    "thumb_member_index_and_reread_one_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb",
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\[[ \\t]*(?P<read>(?P<p>@IDENT@)->(?P<m>@IDENT@))[ \\t]*\\](?P<mid>[^\\n]*;[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<dst>[^;={}\\n]*[\\w\\])])[ \\t]*=[ \\t]*(?P=read)[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "u(?:8|16)"
+          }
+        }
+      ],
+      "declare": "u32 {m}_value;",
+      "replace": "[{m}_value = {read}]{mid}{lead}{m}_value = {read};\n{lead}{dst} = {m}_value;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_member_index_and_reread_one_local",
+      "max": 4
+    }
+  }
+}
