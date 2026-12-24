@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "if_call_symbol_address_held",
+  "description": "A symbol's address passed last to a call in an `if` condition, `if (contains(head, &D)) {`, held in a local of its own inside the argument, `({ __typeof__(&D) a = &D; a; })`: where the callee is a static inline, GCC 2.8.1 then builds the address right after the call before it, ahead of the loads that follow, instead of after them. Same value and no new side effect. Case: an N64 routine that appends to a list and then searches it with an inline contains() (SN GCC 2.8.1 -G0 -mips3 -O2), 80 -> 0.",
+  "families": [
+    "if_call_symbol_address_held"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "daddiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\bif\\s*\\(\\s*!?\\s*(?P<callee>@IDENT@)\\s*\\([^;{}]*,\\s*)&\\s*(?P<sym>@IDENT@)(?P<close>\\s*\\)\\s*\\)\\s*\\{)",
+      "replace": "{open}({ __typeof__(&{sym}) {sym}_addr = &{sym}; {sym}_addr; }){close}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "if_call_symbol_address_held",
+      "max": 4
+    }
+  }
+}
