@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "loop_table_base_member_pointer",
+  "description": "A call that indexes a table by a member of a record inside a parameter, `f(x, TABLE[p->sub.field].y);`, written with the table's base and the inner record's address in locals first, `{ __typeof__(&TABLE[0]) __repair_table = TABLE; __typeof__(&p->sub) __repair_sub = &p->sub; f(x, __repair_table[__repair_sub->field].y); }`. In a loop GCC hoists both as invariants in the order they appear, so the base is built first and the inner record's address after it, each in a saved register (`lui; addiu $s7, %lo(TABLE); addiu $s4, $s1, 0x24`, then `lw $v1, 4($s4)`). Each local alone is not exact (from 850: the pointer alone 210, the base alone 850); together 0. An N64 loop over finishing places (SN GCC 2.8.1 -O2): 850 -> 0. Same values and calls.",
+  "families": [
+    "loop_table_base_member_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@[ \\t]*\\([^;{}]*?)\\b(?P<table>@IDENT@)\\[(?P<p>@IDENT@)->(?P<member>@IDENT@)\\.(?P<field>@IDENT@)\\](?P<tail>[^;{}]*;)",
+      "replace": "{lead}{ __typeof__(&{table}[0]) __repair_table = {table}; __typeof__(&{p}->{member}) __repair_sub = &{p}->{member}; {head}__repair_table[__repair_sub->{field}]{tail} }"
+    }
+  ],
+  "children": {
+    "all": "loop_table_base_member_pointer"
+  }
+}
