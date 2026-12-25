@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_divisor_product_into_quotient_first",
-  "description": "A quotient whose divisor is a product plus a literal, `k = n / (a * S + T);`, with the product made in the quotient's own variable first (`k = a * S; k = n / (k + T);`). GCC 2.8.1 then loads the numerator's literal after the divisor's product, as the target does, and keeps the float registers in step. float_divisor_addend_compound does the addend only, on a divisor local. A 510-instruction N64 f64 contact impulse (SN GCC 2.8.1 -O2), 620 -> 0.",
+  "description": "A quotient whose divisor is a product plus a literal, `k = n / (a * S + T);`, with the product made in the quotient's own variable first (`k = a * S; k = n / (k + T);`). GCC 2.8.1 then loads the numerator's literal after the divisor's product, as the target does, and keeps the float registers in step. m2c's fully parenthesised `k = (N) / (((SUM) * S) + T);` is taken too, and its negated `v = -((N) / (((SUM) * S) + T));` through a local of its own that the last statement negates, `v = -q;`. float_divisor_addend_compound does the addend only, on a divisor local. A 510-instruction N64 f64 contact impulse (SN GCC 2.8.1 -O2), 620 -> 0; a 356-instruction one from m2c's negated form, 360 -> 0.",
   "families": [
     "float_divisor_product_into_quotient_first"
   ],
@@ -41,6 +41,43 @@
         }
       ],
       "replace": "{ind}{x} = {a} * {s};\n{ind}{x} = {num} / ({x} + {t});"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<num>@PARENS@)[ \\t]*/[ \\t]*\\([ \\t]*\\([ \\t]*(?P<a>@PARENS@|@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>-?[0-9]+\\.[0-9]+(?:e-?[0-9]+)?f?)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<t>-?[0-9]+\\.[0-9]+(?:e-?[0-9]+)?f?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ft>f32|f64|float|double)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "num",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{x}"
+          }
+        }
+      ],
+      "replace": "{ind}{x} = {a} * {s};\n{ind}{x} = {num} / ({x} + {t});"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*\\([ \\t]*(?P<num>@PARENS@)[ \\t]*/[ \\t]*\\([ \\t]*\\([ \\t]*(?P<a>@PARENS@|@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>-?[0-9]+\\.[0-9]+(?:e-?[0-9]+)?f?)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<t>-?[0-9]+\\.[0-9]+(?:e-?[0-9]+)?f?)[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ft>f32|f64|float|double)"
+          }
+        }
+      ],
+      "declare": "{type_of:ft} quotient_{x};",
+      "replace": "{ind}quotient_{x} = {a} * {s};\n{ind}quotient_{x} = {num} / (quotient_{x} + {t});\n{ind}{x} = -quotient_{x};"
     }
   ],
   "children": {
