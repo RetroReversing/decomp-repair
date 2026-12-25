@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_scalars_walked_as_float_tables",
+  "description": "m2c names every word of float tables that a function builds in its frame as a scalar of its own (`f32 spE0; f32 spDC; s32 spD8;`, the lowest of each table a word because a word cursor walks it: `p = &spD8;`), compares a cursor with their addresses (`p == &sp7C`) and ends the walk at the next table's first slot (`} while (p != &spA8);`). IDO refuses that draft: `s32 *` compared with `f32 *`. Written as the tables, `f32 spD8[12];`: the length is the walk's end less its start, each scalar is the element at its slot (`spE0` is `spD8[2]`), an address `(s32 *) &spD8[2]`, a first element's word its float, and the extern it is copied from an f32. All in one child; m2c_frame_table_cursors_counted_for then takes the cursors. Case: a 182-instruction N64 routine that places twelve parts of a craft (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: does not compile -> 8618.",
+  "families": [
+    "m2c_frame_scalars_walked_as_float_tables"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 57,
+  "sites": [
+    {
+      "match": "(?<![\\w&])sp(?P<h>[0-9A-F]+) = (?P<v>0x[0-9A-F]{8});",
+      "nearest": "^[ \\t]*s32 sp(?P<lo>{h});",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\((?P<w>{v}) >> 16\\)$"
+        }
+      ],
+      "replace": "sp{h}[0] = {asm:w:f32};"
+    },
+    {
+      "match": "(?<![\\w&])sp(?P<h>[0-9A-F]+) = (?P<g>D_\\w+);",
+      "nearest": "^[ \\t]*s32 sp(?P<lo>{h});",
+      "replace": "sp{h}[0] = {g};"
+    },
+    {
+      "match": "(?<![\\w&])sp(?P<h>[0-9A-F]+) = 0;",
+      "nearest": "^[ \\t]*s32 sp(?P<lo>{h});",
+      "replace": "sp{h}[0] = 0.0f;"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern s32 (?P<g2>@SAME:g@);",
+      "replace": "extern f32 {g2};",
+      "companion": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 sp(?P<h>[0-9A-F]+);\\n(?=[\\s\\S]*?^[ \\t]*@IDENT@ = &sp(?P=h);)(?=[\\s\\S]*?\\} while \\((?P<p>@IDENT@) != &sp(?P<hi>[0-9A-F]+)\\);)(?=[\\s\\S]*?^[ \\t]*(?P=p) = &sp(?P<lo>[0-9A-F]+);)",
+      "replace": "{l}f32 sp{h}[{=(hex(hi) - hex(lo)) / 4}];\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 sp[0-9A-F]+;\\n(?=[\\sfsp0-9A-F;]*?\\bs32 sp(?P<h>[0-9A-F]+);[\\s\\S]*?^[ \\t]*@IDENT@ = &sp(?P=h);)",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<![\\w&])sp(?P<h>[0-9A-F]+)\\b",
+      "nearest": "^[ \\t]*f32 sp{h};\\n[\\sfsp0-9A-F;]*?\\bs32 sp(?P<lo>[0-9A-F]+);",
+      "replace": "sp{lo}[{=(hex(h) - hex(lo)) / 4}]"
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<![\\w&])sp(?P<h>[0-9A-F]+)\\b",
+      "nearest": "^[ \\t]*s32 sp(?P<lo>{h});",
+      "replace": "sp{h}[0]"
+    },
+    {
+      "match": "&sp(?P<h>[0-9A-F]+)\\b",
+      "nearest": "^[ \\t]*f32 sp{h};\\n[\\sfsp0-9A-F;]*?\\bs32 sp(?P<lo>[0-9A-F]+);",
+      "replace": "(s32 *) &sp{lo}[{=(hex(h) - hex(lo)) / 4}]"
+    },
+    {
+      "match": "&sp(?P<h>[0-9A-F]+)\\b",
+      "nearest": "^[ \\t]*s32 sp(?P<lo>{h});",
+      "replace": "(s32 *) &sp{h}[0]"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_scalars_walked_as_float_tables"
+  }
+}
