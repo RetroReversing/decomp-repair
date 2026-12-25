@@ -263,15 +263,29 @@ fn field_loops(part: &View) -> Vec<FieldLoop> {
         let found_back = finditer(&back, clean, m[1].unwrap(), part.end);
         let [b] = found_back.as_slice() else { continue };
         let at = m[2].unwrap();
-        // a body in braces of its own is the body inside them
+        // a body in braces of its own, or a `do { } while (0)`, is the body inside them
         let mut body = (m[1].unwrap(), b[0].unwrap());
-        let lead = slice(clean, body.0, body.1).iter().take_while(|&&c| py_isspace(c)).count();
-        if clean.get(body.0 + lead) == Some(&'{') {
-            if let Some(shut) = close(clean, body.0 + lead, '{', '}').filter(|&x| x != 0 && x <= body.1) {
-                if slice(clean, shut, body.1).iter().all(|&c| py_isspace(c)) {
-                    body = (body.0 + lead + 1, shut - 1);
-                }
+        let once = re(r"\s*while\s*\(\s*0\s*\)\s*;");
+        loop {
+            let lead = slice(clean, body.0, body.1).iter().take_while(|&&c| py_isspace(c)).count();
+            let mut open = body.0 + lead;
+            let looped = slice(clean, open, body.1).starts_with(&['d', 'o']);
+            if looped {
+                open += 2 + slice(clean, open + 2, body.1).iter().take_while(|&&c| py_isspace(c)).count();
             }
+            if clean.get(open) != Some(&'{') {
+                break;
+            }
+            let Some(mut shut) = close(clean, open, '{', '}').filter(|&x| x != 0 && x <= body.1) else { break };
+            let inside = shut - 1;
+            if looped {
+                let Some(tail) = once.match_at(slice_from(clean, shut), 0) else { break };
+                shut += tail[1].unwrap();
+            }
+            if shut > body.1 || !slice(clean, shut, body.1).iter().all(|&c| py_isspace(c)) {
+                break;
+            }
+            body = (open + 1, inside);
         }
         found.push(FieldLoop {
             start: at,
@@ -306,6 +320,8 @@ struct FieldUse {
     at: (usize, usize),
     offset: (usize, usize),
     byte_cast: bool,
+    /// `(T *) p`, `(u8 *) p`: the cursor alone is written as the moved base.
+    whole: bool,
 }
 
 struct FieldCursor {
@@ -313,6 +329,8 @@ struct FieldCursor {
     scale: i128,
     uses: Vec<FieldUse>,
     cuts: Vec<(usize, usize)>,
+    /// Read after the counter's step: right only where the step moves into a `for` header.
+    late: bool,
 }
 
 fn line_cut(source: &[char], start: usize, end: usize) -> (usize, usize) {
@@ -344,10 +362,11 @@ fn field_cursor(source: &[char], part: &View, lp: &FieldLoop, p: &[char], counte
     let pe = esc(p);
     let (lo, hi) = lp.body;
     let declared = re(&format!(r"[{{;}}]\s*(void|[su](?:8|16|32)|f32|f64|char|short|int|M2C_UNK)\b\s*(\**)\s*{pe}\s*;"));
-    let kind = declared.search(slice(clean, part.opening, part.end), 0)?;
-    let body = slice(clean, part.opening, part.end);
-    let scale_of = step_bytes(&[group(body, &kind, 1), group(body, &kind, 2)].concat())?;
-    let step_re = re(&format!(r"(?<![\w.>]){pe}\s*\+=\s*(0[xX][0-9a-fA-F]+|[1-9]\d*)\s*;"));
+    // `p += K`, or `p = (u8 *) p + K`, which steps bytes whatever `p` is
+    let step_re = re(&format!(
+        r"(?<![\w.>]){pe}\s*(?:\+=|=\s*\(\s*(?:s8|u8|char)\s*\*\s*\)\s*{pe}\s*\+)\s*(0[xX][0-9a-fA-F]+|[1-9]\d*)\s*;"
+    ));
+    let mut in_bytes = false;
     let mut size = None;
     let mut steps = vec![];
     for m in finditer(&step_re, clean, lo, hi) {
@@ -360,25 +379,38 @@ fn field_cursor(source: &[char], part: &View, lp: &FieldLoop, p: &[char], counte
         if size.replace(k).is_some_and(|old| old != k) {
             return None;
         }
+        in_bytes |= clean[m[0].unwrap()..m[1].unwrap()].contains(&'(');
         steps.push((m[0].unwrap(), m[1].unwrap()));
     }
     let size = size?;
+    let body = slice(clean, part.opening, part.end);
+    let scale_of = if in_bytes { 1 } else {
+        let kind = declared.search(body, 0)?;
+        step_bytes(&[group(body, &kind, 1), group(body, &kind, 2)].concat())?
+    };
     let field = re(r"(?<![\w.>])M2C_FIELD\s*\(\s*\Z");
     let cast = re(r"\(\s*(?:s8|u8|char)\s*\*\s*\)\s*\Z");
     let plus = re(r"\s*\+\s*");
     let other_path = re(r"\b(?:break|case|default|else)\b");
     let mut uses = vec![];
+    let mut late = false;
     for m in finditer(&re(&format!(r"(?<![\w.>]){pe}\b")), clean, lo, hi) {
         let (s, e) = span(&m, 0);
         if steps.iter().any(|&(a, b)| a <= s && s < b) {
             continue;
         }
         // the counter and the cursor must have been stepped the same number of times here
-        if s > counter_at || steps.iter().any(|&(_, b)| b <= s && other_path.search(slice(clean, b, s), 0).is_none()) {
+        late |= s > counter_at;
+        if steps.iter().any(|&(_, b)| b <= s && other_path.search(slice(clean, b, s), 0).is_none()) {
             return None;
         }
         if field.search(slice(clean, lo, s), 0).is_some() {
-            uses.push(FieldUse { at: (s, e), offset: third_argument(clean, e, hi)?, byte_cast: false });
+            uses.push(FieldUse { at: (s, e), offset: third_argument(clean, e, hi)?, byte_cast: false, whole: false });
+            continue;
+        }
+        let pointer = re(r"\(\s*[A-Za-z_]\w*\s*\*\s*\)\s*\Z");
+        if pointer.search(slice(clean, lo, s), 0).is_some() && plus.match_at(slice_from(clean, e), 0).is_none() {
+            uses.push(FieldUse { at: (s, e), offset: (e, e), byte_cast: false, whole: true });
             continue;
         }
         let head = cast.search(slice(clean, lo, s), 0)?;
@@ -389,7 +421,7 @@ fn field_cursor(source: &[char], part: &View, lp: &FieldLoop, p: &[char], counte
         }
         let shut = close(clean, shut_of.len() - 1, '(', ')').filter(|&x| x != 0)? - 1;
         let add = plus.match_at(slice_from(clean, e), 0)?;
-        uses.push(FieldUse { at: (cast_at, shut), offset: (e + add[1].unwrap(), shut), byte_cast: true });
+        uses.push(FieldUse { at: (cast_at, shut), offset: (e + add[1].unwrap(), shut), byte_cast: true, whole: false });
     }
     if uses.is_empty() {
         return None;
@@ -421,7 +453,7 @@ fn field_cursor(source: &[char], part: &View, lp: &FieldLoop, p: &[char], counte
     } else {
         p.to_vec()
     };
-    Some(FieldCursor { base, scale: size * scale_of, uses, cuts })
+    Some(FieldCursor { base, scale: size * scale_of, uses, cuts, late })
 }
 
 /// The edits for one loop's cursors, the offsets indexed (`K + i * S`) or the base moved (`(char *)p + i * S`).
@@ -434,6 +466,10 @@ fn field_edits(source: &[char], cursors: &[FieldCursor], counter: &[char], moved
         for u in &c.uses {
             let k = string(strip(&source[u.offset.0..u.offset.1]));
             let sum = if k == "0" { term.clone() } else { format!("{k} + {term}") };
+            if u.whole {
+                edits.push((u.at.0, u.at.1, chars(&format!("((u8 *){base} + {term})"))));
+                continue;
+            }
             let new = match (u.byte_cast, moved_base) {
                 (true, false) => format!("(s8 *){base} + ({sum})"),
                 (true, true) => format!("(s8 *)((char *){base} + {term}) + {k}"),
@@ -463,6 +499,27 @@ fn guarded_for(source: &[char], part: &View, lp: &FieldLoop, cursors: &[FieldCur
         esc(&bound)
     ));
     let guards = finditer(&guard_re, clean, part.opening, lp.start);
+    if bound.first().is_some_and(|c| c.is_ascii_digit()) && bound != ['0'] {
+        // a constant bound needs no guard: the label and the jump back are the loop
+        let mut inner = field_edits(source, cursors, counter, false);
+        let (a, b) = line_cut(source, inc.0, inc.1);
+        inner.push((a, b, vec![]));
+        let (lo, hi) = lp.body;
+        let outside: Vec<Edit> = inner.iter().filter(|e| e.1 <= lp.start).cloned().collect();
+        inner.retain(|e| e.0 >= lo && e.1 <= hi);
+        inner.sort_by_key(|e| (e.0, e.1));
+        let inner: Vec<Edit> = inner.into_iter().map(|(s, e, r)| (s - lo, e - lo, r)).collect();
+        let i = string(counter);
+        let text = format!(
+            "for ({i} = 0; {}; {i}++) {{\n        {}\n    }}",
+            string(strip(condition)),
+            string(strip(&edit(&source[lo..hi], &inner)))
+        );
+        let mut all = outside;
+        all.push((lp.start, lp.end, chars(&text)));
+        all.sort_by_key(|e| (e.0, e.1));
+        return Some(edit(source, &all));
+    }
     let g = guards.last()?;
     let open = g[1].unwrap() - 1;
     let end = close(clean, open, '{', '}').filter(|&e| e != 0)?;
@@ -500,7 +557,7 @@ fn guarded_for(source: &[char], part: &View, lp: &FieldLoop, cursors: &[FieldCur
 fn field_cursor_variants(source: &[char], part: &View) -> Vec<(String, Text)> {
     let clean = &part.clean;
     let mut out = vec![];
-    if re(r"\bM2C_FIELD\b|\(\s*s8\s*\*\s*\)").search(slice(clean, part.opening, part.end), 0).is_none() {
+    if re(r"\bM2C_FIELD\b|\(\s*(?:s8|u8)\s*\*\s*\)").search(slice(clean, part.opening, part.end), 0).is_none() {
         return out;
     }
     for lp in field_loops(part) {
@@ -547,7 +604,8 @@ fn field_cursor_variants(source: &[char], part: &View) -> Vec<(String, Text)> {
         if !zero {
             continue;
         }
-        let mut names: Vec<Text> = finditer(&step_q(), clean, lo, hi).iter().map(|m| group(clean, m, 1).to_vec()).filter(|n| *n != counter).collect();
+        let recast = re(&format!(r"(?<![\w.>])({IDENT})\s*=\s*\(\s*(?:s8|u8|char)\s*\*\s*\)\s*\1\s*\+"));
+        let mut names: Vec<Text> = finditer(&step_q(), clean, lo, hi).iter().chain(finditer(&recast, clean, lo, hi).iter()).map(|m| group(clean, m, 1).to_vec()).filter(|n| *n != counter).collect();
         names.sort();
         names.dedup();
         let at = inc.map_or(hi, |x| x.0);
@@ -555,10 +613,18 @@ fn field_cursor_variants(source: &[char], part: &View) -> Vec<(String, Text)> {
         if cursors.is_empty() {
             continue;
         }
+        // a counter nothing else in the body reads can move into a `for` header from anywhere
+        let alone = re(&format!(r"(?<![\w.>]){c}\b")).find_all(inner).len() == 1;
+        if cursors.iter().any(|x| x.late) && !(alone && inc.is_some()) {
+            continue;
+        }
         if let Some(inc) = inc {
             if let Some(text) = guarded_for(source, part, &lp, &cursors, &counter, inc) {
                 out.push((FOR_FAMILY.to_string(), text));
             }
+        }
+        if cursors.iter().any(|x| x.late) {
+            continue;
         }
         for moved in [false, true] {
             out.push((FAMILY.to_string(), edit(source, &field_edits(source, &cursors, &counter, moved))));
@@ -705,6 +771,15 @@ mod tests {
         assert!(got[0].contains("for (i = 0; (s32) i < n; i++) {"), "{}", got[0]);
         assert!(got[0].contains("(s8 *)a + (2 + i * 0x14)") && !got[0].contains("goto"), "{}", got[0]);
         assert!(got[3].contains("do {") && got[3].contains("} while ((s32) i < n);") && !got[3].contains("goto"), "{}", got[3]);
+    }
+
+    #[test]
+    fn byte_stepped_cursors_read_through_casts() {
+        let src = "void f(void *a) {\n    void *p;\n    s32 i;\n    i = 0;\n    p = a;\n    top: { do {\n        i += 1;\n        g(((Rec *) p)->m8);\n        p = (u8 *)p + 0xC;\n    } while (0); } if (i < 4) goto top;\n}\n";
+        let src = src.replace("        i += 1;\n        g(((Rec *) p)->m8);\n", "        g(((Rec *) p)->m8);\n        i += 1;\n");
+        let got = all(&src);
+        assert!(got[0].contains("for (i = 0; i < 4; i++) {") && got[0].contains("((Rec *) ((u8 *)a + i * 0xC))->m8"), "{}", got[0]);
+        assert!(!got[0].contains("goto"), "{}", got[0]);
     }
 
     #[test]
