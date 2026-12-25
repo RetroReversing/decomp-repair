@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "m2c_float_parameter_copies_in_place",
+  "description": "m2c's float copies of parameters that are changed later, `var_fa1 = arg3; .. if (x != 0.0f) { var_fa1 /= x; }`, written on the parameter itself, `arg3 /= x;`, up to two in one child. Only for a copy at the body's top level, before any label, whose parameter is not read again: a copy taken inside a loop is a new value each pass. The copies take a register and a frame home each. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 9845 -> 7403.",
+  "families": [
+    "m2c_float_parameter_copies_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "sites": [
+    {
+      "match": "^    (?P<v1>var_f\\w+) = (?P<p1>arg\\d+);\\n(?![\\s\\S]*\\b(?P=p1)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v1",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v1}\\b(?!;)|^[ \\t]*\\w+:$"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*var_f\\w+ = arg\\d+;"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v1"
+      ],
+      "drop_unused": [
+        "v1"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^    (?P<v2>var_f\\w+) = (?P<p2>arg\\d+);\\n(?![\\s\\S]*\\b(?P=p2)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v2",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v2}\\b(?!;)|^[ \\t]*\\w+:$"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*var_f\\w+ = arg\\d+;"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v2"
+      ],
+      "drop_unused": [
+        "v2"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:v1@\\b",
+      "replace": "{same:p1}"
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:v2@\\b",
+      "replace": "{same:p2}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_parameter_copies_in_place"
+  }
+}

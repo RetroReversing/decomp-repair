@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_guarded_ne_do_while_for",
+  "description": "m2c's guarded do/while whose exit test is an inequality, `v = 0; ..; if (n > 0) { do { BODY v += 1; } while (v != n); }`, as IDO's uopt leaves a counted loop, written as the loop it was, `for (v = 0; v < n; v++) { BODY }`; with `n >= 0` and `v != (n + 1)` it is `v <= n`. Plain statements between the start value and the guard stay before the loop. Every such loop in one child. Left alone when the body assigns the counter or the bound, or leaves the loop. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 910 -> 805.",
+  "families": [
+    "m2c_ido_guarded_ne_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<p>(?:(?!\\b(?:if|do|for|while|switch|goto|(?P=v))\\b)(?:[^{}:]|\\{ u8 b\\[|; \\} \\*))*?)[ \\t]*if \\((?P<n>(?:\\(s32\\) )?[^;{}<>=!&|?\\n]+?) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=n) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|\\b(?P=v) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=v)\\b)[^{}])*?)[ \\t]*(?P=v) \\+= 1;\\n(?P<t>(?:(?!\\b(?:continue|break|goto|return|(?P=v))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=v) != (?P=n)\\);\\n[ \\t]*\\}(?! *else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{t}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<p>(?:(?!\\b(?:if|do|for|while|switch|goto|(?P=v))\\b)(?:[^{}:]|\\{ u8 b\\[|; \\} \\*))*?)[ \\t]*if \\((?P<n>(?:\\(s32\\) )?[^;{}<>=!&|?\\n]+?) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=n) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|\\b(?P=v) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=v)\\b)[^{}])*?)[ \\t]*(?P=v) \\+= 1;\\n(?P<t>(?:(?!\\b(?:continue|break|goto|return|(?P=v))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=n) != (?P=v)\\);\\n[ \\t]*\\}(?! *else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{lead}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{t}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<p>(?:(?!\\b(?:if|do|for|while|switch|goto|(?P=v))\\b)(?:[^{}:]|\\{ u8 b\\[|; \\} \\*))*?)[ \\t]*if \\((?P<n>(?:\\(s32\\) )?[^;{}<>=!&|?\\n]+?) >= 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=n) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|\\b(?P=v) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=v)\\b)[^{}])*?)[ \\t]*(?P=v) \\+= 1;\\n(?P<t>(?:(?!\\b(?:continue|break|goto|return|(?P=v))\\b)[^{}])*?)[ \\t]*\\} while \\(\\((?P=n) \\+ 1\\) != (?P=v)\\);\\n[ \\t]*\\}(?! *else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{lead}for ({v} = 0; {v} <= {n}; {v}++) {\n{b}{t}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<p>(?:(?!\\b(?:if|do|for|while|switch|goto|(?P=v))\\b)(?:[^{}:]|\\{ u8 b\\[|; \\} \\*))*?)[ \\t]*if \\((?P<n>(?:\\(s32\\) )?[^;{}<>=!&|?\\n]+?) >= 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b|\\b(?P=n) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|\\b(?P=v) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=v)\\b)[^{}])*?)[ \\t]*(?P=v) \\+= 1;\\n(?P<t>(?:(?!\\b(?:continue|break|goto|return|(?P=v))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=v) != \\((?P=n) \\+ 1\\)\\);\\n[ \\t]*\\}(?! *else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{lead}for ({v} = 0; {v} <= {n}; {v}++) {\n{b}{t}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_guarded_ne_do_while_for"
+  }
+}

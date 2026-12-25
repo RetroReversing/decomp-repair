@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_fixed_point_halves_stored",
+  "description": "The halves of a fixed-point word stored apart: m2c writes both through a cast, `M2C_FIELD(p, s32 *, 0) = (s16) (v >> 0x10); M2C_FIELD(p, s32 *, 0x20) = (s16) v;`, often with the shift in a temporary. Written as the source's, the low half masked, `M2C_FIELD(p, s16 *, 0x20) = v & 0xFFFF;`, the stores as wide as the target's `sh`, and the shift where it is stored. as1 emits no `andi` for the mask, but ugen spends a temporary on it, so every `$tN` after it is one off without it (355 against 0). Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 4998 -> 3349.",
+  "families": [
+    "m2c_fixed_point_halves_stored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<v>@IDENT@) >> 0x10;\\n(?=[\\s\\S]*= \\(s16\\) (?P=t);)(?=[\\s\\S]*= \\(s16\\) (?P=v);)(?![\\s\\S]*\\b(?P=v) = )",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\bM2C_FIELD\\((?P<p>@IDENT@), s(?:16|32) \\*, (?P<q>(?:0x)?(?P<k>[0-9A-F]+))\\) = \\(s16\\) @SAME:t@;",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, s16 *, {q}) = {same:v} >> 0x10;"
+    },
+    {
+      "match": "\\bM2C_FIELD\\((?P<p>@IDENT@), s(?:16|32) \\*, (?P<q>(?:0x)?(?P<k>[0-9A-F]+))\\) = \\(s16\\) (?P<v>@IDENT@);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{v} >> 0x10\\b"
+          }
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "M2C_FIELD({p}, s16 *, {q}) = {v} & 0xFFFF;"
+    },
+    {
+      "match": "\\bM2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<q>(?:0x)?(?P<k>[0-9A-F]+))\\) = \\(s16\\) (?=\\w+;|\\()",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, s16 *, {q}) = (s16) "
+    }
+  ],
+  "children": {
+    "all": "m2c_fixed_point_halves_stored"
+  }
+}
