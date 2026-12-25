@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "id": "arm_tail_calls_joined_from_arm_locals",
+  "description": "An if/else whose arms each end with a call of one function, the first two arguments differing and the rest the same, `if (C) { A f(P, Q, r); } else { x = ..; y = ..; B f(S, T, r); }`, made once after the join from two locals the other arm never mentions and nothing reads afterwards: each arm sets them last (`x = P; y = Q;` and `x = S; y = T;`) and `f(x, y, r);` follows the if/else. The two locals are the first two the arm assigns as whole statements before its first brace, so the arm's own values and the call's arguments are one pseudo each, which is what a target has when each arm moves its values into the registers one shared `jal` reads. Here the first-assigned local takes the first argument and the second-assigned the second (arm_tail_calls_joined_from_arm_locals_crossed is the other pairing). Where both first arguments are a negated name, call or subscript, the minus stays at the call (`f(-x, y, r)`: one `neg.s` after the join). The first local is a scalar, the call lines mention neither, and the if/else is outside every loop (in one, a value carried round could be read before the arm sets it). The inverse of call_into_each_arm; common_arm_tail_hoist wants identical calls. Case: the same function as the crossed rule, where this pairing is the wrong one: 2400 -> 2840 (the crossed one 1690). Kept because which local the first argument shares a register with is not something the C before says.",
+  "families": [
+    "arm_tail_calls_joined_from_arm_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?=[ \\t]*if @PARENS@ \\{@BODY@\\} else \\{[^{}]*?\\n[ \\t]*(?P<x>@IDENT@) = [^;{}]*;[^{}]*?\\n[ \\t]*(?!(?P=x)\\b)(?P<y>@IDENT@) = )(?P<lead>[ \\t]*)if (?P<cond>@PARENS@) \\{(?P<a>@BODY@)\\n(?P<lead2>[ \\t]*)(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P<f>@IDENT@)\\(-(?P<a1>@IDENT@(?:@PARENS@|\\[\\w+\\])?), (?P<b1>(?:[^,;(){}\\n]|@PARENS@)+)(?P<rest>(?:, [^;{}\\n]*)?)\\);\\n[ \\t]*\\} else \\{(?P<b>@BODY@)\\n[ \\t]*(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P=f)\\(-(?P<a2>@IDENT@(?:@PARENS@|\\[\\w+\\])?), (?P<b2>(?:[^,;(){}\\n]|@PARENS@)+)(?P=rest)\\);\\n[ \\t]*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=x)|(?P=y))\\b)",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float|f64|double|s32|u32|int|s16|u16|s8|u8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{a}\n{lead2}{x} = {a1:strip};\n{lead2}{y} = {b1:strip};\n{lead}} else {{b}\n{lead2}{x} = {a2:strip};\n{lead2}{y} = {b2:strip};\n{lead}}\n{lead}{f}(-{x}, {y}{rest});"
+    },
+    {
+      "match": "^(?=[ \\t]*if @PARENS@ \\{@BODY@\\} else \\{[^{}]*?\\n[ \\t]*(?P<x>@IDENT@) = [^;{}]*;[^{}]*?\\n[ \\t]*(?!(?P=x)\\b)(?P<y>@IDENT@) = )(?P<lead>[ \\t]*)if (?P<cond>@PARENS@) \\{(?P<a>@BODY@)\\n(?P<lead2>[ \\t]*)(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P<f>@IDENT@)\\((?!-)(?P<a1>(?:[^,;(){}\\n]|@PARENS@)+), (?P<b1>(?:[^,;(){}\\n]|@PARENS@)+)(?P<rest>(?:, [^;{}\\n]*)?)\\);\\n[ \\t]*\\} else \\{(?P<b>@BODY@)\\n[ \\t]*(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P=f)\\((?P<a2>(?:[^,;(){}\\n]|@PARENS@)+), (?P<b2>(?:[^,;(){}\\n]|@PARENS@)+)(?P=rest)\\);\\n[ \\t]*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=x)|(?P=y))\\b)",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float|f64|double|s32|u32|int|s16|u16|s8|u8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{a}\n{lead2}{x} = {a1:strip};\n{lead2}{y} = {b1:strip};\n{lead}} else {{b}\n{lead2}{x} = {a2:strip};\n{lead2}{y} = {b2:strip};\n{lead}}\n{lead}{f}({x}, {y}{rest});"
+    },
+    {
+      "match": "^(?=[ \\t]*if @PARENS@ \\{[^{}]*?\\n[ \\t]*(?P<x>@IDENT@) = [^;{}]*;[^{}]*?\\n[ \\t]*(?!(?P=x)\\b)(?P<y>@IDENT@) = )(?P<lead>[ \\t]*)if (?P<cond>@PARENS@) \\{(?P<a>@BODY@)\\n(?P<lead2>[ \\t]*)(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P<f>@IDENT@)\\(-(?P<a1>@IDENT@(?:@PARENS@|\\[\\w+\\])?), (?P<b1>(?:[^,;(){}\\n]|@PARENS@)+)(?P<rest>(?:, [^;{}\\n]*)?)\\);\\n[ \\t]*\\} else \\{(?P<b>@BODY@)\\n[ \\t]*(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P=f)\\(-(?P<a2>@IDENT@(?:@PARENS@|\\[\\w+\\])?), (?P<b2>(?:[^,;(){}\\n]|@PARENS@)+)(?P=rest)\\);\\n[ \\t]*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=x)|(?P=y))\\b)",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float|f64|double|s32|u32|int|s16|u16|s8|u8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{a}\n{lead2}{x} = {a1:strip};\n{lead2}{y} = {b1:strip};\n{lead}} else {{b}\n{lead2}{x} = {a2:strip};\n{lead2}{y} = {b2:strip};\n{lead}}\n{lead}{f}(-{x}, {y}{rest});"
+    },
+    {
+      "match": "^(?=[ \\t]*if @PARENS@ \\{[^{}]*?\\n[ \\t]*(?P<x>@IDENT@) = [^;{}]*;[^{}]*?\\n[ \\t]*(?!(?P=x)\\b)(?P<y>@IDENT@) = )(?P<lead>[ \\t]*)if (?P<cond>@PARENS@) \\{(?P<a>@BODY@)\\n(?P<lead2>[ \\t]*)(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P<f>@IDENT@)\\((?!-)(?P<a1>(?:[^,;(){}\\n]|@PARENS@)+), (?P<b1>(?:[^,;(){}\\n]|@PARENS@)+)(?P<rest>(?:, [^;{}\\n]*)?)\\);\\n[ \\t]*\\} else \\{(?P<b>@BODY@)\\n[ \\t]*(?![^;\\n]*\\b(?:(?P=x)|(?P=y))\\b)(?P=f)\\((?P<a2>(?:[^,;(){}\\n]|@PARENS@)+), (?P<b2>(?:[^,;(){}\\n]|@PARENS@)+)(?P=rest)\\);\\n[ \\t]*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=x)|(?P=y))\\b)",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float|f64|double|s32|u32|int|s16|u16|s8|u8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{a}\n{lead2}{x} = {a1:strip};\n{lead2}{y} = {b1:strip};\n{lead}} else {{b}\n{lead2}{x} = {a2:strip};\n{lead2}{y} = {b2:strip};\n{lead}}\n{lead}{f}({x}, {y}{rest});"
+    }
+  ],
+  "children": {
+    "all": "arm_tail_calls_joined_from_arm_locals"
+  }
+}
