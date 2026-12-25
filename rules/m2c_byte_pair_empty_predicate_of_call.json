@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_pair_empty_predicate_of_call",
+  "description": "m2c's flag for \"both leading bytes of the record this call returns are zero\", with the call's result kept in a local only for the two reads (`p = get(a, 0); v = 0; if (M2C_FIELD(p, u8 *, 0) == 0) { v = M2C_FIELD(p, u8 *, 1) == 0; }`), written as a `static inline` two-byte predicate that takes the call itself: `v = isEmptyBytePair((u8 *) get(a, 0));`. The sibling rule m2c_byte_pair_empty_inline_predicate keeps the local and passes it; here the result lives only in the inlined parameter, so it is not a pseudo of the caller that outlives the test, and the flag is the target's sltiu in the register the call returned in. Taken when a later statement of the same block sets the local again and nothing between mentions it or jumps (the draft reuses it for something else), also when a search left the assignment in `do { } while (0)` wrappers. Case: a 160-instruction menu builder of an N64 game, SN GCC 2.8.1 -O2: 15 -> 0 (passing the local instead stays at 15).",
+  "families": [
+    "m2c_byte_pair_empty_predicate_of_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*do[ \\t]*\\{[ \\t]*(?P<p>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\)[ \\t]*)?\\(?(?P<call>@IDENT@@PARENS@)\\)?;[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);\\n[ \\t]*(?P<v>@IDENT@) = 0;\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\((?:\\(*\\(void \\*\\)[ \\t]*)?(?P=p)\\)*,[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*==[ \\t]*0\\)\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?:\\(*\\(void \\*\\)[ \\t]*)?(?P=p)\\)*,[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}(?!\\s*else\\b)(?=(?P<between>@BODY@)\\n[ \\t]*(?P=p) = [^=])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = isEmptyBytePair((u8 *) {call});"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*(?P<p>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\)[ \\t]*)?\\(?(?P<call>@IDENT@@PARENS@)\\)?;[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);\\n[ \\t]*(?P<v>@IDENT@) = 0;\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\((?:\\(*\\(void \\*\\)[ \\t]*)?(?P=p)\\)*,[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*==[ \\t]*0\\)\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?:\\(*\\(void \\*\\)[ \\t]*)?(?P=p)\\)*,[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}(?!\\s*else\\b)(?=(?P<between>@BODY@)\\n[ \\t]*(?P=p) = [^=])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = isEmptyBytePair((u8 *) {call});"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\)[ \\t]*)?\\(?(?P<call>@IDENT@@PARENS@)\\)?;\\n[ \\t]*(?P<v>@IDENT@) = 0;\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\((?:\\(*\\(void \\*\\)[ \\t]*)?(?P=p)\\)*,[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*==[ \\t]*0\\)\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?:\\(*\\(void \\*\\)[ \\t]*)?(?P=p)\\)*,[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}(?!\\s*else\\b)(?=(?P<between>@BODY@)\\n[ \\t]*(?P=p) = [^=])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = isEmptyBytePair((u8 *) {call});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bisEmptyBytePair[ \\t]*\\(",
+    "text": "static inline s32 isEmptyBytePair(u8 *record) {\n    return record[0] == 0 && record[1] == 0;\n}\n\n"
+  },
+  "children": {
+    "all": "m2c_byte_pair_empty_predicate_of_call"
+  }
+}
