@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_halved_parameter_temps_in_place",
+  "description": "m2c names a halved coordinate that IDO shares by itself: `t = x / 2; a = t + (w / 2); if (c) { ..; v = t; } else { ..; v = t; }` becomes `v = x / 2; a = (x / 2) + (w / 2); if (c) { .. } else { .. }`, and `t = y / 2; a = t + K; b = t + E;` has the half written out in both sums; the temporary goes. The compiler computes the half once either way, but a named one is another local with its own register copy and, under IDO, its own frame word. Case: a 292-instruction N64 HUD bar drawer (C++, ido-5.3-ncc -O2 -mips2 -G 0 -non_shared), 776 -> 117 in the chain, one of six rules of one pull request that take m2c's untouched draft from 16134 to 0.",
+  "families": [
+    "m2c_halved_parameter_temps_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>@IDENT@ / 2);\\n(?P=l)(?P<a>@IDENT@) = (?P=t)(?P<r> \\+ [^;{}\\n]+;\\n(?P=l)if @PARENS@ \\{\\n)(?P<x>@BODY@)^(?P<m>[ \\t]+)(?P<v>@IDENT@) = (?P=t);\\n(?P=l)\\} else \\{\\n(?P<y>@BODY@)^(?P=m)(?P=v) = (?P=t);\\n(?P=l)\\}\\n",
+      "replace": "{l}{v} = {e};\n{l}{a} = ({e}){r}{x}{l}} else {\n{y}{l}}\n",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>@IDENT@ / 2);\\n(?P<a>(?P=l)@IDENT@ = )(?P=t)(?P<r> \\+ [^;{}\\n]+;\\n)(?P<b>(?P=l)@IDENT@ = )(?P=t)(?P<s> \\+ [^;{}\\n]+;\\n)",
+      "replace": "{a}({e}){r}{b}({e}){s}",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_halved_parameter_temps_in_place"
+  }
+}

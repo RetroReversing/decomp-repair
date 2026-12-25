@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_parameter_copied_to_slot_in_both_arms",
+  "description": "A word-sized parameter copy m2c writes in both arms of an `if` because the target spills the register over a call there: `if (c) { ..; sp30 = (s32) arg14; .. } else { ..; sp30 = (s32) arg14; .. } f(..); if (sp30 == 1)`. The slot is the compiler's; every read becomes the parameter and the local goes. Usually no better alone: it removes a frame word. Case: a 292-instruction N64 HUD bar drawer (C++, ido-5.3-ncc -O2 -mips2 -G 0 -non_shared), without it the chain stops at 28 instead of 0, one of six rules of one pull request that take m2c's untouched draft from 16134 to 0.",
+  "families": [
+    "m2c_parameter_copied_to_slot_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>sp\\w+) = \\(s32\\) (?P<p>arg\\d+);\\n(?P<a>[^{}]*\\} else \\{\\n[^{}]*?)^(?P=l)(?P=s) = \\(s32\\) (?P=p);\\n",
+      "replace": "{a}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{s}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_parameter_copied_to_slot_in_both_arms"
+  }
+}

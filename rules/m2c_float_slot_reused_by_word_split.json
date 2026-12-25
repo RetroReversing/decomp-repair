@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_float_slot_reused_by_word_split",
+  "description": "A stack slot m2c reuses for two values of different types: `t = E; spA = t; spB = t; .. spB > 0.0f ..; w = y + h; spB = w; f(w); .. g(spB)`, spB declared f32 but later holding the integer sum, which the draft then converts to float and back. Both values are compiler temporaries: spA alone holds the float, reads of spB before the second store read spA and those after it read w. Taken only when spB is declared f32 and w s32. Case: a 292-instruction N64 HUD bar drawer (C++, ido-5.3-ncc -O2 -mips2 -G 0 -non_shared), 5635 -> 4719 in the chain (1055 -> 119 when applied after the others), one of six rules of one pull request that take m2c's untouched draft from 16134 to 0.",
+  "families": [
+    "m2c_float_slot_reused_by_word_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);\\n(?P=l)(?P<a>sp\\w+) = (?P=t);\\n(?P=l)(?P<b>sp\\w+) = (?P=t);\\n(?P<mid>[\\s\\S]*?)^(?P<k>[ \\t]*)(?P<w>temp_\\w+) = (?P<v>[^;{}\\n]+);\\n(?P=k)(?P=b) = (?P=w);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{l}{a} = {e};\n{mid}{k}{w} = {v};\n",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "\\b{b}\\b",
+          "replace": "{a}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{b}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "b"
+      ],
+      "drop_unused": [
+        "t",
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_slot_reused_by_word_split"
+  }
+}
