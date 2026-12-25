@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_narrow_result_save_slot_dropped",
+  "description": "m2c's three names for one narrow value that is alive across a call: `t = (s32) (E); v = (s16) t; .. sp24 = (s16) t; f(); v = sp24;`. It is one local whose home is that slot, `sp24 = (s16) (s32) (E); .. f();`, and every mention of v takes the slot's name, so the declaration-order repairs know where it stands. Case: a 279-instruction N64 drawer of one clipped screen rectangle (ido-5.3 -O2 -mips2 -G 0), together with m2c_saved_halfword_takes_slot_name 2706 -> 1007.",
+  "families": [
+    "m2c_narrow_result_save_slot_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = \\(s(?:32|16)\\) (?P<e>@PARENS@);\\n[ \\t]*(?P<v>@IDENT@) = \\((?P<ty>[su](?:8|16))\\) (?P=t);\\n(?P<mid>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[\\s\\S])*?)^[ \\t]*(?P<sp>sp[0-9A-F]+) = \\((?P=ty)\\) (?P=t);\\n(?P<call>[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)[ \\t]*(?P=v) = (?P=sp);\\n",
+      "replace": "{lead}{sp} = ({ty}) (s32) {e};\n{mid}{call}",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<!\\d )\\b{v}\\b",
+          "replace": "{sp}"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "v"
+      ],
+      "must_vanish": [
+        "t",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_narrow_result_save_slot_dropped"
+  }
+}
