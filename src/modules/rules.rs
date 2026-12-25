@@ -70,6 +70,9 @@
 //! record's members together, the records as they were first written or as they are declared).
 //! Also: the guard `{"every_assignment": {"group", "reads"}}`: the locals the group names get their value only from plain
 //! assignments whose value reads as the pattern (`every_assignment`), so a rule can retype a local by what it can hold.
+//! Also: the guard `{"only_holds": {"group", "values": [0, 1]}}`: the local the group names can hold nothing but those
+//! integers (`only_holds`), a call giving it one counted only when the file's `static inline` callee is proven to return
+//! only them, so a rule can write code under a test that never holds.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -77,7 +80,7 @@
 //! WRAPPERS build the real `Rule` from the same fields. A pattern pyre cannot compile hands the call back (`None`).
 use super::csource::{blank, find, hidden, Hidden};
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{close, finditer, re, re_m, slice, Edit};
+use super::pattern_repairs::{close, close_paren, finditer, re, re_m, slice, Edit};
 use super::wave3_m_util::strip;
 use super::{cs, escape};
 use crate::pyre::{Regex, MULTILINE};
@@ -290,6 +293,8 @@ pub struct Guard {
     pub assigned_only: bool,
     /// `every_assignment`: how the value of each assignment of the locals `group` names must read (`every_assignment`).
     pub assigned_like: Option<String>,
+    /// `only_holds`: the integers the local `group` names is proven never to hold anything but (`only_holds`).
+    pub holds_only: Option<Vec<String>>,
     /// `set_before_next_read`: `never_read_after`, and round every loop the site stands in (`set_before_next_read`).
     pub unread_round: bool,
     /// Not a guard a rule writes: every site of a rule with `children.nested` carries it. It always holds, and a match of
@@ -1869,6 +1874,215 @@ fn every_assignment(part: &View, names: &[char], wanted: &str) -> bool {
     seen > 0
 }
 
+/// The `#define`s of `text` (comments already blanked): each macro's name and the whole of its line, continuations joined.
+fn macros_of(text: &[char]) -> Vec<(Text, Text)> {
+    let joined: String = text.iter().collect::<String>().replace("\\\r\n", " ").replace("\\\n", " ");
+    let define = re_m(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)([^\n]*)");
+    let joined = cs(&joined);
+    finditer(&define, &joined, 0, joined.len())
+        .iter()
+        .map(|m| (joined[m[2].unwrap()..m[3].unwrap()].to_vec(), joined[m[4].unwrap()..m[5].unwrap()].to_vec()))
+        .collect()
+}
+
+/// Every whole-word mention of `name` in `text[from..to]` that is not a member's name.
+fn mentions(text: &[char], (from, to): (usize, usize), name: &[char]) -> Vec<(usize, usize)> {
+    let n: String = escape(name).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    finditer(&word, text, from, to).iter().map(|m| (m[0].unwrap(), m[1].unwrap())).collect()
+}
+
+fn is_name(text: &[char]) -> bool {
+    text.first().is_some_and(|c| c.is_alphabetic() || *c == '_') && text.iter().all(|c| c.is_alphanumeric() || *c == '_')
+}
+
+/// The braces still open at `at`, outermost first.
+fn open_braces(text: &[char], from: usize, at: usize) -> Vec<usize> {
+    let mut open = vec![];
+    for (i, &c) in text.iter().enumerate().take(at).skip(from) {
+        match c {
+            '{' => open.push(i),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open
+}
+
+/// `only_holds`: the local `name` of the function can never hold anything but one of `values`, shown from the file alone.
+/// It is declared once in the body with an integer type and every mention stays inside that block; it gets a value in its
+/// declaration, or from an unconditional statement before anything else mentions it; every assignment is one of the values
+/// written out, or a call of a helper proven to return only them (`returns_only`); and every other mention is one that
+/// cannot write it (a comparison, `!`, `&&`, `||`, a whole `if`/`while` test or `return`). So `&name`, `name++`, `+=` and
+/// the name handed to a call or a macro (a C++ reference parameter would write it) are all refused. A rule may then add
+/// code under a test that no such value passes.
+fn only_holds(part: &View, header: &[char], name: &[char], values: &[String]) -> bool {
+    local_holds(&part.clean, &blank(header), part.opening, name, values, true)
+}
+
+fn local_holds(clean: &[char], header: &[char], opening: usize, name: &[char], values: &[String], calls: bool) -> bool {
+    if !is_name(name) {
+        return false;
+    }
+    let Some(end) = close(clean, opening, '{', '}') else { return false };
+    let body = (opening + 1, end - 1);
+    let inner = slice(clean, body.0, body.1);
+    // a jump can pass the value by, and assembly can write anything
+    if inner.contains(&'#') || re(r"\b(?:goto|asm|__asm|__asm__)\b").search(inner, 0).is_some() {
+        return false;
+    }
+    let macros: Vec<(Text, Text)> = macros_of(clean).into_iter().chain(macros_of(header)).collect();
+    // the name is no macro, and no macro the body uses writes it unseen
+    if macros.iter().any(|(macro_name, line)| {
+        macro_name[..] == *name || (!mentions(line, (0, line.len()), name).is_empty() && !mentions(clean, body, macro_name).is_empty())
+    }) {
+        return false;
+    }
+    let found = mentions(clean, body, name);
+    let Some(&(first, first_end)) = found.first() else { return false };
+    let declaration = re(r"(?:\A|[;{}])\s*(?:(?:register|const|unsigned|signed|long|short)\s+)*(?:s8|u8|s16|u16|s32|u32|int|short|long|char|bool|unsigned|signed)\s+\Z");
+    let after_first = strip(slice(clean, first_end, body.1));
+    let initialised = after_first.first() == Some(&'=') && after_first.get(1) != Some(&'=');
+    if declaration.search(slice(clean, body.0, first), 0).is_none() || !(initialised || after_first.first() == Some(&';')) {
+        return false;
+    }
+    let blocks = open_braces(clean, body.0, first);
+    // a `case` label can jump past a declaration inside a switch
+    if !blocks.is_empty() && re(r"\bswitch\b").search(inner, 0).is_some() {
+        return false;
+    }
+    let scope_end = blocks.last().and_then(|&b| close(clean, b, '{', '}')).unwrap_or(body.1);
+    for (index, &(at, stop)) in found.iter().enumerate() {
+        if at >= scope_end {
+            return false; // outside the declaration's block the name is something else
+        }
+        let (before, after) = (strip(slice(clean, body.0, at)), strip(slice(clean, stop, body.1)));
+        let starts = |text: &str| after.starts_with(&cs(text)[..]);
+        let ends = |text: &str| before.ends_with(&cs(text)[..]);
+        if (ends("&") && !ends("&&")) || starts("++") || starts("--") || ends("++") || ends("--") {
+            return false;
+        }
+        if ["+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="].iter().any(|op| starts(op)) {
+            return false;
+        }
+        let assigned = starts("=") && !starts("==");
+        // declared without a value: the next mention gives it one, whatever path the function takes
+        if index == 1 && !initialised && !(assigned && (ends(";") || ends("{") || ends("}")) && open_braces(clean, body.0, at) == blocks) {
+            return false;
+        }
+        if index == 0 {
+            if initialised && !proven(clean, header, body, strip(after[1..].split(|&c| c == ';').next().unwrap_or(&[])), values, calls) {
+                return false;
+            }
+            continue;
+        }
+        if assigned {
+            if !proven(clean, header, body, strip(after[1..].split(|&c| c == ';').next().unwrap_or(&[])), values, calls) {
+                return false;
+            }
+            continue;
+        }
+        let compared = ["==", "!=", "<=", ">=", "&&", "||"].iter().any(|op| starts(op))
+            || (starts("<") && !starts("<<"))
+            || (starts(">") && !starts(">>"))
+            || ["==", "!=", "<=", ">=", "&&", "||", "!"].iter().any(|op| ends(op));
+        let tested = starts(")") && re(r"\b(?:if|while)\s*\(\s*\Z").search(before, 0).is_some();
+        let returned = starts(";") && re(r"\breturn\Z").search(before, 0).is_some();
+        if !(compared || tested || returned) {
+            return false;
+        }
+    }
+    initialised || found.len() > 1
+}
+
+/// Whether the assigned `value` is one of `values`: written out, or (with `calls`) a whole call of a proven helper.
+fn proven(clean: &[char], header: &[char], body: (usize, usize), value: &[char], values: &[String], calls: bool) -> bool {
+    let text: String = value.iter().collect();
+    if values.contains(&text) {
+        return true;
+    }
+    let Some(open) = value.iter().position(|&c| c == '(') else { return false };
+    let callee = strip(&value[..open]);
+    calls && is_name(callee) && close_paren(value, open) == Some(value.len()) && returns_only(clean, header, body, callee, values)
+}
+
+/// Whether the function `name`, called in the body `caller`, returns one of `values` every way it returns: the file
+/// defines it once, `static` or `inline`, at its top level, and declares it nowhere else; it is no macro, the header does
+/// not name it, its body uses no macro, every `return` gives a value written out or one local that only ever holds them
+/// (`local_holds`), and its last statement is a `return`, so it cannot fall off the end.
+fn returns_only(clean: &[char], header: &[char], caller: (usize, usize), name: &[char], values: &[String]) -> bool {
+    let macros: Vec<(Text, Text)> = macros_of(clean).into_iter().chain(macros_of(header)).collect();
+    if macros.iter().any(|(macro_name, _)| macro_name[..] == *name) || !mentions(header, (0, header.len()), name).is_empty() {
+        return false;
+    }
+    // in the caller it is only ever called: not a local, a member or a pointer of that name
+    for (at, stop) in mentions(clean, caller, name) {
+        if strip(slice(clean, stop, caller.1)).first() != Some(&'(') || strip(slice(clean, caller.0, at)).ends_with(&['.']) {
+            return false;
+        }
+    }
+    let mut definition = None;
+    let mut defined = 0;
+    for (at, stop) in mentions(clean, (0, clean.len()), name) {
+        let Some(open) = (stop..clean.len()).find(|&i| !clean[i].is_whitespace()).filter(|&i| clean[i] == '(') else { continue };
+        let Some(parameters_end) = close_paren(clean, open) else { return false };
+        let brace = (parameters_end..clean.len()).find(|&i| !clean[i].is_whitespace()).filter(|&i| clean[i] == '{');
+        if let Some(brace) = brace {
+            definition = Some((at, brace));
+            defined += 1;
+            continue;
+        }
+        // a prototype (another overload of a C++ name) has a type before the name; a call has none
+        let before = strip(slice(clean, 0, at));
+        let typed = before.last().is_some_and(|&c| c.is_alphanumeric() || matches!(c, '_' | '*' | '&'));
+        if typed && !before.ends_with(&['&', '&']) && re(r"\b(?:return|else|case|do)\Z").search(before, 0).is_none() {
+            return false;
+        }
+    }
+    let Some((at, brace)) = definition.filter(|_| defined == 1) else { return false };
+    // at the file's top level, `extern "C" {` (its string blanked) aside: not a method of a record
+    if open_braces(clean, 0, at).iter().any(|&b| re(r"\bextern\Z").search(strip(slice(clean, 0, b)), 0).is_none()) {
+        return false;
+    }
+    let head = clean[..at].iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |p| p + 1);
+    let head: String = slice(clean, head, at).iter().collect::<String>().lines().filter(|l| !l.trim_start().starts_with('#')).collect::<Vec<_>>().join(" ");
+    if re(r"\b(?:static|inline|__inline__)\b").search(&cs(&head), 0).is_none() {
+        return false;
+    }
+    let Some(end) = close(clean, brace, '{', '}') else { return false };
+    let body = (brace + 1, end - 1);
+    let inner = slice(clean, body.0, body.1);
+    if inner.contains(&'#')
+        || re(r"\b(?:goto|asm|__asm|__asm__)\b").search(inner, 0).is_some()
+        || macros.iter().any(|(macro_name, _)| !mentions(clean, body, macro_name).is_empty())
+    {
+        return false;
+    }
+    let mut local: Option<Text> = None;
+    let returns = mentions(clean, body, &cs("return"));
+    for &(_, stop) in &returns {
+        let value = strip(slice(clean, stop, body.1).split(|&c| c == ';').next().unwrap_or(&[]));
+        if values.contains(&value.iter().collect()) {
+            continue;
+        }
+        if !is_name(value) || local.as_ref().is_some_and(|l| l[..] != *value) {
+            return false;
+        }
+        local = Some(value.to_vec());
+    }
+    if local.is_some_and(|l| !local_holds(clean, header, brace, &l, values, false)) {
+        return false;
+    }
+    // the last statement is a `return` of its own, not an `if`'s or a loop's
+    let Some(&(last, stop)) = returns.last() else { return false };
+    let before = strip(slice(clean, body.0, last));
+    let after = slice(clean, stop, body.1);
+    let ends_there = after.iter().position(|&c| c == ';').is_some_and(|i| strip(&after[i + 1..]).is_empty());
+    ends_there && before.last().is_none_or(|&c| matches!(c, ';' | '{' | '}'))
+}
+
 /// `only_assigned`: the body declares the local `name` (not `volatile`, `static` or `extern`) and every other mention
 /// is the target of a plain assignment statement, so the value is never read.
 fn only_assigned(part: &View, name: &[char]) -> bool {
@@ -2493,6 +2707,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     literal(value).zip(literal(than)).is_some_and(|(a, b)| b.checked_add(plus) == Some(a))
                 } else if let Some(wanted) = &g.assigned_like {
                     every_assignment(&part, value, wanted)
+                } else if let Some(values) = &g.holds_only {
+                    only_holds(&part, header, value, values)
                 } else if g.assigned_only {
                     only_assigned(&part, value)
                 } else if g.unread {

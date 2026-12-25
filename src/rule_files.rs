@@ -624,6 +624,13 @@ fn sort_statements_problems(spec: &Json, site: &Json, compiled: &Regex) -> Vec<S
     out
 }
 
+/// The `"values"` of an `only_holds` guard: a list of whole numbers, as they are written in C.
+fn held_values(spec: &Json) -> Option<Vec<String>> {
+    let values = spec.get("values")?.as_array()?;
+    let written: Vec<String> = values.iter().filter_map(|v| match v { Json::Int(n) if *n >= 0 => Some(n.to_string()), _ => None }).collect();
+    (!written.is_empty() && written.len() == values.len()).then_some(written)
+}
+
 /// The names a site asks of earlier ones, in `match` (`@SAME:name@`) and `replace` (`{same:name}`).
 fn same_names(site: &Json) -> Vec<String> {
     let mut out = vec![];
@@ -843,6 +850,14 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let bad = "\"group_compares\" is {\"group\": g, \"op\": \">\" or \">=\", \"than\": g} with groups that capture integer literals, or \"op\": \"==\" with an optional whole \"plus\": the first is the second plus that";
         return Some(if fine { vec![] } else { vec![bad.to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["only_holds"]) {
+        let spec = guard.get("only_holds").unwrap();
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["group", "values"])
+            && spec.get("group").is_some_and(|g| group_known(g, compiled))
+            && held_values(spec).is_some();
+        return Some(if good { vec![] } else { vec!["\"only_holds\" is {\"group\": g, \"values\": [0, 1]} with a group the pattern has, naming a local, and the whole numbers it may hold".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["every_assignment"]) {
         let spec = guard.get("every_assignment").unwrap();
         let reads = spec.get("reads").and_then(Json::as_str).unwrap_or("");
@@ -958,7 +973,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, number_holds, inside_loop, float_product", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, only_holds, number_holds, inside_loop, float_product", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -1244,6 +1259,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                             op => (Some(op == ">"), None),
                         };
                         return Guard { group: name("group"), others: vec![name("than")], compare, apart, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("only_holds") {
+                        let group = spec.get("group").and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group, holds_only: held_values(spec), ..Guard::default() };
                     }
                     if let Some(spec) = g.get("every_assignment") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
