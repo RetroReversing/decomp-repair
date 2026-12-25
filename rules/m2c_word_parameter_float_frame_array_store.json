@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_word_parameter_float_frame_array_store",
+  "description": "A parameter m2c types as a word (`u32 arg2`) and stores into a stack array of words that it hands to a callee (`sp10[9] = arg2; .. f(sp10);`), where the target moves it to a float register on entry, stores it from there and never moves it back (`mtc1 $a2, $fs1; .. swc1 $fs1, 0x34($sp)`, no `mfc1 $a2`): it is an `f32`, stored as its bits, `*(f32 *)&sp10[9] = arg2;`. In the same child, a call the draft passes the parameter on to as its last argument (`g(x, arg1, arg2)`) loses it, and that callee's prototype its parameter list: m2c passed what `$a2` still held, and the target has no move back to pass. Each part alone is worse (the retype with the argument kept converts it: 2028 -> 3955). m2c_word_parameter_float_store is the record-member case. Case: an 84-instruction N64 sound request builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g).",
+  "families": [
+    "m2c_word_parameter_float_frame_array_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[(?P<i>\\w+)\\] = (?P<a>arg(?P<n>[1-3]));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?:M2C_UNK32|M2C_UNK|s32|u32|int|unsigned int) \\[\\w+\\]"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^mfc1 \\$a{n}, )[\\s\\S]*?^mtc1 \\$a{n}, (?P<f>\\$f\\w+)\\n[\\s\\S]*?^swc1 (?P=f), \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}*(f32 *)&{arr}[{i}] = {a};"
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\b(?:M2C_UNK32|M2C_UNK|s32|u32|int|unsigned int) (?P<b>@SAME:a@)(?=\\s*(?:,|\\)|$))",
+      "replace": "f32 {b}"
+    },
+    {
+      "match": "\\b(?P<g>@IDENT@)\\((?P<args>[^;{}()]*?),\\s*@SAME:a@\\)",
+      "replace": "{g}({args})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?[\\w \\t]*?[ \\t*]@SAME:g@)\\([^(){};]*\\)(?=\\s*;)",
+      "replace": "{h}()"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_parameter_float_frame_array_store"
+  }
+}
