@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_float_zero_compare_int_literal",
+  "description": "A float compared with `0.0f` (`if (v > 0.0f && p >= 1.0f)`), written with the integer literal `0` when the target keeps two separate zero registers (`mtc1 $zero, $ft4` and `mtc1 $zero, $ft5`). IDO's cfe converts the int literal `0` to a float zero constant that uopt does not share with the `0.0f` literal used elsewhere (`p <= 0.0f`, `p = 0.0f`), so the loop gets two zero registers where all-`0.0f` source gets one. Same program. Case: an N64 per-frame pool update (aero-fighters-assaul `func_802333B0`, ido 5.3/7.1 -O2 -mips2, 230 insns): the velocity compares as `> 0` / `< 0` took 4713 -> 4065 on the way to 0.",
+  "families": [
+    "ido_float_zero_compare_int_literal",
+    "ido_float_zero_compare_int_literal_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 125,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "mtc1",
+          "arg0": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lhs>@IDENT@(?:(?:->|\\.)@IDENT@)?)(?P<sp>[ \\t]*)(?P<op><=|>=|<|>)(?P<sp2>[ \\t]*)0\\.0f?(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^mtc1\\s+\\$zero,\\s*(?P<z>\\$\\w+)$(?=[\\s\\S]*?^mtc1\\s+\\$zero,\\s*(?!(?P=z)$)\\$\\w+$)"
+        }
+      ],
+      "replace": "{lhs}{sp}{op}{sp2}0"
+    }
+  ],
+  "children": {
+    "all": "ido_float_zero_compare_int_literal",
+    "each": {
+      "family": "ido_float_zero_compare_int_literal_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
