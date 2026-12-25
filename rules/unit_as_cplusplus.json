@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "unit_as_cplusplus",
+  "description": "A C candidate handed to the C++ compiler: its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, nothing else changed. The app compiles a source as C++ when it is not valid C (toolchains with a C++ front end: SN GCC 2.8.1). The code is the same, but cc1plus leaves more notes between the instructions, loop.c counts them in a register's lifetime, and an address used in two inner loops then passes its test and is kept in a saved register outside the outer loop (`lui $v0, %hi(T); addiu $s5, $v0, %lo(T)`), which no spelling of the C gave. Taken only when the target keeps an address that way, never on a source that is C++ already. Case: a 712-instruction N64 menu (SN GCC 2.8.1 -O2), a table address formed again before each of two copy loops: 670 -> 0, and every earlier source of it 670 to 680 closer.",
+  "families": [
+    "unit_as_cplusplus"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\A(?![\\s\\S]*(?:\\bextern\\b[^;(]*\\{|::|\\bclass\\b|\\btemplate\\b|\\boperator\\b))(?P<first>[\\s\\S])",
+      "present": true,
+      "required": true,
+      "replace": "{first}"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>(?!(?:extern|static|inline|__inline__|__inline|return|typedef)\\b)[A-Za-z_][\\w \\t*]*?[ \\t*]+)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$v[01]), %hi\\((?P<sym>\\w+)\\)\\naddiu \\$s[0-7], (?P=r), %lo\\((?P=sym)\\)$"
+        }
+      ],
+      "replace": "extern \"C\" {type}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?:extern[ \\t]+)?(?!(?:typedef|return|static|inline|struct[ \\t]*\\{|extern)\\b)(?P<type>[A-Za-z_][\\w \\t]*?[ \\t*]+)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "companion": true,
+      "replace": "extern \"C\" {type}{fn}(...);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?:extern[ \\t]+)?(?!(?:typedef|return|static|inline|extern)\\b)(?P<type>[A-Za-z_][\\w \\t]*?[ \\t*]+)(?P<fn>@IDENT@)[ \\t]*\\((?P<args>[^()\\n;]*[^()\\s;][^()\\n;]*)\\)[ \\t]*;",
+      "companion": true,
+      "replace": "extern \"C\" {type}{fn}({args});"
+    }
+  ],
+  "children": {
+    "all": "unit_as_cplusplus"
+  }
+}

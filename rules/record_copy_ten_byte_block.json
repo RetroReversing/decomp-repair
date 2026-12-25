@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "record_copy_ten_byte_block",
+  "description": "A ten-byte string copied into a byte buffer that a draft writes as a record assignment, `typedef struct { s32 a; s32 b; s16 c; } T;` with `*(T *)buf = G;`: the record is twelve bytes with its padding, so GCC copies three words, where the target copies two words and a halfword (`lw; lw; lh; sw; sw; sh`). Written as the ten-byte block it is, `__builtin_memcpy(buf, &G, 10);`, which is what `strcpy(buf, \"nine char\")` becomes. Only the record's two padding bytes are no longer copied. Taken only when the target's load and store of the last part are a halfword's. Case: a 712-instruction N64 menu (SN GCC 2.8.1 -G0 -mips3 -O2) that writes a placeholder name into its text buffer: 1449 -> 1049 as C, 779 -> 379 as C++.",
+  "families": ["record_copy_ten_byte_block"],
+  "archs": ["mips"],
+  "order": 100,
+  "gate": [{"asm_has": ["lh", "lhu"]}],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "typedef\\s+struct\\s*(?:@IDENT@\\s*)?\\{\\s*[su]32\\s+@IDENT@;\\s*[su]32\\s+@IDENT@;\\s*[su]16\\s+@IDENT@;\\s*\\}\\s*(?P<t>@IDENT@)\\s*;",
+      "present": true,
+      "required": true,
+      "replace": "typedef struct { s32 a; s32 b; s16 c; } {t};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\([ \\t]*@SAME:t@[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<dst>&?@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x0\\((?P<p>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x4\\((?P=p)\\)\\nlhu? (?P<z>\\$\\w+), 0x8\\((?P=p)\\)\\nsw (?P=x), [^\\n]*\\nsw (?P=y), [^\\n]*\\nsh (?P=z), "
+        }
+      ],
+      "replace": "{lead}__builtin_memcpy({dst}, &{sym}, 10);"
+    }
+  ],
+  "children": {"all": "record_copy_ten_byte_block"}
+}
