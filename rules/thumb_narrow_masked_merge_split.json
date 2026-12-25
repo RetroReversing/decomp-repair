@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "thumb_narrow_masked_merge_split",
+  "description": "A narrow local merged with a masked copy of itself in one expression, `v = (v & 0xFF) | (hi << 8);`, written as the two updates `v &= 0xFF; v |= hi << 8;`, every such statement in one child. agbcc -O2 zero-extends a u16 local after each store to it, so the two-statement form gives the loop more instructions before loop.c runs; past its limit it no longer moves the next loop count's zero-extension out of the loop, and the registers after it fall into place. Sites whose merged value reads the local again or that are an if's unbraced arm are left alone. Case: a GBA 144-instruction tile blitter with four such merges (agbcc -mthumb-interwork -O2), 42 differing rows -> 0 with this child alone.",
+  "families": [
+    "thumb_narrow_masked_merge_split"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?P=v)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\|\\s*(?:\\(\\s*(?P<e>@IDENT@(?:\\s*(?:<<|>>)\\s*\\d+)?)\\s*\\)|(?P<f>@IDENT@(?:\\s*(?:<<|>>)\\s*\\d+)?))\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(u16|s16|u8|s8|unsigned short|short|unsigned char)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} &= {m};\n{lead}{v} |= {e}{f};"
+    }
+  ],
+  "children": {
+    "all": "thumb_narrow_masked_merge_split"
+  }
+}
