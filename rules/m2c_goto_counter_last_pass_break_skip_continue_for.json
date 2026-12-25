@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_goto_counter_last_pass_break_skip_continue_for",
-  "description": "m2c's goto form of a counted loop with a skip and a last-pass exit: `v = 0; if (n > 0) { loop_2: PRE if ((f != 0) || !(B)) { WORK if (v == (n - 1)) { } else { TAIL goto block_17; } } else { block_17: v += 1; if (v < n) { goto loop_2; } } v = 0; } if (m > 0) { do { .. v += 1; } while (v < m); }`. Written as the loops they were: `for (v = 0; v < n; v++) { PRE if ((f == 0) && (B)) { continue; } WORK if (v == (n - 1)) { break; } TAIL } for (v = 0; v < m; v++) { .. }`; the empty arm is the `break`, and m2c's `v = 0;` at the block's foot is the second loop's start. The `continue` matters: with the body wrapped in the test instead, IDO 5.3 hoists a global's address into the saved register the table pointer should have (2142 against 136). All five edits or none. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 2152 -> 1726, and the steps after it need it. Makes a child on 3 drafts of that game.",
+  "description": "m2c's goto form of a counted loop with a skip and a last-pass exit: `v = 0; if (n > 0) { loop_2: PRE if ((f != 0) || !(B)) { WORK if (v == (n - 1)) { } else { TAIL goto block_17; } } else { block_17: v += 1; if (v < n) { goto loop_2; } } v = 0; } if (m > 0) { do { .. v += 1; } while (v < m); }`. Written as the loops they were: `for (v = 0; v < n; v++) { PRE if ((f == 0) && (B)) { continue; } WORK if (v == (n - 1)) { break; } TAIL } for (v = 0; v < m; v++) { .. }`; the empty arm is the `break`, and m2c's `v = 0;` at the block's foot is the second loop's start. The `continue` matters: with the body wrapped in the test instead, IDO 5.3 hoists a global's address into the saved register the table pointer should have (2142 against 136). The other form m2c gives the same loop, `if (v == (n - 1)) { goto block_22; } TAIL goto block_21; } block_21: v += 1; if (v >= n) { block_22: v = 0; goto block_23; } goto loop_2; } block_23:`, is taken too (its last label stays). All five edits or none. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 2152 -> 1726, and the steps after it need it. The second form: a 201-instruction zone test of that game (same profile), in its chain from m2c's draft to 0, 2089 -> 2046 and then m2c_or_comma_one_flag_if_else 2046 -> 267; and a matched sibling's draft, 3569 -> 2430. Makes a child on 5 drafts of that game.",
   "families": [
     "m2c_goto_counter_last_pass_break_skip_continue_for"
   ],
@@ -11,7 +11,7 @@
   "order": 60,
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<c>(?:\\(s32\\) )?)(?P<lim>@IDENT@) > 0\\) \\{\\n(?P<l>loop_\\d+):\\n(?=[^\\0]*?^[ \\t]*\\} else \\{\\n(?P<k>block_\\d+):\\n[ \\t]*(?P=v) \\+= 1;\\n[ \\t]*if \\((?P=v) < (?:\\(s32\\) )?(?P=lim)\\) \\{\\n[ \\t]*goto (?P=l);\\n)",
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<c>(?:\\(s32\\) )?)(?P<lim>@IDENT@) > 0\\) \\{\\n(?P<l>loop_\\d+):\\n(?=[^\\0]*?^[ \\t]*\\}(?: else \\{)?\\n(?P<k>block_\\d+):\\n[ \\t]*(?P=v) \\+= 1;\\n[ \\t]*if \\((?P=v) (?:< (?:\\(s32\\) )?(?P=lim)\\) \\{\\n[ \\t]*goto (?P=l);\\n|>= (?:\\(s32\\) )?(?P=lim)\\) \\{\\nblock_\\d+:\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*goto (?P<z>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n(?P=z):\\n))",
       "where": [
         {
           "declared_type": {
@@ -23,15 +23,15 @@
       "replace": "{i}for ({v} = 0; {v} < {c}{lim}; {v}++) {\n"
     },
     {
-      "match": "^(?P<i>[ \\t]*)if \\(\\((?P<f>@IDENT@) != 0\\) \\|\\| !(?P<b>@PARENS@)\\) \\{\\n(?=[^\\0]*?^(?P=i)\\} else \\{\\n@SAME:k@:)",
+      "match": "^(?P<i>[ \\t]*)if \\(\\((?P<f>@IDENT@) != 0\\) \\|\\| !(?P<b>@PARENS@)\\) \\{\\n(?=[^\\0]*?^(?P=i)\\}(?: else \\{)?\\n@SAME:k@:)",
       "replace": "{i}if (({f} == 0) && {b}) {\n{i}    continue;\n{i}}\n"
     },
     {
-      "match": "^(?P<i>[ \\t]*)if \\((?P<t>@SAME:v@ == \\(@SAME:lim@ - 1\\)|\\(@SAME:v@ \\+ 1\\) == @SAME:lim@)\\) \\{\\s*\\} else \\{\\n(?=[^\\0]*?^[ \\t]*goto @SAME:k@;)",
+      "match": "^(?P<i>[ \\t]*)if \\((?P<t>@SAME:v@ == \\(@SAME:lim@ - 1\\)|\\(@SAME:v@ \\+ 1\\) == @SAME:lim@)\\) \\{(?:\\s*\\} else \\{\\n|\\s*goto (?P<q>block_\\d+);\\n[ \\t]*\\}\\n(?=[^\\0]*?^(?P=q):\\n[ \\t]*@SAME:v@ = 0;\\n))(?=[^\\0]*?^[ \\t]*goto @SAME:k@;)",
       "replace": "{i}if ({t}) {\n{i}    break;\n{i}}\n"
     },
     {
-      "match": "^[ \\t]*goto @SAME:k@;\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n@SAME:k@:\\n[ \\t]*@SAME:v@ \\+= 1;\\n[ \\t]*if \\(@SAME:v@ < (?:\\(s32\\) )?@SAME:lim@\\) \\{\\n[ \\t]*goto @SAME:l@;\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*@SAME:v@ = 0;\\n(?P<e>[ \\t]*\\}\\n)",
+      "match": "^[ \\t]*goto @SAME:k@;\\n(?:[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n@SAME:k@:\\n[ \\t]*@SAME:v@ \\+= 1;\\n[ \\t]*if \\(@SAME:v@ < (?:\\(s32\\) )?@SAME:lim@\\) \\{\\n[ \\t]*goto @SAME:l@;\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*@SAME:v@ = 0;\\n|[ \\t]*\\}\\n@SAME:k@:\\n[ \\t]*@SAME:v@ \\+= 1;\\n[ \\t]*if \\(@SAME:v@ >= (?:\\(s32\\) )?@SAME:lim@\\) \\{\\nblock_\\d+:\\n[ \\t]*@SAME:v@ = 0;\\n[ \\t]*goto (?P<z>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto @SAME:l@;\\n(?=[ \\t]*\\}\\n(?P=z):\\n))(?P<e>[ \\t]*\\}\\n)",
       "replace": "{e}"
     },
     {
