@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_packet_colour_bytes_macro_masked_members",
-  "description": "A packed colour word m2c reads as three byte fields in a row, `(s32) ((M2C_FIELD(p, u8 *, 4) << 0x18) | (M2C_FIELD(p, u8 *, 5) << 0x10) | (M2C_FIELD(p, u8 *, 6) << 8) | 0xFF)`, written as the SDK's colour macro on a record's members, `((p->r & 0xFF) << 24) | ((p->g & 0xFF) << 16) | ((p->b & 0xFF) << 8) | 0xFF`. IDO -O2 folds the masks (a byte load is already clear above), but each still takes a number in the round of temporaries, so every register after it is off without them (150 -> 0 on the otherwise exact source); and as offsets from an untyped pointer the three loads come out in another order than as members (60 -> 0). Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone.",
+  "description": "A packed colour word m2c reads as three byte fields in a row, `(s32) ((M2C_FIELD(p, u8 *, 4) << 0x18) | (M2C_FIELD(p, u8 *, 5) << 0x10) | (M2C_FIELD(p, u8 *, 6) << 8) | 0xFF)`, written as the SDK's colour macro on a record's members, `((p->r & 0xFF) << 24) | ((p->g & 0xFF) << 16) | ((p->b & 0xFF) << 8) | 0xFF`. IDO -O2 folds the masks (a byte load is already clear above), but each still takes a number in the round of temporaries, so every register after it is off without them (150 -> 0 on the otherwise exact source); and as offsets from an untyped pointer the three loads come out in another order than as members (60 -> 0). Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone. The three bytes may also open the record (offsets 0, 1 and 2, no pad before them): the fog colour of a 357-instruction N64 frame-buffer strip drawer (ido-5.3 -O2).",
   "families": [
     "m2c_packet_colour_bytes_macro_masked_members"
   ],
@@ -16,6 +16,15 @@
       "where": [
         {
           "number_holds": "g == r + 1 && b == r + 2 && r > 0"
+        }
+      ]
+    },
+    {
+      "match": "(?:\\(s32\\) )?\\(\\(M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<r>(?:0x[0-9A-Fa-f]+|\\d+))\\) << (?:0x18|24)\\) \\| \\(M2C_FIELD\\((?P=p), u8 \\*, (?P<g>(?:0x[0-9A-Fa-f]+|\\d+))\\) << (?:0x10|16)\\) \\| \\(M2C_FIELD\\((?P=p), u8 \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) << (?:8)\\) \\| (?P<a>0x[Ff][Ff]|255)\\)",
+      "replace": "((((struct { u8 r, g, b; } *) {p})->r & 0xFF) << 24) | ((((struct { u8 r, g, b; } *) {p})->g & 0xFF) << 16) | ((((struct { u8 r, g, b; } *) {p})->b & 0xFF) << 8) | {a}",
+      "where": [
+        {
+          "number_holds": "r == 0 && g == 1 && b == 2"
         }
       ]
     }

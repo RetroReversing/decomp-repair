@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "packet_physical_address_member_pointer",
+  "description": "A display-list image packet whose address is a record's member turned physical, `pkt[0] = 0xFD100000; pkt[1] = M2C_FIELD(p, s32 *, 0x40) + 0x80000000;` (OS_K0_TO_PHYSICAL), with the member's address taken into a local of its own just before the packet, `s32 *image = &p->palette; .. pkt[1] = *image + 0x80000000;`. The instructions are the same, but the extra statement before the packet moves which packets' pointers IDO's allocator colours together with a constant that two packets share, so that constant (0xE7000000 of two pipe syncs) takes the next lower saved register and as1 orders the loop's constants after it. Offered where the target adds 0x80000000 through $at. Case: a 357-instruction N64 frame-buffer strip drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared): 50 without this step at the end of its chain from m2c's draft, 0 with it.",
+  "families": [
+    "packet_physical_address_member_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{ u32 \\*__pkt = \\(u32 \\*\\) \\(\\*\\(PacketWords \\*\\*\\) &(?P<g>@IDENT@)\\)\\+\\+; __pkt\\[0\\] = (?P<a>0xFD[0-9A-F]{6}); __pkt\\[1\\] = (?:\\(s32\\) )?\\(?M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>[su]32) \\*, (?P<k>0x[0-9A-F]+|\\d+)\\) \\+ 0x80000000\\)?; \\}$",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, .*0x8000.*$"
+        }
+      ],
+      "replace": "{lead}{ {ty} *__image = ({ty} *) ((u8 *) {p} + {k}); { u32 *__pkt = (u32 *) (*(PacketWords **) &{g})++; __pkt[0] = {a}; __pkt[1] = *__image + 0x80000000; } }"
+    }
+  ],
+  "children": {
+    "all": "packet_physical_address_member_pointer"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "global_packet_split_stores_postincrement",
-  "description": "The rest of global_packet_typed_postincrement: m2c's display-list packets through a global cursor whose two stores are not one after the other, as `{ u32 *pkt = (u32 *) (*(PacketWords **) &G)++; pkt[0] = A; pkt[1] = B; }`. (1) Locals computed between the stores from parameters and locals only go above the packet; (2) ones that read a global stay between its stores, where the macro's argument was; (3) a value the second word holds in both halves (`x = X; t->w1 = (x << 16) | x;`, a fill colour) stays there too: above, 15 against 0; (4) a constant first word the scheduler stored after the second, whatever the second is; (5) the second word through a copy of the pointer kept across its call. A rule of its own, since a packet run whose other statements are still m2c's can be nearer without these. Case: a 185-instruction N64 primitive and fill colour setter (ido-5.3 -O2 -mips2 -G 0 -non_shared), 16825 -> 15870, then 0 with m2c_scaled_colour_channels_u8. (6) Up to three locals m2c reads between the cursor's copy and its step (`t = G; a = ..; b = ..; G = t + 8; ..`, the scheduler's interleaving) go above the packet: a 204-instruction N64 environment drawer (ido-5.3 -O2), 908 -> 243 together with m2c_double_dereference_pointer_local and m2c_format_call_stale_registers_dropped.",
+  "description": "The rest of global_packet_typed_postincrement: m2c's display-list packets through a global cursor whose two stores are not one after the other, as `{ u32 *pkt = (u32 *) (*(PacketWords **) &G)++; pkt[0] = A; pkt[1] = B; }`. (1) Locals computed between the stores from parameters and locals only go above the packet; (2) ones that read a global stay between its stores, where the macro's argument was; (3) a value the second word holds in both halves (`x = X; t->w1 = (x << 16) | x;`, a fill colour) stays there too: above, 15 against 0; (4) a constant first word the scheduler stored after the second, whatever the second is; (5) the second word through a copy of the pointer kept across its call. A rule of its own, since a packet run whose other statements are still m2c's can be nearer without these. Case: a 185-instruction N64 primitive and fill colour setter (ido-5.3 -O2 -mips2 -G 0 -non_shared), 16825 -> 15870, then 0 with m2c_scaled_colour_channels_u8. (6) Up to three locals m2c reads between the cursor's copy and its step (`t = G; a = ..; b = ..; G = t + 8; ..`, the scheduler's interleaving) go above the packet: a 204-instruction N64 environment drawer (ido-5.3 -O2), 908 -> 243 together with m2c_double_dereference_pointer_local and m2c_format_call_stale_registers_dropped. (7) The same with the two stores the other way round, the interleaved statements before or after the cursor's step, among them the steps of a loop's own counters (`t = G; i += 12; p -= 0x1E00; G = t + 8; t->w1 = B; t->w0 = A;`): a 357-instruction N64 frame-buffer strip drawer (ido-5.3 -O2).",
   "families": [
     "global_packet_split_stores_postincrement"
   ],
@@ -129,6 +129,35 @@
       "drop_unused": [
         "t"
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+|p) = (?P<g>[A-Za-z]\\w*);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?:temp|var)_\\w+ [-+]?= [^;{}]+;[ \\t]*\\n(?:[ \\t]*(?:temp|var)_\\w+ [-+]?= [^;{}]+;[ \\t]*\\n(?:[ \\t]*(?:temp|var)_\\w+ [-+]?= [^;{}]+;[ \\t]*\\n)?)?)?)[ \\t]*(?P=g) = (?P=t) \\+ 8;[ \\t]*\\n(?P<post>(?:[ \\t]*(?:temp|var)_\\w+ [-+]?= [^;{}]+;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\) = (?P<b>[^\\n]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), [\\w ]+\\*+, 0\\) = (?P<a>[^\\n]+);$",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:s32|u32|void|u8|s8|char) \\*+{g};"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{mid}{post}{lead}{ u32 *__pkt = (u32 *) (*(PacketWords **) &{g})++; __pkt[0] = {a:strip}; __pkt[1] = {b:strip}; }"
     }
   ],
   "prepend_unless_declared": {
