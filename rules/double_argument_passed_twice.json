@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "double_argument_passed_twice",
+  "description": "A call the draft gives `0.0, x` where the target copies the first double argument into the second (`mov.d $fa1, $fa0`): both are the one literal. m2c reads only the zero low word of the first and loses the value (an N64 results screen, IDO 5.3).",
+  "families": [
+    "double_argument_passed_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<call>@IDENT@)\\(\\s*0\\.0\\s*,\\s*(?P<value>[0-9]+\\.[0-9]+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "mov\\.d\\s+\\$(fa1|f14),\\s*\\$(fa0|f12)\\b"
+        }
+      ],
+      "replace": "{call}({value}, {value})"
+    }
+  ],
+  "children": {
+    "all": "double_argument_passed_twice"
+  }
+}
