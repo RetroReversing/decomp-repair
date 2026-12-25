@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "saved_narrow_result_handed_back_word_callee",
+  "description": "`prev = f(2); ...; f(prev);` where `u8 f(u8);` is declared narrow but the target masks neither the result nor the argument: the prototype becomes `s32 f(s32)` and every local that only carries the result back `s32`, all in one child (any part of it alone changes nothing). KMC GCC 2.7.2 -O2, an N64 racing game's settings screen: 400 -> 0.",
+  "families": [
+    "saved_narrow_result_handed_back_word_callee"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\b(?P<v>@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[^();]*)\\);(?=[\\s\\S]*?\\b(?P=f)\\((?P=v)\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us](?:8|16)"
+          }
+        }
+      ],
+      "present": true,
+      "required": true,
+      "replace": "{v} = {f}({a});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)[us](?:8|16) @SAME:f@\\([us](?:8|16)(?P<p>(?: @IDENT@)?)\\);",
+      "replace": "{ext}s32 {same:f}(s32{p});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)[us](?:8|16) (?P<w>@IDENT@);(?=[\\s\\S]*?\\b(?P=w) = @SAME:f@\\([\\s\\S]*?\\b@SAME:f@\\((?P=w)\\);)",
+      "replace": "{lead}s32 {w};"
+    }
+  ],
+  "children": {
+    "all": "saved_narrow_result_handed_back_word_callee"
+  }
+}

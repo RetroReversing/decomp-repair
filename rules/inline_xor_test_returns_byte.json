@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "inline_xor_test_returns_byte",
+  "description": "A static inline predicate `return EXPR ^ 1;` declared to return `u8` instead of an int: the caller tests the `xori` with `beqz`/`bnez`, where the int one gives `li; beq/bne` and jump threading redirects the branches. SN GCC 2.8.1 -O2, an N64 bowling game's sequence step: 170 -> 0 with the typed source around it.",
+  "families": [
+    "inline_xor_test_returns_byte",
+    "inline_xor_test_returns_byte_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>static (?:__inline__|__inline|inline) )(?:s32|u32|int) (?P<rest>@IDENT@\\([^(){};]*\\)\\s*\\{\\s*return [^;{}]*\\^ *\\w+;\\s*\\})",
+      "replace": "{head}u8 {rest}"
+    }
+  ],
+  "children": {
+    "all": "inline_xor_test_returns_byte",
+    "each": {
+      "family": "inline_xor_test_returns_byte_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

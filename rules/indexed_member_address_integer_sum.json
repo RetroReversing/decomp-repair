@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "indexed_member_address_integer_sum",
+  "description": "`e = &s->p[i];` of a pointer member as an integer sum with the scaled index first, `e = (E *)(i * sizeof(E) + (u32)s->p);`: only the `addu` operand order differs. local_element_address_integer_sum covers arrays named directly, byte_element_address_integer_sum bytes. SN GCC 2.8.1 -O2, twelve sites in an N64 racing game's function: 60 -> 0.",
+  "families": [
+    "indexed_member_address_integer_sum",
+    "indexed_member_address_integer_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<v>@IDENT@) = &(?P<arr>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)\\[(?P<i>@IDENT@)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<elem>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "{v} = ({type_of:elem} *)({i} * sizeof({type_of:elem}) + (u32){arr});"
+    }
+  ],
+  "children": {
+    "all": "indexed_member_address_integer_sum",
+    "each": {
+      "family": "indexed_member_address_integer_sum_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
