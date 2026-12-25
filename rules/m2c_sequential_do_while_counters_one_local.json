@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_sequential_do_while_counters_one_local",
+  "description": "Two counted do/while loops one after the other, each with an `s32` counter of its own set to zero right above it (`i = 0; do { ..; i += 1; } while (i < N); .. j = 0; do { ..; j += 1; } while (j != M);`), written with one counter for both, the first not mentioned again after the second starts. m2c names each live range apart, and so do the rules that give a strength-reduced loop its counter back. IDO -O2 (uopt) colours the strength-reduced cursors by the counter's whole live range and turns the first loop's end test: with two counters it wrote `bne $s1, $s4` and gave the cursors each other's saved registers, with one the target's `sltu $at; bnez`. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), after m2c_ido_cursor_loop_frame_bound_indexed and m2c_ido_cursor_loop_offset_bound_indexed: 449 -> 10.",
+  "families": [
+    "m2c_sequential_do_while_counters_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<a>@IDENT@) = 0;\\n[ \\t]*do \\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\w = 0;\\n[ \\t]*do \\{"
+          }
+        }
+      ],
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>(?!@SAME:a@\\b)@IDENT@) = 0;(?=\\n[ \\t]*do \\{)(?![\\s\\S]*\\b@SAME:a@\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\w = 0;\\n[ \\t]*do \\{|(?<!s32 )\\b{b}\\b)"
+          }
+        }
+      ],
+      "replace": "{l}{same:a} = 0;",
+      "required": true
+    },
+    {
+      "match": "(?<!s32 )\\b(?P<m>@SAME:b@)\\b",
+      "replace": "{same:a}",
+      "drop_unused": [
+        "m"
+      ],
+      "must_vanish": [
+        "m"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_sequential_do_while_counters_one_local"
+  }
+}

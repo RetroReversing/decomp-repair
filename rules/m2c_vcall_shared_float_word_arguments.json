@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_vcall_shared_float_word_arguments",
+  "description": "m2c's virtual or other indirect call through `M2C_FIELD(vt, M2C_UNK (**)(void *, M2C_UNK, M2C_UNK, M2C_UNK), K)` whose arguments are float bit patterns, the same word passed twice (`.., 0x43FA0000, 0x43FA0000, 0x42480000)`): the slot takes `f32`s and the call passes float literals. Taken only where the target puts the repeated word in a float register and copies it out (`lui $at, (0x43FA0000 >> 16); mtc1 $at, $fv0; .. mfc1 $a1, $fv0; mfc1 $a2, $fv0`), which IDO does for a float constant used twice and never for an integer (it writes `lui $a1; or $a2, $a1, $zero`). float_argument_prototype does the same for a callee with a name and a prototype. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), 5594 -> 5069 from m2c's draft, 525 -> 0 as the last step.",
+  "families": [
+    "m2c_vcall_shared_float_word_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\*\\*\\)\\(void \\*, M2C_UNK, M2C_UNK, M2C_UNK\\)(?P<mid>, (?:0x)?[0-9A-Fa-f]+\\)\\([^;{}]*?, )(?P<a>0x[4C][0-9A-F]{3}0000), (?P<b>(?P=a)), (?P<c>0x[34BC][0-9A-F]{7})\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\((?P<wa>{a}) >> 16\\)\\nmtc1 \\$at, (?P<f>\\$f\\w+)\\n[^j]*?^mfc1 \\$a1, (?P=f)$"
+        },
+        {
+          "asm_matches": "\\((?P<wc>{c}) >> 16\\)"
+        }
+      ],
+      "replace": "(**)(void *, f32, f32, f32){mid}{asm:wa:f32}, {asm:wa:f32}, {asm:wc:f32});"
+    },
+    {
+      "match": "\\(\\*\\*\\)\\(void \\*, M2C_UNK, M2C_UNK\\)(?P<mid>, (?:0x)?[0-9A-Fa-f]+\\)\\([^;{}]*?, )(?P<a>0x[4C][0-9A-F]{3}0000), (?P<b>(?P=a))\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\((?P<wa>{a}) >> 16\\)\\nmtc1 \\$at, (?P<f>\\$f\\w+)\\n[^j]*?^mfc1 \\$a1, (?P=f)$"
+        }
+      ],
+      "replace": "(**)(void *, f32, f32){mid}{asm:wa:f32}, {asm:wa:f32});"
+    }
+  ],
+  "children": {
+    "all": "m2c_vcall_shared_float_word_arguments"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_zero_last_argument_float",
+  "description": "m2c's integer zero as the last argument of a call whose parameter is a float (`M2C_UNK f(s32, M2C_UNK, M2C_UNK); .. f(a, 0x55, 0);`): the parameter becomes `f32` and the argument `0.0f`. Taken only where the target copies a float register set to zero into that argument's register right before the call (`mtc1 $zero, $fs0; .. mfc1 $a2, $fs0; .. jal f`), which IDO does for a `0.0f` it shares with other uses; an integer zero is `or $a2, $zero, $zero`. The call and the prototype change together. float_argument_prototype reads nonzero bit patterns only. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared): 5594 -> 5334 from m2c draft, 360 -> 100 in the chain that reaches 0.",
+  "families": [
+    "m2c_shared_zero_last_argument_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f1>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<h1>(?:[^(),;{}\\n]|@PARENS@)+, )0\\);",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a1, (?P=z)\\n[^j]*?^jal {f1}$"
+        }
+      ],
+      "replace": "{f1}({h1}0.0f);"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<d1>(?<=[ \\t*])@SAME:f1@\\([^,;()]+, )(?:M2C_UNK|s32)(?=\\)[ \\t]*;)",
+      "replace": "{d1}f32"
+    },
+    {
+      "match": "\\b(?P<f2>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<h2>(?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, )0\\);",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a2, (?P=z)\\n[^j]*?^jal {f2}$"
+        }
+      ],
+      "replace": "{f2}({h2}0.0f);"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<d2>(?<=[ \\t*])@SAME:f2@\\([^,;()]+, [^,;()]+, )(?:M2C_UNK|s32)(?=\\)[ \\t]*;)",
+      "replace": "{d2}f32"
+    },
+    {
+      "match": "\\b(?P<f3>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<h3>(?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, )0\\);",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a3, (?P=z)\\n[^j]*?^jal {f3}$"
+        }
+      ],
+      "replace": "{f3}({h3}0.0f);"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<d3>(?<=[ \\t*])@SAME:f3@\\([^,;()]+, [^,;()]+, [^,;()]+, )(?:M2C_UNK|s32)(?=\\)[ \\t]*;)",
+      "replace": "{d3}f32"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_zero_last_argument_float"
+  }
+}

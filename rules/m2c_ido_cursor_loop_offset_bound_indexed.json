@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_cursor_loop_offset_bound_indexed",
+  "description": "m2c's draft of an IDO -O2 counted loop whose counter strength reduction turned into a byte offset: up to three cursors and an offset set above a do/while, `p = arg0; q = &sp60; o = 0; r = arg0 + 0x2CC; do { ..; o += 0x194; ..; p += 4; q += 3; r += 0x194; } while (o != 0x7E4);`. Written as the loop it was, a counter and rows of the bases (`((T (*)[3]) (&sp60))[i]`), the test on `i * 0x194`. The row type matters: IDO scales `base + i * 3` as a word index and keeps a counter of 3, where a row subscript gives the cursors back. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared): 2948 -> 2149, after m2c_ido_cursor_loop_frame_bound_indexed 1317 -> 449.",
+  "families": [
+    "m2c_ido_cursor_loop_offset_bound_indexed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<p1>@IDENT@) = (?P<b1>(?:&?@IDENT@(?: \\+ (?:0x)?[0-9A-Fa-f]+)?));\\n[ \\t]*)?(?:(?P<p2>@IDENT@) = (?P<b2>(?:&?@IDENT@(?: \\+ (?:0x)?[0-9A-Fa-f]+)?));\\n[ \\t]*)?(?P<o>@IDENT@) = 0;\\n(?:[ \\t]*(?P<p3>@IDENT@) = (?P<b3>(?:&?@IDENT@(?: \\+ (?:0x)?[0-9A-Fa-f]+)?));\\n)?(?P=lead)do \\{(?=(?P<body>@BODY@)\\} while \\((?P=o) != (?:0x)?[0-9A-Fa-f]+\\);)(?=[^}]*\\n[ \\t]*(?P=o) \\+= (?!1;))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}__i_{o} = 0;\n{lead}do {",
+      "declare": "s32 __i_{o};",
+      "drop_unused": [
+        "o"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<go>@SAME:o@) \\+= (?P<so>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<aftero>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "aftero",
+            "word": "{go}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<g1>@SAME:p1@) \\+= (?P<s1>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<after1>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "after1",
+            "word": "{g1}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<g2>@SAME:p2@) \\+= (?P<s2>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<after2>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "after2",
+            "word": "{g2}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<g3>@SAME:p3@) \\+= (?P<s3>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<after3>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "after3",
+            "word": "{g3}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\} while \\((?P<q>@SAME:o@) != (?P<m>(?:0x)?[0-9A-Fa-f]+)\\);",
+      "replace": "{l}    __i_{same:o} += 1;\n{l}} while (__i_{same:o} * {same:so} != {m});"
+    },
+    {
+      "match": "(?<!\\w \\*)\\b(?P<m1>@SAME:p1@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m1",
+            "type": "(?P<t1>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "(({type_of:t1} (*)[{same:s1}]) ({same:b1}))[__i_{same:o}]",
+      "drop_unused": [
+        "m1"
+      ],
+      "must_vanish": [
+        "m1"
+      ]
+    },
+    {
+      "match": "(?<!\\w \\*)\\b(?P<m2>@SAME:p2@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m2",
+            "type": "(?P<t2>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "(({type_of:t2} (*)[{same:s2}]) ({same:b2}))[__i_{same:o}]",
+      "drop_unused": [
+        "m2"
+      ],
+      "must_vanish": [
+        "m2"
+      ]
+    },
+    {
+      "match": "(?<!\\w \\*)\\b(?P<m3>@SAME:p3@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m3",
+            "type": "(?P<t3>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "(({type_of:t3} (*)[{same:s3}]) ({same:b3}))[__i_{same:o}]",
+      "drop_unused": [
+        "m3"
+      ],
+      "must_vanish": [
+        "m3"
+      ]
+    },
+    {
+      "match": "(?<!\\w )\\b(?P<mo>@SAME:o@)\\b",
+      "replace": "(__i_{same:o} * {same:so})",
+      "drop_unused": [
+        "mo"
+      ],
+      "must_vanish": [
+        "mo"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_cursor_loop_offset_bound_indexed"
+  }
+}
