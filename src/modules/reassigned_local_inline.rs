@@ -1,5 +1,5 @@
 //! reassigned_local_inline.py: a local's first value, read only by the test right after it and assigned again, written into that test.
-use super::csource::{blank, find, sl};
+use super::csource::{blank, find, sl, unbraced_body};
 use super::wave3_m_util::*;
 use super::{cs, escape, rx};
 
@@ -113,7 +113,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let lim = &clean[..end];
         if let Some(after) = use_re.search_from(lim, last + 1, false) {
             let tail = &clean[after[1].unwrap()..];
-            if rx(&[&cs(r"\s*=(?!=)")], 0).match_at(tail, 0).is_none() { continue; }
+            // an assignment that is an unbraced body may not run: what follows it still reads this value
+            if rx(&[&cs(r"\s*=(?!=)")], 0).match_at(tail, 0).is_none() || unbraced_body(&clean, after[0].unwrap()) { continue; }
         }
         if in_loop(&clean, opening, begin) { continue; }
         let inner = sl(source, stop, last + 1);
@@ -135,5 +136,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_conditional_assignment_leaves_the_value_read() {
+        let run = |src: &str| variants(&cs(src), &cs("f")).len();
+        let src = "void f(s32 b, s32 q) {\n    s32 a;\n    a = b + 3;\n    if (a < q)\n        g(1);\n    a = b;\n    h(a);\n}\n";
+        assert_eq!(run(src), 1);
+        assert_eq!(run(&src.replace("        g(1);\n    a = b;", "        a = b;")), 0);
     }
 }

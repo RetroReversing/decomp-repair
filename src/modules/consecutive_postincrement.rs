@@ -55,7 +55,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
             let hits = finditer(&re(&access), statement, 0, statement.len());
             let plain = fullmatch(&[&cs(r"\s*[^=]*[^-+*/%&|^<>=!]=(?!=)[^=]*")], 0, statement);
-            if hits.len() != 1 || plain.is_none() || re(&format!(r"\b{cur}\b")).find_all(statement).len() != 1 {
+            // the body of an unbraced `if` or `for` (whose head's own `;` may have cut it) does not run once before the step
+            let headed = re(r"^\s*(?:if|else|for|while|do|switch)\b").search(statement, 0).is_some()
+                || statement.iter().filter(|&&c| c == ')').count() > statement.iter().filter(|&&c| c == '(').count();
+            if headed || hits.len() != 1 || plain.is_none() || re(&format!(r"\b{cur}\b")).find_all(statement).len() != 1 {
                 break;
             }
             accesses.push((start + hits[0][0].unwrap(), start + hits[0][1].unwrap()));
@@ -80,5 +83,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "consecutive_postincrement.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_all(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 *v) {\n    s32 a;\n    s32 i;\n    a = *v;\n    v++;\n    g(a);\n}\n";
+        assert_eq!(run_all(src).len(), 1);
+        for head in ["if (p)\n        ", "if (p) g(1);\n    else\n        ", "for (i = 0; i < p; i++)\n        "] {
+            assert!(run_all(&src.replace("    a = *v", &format!("    {head}a = *v"))).is_empty(), "{head}");
+        }
     }
 }

@@ -51,7 +51,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         position = p.max(hit[0].unwrap() as isize + 1) as usize;
         let both = join(&[first, &cs(" "), second]);
         let named = ident.find_all(&both).iter().any(|m| &both[m[0].unwrap()..m[1].unwrap()] == value);
-        if target(&call, &deref, first) && target(&call, &deref, second) && strip(first) != strip(second) && !named {
+        if !csource::unbraced_body(limited, hit[0].unwrap()) && target(&call, &deref, first) && target(&call, &deref, second) && strip(first) != strip(second) && !named {
             pairs.push(hit);
         }
     }
@@ -104,5 +104,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "paired_store_chain.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_all(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 *v) {\n    if (p)\n        v[0] = p;\n    v[1] = p;\n}\n";
+        assert!(run_all(src).is_empty());
+        assert_eq!(run_all(&src.replace("    if (p)\n", "")).len(), 1);
     }
 }

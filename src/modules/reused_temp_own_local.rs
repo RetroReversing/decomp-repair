@@ -8,6 +8,7 @@
 //! display-list builder (SN GCC 2.8.1 `-O2 -mfp32`; two such splits, -1400 together with a block reshaped beside one).
 //! The child is offered only when the old name is not read after the run before it is assigned again.
 use super::body_line_support::{assigns, body, declared, delta, fresh, has_ident, indent, plain_assignment, replace_ident, Body};
+use super::csource::{blank, unbraced_body};
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -48,6 +49,12 @@ fn locals(b: &Body) -> Vec<(usize, String, String)> {
     out
 }
 
+/// Line `k` is the unbraced body of a head above it: its assignment may not run, so it neither starts nor ends a run.
+fn conditional(b: &Body, k: usize) -> bool {
+    let above: Text = b.lines[..k].iter().flat_map(|l| l.chars().chain(std::iter::once('\n'))).collect();
+    unbraced_body(&blank(&above), above.len())
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(b) = body(source, name) else { return vec![] };
     let mut out = vec![];
@@ -58,7 +65,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         for &k in &sets {
             let Some(value) = plain_assignment(&b.lines[k], &v) else { continue };
-            if has_ident(value, &v) {
+            if has_ident(value, &v) || conditional(&b, k) {
                 continue;
             }
             // The run: to the next assignment at the same depth, or until the enclosing block closes.
@@ -67,7 +74,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let mut ok = true;
             for m in k + 1..b.last {
                 let line = &b.lines[m];
-                if depth == 0 && plain_assignment(line, &v).is_some() {
+                if depth == 0 && plain_assignment(line, &v).is_some() && !conditional(&b, m) {
                     end = m;
                     break;
                 }
@@ -92,7 +99,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 let after = (end..b.last).find(|&m| has_ident(&b.lines[m], &v));
                 if let Some(m) = after {
                     match plain_assignment(&b.lines[m], &v) {
-                        Some(val) if !has_ident(val, &v) => {}
+                        Some(val) if !has_ident(val, &v) && !conditional(&b, m) => {}
                         _ => continue,
                     }
                 }
@@ -149,5 +156,18 @@ mod tests {
         let src = "void f(s32 *p) {\n    s32 t;\n    t = p[0];\n    if (p) {\n        t = p[1];\n        g(t);\n    }\n    g(t);\n}\n";
         let res: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|(_, t)| s(t)).collect();
         assert!(res.is_empty(), "{res:?}");
+    }
+
+    fn run_all(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 q) {\n    s32 a;\n    a = p;\n    g(a);\n    if (p)\n        a = q;\n    h(a);\n    a = 3;\n    g(a);\n}\n";
+        let out = run_all(src);
+        // `a = p` may still be what `h(a)` reads, and `a = q` alone is not
+        assert!(out.iter().all(|t| t.contains("    a = p;\n    g(a);\n    if (p)\n        a = q;\n    h(a);\n")), "{out:?}");
+        assert_eq!(run_all(&src.replace("    if (p)\n", "")).len(), 3);
     }
 }
