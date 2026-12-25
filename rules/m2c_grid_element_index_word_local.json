@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_grid_element_index_word_local",
+  "description": "m2c's element of a grid of records, `p = M2C_FIELD(q, s32 *, 0x28) + (((M2C_FIELD(q, u8 *, 0x18) * j) + i) * 0x4C);`, with the index in a local of its own: `s32 n; n = (w * j) + i; p = t + (n * 0x4C);`. IDO -O2 keeps a named index in `$v0` (`addu $v0, ..; sll $t9, $v0, 2; addu $t9, $t9, $v0`) and the unnamed one in a temporary. m2c_masked_element_index_u16_local takes the index cut to a halfword. Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 6463 -> 0 with its companions, this step 821 -> 334.",
+  "families": [
+    "m2c_grid_element_index_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = (?P<b>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)) \\+ \\((?P<e>\\(\\(M2C_FIELD\\(@IDENT@, u8 \\*, \\w+\\) \\* @IDENT@\\) \\+ @IDENT@\\)) \\* (?P<k>0x[0-9A-F]+)\\);$",
+      "where": [
+        {
+          "asm_matches": "^addu \\$v0, (?:\\$\\w+), (?:\\$\\w+)\\n\\s*sll (\\$\\w+), \\$v0, \\d+\\n\\s*addu \\1, \\1, \\$v0$"
+        }
+      ],
+      "declare": "s32 __index_{p};",
+      "replace": "{l}__index_{p} = {e};\n{l}{p} = {b} + (__index_{p} * {k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_grid_element_index_word_local"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_box_reject_sums_inline",
+  "description": "A centre and radius rejected against a box and then turned into a range of cells, as m2c drafts it: each edge and two of the box's sides in temporaries, `a = x + r; m = M; if (a < m) { return 0; } b = x - r; if (N < b) { return 0; } ..; lo = (s32) ((b - m) / w); hi = (s32) ((a - m) / w); ..`, with every one of the six written at its reads. IDO -O2 shares the sums and loads itself; a named temporary has a frame word of its own and another colour. Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 64 -> 58 on the way of m2c's draft to 0 by library steps alone.",
+  "families": [
+    "m2c_box_reject_sums_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>temp_f\\w+) = (?P<A>\\w+ [-+] \\w+);\\n[ \\t]*(?P<m>temp_f\\w+) = (?P<M>[^;{}\\n]+);\\n[ \\t]*if \\((?P=a) < (?P=m)\\) \\{\\n[ \\t]*return 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<b>temp_f\\w+) = (?P<B>\\w+ [-+] \\w+);\\n[ \\t]*if \\((?P<N>[^;{}\\n]+?) < (?P=b)\\) \\{\\n[ \\t]*return 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<c>temp_f\\w+) = (?P<X>\\w+ [-+] \\w+);\\n[ \\t]*(?P<n>temp_f\\w+) = (?P<Y>[^;{}\\n]+);\\n[ \\t]*if \\((?P=c) < (?P=n)\\) \\{\\n[ \\t]*return 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<d>temp_f\\w+) = (?P<Z>\\w+ [-+] \\w+);\\n[ \\t]*if \\((?P<O>[^;{}\\n]+?) < (?P=d)\\) \\{\\n[ \\t]*return 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<q0>\\w+ = \\(s32\\) \\(\\()(?P=b) - (?P=m)(?P<r0>\\) / [^;{}\\n]+;\\n)[ \\t]*(?P<q1>\\w+ = \\(s32\\) \\(\\()(?P=a) - (?P=m)(?P<r1>\\) / [^;{}\\n]+;\\n)[ \\t]*(?P<q2>\\w+ = \\(s32\\) \\(\\()(?P=d) - (?P=n)(?P<r2>\\) / [^;{}\\n]+;\\n)[ \\t]*(?P<q3>\\w+ = \\(s32\\) \\(\\()(?P=c) - (?P=n)(?P<r3>\\) / [^;{}\\n]+;\\n)(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c)|(?P=d)|(?P=m)|(?P=n))\\b)",
+      "replace": "{l}if (({A}) < {M}) {\n{l}    return 0;\n{l}}\n{l}if ({N} < ({B})) {\n{l}    return 0;\n{l}}\n{l}if (({X}) < {Y}) {\n{l}    return 0;\n{l}}\n{l}if ({O} < ({Z})) {\n{l}    return 0;\n{l}}\n{l}{q0}({B}) - {M}{r0}{l}{q1}({A}) - {M}{r1}{l}{q2}({Z}) - {Y}{r2}{l}{q3}({X}) - {Y}{r3}",
+      "drop_unused": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "m",
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_box_reject_sums_inline"
+  }
+}

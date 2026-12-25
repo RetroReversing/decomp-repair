@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "loop_nested_tail_guards_continue",
-  "description": "Tests nested at the end of a loop's body, each with everything after it in its block and no else, written as guards: `if (a != K) { REST }` as `if (a == K) { continue; } REST`, `if (a & B) { REST }` as `if (!(a & B)) { continue; } REST`, and m2c's comma condition `if ((x) || (a = b, c = d, f(..), (g(..) != 0))) { REST }` as the block it was, `if (!(x)) { a = b; c = d; f(..); if (g(..) == 0) { continue; } } REST`. All of them in one child, and each alone. IDO -O2 (uopt) ranks registers by uses over the blocks a value lives in, so each guard's own block changes which value gets which saved register. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3089 -> 2337 with all; from a later state 1322 -> 557 with all and 1157 to 1312 with one.",
+  "description": "Tests nested at the end of a loop's body, each with everything after it in its block and no else, written as guards: `if (a != K) { REST }` as `if (a == K) { continue; } REST`, `if (a & B) { REST }` as `if (!(a & B)) { continue; } REST`, and m2c's comma condition `if ((x) || (a = b, c = d, f(..), (g(..) != 0))) { REST }` as the block it was, `if (!(x)) { a = b; c = d; f(..); if (g(..) == 0) { continue; } } REST`. All of them in one child, and each alone. IDO -O2 (uopt) ranks registers by uses over the blocks a value lives in, so each guard's own block changes which value gets which saved register. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3089 -> 2337 with all; from a later state 1322 -> 557 with all and 1157 to 1312 with one. Also the empty arm m2c leaves for a call's result, `if (f(..) == 0) { } else { REST }`, as `if (f(..) == 0) { continue; } REST` (`bnel $v0, $zero` round a jump to the step). Case: a 392-instruction N64 sphere query over a grid of tiles (same profile), 1654 -> 1275 -> 1030 with this and the bit test, one at a time.",
   "families": [
     "loop_nested_tail_guards_continue",
     "loop_nested_tail_guards_continue_one"
@@ -37,6 +37,15 @@
         }
       ],
       "replace": "{l}if (!({x})) {\n{l}    {a};\n{l}    {b};\n{l}    {f};\n{l}    if ({g} == 0) {\n{l}        continue;\n{l}    }\n{l}}\n{l}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>@IDENT@@PARENS@) == 0\\) \\{\\s*\\}\\s*else (?=\\{@BODY@\\}[\\s}]*(?:\\n    [^\\s{}][^{}]*\\}\\s*)?\\Z)",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{l}if ({a} == 0) {\n{l}    continue;\n{l}}\n{l}"
     }
   ],
   "children": {
