@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_counted_copy_stepped_store_index_read",
-  "description": "A counted byte copy into a member array of a global's record, `for (i = 0; i < n; i++) { G->line[i] = p[i]; }`, where the target steps the store's pointer and reads through the index (`ldrb r3, [r0, r2]; strb r3, [r1, #0]; ..; adds r2, #1; adds r1, #1`). GCC 3.0 -O2 reduces only the store by itself; GCC 2.96 reduces both or, with -fno-strength-reduce, neither. So the loop is its guard and a do-while with a stepped pointer for the store, set behind the guard, for a function judged with -fno-strength-reduce: a lever for judging 3.0 code under 2.96, not the original's C (the plain `for` is exact under a GCC 3.0 -O2). A GBA text drawer of 116 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce): 2480 -> 375, then thumb_loop_frame_scalar_address_before_do 0.",
+  "description": "A counted byte copy into a member array of a global's record, `for (i = 0; i < n; i++) { G->line[i] = p[i]; }`, where the target steps the store's pointer and reads through the index (`ldrb r3, [r0, r2]; strb r3, [r1, #0]; ..; adds r2, #1; adds r1, #1`). GCC 3.0 -O2 reduces only the store by itself; GCC 2.96 reduces both or, with -fno-strength-reduce, neither. So the loop is its guard and a do-while with a stepped pointer for the store, set behind the guard, for a function judged with -fno-strength-reduce: a lever for judging 3.0 code under 2.96, not the original's C (the plain `for` is exact under a GCC 3.0 -O2). A GBA text drawer of 116 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce): 2480 -> 375, then thumb_loop_frame_scalar_address_before_do 0. The second site is the same loop on a byte pointer's far offset, `G[0x460 + i] = p[i];`: A name-field scroller of a GBA cartridge, 114 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strength-reduce), 5675 -> 2000.",
   "families": [
     "thumb_counted_copy_stepped_store_index_read"
   ],
@@ -31,6 +31,34 @@
       ],
       "declare": "u8 *__store_{i};",
       "replace": "{lead}{i} = 0;\n{lead}if ({test}) {\n{lead}    __store_{i} = {dst};\n{lead}    do {\n{lead}        *__store_{i} = {src}[{i}];\n{lead}        {i}++;\n{lead}        __store_{i}++;\n{lead}    } while ({test});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*(?P<test>(?P=i)[ \\t]*<[ \\t]*[^;{}]+?)[ \\t]*;[ \\t]*(?:(?P=i)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=i))[ \\t]*\\)\\s*\\{\\s*(?P<g>@IDENT@)\\[[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P=i)[ \\t]*\\][ \\t]*=[ \\t]*(?P<src>@IDENT@)\\[(?P=i)\\][ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^ldrb (?P<c>r\\d), \\[r\\d, (?P<n>r\\d)\\]\\nstrb (?P=c), \\[(?P<d>r\\d)(?:, #(?:0x)?0+)?\\]\\n(?:ldr [^\\n]*\\n)?(?:adds (?P=n), #(?:0x)?0*1\\nadds (?P=d), #(?:0x)?0*1|adds (?P=d), #(?:0x)?0*1\\nadds (?P=n), #(?:0x)?0*1)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "declare": "u8 *__store_{i};",
+      "replace": "{lead}{i} = 0;\n{lead}if ({test}) {\n{lead}    __store_{i} = {g} + {k};\n{lead}    do {\n{lead}        *__store_{i} = {src}[{i}];\n{lead}        {i}++;\n{lead}        __store_{i}++;\n{lead}    } while ({test});\n{lead}}"
     }
   ],
   "children": {

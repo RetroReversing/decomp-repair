@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_double_pointer_local_as_pointer_global",
+  "description": "A local holding the fixed RAM address of a pointer global (`u8 **gp; gp = (u8 **)0x03001234;`), used only as `*gp`, written as the global itself (`extern u8 *D_03001234;`), and the local goes. With the local, GCC 2.96 keeps one address register for the whole function; with the symbol it loads the pool word again after a call or a loop, where the target has it. No child while the local is used any other way (`gp` itself, `gp[1]`, a store to `*gp`). thumb_literal_pointer_locals_as_globals takes locals that point at integers, thumb_pointer_global_literal_as_symbol the reads without a local. A name-field scroller of a GBA cartridge, 114 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strength-reduce): 6100 -> 5675 by itself, then 2000, 60 and 0 with thumb_counted_copy_stepped_store_index_read, arm_offset_byte_array_member and thumb_else_result_as_leading_return, which see the global only after it.",
+  "families": [
+    "thumb_double_pointer_local_as_pointer_global"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*\\)(?![ \\t]*(?:=(?!=)|\\+\\+|--))",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>u8|s8|u16|s16|s32|u32|void)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6});",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d+, \\S+ @ =0x{a}$"
+        }
+      ],
+      "declare": "extern {t} *D_{a};",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*(?P<p>@IDENT@)\\b(?![ \\t]*(?:[\\[(.=]|->|\\+\\+|--))",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>u8|s8|u16|s16|s32|u32|void)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6});",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d+, \\S+ @ =0x{a}$"
+        }
+      ],
+      "declare": "extern {t} *D_{a};",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:u8|s8|u16|s16|s32|u32|void)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[23][0-9A-F]{6};[ \\t]*\\n",
+      "replace": "",
+      "companion": true,
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_double_pointer_local_as_pointer_global"
+  }
+}
