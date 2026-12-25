@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_address_casts_as_externs",
+  "description": "Fixed work-RAM and ROM addresses written as casts (`*(u16 *)0x030053B4`, `((s16 *)0x08034A3C)[i]`, and `tbl = (s16 *)0x08034A3C; ... tbl[i]` through a local that holds nothing else), written as the globals there (`extern u16 D_030053B4;`, `extern s16 D_08034A3C[];`): agbcc shares and reloads a symbol's address where it computes an integer's. The pointer local and its assignment go; a second local viewing the same address with another type reads it through a cast. No child when such a local is used any other way. I/O registers (04 page) are left alone. A GBA sprite position update (agbcc -mthumb-interwork -O2): 3435 -> 0.",
+  "families": [
+    "thumb_constant_address_casts_as_externs"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.])(?<!->)(?P<p>@IDENT@)[ \\t]*(?=\\[)",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\((?!{t}[ \\t]*\\*)[A-Za-z_]\\w*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x{a};[\\s\\S]*?\\n[ \\t]*{p}[ \\t]*=[ \\t]*\\("
+          }
+        }
+      ],
+      "replace": "(({t} *)D_{a})"
+    },
+    {
+      "match": "(?<![\\w.])(?<!->)(?P<p>@IDENT@)[ \\t]*(?=\\[)",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*;",
+      "declare": "extern {t} D_{a}[];",
+      "replace": "D_{a}",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[238][0-9A-F]{6}[ \\t]*;[ \\t]*\\n(?![\\s\\S]*?\\n[ \\t]*(?P=p)[ \\t]*=)",
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "\\([ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\)(?=[ \\t]*\\[)",
+      "declare": "extern {t} D_{a}[];",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*[ \\t]*\\([ \\t]*(?P<t>[us](?:8|16|32))[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])",
+      "declare": "extern {t} D_{a};",
+      "replace": "D_{a}"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_address_casts_as_externs"
+  }
+}
