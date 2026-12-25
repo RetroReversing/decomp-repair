@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "fn_table_call_record_cell",
+  "description": "A call through a two-dimensional table of bare function pointers (`extern Fn T[][14]; T[k][n](..)`, or `(*(&T[0][n] + k * 14))(..)`) as a table of one-member records, `T[k][n].fn(..)`, with an index stepped just before the call (`n--; .. [n]`) written in the subscript (`[n - 1]`). A member of an element goes through GCC's get_inner_reference, which forms the whole offset first, column product then row product, and adds the table's address to it; a plain element folds the address into the sum, so `lui/addiu %lo(T)`, `n - 1` and the copy of `k` come out in another order (780 -> 0 on an actor set-up, 510 -> 0 on its updater, SN GCC 2.7.2).",
+  "families": [
+    "fn_table_call_record_cell"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "(?P<head>\\(\\*(?P<f>@IDENT@)\\)\\([^;{}]*\\);)(?P<mid>[^\\x00]*?)^[ \\t]*extern[ \\t]+(?P=f)[ \\t]+(?P<t>@IDENT@)(?P<rows>\\[\\w*\\])\\[(?P<c>\\w+)\\][ \\t]*;",
+      "replace": "{head}{mid}typedef struct { {f} fn; } {t}__Cell;\nextern {t}__Cell {t}{rows}[{c}];"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)(?:--|[ \\t]*-=[ \\t]*1);[ \\t]*\\n(?P<lead>[^;{}\\n]*?)\\(\\*\\(&@SAME:t@\\[0\\]\\[(?P=v)\\][ \\t]*\\+[ \\t]*\\(?(?P<k>@IDENT@)[ \\t]*\\*[ \\t]*@SAME:c@\\)?\\)\\)(?=[ \\t]*\\()",
+      "replace": "{lead}{same:t}[{k}][{v} - 1].fn"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)(?:--|[ \\t]*-=[ \\t]*1);[ \\t]*\\n(?P<lead>[^;{}\\n]*?)(?<![\\w.>&])@SAME:t@\\[(?P<k>@IDENT@)\\]\\[(?P=v)\\](?=[ \\t]*\\()",
+      "replace": "{lead}{same:t}[{k}][{v} - 1].fn"
+    },
+    {
+      "match": "\\(\\*\\(&@SAME:t@\\[0\\]\\[(?P<n>@IDENT@(?:[ \\t]*-[ \\t]*\\d+)?)\\][ \\t]*\\+[ \\t]*\\(?(?P<k>@IDENT@)[ \\t]*\\*[ \\t]*@SAME:c@\\)?\\)\\)(?=[ \\t]*\\()",
+      "replace": "{same:t}[{k}][{n}].fn"
+    },
+    {
+      "match": "(?<![\\w.>&])@SAME:t@\\[(?P<k>@IDENT@)\\]\\[(?P<n>@IDENT@(?:[ \\t]*-[ \\t]*\\d+)?)\\](?=[ \\t]*\\()",
+      "replace": "{same:t}[{k}][{n}].fn"
+    }
+  ],
+  "children": {
+    "all": "fn_table_call_record_cell"
+  }
+}
