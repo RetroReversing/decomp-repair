@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "arm_walker_reuses_saved_copy_then_reset",
+  "description": "A saved copy of a pointer parameter (`ret = dst;` at entry, returned at the end) whose arm starts a private walker from it and then restarts the parameter, `s = ret + 1; ... *s++ ...; *ret = K; dst = ret + 1;`: the walker is the saved copy itself (`ret++; ... *ret++ ...`), set back from the parameter before its next use (`ret = dst; *ret = K;`). The copy is then dead across the walk and shares the walker's register, which is what the target's entry registers show (`move $a2,$a0; move $a3,$a2`). Taken only when the arm has not stepped the parameter before the walk; the judge decides the rest. Follows `returned_parameter_walks_saved_copy`, whose child has this shape. Case: a 103-instruction N64 string append (KMC GCC 2.7.2 -G0 -mips3 -O2), 190 -> 0.",
+  "families": [
+    "arm_walker_reuses_saved_copy_then_reset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<r>@IDENT@)[ \\t]*\\+[ \\t]*1[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)^(?P=lead)\\*(?P=r)[ \\t]*=(?P<k>[^;=][^;]*);(?P<gap>[ \\t]*\\n[ \\t]*)(?P<p>@PARAM0@)[ \\t]*=[ \\t]*(?P=r)[ \\t]*\\+[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{r}[ \\t]*=[ \\t]*{p}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}[ \\t]*(?:\\+\\+|--|[-+]?=[^=])(?:(?!\\} else\\b)[\\s\\S])*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}{r}++;{mid}{lead}{r} = {p};\n{lead}*{r} ={k};{gap}{p} = {r} + 1;",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){s}\\b",
+          "replace": "{r}"
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<r>@IDENT@)[ \\t]*\\+[ \\t]*1[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)^(?P=lead)\\*(?P=r)[ \\t]*=(?P<k>[^;=][^;]*);(?P<gap>[ \\t]*\\n[ \\t]*)(?P<p>@PARAM1@)[ \\t]*=[ \\t]*(?P=r)[ \\t]*\\+[ \\t]*1[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{r}[ \\t]*=[ \\t]*{p}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}[ \\t]*(?:\\+\\+|--|[-+]?=[^=])(?:(?!\\} else\\b)[\\s\\S])*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}{r}++;{mid}{lead}{r} = {p};\n{lead}*{r} ={k};{gap}{p} = {r} + 1;",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){s}\\b",
+          "replace": "{r}"
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_walker_reuses_saved_copy_then_reset"
+  }
+}
