@@ -403,7 +403,6 @@ impl<'a> Maker<'a> {
                 plain.push(n.clone());
             }
         }
-        if std::env::var("DBG").is_ok() { eprintln!("SYM {symbols:X?}"); }
         for (n, s) in locals {
             self.stack_array(&n, s, &by);
         }

@@ -16,7 +16,9 @@ enum V {
 #[derive(Debug, PartialEq, Clone)]
 pub struct Trace {
     calls: Vec<(u64, Vec<u64>, u64)>,
-    end: Option<(Option<u64>, u64)>,
+    pub end: Option<(Option<u64>, u64)>,
+    /// How many steps it took.
+    pub steps: usize,
 }
 
 fn mix(a: u64, b: u64) -> u64 {
@@ -39,11 +41,6 @@ enum Flow {
 
 /// `Err(true)`: out of steps. `Err(false)`: something the interpreter doesn't do.
 type R<T> = Result<T, bool>;
-
-fn no(line: usize) -> bool {
-    if std::env::var("DBG").is_ok() { eprintln!("WHY line {line}"); }
-    false
-}
 
 struct Run<'a> {
     cx: &'a Cx,
@@ -81,7 +78,7 @@ fn fit(v: i64, t: &Ty) -> i64 {
 impl<'a> Run<'a> {
     fn ty(&mut self, e: &E) -> R<Ty> {
         let cx = self.cx;
-        self.types.entry(e as *const E).or_insert_with(|| { let t = cx.ty(e); if t.is_none() && std::env::var("DBG").is_ok() { eprintln!("WHY type of {}", show(e)); } t }).clone().ok_or_else(|| no(79))
+        self.types.entry(e as *const E).or_insert_with(|| cx.ty(e)).clone().ok_or_else(|| false)
     }
 
     /// What memory holds before anything is written: mostly small numbers, some addresses.
@@ -111,7 +108,7 @@ impl<'a> Run<'a> {
         if !t.dims.is_empty() {
             return Ok(V::I(at as i32 as i64));
         }
-        let z = self.cx.unit.size(t).ok_or_else(|| no(109))?;
+        let z = self.cx.unit.size(t).ok_or_else(|| false)?;
         let bytes: Vec<u8> = (0..z as u32).map(|k| self.get(at.wrapping_add(k))).collect();
         if t.ptr == 0 && self.cx.unit.record(t).is_some() {
             return Ok(V::B(bytes));
@@ -125,10 +122,10 @@ impl<'a> Run<'a> {
         })
     }
     fn store(&mut self, at: u32, t: &Ty, v: &V) -> R<()> {
-        let z = self.cx.unit.size(t).ok_or_else(|| no(123))? as usize;
+        let z = self.cx.unit.size(t).ok_or_else(|| false)? as usize;
         let bytes = match v {
             V::B(b) if b.len() == z => b.clone(),
-            V::B(_) => return Err(no(126)),
+            V::B(_) => return Err(false),
             V::F(f) if z == 4 => (*f as f32).to_bits().to_be_bytes().to_vec(),
             V::F(f) => f.to_bits().to_be_bytes().to_vec(),
             V::I(i) => i.to_be_bytes()[8 - z.min(8)..].to_vec(),
@@ -155,26 +152,26 @@ impl<'a> Run<'a> {
             E::Id(n) if self.cx.is_local(n) && !(self.in_memory)(n) => (Place::Var(n.clone()), t),
             E::Id(n) => (Place::At((self.addresses)(n) as u32), t),
             E::Un("*", p) => {
-                let V::I(a) = self.eval(p)? else { return Err(no(153)) };
+                let V::I(a) = self.eval(p)? else { return Err(false) };
                 (Place::At(a as u32), t)
             }
             E::Index(a, k) => {
-                let (V::I(a), V::I(k)) = (self.eval(a)?, self.eval(k)?) else { return Err(no(157)) };
-                let z = self.cx.unit.size(&t).ok_or_else(|| no(158))?;
+                let (V::I(a), V::I(k)) = (self.eval(a)?, self.eval(k)?) else { return Err(false) };
+                let z = self.cx.unit.size(&t).ok_or_else(|| false)?;
                 (Place::At((a + k * z) as u32), t)
             }
             E::Mem(a, m, arrow) => {
                 let (at, r) = if *arrow {
-                    let V::I(v) = self.eval(a)? else { return Err(no(163)) };
-                    (v as u32, self.ty(a)?.inner().ok_or_else(|| no(164))?)
+                    let V::I(v) = self.eval(a)? else { return Err(false) };
+                    (v as u32, self.ty(a)?.inner().ok_or_else(|| false)?)
                 } else {
-                    let (Place::At(v), t) = self.place(a)? else { return Err(no(166)) };
+                    let (Place::At(v), t) = self.place(a)? else { return Err(false) };
                     (v, t)
                 };
-                let off = self.cx.unit.record(&r).and_then(|r| r.members.iter().find(|x| x.name == *m)).ok_or_else(|| no(169))?.at;
+                let off = self.cx.unit.record(&r).and_then(|r| r.members.iter().find(|x| x.name == *m)).ok_or_else(|| false)?.at;
                 (Place::At(at.wrapping_add(off as u32)), t)
             }
-            _ => return Err(no(172)),
+            _ => return Err(false),
         })
     }
     fn read(&mut self, p: &Place, t: &Ty) -> R<V> {
@@ -205,7 +202,7 @@ impl<'a> Run<'a> {
         Ok(match self.eval(e)? {
             V::I(i) => i != 0,
             V::F(f) => f != 0.0,
-            V::B(_) => return Err(no(203)),
+            V::B(_) => return Err(false),
         })
     }
 
@@ -213,13 +210,13 @@ impl<'a> Run<'a> {
         self.left = self.left.checked_sub(1).ok_or(true)?;
         Ok(match e {
             E::Num(v, _) => V::I(*v as i32 as i64),
-            E::Flt(s) => V::F(s.trim_end_matches(['f', 'F']).parse().map_err(|_| no(211))?),
+            E::Flt(s) => V::F(s.trim_end_matches(['f', 'F']).parse().map_err(|_| false)?),
             E::Str(s) => V::I((0x6000_0000 + text(s) % 0x100000 * 64) as i64),
             E::Id(n) if n == "NULL" => V::I(0),
             E::Id(n) => {
                 if self.ty(e).map_or(true, |t| t.func.is_some() && t.ptr == 0) {
                     if self.cx.is_local(n) {
-                        return Err(no(216));
+                        return Err(false);
                     }
                     return Ok(V::I((0x0100_0000 + text(n) % 0xF00000) as i64));
                 }
@@ -234,26 +231,26 @@ impl<'a> Run<'a> {
                 Ok((Place::At(a), _)) => V::I(a as i32 as i64),
                 Err(true) => return Err(true),
                 _ if matches!(&**a, E::Id(n) if !self.cx.is_local(n)) => self.eval(a)?,
-                _ => return Err(no(231)),
+                _ => return Err(false),
             },
             E::Un("!", a) => V::I(!self.truth(a)? as i64),
             E::Un("-", a) => match self.eval(a)? {
                 V::I(i) => V::I(-i as i32 as i64),
                 V::F(f) => V::F(-f),
-                _ => return Err(no(237)),
+                _ => return Err(false),
             },
             E::Un("~", a) => match self.eval(a)? {
                 V::I(i) => V::I(!i),
-                _ => return Err(no(241)),
+                _ => return Err(false),
             },
             E::Un(op @ ("++" | "--"), a) | E::Post(op, a) => {
                 let (p, t) = self.place(a)?;
                 let was = self.read(&p, &t)?;
-                let by = self.cx.unit_of(a).ok_or_else(|| no(246))? * if *op == "++" { 1 } else { -1 };
+                let by = self.cx.unit_of(a).ok_or_else(|| false)? * if *op == "++" { 1 } else { -1 };
                 let new = match &was {
                     V::I(i) => V::I(i + by),
                     V::F(f) => V::F(f + by as f64),
-                    _ => return Err(no(250)),
+                    _ => return Err(false),
                 };
                 let new = self.write(&p, &t, new)?;
                 if matches!(e, E::Post(..)) {
@@ -262,7 +259,7 @@ impl<'a> Run<'a> {
                     new
                 }
             }
-            E::Un(..) => return Err(no(259)),
+            E::Un(..) => return Err(false),
             E::Bin("&&", a, b) => V::I((self.truth(a)? && self.truth(b)?) as i64),
             E::Bin("||", a, b) => V::I((self.truth(a)? || self.truth(b)?) as i64),
             E::Bin(op, a, b) => {
@@ -293,7 +290,7 @@ impl<'a> Run<'a> {
                     E::Id(n) if !self.cx.is_local(n) => text(n),
                     f => match self.eval(f)? {
                         V::I(i) => i as u64,
-                        _ => return Err(no(290)),
+                        _ => return Err(false),
                     },
                 };
                 let mut given = vec![];
@@ -330,12 +327,12 @@ impl<'a> Run<'a> {
                 }
                 self.convert(v, &t)?
             }
-            E::SizeOf(t) => V::I(self.cx.unit.size(t).ok_or_else(|| no(327))?),
+            E::SizeOf(t) => V::I(self.cx.unit.size(t).ok_or_else(|| false)?),
             E::Comma(a, b) => {
                 self.eval(a)?;
                 self.eval(b)?
             }
-            E::Init(_) => return Err(no(332)),
+            E::Init(_) => return Err(false),
         })
     }
 
@@ -349,9 +346,9 @@ impl<'a> Run<'a> {
             let (p, q) = (i as u32 as u64, j as u32 as u64);
             if matches!(op, "+" | "-") && (address(&ta) || address(&tb)) {
                 if address(&ta) && address(&tb) {
-                    return Ok(V::I((i - j) / self.cx.unit_of(a).ok_or_else(|| no(346))?));
+                    return Ok(V::I((i - j) / self.cx.unit_of(a).ok_or_else(|| false)?));
                 }
-                let (ka, kb) = (if address(&tb) { self.cx.unit_of(b).ok_or_else(|| no(348))? } else { 1 }, if address(&ta) { self.cx.unit_of(a).ok_or_else(|| no(348))? } else { 1 });
+                let (ka, kb) = (if address(&tb) { self.cx.unit_of(b).ok_or_else(|| false)? } else { 1 }, if address(&ta) { self.cx.unit_of(a).ok_or_else(|| false)? } else { 1 });
                 let v = if op == "+" { i * ka + j * kb } else { i * ka - j * kb };
                 return Ok(V::I(v as i32 as i64));
             }
@@ -376,14 +373,14 @@ impl<'a> Run<'a> {
                     "&" => i & j,
                     "|" => i | j,
                     "^" => i ^ j,
-                    _ => return Err(no(373)),
+                    _ => return Err(false),
                 } as i32 as i64),
             });
         }
         let f = |v: &V| match v {
             V::I(i) => Ok(*i as f64),
             V::F(f) => Ok(*f),
-            V::B(_) => Err(no(380)),
+            V::B(_) => Err(false),
         };
         let (p, q) = (f(&x)?, f(&y)?);
         let single = !matches!((self.ty(a)?.base.as_str(), self.ty(b)?.base.as_str()), ("f64", _) | (_, "f64"));
@@ -399,7 +396,7 @@ impl<'a> Run<'a> {
             "-" => p - q,
             "*" => p * q,
             "/" => p / q,
-            _ => return Err(no(396)),
+            _ => return Err(false),
         };
         Ok(V::F(if single { v as f32 as f64 } else { v }))
     }
@@ -449,8 +446,8 @@ impl<'a> Run<'a> {
         if matches!(s, S::Label(x) if x == l) {
             return Ok(Flow::On);
         }
-        let b = bodies(s).into_iter().find(|b| find(b, l).is_some()).ok_or_else(|| no(446))?;
-        let at = find(b, l).ok_or_else(|| no(447))?;
+        let b = bodies(s).into_iter().find(|b| find(b, l).is_some()).ok_or_else(|| false)?;
+        let at = find(b, l).ok_or_else(|| false)?;
         let mut f = self.enter(&b[at], l)?;
         if matches!(f, Flow::On) {
             f = self.list(&b[at + 1..])?;
@@ -468,7 +465,7 @@ impl<'a> Run<'a> {
                 Flow::Break => Ok(Flow::On),
                 f => Ok(f),
             },
-            _ => Err(no(465)),
+            _ => Err(false),
         }
     }
 
@@ -481,7 +478,7 @@ impl<'a> Run<'a> {
             }
             S::Decl(v) => {
                 if v.iter().any(|v| v.init.is_some()) {
-                    return Err(no(478));
+                    return Err(false);
                 }
                 Flow::On
             }
@@ -542,13 +539,13 @@ impl<'a> Run<'a> {
                 }
             }
             S::Switch(e, b) => {
-                let V::I(v) = self.eval(e)? else { return Err(no(539)) };
+                let V::I(v) = self.eval(e)? else { return Err(false) };
                 let mut at = None;
                 for (k, s) in b.iter().enumerate() {
                     if let S::Case(c) = s {
                         let hit = match c {
                             E::Bin("...", x, y) => {
-                                let (V::I(x), V::I(y)) = (self.eval(x)?, self.eval(y)?) else { return Err(no(545)) };
+                                let (V::I(x), V::I(y)) = (self.eval(x)?, self.eval(y)?) else { return Err(false) };
                                 (x..=y).contains(&v)
                             }
                             c => self.eval(c)? == V::I(v),
@@ -573,10 +570,10 @@ impl<'a> Run<'a> {
             S::Return(Some(e)) => Flow::Return(match self.eval(e)? {
                 V::I(i) => Some(i as u32 as u64),
                 V::F(f) => Some((f as f32).to_bits() as u64),
-                V::B(_) => return Err(no(570)),
+                V::B(_) => return Err(false),
             }),
             S::Block(b) => self.list(b)?,
-            S::Raw(_) => return Err(no(573)),
+            S::Raw(_) => return Err(false),
         })
     }
 }
@@ -635,13 +632,13 @@ pub fn run(s: &Setting, seed: u64, shared: &[i64], steps: usize) -> Option<Trace
         Err(true) => None,
         Err(false) => return None,
     };
-    Some(Trace { calls: r.calls, end })
+    Some(Trace { calls: r.calls, end, steps: steps - r.left })
 }
 
 /// Whether two runs from one state did the same, as far as both got.
 pub fn same(a: &Trace, b: &Trace) -> bool {
     if a.end.is_some() && b.end.is_some() {
-        return a == b;
+        return a.calls == b.calls && a.end == b.end;
     }
     let n = a.calls.len().min(b.calls.len());
     a.calls[..n] == b.calls[..n]

@@ -782,7 +782,7 @@ pub struct Prepared {
     /// What the source reads in memory, which locals are there, and what it does.
     shared: Vec<i64>,
     arrays: Names,
-    traces: Vec<tree_run::Trace>,
+    traces: Vec<(u64, tree_run::Trace)>,
     /// Locals that hold the address of one element, and stay.
     held: Names,
     /// Symbols the target reads by their own address.
@@ -816,7 +816,6 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
         }
         raw |= matches!(s, S::Raw(_));
     });
-    if std::env::var("DBG").is_ok() { eprintln!("WHY twice {twice} raw {raw}"); }
     if twice || raw || size(&func.body) > 2500 {
         return None;
     }
@@ -1076,7 +1075,6 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool) -> (Vec<
         p.taken = std::mem::take(&mut l.taken);
         held.append(&mut l.made);
         settle(&mut body, &p.cx);
-        if std::env::var("DBG").is_ok() { let mut o = String::new(); print(&body, 1, &mut o); eprintln!("{o}-----"); }
         if changed == 0 {
             break;
         }
@@ -1375,9 +1373,29 @@ fn trace(p: &mut Prepared) -> bool {
     let in_memory = |n: &str| arrays.contains(n);
     let old = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
     let mut traces = vec![];
-    for seed in 0..SEEDS {
-        let Some(t) = tree_run::run(&old, seed, &shared, 6000) else { return false };
-        traces.push(t);
+    let mut left = STEPS;
+    let mut most = STEPS / 3;
+    let mut ended = 0;
+    for seed in 0..SEEDS * 4 {
+        let Some(t) = tree_run::run(&old, seed, &shared, left.min(most)) else { return false };
+        left -= t.steps;
+        if t.end.is_some() {
+            ended += 1;
+        } else {
+            // it may well never end from others either
+            most = 10_000;
+        }
+        traces.push((seed, t));
+        if left < 1_000 || traces.len() as u64 >= SEEDS && ended > 1 {
+            break;
+        }
+    }
+    // a source that never comes to its end can't be compared with anything
+    if ended == 0 {
+        return false;
+    }
+    if traces.len() as u64 > SEEDS {
+        traces.retain(|t| t.1.end.is_some());
     }
     (p.shared, p.arrays, p.traces) = (shared, arrays, traces);
     true
@@ -1385,6 +1403,8 @@ fn trace(p: &mut Prepared) -> bool {
 
 /// How many made-up memories a child is tried on.
 const SEEDS: u64 = 8;
+/// How many steps the source may take on all of them.
+const STEPS: usize = 300_000;
 
 /// Whether the child does what the source does on a few made-up memories. False too when that can't be told.
 fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
@@ -1413,13 +1433,20 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
     let in_memory = |n: &str| p.arrays.contains(n);
     let new = tree_run::Setting { cx: &new, params: &p.func.params, body, addresses: &place, in_memory: &in_memory };
     let mut ended = 0;
-    for seed in 0..SEEDS {
-        let (a, b) = (&p.traces[seed as usize], tree_run::run(&new, seed, shared, 9000));
+    for (seed, a) in &p.traces {
+        let most = if a.end.is_some() { a.steps * 3 / 2 + 200 } else { a.steps.min(10_000) };
+        let b = tree_run::run(&new, *seed, shared, most);
         let Some(b) = b else { return false };
         if !tree_run::same(a, &b) {
             return false;
         }
-        ended += 1;
+        if a.end.is_some() {
+            // the child has more steps to come to the same end
+            if b.end.is_none() {
+                return false;
+            }
+            ended += 1;
+        }
     }
     ended > 0
 }
@@ -1520,10 +1547,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let asm: String = asm.iter().collect();
     let mut out: Vec<(Text, Text)> = vec![];
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
-    let mut looped = false;
-    each(&structure(p.body.clone()), &mut |s| looped |= matches!(s, S::Loop(_)));
-    if std::env::var("DBGT").is_ok() { let mut n=0; each(&structure(p.body.clone()), &mut |s| n += matches!(s, S::Loop(_)) as usize); eprintln!("SIZE {} loops {n} vars {}", size(&p.body), p.cx.vars.len()); }
-    if !looped || !trace(&mut p) {
+    let mut nested = 0;
+    each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
+    // the work grows with both: a big function gets the likeliest forms only, a huge one none
+    let work = nested * size(&p.body);
+    let forms = if work > 8_000 { 6 } else { 13 };
+    if nested == 0 || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
         return out;
     }
     let body = loops(&mut p, false, false, false);
@@ -1552,7 +1581,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         with(false, false),
         Options { shared: false, ..with(false, false) },
         Options { flat: true, ..with(false, false) },
-    ] {
+    ]
+    .into_iter()
+    .take(forms)
+    {
         if o.open && !open || o.elements && elements.0 == walked.0 || o.cursors && walked.0 == body.0 || o.held && held.0 == body.0 || out.len() > 5 {
             continue;
         }

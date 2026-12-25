@@ -636,7 +636,6 @@ impl Loops<'_> {
                 let from = |a: &Lin, b: &Lin| a.clone().add(b, -1).constant();
                 from(&a, &b).or_else(|| from(&a, &Lin::atom(id(y)))).or_else(|| from(&Lin::atom(id(x)), &b))
             };
-            if std::env::var("DBG").is_ok() { eprintln!("WALKS {walks:?} {steps:?} {:?}", walks.iter().map(|x| known.get(x)).collect::<Vec<_>>()); }
             let mut groups: Vec<Vec<(String, i64)>> = vec![];
             for x in walks {
                 match groups.iter_mut().find_map(|g| if steps[&g[0].0] == steps[&x] { apart(&x, &g[0].0).map(|d| (g, d)) } else { None }) {
