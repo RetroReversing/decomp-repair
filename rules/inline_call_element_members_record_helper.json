@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "inline_call_element_members_record_helper",
+  "description": "A call of a `static inline` function of the file whose first two arguments are two members of one array element, `f(s->items[i].out, s->items[i].in, x);`, written through a second inline helper that takes the element: `static inline void f_out_in(Item *__rec, T x) { f(__rec->out, __rec->in, x); }` called as `f_out_in(&s->items[i], x);`. Same meaning. GCC then forms the element's address once, before the inlined body, and the body's loads and stores go through it at the members' offsets (the target stores the first result at `0x50($v1)` and only then makes the member's own address), where the direct call builds each member's address first. Case: a 400-instruction N64 skeleton matrix update (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), two such calls.",
+  "families": [
+    "inline_call_element_members_record_helper",
+    "inline_call_element_members_record_helper_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\([ \\t]*(?P<p>@IDENT@)->(?P<arr>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m1>@IDENT@)[ \\t]*,[ \\t]*(?P=p)->(?P=arr)\\[(?P=i)\\]\\.(?P<m2>@IDENT@)[ \\t]*,[ \\t]*(?P<x>[^,;(){}\\n]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "arr",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\((?P<q1>[^,()]+), (?P<q2>[^,()]+), (?P<t3>[\\w ]*?\\w) (?P<decl3>\\**(?P<n3>\\w+)[\\[\\]\\w]*)\\) \\{.*\\}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m1",
+            "from": [
+              "m2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f}_{m1}_{m2}(&{p}->{arr}[{i}], {x});",
+      "declare_above": "static __inline__ void {f}_{m1}_{m2}({type_of:rec} *__rec, {type_of:t3} {type_of:decl3}) { {f}(__rec->{m1}, __rec->{m2}, {type_of:n3}); };"
+    }
+  ],
+  "children": {
+    "all": "inline_call_element_members_record_helper",
+    "each": {
+      "family": "inline_call_element_members_record_helper_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
