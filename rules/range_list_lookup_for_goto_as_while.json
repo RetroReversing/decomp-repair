@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "range_list_lookup_for_goto_as_while",
+  "description": "m2c's for(;;)/goto walk of a list looking for the node whose range holds [a, a + b) (the common N64 audio DMA cache lookup) as `while` with the end hoisted into a local, the break test first and the node's end set at the head; and the first parameter stepped down to even in place. KMC GCC 2.7.2 -O2; 675 -> 145.",
+  "families": [
+    "range_list_lookup_for_goto_as_while",
+    "range_list_lookup_for_goto_as_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if \\((?P<p>@IDENT@) != NULL\\) \\{\\s*for \\(;;\\)\\s*\\{\\s*(?P<v>@IDENT@) = (?P<read>M2C_FIELD\\((?P=p), (?:const )?u32 \\*, \\w+\\));\\s*if \\((?P<a>@IDENT@) >= (?P=v)\\) \\{\\s*(?P<last>@IDENT@) = (?P=p);\\s*if \\(\\((?P=v) \\+ (?P<k>\\w+)\\) >= \\((?P=a) \\+ (?P<b>@IDENT@)\\)\\) \\{(?P<hit>@BODY@)\\}\\s*else \\{\\s*(?P=p) = (?P<next>[^;{}]+);\\s*if \\((?P=p) == NULL\\) \\{\\s*goto (?P<out>\\w+);\\s*\\}\\s*continue;\\s*\\}\\s*\\}\\s*break;\\s*\\}\\s*goto (?P=out);\\s*\\}",
+      "declare": "s32 __end_{p}, __nodeEnd_{p};",
+      "replace": "{lead}__end_{p} = {a} + {b};\n{lead}while ({p} != NULL) {{\n{lead}    __nodeEnd_{p} = {read} + {k};\n{lead}    if ({read} > {a}) {{\n{lead}        break;\n{lead}    }} else if (__end_{p} <= __nodeEnd_{p}) {{{hit}}}\n{lead}    {last} = {p};\n{lead}    {p} = {next};\n{lead}}}"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>@PARAM0@) & 1;\\s*(?P<s>@IDENT@) = (?P=a) - (?P=t);(?P<mid>\\s*\\}\\s*else \\{[\\s\\S]*?)(?P<lead2>\\n[ \\t]*)(?P=t) = (?P=a) & 1;\\s*(?P=s) = (?P=a) - (?P=t);",
+      "replace": "{lead}{t} = {a} & 1;\n{lead}{a} -= {t};{mid}{lead2}{t} = {a} & 1;{lead2}{a} -= {t};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){s}\\b",
+          "replace": "{a}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "range_list_lookup_for_goto_as_while",
+    "each": {
+      "family": "range_list_lookup_for_goto_as_while_one",
+      "when_sites_over": 1,
+      "max": 2
+    }
+  }
+}
