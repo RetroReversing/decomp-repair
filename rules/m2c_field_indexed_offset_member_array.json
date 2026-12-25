@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_field_indexed_offset_member_array",
-  "description": "`M2C_FIELD(p + i * S, T *, K)` (or with a second index, `p + i * S + j * E`), where the target computes the scaled index once and adds it to the base before the offset: the access as a member array behind a pad, `((struct { u8 pad[K]; T v[1][S / sizeof(T)]; } *) p)->v[i][j]`. IDO 5.3 and 7.1 -g3 -O1: a subscript of a member array shares the scaled index; 1140 -> 715 and 3935 -> 3845 on two N64 racing game functions.",
+  "description": "`M2C_FIELD(p + i * S, T *, K)` (or with a second index, `p + i * S + j * E`), where the target computes the scaled index once and adds it to the base before the offset: the access as a member array behind a pad, `((struct { u8 pad[K]; T v[1][S / sizeof(T)]; } *) p)->v[i][j]`. IDO 5.3 and 7.1 -g3 -O1: a subscript of a member array shares the scaled index; 1140 -> 715 and 3935 -> 3845 on two N64 racing game functions. A bare row address handed to a call, `f(p + (M2C_FIELD(p, s8 *, K) * S))` on a byte pointer, is the row of a member array too, `f(((struct { u8 r[1][S]; } *) p)->r[M2C_FIELD(p, s8 *, K)])`: IDO adds the base first (`addu $a0, $base, $scaled`), where the pointer sum adds the scaled index first; with the accesses, 3935 -> 0 on the first of those functions (IDO 5.3; 1290 without this site).",
   "families": [
     "m2c_field_indexed_offset_member_array",
     "m2c_field_indexed_offset_member_array_one"
@@ -22,6 +22,18 @@
     {
       "match": "M2C_FIELD\\((?P<base>[A-Za-z_]\\w*) \\+ (?P<i>M2C_FIELD\\((?P=base), (?:s8|u8|s16|u16|s32|u32|f32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)), (?P<t>s8|u8) \\*, (?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\)",
       "replace": "((struct { u8 pad[{k}]; {t} v[1]; } *) {base})->v[{i}]"
+    },
+    {
+      "match": "(?P<pre>[(,][ \\t]*)(?P<base>[A-Za-z_]\\w*) \\+ \\((?P<i>M2C_FIELD\\((?P=base), (?:s8|u8|s16|u16|s32|u32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+))\\)(?P<post>[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{pre}((struct { u8 r[1][{s}]; } *) {base})->r[{i}]{post}"
     }
   ],
   "children": {
