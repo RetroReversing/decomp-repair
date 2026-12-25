@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_full_list_append_stepped_back_pointer_subscript",
+  "description": "An append to a caller's array that overwrites the last entry when the array is full: IDO computes `base + n * 4` above the test and steps it back in the arm, so m2c drafts `p = base + (n * 4); if (n >= max) { report(); p -= 4; n -= 1; } *p = v; n += 1;` (`p -= 4` on a word pointer goes back four entries). Written `if (n >= max) { report(); n--; } base[n] = v; n++;`. Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2028 -> 1487 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_full_list_append_stepped_back_pointer_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@) \\+ \\((?P<n>@IDENT@) \\* 4\\);\\n(?P<l>[ \\t]*)if \\((?P=n) >= (?P<c>[^;{}\\n]+)\\) \\{\\n(?P<g>[^{}]*?)[ \\t]*(?P=p) -= 4;\\n(?P<m>[ \\t]*)(?P=n) -= 1;\\n[ \\t]*\\}\\n[ \\t]*\\*(?P=p) = (?P<v>[^;\\n]+);\\n[ \\t]*(?P=n) \\+= 1;\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>[su]32) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[su]32|M2C_UNK"
+          }
+        }
+      ],
+      "replace": "{l}if ({n} >= {c}) {\n{g}{m}{n}--;\n{l}}\n{l}(({type_of:ty} *) {b})[{n}] = {v};\n{l}{n}++;\n",
+      "drop_unused": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_full_list_append_stepped_back_pointer_subscript"
+  }
+}

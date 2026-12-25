@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_inclusive_end_slot_table_offset_for",
+  "description": "A loop from a first to a last index, both included, over a table of words, with the counter, the byte offset and the end all kept in the frame by IDO: m2c drafts `i = lo; if (hi >= lo) { n = hi + 1; o = lo * 4; do { x = *(T + o); .. t = i + 1; o += 4; i = t; } while (n != t); }`. Written `for (i = lo; i <= hi; i++) { x = *(T + (i * 4)); .. }`: the end and the offset are the compiler's own and as locals each takes a frame word. Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1285 -> 624 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_inclusive_end_slot_table_offset_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = (?P<lo>@IDENT@);\\n[ \\t]*if \\((?P<hi>@IDENT@) >= (?P=lo)\\) \\{\\n(?=[^{}]*?^[ \\t]*(?P<o>@IDENT@) = (?P=lo) \\* (?P<z>\\d+);\\n)(?=[^{}]*?^[ \\t]*(?P<n>@IDENT@) = (?P=hi) \\+ 1;\\n)[^;{}]+;[^;{}]+;\\n[ \\t]*do \\{\\n(?P<h>[^;{}\\n]*)(?<=\\+ )(?P=o)(?P<b>\\);\\n@BODY@)(?<=\\n)[ \\t]*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\n[ \\t]*(?P=o) \\+= (?P=z);\\n[ \\t]*(?P=i) = (?P=t);\\n[ \\t]*\\} while \\((?P=n) != (?P=t)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{o}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{l}for ({i} = {lo}; {i} <= {hi}; {i}++) {\n{h}({i} * {z}){b}{l}}\n",
+      "drop_unused": [
+        "o",
+        "n",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_inclusive_end_slot_table_offset_for"
+  }
+}

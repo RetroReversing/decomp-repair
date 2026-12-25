@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_parallel_frame_arrays_append_capacity",
+  "description": "One entry appended to three parallel arrays of the frame, as m2c drafts IDO's schedule of it, `t = n * 4; (&a[0])[n] = x; q = &(&b[0])[n]; n += 1; *q = y; *(&c[0] + t) = z; if (n >= 0x20)`, written `a[n] = x; b[n] = y; c[n] = z; n++;`, with the three arrays declared at the capacity the test right after gives: m2c sizes each at half of it. m2c_parallel_arrays_append_subscripts takes the append through three pointer locals. Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1487 -> 1285 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_parallel_frame_arrays_append_capacity"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<n>@IDENT@) \\* 4;\\n(?P<g>[^{}]*?)(?P<l>[ \\t]*)\\(&(?P<p>@IDENT@)\\[0\\]\\)\\[(?P=n)\\] = (?P<x>[^;\\n]+);\\n[ \\t]*(?P<q0>@IDENT@) = &\\(&(?P<q>@IDENT@)\\[0\\]\\)\\[(?P=n)\\];\\n[ \\t]*(?P=n) \\+= 1;\\n[ \\t]*\\*(?P=q0) = (?P<y>[^;\\n]+);\\n[ \\t]*\\*\\(&(?P<r>@IDENT@)\\[0\\] \\+ (?P=t)\\) = (?P<z>[^;\\n]+);\\n(?=[ \\t]*if \\((?P=n) >= (?P<cap>0x[0-9A-Fa-f]+|\\d+)\\))",
+      "replace": "{g}{l}{p}[{n}] = {x};\n{l}{q}[{n}] = {y};\n{l}{r}[{n}] = {z};\n{l}{n}++;\n",
+      "drop_unused": [
+        "t",
+        "q0"
+      ],
+      "must_vanish": [
+        "t",
+        "q0"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<d>[ \\t]*\\w+ @SAME:p@)\\[\\d+\\];",
+      "replace": "{d}[{same:cap}];",
+      "required": true
+    },
+    {
+      "match": "^(?P<d>[ \\t]*\\w+ @SAME:q@)\\[\\d+\\];",
+      "replace": "{d}[{same:cap}];",
+      "required": true
+    },
+    {
+      "match": "^(?P<d>[ \\t]*\\w+ @SAME:r@)\\[\\d+\\];",
+      "replace": "{d}[{same:cap}];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_parallel_frame_arrays_append_capacity"
+  }
+}

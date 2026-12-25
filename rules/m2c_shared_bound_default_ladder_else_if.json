@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_bound_default_ladder_else_if",
+  "description": "A first and last index chosen by two flags, which m2c drafts as `hi = X; if (A) { lo = hi; } else { lo = 0; if (B) { lo = 0; hi = E; } else { hi = -1; } }` because IDO loads X and clears `lo` in branch slots. Written as the ladder it was, `if (A) { hi = lo = X; } else if (B) { lo = 0; hi = E; } else { lo = 0; hi = -1; }`. The order of the shared store matters: `lo = hi = X;` leaves the two values in each other's registers (four register rows). Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2932 -> 2028 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_shared_bound_default_ladder_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<hi>@IDENT@) = (?P<x>@IDENT@);\\n[ \\t]*if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<m>[ \\t]*)(?P<lo>@IDENT@) = (?P=hi);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=lo) = (?P<z>0|-1);\\n[ \\t]*if \\((?P<k>[^;{}\\n]+)\\) \\{\\n(?:[ \\t]*(?P=lo) = (?P=z);\\n)?[ \\t]*(?P=hi) = (?P<e>[^;{}\\n]+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=hi) = (?P<f>[^;{}\\n]+);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "replace": "{l}if ({c}) {\n{m}{hi} = {lo} = {x};\n{l}} else if ({k}) {\n{m}{lo} = {z};\n{m}{hi} = {e};\n{l}} else {\n{m}{lo} = {z};\n{m}{hi} = {f};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_bound_default_ladder_else_if"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_suffixed_webs_one_local",
-  "description": "m2c's numbered locals for one saved register's separate values, `s32 temp_s2; s32 temp_s2_2;` or `var_s0_2`, `var_s0_3`, `var_s0_4`, as one local each: a source that counts three loops with one `j` leaves one saved register that m2c splits into a local a use. `var_X` itself is left apart, because it is often another variable. Only between s32 locals; all of them in one child, since one merge alone rarely pays. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 715 -> 630.",
+  "description": "m2c's numbered locals for one saved register's separate values, `s32 temp_s2; s32 temp_s2_2;` or `var_s0_2`, `var_s0_3`, `var_s0_4`, as one local each: a source that counts three loops with one `j` leaves one saved register that m2c splits into a local a use. `var_X` itself is left apart, because it is often another variable. Only between s32 locals, or between `void *` ones for `temp_sN` (one record pointer a loop); all of them in one child, since one merge alone rarely pays. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 715 -> 630.",
   "families": [
     "m2c_suffixed_webs_one_local"
   ],
@@ -61,6 +61,34 @@
           "declared_as": {
             "group": "w",
             "type": "s32"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "^[ \\t]*void \\*(?P<v>temp_s[0-7])_[2-9];[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*{v};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<w>(?P<v>temp_s[0-7])_[2-9])\\b",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*{v};"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "void \\*"
           }
         }
       ],
