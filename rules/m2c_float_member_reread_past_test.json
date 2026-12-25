@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_float_member_reread_past_test",
+  "description": "m2c's update of a part through its owner, `a = X; F(a + S, D) = F(a, K) - e; b = X; if (F(b, K) < C) { f(b, F(b, K) + M); }`, one float member read three times, written with a pointer to the part and one float local that takes the first and the third read, the read in the test spelled on the owner's address as a word: `*(f32 *) ((s32) X + K)`. IDO -O2's uopt shares a load between the test and the block under it when both reads are one expression; the target loads the member again after the branch (`lwc1 $ft1, K($a0); c.lt.s; bc1fl; ..; lwc1 $fv0, K($a0)`), and the cast base keeps the two apart where a `volatile` read stood in before. Cases (N64, ido-7.1 -O2 -mips2 -G 0 -non_shared): a door update of about 200 instructions, m2c's draft 2651 -> 2251, and its matched C exact with this spelling in place of its `volatile` read (175 with neither); a 411-instruction stage update, m2c's draft 3722 -> 3262. The second was C++ in the end: cpp_float_member_inline_accessors is the same block there.",
+  "families": [
+    "m2c_float_member_reread_past_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<x>M2C_FIELD\\(@IDENT@, \\w+ \\*\\*, \\w+\\));[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\((?P=a) \\+ (?P<s>\\w+)\\), f32 \\*, (?P<d>\\w+)\\) = \\(f32\\) \\(M2C_FIELD\\((?P=a), f32 \\*, (?P<k>0x[0-9A-F]+)\\) (?P<o>[-+]) (?P<e>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = (?P=x);[ \\t]*\\n[ \\t]*if \\(M2C_FIELD\\((?P=b), f32 \\*, (?P=k)\\) (?P<c>[<>]=?) (?P<l>[\\w.]+)\\) \\{[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P=b), M2C_FIELD\\((?P=b), f32 \\*, (?P=k)\\) (?P<p>[-+]) (?P<m>[\\w.]+)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, {k}\\((?P<r>\\$\\w+)\\)\\nc\\.\\w+\\.s [^\\n]+\\nnop\\nbc1\\w+ [^\\n]+\\n[^\\n]+\\nlwc1 \\$\\w+, {k}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}{\n{i}    u8 *__part = (u8 *) {x} + {s};\n{i}    f32 __held = M2C_FIELD({x}, f32 *, {k});\n\n{i}    M2C_FIELD(__part, f32 *, {d}) = __held {o} {e};\n{i}    if (*(f32 *) ((s32) {x} + {k}) {c} {l}) {\n{i}        __held = M2C_FIELD({x}, f32 *, {k});\n{i}        {f}({x}, __held {p} {m});\n{i}    }\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_member_reread_past_test"
+  }
+}
