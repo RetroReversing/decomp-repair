@@ -1226,7 +1226,16 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         }
     }
     let mut needs = vec!["source".to_string(), "name".to_string()];
-    if !gate.is_empty() || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
+    // (`address(name)` reads the listing too: in a guard's arithmetic or in what a site writes)
+    let addresses = |text: &str| text.contains("address(");
+    let asks_address = spec_sites.iter().any(|s| {
+        addresses(&s.template.iter().collect::<String>())
+            || s.declare.as_ref().is_some_and(|t| addresses(&t.iter().collect::<String>()))
+            || s.declare_above.as_ref().is_some_and(|t| addresses(&t.iter().collect::<String>()))
+            || s.substitute.iter().any(|e| addresses(&e.template.iter().collect::<String>()))
+            || s.guards.iter().any(|g| g.number.as_deref().is_some_and(addresses) || g.holds.as_deref().is_some_and(addresses))
+    });
+    if !gate.is_empty() || asks_address || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
         needs.push("asm".into());
     }
     if prepend.is_some() || spec_sites.iter().any(|s| s.row_table.is_some() || s.declare_above.is_some()) {

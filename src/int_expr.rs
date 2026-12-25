@@ -2,7 +2,8 @@
 //! or `"holds"` beside `"asm_matches"`) and a computed literal in a template (`{=s / 2}`, `{=n:x}` in hexadecimal).
 //!
 //! A name is a group's text read as an integer literal (`16`, `-16`, `0x40`); `hex(name)` reads it as bare hexadecimal
-//! digits, as an address in a symbol's name is written. `+ - * / %`, parentheses, one comparison per clause and `&&`
+//! digits, as an address in a symbol's name is written, and `address(name)` is where the symbol it names lies (the
+//! lookup is asked for `address:name`; the rule engine reads it from the target's listing). `+ - * / %`, parentheses, one comparison per clause and `&&`
 //! between clauses. A division that does not come out even has no value, so it never holds and writes nothing.
 
 /// What `name` stands for: the text a group captured.
@@ -87,6 +88,18 @@ impl Parser<'_, '_> {
                     return None;
                 }
                 self.named(name, true)
+            }
+            // the lookup works the address out: it has the target's listing
+            _ if word == "address" && self.eat("(") => {
+                let name = self.name();
+                if name.is_empty() || !self.eat(")") {
+                    return None;
+                }
+                self.names.push(name.clone());
+                if self.checking {
+                    return Some(1);
+                }
+                literal(&(self.lookup)(&format!("address:{name}"))?)
             }
             _ => self.named(word, false),
         }
@@ -216,6 +229,7 @@ mod tests {
             "off" => "0x1C8",
             "symbol" => "800D5348",
             "odd" => "3",
+            "address:sym" => "0x8008B3A4",
             _ => return None,
         };
         Some(value.to_string())
@@ -231,12 +245,17 @@ mod tests {
         assert_eq!(value("2 * (end - k0) / s", &lookup), Some(16));
         assert_eq!(value("-j0", &lookup), Some(16));
         assert_eq!(value("odd / 2", &lookup), None);
+        assert_eq!(value("address(sym) + 4", &lookup), Some(0x8008B3A8));
+        assert_eq!(value("address(base)", &lookup), None);
+        assert!(holds("hex(base) - address(sym) > 0", &lookup));
     }
 
     #[test]
     fn a_rule_is_checked_without_values() {
         assert_eq!(names("a - b == s / 2 && a > 0", true), Some(vec!["a".into(), "b".into(), "s".into(), "a".into()]));
         assert_eq!(names("hex(a) + 1", false), Some(vec!["a".into()]));
+        assert_eq!(names("address(a) + 1", false), Some(vec!["a".into()]));
+        assert_eq!(names("address(a", false), None);
         assert_eq!(names("a - b", true), None);
         assert_eq!(names("a +", false), None);
         assert_eq!(names("a == 1", false), None);

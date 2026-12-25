@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "loop_record_uses_by_address_name",
+  "description": "A global record read in the function's opening statements and again inside a loop, with the loop's uses written through a second name for the same object, its address name: `round = state.round; .. while (..) { a = state.pair[n]; f(&state); }` as `.. while (..) { a = D_8008B3A4.pair[n]; f(&D_8008B3A4); }` with `extern State D_8008B3A4;` added. The address is read from the target's listing (`address(sym)`: the words of the symbol's `%hi`/`%lo` pair). loop.c hoists the loop's address into the preheader, and cse2 makes that a copy of the pseudo the entry formed for the same symbol, which then lives across the calls between and takes a saved register; a second name cannot be tied to the first, so each address is formed where it is used (a 537-instruction N64 bracket drawing routine, SN GCC 2.8.1 -O2: the entry's address sat in `$s1` and pushed another global's `%hi` to `$s2`, where the target has it in `$a0`, dead at the call; 495 -> 0). Scaffolding: the source's own form is not known.",
+  "families": [
+    "loop_record_uses_by_address_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<sym>@IDENT@)(?=\\.@IDENT@)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<t>(?:struct[ \\t]+)?[A-Za-z_]\\w*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*(?<![\\w.>]){sym}\\b"
+          }
+        }
+      ],
+      "replace": "D_{=address(sym):08X}",
+      "declare_above": "extern {type_of:t} D_{=address(sym):08X};"
+    },
+    {
+      "match": "(?<=&)(?P<sym>@IDENT@)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<t>(?:struct[ \\t]+)?[A-Za-z_]\\w*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*(?<![\\w.>]){sym}\\b"
+          }
+        }
+      ],
+      "replace": "D_{=address(sym):08X}",
+      "declare_above": "extern {type_of:t} D_{=address(sym):08X};"
+    }
+  ],
+  "children": {
+    "all": "loop_record_uses_by_address_name"
+  }
+}

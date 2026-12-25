@@ -1846,3 +1846,41 @@ fn body_around_looks_at_the_body_without_the_site() {
     let found = site_sentences(r#"{"where": [{"body_around": {"has": "{nobody}"}}]}"#, "");
     assert!(!found.is_empty(), "{found:?}");
 }
+
+// `address(name)`: where a symbol lies, from the words of the listing
+#[test]
+fn address_reads_a_symbols_place_from_the_listings_words() {
+    use decomprepair_engine::modules::rules::symbol_address;
+    let chars = |s: &str| s.chars().collect::<Vec<_>>();
+    let listing = "glabel f\n    /* 10 80001010 3C028009 */  lui        $v0, %hi(state)\n    /* 14 80001014 2444B3A4 */  addiu      $a0, $v0, %lo(state)\n    /* 18 80001018 3C038001 */  lui        $v1, %hi(low)\n    /* 1C 8000101C 8C631234 */  lw         $v1, %lo(low)($v1)\n    /* 20 80001020 3C038001 */  lui        $v1, %hi(half)\n";
+    assert_eq!(symbol_address(&chars(listing), "state"), Some(0x8008B3A4));
+    assert_eq!(symbol_address(&chars(listing), "low"), Some(0x80011234));
+    // a name that is an address needs no listing; half a pair, another symbol's pair or a listing without words is none
+    assert_eq!(symbol_address(&[], "D_8008B3A4"), Some(0x8008B3A4));
+    assert_eq!(symbol_address(&chars(listing), "half"), None);
+    assert_eq!(symbol_address(&chars(listing), "stat"), None);
+    assert_eq!(symbol_address(&chars("lui $v0, %hi(state)\naddiu $a0, $v0, %lo(state)\n"), "state"), None);
+    // two pairs that disagree
+    assert_eq!(symbol_address(&chars(&format!("{listing}    /* 24 80001024 3C02800A */  lui        $v0, %hi(state)\n")), "state"), None);
+
+    let rule = with_sites(r##"{"match": "(?<![\\w.>&])(?P<sym>@IDENT@)(?=\\.x)", "where": [{"number_holds": "address(sym) > 0"}], "replace": "D_{=address(sym):08X}", "declare_above": "extern T D_{=address(sym):08X};"}"##);
+    assert!(rule.needs.contains(&"asm".to_string()));
+    let source = "extern T state;\nvoid f(void) {\n    g(state.x, other.x);\n}\n";
+    assert_eq!(only_child(&rule, source, listing).unwrap(), "extern T state;\nextern T D_8008B3A4;\nvoid f(void) {\n    g(D_8008B3A4.x, other.x);\n}\n");
+    assert!(only_child(&rule, source, "").is_none());
+    let found = site_sentences(r#"{"replace": "{=address(nobody)}"}"#, "");
+    assert!(found.iter().any(|p| p.contains("which is not arithmetic on groups the site captures")), "{found:?}");
+}
+
+#[test]
+fn loop_record_uses_by_address_name_renames_the_loops_uses() {
+    let rule = shipped("loop_record_uses_by_address_name");
+    let listing = "    /* 10 80001010 3C028009 */  lui        $v0, %hi(state)\n    /* 14 80001014 2444B3A4 */  addiu      $a0, $v0, %lo(state)\n";
+    let source = "extern State state;\nvoid f(void) {\n    s32 i;\n    s32 round = state.round;\n\n    for (i = 0; i < 4; i++) {\n        g(state.pair[i], &state);\n    }\n    h(&state);\n}\n";
+    let child = only_child(&rule, source, listing).unwrap();
+    assert_eq!(child, "extern State state;\nextern State D_8008B3A4;\nvoid f(void) {\n    s32 i;\n    s32 round = state.round;\n\n    for (i = 0; i < 4; i++) {\n        g(D_8008B3A4.pair[i], &D_8008B3A4);\n    }\n    h(&state);\n}\n");
+    // not read before the loop, or no address in the listing: nothing
+    assert!(only_child(&rule, &source.replace("s32 round = state.round;", "s32 round = 0;"), listing).is_none());
+    assert!(only_child(&rule, source, "lui $v0, %hi(state)\n").is_none());
+    assert!(only_child(&rule, &child, listing).is_none());
+}

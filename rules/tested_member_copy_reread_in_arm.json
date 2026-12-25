@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "tested_member_copy_reread_in_arm",
+  "description": "A member copied to a local, tested, and used only in the arm, `t = p[i].texture; if (t < m->count) { .. t .. }`, written with the member tested itself and read again at the head of the arm, `if (p[i].texture < m->count) { t = p[i].texture; .. }`. Taken only when the local is assigned before it is read again after the `if`, round the loops it stands in too. With one read the compiler keeps the value in the register it loaded; the second read is cse's copy of it, so the target tests one register and uses another, with a `move` between them in the branch's delay slot (a 480-instruction N64 model drawing routine, SN GCC 2.8.1 -O2: `lhu $v1`, the test, then `move $t6, $v1`; 110 -> 0).",
+  "families": [
+    "tested_member_copy_reread_in_arm",
+    "tested_member_copy_reread_in_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>(?=\\w+[ \\t]*(?:->|\\.|\\[))[A-Za-z_](?:[\\w.\\[\\]]|->)*)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>[<>]=?|[!=]=)[ \\t]*(?P<y>[^;{}()\\n]+?)[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({x} {op} {y}) {\n{lead}    {t} = {x};{body}}"
+    }
+  ],
+  "children": {
+    "all": "tested_member_copy_reread_in_arm",
+    "each": {
+      "family": "tested_member_copy_reread_in_arm_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -48,6 +48,8 @@
 //! Also: the guard `{"set_before_next_read": group}`, `never_read_after` for a site in a loop: the local is assigned
 //! before it is read after the site and on the way round every loop around it (`set_before_next_read`).
 //! Also: the guard `{"body_around": {"has" | "lacks": regex}}`, `body_before` on all of the body but the site itself.
+//! Also: `address(name)` in arithmetic, where the symbol a group names lies, read from the words of the target's listing
+//! (`symbol_address`): `D_{=address(sym):08X}` is the address name of a symbol the draft knows by another.
 //! And `"children": {"nested": {"family", "passes"}}`: the `all` child with the rule run on it again, for sites that stand
 //! inside one another's text (`Rule::apply` in `rule_files.rs`); in such a rule a match that is not taken does not hide
 //! the matches that start inside it.
@@ -441,6 +443,50 @@ pub fn same_as_ones(text: &[char]) -> Text {
 fn same_value(name: &str, bound: &[(String, Text)]) -> Option<Option<String>> {
     let asked = name.strip_prefix("same:")?;
     Some(bound.iter().find(|(n, _)| n == asked).map(|(_, v)| v.iter().collect()))
+}
+
+/// `address(name)` in arithmetic (`int_expr` asks for `address:name`): where the symbol lies that `text(name)` names.
+/// Any other name is `text`'s own.
+fn or_address(asm: &[char], n: &str, text: impl Fn(&str) -> Option<String>) -> Option<String> {
+    match n.strip_prefix("address:") {
+        Some(group) => symbol_address(asm, text(group)?.trim()).map(|at| at.to_string()),
+        None => text(n),
+    }
+}
+
+/// Where `symbol` lies, as the target says it. A `D_XXXXXXXX` name is its own address. Any other name is read from the
+/// words in splat's `/* offset address word */` prefix: the `lui` of its `%hi(symbol)` and an instruction with its
+/// `%lo(symbol)` hold the two halves, the low one signed. None when the listing has no such pair with words (a symbol
+/// reached through `$gp`, a listing without the prefix), or when two pairs disagree.
+pub fn symbol_address(asm: &[char], symbol: &str) -> Option<i64> {
+    if symbol.is_empty() || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return None;
+    }
+    if let Some(digits) = symbol.strip_prefix("D_").filter(|d| d.len() == 8) {
+        if let Ok(at) = i64::from_str_radix(digits, 16) {
+            return Some(at);
+        }
+    }
+    let text: String = asm.iter().collect();
+    let (mut high, mut low): (Option<i64>, Option<i64>) = (None, None);
+    for line in text.lines() {
+        let Some((prefix, code)) = line.rsplit_once("*/") else { continue };
+        let half = [("%hi(", true), ("%lo(", false)].into_iter().find_map(|(mark, upper)| {
+            let rest = code.split(mark).nth(1)?;
+            (rest.strip_prefix(symbol)?.starts_with(')')).then_some(upper)
+        });
+        let Some(upper) = half else { continue };
+        let word = prefix.split_whitespace().last().filter(|w| w.len() == 8).and_then(|w| i64::from_str_radix(w, 16).ok())?;
+        let value = word & 0xFFFF;
+        let slot = if upper { &mut high } else { &mut low };
+        // (the low half is signed: `addiu`, a load's or a store's offset)
+        let value = if upper { value << 16 } else { value - ((value & 0x8000) << 1) };
+        if slot.is_some_and(|seen| seen != value) {
+            return None;
+        }
+        *slot = Some(value);
+    }
+    Some(high? + low?)
 }
 
 /// `{type_of:name}` in `replace` or `declare`: what the named group of a `declared_as` or `member_declared_as` type read.
@@ -1952,12 +1998,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let fits = |m: &Vec<Option<usize>>| {
                         g.holds.as_ref().is_none_or(|condition| {
                             crate::int_expr::holds(condition, &|n: &str| {
-                                if let Some(value) = same_value(n, &bound) {
-                                    return value;
-                                }
-                                group_text(&code, m, &p.names, n)
-                                    .or_else(|| group_text(&code_text, &hit, names, n))
-                                    .map(|t| t.iter().collect())
+                                or_address(asm, n, |n| {
+                                    if let Some(value) = same_value(n, &bound) {
+                                        return value;
+                                    }
+                                    group_text(&code, m, &p.names, n)
+                                        .or_else(|| group_text(&code_text, &hit, names, n))
+                                        .map(|t| t.iter().collect())
+                                })
                             })
                         }) && g.symbol_at.as_ref().is_none_or(|(symbol, base, offset)| {
                             let symbol = strip(group_text(&code_text, &hit, names, symbol).unwrap_or(&[]));
@@ -1988,7 +2036,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 if let Some(condition) = &g.number {
-                    return crate::int_expr::holds(condition, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
+                    return crate::int_expr::holds(condition, &|n: &str| {
+                        or_address(asm, n, |n| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)))
+                    });
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
@@ -2098,9 +2148,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             // (a type that did not take part would leave a declaration without one: no edit)
             let Some(template) = fill_types(&fill_captures(site_template, &captured), &types) else { continue };
             // (arithmetic on what a type read, as on a bit-field's mask, too)
-            let numbers = |n: &str| match types.iter().find(|(name, _)| name == n) {
-                Some((_, read)) => Some(read.iter().collect()),
-                None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
+            let numbers = |n: &str| {
+                or_address(asm, n, |n| match types.iter().find(|(name, _)| name == n) {
+                    Some((_, read)) => Some(read.iter().collect()),
+                    None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
+                })
             };
             let Some(template) = fill_computed(&template, &numbers) else { continue };
             // a line the site adds (`declare`, `declare_above`): what the target or a type lent, and arithmetic on it
