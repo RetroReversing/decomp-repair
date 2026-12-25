@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "ido_m2c_variadic_property_switch",
+  "description": "m2c's draft of a variadic property setter that keeps one cursor for the whole loop: fixed parameters and `cur = &arg1;`, a loop head `t = (s32) (cur + 3) & ~3; tag = *(u32 *)t; cur = t + 4; switch (tag)`, runs of `t3 = (t2 + 7) & ~3; F = *(s32 *)t2;` ended by `cur = t5 + 4;`, and each IRIX `va_arg(ap, double)` as an `if (cur & 1) {..} else { if (cur & 2) {..} else {..} }` tree read at -8. Written back in one child: `...` after the first parameter, a `char *` cursor, every word read as the comma form (round, step, read below), every double as the header's three-way choice, the `0.0` m2c made of `$a2` in a call that passes the double in `$a2`/`$a3` dropped, and `case 0: return;` in front of `default:` (the target's table starts at 0: its `sltiu` tests the tag itself). va_arg_cursor_unify takes the other draft, where the cursor's step after the tag is a temporary of its own. Case: an N64 flight game's environment property setter (IDO 7.1 -O2 -mips2, 204 instructions; two doubles, twelve words, six cases): the draft 4831 -> 245, then float_local_merge 0.",
+  "families": [
+    "ido_m2c_variadic_property_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>@IDENT@) = (?:\\(s32 \\*\\) ?)?&(?P<first>@PARAM1@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?:M2C_UNK|s32|s8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "first",
+            "type": "M2C_UNK|s32|u32"
+          }
+        }
+      ],
+      "replace": "{lead}{cur} = (char *) (&@PARAM0@ + 1);",
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "(?P<head>\\b(?:s32|u32|int) @PARAM0@),\\s*(?:M2C_UNK|s32|u32) @SAME:first@\\b[^.]*$",
+      "replace": "{head}, ...",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|s8) ?\\*@SAME:cur@;",
+      "replace": "{lead}char *{same:cur};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\(s32\\) \\((?:\\(s8 \\*\\) ?)?@SAME:cur@ \\+ 3\\) & ~3;\\s*(?P<tag>@IDENT@) = \\*\\((?:s32|u32) \\*\\) ?\\(?(?P=t)\\)?;\\s*@SAME:cur@ = (?P=t) \\+ 4;(?P<sw>\\s*switch \\((?P=tag)\\))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:(?!.*(?P=r)).*\\n)?(?:(?!.*(?P=r)).*\\n)?sltiu \\$at, (?P=r), 0x[0-9a-f]+$"
+        }
+      ],
+      "replace": "{lead}{tag} = (*(s32 *) (({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3)), ({same:cur} += 4), ({same:cur} - 4)));{sw}",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "if \\(\\(s32\\) @SAME:cur@ & 1\\) \\{\\s*@SAME:cur@ \\+= 7;\\s*(?P<v>@IDENT@) = @SAME:cur@ - 0x16;\\s*\\} else \\{\\s*if \\(\\(s32\\) @SAME:cur@ & 2\\) \\{\\s*@SAME:cur@ \\+= 0xA;\\s*(?P<w>@IDENT@) = @SAME:cur@ - 0x28;\\s*\\} else \\{\\s*@SAME:cur@ = \\(\\(s32\\) \\((?:\\(s8 \\*\\) ?)?@SAME:cur@ \\+ 7\\) & ~7\\) \\+ 8;\\s*(?P=w) = @SAME:cur@;\\s*\\}\\s*(?P=v) = (?P=w);\\s*\\}\\s*(?P<x>@IDENT@ = [^;=]*)M2C_FIELD\\((?P=v), f64 \\*, -8\\);",
+      "replace": "{x}((((s32) {same:cur} & 1) ? ({same:cur} += 7, (f64 *) ({same:cur} - 0x16)) : ((((s32) {same:cur} & 2) ? ({same:cur} += 0xA, (f64 *) ({same:cur} - 0x28)) : ({same:cur} = (char *) ((((s32) {same:cur} + 7) & ~7) + 8), (f64 *) {same:cur})))))[-1];",
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = \\(s32\\) \\((?:\\(s8 \\*\\) ?)?@SAME:cur@ \\+ 3\\) & ~3;[ \\t]*\\n(?=[ \\t]*@IDENT@ = \\((?P=t) \\+ 7\\) & ~3;)",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\((?P<t>@IDENT@) \\+ 7\\) & ~3;\\s*(?P<dst>[^;={}]+ = [^;={}]*?)\\*\\(s32 \\*\\) ?(?P=t);",
+      "replace": "{lead}{dst}(*(s32 *) (({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3)), ({same:cur} += 4), ({same:cur} - 4)));",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:cur@ = (?P<t>@IDENT@) \\+ 4;\\s*(?P<dst>[^;={}]+ = [^;={}]*?)\\*\\(s32 \\*\\) ?(?P=t);",
+      "replace": "{lead}{dst}(*(s32 *) (({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3)), ({same:cur} += 4), ({same:cur} - 4)));",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?P<f>\\b@IDENT@\\((?:&?@IDENT@, )?@IDENT@, )0\\.0, (?P<d>\\(f64\\) @IDENT@\\);)",
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$a3, (?P<r>\\$f\\w+)\\nmfc1 \\$a2, (?P=r)f$"
+        }
+      ],
+      "replace": "{f}{d}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:case 0:\\s*)?default:(?=\\s*@IDENT@\\([^;{}]*\\);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bcase 0:\\s*(?!default:)\\S"
+          }
+        }
+      ],
+      "replace": "{lead}case 0:\n{lead}    return;\n{lead}default:",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_m2c_variadic_property_switch"
+  }
+}
