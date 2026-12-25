@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_defaulted_flag_split_name_join",
+  "families": [
+    "m2c_defaulted_flag_split_name_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A flag m2c split over two names, `v = 0; if (c) { w = a == b; } if (w == 0)` (or `!= 0`): the zero goes to one local and the compare and the test to another, so the test reads `w` unset when `c` is false. One local has all three, `v = 0; if (c) { v = a == b; } if (v == 0)`, which is what the target does in one register (`addu $v1, $zero, $zero` in the branch's slot, `sltiu $v1, $v0, 1`, a branch on `$v1`). It mends the program, so it may score worse than the wrong one.",
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?P<v>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\([^;{}\\n]+\\) \\{[ \\t]*\\n[ \\t]*)(?P<w>(?!(?P=v)\\b)@IDENT@)(?P<b> = [^;{}\\n]+ == [^;{}\\n]+;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\()(?P=w)(?P<z> [=!]= 0\\))",
+      "replace": "{a}{v}{b}{v}{z}",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?$[\\s\\S]{0,200}?^sltiu (?P=r), \\$\\w+, 0x1$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_defaulted_flag_split_name_join"
+  }
+}

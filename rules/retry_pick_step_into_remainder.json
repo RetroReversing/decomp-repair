@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "retry_pick_step_into_remainder",
+  "families": [
+    "retry_pick_step_into_remainder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A retry loop's pick that m2c keeps in two locals, `v = f(7) + 1; do { .. t = v % 7; .. v = t + 1; } while (used);`, written with one, `t = f(7); do { .. t = (t + 1) % 7; .. } while (used);`. The same values. GCC copies the step `t + 1` to the loop's entry and to its back branch's slot by itself (`move $a2, $v0; addiu $a0, $a2, 1` in front, `addiu $a0, $a2, 1` in the slot); with m2c's two locals the call's result is stepped in place and the move is missing.",
+  "sites": [
+    {
+      "match": "\\b(?P<v>@IDENT@) = (?P<f>@IDENT@@PARENS@) \\+ 1;(?=[ \\t]*\\n[ \\t]*do \\{[\\s\\S]*?\\b(?P<t>@IDENT@) = (?P=v) % (?P<k>\\w+);)",
+      "replace": "{t} = {f};",
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "\\b@SAME:t@ = @SAME:v@ % @SAME:k@;",
+      "replace": "{same:t} = ({same:t} + 1) % {same:k};"
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = @SAME:t@ \\+ 1;[ \\t]*\\n(?=[ \\t]*\\} while \\()",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "retry_pick_step_into_remainder",
+    "require_all_sites": true
+  }
+}
