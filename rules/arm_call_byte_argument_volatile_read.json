@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "arm_call_byte_argument_volatile_read",
+  "description": "A byte read through a pointer as the last argument of a call, `f(x, y, c, *p);`, where the ARM-mode target loads it before it moves the other arguments (`ldrb r3, [r4]; mov r0, r5; mov r1, r8; mov r2, r6; bl f`) and ours moves `r0` first: the read goes through a volatile lvalue, `*(volatile u8 *) p`. GCC 3.0 loads the byte into a register of its own and copies it to `r3`, so the first scheduler starts with the load; GCC 2.96's combine folds that load into the argument's own set, and the moves go first. combine does not fold a volatile load. Only the qualifier is added, so the program is the same: a lever for judging GCC 3.0 code under 2.96, not evidence of how the game wrote it. camelot-gcc (GCC 2.96) -O2 -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks, a 22-instruction GBA text loop and its copy: 80 -> 20, then 0 with the parameter's copy dropped (arm_integer_parameter_copy_stepped_in_place).",
+  "families": [
+    "arm_call_byte_argument_volatile_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)(?P<open>[ \\t]*\\((?:[^;{}()]*,)?[ \\t]*)\\*[ \\t]*(?P<p>@IDENT@)(?P<close>[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^ldrb (?P<a>r[0-3]), \\[\\w+\\]\\nmov r0, \\w+\\n(?:mov r1, \\w+\\n)?(?:mov r2, \\w+\\n)?bl {f}$"
+        }
+      ],
+      "replace": "{f}{open}*(volatile u8 *) {p}{close}"
+    }
+  ],
+  "children": {
+    "all": "arm_call_byte_argument_volatile_read"
+  }
+}
