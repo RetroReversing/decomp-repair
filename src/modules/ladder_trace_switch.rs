@@ -20,7 +20,7 @@ use super::compare_tree_default_switch::statement_if;
 use super::csource::{blank, find};
 use super::pattern_repairs::{close, finditer, re};
 use super::{cs, escape, RustRepairMeta};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "ladder_trace_switch",
@@ -37,6 +37,10 @@ const FAMILY: &str = "ladder_trace_switch";
 const STEPS: usize = 20_000;
 const MAX_CASES: usize = 24;
 const LADDERS: usize = 3;
+/// The work one call may do, in characters parsed or written (a step of a walk counts as `STEP_COST`); past it, no more
+/// ladders and no more children. The heaviest function met (45 KB, 9 s before) spends about 20 million.
+const BUDGET: usize = 40_000_000;
+const STEP_COST: usize = 10;
 
 fn st(t: &[char]) -> String {
     t.iter().collect()
@@ -45,7 +49,7 @@ fn st(t: &[char]) -> String {
 #[derive(Debug)]
 enum Node {
     Plain(String),
-    If { cond: String, then: usize, other: Option<usize>, src: String },
+    If { cond: String, test: Option<(String, String, String)>, then: usize, other: Option<usize>, src: (usize, usize), kept: std::cell::OnceCell<String> },
     Label(String),
     Goto(String),
     Return(String),
@@ -60,6 +64,25 @@ struct Tree {
     up: Vec<Option<(usize, usize)>>,
 }
 
+/// The text from `a` to `b`, its later lines moved left by the indentation of the first.
+fn indented(source: &[char], a: usize, b: usize) -> String {
+    let line = source[..a].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+    let width = source[line..a].iter().take_while(|c| **c == ' ' || **c == '\t').count();
+    let mut out = String::new();
+    for (k, l) in st(&source[a..b]).trim_end().split('\n').enumerate() {
+        let cut = if k == 0 { 0 } else { l.chars().take(width).take_while(|c| *c == ' ' || *c == '\t').count() };
+        // a label inside a statement kept whole is nobody's target any more
+        if k > 0 && l.trim_end().ends_with(':') && re(r"^\s*(?!default\b)[A-Za-z_]\w*\s*:\s*$").search(&cs(l), 0).is_some() {
+            continue;
+        }
+        if k > 0 {
+            out.push('\n');
+        }
+        out.push_str(&l[cut..]);
+    }
+    out
+}
+
 struct Parse<'a> {
     source: &'a [char],
     clean: &'a [char],
@@ -72,25 +95,6 @@ impl Parse<'_> {
             i += 1;
         }
         i
-    }
-
-    /// The text from `a` to `b`, its later lines moved left by the indentation of the first.
-    fn text(&self, a: usize, b: usize) -> String {
-        let line = self.source[..a].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-        let width = self.source[line..a].iter().take_while(|c| **c == ' ' || **c == '\t').count();
-        let mut out = String::new();
-        for (k, l) in st(&self.source[a..b]).trim_end().split('\n').enumerate() {
-            let cut = if k == 0 { 0 } else { l.chars().take(width).take_while(|c| *c == ' ' || *c == '\t').count() };
-            // a label inside a statement kept whole is nobody's target any more
-            if k > 0 && re(r"^\s*(?!default\b)[A-Za-z_]\w*\s*:\s*$").search(&cs(l), 0).is_some() {
-                continue;
-            }
-            if k > 0 {
-                out.push('\n');
-            }
-            out.push_str(&l[cut..]);
-        }
-        out
     }
 
     fn block(&mut self, start: usize, end: usize, up: Option<(usize, usize)>, depth: usize) -> Option<usize> {
@@ -124,7 +128,7 @@ impl Parse<'_> {
         }
         let rest = &self.clean[i..end];
         let at = self.tree.blocks[id].len();
-        if let Some(m) = re(r"if\s*\(").match_at(rest, 0) {
+        if let Some(m) = rest.starts_with(&['i', 'f']).then(|| re(r"if\s*\(").match_at(rest, 0)).flatten() {
             let open = i + m[1].unwrap() - 1;
             let cond_end = close(self.clean, open, '(', ')')?;
             let mut brace = self.skip(cond_end, end);
@@ -139,20 +143,24 @@ impl Parse<'_> {
                 (other, after) = (Some(b), stop);
             }
             let cond = st(&self.source[open + 1..cond_end - 1]);
-            self.tree.blocks[id][at] = Node::If { cond, then, other, src: self.text(i, after) };
+            let test = condition(&cond);
+            self.tree.blocks[id][at] = Node::If { cond, test, then, other, src: (i, after), kept: Default::default() };
             return Some(after);
         }
-        if let Some(m) = re(r"(?!default\b|case\b)([A-Za-z_]\w*)\s*:(?!:)").match_at(rest, 0) {
+        // a label is a name and then a colon
+        let word = rest.iter().take_while(|c| c.is_alphanumeric() || **c == '_').count();
+        let colon = rest[word..].iter().find(|c| !c.is_whitespace()) == Some(&':');
+        if let Some(m) = colon.then(|| re(r"(?!default\b|case\b)([A-Za-z_]\w*)\s*:(?!:)").match_at(rest, 0)).flatten() {
             let name = st(&rest[m[2].unwrap()..m[3].unwrap()]);
             self.tree.labels.insert(name.clone(), (id, at));
             self.tree.blocks[id].push(Node::Label(name));
             return Some(i + m[1].unwrap());
         }
-        if let Some(m) = re(r"goto\s+([A-Za-z_]\w*)\s*;").match_at(rest, 0) {
+        if let Some(m) = rest.starts_with(&['g', 'o']).then(|| re(r"goto\s+([A-Za-z_]\w*)\s*;").match_at(rest, 0)).flatten() {
             self.tree.blocks[id].push(Node::Goto(st(&rest[m[2].unwrap()..m[3].unwrap()])));
             return Some(i + m[1].unwrap());
         }
-        let loops = re(r"(?:for|while|switch)\s*\(").match_at(rest, 0);
+        let loops = matches!(rest[0], 'f' | 'w' | 's').then(|| re(r"(?:for|while|switch)\s*\(").match_at(rest, 0)).flatten();
         let stop = if let Some(m) = loops {
             let cond_end = close(self.clean, i + m[1].unwrap() - 1, '(', ')')?;
             let brace = self.skip(cond_end, end);
@@ -160,7 +168,7 @@ impl Parse<'_> {
                 return None;
             }
             close(self.clean, brace, '{', '}')?
-        } else if let Some(m) = re(r"do\s*\{").match_at(rest, 0) {
+        } else if let Some(m) = rest.starts_with(&['d', 'o']).then(|| re(r"do\s*\{").match_at(rest, 0)).flatten() {
             let body = close(self.clean, i + m[1].unwrap() - 1, '{', '}')?;
             body + self.clean[body..end].iter().position(|&c| c == ';')? + 1
         } else if rest[0] == '{' {
@@ -179,8 +187,8 @@ impl Parse<'_> {
             }
             k + 1
         };
-        let text = self.text(i, stop);
-        let node = if re(r"^return\b").search(&cs(&text), 0).is_some() { Node::Return(text) } else { Node::Plain(text) };
+        let text = indented(self.source, i, stop);
+        let node = if text.starts_with("return") && re(r"^return\b").search(&cs(&text), 0).is_some() { Node::Return(text) } else { Node::Plain(text) };
         self.tree.blocks[id].push(node);
         Some(stop)
     }
@@ -233,6 +241,7 @@ enum Out {
 }
 
 struct Walk<'a> {
+    source: &'a [char],
     tree: &'a Tree,
     selector: &'a str,
     value: i64,
@@ -248,8 +257,8 @@ impl Walk<'_> {
     fn tangled(&self, block: usize) -> bool {
         self.tree.blocks[block].iter().any(|n| match n {
             Node::Goto(_) | Node::Label(_) => true,
-            Node::If { cond, then, other, .. } => {
-                condition(cond).is_some_and(|c| c.0 == self.selector) || self.tangled(*then) || other.is_some_and(|o| self.tangled(o))
+            Node::If { test, then, other, .. } => {
+                test.as_ref().is_some_and(|c| c.0 == self.selector) || self.tangled(*then) || other.is_some_and(|o| self.tangled(o))
             }
             _ => false,
         })
@@ -300,10 +309,10 @@ impl Walk<'_> {
                         return Some(out);
                     }
                 },
-                Node::If { cond, then, other, src } => {
-                    let test = condition(cond).filter(|c| c.0 == self.selector && !self.changed);
+                Node::If { cond, test, then, other, src, kept } => {
+                    let test = test.as_ref().filter(|c| c.0 == self.selector && !self.changed);
                     if let Some((_, op, k)) = test {
-                        let k = number(&k).or_else(|| set.get(&k).copied())?;
+                        let k = number(k).or_else(|| set.get(k).copied())?;
                         let yes = match op.as_str() {
                             "==" => self.value == k,
                             "!=" => self.value != k,
@@ -317,7 +326,8 @@ impl Walk<'_> {
                             (block, at) = (n, 0);
                         }
                     } else if !self.tangled(*then) && !other.is_some_and(|o| self.tangled(o)) {
-                        out.push(Out::Line(src.clone()));
+                        let source = self.source;
+                        out.push(Out::Line(kept.get_or_init(|| indented(source, src.0, src.1)).clone()));
                     } else {
                         let changed = self.changed;
                         if self.nested == 40 {
@@ -491,14 +501,26 @@ fn enclosing_value(clean: &[char], start: usize, local: &str) -> Option<i64> {
 }
 
 fn tests(tree: &Tree) -> Vec<(String, String, String)> {
-    tree.blocks.iter().flatten().filter_map(|n| if let Node::If { cond, .. } = n { condition(cond) } else { None }).collect()
+    tree.blocks.iter().flatten().filter_map(|n| if let Node::If { test, .. } = n { test.clone() } else { None }).collect()
 }
 
 /// The names the function declares as plain integer locals: only their stores can be dead.
 fn integer_locals(function: &[char]) -> BTreeSet<String> {
-    let declaration = re(r"(?m)^[ \t]*(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \t]+([A-Za-z_]\w*)[ \t]*;");
-    let body = cs(&st(function));
-    declaration.find_all(&body).iter().map(|m| st(&body[m[2].unwrap()..m[3].unwrap()])).collect()
+    let declaration = re(r"[ \t]*(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \t]+([A-Za-z_]\w*)[ \t]*;");
+    function
+        .split(|&c| c == '\n')
+        .filter(|line| line.contains(&';'))
+        .filter_map(|line| declaration.match_at(line, 0).map(|m| st(&line[m[2].unwrap()..m[3].unwrap()])))
+        .collect()
+}
+
+/// The words of a text and how often each stands in it: a pattern per local reads a long function over and over.
+fn words(text: &[char]) -> HashMap<String, usize> {
+    let mut found = HashMap::new();
+    for word in text.split(|c| !(c.is_alphanumeric() || *c == '_')) {
+        *found.entry(st(word)).or_default() += 1;
+    }
+    found
 }
 
 /// The local a line sets to a constant.
@@ -537,47 +559,76 @@ fn drop_dead(arm: &mut Vec<Out>, locals: &BTreeSet<String>) {
     }
 }
 
-fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bool) -> Option<Ladder> {
-    let mut parse = Parse { source, clean, tree: Tree::default() };
-    parse.block(start, end, None, 0)?;
-    let tree = parse.tree;
-    let Node::If { cond, then, other, .. } = tree.blocks[0].first()? else { return None };
-    let first = condition(cond)?;
+/// The value the first `if` of the block compares, and every comparison of it in that `if`'s own tree (not in one
+/// that happens to follow it) with, for a ladder written flat, those of the `if`s straight after. `None` when they are
+/// too few to be a ladder.
+fn comparisons(tree: &Tree, need_jump: bool) -> Option<(String, Vec<(String, String)>)> {
+    let Node::If { test, then, other, .. } = tree.blocks[0].first()? else { return None };
+    let first = test.clone()?;
     let selector = first.0;
     if number(&selector).is_some() || !re(r"^[A-Za-z_(*&]").match_at(&cs(&selector), 0).is_some() {
         return None;
     }
-    // the tests of the first `if`'s own tree, not of one that happens to follow it
     let mut mine: Vec<(String, String)> = vec![];
     let mut todo = vec![*then];
     todo.extend(*other);
-    let mut jumps = false;
     mine.push((first.1, first.2));
     while let Some(b) = todo.pop() {
         for n in &tree.blocks[b] {
-            match n {
-                Node::If { cond, then, other, .. } => {
-                    if let Some(c) = condition(cond).filter(|c| c.0 == selector) {
-                        mine.push((c.1, c.2));
-                    }
-                    todo.push(*then);
-                    todo.extend(*other);
+            if let Node::If { test, then, other, .. } = n {
+                if let Some(c) = test.as_ref().filter(|c| c.0 == selector) {
+                    mine.push((c.1.clone(), c.2.clone()));
                 }
-                Node::Goto(_) | Node::Label(_) => jumps = true,
-                _ => {}
+                todo.push(*then);
+                todo.extend(*other);
             }
         }
     }
     if need_jump {
-        jumps = tree.blocks.iter().flatten().any(|n| matches!(n, Node::Goto(_) | Node::Label(_)));
         // a ladder written flat: the tests of the same value that follow the first one without a statement between
         for n in &tree.blocks[0][1..] {
-            let Node::If { cond, .. } = n else { break };
-            let Some(c) = condition(cond).filter(|c| c.0 == selector) else { break };
-            mine.push((c.1, c.2));
+            let Node::If { test, .. } = n else { break };
+            let Some(c) = test.as_ref().filter(|c| c.0 == selector) else { break };
+            mine.push((c.1.clone(), c.2.clone()));
         }
     }
-    if mine.len() < if need_jump { 2 } else { 3 } || (need_jump && !jumps) {
+    (mine.len() >= if need_jump { 2 } else { 3 }).then_some((selector, mine))
+}
+
+/// Whether the `if` at `start` can be a ladder at all, from that statement alone (and the `if`s straight after it):
+/// parsing the rest of its block for every `if` of a long function costs the square of its length.
+fn promising(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bool, budget: &mut usize) -> bool {
+    let mut parse = Parse { source, clean, tree: Tree::default() };
+    parse.tree.blocks.push(vec![]);
+    parse.tree.up.push(None);
+    let mut i = start;
+    loop {
+        let Some(next) = parse.statement(0, i, end, 0) else { return false };
+        *budget = budget.saturating_sub(next - i);
+        i = parse.skip(next, end);
+        let flat = need_jump && i < end && re(r"if\s*\(").match_at(&clean[i..end], 0).is_some();
+        let same = |n: &Node| match (n, &parse.tree.blocks[0][0]) {
+            (Node::If { test, .. }, Node::If { test: first, .. }) => test.as_ref().map(|c| &c.0) == first.as_ref().map(|c| &c.0),
+            _ => false,
+        };
+        if !flat || !parse.tree.blocks[0].last().is_some_and(same) {
+            break;
+        }
+    }
+    comparisons(&parse.tree, need_jump).is_some()
+}
+
+fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bool, budget: &mut usize, locals: &std::cell::OnceCell<BTreeSet<String>>) -> Option<Ladder> {
+    if *budget < end - start {
+        *budget = 0;
+        return None;
+    }
+    *budget -= end - start;
+    let mut parse = Parse { source, clean, tree: Tree::default() };
+    parse.block(start, end, None, 0)?;
+    let tree = parse.tree;
+    let (selector, mine) = comparisons(&tree, need_jump)?;
+    if need_jump && !tree.blocks.iter().flatten().any(|n| matches!(n, Node::Goto(_) | Node::Label(_))) {
         return None;
     }
     let known: BTreeMap<String, i64> =
@@ -587,10 +638,16 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
     let (low, high) = (*bounds.iter().min()?, *bounds.iter().max()?);
     // values far apart (a switch on a flag field) are read one by one, with their neighbours
     let sparse = high - low > 64;
-    let locals = integer_locals(clean);
-    let walk = |value: i64| {
-        let mut arm = Walk { tree: &tree, selector: &selector, value, steps: 0, nested: 0, changed: false }.run(0, 0, known.clone())?;
-        drop_dead(&mut arm, &locals);
+    let locals = locals.get_or_init(|| integer_locals(clean));
+    let mut walk = |value: i64| {
+        if *budget == 0 {
+            return None;
+        }
+        let mut path = Walk { source, tree: &tree, selector: &selector, value, steps: 0, nested: 0, changed: false };
+        let arm = path.run(0, 0, known.clone());
+        *budget = budget.saturating_sub(path.steps * STEP_COST);
+        let mut arm = arm?;
+        drop_dead(&mut arm, locals);
         Some(arm)
     };
     let default = walk(high + 100_000)?;
@@ -625,28 +682,36 @@ fn condition_at(source: &[char], clean: &[char], at: usize) -> Option<String> {
     condition(&st(&source[p.cond.0..p.cond.1])).map(|c| c.0)
 }
 
-fn first_ladder(source: &[char], name: &[char], need_jump: bool, nth: usize) -> Option<Ladder> {
-    let mut skip = nth;
-    let (start, stop) = find(source, name)?;
+fn ladders_of(source: &[char], name: &[char], need_jump: bool, most: usize, budget: &mut usize) -> Vec<Ladder> {
+    let mut found = vec![];
+    let Some((start, stop)) = find(source, name) else { return found };
     let clean = blank(source);
-    let opening = (start..stop.min(clean.len())).find(|&i| clean[i] == '{')?;
+    let locals = std::cell::OnceCell::new();
+    let Some(opening) = (start..stop.min(clean.len())).find(|&i| clean[i] == '{') else { return found };
     // a ladder that can't be read is not read in pieces
     let mut refused = 0;
     for hit in finditer(&re(r"\bif\s*\("), &clean, opening, stop) {
         let at = hit[0].unwrap();
+        if found.len() == most || *budget == 0 {
+            break;
+        }
         if at < refused {
             continue;
         }
-        if clean[..at].iter().rev().collect::<String>().trim_start().starts_with("esle") {
+        let back = clean[..at].iter().rposition(|c| !c.is_whitespace()).map_or(0, |p| p + 1);
+        if clean[..back].ends_with(&['e', 'l', 's', 'e']) {
             continue;
         }
         let mut depth = 0i64;
-        let end = (at..clean.len()).find(|&i| {
+        let Some(end) = (at..clean.len()).find(|&i| {
             depth += (clean[i] == '{') as i64 - (clean[i] == '}') as i64;
             depth < 0
-        })?;
-        let whole = read(source, &clean, at, end, need_jump).or_else(|| {
-            if !need_jump {
+        }) else {
+            break;
+        };
+        let ladder = promising(source, &clean, at, end, need_jump, budget);
+        let whole = ladder.then(|| read(source, &clean, at, end, need_jump, budget, &locals)).flatten().or_else(|| {
+            if !need_jump || !ladder {
                 return None;
             }
             // the block goes on with loops of its own: end the ladder at a label its arms join at, or with its first `if`
@@ -657,16 +722,16 @@ fn first_ladder(source: &[char], name: &[char], need_jump: bool, nth: usize) -> 
                 .filter(|&l| clean[first..l].iter().map(|&c| (c == '{') as i64 - (c == '}') as i64).sum::<i64>() == 0)
                 .collect();
             ends.push((first..end).find(|&i| !clean[i].is_whitespace()).unwrap_or(end));
-            ends.into_iter().find_map(|e| read(source, &clean, at, e, need_jump))
+            ends.into_iter().find_map(|e| read(source, &clean, at, e, need_jump, budget, &locals))
         });
         match whole {
-            Some(l) if skip == 0 => return Some(l),
-            Some(_) => {
-                skip -= 1;
+            Some(l) => {
+                found.push(l);
                 refused = statement_if(&clean, at).map_or(at, |p| p.end);
             }
             None => {
                 if let Some(p) = statement_if(&clean, at) {
+                    *budget = budget.saturating_sub(p.end - at);
                     let own = condition(&st(&source[p.cond.0..p.cond.1])).map_or(0, |c| {
                         re(r"\bif\s*\(\s*[^\n]*").find_all(&clean[at..p.end]).iter().filter(|m| condition_at(source, &clean, at + m[0].unwrap()).is_some_and(|d| d == c.0)).count()
                     });
@@ -677,7 +742,7 @@ fn first_ladder(source: &[char], name: &[char], need_jump: bool, nth: usize) -> 
             }
         }
     }
-    None
+    found
 }
 
 fn literal(v: i64) -> String {
@@ -715,15 +780,11 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
         default.truncate(default.len() - n);
     }
     // only locals nothing after the ladder mentions can be written away
-    let later = st(&clean[ladder.end..stop.min(clean.len())]);
-    let declaration = re(r"(?m)^[ \t]*(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \t]+([A-Za-z_]\w*)[ \t]*;");
-    let body = cs(&st(&clean[start..stop.min(clean.len())]));
-    let locals: BTreeSet<String> = declaration
-        .find_all(&body)
-        .iter()
-        .map(|m| st(&body[m[2].unwrap()..m[3].unwrap()]))
-        .filter(|v| re(&format!(r"\b{v}\b")).search(&cs(&later), 0).is_none())
-        .filter(|v| !tail.iter().any(|o| matches!(o, Out::Line(l) if re(&format!(r"\b{v}\b")).search(&cs(l), 0).is_some())))
+    let later = words(&clean[ladder.end..stop.min(clean.len())]);
+    let locals: BTreeSet<String> = integer_locals(&clean[start..stop.min(clean.len())])
+        .into_iter()
+        .filter(|v| !later.contains_key(v))
+        .filter(|v| !tail.iter().any(|o| matches!(o, Out::Line(l) if l.contains(v.as_str()) && re(&format!(r"\b{v}\b")).search(&cs(l), 0).is_some())))
         .collect();
     for c in &mut cases {
         constants(&mut c.1, &locals);
@@ -799,7 +860,7 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
             continue;
         }
         let (b, a) = ladder.tree.labels[&label];
-        let mut run = Walk { tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, nested: 0, changed: false }.run(b, a, ladder.known.clone())?;
+        let mut run = Walk { source, tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, nested: 0, changed: false }.run(b, a, ladder.known.clone())?;
         constants(&mut run, &locals);
         for part in [&mut before, &mut after] {
             while let Some(m) = jump.search(part, 0) {
@@ -811,10 +872,11 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
         }
     }
     let mut result = [before, cs(&text), after].concat();
+    // the function ends where it did, moved by what the rewrite added
+    let new_stop = (stop + result.len()).saturating_sub(source.len()).min(result.len());
+    let count = words(&blank(&result)[start..new_stop]);
     for v in &locals {
-        let (a, b) = find(&result, name)?;
-        let word = re(&format!(r"\b{v}\b"));
-        if word.find_all(&blank(&result)[a..b.min(result.len())]).len() == 1 {
+        if count.get(v) == Some(&1) {
             let decl = re(&format!(r"\n[ \t]*(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \t]+{v}[ \t]*;"));
             result = super::csource::sub(&decl, &result, &[]);
         }
@@ -823,19 +885,30 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
-    let ladders: Vec<Ladder> = (0..LADDERS).map_while(|n| first_ladder(source, name, true, n)).collect();
+    let mut budget = BUDGET;
+    let ladders = ladders_of(source, name, true, LADDERS, &mut budget);
     let mut found: Vec<Vec<Vec<char>>> = vec![vec![]; ladders.len()];
+    let mut inners: HashMap<Vec<char>, Option<Ladder>> = HashMap::new();
     for (ladder, texts) in ladders.iter().zip(&mut found) {
         for shared in [true, false] {
             for (by_value, fall) in [(true, true), (true, false), (false, false)] {
                 for default_first in [false, true] {
+                    if budget == 0 {
+                        break;
+                    }
                     let Some(mut text) = render(source, name, ladder, shared, by_value, default_first, fall) else { continue };
+                    budget = budget.saturating_sub(text.len());
                     // a second selector's tree, left in an arm, needs no jump any more
                     for _ in 0..3 {
-                        let Some(inner) = first_ladder(&text, name, false, 0) else { break };
-                        let Some(next) = render(&text, name, &inner, true, by_value, default_first, false)
-                            .or_else(|| render(&text, name, &inner, false, by_value, default_first, false))
-                            .or_else(|| render(&text, name, &inner, false, by_value, false, false))
+                        // many of the renders are the same text: read each once
+                        if !inners.contains_key(&text) {
+                            let read = ladders_of(&text, name, false, 1, &mut budget).pop();
+                            inners.insert(text.clone(), read);
+                        }
+                        let Some(inner) = &inners[&text] else { break };
+                        let Some(next) = render(&text, name, inner, true, by_value, default_first, false)
+                            .or_else(|| render(&text, name, inner, false, by_value, default_first, false))
+                            .or_else(|| render(&text, name, inner, false, by_value, false, false))
                         else {
                             break;
                         };
@@ -917,6 +990,11 @@ mod tests {
         let mut global = vec![Out::Line("gv = 1;".into()), Out::Line("return 1;".into())];
         drop_dead(&mut global, &BTreeSet::new());
         assert_eq!(global.len(), 2);
+    }
+
+    #[test]
+    fn gives_up_quietly_when_the_work_is_spent() {
+        assert!(ladders_of(&cs(DRAFT), &cs("f"), true, LADDERS, &mut 10).is_empty());
     }
 
     #[test]
