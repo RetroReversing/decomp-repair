@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "negation_local_before_reflection",
+  "description": "A value reflected off a limit and a velocity negated after it (`p = K - p; o->vel = ~o->vel + 1;`): take the negation into a local before the reflection, as the source's `v = ~o->vel + 1; p = K - p; o->vel = v;`, at every such pair. GCC 2.7.2 (N64), with the inline pair setter: 440 -> 0.",
+  "families": [
+    "negation_local_before_reflection"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@(?:\\.|->)(?:@IDENT@\\.)?@IDENT@)\\s*=\\s*(?P<k>-?\\w+)\\s*-\\s*(?P=p)\\s*;[ \\t]*\\n[ \\t]*(?P<vel>@IDENT@->@IDENT@)\\s*=\\s*~\\s*(?P=vel)\\s*\\+\\s*1\\s*;",
+      "declare": "s32 __negated;",
+      "replace": "{lead}__negated = ~{vel} + 1;\n{lead}{p} = {k} - {p};\n{lead}{vel} = __negated;"
+    }
+  ],
+  "children": {
+    "all": "negation_local_before_reflection"
+  }
+}
