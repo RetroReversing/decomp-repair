@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "thumb_product_sums_step_local_running",
+  "description": "Three calls in a row, each with an argument at one product plus a constant, `f(s, col * 0x19 + 0x24, ..); f(s, col * 0x19 + 0x25, ..); g(s, col * 0x19 + 0x26, ..);`, where the target multiplies with `muls` by a constant loaded in the loop (`movs r3, #0x19; adds r4, r7, #0; muls r4, r3`) and ends by stepping the product's own register (`adds r4, #0x26`). GCC 3.0 -O2 does both from the plain sums; GCC 2.96 writes the product as shifts and adds and copies it for the last sum. So the factor is held in a local set just before the product, which keeps `muls`, and the last constant is added to the product's local. A lever for judging 3.0 code under 2.96, not the original's C (the plain sums are exact under a GCC 3.0 -O2). A GBA drawer of a grid of boxes of 146 instructions, two frames of 4 rows by 7 boxes, and its copy 0x80000 further on (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 6650 -> 0 in one child. The second site is the same with the products in parentheses.",
+  "families": [
+    "thumb_product_sums_step_local_running"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "mul"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<a>[^;{}\\n]*?[(,=] ?)(?P<v>@IDENT@) ?\\* ?(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)) ?\\+ ?(?P<c1>(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<m1>\\b[^;{}\\n]*;[ \\t]*\\n[ \\t]+[^;{}\\n]*?[(,=] ?)(?:\\((?P=v) ?\\* ?(?P=k)\\)|(?P=v) ?\\* ?(?P=k)) ?\\+ ?(?P<c2>(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<m2>\\b[^;{}\\n]*;)[ \\t]*\\n[ \\t]+(?P<y>[^;{}\\n]*?[(,=] ?)(?:\\((?P=v) ?\\* ?(?P=k)\\)|(?P=v) ?\\* ?(?P=k)) ?\\+ ?(?P<c3>(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<z>\\b[^;{}\\n]*;)[ \\t]*$",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m2",
+            "word": "{v}"
+          }
+        }
+      ],
+      "declare": "s32 __step_{v}, __at_{v};",
+      "replace": "{lead}__step_{v} = {k};\n{lead}__at_{v} = {v} * __step_{v};\n{lead}{a}__at_{v} + {c1}{m1}__at_{v} + {c2}{m2}\n{lead}__at_{v} += {c3};\n{lead}{y}__at_{v}{z}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<a>[^;{}\\n]*?[(,=] ?)\\((?P<v>@IDENT@) ?\\* ?(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) ?\\+ ?(?P<c1>(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<m1>\\b[^;{}\\n]*;[ \\t]*\\n[ \\t]+[^;{}\\n]*?[(,=] ?)(?:\\((?P=v) ?\\* ?(?P=k)\\)|(?P=v) ?\\* ?(?P=k)) ?\\+ ?(?P<c2>(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<m2>\\b[^;{}\\n]*;)[ \\t]*\\n[ \\t]+(?P<y>[^;{}\\n]*?[(,=] ?)(?:\\((?P=v) ?\\* ?(?P=k)\\)|(?P=v) ?\\* ?(?P=k)) ?\\+ ?(?P<c3>(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<z>\\b[^;{}\\n]*;)[ \\t]*$",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m2",
+            "word": "{v}"
+          }
+        }
+      ],
+      "declare": "s32 __step_{v}, __at_{v};",
+      "replace": "{lead}__step_{v} = {k};\n{lead}__at_{v} = {v} * __step_{v};\n{lead}{a}__at_{v} + {c1}{m1}__at_{v} + {c2}{m2}\n{lead}__at_{v} += {c3};\n{lead}{y}__at_{v}{z}"
+    }
+  ],
+  "children": {
+    "all": "thumb_product_sums_step_local_running"
+  }
+}
