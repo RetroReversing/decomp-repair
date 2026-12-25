@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_unknown_table_bytes",
+  "description": "A record table m2c declares `extern M2C_UNK T;` and reaches by a byte offset, `r = (n * 0x10) + &T;`: `M2C_UNK` is a word, so the sum is scaled by four again (`sll 6` for `sll 4`). Declared `extern char T[];` and written `(n * 0x10) + T`. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 1226 -> 920.",
+  "families": [
+    "m2c_scaled_unknown_table_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<n>@IDENT@) \\* (?P<k>0x[0-9A-F]+)\\) \\+ &(?P<t>@IDENT@);",
+      "replace": "({n} * {k}) + {t};",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*extern) M2C_UNK @SAME:t@;",
+      "replace": "{l} char {same:t}[];",
+      "required": true,
+      "companion": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_unknown_table_bytes"
+  }
+}

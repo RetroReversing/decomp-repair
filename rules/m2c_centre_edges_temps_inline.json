@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_centre_edges_temps_inline",
-  "description": "m2c's four temporaries for the edges of a box round a centre: two half sizes and two centre fields, `h = 0.5f * w; c = M2C_FIELD(p, f32 *, K); lo = c - h; hi = c + h;`, each written at its reads. IDO -O2 shares them itself (`mul.s; lwc1; sub.s; add.s`); a named temporary has a life and a frame word of its own, and moves the loads. The run of plain copies between them is kept in front. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 13491 -> 7726.",
+  "description": "m2c's four temporaries for the edges of a box round a centre: two half sizes and two centre fields, `h = 0.5f * w; c = M2C_FIELD(p, f32 *, K); lo = c - h; hi = c + h;`, each written at its reads. IDO -O2 shares them itself (`mul.s; lwc1; sub.s; add.s`); a named temporary has a life and a frame word of its own, and moves the loads. The run of plain copies between them is kept in front. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 13491 -> 7726. Also with each centre before its half size and the coming loop's locals set between them and the edges (`c = M; h = 0.5f * w; d = N; k = 0.5f * v; m = 0xFFFF; n = 0; lo = c - h; ..`): those are set after the edges, or they are coloured first (a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 4342 -> 1794).",
   "families": [
     "m2c_centre_edges_temps_inline"
   ],
@@ -19,6 +19,16 @@
         "d"
       ],
       "replace": "{z}{w}{i}{o1} = {e} - {x};\n{i}{o2} = {e} + {x};\n{i}{o3} = {f} + {y};\n{i}{o4} = {f} - {y};\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>temp_f\\w+) = (?P<e>(?:M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n[ \\t]*(?P<h>temp_f\\w+) = (?P<x>0\\.5f \\* @IDENT@);\\n[ \\t]*(?P<d>temp_f\\w+) = (?P<f>(?:M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n[ \\t]*(?P<k>temp_f\\w+) = (?P<y>0\\.5f \\* @IDENT@);\\n(?P<z>[\\w \\t=;\\n]*?)^[ \\t]*(?P<o1>@IDENT@) = (?P=c) - (?P=h);\\n[ \\t]*(?P<o2>@IDENT@) = (?P=c) \\+ (?P=h);\\n[ \\t]*(?P<o3>@IDENT@) = (?P=d) \\+ (?P=k);\\n[ \\t]*(?P<o4>@IDENT@) = (?P=d) - (?P=k);\\n(?![\\s\\S]*\\b(?:(?P=h)|(?P=k)|(?P=c)|(?P=d))\\b)",
+      "replace": "{i}{o1} = {e} - ({x});\n{i}{o2} = {e} + ({x});\n{i}{o3} = {f} + ({y});\n{i}{o4} = {f} - ({y});\n{z}",
+      "drop_unused": [
+        "h",
+        "k",
+        "c",
+        "d"
+      ]
     }
   ],
   "children": {

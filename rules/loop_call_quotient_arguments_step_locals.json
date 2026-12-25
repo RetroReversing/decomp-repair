@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "loop_call_quotient_arguments_step_locals",
+  "description": "The last two arguments of a call in a `for`, each a literal over a frame float (`for (..) { f(.., 15.0f / sp168, 15.0f / sp164); .. }`), held in two locals set before the statements that lead to the loop (`stepX = 15.0f / sp168; stepY = 15.0f / sp164; l = ..; .. for (..) { f(.., stepX, stepY); }`). IDO -O2 hoists the quotients either way, but as unnamed values they are coloured after the locals; a target that divides before it takes the bounds had them named. They are declared after the last float. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 6584 -> 5763.",
+  "families": [
+    "loop_call_quotient_arguments_step_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<pre>[^;{}\\n]+ = [^{}]+;\\n[ \\t]*)(?P<f>for \\([^{}\\n]*\\) \\{\\n[ \\t]*\\w+\\([^;{}\\n]*, )(?P<q>\\d+\\.\\d+f / \\w+), (?P<s>\\d+\\.\\d+f / \\w+)\\);",
+      "replace": "{ind}__stepX = {q};\n{ind}__stepY = {s};\n{ind}{pre}{f}__stepX, __stepY);",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b__stepX\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)f32 (?P<v>(?!sp)@IDENT@);\\n(?![ \\t]*(?:f32|[^\\n]*\\[)|[ \\t]*$)",
+      "replace": "{ind}f32 {v};\n{ind}f32 __stepX;\n{ind}f32 __stepY;\n",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "loop_call_quotient_arguments_step_locals"
+  }
+}

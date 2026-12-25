@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_empty_arm_ladder_continue",
+  "description": "The body of a `for` that m2c nests in the arms of its early exits, `if (p != NULL) { q = p->f; if (q == NULL) { } else { .. if (f() == 0) { } else if (g() == 0) { } else { WORK } } }`, as the guards it was: `if (p == NULL) { continue; } .. if (f() == 0) { continue; } ..`. IDO -O2 gives each guard a branch of its own round a jump to the step (`bnez $v0; ..; b step; lw $a0, K($sp)`); the empty arms are folded into the one `beqz` instead. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 2572 -> 1226.",
+  "families": [
+    "m2c_empty_arm_ladder_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<p>@IDENT@) != NULL\\) \\{\\n(?P<s0>[ \\t]*(?P<q>@IDENT@) = [^;\\n]+;\\n)[ \\t]*if \\((?P=q) == NULL\\) \\{\\s*\\} else \\{\\n(?P<mid>[\\s\\S]*?)^[ \\t]*if \\((?P<f>[^{}\\n]+) == 0\\) \\{\\s*\\} else if \\((?P<g>[^{}\\n]+) == 0\\) \\{\\s*\\} else \\{\\n(?P<w>@BODY@)\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n(?=[ \\t]*\\}\\n)",
+      "replace": "{l}if ({p} == NULL) {\n{l}    continue;\n{l}}\n{s0}{l}if ({q} == NULL) {\n{l}    continue;\n{l}}\n{mid}{l}if ({f} == 0) {\n{l}    continue;\n{l}}\n{l}if ({g} == 0) {\n{l}    continue;\n{l}}\n{w}",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_empty_arm_ladder_continue"
+  }
+}

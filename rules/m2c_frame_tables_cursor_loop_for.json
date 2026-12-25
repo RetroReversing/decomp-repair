@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_tables_cursor_loop_for",
+  "description": "m2c's counted loop that fills tables of the frame, each through a cursor of its own set at the function's top (`c = &sp110;` .. `i = 0; if ((s32) N > 0) { do { .. *c = x; .. c += 4; } while (i < (s32) N); }`), with a record cursor stepped by the element's size right after the test it feeds (`t = (a == b); i += 1; v += 0xC; if (t) {`), as the `for` over subscripts it was: `for (i = 0; i < N; i++) { .. M2C_FIELD(p + (i * 0xC), ..) .. sp110[i] = x; }`. The four frame scalars m2c names are the first elements of the tables; their lengths are the gaps between their slots, the top one as long as the one below it. IDO -O2 makes the cursors, the end test and the guard itself. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 11558 -> 11323, then the difference tests and the second loop.",
+  "families": [
+    "m2c_frame_tables_cursor_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<h3>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<h2>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<h1>[0-9A-F]+);\\n[ \\t]*u8 sp(?P<h0>[0-9A-F]+);\\n",
+      "replace": "{l}f32 sp{h3}[{=(hex(h3) - hex(h2)) / 4}];\n{l}f32 sp{h2}[{=(hex(h3) - hex(h2)) / 4}];\n{l}f32 sp{h1}[{=(hex(h2) - hex(h1)) / 4}];\n{l}u8 sp{h0}[{=(hex(h2) - hex(h1)) / 4}];\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>M2C_FIELD\\(\\w+, u8 \\*, \\w+\\)) > 0\\) \\{\\n[ \\t]*do \\{\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<c>[^;\\n]+ == [^;\\n]+);\\n[ \\t]*@SAME:i@ \\+= 1;\\n[ \\t]*(?P<v>@IDENT@) \\+= (?P<k>\\w+);\\n[ \\t]*if \\((?P=t)\\) \\{",
+      "replace": "{l}if ({c}) {",
+      "required": true,
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@IDENT@ \\+= 4;\\n[ \\t]*@IDENT@ \\+= 4;\\n[ \\t]*@IDENT@ \\+= 4;\\n[ \\t]*@IDENT@ \\+= 1;\\n[ \\t]*\\} while \\(@SAME:i@ < (?:\\(s32\\) )?M2C_FIELD\\(\\w+, u8 \\*, \\w+\\)\\);\\n(?P<l>[ \\t]*)\\}(?!\\s*else)",
+      "replace": "{l}}",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<p>@PARAM0@);\\n(?=[\\s\\S]*?^[ \\t]*(?P=v) \\+= 0x)",
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:v@, (?P<ty>f32 \\*), (?P<o>\\w+)\\)",
+      "replace": "M2C_FIELD(@PARAM0@ + ({same:i} * {same:k}), {ty}, {o})"
+    },
+    {
+      "match": "(?<![\\w)\\]] )(?<![\\w)\\]])\\*(?P<c>var_\\w+)\\b",
+      "replace": "{a}[{same:i}]",
+      "nearest": "^[ \\t]*{c} = &(?P<a>sp[0-9A-F]+);"
+    },
+    {
+      "match": "^[ \\t]*(?P<c>var_\\w+) = &sp[0-9A-F]+;\\n(?=[\\s\\S]*?^[ \\t]*do \\{)",
+      "replace": "",
+      "drop_unused": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_tables_cursor_loop_for"
+  }
+}
