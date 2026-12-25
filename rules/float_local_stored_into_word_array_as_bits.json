@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_local_stored_into_word_array_as_bits",
+  "description": "A float local stored into an element of a stack array of words, `sp10[7] = temp_fs0;` with `s32 sp10[12];` and `f32 temp_fs0;`, where the target stores the float register itself into the frame (`swc1 $fs0, 0x2C($sp)`): C converts the value to an integer for such a store (`trunc.w.s; mfc1; sw`), so the source stored its bits, `*(f32 *)&sp10[7] = temp_fs0;`. m2c names the array for the block it hands to a callee and types it by its integer members. One child with every such store, one per store. Case: an 84-instruction N64 sound request builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), m2c's draft 2028 -> 1728.",
+  "families": [
+    "float_local_word_array_bits",
+    "float_local_word_array_bits_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<arr>@IDENT@)\\[(?P<i>\\w+)\\] = (?P<f>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?:M2C_UNK32|M2C_UNK|s32|u32|int|unsigned int) \\[\\w+\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$f\\w+, \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}*(f32 *)&{arr}[{i}] = {f};"
+    }
+  ],
+  "children": {
+    "all": "float_local_word_array_bits",
+    "each": {
+      "family": "float_local_word_array_bits_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
