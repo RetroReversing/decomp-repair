@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "float_product_abs_into_dying_factor",
+  "description": "A float product kept in a local of its own and made positive, `d = y * z; if (d < 0.0f) { d = -d; }`, where the target multiplies into the factor's own register (`mul.s $f12, $f12, $f20`): written into the factor, `y *= z; if (y < 0.0f) { y = -y; }`, every later read of `d` reading `y`, and `d` gone. One variable for the role gives the allocator one pseudo where two took two registers. No child while `d` is used anywhere before the site. The rule only proposes: it does not prove the lent local dead there, the compiler and the judge decide. Case: an N64 wheel-against-polygon contact test, 434 instructions (KMC GCC 2.7.2 -O2), left at 205 with float-register rows only: 175 alone, 0 with the three sibling rules (`float_test_operand_staged_in_tested_local`, `float_test_quotient_staged_in_quotient_local`, `float_divisor_local_into_quotient_local`).",
+  "families": [
+    "float_product_abs_into_dying_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<y>@IDENT@)\\s*\\*\\s*(?P<z>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=d)\\s*<\\s*0(?:\\.0?f?)?\\s*\\)\\s*\\{\\s*(?P=d)\\s*=\\s*-\\s*(?P=d)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "{d}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){d}\\b",
+          "replace": "{y}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "must_vanish": [
+        "d"
+      ],
+      "replace": "{lead}{y} *= {z};\n{lead}if ({y} < 0.0f) {\n{lead}    {y} = -{y};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_product_abs_into_dying_factor"
+  }
+}

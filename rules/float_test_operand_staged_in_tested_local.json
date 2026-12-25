@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_test_operand_staged_in_tested_local",
+  "description": "A float test on an expression written inline, `if (!(-a * b > 0.0f)) {`, in a function that elsewhere assigns a float local and tests it the same way (`c = ...; if (c > 0.0f) {`): the operand staged in that local, `c = -a * b; if (!(c > 0.0f)) {`. The target keeps every such value in one register: it is one variable of the source, and its extra references also change which local the allocator ranks first. The first site only reads the assigned-and-tested local. The rule only proposes: it does not prove the lent local dead there, the compiler and the judge decide. Case: an N64 wheel-against-polygon contact test, 434 instructions (KMC GCC 2.7.2 -O2), left at 205 with float-register rows only: 125 alone, 0 with the three sibling rules (`float_product_abs_into_dying_factor`, `float_test_quotient_staged_in_quotient_local`, `float_divisor_local_into_quotient_local`).",
+  "families": [
+    "float_test_operand_staged_in_tested_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "^(?P<all>[ \\t]*(?P<c>@IDENT@)\\s*=\\s*[^;{}]+?\\s*;\\s*if\\s*\\(\\s*(?P=c)\\s*(?P<op>[<>])\\s*0\\.0f\\s*\\)\\s*\\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<neg>!\\s*\\(\\s*)?(?![^;{}()]*\\b@SAME:c@\\b)(?P<e>[^;{}()]*[*/+][^;{}()]*?)\\s*@SAME:op@\\s*0\\.0f\\s*(?P<close>\\)\\s*)?\\)\\s*\\{",
+      "replace": "{lead}{same:c} = {e};\n{lead}if ({neg}{same:c} {same:op} 0.0f{close}) {"
+    }
+  ],
+  "children": {
+    "all": "float_test_operand_staged_in_tested_local"
+  }
+}

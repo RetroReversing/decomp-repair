@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "float_divisor_local_into_quotient_local",
+  "description": "A divisor kept in a local of its own only to be tested and divided by, `d = E; if (d != 0.0f) { s = n / d; ...`: written in the quotient's local, `s = E; if (s != 0.0f) { s = n / s; ...`, and `d` gone. The target holds divisor and quotient in one register, so the `div.s` result does not tie to another input. No child while `d` is used anywhere else. The rule only proposes: it does not prove the lent local dead there, the compiler and the judge decide. Case: an N64 wheel-against-polygon contact test, 434 instructions (KMC GCC 2.7.2 -O2), left at 205 with float-register rows only: no change alone, the last step 30 -> 0 after the three sibling rules (`float_product_abs_into_dying_factor`, `float_test_operand_staged_in_tested_local`, `float_test_quotient_staged_in_quotient_local`).",
+  "families": [
+    "float_divisor_local_into_quotient_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=d)\\s*!=\\s*(?P<zero>0(?:\\.0?f?)?)\\s*\\)\\s*\\{(?P<gap>\\s*)(?P<s>@IDENT@)\\s*=\\s*(?P<n>[^;{}]+?)\\s*/\\s*(?P=d)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "n",
+            "word": "{s}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "must_vanish": [
+        "d"
+      ],
+      "replace": "{lead}{s} = {e};\n{lead}if ({s} != {zero}) {{gap}{s} = {n} / {s};"
+    }
+  ],
+  "children": {
+    "all": "float_divisor_local_into_quotient_local"
+  }
+}
