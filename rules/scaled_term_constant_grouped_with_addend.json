@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "scaled_term_constant_grouped_with_addend",
+  "description": "A stored sum of a scaled term, a constant and one more addend, `x = b + (a * K + C);` (or `a * K + C + b`, `(a * K + C) + b`), written with the constant grouped on the addend: `x = a * K + (C + b);`. Same value. GCC's cse then adds the constant to the addend it has just loaded and the product last, which is the order of the target's `lh; addiu; addu` when the same `a * K + C` is also used alone elsewhere (see scaled_table_term_plus_constant_inline_helper, which keeps the constant on the product in the compares). Case: an N64 puzzle game's board update (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2, 781 instructions): 710 -> 390 after that rule's child, 1785 -> 1465 alone.",
+  "families": [
+    "scaled_term_constant_grouped_with_addend",
+    "scaled_term_constant_grouped_with_addend_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![=!<>+\\-*/%&|^])=[ \\t]*(?P<b>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<a>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*\\*[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*;",
+      "replace": "= {a} * {k} + ({c} + {b});"
+    },
+    {
+      "match": "(?<![=!<>+\\-*/%&|^])=[ \\t]*\\([ \\t]*(?P<a>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*\\*[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<b>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*;",
+      "replace": "= {a} * {k} + ({c} + {b});"
+    },
+    {
+      "match": "(?<![=!<>+\\-*/%&|^])=[ \\t]*(?P<a>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*\\*[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<b>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*;",
+      "replace": "= {a} * {k} + ({c} + {b});"
+    }
+  ],
+  "children": {
+    "all": "scaled_term_constant_grouped_with_addend",
+    "each": {
+      "family": "scaled_term_constant_grouped_with_addend_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
