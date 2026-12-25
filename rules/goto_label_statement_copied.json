@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "goto_label_statement_copied",
+  "description": "A goto into the last statement of another arm, `label: f(...); }` reached by `goto label;`, as that statement written in place of each goto and the label dropped, so the compiler shares the tail itself (KMC GCC 2.7.2; judged 13091 -> 5231 on a menu handler).",
+  "families": [
+    "goto_label_statement_copied",
+    "goto_label_statement_copied_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<label>(?!case\\b|default\\b)@IDENT@):[ \\t]*\\n[ \\t]*(?P<stmt>(?!goto\\b|return\\b|case\\b)@IDENT@@PARENS@;)(?=[ \\t]*\\n[ \\t]*\\})",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\bgoto\\s+{label}\\s*;",
+          "replace": "{stmt}"
+        }
+      ],
+      "replace": "{lead}{stmt}"
+    }
+  ],
+  "children": {
+    "all": "goto_label_statement_copied",
+    "each": {
+      "family": "goto_label_statement_copied_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

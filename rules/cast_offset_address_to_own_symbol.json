@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "cast_offset_address_to_own_symbol",
+  "description": "A global record reached through a cast of another symbol less a constant, `*(T *)(D_80xxxxxx - K)` (in the function or a #define), declared at the symbol its own address names, so member addresses fold into that constant (KMC GCC 2.7.2; reported 4261 -> 3536, and 0 -> 750 when reverted on the match).",
+  "families": [
+    "cast_offset_address_to_own_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*#[ \\t]*define[ \\t]+@IDENT@[ \\t]+)\\(\\s*\\*\\s*\\(\\s*(?P<type>(?!(?:u8|s8|u16|s16|u32|s32|f32|f64|char|short|int|long|void)\\b)@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*D_(?P<a>8[0-9A-Fa-f]{7})\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)",
+      "declare_above": "extern {type} D_{=hex(a) - k:08X};",
+      "replace": "{lead}D_{=hex(a) - k:08X}"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<type>(?!(?:u8|s8|u16|s16|u32|s32|f32|f64|char|short|int|long|void)\\b)@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*D_(?P<a>8[0-9A-Fa-f]{7})\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "declare_above": "extern {type} D_{=hex(a) - k:08X};",
+      "replace": "D_{=hex(a) - k:08X}"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<type>(?!(?:u8|s8|u16|s16|u32|s32|f32|f64|char|short|int|long|void)\\b)@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*D_(?P<a>8[0-9A-Fa-f]{7})\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*->",
+      "declare_above": "extern {type} D_{=hex(a) - k:08X};",
+      "replace": "D_{=hex(a) - k:08X}."
+    }
+  ],
+  "children": {
+    "all": "cast_offset_address_to_own_symbol"
+  }
+}

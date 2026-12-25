@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "guarded_do_table_pointer_to_for",
+  "description": "A guarded do-while entered through a pointer to a global count, `t = &G; i = 0; if (i < *t) { setup; do { ...; i++; } while (i < G); }`, as a `for` over G read through a record view, the setup at the top of the body and t's uses written &G, so the dead entry test takes the last spill slot (KMC GCC 2.7.2; reported 6 -> 0; judged here 606 -> 600, the score of the hand fix).",
+  "families": [
+    "guarded_do_table_pointer_to_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*&\\s*(?P<g>@IDENT@)\\s*;\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*<\\s*\\*\\s*(?P=t)\\s*\\)\\s*\\{(?P<setup>(?:\\s*@IDENT@\\s*=\\s*[^;{}]+;)?)\\s*do\\s*\\{(?P<body>@BODY@)\\b(?P=i)\\+\\+;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=g)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "setup",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "(&{g})",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "(&{g})",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < ((struct { __typeof__({g}) n; } *) &{g})->n; {i}++) {{setup}{body}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_do_table_pointer_to_for"
+  }
+}
