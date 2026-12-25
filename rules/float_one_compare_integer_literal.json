@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_one_compare_integer_literal",
-  "description": "A float compared with `1.0f`, compared with the integer `1` instead (`x < 1`): the value is the same, but IDO -O2 keeps the constant of a comparison with `1` apart from the `1.0f` stored or passed elsewhere, so the target hoists 1.0f into two float registers. Taken only where the target loads 0x3F800000 into two different registers. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, two comparisons in one `&&`: 365 -> 0; `(f32) 1.0` compiles the same, `1.0` is a double comparison.",
+  "description": "A float compared with `1.0f`, compared with the integer `1` instead (`x < 1`): the value is the same, but IDO -O2 keeps the constant of a comparison with `1` apart from the `1.0f` stored or passed elsewhere, so the target hoists 1.0f into two float registers. Taken only where the target loads 0x3F800000 into two different registers. Case: a 1065-instruction N64 display-list builder, ido-5.3 -O2 -mips2, two comparisons in one `&&`: 365 -> 0; `(f32) 1.0` compiles the same, `1.0` is a double comparison. Also an equality test, `x != 1.0f`, beside another 1.0f in the function's arithmetic, where the target makes the constant again in another block (a second `lui $at, 0x3F80` with no register kept): a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 4877; in another draft of the same game (401 instructions, 19062) it costs 408.",
   "families": [
     "float_one_compare_integer_literal",
     "float_one_compare_integer_literal_one"
@@ -14,7 +14,8 @@
     {
       "asm_has": [
         "c.lt.s",
-        "c.le.s"
+        "c.le.s",
+        "c.eq.s"
       ]
     }
   ],
@@ -24,6 +25,15 @@
       "where": [
         {
           "asm_matches": "^lui \\$at, \\(0x3F800000 >> 16\\)\\nmtc1 \\$at, (?P<a>\\$\\w+)$[\\s\\S]*?^lui \\$at, \\(0x3F800000 >> 16\\)\\nmtc1 \\$at, (?!(?P=a)$)\\$\\w+$"
+        }
+      ],
+      "replace": "{op} 1"
+    },
+    {
+      "match": "(?P<op>[!=]=)\\s*1\\.0[fF](?!\\w)(?=[\\s\\S]*(?:1\\.0[fF] [-+*/]|[-+*/] 1\\.0[fF]))",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x3F800000 >> 16\\)$[\\s\\S]*?^c\\.eq\\.s [\\s\\S]*?^lui \\$at, \\(0x3F800000 >> 16\\)$"
         }
       ],
       "replace": "{op} 1"

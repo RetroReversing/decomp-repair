@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_float_copy_before_constant_stores",
+  "description": "Byte and word stores that m2c lists ahead of a float copied from a table into the same record, `M2C_FIELD(p, s8 *, 0xAE) = 0x40; M2C_FIELD(p, s32 *, 0xA4) = 0; M2C_FIELD(p, f32 *, 0x9C) = T;`: the target loads the float, makes the integer stores in the load's delay and stores the float last, which as1 does with the copy written first. The copy goes above one or two such stores, of a constant or a converted local. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 765.",
+  "families": [
+    "m2c_float_copy_before_constant_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?:M2C_FIELD\\((?P<p>@IDENT@), [su]\\d+ \\*, 0x[0-9A-F]+\\)) = (?:\\([su]8\\) )?\\w+;\\n(?:[ \\t]*M2C_FIELD\\((?P=p), [su]\\d+ \\*, 0x[0-9A-F]+\\) = \\w+;\\n)?)(?P<f>[ \\t]*(?:M2C_FIELD\\((?P=p), f32 \\*, (?P<c>0x[0-9A-F]+)\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) (?P=p) \\+ (?P<c2>0x[0-9A-F]+)\\)\\)->v) = (?:\\(f32\\) )?[^;\\n]*;\\n)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$\\w+), [^\\n]+\\ns[bhw] [^\\n]+\\n(?:s[bhw] [^\\n]+\\n)?(?:b [^\\n]+\\n)?swc1 (?P=r), 0x\\w+\\("
+        }
+      ],
+      "replace": "{f}{a}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_copy_before_constant_stores"
+  }
+}
