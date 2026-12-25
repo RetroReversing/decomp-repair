@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "word_record_grid_byte_sums_as_subscripts",
+  "description": "Byte sums into a table the file declares as rows of records, `extern Entry T[][10];`, whose record is one array of words, `typedef struct { s32 v[4]; } Entry;`, as subscripts: with `off = j * 0x10;` above, `*(s32 *)((u8 *)T + (off + (page * 0xA0)))` is `T[page][j].v[0]` and `*(s32 *)((u8 *)((A[j] * 4) + (off + ((page * 0xA0) + (u8 *)T))) + 4)` is `T[page][j].v[A[j] + 1]`, only when the row's stride is the row length times the column's stride and that stride is the record's size (`number_holds`); the staged offset's statement goes with them, and there is no child while anything else reads it. These are m2c's spellings of a two-dimensional record table read at a page and a counter, which a draft keeps after its table was given its type; as byte arithmetic GCC 2.7.2 folds the sums in another order than for the subscripts. Case: a 199-instruction N64 menu update (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32) whose loop draws ten rows of a page table: after stepped_record_loops' child 1551 -> 780, then table_row_block_local 40 and scaled_counter_high_half_unshifted 0.",
+  "families": [
+    "word_record_grid_byte_sums_as_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<whole0>\\bextern[ \\t]+(?P<rec>@IDENT@)[ \\t]+(?P<t>@IDENT@)\\[\\]\\[(?P<n>\\w+)\\];)",
+      "replace": "{whole0}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<whole1>\\btypedef[ \\t]+struct[ \\t]*\\{\\s*(?:s32|u32|int|unsigned int)[ \\t]+(?P<m>@IDENT@)\\[(?P<c>\\w+)\\];\\s*\\}[ \\t]*(?P<rec2>@SAME:rec@);)",
+      "replace": "{whole1}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?:s32|u32|int|unsigned int)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*@SAME:t@\\s*\\+\\s*\\(\\s*(?P<off>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<r>@IDENT@)\\s*\\*\\s*(?P<rs>\\w+)\\s*\\)\\s*\\)\\s*\\)",
+      "nearest": "^[ \\t]*{off}[ \\t]*=[ \\t]*(?P<j>@IDENT@)[ \\t]*\\*[ \\t]*(?P<es>\\w+);",
+      "where": [
+        {
+          "number_holds": "rs == {same:n} * es && es == {same:c} * 4"
+        }
+      ],
+      "replace": "{same:t}[{r}][{j}].{same:m}[0]",
+      "must_vanish": [
+        "off"
+      ]
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?:s32|u32|int|unsigned int)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<x>[^;(){}]+?)\\s*\\*\\s*4\\s*\\)\\s*\\+\\s*\\(\\s*(?P<off>@IDENT@)\\s*\\+\\s*\\(\\s*\\(\\s*(?P<r>@IDENT@)\\s*\\*\\s*(?P<rs>\\w+)\\s*\\)\\s*\\+\\s*\\(\\s*(?:u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*@SAME:t@\\s*\\)\\s*\\)\\s*\\)\\s*\\+\\s*(?P<k>\\w+)\\s*\\)",
+      "nearest": "^[ \\t]*{off}[ \\t]*=[ \\t]*(?P<j>@IDENT@)[ \\t]*\\*[ \\t]*(?P<es>\\w+);",
+      "where": [
+        {
+          "number_holds": "rs == {same:n} * es && es == {same:c} * 4 && k % 4 == 0 && k > 0"
+        }
+      ],
+      "replace": "{same:t}[{r}][{j}].{same:m}[{x} + {=k / 4}]",
+      "must_vanish": [
+        "off"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<off2>@SAME:off@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\w+;[ \\t]*\\n",
+      "replace": "",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "word_record_grid_byte_sums_as_subscripts"
+  }
+}

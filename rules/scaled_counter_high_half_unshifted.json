@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "scaled_counter_high_half_unshifted",
+  "description": "A counter scaled and biased by multiples of 0x10000 and then shifted right by sixteen, `(0x3C0000 + j * 0xA0000) >> 0x10`, as the product it stands for, `(j * 0xA + 0x3C)`. GCC 2.7.2 reduces `(j * 10 + 60) << 16`, which the sign extension of an `s16` argument needs, to one register stepped by 0xA0000 beside the counter (`lui $s3, 0x3C; ... sra $s1, $s3, 16; ... lui $v0, 0xA; addu $s3, $s3, $v0`); m2c writes that register as a local of its own (`y = 0x3C0000; ... (s16) (y >> 0x10) ...; y += 0xA0000;`) and stepped_record_loops gives it back to the counter in the shifted form, which compiles to a multiply and a shift. Both literals are below 0x8000 times 0x10000, so the sum's high half is the small sum while the counter stays in the range the loop gives it; the judge decides. Case: a 199-instruction N64 menu update (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 40 -> 0 as the last step after stepped_record_loops, word_record_grid_byte_sums_as_subscripts and table_row_block_local (2508 -> 1551 -> 780 -> 40 -> 0).",
+  "families": [
+    "scaled_counter_high_half_unshifted"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<k>0[xX][0-7]?[0-9A-Fa-f]{1,3})0000\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?P<s>0[xX][0-7]?[0-9A-Fa-f]{1,3})0000\\s*\\)\\s*>>\\s*(?:0[xX]10|16)\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({j} * {s} + {k})"
+    },
+    {
+      "match": "\\(\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?P<s>0[xX][0-7]?[0-9A-Fa-f]{1,3})0000\\s*\\+\\s*(?P<k>0[xX][0-7]?[0-9A-Fa-f]{1,3})0000\\s*\\)\\s*>>\\s*(?:0[xX]10|16)\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({j} * {s} + {k})"
+    }
+  ],
+  "children": {
+    "all": "scaled_counter_high_half_unshifted"
+  }
+}
