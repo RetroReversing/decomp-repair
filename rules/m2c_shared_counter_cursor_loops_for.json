@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_counter_cursor_loops_for",
+  "description": "m2c's run of guarded loops over pointer arrays inside one record, each with a byte cursor of its own copied from the record's pointer and one counter shared by all of them, reset in the tail of each loop's guard: `i = 0; p = arg0; if ((s32) N > 0) { do { ..p->unk6CE0..; i += 1; p += 4; } while (i < (s32) N); i = 0; } p_2 = arg0; if (..) ..`, every loop written at once as the `for (i = 0; i < (s32) N; i++) { p = arg0 + (i * 4); .. }` it came from. The last write of the counter before each guard is `i = 0`, so it is the same program. IDO -O2 makes the cursor and the guard itself; with m2c's loops the parameter and the counter change saved registers and the whole function shifts, and each loop rewritten alone keeps the rest wrong. Case: a 348-instruction N64 HUD drawer with seven such loops (IDO 7.1 -O2 -mips2 -G 0), 22717 -> 660 in one child from m2c's draft.",
+  "families": [
+    "m2c_shared_counter_cursor_loops_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+?) > 0\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<body>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?P=p)\\b|\\b(?P=p) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P<c>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<k>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) < (?:\\(s32\\) )?(?P=n)\\);(?:\\s*(?P=c) = 0;)?\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{c}"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "body_before": {
+            "has": "\\b{c} = 0;(?:(?!\\b{c} (?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}for ({c} = 0; {c} < (s32) {n}; {c}++) {\n{in}{p} = {base} + ({c} * {k});\n{in}{body}{lead}}\n{lead}{c} = 0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_counter_cursor_loops_for"
+  }
+}
