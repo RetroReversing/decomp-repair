@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "m2c_float_member_webs_unnamed",
+  "description": "The names m2c gives a record's members where IDO -O2 only kept them in a register, all taken out in one child: a member read at the top, copied to its frame slot and read again at the end of the `if` after it (`v = M; .. sp74 = v; if (..) { .. v = M; } N = v;` as `sp74 = M; if (..) { .. sp74 = M; } N = M;`), a member compared and used with no store to it or through another pointer, call or loop in between, a result stored to a member and read back by name, a step made from a member, stored and added to it (`t = A; u = t * K; B = u; C = (f32) (t + u);`), a store two `switch` cases share through a `goto` (`v = a; L: M = v; break; .. v = b; goto L;`, one store each again) and an address `arg0 + K` kept only to be passed. uopt shares the reads itself and the declared locals take frame words the target has not. The first shape does more than the frame: the reload after the inner `if` gives the inner and the outer join a block each, and only then does uopt keep the member in $f0. m2c_member_read_temps_inlined takes float and byte members with no store at all in between and no arithmetic around the read. Case: a 493-instruction N64 bobbing-object update in a flight game (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same bytes), 8919 -> 7624 on the way from m2c's draft, which goes 14350 -> 0 with its companions.",
+  "families": [
+    "m2c_float_member_webs_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>var_f\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n(?P<mid>(?:[ \\t]*temp_\\w+ = M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n)?(?:[ \\t]*temp_\\w+ = M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n)?(?:[ \\t]*temp_\\w+ = M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n)?)[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?=[ \\t]*if \\([^\\n]*\\{\\n[\\s\\S]*?^[ \\t]*(?P=t) = (?P=e);\\n[ \\t]*\\}\\n[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = (?P=t);\\n(?![\\s\\S]*\\b(?P=t)\\b))",
+      "replace": "{mid}{l}{s} = {e};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<w>[ \\t]*){t} = ",
+          "replace": "{w}{s} = "
+        },
+        {
+          "region": "after",
+          "match": " = {t};",
+          "replace": " = {e};"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n[ \\t]*(?P<u>temp_f\\w+) = (?P<neg>-?)(?P=t)(?P<r> \\* \\w+(?: \\* \\w+)?);\\n[ \\t]*(?P<n>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?P=u);\\n(?=[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\((?P=t) \\+ (?P=u)\\);)(?![\\s\\S]*\\b(?P=u)\\b[^;]*;[\\s\\S]*\\b(?P=u)\\b)(?![\\s\\S]*\\b(?P=t) = )(?![\\s\\S]*?\\b(?:do|while|for|goto)\\b[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?\\b(?!(?:M2C_FIELD|if|while|for|switch|return|sizeof)\\b)[A-Za-z_]\\w*\\([^;]*;[\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{l}{n} = {neg}{e}{r};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{u}\\b",
+          "replace": "{n}"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>sp[0-9A-F]+) = (?P<e>@PARAM0@ \\+ 0x[0-9A-F]+);\\n(?=[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=t)\\b(?![,)]))",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<e>M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, \\w+\\));\\n(?![\\s\\S]*\\b(?P=t) = )(?![\\s\\S]*?\\b(?:do|while|for|goto)\\b[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?\\b(?!(?:M2C_FIELD|if|while|for|switch|return|sizeof)\\b)[A-Za-z_]\\w*\\([^;]*;[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?M2C_FIELD\\((?!(?P=p),)[^;=\\n]*\\) = [\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?^[ \\t]*(?P=e) = [\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\((?P<p>@IDENT@), (?:[su]32|M2C_UNK \\*) ?\\*, \\w+\\));\\n(?![\\s\\S]*\\b(?P=t) = )(?![\\s\\S]*?\\b(?:do|while|for|goto)\\b[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?\\b(?!(?:M2C_FIELD|if|while|for|switch|return|sizeof)\\b)[A-Za-z_]\\w*\\([^;]*;[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?M2C_FIELD\\((?!(?P=p),)[^;=\\n]*\\) = [\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?^[ \\t]*(?P=e) = [\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = (?P<v>[^;{}\\n]+);\\n[ \\t]*(?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?P=t);\\n(?=[^;]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=t) = )(?![\\s\\S]*?\\b(?:do|while|for|goto)\\b[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?\\b(?!(?:M2C_FIELD|if|while|for|switch|return|sizeof)\\b)[A-Za-z_]\\w*\\([^;]*;[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?^[ \\t]*(?P=e) = [\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{l}{e} = {v};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>var_f\\w+) = (?P<v>[^;{}\\n]+);\\n(?P<g>@IDENT@):\\n[ \\t]*(?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?P=t);\\n(?=[ \\t]*break;)(?=[\\s\\S]*^[ \\t]*(?P=t) = [^;{}\\n]+;\\n[ \\t]*goto (?P=g);\\n[\\s}]*break;)(?![\\s\\S]*goto (?P=g);[\\s\\S]*goto (?P=g);)",
+      "replace": "{l}{e} = {v};\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "goto {g};"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<w>[ \\t]*){t} = (?P<b>[^;{}\\n]+);\\n[ \\t]*goto {g};",
+          "replace": "{w}{e} = {b};"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_member_webs_unnamed"
+  }
+}
