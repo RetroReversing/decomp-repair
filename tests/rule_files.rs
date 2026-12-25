@@ -1467,3 +1467,36 @@ fn a_steady_read_is_written_out_only_while_the_member_stays() {
     assert!(only_child(&rule, &looped.replace("p->fl = 0", "p->n = 0"), "").is_some());
     refused(&with_site(r#"{"inline_reads": {"local": "v", "value": "v", "steady": false}}"#), "inline_reads");
 }
+
+#[test]
+fn float_product_asks_the_literal_to_be_the_product() {
+    let rule = with_sites(r#"{"match": "D = (?P<a>[\\d.]+f);\\s*T = (?P<n>\\w+);\\s*S = D \\* (?P<b>[\\d.]+f);", "where": [{"float_product": {"group": "n", "of": ["a", "b"]}}], "replace": "D = {a};\n    T = D * {b};\n    S = D * {b};"}"#);
+    let run = |n: &str, b: &str| only_child(&rule, &format!("void f(void) {{\n    D = 0.5f;\n    T = {n};\n    S = D * {b};\n}}\n"), "");
+    assert!(run("0x400", "2048.0f").expect("0.5f * 2048.0f").contains("T = D * 2048.0f;"));
+    assert!(run("256U", "512.0f").is_some());
+    assert!(run("0x401", "2048.0f").is_none());
+    assert!(run("half", "2048.0f").is_none());
+    refused(&with_site(r#"{"where": [{"float_product": {"group": "v", "of": ["v"]}}]}"#), "float_product");
+}
+
+#[test]
+fn a_prepended_helper_names_what_the_sites_captured() {
+    let text = |helper: &str| {
+        format!(
+            r#"{{"schema": 1, "id": "one_off", "families": ["one_off"], "sites": [
+              {{"match": "(?P<arr>\\w+)\\[(?P<i>\\w+)\\]\\.(?P<m>\\w+) == (?P<k>\\d+)", "replace": "{{arr}}_{{m}}_is_{{k}}({{i}})"}},
+              {{"match": "(?P<arr>@SAME:arr@)\\[(?P<i>\\w+)\\]\\.(?P<m>@SAME:m@) != (?P<k>@SAME:k@)\\b", "replace": "!{{arr}}_{{m}}_is_{{k}}({{i}})", "companion": true}}],
+              "prepend_unless_declared": {{"pattern": "\\b{{same:arr}}_{{same:m}}_is_{{same:k}}\\s*\\(", "text": "{helper}\n"}},
+              "children": {{"all": "one_off"}}}}"#
+        )
+    };
+    let rule = rf::compile_rule(&json::parse(&text("static __inline__ s32 {same:arr}_{same:m}_is_{same:k}(s32 i);")).unwrap(), "one_off.json").unwrap();
+    let source = "void f(s32 a, s32 b) {\n    if (ARR[b].type == 2 && ARR[a].type != 2) g();\n}\n";
+    let out = only_child(&rule, source, "").expect("both comparisons");
+    assert!(out.starts_with("static __inline__ s32 ARR_type_is_2(s32 i);\n"), "{out}");
+    assert!(out.contains("if (ARR_type_is_2(b) && !ARR_type_is_2(a)) g();"), "{out}");
+    // already declared: the sites are rewritten and nothing is added
+    let out = only_child(&rule, &format!("static s32 ARR_type_is_2(s32 i);\n{source}"), "").expect("both comparisons");
+    assert!(!out.contains("__inline__"), "{out}");
+    refused(&json::parse(&text("{same:nope}")).unwrap(), "same:nope");
+}

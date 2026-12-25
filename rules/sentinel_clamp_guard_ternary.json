@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "sentinel_clamp_guard_ternary",
+  "description": "A guarded minimum or maximum written as one test, `if (S && (t < v)) { v = t; }`, as the guard around a ternary assignment, `if (S) { v = (t < v) ? t : v; }`. GCC 2.7.2 KMC -O2 -g ANDs two flag values for the one-line form where the target branches. Case: an N64 function of 3175 instructions, 31321 -> 29180.",
+  "families": [
+    "sentinel_clamp_guard_ternary",
+    "sentinel_clamp_guard_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 110,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\(\\((?P<t>@IDENT@) != (?P<s>-?\\d+(?:\\.\\d+)?f?)\\) && \\((?P=t) (?P<op><|>) (?P<v>@IDENT@)\\)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P=t);[ \\t]*\\n[ \\t]*\\}(?![ \\t\\n]*else)",
+      "replace": "{ind}if ({t} != {s}) {\n{ind}    {v} = ({t} {op} {v}) ? {t} : {v};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_clamp_guard_ternary",
+    "each": {
+      "family": "sentinel_clamp_guard_ternary_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

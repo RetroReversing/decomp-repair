@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "folded_scale_conversion_stores",
-  "description": "Two literal 0x400 stores beside `d = 0.5f;` and an unsigned conversion of d * 2048.0f: all three were `d * 2048.0f`. cse folds the first two conversions to 0x400, and what they leave (2^31 loaded early, their labels) splits the last product from its constants, so it stays a mov.s and mul.s (SN GCC 2.8.1).",
+  "description": "Literal integer stores equal to `a * b` beside `d = a;` and a conversion of `d * b`: all of them were `d * b` (`0x400`, `0.5f` and `2048.0f` in the case). cse folds the earlier conversions to the literal, and what they leave (2^31 loaded early, their labels) splits the last product from its constants, so it stays a mov.s and mul.s (SN GCC 2.8.1).",
   "families": [
     "folded_scale_conversion_stores"
   ],
@@ -23,7 +23,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*0\\.5f\\s*;\\s*if\\s*@PARENS@\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=t)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P=t)\\s*\\*=\\s*2048\\.0f\\s*;\\s*(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=t)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<a>\\d*\\.\\d+f)\\s*;\\s*if\\s*@PARENS@\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=t)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P=t)\\s*\\*=\\s*(?P<b>\\d*\\.\\d+f)\\s*;\\s*(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=n)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=t)\\s*;",
       "where": [
         {
           "declared_as": {
@@ -39,12 +39,21 @@
         },
         {
           "never_read_after": "t"
+        },
+        {
+          "float_product": {
+            "group": "n",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
         }
       ],
-      "replace": "{lead}{d} = 0.5f;\n{lead}{mid:strip}\n{lead}{p} = {d} * 2048.0f;\n{lead}{q} = {d} * 2048.0f;\n{lead}{r} = {d} * 2048.0f;"
+      "replace": "{lead}{d} = {a};\n{lead}{mid:strip}\n{lead}{p} = {d} * {b};\n{lead}{q} = {d} * {b};\n{lead}{r} = {d} * {b};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*0\\.5f\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=d)\\s*;\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P=t)\\s*\\*=\\s*2048\\.0f\\s*;\\s*(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=t)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<a>\\d*\\.\\d+f)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=d)\\s*;\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P=t)\\s*\\*=\\s*(?P<b>\\d*\\.\\d+f)\\s*;\\s*(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=n)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=t)\\s*;",
       "where": [
         {
           "declared_as": {
@@ -60,21 +69,81 @@
         },
         {
           "never_read_after": "t"
+        },
+        {
+          "float_product": {
+            "group": "n",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
         }
       ],
-      "replace": "{lead}{d} = 0.5f;\n{lead}{mid:strip}\n{lead}{p} = {d} * 2048.0f;\n{lead}{q} = {d} * 2048.0f;\n{lead}{r} = {d} * 2048.0f;"
+      "replace": "{lead}{d} = {a};\n{lead}{mid:strip}\n{lead}{p} = {d} * {b};\n{lead}{q} = {d} * {b};\n{lead}{r} = {d} * {b};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*0\\.5f\\s*;\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?:0x400|1024)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=d)\\s*\\*\\s*2048\\.0f\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<a>\\d*\\.\\d+f)\\s*;\\s*(?P<mid>(?:@IDENT@\\s*=\\s*[\\d.]+f\\s*;\\s*)?)(?P<q>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=n)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=d)\\s*\\*\\s*(?P<b>\\d*\\.\\d+f)\\s*;",
       "where": [
         {
           "declared_as": {
             "group": "d",
             "type": "(?:f32|float)"
           }
+        },
+        {
+          "float_product": {
+            "group": "n",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
         }
       ],
-      "replace": "{lead}{d} = 0.5f;\n{lead}{mid:strip}\n{lead}{p} = {d} * 2048.0f;\n{lead}{q} = {d} * 2048.0f;\n{lead}{r} = {d} * 2048.0f;"
+      "replace": "{lead}{d} = {a};\n{lead}{mid:strip}\n{lead}{p} = {d} * {b};\n{lead}{q} = {d} * {b};\n{lead}{r} = {d} * {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\s*;\\s*(?P<d>@IDENT@)\\s*=\\s*(?P<a>\\d*\\.\\d+f)\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=d)\\s*\\*\\s*(?P<b>\\d*\\.\\d+f)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "float_product": {
+            "group": "n",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {a};\n{lead}{p} = {d} * {b};\n{lead}{r} = {d} * {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<a>\\d*\\.\\d+f)\\s*;\\s*(?P<p>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\s*;\\s*(?P<r>@IDENT@[\\w.>\\-\\[\\]]*)\\s*=\\s*(?P=d)\\s*\\*\\s*(?P<b>\\d*\\.\\d+f)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "float_product": {
+            "group": "n",
+            "of": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {a};\n{lead}{p} = {d} * {b};\n{lead}{r} = {d} * {b};"
     }
   ],
   "children": {
