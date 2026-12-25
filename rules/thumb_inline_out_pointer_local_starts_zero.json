@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_inline_out_pointer_local_starts_zero",
+  "description": "A pointer local an inline helper fills through `&x` (`Actor *child; resolve(.., &child);`), initialised to 0 at its declaration: old_agbcc then keeps the resolved pointer in one register where it copied it through a second one. A GBA actor step: 2710 -> 10, not a match by itself.",
+  "families": [
+    "thumb_inline_out_pointer_local_starts_zero"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 140,
+  "sites": [
+    {
+      "match": "(?P<decl>\\n[ \\t]*@IDENT@ \\*(?P<v>@IDENT@));(?P<mid>[^{}]*?\\n[ \\t]*(?P<f>@IDENT@)\\([^;{}]*&(?P=v)\\);)",
+      "replace": "{decl} = 0;{mid}"
+    }
+  ],
+  "children": {
+    "all": "thumb_inline_out_pointer_local_starts_zero"
+  }
+}
