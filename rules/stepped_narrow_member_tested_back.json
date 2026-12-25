@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "stepped_narrow_member_tested_back",
+  "description": "m2c's narrow local between a byte or halfword member's step and its test (`t = F + 1; F = t; if ((t & 0xFF) == K)`, or `F = F + 1; t = F; if ((t & 0xFF) == K)`), where the source tested the member: `F = F + 1; if (F == K)`. IDO keeps the stored value in its register and masks it for the test (`addiu $t5; andi $t6, $t5, 0xFF; bne $t6; sb $t5`), so no reload shows; the local takes $v0 and every later temporary moves. global_masked_step_tested does this for a plain global. The local is declared with the member's width and not read again; it goes. Case: a 202-instruction N64 object state machine (ido-7.1 -O2 -mips2), an animation step wrapped at 4: 15 -> 0 as the last step of m2c's draft.",
+  "families": [
+    "stepped_narrow_member_tested_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<f>[^;={}\\n]+?) \\+ 1;\\s*(?P=f) = (?P=t);\\s*if \\(\\((?P=t) & 0xFF\\) (?P<op>[=!]=) (?P<k>\\w+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), \\$\\w+, 0x1\\nandi (?P<m>\\$\\w+), (?P=n), 0xFF\\n(?:beq|bne)l? (?P=m), \\$\\w+, \\S+\\nsb (?P=n), "
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{f} = {f} + 1;\n{i}if ({f} {op} {k})"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>[^;={}\\n]+?) = (?P=f) \\+ 1;\\s*(?P<t>@IDENT@) = (?P=f);\\s*if \\(\\((?P=t) & 0xFF\\) (?P<op>[=!]=) (?P<k>\\w+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), \\$\\w+, 0x1\\nandi (?P<m>\\$\\w+), (?P=n), 0xFF\\n(?:beq|bne)l? (?P=m), \\$\\w+, \\S+\\nsb (?P=n), "
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{f} = {f} + 1;\n{i}if ({f} {op} {k})"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<f>[^;={}\\n]+?) \\+ 1;\\s*(?P=f) = (?P=t);\\s*if \\(\\((?P=t) & 0xFFFF\\) (?P<op>[=!]=) (?P<k>\\w+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), \\$\\w+, 0x1\\nandi (?P<m>\\$\\w+), (?P=n), 0xFFFF\\n(?:beq|bne)l? (?P=m), \\$\\w+, \\S+\\nsh (?P=n), "
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u16"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{f} = {f} + 1;\n{i}if ({f} {op} {k})"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>[^;={}\\n]+?) = (?P=f) \\+ 1;\\s*(?P<t>@IDENT@) = (?P=f);\\s*if \\(\\((?P=t) & 0xFFFF\\) (?P<op>[=!]=) (?P<k>\\w+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), \\$\\w+, 0x1\\nandi (?P<m>\\$\\w+), (?P=n), 0xFFFF\\n(?:beq|bne)l? (?P=m), \\$\\w+, \\S+\\nsh (?P=n), "
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u16"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{f} = {f} + 1;\n{i}if ({f} {op} {k})"
+    }
+  ],
+  "children": {
+    "all": "stepped_narrow_member_tested_back"
+  }
+}

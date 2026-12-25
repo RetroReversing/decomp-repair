@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "zero_second_argument_restored",
+  "description": "A call written with one argument, `f(x)`, where the target also zeroes $a1 for it (`or $a1, $zero, $zero`, often moved up past the test that guards the call, then `jal f` with nothing written to $a1 between): the source passed `f(x, 0)`. The call gets the zero and the callee's one-parameter prototype an `s32`, in one child, since either alone does not compile. homed_parameter_argument_restored is the same for the caller's own second parameter. Case: a state reset in a 202-instruction N64 object state machine (ido-7.1 -O2 -mips2): 190 -> 0.",
+  "families": [
+    "zero_second_argument_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>(?:[^;{}(),]|@PARENS@)+)\\);",
+      "where": [
+        {
+          "asm_matches": "^(?:or|move|addu) \\$a1, \\$zero(?:, \\$zero)?$(?:(?!^j|\\$a[12],)[\\s\\S])*?^jal {f}\\n(?![^\\n]*\\$a[12],)"
+        }
+      ],
+      "replace": "{f}({x}, 0);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?!void\\))[^,;()\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^(?:or|move|addu) \\$a1, \\$zero(?:, \\$zero)?$(?:(?!^j|\\$a[12],)[\\s\\S])*?^jal {f}\\n(?![^\\n]*\\$a[12],)"
+        }
+      ],
+      "replace": "{head}, s32);"
+    }
+  ],
+  "children": {
+    "all": "zero_second_argument_restored"
+  }
+}
