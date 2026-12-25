@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_wrapped_phase_scale_before_clamps",
+  "description": "A phase wrapped into 0..1 by two clamps and then scaled, `if (t < 0.0f) { t = (t + 1.0f) - (f32) (s32) t; } if (t > 1.0f) { t -= (f32) (s32) t; } f = t * (f32) (E);`, where the target converts the scale before the first clamp's branch (`mtc1; bc1f; cvt.s.w` in its slot): the scale is a local set above the clamps, and the product stays in the phase's own variable, `t *= scale;`, the second name dropped at every use. Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step 2845 -> 730.",
+  "families": [
+    "m2c_wrapped_phase_scale_before_clamps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<ifs>if \\((?P<t>@IDENT@) < 0\\.0f\\) \\{\\n[ \\t]*(?P=t) = \\((?P=t) \\+ 1\\.0f\\) - \\(f32\\) \\(s32\\) (?P=t);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=t) > 1\\.0f\\) \\{\\n[ \\t]*(?P=t) -= \\(f32\\) \\(s32\\) (?P=t);\\n[ \\t]*\\}\\n)(?P<mid>(?:[ \\t]*M2C_FIELD\\([^\\n;]*;\\n)?)[ \\t]*(?P<f>temp_\\w+) = (?P=t) \\* (?P<e>\\(f32\\) \\([^;\\n]*\\));\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 [^\\n]*\\nbc1f [^\\n]*\\ncvt\\.s\\.w "
+        }
+      ],
+      "replace": "{l}__scale_{t} = {e};\n{l}{ifs}{l}{t} *= __scale_{t};\n{mid}",
+      "declare": "f32 __scale_{t};",
+      "must_vanish": [
+        "f"
+      ]
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:f@\\b(?! = )",
+      "replace": "{same:t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_wrapped_phase_scale_before_clamps"
+  }
+}

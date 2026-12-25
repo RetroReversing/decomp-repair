@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_conversion_temp_inline",
+  "description": "An entry of a halfword table that m2c read as a word into a `u16` temporary only to convert it, `t = *(s32 *)(M2C_FIELD(p, s32 *, K) + (i * 2)); v = (f32) (u32) t;`, `lhu` then `mtc1` of the same register in the target: `v = (f32) (u32) M2C_FIELD(p, u16 **, K)[i];`. IDO -O2 loads and converts one value and then the other; with both temporaries it loads both first. Runs after m2c_unsigned_to_float_ladder_fold, which leaves this form. Not for any other temporary converted once: writing those in place made matched sprite drawers' drafts worse (2505 -> 2665, 33719 -> 33814). Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step 9263 -> 9958 at its place in the chain, and in a greedy run after the search loop's rule 5028 -> 3143.",
+  "families": [
+    "m2c_unsigned_conversion_temp_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = \\*\\(s32 \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\) \\+ \\((?P<i>@IDENT@) \\* 2\\)\\);\\n(?P<l>[ \\t]*@IDENT@ = \\(f32\\) \\(u32\\) )(?P=t);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 (?P=r), "
+        }
+      ],
+      "replace": "{l}M2C_FIELD({p}, u16 **, {k})[{i}];\n",
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_conversion_temp_inline"
+  }
+}

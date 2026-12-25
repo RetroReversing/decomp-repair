@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_byte_store_after_loaded_byte",
+  "description": "A constant 0 stored to one byte member and a byte copied into another of the same record, `p->a = 0; .. p->b = q->c;`, where the target loads the byte before it stores the zero (`lbu $t8; sb $zero; sb $t8`): the copy is the earlier statement, and as1 moves the zero's store up between the load and its store. Written zero first, the zero is stored ahead of the load and the branch slot above takes it. One scaled assignment may stand between the two, or before them. Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step 730 -> 55.",
+  "families": [
+    "m2c_zero_byte_store_after_loaded_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<z>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [su]8 \\*, (?P<k>\\w+)\\) = 0U?;\\n)(?P<mid>(?:[ \\t]*@IDENT@ (?:= @IDENT@ \\*|\\*=) [^;\\n]*;\\n)?)(?P<b>[ \\t]*M2C_FIELD\\((?P=p), [su]8 \\*, (?P<k2>\\w+)\\) = (?:\\([su]8\\) )?M2C_FIELD\\(@IDENT@, [su]8 \\*, (?P<k3>\\w+)\\);\\n)",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$(?P<r>\\w+), (?:0x)?{k3}\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?sb \\$zero, (?:0x)?{k}\\([^\\n]*\\n(?:[^\\n]*\\n)?sb \\$(?P=r), (?:0x)?{k2}\\("
+        }
+      ],
+      "replace": "{mid}{b}{z}"
+    },
+    {
+      "match": "^(?P<b0>[ \\t]*(?P<q>@IDENT@) \\*= [^;\\n]*;\\n)(?P<z>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [su]8 \\*, (?P<k>\\w+)\\) = 0U?;\\n)(?P<b>[ \\t]*M2C_FIELD\\((?P=p), [su]8 \\*, (?P<k2>\\w+)\\) = (?:\\([su]8\\) )?M2C_FIELD\\(@IDENT@, [su]8 \\*, (?P<k3>\\w+)\\);\\n)",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$(?P<r>\\w+), (?:0x)?{k3}\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?sb \\$zero, (?:0x)?{k}\\([^\\n]*\\n(?:[^\\n]*\\n)?sb \\$(?P=r), (?:0x)?{k2}\\("
+        }
+      ],
+      "replace": "{b0}{b}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_byte_store_after_loaded_byte"
+  }
+}

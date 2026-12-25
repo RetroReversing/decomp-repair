@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_float_named_by_home",
+  "description": "A float variable that m2c shows copied to a frame slot before a call, `sp78 = var_ft5;`, where the target saves the register to that slot and reloads it from there (`swc1 $ft5, 0x78($sp)`, `lwc1 $ft5, 0x78($sp)`): the slot is the variable's own home, so the variable takes the slot's name and the copy goes. ido_sp_declaration_order and ido_sp_frame_gaps then place it in the frame. m2c_saved_webs_named_by_home does it for the integer registers; m2c_float_spill_copy_named_by_slot does it from the C alone, one local a time and never where a `do` loop follows, and this one asks the target for the save and the reload instead, so it also serves loops; a register reloaded from two slots is two variables and is left alone. A copy that is a label's only statement leaves an empty one. Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step changes no instruction by itself (9883 -> 9883); without it the last frame rows stay.",
+  "families": [
+    "m2c_saved_float_named_by_home"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*f32[ \\t]+var_(?P<r>f[tva]\\d);[ \\t]*\\n(?=[^\\0]*\\bsp[0-9A-F]+ = var_(?P=r);)",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[^\\0]*\\nswc1 \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\nlwc1 \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlwc1 \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlwc1 \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<!:\\n)^[ \\t]*(?P<s>sp[0-9A-F]+) = var_(?P<r>f[tva]\\d);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[^\\0]*\\nswc1 \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\nlwc1 \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlwc1 \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlwc1 \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<!:\\n)^[ \\t]*var_(?P<r>f[tva]\\d) = (?P<s>sp[0-9A-F]+);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[^\\0]*\\nswc1 \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\nlwc1 \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlwc1 \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlwc1 \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<=:\\n)(?P<l>[ \\t]*)(?=[^\\n]*\\bvar_(?P<r>f[tva]\\d)\\b)(?:sp[0-9A-F]+ = var_f\\w+|var_f\\w+ = sp[0-9A-F]+);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[^\\0]*\\nswc1 \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\nlwc1 \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlwc1 \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlwc1 \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": "{l};\n"
+    },
+    {
+      "match": "\\bvar_(?P<r>f[tva]\\d)\\b(?=[^\\0]*\\n|[^\\0]*\\Z)",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[^\\0]*\\nswc1 \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\nlwc1 \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*\\nlwc1 \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nlwc1 \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
+        }
+      ],
+      "replace": "sp{asm:home}"
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_float_named_by_home"
+  }
+}
