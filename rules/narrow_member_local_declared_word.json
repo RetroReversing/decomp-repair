@@ -1,0 +1,35 @@
+{
+ "schema": 1,
+ "id": "narrow_member_local_declared_word",
+ "families": [
+  "narrow_member_local_declared_word",
+  "narrow_member_local_declared_word_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "Unsigned halfword or byte locals whose only values are members or elements read as they are (`u16 w, h; ... w = tex->w; h = tex->h;`), declared as words (`s32 w, h;`). The locals are never stepped, assigned with an operator or passed by address, so each holds what the load gave it. Where the compiler does not promote such a local (GCC 2.8.1 here), it zero-extends it again before every compare and shift (`andi $v0, $t7, 0xffff`, 27 of them in the case) where the target has the one `lhu`. The rule does not read the member's type: a member wider than the local would lose its truncation, and the judge refuses that child. Case: an N64 bowling game's model draw (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), the texture's width and height: 10370 -> 0.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?:u16|u8|unsigned short|unsigned char) (?P<names>@IDENT@(?:, @IDENT@)?(?:, @IDENT@)?);",
+   "where": [
+    {
+     "every_assignment": {
+      "group": "names",
+      "reads": "[A-Za-z_]\\w*(?:->|\\.|\\[)[\\w.>\\[\\]-]*"
+     }
+    }
+   ],
+   "replace": "{lead}s32 {names};"
+  }
+ ],
+ "children": {
+  "all": "narrow_member_local_declared_word",
+  "each": {
+   "family": "narrow_member_local_declared_word_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "id": "member_update_run_by_record_first_seen",
+ "families": [
+  "member_update_run_by_record_first_seen",
+  "member_update_run_by_record_first_seen_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A run of compound member updates in a scrambled order (`p1.x += ax; p1.z += az; q1.x += ax; q1.z += az; q1.y += ay; p1.y += ay;`) written record by record, each record where the run first updates it and its members as its type declares them (`p1.x += ax; p1.y += ay; p1.z += az; q1.x += ax; q1.y += ay; q1.z += az;`). The statements only add to or subtract from members of record locals, none of them reads a record another writes, and nothing in them calls or steps, so their order is free; a `do { } while (0)` round one of them goes with it. GCC's first scheduling pass leaves such a run in the order it chose for the loads, and a draft written from the target has that order: grouped by record, the stores of each record follow each other as the target's do. Case: an N64 bowling game's cull-plane setup over eleven f64 vectors (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): its second run, 529 -> 0 after member_update_run_by_record_declared on the first and the run's products written in place (1938 -> 1939 alone).",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<run>(?P<w0>do \\{\\s*(?=[^;{}]+;\\s*\\} while \\(0\\);))?(?:@IDENT@)\\.(?:@IDENT@) (?:[-+]=) (?:[^;{}=]+);(?(w0)\\s*\\} while \\(0\\);))",
+   "sort_statements": {
+    "group": "run",
+    "statement": "(?P<w>do \\{\\s*(?=[^;{}]+;\\s*\\} while \\(0\\);))?(?P<r>@IDENT@)\\.(?P<m>@IDENT@) (?P<op>[-+]=) (?P<e>[^;{}=]+);(?(w)\\s*\\} while \\(0\\);)",
+    "by": [
+     {
+      "group": "r",
+      "order": "first_seen"
+     },
+     {
+      "group": "m",
+      "order": "member",
+      "of": "r"
+     }
+    ],
+    "writes": "r",
+    "write": "{r}.{m} {op} {e:strip};"
+   },
+   "replace": "{lead}{run}"
+  }
+ ],
+ "children": {
+  "all": "member_update_run_by_record_first_seen",
+  "each": {
+   "family": "member_update_run_by_record_first_seen_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}

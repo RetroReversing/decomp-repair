@@ -258,7 +258,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "unset_local", "substitute", "literals", "declare_above", "stage_before_nearest"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "unset_local", "substitute", "literals", "declare_above", "stage_before_nearest", "sort_statements"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -381,6 +381,9 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     }
     if let Some(list) = site.get("substitute") {
         out.extend(substitute_problems(list, &compiled, site.get("in").and_then(Json::as_str).is_none_or(|place| place == "body")));
+    }
+    if let Some(spec) = site.get("sort_statements") {
+        out.extend(sort_statements_problems(spec, site, &compiled));
     }
     if let Some(spec) = site.get("inline_reads") {
         let known = |key: &str| spec.get(key).is_some_and(|g| group_known(g, &compiled));
@@ -552,6 +555,71 @@ fn substitute_problems(list: &Json, compiled: &Regex, in_body: bool) -> Vec<Stri
                 out.push(format!("the \"replace\" of a \"substitute\" names {{{name}}}, which neither its \"match\" nor the site's has a group for"));
             }
         }
+    }
+    out
+}
+
+const SORT_SHAPE: &str = "\"sort_statements\" is {\"group\": the group of \"match\" that starts the run, \"statement\": regex of one statement, \"by\": at most 4 {\"group\": a group of \"statement\", \"order\": \"first_seen\", \"text\", \"declared\" or \"member\" (with \"of\": the group naming its record's object)}, \"writes\": the group of \"statement\" naming what it writes, \"write\": template (optional)}: the run of such statements is written in that order";
+
+/// `"sort_statements"`: its shape, the statement's pattern and the names its keys and template ask of it.
+fn sort_statements_problems(spec: &Json, site: &Json, compiled: &Regex) -> Vec<String> {
+    let k = keys(spec);
+    let statement = spec.get("statement").and_then(Json::as_str).unwrap_or("");
+    let shape = matches!(spec, Json::Object(_))
+        && k.is_subset(&BTreeSet::from(["group", "statement", "by", "writes", "write"]))
+        && ["group", "statement", "by", "writes"].iter().all(|key| k.contains(key))
+        && spec.get("group").is_some_and(|g| group_known(g, compiled))
+        && !statement.is_empty()
+        && spec.get("writes").and_then(Json::as_str).is_some()
+        && spec.get("write").is_none_or(|w| w.as_str().is_some_and(|w| !w.is_empty()))
+        && spec.get("by").and_then(Json::as_array).is_some_and(|by| {
+            !by.is_empty()
+                && by.len() <= 4
+                && by.iter().all(|key| {
+                    let order = key.get("order").and_then(Json::as_str).and_then(rules::SortOrder::named);
+                    matches!(key, Json::Object(_))
+                        && keys(key).is_subset(&BTreeSet::from(["group", "order", "of"]))
+                        && key.get("group").and_then(Json::as_str).is_some()
+                        && order.is_some()
+                        && (order == Some(rules::SortOrder::Member)) == key.get("of").is_some()
+                        && key.get("of").is_none_or(|of| of.as_str().is_some())
+                })
+        });
+    if !shape {
+        return vec![SORT_SHAPE.into()];
+    }
+    if statement.chars().count() > MAX_PATTERN {
+        return vec![format!("the \"statement\" of \"sort_statements\" is longer than {MAX_PATTERN} characters")];
+    }
+    let expanded = rules::expand(statement);
+    let own = match compile(&expanded) {
+        Ok(own) => own,
+        Err(error) => return vec![format!("the \"statement\" of \"sort_statements\" is not a valid regular expression: {error}")],
+    };
+    let mut out = vec![];
+    if rules::fail_on_repeated_group(&chars(&expanded)) {
+        out.push("the \"statement\" of \"sort_statements\" repeats a group that itself repeats (like (a+)+), which can run for ever: write it without".into());
+    }
+    if own.match_at(&[], 0).is_some() {
+        out.push("the \"statement\" of \"sort_statements\" matches the empty text".into());
+    }
+    let asked = spec.get("by").and_then(Json::as_array).unwrap_or(&[]).iter().flat_map(|key| [key.get("group"), key.get("of")]).filter_map(|name| name.and_then(Json::as_str));
+    for name in asked.chain(spec.get("writes").and_then(Json::as_str)) {
+        if !own.names.contains_key(name) {
+            out.push(format!("\"sort_statements\" names {name}, which its \"statement\" has no group for"));
+        }
+    }
+    for name in template_names(&chars(spec.get("write").and_then(Json::as_str).unwrap_or(""))) {
+        if !own.names.contains_key(&name) {
+            out.push(format!("the \"write\" of \"sort_statements\" names {{{name}}}, which its \"statement\" has no group for"));
+        }
+    }
+    if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") || matches!(site.get("literals"), Some(Json::Bool(true))) {
+        out.push("\"sort_statements\" is for a site in the body, without \"literals\"".into());
+    }
+    let group = spec.get("group").and_then(Json::as_str).unwrap_or("");
+    if site.get("substitute").and_then(Json::as_array).unwrap_or(&[]).iter().any(|entry| entry.get("group").and_then(Json::as_str) == Some(group)) {
+        out.push(format!("\"sort_statements\" writes the group {group} itself: a \"substitute\" cannot rewrite it too"));
     }
     out
 }
@@ -775,6 +843,20 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let bad = "\"group_compares\" is {\"group\": g, \"op\": \">\" or \">=\", \"than\": g} with groups that capture integer literals, or \"op\": \"==\" with an optional whole \"plus\": the first is the second plus that";
         return Some(if fine { vec![] } else { vec![bad.to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["every_assignment"]) {
+        let spec = guard.get("every_assignment").unwrap();
+        let reads = spec.get("reads").and_then(Json::as_str).unwrap_or("");
+        let shape = matches!(spec, Json::Object(_)) && keys(spec) == BTreeSet::from(["group", "reads"]) && group_known(spec.get("group").unwrap(), compiled) && !reads.is_empty() && reads.chars().count() <= MAX_PATTERN;
+        if !shape {
+            return Some(vec!["\"every_assignment\" is {\"group\": g, \"reads\": regex} with a group the pattern has, naming a local or a declaration's list of them: the value of every assignment of each reads, all of it, as the regex".to_string()]);
+        }
+        let expanded = rules::expand(reads);
+        return Some(match compile(&expanded) {
+            Err(error) => vec![format!("the \"reads\" of \"every_assignment\" is not a valid regular expression: {error}")],
+            Ok(_) if rules::fail_on_repeated_group(&chars(&expanded)) => vec!["the \"reads\" of \"every_assignment\" repeats a group that itself repeats (like (a+)+), which can run for ever: write it without".to_string()],
+            Ok(_) => vec![],
+        });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_lacks"]) {
         let spec = guard.get("group_lacks").unwrap();
         let fine = matches!(spec, Json::Object(_))
@@ -876,7 +958,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop, float_product", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, number_holds, inside_loop, float_product", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -1163,6 +1245,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         };
                         return Guard { group: name("group"), others: vec![name("than")], compare, apart, ..Guard::default() };
                     }
+                    if let Some(spec) = g.get("every_assignment") {
+                        let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group: name("group"), assigned_like: Some(name("reads")), ..Guard::default() };
+                    }
                     if let Some(spec) = g.get("group_lacks") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { group: name("group"), lacks: Some(name("word")), ..Guard::default() };
@@ -1271,6 +1357,25 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 .collect(),
             literals: matches!(site.get("literals"), Some(Json::Bool(true))),
             declare_above: site.get("declare_above").and_then(Json::as_str).map(chars),
+            sort: site.get("sort_statements").map(|spec| {
+                let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                rules::SortStatements {
+                    group: text("group"),
+                    statement: text("statement"),
+                    by: spec
+                        .get("by")
+                        .and_then(Json::as_array)
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(|key| {
+                            let part = |name: &str| key.get(name).and_then(Json::as_str).unwrap_or("");
+                            (part("group").to_string(), rules::SortOrder::named(part("order")).unwrap_or(rules::SortOrder::FirstSeen), key.get("of").and_then(Json::as_str).map(str::to_string))
+                        })
+                        .collect(),
+                    writes: text("writes"),
+                    template: spec.get("write").and_then(Json::as_str).map(chars),
+                }
+            }),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
