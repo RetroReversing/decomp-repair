@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_if_else_if_pair_switch",
+  "description": "`if (E == A) { x } else if (E == B) { y }` with no last else, E a value read from memory, written as the two-case switch it came from, `switch (E) { case A: x break; case B: y break; }`. IDO tests both constants before either arm (`li $at, A; beq v, $at; li $at, B; beql v, $at; ..; b END`) and lays the arms out in the written order, where the if chain tests B after A's arm (`bne`). Arms with `break` or `continue` are left alone, and E may hold no call. Case: a 73-instruction N64 mode state (ido-7.1-ncc -O2 -mips2), 976 -> 0 from the C without the switch.",
+  "families": [
+    "ido_if_else_if_pair_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<e>(?!\\w+\\()(?:->|[^;{}!=<>|&\\n])*(?:\\]|->\\w+)) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<x>@BODY@)^(?P=lead)\\} else if \\((?P=e) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<y>@BODY@)^(?P=lead)\\}(?![ \\t]*else)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$at, \\$zero, {a}\\nbeql? \\$\\w+, \\$at, \\S+\\n[^\\n]+\\naddiu \\$at, \\$zero, {b}\\nbeql? \\$\\w+, \\$at, \\S+\\n[^\\n]+\\nb \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({e}) {\n{lead}case {a}:\n{x}{lead}    break;\n{lead}case {b}:\n{y}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_if_else_if_pair_switch"
+  }
+}
