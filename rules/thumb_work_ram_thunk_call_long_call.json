@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_work_ram_thunk_call_long_call",
+  "description": "A call m2c drafted to libgcc's `_call_via_rN` thunk (`sub_X(8, 0x15, 0xF, s)`) where the target loads a fixed work-RAM address into rN just before (`ldr r4, =0x03000394; bl sub_X`): a function the game runs from RAM, declared `extern s32 D_03000394() __attribute__((long_call));` and called by name. GCC 2.96 loads a long call's address after the arguments, where a cast of the literal address loads it before them, and a callee that returns a value makes the last call's r0 argument come last; a void one does not. A GBA cartridge's text drawers (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): with the globals as symbols too, functions of 98 and 130 instructions are exact.",
+  "families": [
+    "thumb_work_ram_thunk_call_long_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 21,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8}|_call_via_(?:r\\d+|sl|fp)(?:_[0-9A-F]{8})?)(?P<args>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<s>r[0-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[]|\\[(?!(?P=s)\\b)|\\n(?!bl |ldr (?P=s)\\b|ldrh (?P=s)\\b|ldrb (?P=s)\\b|movs (?P=s)\\b|mov (?P=s)\\b|adds (?P=s)\\b|subs (?P=s)\\b|lsls (?P=s)\\b|lsrs (?P=s)\\b))*?\\nmov (?:r8|r9|sb|r10|sl|r11|fp), (?P=s)$(?:[^\\n]|\\n(?!bl ))*?\\nbl {call}$"
+        }
+      ],
+      "replace": "D_{asm:fn}{args}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8}|_call_via_(?:r\\d+|sl|fp)(?:_[0-9A-F]{8})?)(?P<args>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[]|\\[(?!(?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl {call}$"
+        }
+      ],
+      "replace": "D_{asm:fn}{args}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:fn}\\s*\\(",
+    "text": "extern s32 D_{asm:fn}() __attribute__((long_call));\n"
+  },
+  "children": {
+    "all": "thumb_work_ram_thunk_call_long_call"
+  }
+}
