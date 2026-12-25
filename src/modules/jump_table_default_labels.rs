@@ -11,7 +11,13 @@
 //! A Thumb switch with no `default:` gets them as an empty arm at its end (`case 1: break;`): with four of the five values
 //! of a table from 0 to 4 named, agbcc writes compares (a 930-line GBA text page, 18145 -> 0).
 //! A draft that keeps the subtraction in the `switch` (`switch (t - 0x3C)` with cases from 0) has its labels from zero:
-//! a 102-instruction tile lookup (agbcc -mthumb-interwork -O2), 7795 -> 3085.
+//! a 102-instruction tile lookup (agbcc -mthumb-interwork -O2), 7795 -> 3085. So has one that names the difference
+//! first (`t = key - 0x21; switch (t)`).
+//!
+//! `jump_table_join_cases`: a value the table sends neither to the default nor where any named case goes. m2c leaves out
+//! a case with no code of its own (`case 20: break;`, its entry is the code after the switch), and with four labels left
+//! GCC writes compares and no table, so every row behind it moves: a 358-instruction GBA text editor (GCC 3.0 -O2),
+//! 16480 -> 9345. Written as an empty case, and as a `goto` to each label outside the switch its arms already leave for.
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
@@ -20,7 +26,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "jump_table_default_labels",
-    families: &["jump_table_default_labels"],
+    families: &["jump_table_default_labels", "jump_table_join_cases"],
     needs: &["source", "name", "asm"],
     order: 176,
     lanes: &["draft", "beam", "local"],
@@ -30,6 +36,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "jump_table_default_labels";
+const JOIN: &str = "jump_table_join_cases";
+/// The labels an arm leaves for that a lost case is sent to, at most.
+const MAX_JOINS: usize = 2;
 
 /// A number, or the address a listing's label is named by (`_080019FC`).
 fn address(word: &str) -> Option<i64> {
@@ -40,8 +49,9 @@ fn address(word: &str) -> Option<i64> {
     }
 }
 
-/// The Thumb jump tables of a listing: the lowest case value, and whether each entry is the default's address.
-fn thumb_tables(asm: &str) -> Vec<(i64, Vec<bool>)> {
+/// The Thumb jump tables of a listing: the lowest case value, the default's address, each entry's, and the places
+/// branches go to: code an arm leaves for.
+fn thumb_tables(asm: &str) -> (Vec<(i64, i64, Vec<i64>)>, Vec<i64>) {
     let mut code: Vec<(String, Vec<String>)> = vec![];
     // the data after each labelled address, byte by byte
     let mut data: Vec<(i64, u8)> = vec![];
@@ -96,16 +106,17 @@ fn thumb_tables(asm: &str) -> Vec<(i64, Vec<bool>)> {
             words.iter().find(|p| p.0 == *named).map(|p| p.1)
         });
         let Some(table) = table.filter(|_| (0..=255).contains(&span)) else { continue };
-        let entries: Option<Vec<bool>> = (0..=span).map(|k| word(table + 4 * k).map(|e| e & !1 == default & !1)).collect();
-        out.extend(entries.map(|e| (low, e)));
+        let entries: Option<Vec<i64>> = (0..=span).map(|k| word(table + 4 * k).map(|e| e & !1)).collect();
+        out.extend(entries.map(|e| (low, default & !1, e)));
     }
-    out
+    let left = code.iter().filter(|(o, _)| o.starts_with('b') && !matches!(o.as_str(), "bl" | "bx" | "blx" | "bic" | "bics")).filter_map(|(_, w)| w.first().and_then(|t| address(t))).collect();
+    (out, left)
 }
 
 /// The children for a Thumb table: the default's values that no case names, written on `default:`, or as an empty arm at
 /// the end of a switch without one (its table sends them past the switch).
 fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) -> Vec<(Text, Text)> {
-    let tables = thumb_tables(&asm.iter().collect::<String>());
+    let (tables, left_for) = thumb_tables(&asm.iter().collect::<String>());
     let mut out: Vec<(Text, Text)> = vec![];
     for (brace, close, inside) in super::switch_empty_case::switches(clean, from, to) {
         let labels: Vec<Option<i64>> = re(r"(?<![\w])case\b([^:;{}]*):")
@@ -119,7 +130,19 @@ fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) 
         let indent_of = |at: usize| clean[line_of(at)..at].iter().take_while(|c| c.is_whitespace()).collect::<String>();
         let head = &clean[brace.saturating_sub(200)..brace];
         let counted_from = re(r"-\s*(\w+)\s*\)\s*\Z").search(head, 0).and_then(|m| address(&head[m[2]?..m[3]?].iter().collect::<String>()));
-        for (low, entries) in &tables {
+        let counted_from = counted_from.or_else(|| {
+            let m = re(r"switch\s*\(\s*([A-Za-z_]\w*)\s*\)\s*\Z").search(head, 0)?;
+            let selector: String = head[m[2]?..m[3]?].iter().collect();
+            // (its last write before the switch)
+            let writes = re(&format!(r"(?<![\w.>])(?:{selector}\s*[-+*/%&|^]?=(?!=)|(?:\+\+|--){selector}\b|{selector}\s*(?:\+\+|--))([^;]*);"));
+            let body = &clean[from..brace];
+            let last = writes.find_all(body).pop()?;
+            let written = &body[last[0]?..last[1]?];
+            let taken = re(&format!(r"\A{selector}\s*=[^;]*-\s*(\w+)\s*\)*\s*;\Z")).search(written, 0)?;
+            address(&written[taken[2]?..taken[3]?].iter().collect::<String>())
+        });
+        for (low, default_at, targets) in &tables {
+            let entries: Vec<bool> = targets.iter().map(|t| t == default_at).collect();
             // m2c writes the subtraction before the table's test into the `switch`, whose cases then count from zero
             let low = if counted_from == Some(*low) { &0 } else { low };
             let held = |v: i64| (*low..low + entries.len() as i64).contains(&v);
@@ -127,7 +150,11 @@ fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) 
             if named.iter().any(|&v| !held(v)) || named.iter().all(|&v| entries[(v - low) as usize]) {
                 continue;
             }
-            let missing: Vec<i64> = (*low..).zip(entries).filter(|(v, d)| **d && !named.contains(v)).map(|(v, _)| v).collect();
+            if counted_from.map_or(true, |c| c == *low || *low == 0) {
+                let lost = lost_values(&named, *low, &entries, targets, &left_for);
+                joins(source, clean, (brace, close), &lost, &mut out);
+            }
+            let missing: Vec<i64> = (*low..).zip(&entries).filter(|(v, d)| **d && !named.contains(v)).map(|(v, _)| v).collect();
             let (at, labels) = match default {
                 Some(at) => (at, missing.iter().map(|v| format!("case {v}:\n{}", indent_of(at))).collect::<String>()),
                 None => {
@@ -142,12 +169,51 @@ fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) 
             let mut child = source.to_vec();
             child.splice(at..at, labels.chars());
             let item = (cs(FAMILY), child);
-            if !missing.is_empty() && !out.contains(&item) && out.len() < 6 {
+            if !missing.is_empty() && !out.contains(&item) && out.len() < 6 + MAX_JOINS + 1 {
                 out.push(item);
             }
         }
     }
     out
+}
+
+/// The values whose entry is neither the default's nor a named case's, when they all go to one place that other code
+/// leaves for too: the code behind the switch. An address only the table names is an arm with code of its own.
+fn lost_values(named: &[i64], low: i64, defaults: &[bool], targets: &[i64], left_for: &[i64]) -> Vec<i64> {
+    let taken: Vec<i64> = named.iter().map(|v| targets[(v - low) as usize]).collect();
+    let lost: Vec<usize> = (0..targets.len()).filter(|&k| !defaults[k] && !taken.contains(&targets[k])).collect();
+    let one_place = lost.iter().all(|&k| targets[k] == targets[lost[0]] && left_for.contains(&targets[k]));
+    if one_place { lost.iter().map(|&k| low + k as i64).collect() } else { vec![] }
+}
+
+/// `lost` as an empty case at the switch's top: one that breaks, and one per label outside the switch that its arms
+/// leave for.
+fn joins(source: &[char], clean: &[char], (brace, close): (usize, usize), lost: &[i64], out: &mut Vec<(Text, Text)>) {
+    if lost.is_empty() {
+        return;
+    }
+    let mut leaves: Vec<String> = vec![];
+    for m in re(r"\bgoto\s+(\w+)\s*;").find_all(&clean[brace..close]) {
+        let label: String = clean[brace + m[2].unwrap()..brace + m[3].unwrap()].iter().collect();
+        let inside = re(&format!(r"(?<!\w){label}\s*:")).search(&clean[brace..close], 0).is_some();
+        if !inside && !leaves.contains(&label) {
+            leaves.push(label);
+        }
+    }
+    let line = clean[..brace].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+    let own_line = clean[brace + 1..close].iter().find(|c| !matches!(c, ' ' | '\t')) == Some(&'\n');
+    let indent: String = clean[line..brace].iter().take_while(|c| c.is_whitespace()).collect();
+    let before = if own_line { format!("\n{indent}") } else { " ".to_string() };
+    let labels: String = lost.iter().map(|v| format!("{before}case {v}:")).collect();
+    let ways = std::iter::once("break;".to_string()).chain(leaves.iter().take(MAX_JOINS).map(|l| format!("goto {l};")));
+    for way in ways {
+        let mut child = source.to_vec();
+        child.splice(brace + 1..brace + 1, format!("{labels} {way}").chars());
+        let item = (cs(JOIN), child);
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
 }
 
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
@@ -285,6 +351,22 @@ mod tests {
         );
         // a value the table sends to an arm of its own is not an empty case
         assert!(run(&src.replace("    case 3:\n        i();\n        break;\n", ""), THUMB).iter().all(|s| !s.contains("case 3:")));
+    }
+
+    #[test]
+    fn a_value_no_arm_takes_is_an_empty_case() {
+        // value 4's entry (0x38) is neither the default's nor one of the two arms'
+        let asm = THUMB.replace(".byte 0x40, 0x00, 0x00, 0x08, 0x34", ".byte 0x30, 0x00, 0x00, 0x08, 0x34").replace(".4byte 0x08000040, 0x08000034", ".4byte 0x08000030, 0x08000034");
+        let asm = format!("{asm}\tb _08000038\n");
+        let src = "s32 f(s32 x) {\n    s32 t;\n    t = x - 1;\n    switch (t) {\n    case 1:\n    case 4:\n        g();\n        goto out;\n    case 0:\n    case 3:\n        i();\n        goto more;\n    default:\n    case 5:\n        goto out;\n    more:\n        j();\n    }\nout:\n    return 0;\n}\n";
+        let got = run(src, &asm);
+        assert_eq!(got, vec![src.replace("switch (t) {", "switch (t) {\n    case 2: break;"), src.replace("switch (t) {", "switch (t) {\n    case 2: goto out;")]);
+        // a selector written again after the subtraction counts from the table's own first value
+        assert!(run(&src.replace("t = x - 1;", "t = x - 1;\n    t = h(t);"), &asm).iter().all(|s| !s.contains("case 2:")));
+        // an address only the table names is a lost arm with code of its own
+        assert!(run(src, asm.trim_end_matches("\tb _08000038\n")).is_empty());
+        // two addresses nobody takes are two lost arms, not one empty case
+        assert!(run(&src.replace("    case 0:\n    case 3:\n        i();\n        goto more;\n", ""), &asm).iter().all(|s| !s.contains("case 2: break")));
     }
 
     #[test]

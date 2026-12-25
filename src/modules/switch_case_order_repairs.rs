@@ -1,6 +1,11 @@
 //! switch_case_order_repairs.py: a switch's arms in the order the game's source had them, and the empty case its compare
 //! tree tests. Public Python-named functions: `variants(source, name, asm='')`. `None` ("ni") where Python raises or
 //! an integer literal passes 127 bits (`int(text, 0)` on a spelling Python rejects, a missing closing brace).
+//!
+//! Each arm of a longer switch is moved to its end too. GCC's cross-jumping (jump.c) compares the code
+//! before each `break`'s jump with the code before the switch's end first, then with the other arms', so which arm stands
+//! last says which arms share a tail and where the shared copy stays (a 600-instruction GBA text editor whose target kept
+//! one of five equal tails apart, GCC 3.0 -O2: 3760 -> 0 with every arm's own C unchanged).
 use super::csource::{blank, find, strip};
 use super::goto_structure_repairs::Arena;
 use super::mips_returns::instructions;
@@ -15,6 +20,8 @@ const FAMILY: &str = "switch_case_order";
 const LOCAL_LABEL_FAMILY: &str = "switch_case_local_label_order";
 const LOWER_EMPTY_FAMILY: &str = "switch_empty_lower_case";
 const LIMIT: usize = 8;
+/// A switch with more arms than this gets no arm-last children (one per arm).
+const LAST_ARMS: usize = 16;
 const NUMBER: &str = r"(?:0[xX][0-9a-fA-F]+|\d+)";
 const LABEL: &str = r"^[ \t]*(?:case\s+([^:]+?)\s*|default\s*):";
 const NAMED_LABEL: &str = r"(?:^|(?<=[;{}:]))\s*([A-Za-z_]\w*)\s*:(?!:)";
@@ -273,6 +280,7 @@ fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text
         jumps.entry(group(&clean, &j, 1).to_vec()).or_default().push(j[0].unwrap());
     }
     let (mut empty, mut labelled, mut result): (Vec<(Text, Text)>, Vec<(usize, bool, Text)>, Vec<(Text, Text)>) = (vec![], vec![], vec![]);
+    let mut last: Vec<Text> = vec![];
     let lower_targets = lower_empty_targets(asm)?;
     let region = &clean[opening..end];
     for hit in finditer(&re(r"\bswitch\s*\("), region, 0, region.len()) {
@@ -298,6 +306,22 @@ fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text
             text.extend_from_slice(slice_from(source, stop));
             if text != source && !result.iter().any(|(_, t)| *t == text) {
                 result.push((cs(FAMILY), text));
+            }
+        }
+        if (4..=LAST_ARMS).contains(&groups.len()) {
+            let first = source[..groups[0].0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            let stop = source[..(body_close - 1).min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            // (an arm on the line of the switch's own braces isn't moved: whole lines are)
+            let whole = strip(slice(&clean, body_open + 1, groups[0].0)).is_empty() && first > body_open && stop >= groups[groups.len() - 1].0;
+            for k in (0..groups.len() - 1).rev().filter(|_| whole) {
+                let mut text = source[..first].to_vec();
+                for i in (0..groups.len()).filter(|&i| i != k).chain([k]) {
+                    text.extend_from_slice(&texts[i]);
+                }
+                text.extend_from_slice(slice_from(source, stop));
+                if !last.contains(&text) {
+                    last.push(text);
+                }
             }
         }
         if groups.len() > 4 {
@@ -370,6 +394,8 @@ fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text
     let mut out: Vec<(Text, Text)> = empty.into_iter().take(3).collect();
     out.extend(choices.into_iter().take(LIMIT).map(|t| (cs(LOCAL_LABEL_FAMILY), t)));
     out.extend(result);
+    let last: Vec<(Text, Text)> = last.into_iter().filter(|t| !out.iter().any(|o| o.1 == *t)).map(|t| (cs(FAMILY), t)).collect();
+    out.extend(last);
     Ok(out)
 }
 
@@ -409,5 +435,18 @@ mod hoisted_order_tests {
         let first: String = out[0].1.iter().collect();
         let at = |s: &str| first.find(s).unwrap();
         assert!(at("case 10") < at("case 30") && at("case 30") < at("case 20") && at("case 20") < at("case 40"));
+    }
+    #[test]
+    fn each_arm_of_a_longer_switch_is_moved_last() {
+        let arm = |v: i32| format!("    case {v}:\n        switch (q) {{\n        case 0:\n            g({v});\n            break;\n        }}\n        break;\n");
+        let build = |order: &[i32]| format!("void f(int x, int q) {{\n    switch (x) {{\n{}    }}\n    h();\n}}\n", order.iter().map(|&v| arm(v)).collect::<String>());
+        let run = |src: &str| -> Vec<(String, String)> {
+            super::variants(&super::cs(src), &super::cs("f"), &[]).unwrap().iter().map(|(f, t)| (f.iter().collect(), t.iter().collect())).collect()
+        };
+        let got: Vec<String> = run(&build(&[1, 2, 3, 4, 5])).into_iter().map(|c| c.1).collect();
+        assert_eq!(got, vec![build(&[1, 2, 3, 5, 4]), build(&[1, 2, 4, 5, 3]), build(&[1, 3, 4, 5, 2]), build(&[2, 3, 4, 5, 1])]);
+        // an arm that falls into the next one keeps its place, and so do all
+        let falls = build(&[1, 2, 3, 4, 5]).replacen("        }\n        break;\n    case 3", "        }\n    case 3", 1);
+        assert!(run(&falls).is_empty());
     }
 }
