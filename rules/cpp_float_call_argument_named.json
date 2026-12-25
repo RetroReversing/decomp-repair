@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "cpp_float_call_argument_named",
+  "description": "A float call written inside a virtual call's argument, `((T *) (p))->v50(f(a, b));`, given a local of its block first: `f32 __value_f = f(a, b); ((T *) (p))->v50(__value_f);`. No instruction changes; NCC gives the block one more home above the temporaries of the inline methods that follow, so every slot below moves by a word. Only for a callee declared `f32`. Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, 26 -> 22, and without it the finished layout stays at 26.",
+  "families": [
+    "cpp_float_call_argument_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>\\(\\(\\w+ \\*\\) [^;{}\\n]*\\)->v[0-9A-F]+\\()(?P<f>@IDENT@)(?P<a>@PARENS@)\\);",
+      "required": true,
+      "replace": "{i}f32 __value_{f} = {f}{a};\n{i}{h}__value_{f});"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bf32(?P<g>[ \\t]+@SAME:f@)(?=[ \\t]*\\()",
+      "required": true,
+      "present": true,
+      "replace": "f32{g}"
+    }
+  ],
+  "children": {
+    "all": "cpp_float_call_argument_named"
+  }
+}

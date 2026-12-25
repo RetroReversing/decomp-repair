@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "cpp_embedded_virtual_call_float_arguments",
+  "description": "A virtual call with float arguments on an object embedded in a record, whose vtable word m2c reads off the record: `t = M2C_FIELD(p, M2C_UNK **, 0x100); M2C_FIELD(t, M2C_UNK (**)(void *, f32), 0x54)(M2C_FIELD(t, s16 *, 0x50) + p + 0x50, x);` as `((__VirtualE_100 *) (p + 0x50))->v50(x);`. The class's pad is the vtable's offset less the object's. cpp_virtual_call_float_arguments does it for an object of its own, cpp_vtable_slot_calls_as_virtual for calls without floats. Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, 1686 -> 1186.",
+  "families": [
+    "cpp_embedded_virtual_call_float_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "children": {
+    "all": "cpp_embedded_virtual_call_float_arguments"
+  },
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), \\w+ \\(\\*\\*\\)\\(void \\*, (?P<ts>f32(?:, (?:f32|s32))*)(?:, void \\*)?\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+), (?P<a>[^;{}\\n]*?)(?:, (?P=t))?\\);",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 256"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{i}((__VirtualE_{v} *) ({o} + 0x{k}))->v{n}({a});",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __VirtualE_{same:v} {\n    u8 pad[0x{same:v} - 0x{same:k}];\n    virtual void v8({same:ts}); virtual void v10({same:ts}); virtual void v18({same:ts}); virtual void v20({same:ts});\n    virtual void v28({same:ts}); virtual void v30({same:ts}); virtual void v38({same:ts}); virtual void v40({same:ts});\n    virtual void v48({same:ts}); virtual void v50({same:ts}); virtual void v58({same:ts}); virtual void v60({same:ts});\n    virtual void v68({same:ts}); virtual void v70({same:ts}); virtual void v78({same:ts}); virtual void v80({same:ts});\n    virtual void v88({same:ts}); virtual void v90({same:ts}); virtual void v98({same:ts}); virtual void vA0({same:ts});\n    virtual void vA8({same:ts}); virtual void vB0({same:ts}); virtual void vB8({same:ts}); virtual void vC0({same:ts});\n    virtual void vC8({same:ts}); virtual void vD0({same:ts}); virtual void vD8({same:ts}); virtual void vE0({same:ts});\n    virtual void vE8({same:ts}); virtual void vF0({same:ts}); virtual void vF8({same:ts}); virtual void v100({same:ts});\n};\n\n{type}",
+      "required": true
+    }
+  ]
+}

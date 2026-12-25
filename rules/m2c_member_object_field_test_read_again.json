@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_member_object_field_test_read_again",
+  "description": "An object read from a member and a field of it, both kept in m2c temporaries for one two-way test and the call in its arm: `t = p->obj; v = t->kind; if ((v == 0) || (v == 1)) { x = f(t);` as `if ((p->obj->kind == 0) || (p->obj->kind == 1)) { x = f(p->obj);`. IDO -O2 keeps the common reads in registers by itself; the named temporaries are coloured differently ($a0/$v0 for the target's $a2/$v1) and lose the argument's `move`. Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, 256 -> 61.",
+  "families": [
+    "m2c_member_object_field_test_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<load>M2C_FIELD\\(\\w+, (?:M2C_UNK|void) \\*\\*, \\w+\\));[ \\t]*\\n[ \\t]*(?P<v>temp_\\w+) = M2C_FIELD\\((?P=t), (?P<ty>[us]\\d+ \\*), (?P<k>\\w+)\\);[ \\t]*\\n[ \\t]*if \\(\\((?P=v) == (?P<a>\\w+)\\) \\|\\| \\((?P=v) == (?P<b>\\w+)\\)\\) \\{\\n(?P<h>[^{};\\n]*[(,] ?)(?P=t)(?=[,)])(?![\\s\\S]*\\b(?:(?P=t)|(?P=v)) = )",
+      "required": true,
+      "replace": "{i}if ((M2C_FIELD({load}, {ty}, {k}) == {a}) || (M2C_FIELD({load}, {ty}, {k}) == {b})) {\n{h}{load}",
+      "must_vanish": [
+        "t",
+        "v"
+      ],
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_object_field_test_read_again"
+  }
+}
