@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "or_condition_flag_materialize",
+  "description": "An `if (A || B) {` whose result the target holds in a register before testing it (`move $s1, $zero; bnez A; ..; bnez B; nop; L: li $s1, 1; M: beqz $s1, ..`), written with the flag the source had: `f = 0; if (A || B) { f = 1; } if (f) {`, an `else` kept as it is. GCC branches straight to the arms from a flat `||`. The mirror of condition_flag_materialize for `&&`; taken only when the target sets a register to 1 and tests that register at the next label. Case: a 208-instruction N64 menu builder (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 5450 -> 4925 alone, 1750 -> 0 as the last edit.",
+  "families": [
+    "or_condition_flag_materialize",
+    "or_condition_flag_materialize_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<c>(?:[^;{}()]|@PARENS@)+?\\|\\|(?:[^;{}()]|@PARENS@)+?)\\s*\\)\\s*\\{(?!\\s*@IDENT@ = 1;\\s*\\}\\s*if\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|li|ori) (?P<f>\\$\\w+), (?:\\$zero, )?(?:0x)?1\\n\\.L\\w+:\\nbeqz (?P=f), "
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\belse|\\))\\s*(?![\\s\\S])"
+          }
+        }
+      ],
+      "declare": "int __or_flag;",
+      "replace": "{lead}__or_flag = 0;\n{lead}if ({c}) {\n{lead}    __or_flag = 1;\n{lead}}\n{lead}if (__or_flag) {"
+    }
+  ],
+  "children": {
+    "all": "or_condition_flag_materialize",
+    "each": {
+      "family": "or_condition_flag_materialize_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
