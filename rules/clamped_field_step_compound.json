@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "clamped_field_step_compound",
+  "description": "A field stepped through a temporary, stored and then clamped through the temporary, `t = p->m + 3; p->m = t; if (t < 0) { p->m = 0; } else if (t >= 0x81) { p->m = 0x80; }`, written on the field throughout: `p->m += 3; if (p->m < 0) .. else if (p->m >= 0x81) ..`. IDO -O2 keeps the sum in a register either way, but as the field's own value it is loaded through a temporary (`lw $t9; addiu $v0, $t9, 3`), where the local takes one register for both (`lw $v0; addiu $v0, $v0, 3`) and moves every later temporary. One-shot fences a search left round the step go too. There is no child when t is read anywhere else. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 200 -> 181, then call_argument_temp_inline 25, unused_result_callee_void 5 and spill_copy_slot_promote 0.",
+  "families": [
+    "clamped_field_step_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ )*(?P<t>@IDENT@) = (?P<l>[^;{}=\\n]+?) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+);(?: \\} while \\(0\\);)*[ \\t]*\\n[ \\t]*(?P=l) = (?P=t);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?P=t)(?P<c1> [<>]=? [^;{}()\\n]+\\) \\{\\s*)(?P=l) = (?P<v1>[^;{}\\n]+;\\s*\\} else if \\()(?P=t)(?P<c2> [<>]=? [^;{}()\\n]+\\) \\{\\s*)(?P=l) = (?P<v2>[^;{}\\n]+;\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$t\\d), .*\\naddiu \\$\\w+, (?P=r), (?:0x)?{k}$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{l} += {k};\n{i}{l}{c1}{l} = {v1}{l}{c2}{l} = {v2}"
+    }
+  ],
+  "children": {
+    "all": "clamped_field_step_compound"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_switch_gap_label_for_table",
+  "description": "An empty case in a gap between two labels of a `switch`, `case 0: X break; case 3:` as `case 0: X break; case 2: break; case 3:`, one child a gap, where the target jumps through a table and ours compares. IDO compares label by label for four labels and uses a table from five, whatever the span, so a four-case switch with gaps needs one more label and any absent value does (all seven choices were exact); `default: break;` does not count. switch_table_density adds labels by GCC's rule (a span over ten times the labels) and finds nothing to add here. Two neighbouring labels have no gap: the duplicate does not compile. Case: an N64 HUD message drawer (146 instructions, ido-5.3 -O2 -mips2): 2740 -> 0 as the last step.",
+  "families": [
+    "ido_switch_gap_label_for_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)case (?P<a>[0-9]+):(?P<arm>(?:(?!\\bcase\\b|\\bdefault\\b)[^{}])*?\\bbreak;[ \\t]*\\n)(?P<in>[ \\t]*)case (?P<b>[0-9]+):",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "asm_matches": "^sltiu \\$at, \\$\\w+, .*\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?jr \\$t\\d$"
+        }
+      ],
+      "replace": "{lead}case {a}:{arm}{in}case {=b - 1}:\n{in}    break;\n{in}case {b}:"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_switch_gap_label_for_table",
+      "when_sites_over": 0,
+      "max": 6
+    }
+  }
+}

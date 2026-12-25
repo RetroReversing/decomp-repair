@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "switch_case_past_guard_fallthrough",
+  "description": "A `switch` whose table guard stands outside it, `t = E; if (t < 7U) { switch (t) { case 0: .. case 5: X break; case 11: Y break; } }`, where the last case's label is a value the guard never lets in: Y is not dead in the target, it is what the case before it falls into, so `break; case 11:` goes, and with it the guard, which the `switch` makes itself (`sltiu $at, $t6, 7` once). The program changes on purpose: the draft could never run Y. IDO compares label by label for four labels and uses a table from five, so an empty case goes into the gap after the first arm in the same child (taken when the first two labels leave one; the label is the second less one, and a duplicate does not compile). Case: an N64 HUD message drawer (146 instructions, ido-5.3 -O2 -mips2): without the label far worse than the draft, 2395 -> 4495; with it 1949.",
+  "families": [
+    "switch_case_past_guard_fallthrough"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@) < (?P<n>[0-9]+)U?\\) \\{[ \\t]*\\n[ \\t]*switch \\((?P=t)\\) \\{(?P<open>\\s*)case (?P<a>[0-9]+):(?P<arm>(?:(?!\\bcase\\b|\\bdefault\\b)[^{}])*?\\bbreak;[ \\t]*\\n)(?P<in>[ \\t]*)case (?P<b>[0-9]+):(?P<head>@BODY@)\\n[ \\t]*break;[ \\t]*\\n[ \\t]*case (?P<k>[0-9]+):(?P<tail>[^{}]*)\\}[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k",
+            "op": ">=",
+            "than": "n"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "asm_matches": "^sltiu \\$at, \\$\\w+, (?:0x)?{n}\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?jr \\$t\\d$"
+        }
+      ],
+      "replace": "{lead}switch ({t}) {{open}case {a}:{arm}{in}case {=b - 1}:\n{in}    break;\n{in}case {b}:{head}{tail}}"
+    }
+  ],
+  "children": {
+    "all": "switch_case_past_guard_fallthrough"
+  }
+}

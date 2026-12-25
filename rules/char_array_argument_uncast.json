@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "char_array_argument_uncast",
+  "description": "A local character array passed to calls both as itself and cast to a word, `f(sp38, ..); g(x, y, z, (s32) sp38);`, passed as itself everywhere. To IDO -O2 the cast is an expression of its own that every arm shares, so it computes the address once, keeps it over the calls in a frame word and loads it back (`addiu $t8, $sp, 0x38; sw $t8, 0x24($sp)`), where the target builds it at each call (`jal g; addiu $a3, $sp, 0x38`). Every site at once. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1059 -> 200.",
+  "families": [
+    "char_array_argument_uncast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[(,] ?)\\(s32\\) ?(?P<a>sp[0-9A-Fa-f]+)(?P<post>[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:char|u8|s8) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^jal \\S+\\naddiu \\$a[0-3], \\$sp, 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{pre}{a}{post}"
+    }
+  ],
+  "children": {
+    "all": "char_array_argument_uncast"
+  }
+}
