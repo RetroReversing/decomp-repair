@@ -1017,6 +1017,20 @@ fn drop_unread(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
 }
 
 /// `x + 0` and `x * 1`, which carrying a constant leaves behind.
+fn no_shift(e: E, cx: &Cx) -> E {
+    // (i << 16) >> 16
+    if let E::Bin(">>", a, n) = &e {
+        if **n == num(16) && cx.promoted(a).map_or(false, |t| t.base == "s32" && t.ptr == 0) {
+            let l = cx.lin(a);
+            if !l.t.is_empty() && l.c % 65536 == 0 && l.t.iter().all(|t| t.1 % 65536 == 0) {
+                let part = Lin { t: l.t.into_iter().map(|(a, k)| (a, k / 65536)).collect(), c: l.c / 65536 };
+                return cast(Ty::of("s16"), part.show());
+            }
+        }
+    }
+    e
+}
+
 fn no_zero(e: E) -> E {
     match map_kids(e, &mut no_zero) {
         E::Bin("+" | "-", a, b) if *b == num(0) => *a,
@@ -1074,6 +1088,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool) -> (Vec<
     drop_unread(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
     map_body(&mut body, &mut no_zero);
+    map_body(&mut body, &mut |e| no_shift(e, &p.cx));
     sink_starts(&mut body, &p.cx, &p.keep);
     unnest(&mut body);
     sink_starts(&mut body, &p.cx, &p.keep);
