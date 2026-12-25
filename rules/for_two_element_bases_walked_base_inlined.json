@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "for_two_element_bases_walked_base_inlined",
+  "families": [
+    "for_two_element_bases_walked_base_inlined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "for_two_element_bases_walked where the first array's record is a local set just before the loop, `m = b->model; for (i = K; ..; i++) { .. m->arm[i].x .. b->push[i].y .. }`: the walked pointer starts at the member of the expression itself, `pa = &b->model->arm[K];`, and the local goes. Only when every use of the local is taken this way (it is left in no statement). GCC 2.7.2's loop.c combines givs only when one can be written as a constant added to the other: with `base[i].member` each address holds the base register and cse shares one `base + 12 * i` register for the three members, while a walked pointer is a biv, its first member is read through it and the later members' addresses combine into one more register (the target's `addiu $a3, $v0, 0x74; addiu $a2, $v0, 0x7c`, x through one and y/z through the other). Case: the same 227-instruction N64 torque sum (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 10293 -> 4296, then stepped_start_into_for_header 2872 and vector_copy_scale_factor_local 0. With the local kept (the other rule) the same child scores 4821.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pa>@IDENT@) = (?P<src>@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?);\\n[ \\t]*for \\((?P<i>@IDENT@) = (?P<k>\\w+); (?P<cond>[^;{}\\n]+); (?P=i)\\+\\+\\) (?P<open>\\{)(?=(?:(?!\\bfor\\b)[\\s\\S])*?(?<![\\w>.])(?P<a>(?P=pa)->(?P<ma>@IDENT@))\\[(?P=i)\\]\\.)(?=(?:(?!\\bfor\\b)[\\s\\S])*?(?<![\\w>.])(?!(?P=a)\\[)(?P<pb>@IDENT@)->(?P<mb>@IDENT@)\\[(?P=i)\\]\\.)(?P<body>@BODY@)(?P<close>\\})",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "pa",
+            "member": "ma",
+            "type": "(?P<ta>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "pb",
+            "member": "mb",
+            "type": "(?P<tb>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "declare": "{type_of:ta} *__walk_{type_of:ta}_{type_of:tb}_a; {type_of:tb} *__walk_{type_of:ta}_{type_of:tb}_b;",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w>.]){pa}->{ma}\\[{i}\\]\\.",
+          "replace": "__walk_{type_of:ta}_{type_of:tb}_a->"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w>.]){pb}->{mb}\\[{i}\\]\\.",
+          "replace": "__walk_{type_of:ta}_{type_of:tb}_b->"
+        }
+      ],
+      "replace": "{lead}__walk_{type_of:ta}_{type_of:tb}_a = &{src}->{ma}[{k}];\n{lead}__walk_{type_of:ta}_{type_of:tb}_b = &{pb}->{mb}[{k}];\n{lead}for ({i} = {k}; {cond}; {i}++, __walk_{type_of:ta}_{type_of:tb}_a++, __walk_{type_of:ta}_{type_of:tb}_b++) {open}{body}{close}",
+      "must_vanish": [
+        "pa"
+      ],
+      "drop_unused": [
+        "pa"
+      ]
+    }
+  ],
+  "children": {
+    "all": "for_two_element_bases_walked_base_inlined"
+  }
+}
