@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "gba_serial_poll_bytes_for",
+  "description": "m2c's draft of a polled serial reader (`if (!(K & *(u16 *)REG)) { do { } while (!(K & *(u16 *)REG)); }`, the byte stored at 0 and then 1 of a stepped cursor, a shadow halfword masked through a temporary into its port, a counted do loop) as the source had it: `while` polls of a volatile register, `*p++ =`, `SHADOW |= K; PORT = SHADOW;` and a `for`. Together 4730 -> 0 under old_agbcc -O2 (all but the `for` 1715; volatile alone 4110, the polls alone 4430, the shadow update alone 4530, the cursor alone 4275).",
+  "families": [
+    "gba_serial_poll_bytes_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>(?P<neg>!\\(|)(?P<k>0x[0-9A-Fa-f]+) & \\*\\(u16 \\*\\)(?P<reg>0x[0-9A-Fa-f]+)(?P<cl>\\)?))\\) \\{\\s*do \\{\\s*\\} while \\((?P=c)\\);\\s*\\}",
+      "replace": "{lead}while ({neg}{k} & *(volatile u16 *){reg}{cl}) {\n{lead}}"
+    },
+    {
+      "match": "\\*\\(u16 \\*\\)@SAME:reg@",
+      "replace": "*(volatile u16 *){same:reg}",
+      "companion": true
+    },
+    {
+      "match": "^(?P<sl>[ \\t]*)(?P<t>@IDENT@) = (?P<mask>0x[0-9A-Fa-f]+) (?P<op>[|&]) (?P<g>\\*\\(u16 \\*\\)0x[0-9A-Fa-f]+);\\s*(?P=g) = (?P=t);\\s*(?P<d>\\*\\(u16 \\*\\)0x[0-9A-Fa-f]+) = (?P=t);",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{sl}{g} {op}= {mask};\n{sl}{d} = {g};",
+      "drop_unused": [
+        "t"
+      ],
+      "companion": true
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>@IDENT@), s8 \\*, 0\\) = \\(s8\\) (?=(?:(?!\\b(?P=p)\\b)[\\s\\S])*?M2C_FIELD\\((?P=p), s8 \\*, 1\\) = \\(s8\\) (?:(?!\\b(?P=p)\\b)[\\s\\S])*?(?P=p) = (?P=p) \\+ 1 \\+ 1;)",
+      "replace": "*{p}++ = ",
+      "companion": true
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, s8 \\*, 1\\) = \\(s8\\) (?=(?:(?!\\b@SAME:p@\\b)[\\s\\S])*?@SAME:p@ = @SAME:p@ \\+ 1 \\+ 1;)",
+      "replace": "*{same:p}++ = ",
+      "companion": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@ = @SAME:p@ \\+ 1 \\+ 1;[ \\t]*\\n",
+      "replace": "",
+      "companion": true
+    },
+    {
+      "match": "\\bvoid \\*@SAME:p@;",
+      "replace": "u8 *{same:p};",
+      "companion": true
+    },
+    {
+      "match": "^(?P<fl>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*do \\{(?=(?:(?!\\b(?P=i)\\b)[\\s\\S])*?(?P=i) \\+= 1;\\s*\\} while \\((?P=i) <= (?P<n>[0-9]+)\\);)",
+      "replace": "{fl}for ({i} = 0; {i} <= {n}; {i}++) {",
+      "companion": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:i@ \\+= 1;(?P<tail>\\s*\\}) while \\(@SAME:i@ <= @SAME:n@\\);",
+      "replace": "{tail}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "gba_serial_poll_bytes_for"
+  }
+}
