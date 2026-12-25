@@ -18,7 +18,7 @@ const NOT_TYPES: [&str; 11] = ["return", "goto", "else", "case", "do", "break", 
 
 fn line_re() -> Regex {
     re_m(&format!(
-        r"^([ \t]*)((?:(?:unsigned|signed|struct)[ \t]+)*{IDENT}(?:[ \t]+|[ \t]*\*+[ \t]*))({IDENT}(?:[ \t]*,[ \t]*{IDENT})*|{IDENT}[ \t]*=(?!=)[^;{{}}\n]*);[ \t]*\n"
+        r"^([ \t]*)((?:(?:unsigned|signed|struct)[ \t]+)*{IDENT}(?:[ \t]+|[ \t]*\*+[ \t]*))({IDENT}(?:[ \t]*,[ \t]*{IDENT})*|{IDENT}[ \t]*=(?!=)[^;{{}}]*);[ \t]*\n"
     ))
 }
 
@@ -286,5 +286,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merges_floats_whose_initialisers_run_over_lines() {
+        let source = cs("void f(f32 *p) {\n    s32 i;\n    for (i = 0; i < 2; i++) {\n        {\n            f64 dot = p[0] * p[1]\n                + p[2];\n            p[3] = dot;\n        }\n        {\n            f64 side = p[4] * 2.0\n                + p[5];\n            p[6] = side;\n        }\n    }\n}\n");
+        let got = variants(&source, &cs("f")).unwrap();
+        let text: Vec<String> = got.iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(text.iter().any(|t| t.contains("f64 dot;") && t.contains("p[6] = dot;")), "{text:?}");
     }
 }
