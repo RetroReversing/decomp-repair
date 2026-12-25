@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "record_base_below_first_symbol",
+  "description": "An array of records declared at the first symbol the code names, where the target steps that base register down (`addiu $a0, $a0, -K`) before reaching a member: the record starts K bytes earlier. The array moves to the address K below, K bytes of pad move from the record's tail to its head. KMC GCC 2.7.2 -O2, an N64 racing game: 3005 -> 2615 alone, part of a larger match.",
+  "families": [
+    "record_base_below_first_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "typedef struct \\{[ \\t]*\\n(?P<body>[^{}]*\\n)(?P<ind>[ \\t]*)u8 (?P<pad>\\w+)\\[(?P<span>[^\\]\\n]+)\\];[ \\t]*\\n\\}[ \\t]*(?P<t>@IDENT@);(?P<mid>[^#]*?)extern (?P=t) D_(?P<a>[0-9A-F]{8})\\[\\];",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\(D_{a}\\)\\n[^#]*?^addiu (?P=r), (?P=r), -(?P<k>\\d+|0x[0-9A-Fa-f]+)$"
+        }
+      ],
+      "replace": "typedef struct {\n{ind}u8 pad_head[{asm:k}];\n{body}{ind}u8 {pad}[{span} - {asm:k}];\n} {t};{mid}extern {t} D_{=hex(a) - k:08X}[];"
+    },
+    {
+      "match": "\\bD_(?P<a>@SAME:a@)\\b",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\(D_{a}\\)\\n[^#]*?^addiu (?P=r), (?P=r), -(?P<k>\\d+|0x[0-9A-Fa-f]+)$"
+        }
+      ],
+      "replace": "D_{=hex(a) - k:08X}"
+    }
+  ],
+  "children": {
+    "all": "record_base_below_first_symbol"
+  }
+}
