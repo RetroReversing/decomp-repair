@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "m2c_table_callback_after_counter_step",
+  "description": "m2c's callback from a table read into a local above a global's masked step, then called with the step and the global's address: `cb = T[i]; t = (G + 1) & 3; G = t; if (cb != NULL) { cb(t, &G); }`. The two arguments are only what the step left in $a0 and $a1 (the target has a `%hi` alone in $a1 and no `addiu`): `G = (G + 1) & 3; if (T[i] != NULL) { T[i](); }`, the table read in place. Dropping the arguments alone is worse (160 -> 670), both 0. SN GCC 2.8.1 (-G0 -mips3 -O2), a 23-instruction N64 menu step.",
+  "families": ["m2c_table_callback_after_counter_step"],
+  "archs": ["mips"],
+  "order": 75,
+  "gate": [{ "asm_has": ["jalr"] }],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cb>@IDENT@)[ \\t]*=[ \\t]*(?P<table>@IDENT@)\\[(?P<i>@IDENT@)\\];[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<step>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=cb)[ \\t]*!=[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t]*\\{\\s*(?P=cb)\\([ \\t]*(?P=t)[ \\t]*,[ \\t]*&[ \\t]*(?P=g)[ \\t]*\\);",
+      "replace": "{lead}{g} = {step};\n{lead}if ({table}[{i}] != 0) {\n{lead}    ((void (*)(void)) {table}[{i}])();"
+    }
+  ],
+  "children": { "all": "m2c_table_callback_after_counter_step" }
+}
