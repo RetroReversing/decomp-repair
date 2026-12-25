@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_global_read_shared_by_store_and_call",
+  "description": "A byte or word stored through a pointer global at an offset and an index, then the same buffer passed to a call, `*(*(u8 **) A + off + i) = v; f(a, b, c, (s32) (*(u8 **) A + off));`, where the target loads the global once for both (`ldr r3, [r7]; add r1, r8; strb r2, [r3, r1]; ..; add r3, r8; bl`): the store may change the global, so written twice it is read twice. One block-local pointer is read, indexed with the offset added to the index first, and stepped by the offset for the call. A GBA text line printer, one step of its match: 680 -> 200, and 0 once the next line's pointer is also set before the call (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce).",
+  "families": [
+    "thumb_global_read_shared_by_store_and_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\((?P<g>\\*[ \\t]*\\(u8 \\*\\*\\)[ \\t]*\\w+)[ \\t]*\\+[ \\t]*(?P<off>\\w+)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)\\)[ \\t]*=[ \\t]*(?P<v>[^;{}]+);\\s*(?P<call>@IDENT@\\([^;{}]*?)(?P<cast>\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?\\((?P=g)[ \\t]*\\+[ \\t]*(?P=off)\\)[ \\t]*(?P<rest>[^;{}]*;)",
+      "replace": "{lead}{\n{lead}    u8 *__base = {g};\n{lead}    *(__base + ({i} + {off})) = {v};\n{lead}    __base += {off};\n{lead}    {call}{cast}__base{rest}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_read_shared_by_store_and_call"
+  }
+}
