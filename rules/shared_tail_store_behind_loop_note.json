@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "shared_tail_store_behind_loop_note",
+  "description": "`L: S; goto E;` ending one block, entered by one `goto L;` from another: the second block writes S itself and jumps to a new label on `for (;;) { goto E; }`, so jumps are not threaded past the loop note and cross-jumping merges the two tails (SN GCC 2.7.2, 310 -> 0).",
+  "families": ["shared_tail_store_behind_loop_note"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):[ \\t]*\\n(?P<sl>[ \\t]*)(?P<st>[^\\n;{}]*=[^\\n;{}]*;)[ \\t]*\\n[ \\t]*goto (?P<e>@IDENT@);[ \\t]*\\n(?P<mid>(?:(?!\\bgoto (?P=l);)[\\s\\S])*?)^(?P<gl>[ \\t]*)goto (?P=l);(?![\\s\\S]*\\bgoto (?P=l);)",
+      "replace": "{sl}{st}\n{lead}{l}_loop:\n{sl}for (;;) {{\n{sl}    goto {e};\n{sl}}}\n{mid}{gl}{st}\n{gl}goto {l}_loop;"
+    }
+  ],
+  "children": {"all": "shared_tail_store_behind_loop_note"}
+}
