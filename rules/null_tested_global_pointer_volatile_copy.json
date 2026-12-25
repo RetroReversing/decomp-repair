@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "null_tested_global_pointer_volatile_copy",
+  "description": "A global pointer tested for null and then read through, `if (G != 0 && (G->flags & 1)) { rec = G->rec; .. }`, where the target loads it for the test and loads it again for the first read with no store or call between (`lw $v0, %lo(G)($v0); beqz $v0, ..; nop; lui $v1, %hi(G); lw $v1, %lo(G)($v1); lw $v0, 0x0($v1)`): cse would have kept the first load, so the pointer is volatile, and the reads that share the second load go through a local copy taken after the test: `extern T * volatile G;` and `if (G != 0) { T *copy = G; if (copy->flags & 1) { rec = copy->rec; .. } }`. The copy stands for the pointer in the inner test and at its first mention in the block; later mentions stay reads of the global, each loading it again as the target does. A cast at the use (`*(T * volatile *)&G`) builds the address with an `addiu` instead (900 against 645). The listing names globals by address, so the rule cannot tell which pointer reloads: it takes the last such `if` of the function, one a child, and the judge stops the chain at a pointer that is not volatile (365 against 0). Case: a 125-instruction N64 actor flag clearer with six such arms, three of them reloading (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 645 -> 430 -> 215 -> 0.",
+  "families": [
+    "null_tested_global_volatile_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>@IDENT@) != 0 && \\((?P=g)(?P<cond>->[^{}\\n]*?)\\)\\) \\{(?P<b1>[^{}]*?)\\b(?P=g)\\b(?P<b2>@BODY@)\\}(?![\\s\\S]*\\bif \\(@IDENT@ != 0 && \\(@IDENT@->)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<a>\\$\\w+), %lo\\((?P<s>\\w+)\\)\\((?P=a)\\)\\nbeqz (?P=a), [^\\n]+\\n(?:nop\\n)?lui (?P<b>\\$\\w+), %hi\\((?P=s)\\)\\nlw (?P=b), %lo\\((?P=s)\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}if ({g} != 0) {\n{lead}    {type_of:ty}__copy_{g} = {g};\n{lead}    if (__copy_{g}{cond}) {{b1}__copy_{g}{b2}}\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?<!volatile )\\*[ \\t]*@SAME:g@\\b(?=[ \\t]*[,;])",
+      "replace": "* volatile {same:g}"
+    }
+  ],
+  "children": {
+    "all": "null_tested_global_volatile_copy"
+  }
+}
