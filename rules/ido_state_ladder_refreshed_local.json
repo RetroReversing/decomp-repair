@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ido_state_ladder_refreshed_local",
+  "description": "IDO -O2: a halfword state field tested in a row of `if`s, the first with another test in front of it, `if ((a < b) && (p->state == 0)) { .. } if (p->state == 1) { .. } if ((p->state == 1) && c) { .. }`, where the target reads the field before that first test (`lh $v0, K($s0); c.lt.s ..; bc1fl ..; bnel $v0, $zero`) and once more at the end of each block. The source kept it in an `s32` local, read in front of the ladder and again as the last statement of each block that a further test follows: `state = p->state; if ((a < b) && (state == 0)) { ..; state = p->state; } if (state == 1) {`. The local only read in front (one set) leaves a register copy, and refreshed in some of the blocks a copy in each, so every site is one child. The reverse of state_field_local_ladder_reread. Case: a 264-instruction N64 boss-approach update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 1717 -> 712 from the draft, 1000 -> 0 from typed C.",
+  "families": [
+    "ido_state_ladder_refreshed_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "bnez",
+        "bne",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^ {4}if \\((?P<a>\\((?:[^(){};\\n]|@PARENS@)*\\)|[^(){};&|\\n]+) && (?P<o>\\(?)(?P<fld>M2C_FIELD\\(@IDENT@, s16 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\)|\\*\\(s16 \\*\\) ?\\(@IDENT@ \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\)|@IDENT@->@IDENT@) (?P<op>[!=]=) (?P<n>\\d+)(?P<c>\\)?)\\) \\{(?P<b>@BODY@)\\n {4}\\}(?=\\s*?\\n {4}if \\(\\(?(?P=fld) [!=]= )",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto\\b"
+          }
+        },
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\nc\\.\\w+\\.[sd] [^\\n]*\\n(?:nop\\n)?bc1[tf]l? [^\\n]*\\n(?:[^\\n]*\\n)?b\\w+ (?P=r), "
+        }
+      ],
+      "declare": "s32 __state;",
+      "replace": "    __state = {fld};\n    if ({a} && {o}__state {op} {n}{c}) {{b}\n        __state = {fld};\n    }"
+    },
+    {
+      "match": "^ {4}if \\((?P<o2>\\(?)@SAME:fld@ (?P<t2>[!=]= \\d+[^{};\\n]*)\\) \\{(?P<b2>@BODY@)\\n {4}\\}(?=\\s*?\\n {4}if \\(\\(?@SAME:fld@ [!=]= )",
+      "replace": "    if ({o2}__state {t2}) {{b2}\n        __state = {same:fld};\n    }"
+    },
+    {
+      "match": "^ {4}if \\((?P<o3>\\(?)@SAME:fld@ (?P<t3>[!=]= \\d+[^{};\\n]*)\\) \\{",
+      "replace": "    if ({o3}__state {t3}) {"
+    }
+  ],
+  "children": {
+    "all": "ido_state_ladder_refreshed_local"
+  }
+}
