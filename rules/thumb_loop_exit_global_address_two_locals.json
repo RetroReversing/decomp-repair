@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_exit_global_address_two_locals",
+  "description": "A loop left by a test on a member behind a global pointer, `if (n > G->m) { break; } }`, then an arm whose last call reads the global again and the function's last call after it, `f(.., G->a, ..); } h(G->b, ..);`, where the target loads the global's address once at the loop's exit and copies it (`ldr r0, =G; ldr r1, [r0]; ..; mov r4, r0`), reads through the copy in the arm and copies it back after the call (`mov r0, r4; ldr r3, [r0]`). gcse makes the two registers in GCC 3.0, and in 2.96 when it runs; where another row needs a profile without gcse, two locals do: `g = &G; h = g;` at the exit, `(*h)` in the arm, `g = h;` after its call, `(*g)` in the last one. A lever for judging GCC 3.0 code under 2.96, not the original's C. The 274-instruction list drawer of `thumb_second_loop_frame_address_from_first_loop`, whose flags leave gcse out: 950 -> 0 after that rule, 6450 -> 5670 alone.",
+  "families": [
+    "thumb_loop_exit_global_address_two_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<a>[^;{}()]*?)\\b(?P<g>@IDENT@)->(?P<m>@IDENT@)[ \\t]*\\)[ \\t]*\\{(?P<brk>\\s*break;\\s*\\}\\s*\\})(?=\\s*if\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<ptr>[\\w ]+ \\*)"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<hi>r[4-7]), (?P<lo>r[0-3]), #(?:0x)?0\\n[\\s\\S]*?^adds (?P=lo), (?P=hi), #(?:0x)?0$"
+        }
+      ],
+      "declare": "{type_of:ptr}*__exit_{g}, **__kept_{g};",
+      "replace": "{lead}__exit_{g} = &{g};\n{lead}__kept_{g} = __exit_{g};\n{lead}if ({a}(*__exit_{g})->{m}) {{brk}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@[ \\t]*\\([^;{}]*?)\\b@SAME:g@->(?P<q>[^;{}]*;)(?P<end>\\s*\\})(?P<r>\\s*@IDENT@[ \\t]*\\([^;{}]*?)\\b@SAME:g@->(?P<s>[^;{}]*;)(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{lead}{p}(*__kept_{same:g})->{q}\n{lead}__exit_{same:g} = __kept_{same:g};{end}{r}(*__exit_{same:g})->{s}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_exit_global_address_two_locals",
+    "require_all_sites": true
+  }
+}
