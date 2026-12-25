@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "sibling_arm_table_pointer_own_locals",
+  "families": [
+    "sibling_arm_table_pointer_own_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A row product and a table pointer that two sibling arms share (`row = line * 80; q = BASE + col; v = *(s16 *) ((u8 *) q + row);` in one arm, the same three statements over another base later), given to the later arm as locals of its own, and in both arms the table pointer as its own statement with the index added at each use: `q = BASE; v = *(s16 *) ((u8 *) (q + col) + row);`. GCC 2.7.2's first scheduling pass raises an instruction that births a pseudo set once, so a row set once in its arm is computed after the table base and stays block-local (`$v0`), while one set in two arms keeps the source's order as a global pseudo; the target has the row first and in `$v0`, which only both halves give. One child: the split alone and the table pointer alone are each worse (515 and 895 from 295 in the case). Case: a 99-instruction N64 track distance lookup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 295 -> 210 when recorded, from where param_mask_halfword_local and address_product_staged_local reach 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<e>[^;\\n]+);\\n[ \\t]*(?P<q>@IDENT@) = (?P<base>[^;\\n]+?) \\+ (?P<i>@IDENT@);\\n(?=[^;\\n]*\\(u8 \\*\\) ?(?P=q) \\+ (?P=r)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{r} = "
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{q} = "
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?P<rt>s32|u32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?P<qt>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:rt} {r}_arm; {type_of:qt}{q}_arm;",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\(u8 \\*\\) ?{q} \\+ {r}\\b",
+          "replace": "(u8 *) ({q}_arm + {i}) + {r}_arm"
+        },
+        {
+          "region": "block",
+          "match": "\\(u8 \\*\\) ?{q}\\b(?! \\+ {r}\\b)",
+          "replace": "(u8 *) ({q}_arm + {i})",
+          "optional": true
+        },
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){r}\\b(?<!\\+ {r})",
+          "replace": "{r}_arm",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{r}_arm = {e};\n{lead}{q}_arm = {base};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<base>[^;\\n]+?) \\+ (?P<i>@IDENT@);\\n(?=[^;\\n]*\\(u8 \\*\\) ?(?P=q) \\+ )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\(u8 \\*\\) ?{q}\\b",
+          "replace": "(u8 *) ({q} + {i})"
+        }
+      ],
+      "replace": "{lead}{q} = {base};\n"
+    }
+  ],
+  "children": {
+    "all": "sibling_arm_table_pointer_own_locals",
+    "require_all_sites": true
+  }
+}
