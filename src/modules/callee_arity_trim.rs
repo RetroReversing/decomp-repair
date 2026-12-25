@@ -2,6 +2,10 @@
 //! leading `float` locals m2c passes from registers an earlier computation left (`$f12`, `$f14`) to a matched callee
 //! whose first parameter is no float, which O32 passes in integer registers: those are dropped, and the local
 //! prototype becomes the definition's parameter list (an N64 terrain query, IDO 7.1: 1806 -> 1366).
+//! And the leading arguments of any call with more arguments than the definition takes, when they are plain names or
+//! literals: m2c passes what an argument register still held (the function's own first parameter in `$a0`) ahead of the
+//! real arguments, `g(a, p->x, q)` for `g(x, q)`. The prototype loses its leading parameters in the same child. A
+//! 155-instruction name-entry handler (SN GCC 2.8.1 -O2), two such callees: 375 -> 165.
 //! Public: [`variants`]`(source, name, callees)` (`callees` defaults to the empty text). Complete for every argument.
 use super::csource::{blank, find, strip};
 use super::integer_repair_support::split_args;
@@ -65,6 +69,11 @@ fn apply(source: &[char], edits: &[Edit]) -> Text {
 }
 
 fn prototypes(clean: &[char], span: (usize, usize), callee: &[char], count: usize) -> Vec<Edit> {
+    prototypes_kept(clean, span, callee, count, false)
+}
+
+/// The edits that leave `count` parameters in every local prototype of `callee`: its first ones, or with `last` its last.
+fn prototypes_kept(clean: &[char], span: (usize, usize), callee: &[char], count: usize, last: bool) -> Vec<Edit> {
     let mut edits = vec![];
     let pat = re_m(&format!(r"^[^\n;{{}}#]*?(?<![\w.>]){}\s*\(((?:[^(){{}};]|\([^(){{}};]*\))*)\)\s*;", e(callee)));
     for hit in finditer(&pat, clean, 0, clean.len()) {
@@ -77,7 +86,13 @@ fn prototypes(clean: &[char], span: (usize, usize), callee: &[char], count: usiz
         if s.is_empty() || s == cs("void").as_slice() || ps.len() <= count || super::pattern_repairs::contains(inner, "...") {
             continue;
         }
-        let text = if count > 0 { slice(inner, 0, ps[count - 1].1).to_vec() } else { cs("void") };
+        let text = if count == 0 {
+            cs("void")
+        } else if last {
+            strip(slice(inner, ps[ps.len() - count].0, inner.len())).to_vec()
+        } else {
+            slice(inner, 0, ps[count - 1].1).to_vec()
+        };
         edits.push((hit[2].unwrap(), hit[3].unwrap(), text));
     }
     edits
@@ -150,6 +165,10 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
     let Some(head) = head else { return vec![] };
     let opening = span.0 + head[1].unwrap() - 1;
     let mut per: Vec<(Text, Vec<Edit>)> = vec![];
+    let mut front: Vec<(Text, Vec<Edit>)> = vec![];
+    let float_local = |name: &[char]| {
+        re_m(&format!(r"^[ \t]*(?:f32|float|f64|double)[ \t]+{}[ \t]*;", e(name))).search(slice(&clean, span.0, span.1), 0).is_some()
+    };
     let call = re(&format!(r"(?<![\w.>])({IDENT})\s*\("));
     let dropped_ok = re(&format!(r"(?:{IDENT}|-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*)\Z"));
     for hit in finditer(&call, &clean, 0, span.1) {
@@ -175,6 +194,20 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
         if args.len() <= count {
             continue;
         }
+        // the extra arguments at the front: what an argument register still held, passed ahead of the real ones
+        let extra = args.len() - count;
+        // (float locals at the front are `leading_floats`' own case, which reads the first parameter's type)
+        let plain = |&(a, b): &(usize, usize)| {
+            let one = strip(&inner[a..b]);
+            dropped_ok.match_at(one, 0).is_some() && !float_local(one)
+        };
+        if count > 0 && args[..extra].iter().all(plain) {
+            if !front.iter().any(|(k, _)| k == callee) {
+                front.push((callee.to_vec(), prototypes_kept(&clean, span, callee, count, true)));
+            }
+            let lead = inner[args[extra].0..].iter().take_while(|c| c.is_whitespace()).count();
+            front.iter_mut().find(|(k, _)| k == callee).unwrap().1.push((hend, hend + args[extra].0 + lead, vec![]));
+        }
         if !args[count..].iter().all(|&(a, b)| dropped_ok.match_at(strip(&inner[a..b]), 0).is_some()) {
             continue;
         }
@@ -192,6 +225,21 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
     for (_, sites) in &per {
         out.push((FAMILY.to_string(), apply(source, sites)));
     }
+    let all: Vec<Edit> = front.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
+    if front.len() > 1 {
+        out.push((FAMILY.to_string(), apply(source, &all)));
+    }
+    for (_, sites) in &front {
+        out.push((FAMILY.to_string(), apply(source, sites)));
+    }
+    let mut seen: Vec<Text> = vec![];
+    out.retain(|(_, child)| {
+        let new = !seen.contains(child);
+        if new {
+            seen.push(child.clone());
+        }
+        new
+    });
     out.truncate(LIMIT);
     out
 }
@@ -211,6 +259,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drops_the_stray_leading_arguments_and_their_prototype_parameters() {
+        let source = cs("void put(void *, void *, void *);\nvoid cut(void *, void *, s32);\n\nvoid f(Rec *arg0) {\n    put(arg0, arg0->name, (u8 *) arg0 + 0x18);\n    cut(arg0, arg0->name, len(arg0->name) - 1);\n}\n");
+        let callees = cs("void put(u8 *dst, u8 *src) {\n}\nvoid cut(u8 *text, s32 at) {\n}\n");
+        let out: Vec<String> = variants(&source, &cs("f"), &callees).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        // both callees in the first child, then each alone
+        assert!(out[0].contains("void put(void *, void *);\nvoid cut(void *, s32);"), "{out:?}");
+        assert!(out[0].contains("    put(arg0->name, (u8 *) arg0 + 0x18);\n    cut(arg0->name, len(arg0->name) - 1);"), "{out:?}");
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert!(out[1].contains("put(arg0->name, ") && out[1].contains("cut(arg0, arg0->name, "), "{out:?}");
+        // a leading argument that is an expression stays, and so does a call that has the definition's count
+        let kept = cs("void put(void *, void *, void *);\n\nvoid f(Rec *arg0) {\n    put(arg0->next, arg0->name, (u8 *) arg0 + 0x18);\n    len(arg0);\n}\n");
+        assert!(variants(&kept, &cs("f"), &cs("void put(u8 *dst, u8 *src) {\n}\ns32 len(u8 *text) {\n}\n")).is_empty());
+    }
 
     #[test]
     fn drops_the_float_locals_before_an_integer_first_parameter() {
