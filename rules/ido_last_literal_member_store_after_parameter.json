@@ -1,0 +1,34 @@
+{
+ "schema": 1,
+ "id": "ido_last_literal_member_store_after_parameter",
+ "description": "Two members of one record stored at the end of a function, a literal and a parameter: m2c lists them in the order of the target's stores, `M2C_FIELD(p, s8 *, 8) = 3; M2C_FIELD(p, u16 *, 0) = (u16) arg1;`. Where the target loads the parameter from its home before it builds the literal (`lw $t3, 0x64($sp); addiu $t4, $zero, 3; sb $t4; sh $t3`), the source stored the parameter first: as1 fills the load's wait with the literal and its store. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 964 -> 749.",
+ "families": [
+  "ido_last_literal_member_store_after_parameter"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 121,
+ "gate": [
+  {
+   "asm_has": [
+    "lw"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<a>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [su]\\d+ \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?:0x[0-9A-Fa-f]+|\\d+)U?;\\n)(?P<b>[ \\t]*M2C_FIELD\\((?P=p), [su]\\d+ \\*, (?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?:\\([su]\\d+\\) )?arg\\d;\\n)(?=[\\s}]*(?![\\s\\S]))",
+   "where": [
+    {
+     "asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-F]+\\(\\$sp\\)\\naddiu (?P<y>\\$\\w+), \\$zero, 0x[0-9A-F]+\\ns[bhw] (?P=y), (?:0x)?{k}\\(\\$\\w+\\)\\ns[bhw] (?P=x), (?:0x)?{m}\\(\\$\\w+\\)$"
+    }
+   ],
+   "replace": "{b}{a}"
+  }
+ ],
+ "children": {
+  "all": "ido_last_literal_member_store_after_parameter",
+  "require_all_sites": true
+ }
+}

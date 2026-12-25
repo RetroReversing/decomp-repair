@@ -1,0 +1,28 @@
+{
+ "schema": 1,
+ "id": "m2c_member_halfword_sum_store_subscript",
+ "description": "A store into a halfword array a record member points at, m2c's sum `*(u16 *)(M2C_FIELD(p, s32 *, K) + (i * 2)) = v;`, written as the array's element, `M2C_FIELD(p, u16 **, K)[i] = v;`. The code of the store is the same, but IDO -O2 gives a byte count used as the index `$t0` as a subscript and `$v0` in the sum. m2c_member_array_store_target_width gives the store its width first; m2c_pointer_table_sum_subscript has the reads of pointer tables. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 44 -> 14.",
+ "families": [
+  "m2c_member_halfword_sum_store_subscript"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 121,
+ "gate": [
+  {
+   "asm_has": [
+    "sh"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\*\\((?P<t>[su]16) \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ \\((?P<i>@IDENT@) \\* 2\\)\\)(?P<e> = )(?!=)",
+   "replace": "M2C_FIELD({p}, {t} **, {k})[{i}]{e}"
+  }
+ ],
+ "children": {
+  "all": "m2c_member_halfword_sum_store_subscript"
+ }
+}

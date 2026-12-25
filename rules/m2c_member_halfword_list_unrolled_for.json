@@ -1,0 +1,49 @@
+{
+ "schema": 1,
+ "id": "m2c_member_halfword_list_unrolled_for",
+ "description": "m2c's draft of a loop IDO -O2 unrolled by four over a list of halfword ids a member points at: `c = 0; if ((s32) n > 0) { r = n & 3; if (r != 0) { o = 0 * 2; do { c += 1; id = *(s32 *)(M2C_FIELD(p, s32 *, K) + o); o += 2; BODY } while (r != c); if (c != n) { goto L; } } else { L: .. four copies .. } }`, written as the loop it was, `for (c = 0; c < n; c++) { id = M2C_FIELD(p, u16 **, K)[c]; BODY }`. Left unrolled, IDO unrolls each copy again. m2c_member_halfword_list_loops_for takes the same list in a loop IDO left whole. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 39693 -> 15427.",
+ "families": [
+  "m2c_member_halfword_list_unrolled_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "lhu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = 0;\\n\\s*if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\s*(?P<r>@IDENT@) = (?P=n) & 3;\\s*if \\((?P=r) != 0\\) \\{\\s*(?P<o>@IDENT@) = 0 \\* 2;\\s*do \\{\\n(?P<i>[ \\t]*)(?P=c) \\+= 1;\\s*(?P<t>@IDENT@) = \\*\\((?:s32|u16) \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P=o)\\);\\s*(?P=o) \\+= 2;\\n(?P<w>[^{}]*?)[ \\t]*\\} while \\((?P=r) != (?P=c)\\);\\s*if \\((?P=c) != (?P=n)\\) \\{\\s*goto (?P<L>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=L):[^{}]*do \\{[^{}]*\\} while \\([^\\n]*\\);\\s*\\}\\n(?P<z>(?:[ \\t]*(?P=c) = 0;\\n)?)[ \\t]*\\}\\n",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "u16"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "w",
+      "word": "{o}"
+     }
+    },
+    {
+     "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlhu \\$\\w+, 0x0\\((?P=a)\\)$"
+    }
+   ],
+   "drop_unused": [
+    "r"
+   ],
+   "replace": "{l}for ({c} = 0; {c} < {n}; {c}++) {\n{i}{t} = M2C_FIELD({p}, u16 **, {k})[{c}];\n{w}{l}}\n{z}"
+  }
+ ],
+ "children": {
+  "all": "m2c_member_halfword_list_unrolled_for",
+  "require_all_sites": true
+ }
+}
