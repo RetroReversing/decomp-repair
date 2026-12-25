@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_two_cursor_loops_one_global_index_for",
+  "description": "m2c's draft of two IDO -O2 counted loops that fill two neighbouring pointer arrays of one global record: a cursor started at the record for each, the first left at `(u32) p < (u32) &D_X`, the second, which stores at offset K, at `q != &D_Y`; both step by the target's bytes, which C scales by four. Written as the two `for` loops with a counter, the elements as subscripts of the record's words. The first loop runs over what lies in front of the second array, K / step passes, and the second as many more as the two end symbols are apart (the record's own symbol may have been renamed, the end symbols are not). m2c_three_table_cursors_end_symbol_for takes one loop over three tables. Case: a 233-instruction N64 set-up of the SDK's audio manager (IDO -O2 -mips2 -G 0 -non_shared; 7.1 and 5.3 agree), two command lists and three task records, 3021 -> 2360; disjoint_local_merge then gives both loops the earlier loop's counter.",
+  "families": [
+    "m2c_two_cursor_loops_one_global_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = &(?P<g>@IDENT@);\\n(?P<mid>(?:(?:(?!\\b(?P=p)\\b)[^;{}\\n])+;\\n)?)[ \\t]*do \\{\\n[ \\t]*(?P=p) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?=[^{}]*\\} while \\(\\(u32\\) (?P=p) < \\(u32\\) &D_(?P<h1>[0-9A-F]{8})\\);\\n[ \\t]*(?P<q>@IDENT@) = &(?P=g);\\n[ \\t]*do \\{[^{}]*?M2C_FIELD\\((?P=q), M2C_UNK \\*\\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\)[^{}]*\\} while \\((?P=q) != &D_(?P<h2>[0-9A-F]{8})\\);)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, %lo\\(D_{h1}\\)$[\\s\\S]*?^sltu \\$at, (?P<c>\\$\\w+), (?P=e)$[\\s\\S]*?^bnel? (?P=c), \\$\\w+, "
+        }
+      ],
+      "declare": "s32 __entry;",
+      "drop_unused": [
+        "p",
+        "q"
+      ],
+      "must_vanish": [
+        "p",
+        "q"
+      ],
+      "replace": "{mid}{l}for (__entry = 0; __entry < {=o / k}; __entry++) {\n"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, M2C_UNK \\*\\*, -@SAME:k@\\)",
+      "replace": "((M2C_UNK **) &{same:g})[__entry]"
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)\\} while \\(\\(u32\\) @SAME:p@ < \\(u32\\) &D_(?P<x1>@SAME:h1@)\\);\\n[ \\t]*@SAME:q@ = &@SAME:g@;\\n[ \\t]*do \\{\\n(?=[^{}]*\\} while \\(@SAME:q@ != &D_(?P<x2>[0-9A-F]{8})\\);)",
+      "replace": "{l3}}\n{l3}for (__entry = 0; __entry < {=(hex(x2) - hex(x1) + {same:o}) / {same:k}}; __entry++) {\n"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:q@, M2C_UNK \\*\\*, @SAME:o@\\)",
+      "replace": "((M2C_UNK **) &{same:g})[__entry + {={same:o} / {same:k}}]"
+    },
+    {
+      "match": "^[ \\t]*@SAME:q@ \\+= @SAME:k@;\\n(?=[^{}]*\\} while)(?!(?:(?!\\bdo\\b|\\} while)[\\s\\S])*M2C_FIELD\\(@SAME:q@,)",
+      "replace": ""
+    },
+    {
+      "match": "\\} while \\(@SAME:q@ != &D_@SAME:h2@\\);",
+      "replace": "}"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_cursor_loops_one_global_index_for",
+    "require_all_sites": true
+  }
+}

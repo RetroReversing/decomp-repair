@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_guarded_row_offset_counter_for",
+  "description": "m2c's draft of an IDO -O2 counted loop over a table of rows whose product strength reduction turned into a byte offset, `c = 0; o = 0; [S;] if (N > 0) { do { .. B + o ..; c += 1; ..; o += K; } while (c < N); }`, where the statement after the loop indexes the table by the counter again, `(c * K)`: the `for` on the counter, every offset written `(c * K)`. That read after the loop is what tells the two apart: without it the offset may be the program's own (three matched pool initialisers of the same game got worse or no better). guarded_offset_cursor_index_for takes a guard of `!= 0` and one element read at the head of the body. Case: a 233-instruction N64 set-up of the SDK's audio manager (IDO -O2 -mips2 -G 0 -non_shared; 7.1 and 5.3 agree), 3966 -> 3021.",
+  "families": [
+    "m2c_ido_guarded_row_offset_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = 0;\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n(?P<mid>(?:(?:(?!\\b(?:(?P=c)|(?P=o))\\b)[^;{}\\n])+;\\n)?)[ \\t]*if \\((?P<b>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*do \\{(?=(?P<body>[^{}]*)\\n[ \\t]*(?P=o) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\} while \\((?P=c) < (?P=b)\\);\\n[ \\t]*\\}\\n(?:[^;{}]*;)?[^;{}]*\\((?P=c) \\* (?P=k)\\))(?=[^{}]*\\n[ \\t]*(?P=c) \\+= 1;\\n(?:(?!\\b(?P=c)\\b)[^{}])*\\} while)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<o>\\$s\\d), (?P=o), {k}$[\\s\\S]*?^slt \\$at, \\$s\\d, \\$\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "o"
+      ],
+      "replace": "{mid}{l}for ({c} = 0; {c} < {b}; {c}++) {"
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ \\+= 1;\\n(?=[^{}]*\\n[ \\t]*@SAME:o@ \\+= @SAME:k@;)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:o@ \\+= @SAME:k@;\\n[ \\t]*\\} while \\([^;{}\\n]*\\);\\n(?P<e>[ \\t]*\\}\\n)",
+      "replace": "{e}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:o@\\b(?! \\+?= )",
+      "replace": "({same:c} * {same:k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_guarded_row_offset_counter_for"
+  }
+}

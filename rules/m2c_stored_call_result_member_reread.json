@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_stored_call_result_member_reread",
+  "description": "m2c's local for a call's result that is stored to a word member and read once more in the first of several arms, `t = f(..); p->m = t; if (a) { x = (f32) t ..; } else if (b) { x = (f32) p->m ..; }`, written as the source had it, the call stored straight to the member and the member read in every arm (IDO -O2 forwards $v0 to the first read by itself; the extra local costs a frame home and a register). Taken only where the target stores $v0 to that offset and loads the same offset back later, and no call or store to the member stands before the local's last read. Case: a 233-instruction N64 set-up of the SDK's audio manager (IDO -O2 -mips2 -G 0 -non_shared; 7.1 and 5.3 agree), 280 -> 5; two other matched functions of the game: 506 -> 226 and 1426 -> 1285 on their drafts.",
+  "families": [
+    "m2c_stored_call_result_member_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>@IDENT@\\([^;{}\\n]*\\));\\n[ \\t]*(?P<m>M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>[su]32) \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)) = (?P=t);\\n(?=(?:(?!(?P=m) = |\\b(?P=p) \\+?= |(?<=\\w)(?<!M2C_FIELD)\\()[\\s\\S])*(?![\\s\\S]*\\b(?P=t)\\b))(?=[^;]*\\b(?P=t)\\b)(?=[\\s\\S]*?(?P=m)(?! =))",
+      "where": [
+        {
+          "asm_matches": "^sw \\$v0, {k}\\((?P<b>\\$\\w+)\\)$[\\s\\S]*?^lw \\$\\w+, {k}\\((?P=b)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{l}{m} = {f};\n"
+    },
+    {
+      "match": "\\b@SAME:t@\\b(?! = |;\\n)",
+      "replace": "{same:m}"
+    }
+  ],
+  "children": {
+    "all": "m2c_stored_call_result_member_reread"
+  }
+}
