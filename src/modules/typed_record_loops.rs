@@ -1513,7 +1513,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let body = loops(&mut p, false, false, false);
     let walked = loops(&mut p, true, true, false);
     let held = loops(&mut p, false, true, false);
-    let elements = loops(&mut p, true, true, true);
+    // without a pointer that walks the third is the second
+    let elements = if walked.0 == held.0 { walked.clone() } else { loops(&mut p, true, true, true) };
     let mut any = false;
     each(&body.0, &mut |s| any |= matches!(s, S::Loop(_)));
     let open = jumps_back(&asm);

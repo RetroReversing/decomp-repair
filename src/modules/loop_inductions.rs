@@ -435,14 +435,20 @@ impl Loops<'_> {
 
     /// Rewrites every loop under `body`, outer ones first.
     pub fn all(&mut self, body: &mut Vec<S>) {
+        let mut live = Live::default();
+        let mut seen = usize::MAX;
         for n in 0..self.left {
-            let live = Live::of(body);
-            self.jumped.clear();
-            each(body, &mut |s| {
-                if let S::Goto(l) = s {
-                    *self.jumped.entry(l.clone()).or_default() += 1;
-                }
-            });
+            if seen != self.changed {
+                // it holds for this very tree
+                live = Live::of(body);
+                seen = self.changed;
+                self.jumped.clear();
+                each(body, &mut |s| {
+                    if let S::Goto(l) = s {
+                        *self.jumped.entry(l.clone()).or_default() += 1;
+                    }
+                });
+            }
             let mut at = n as i64;
             self.list(body, &BTreeMap::new(), &live, &mut at);
             if at >= 0 {
@@ -461,7 +467,11 @@ impl Loops<'_> {
             }
             let mut known = above.clone();
             // what holds before statement k
-            for x in self.cx.vars.keys() {
+            let set = writes(&body[..k]).0;
+            if body[..k].iter().any(|s| matches!(s, S::Label(_) | S::Case(_) | S::Default)) {
+                known.retain(|x, _| set.contains(x));
+            }
+            for x in self.cx.vars.keys().filter(|x| set.contains(*x)) {
                 match reaching(body, k, x, self.cx) {
                     Some(l) => {
                         known.insert(x.clone(), l);
