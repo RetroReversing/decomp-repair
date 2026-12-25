@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "halfword_extern_difference_under_mask_whole_words",
+  "description": "A difference of two `u16` externs named by addresses two bytes into a word, under a mask of at most 16 bits, `((D_8004827A - D_8002340E) + 0x50) & 0xFFF0`: on a big-endian target those are the low halves of the words at `D_80048278` and `D_8002340C`, and the source read the words whole and let the mask narrow them (`lw`, not `lhu`). The words are declared `extern u32` above the function, and a low-half view of a word stored beside it, `(s16) (((__repair_view2_u16 *)&N)->field)`, is `N` again. Only for big-endian MIPS: on a little-endian target the child reads the other half and the judge refuses it. Case: an N64 audio frame function (SN GCC 2.7.2 -O2 -G0 -mips3), 1105 -> 685 after `reused_index_element_pointers_subscripts`; alone on the untouched draft it is worse (1820 -> 2450).",
+  "families": [
+    "halfword_extern_difference_under_mask_whole_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(\\((?P<h1>D_(?P<a>8[0-9A-F]{6}[26AE])) - (?P<h2>D_(?P<b>8[0-9A-F]{6}[26AE]))\\) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) & (?P<m>0x[0-9A-Fa-f]{1,4})\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "h1",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h2",
+            "type": "u16|unsigned short"
+          }
+        }
+      ],
+      "declare_above": "extern u32 D_{=hex(a) - 2:08X}; extern u32 D_{=hex(b) - 2:08X};",
+      "replace": "((D_{=hex(a) - 2:08X} - D_{=hex(b) - 2:08X}) + {k}) & {m}"
+    },
+    {
+      "match": "\\(s16\\) \\(\\(\\(__repair_view2_u16 \\*\\)&(?P<n>@IDENT@)\\)->field\\)",
+      "companion": true,
+      "replace": "{n}"
+    }
+  ],
+  "children": {
+    "all": "halfword_extern_difference_under_mask_whole_words"
+  }
+}

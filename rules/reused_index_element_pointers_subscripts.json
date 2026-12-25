@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "reused_index_element_pointers_subscripts",
+  "description": "m2c's element pointers into two tables at one index, `p = (i * 4) + T1; q = (i * 2) + T2;`, where the index local is then reused for a call's result, `i = f(*p);`: the call's result goes to a local the function no longer needs (`spare_local`), so the index stays the index, and every `*p` and `*q` after it is the subscript, `((s32 *) T1)[i]` and `((s16 *) T2)[i]`; the two pointer locals go. Where the next statements are m2c's narrowed temp stored and compared (`t = E; *q = (s16) t; if ((u32) (s16) t < ..`), the element is stored and read back instead, in the same child: each of these steps alone is flat or worse, so no chain of single steps enters. The source indexed both tables at every site; with element pointers the compiler keeps two addresses in saved registers across the calls. Case: a 194-instruction N64 audio frame function (SN GCC 2.7.2 -O2 -G0 -mips3), 1820 -> 1105; `halfword_extern_difference_under_mask_whole_words` then gives 685.",
+  "families": [
+    "reused_index_element_pointers_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\((?P<i>@IDENT@) \\* 4\\) \\+ (?P<t1>@IDENT@);\\n(?=[ \\t]*@IDENT@ = \\((?P=i) \\* 2\\) \\+ @IDENT@;\\n[ \\t]*(?P=i) = @IDENT@\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>[su]32|int) \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*{p}\\b",
+          "replace": "(({type_of:pt} *) {t1})[{i}]"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@) = \\(@SAME:i@ \\* 2\\) \\+ (?P<t2>@IDENT@);\\n(?P<lead>[ \\t]*)(?P<i2>@SAME:i@) = (?P<f>@IDENT@)(?=\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?P<qt>[su]16|short|unsigned short) \\*"
+          }
+        }
+      ],
+      "spare_local": {
+        "as": "n",
+        "type": "s32|u32|int|void \\*"
+      },
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<zl>[ \\t]*)(?P<zt>@IDENT@) = (?P<ze>[^;{}]+);\\n[ \\t]*\\*{q} = \\(?\\(s16\\) (?P=zt)\\)?;\\n(?P<zm>[ \\t]*if \\(\\(u32\\) )\\(\\(s16\\) (?P=zt)\\)",
+          "replace": "{zl}(({type_of:qt} *) {t2})[{i2}] = {ze};\n{zm}(({type_of:qt} *) {t2})[{i2}]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\*{q}\\b",
+          "replace": "(({type_of:qt} *) {t2})[{i2}]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){i2}\\b",
+          "replace": "{n}"
+        }
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}{n} = {f}"
+    }
+  ],
+  "children": {
+    "all": "reused_index_element_pointers_subscripts",
+    "require_all_sites": true
+  }
+}
