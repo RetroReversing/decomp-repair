@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_arm_scaled_last_store_in_place",
+  "description": "A row of fields scaled in place in both arms of an `if`, whose last store the compiler shared after the join, `if (c) { .. x /= k; t = z / k; y /= k; } else { t = z * m; x *= m; y *= m; } z = t;`, each arm written whole and in order, `x /= k; y /= k; z /= k;`. m2c names the shared store's value and reads it in the middle of the row. The local's own declaration is left to the rules that drop unread scalars. Case: the translation row of a frame matrix in a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 333 -> 136.",
+  "families": [
+    "m2c_arm_scaled_last_store_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "sites": [
+    {
+      "match": "^(?P<p1>(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?)(?P<l1>[ \\t]*)(?P<t>@IDENT@) = (?P<z>[^;{}=\\n]+?) (?P<o1>[-+*/]) (?P<k1>[^;{}\\n]+);\\n(?P<q1>(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?)(?P<e>[ \\t]*\\} else \\{\\n)(?P<p2>(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?)[ \\t]*(?P=t) = (?P=z) (?P<o2>[-+*/]) (?P<k2>[^;{}\\n]+);\\n(?P<q2>(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}=\\n]+ [-+*/]= [^;{}\\n]+;\\n)?)(?P<c>[ \\t]*\\}\\n)[ \\t]*(?P=z) = (?P=t);\\n(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{p1}{q1}{l1}{z} {o1}= {k1};\n{e}{p2}{q2}{l1}{z} {o2}= {k2};\n{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_arm_scaled_last_store_in_place"
+  }
+}

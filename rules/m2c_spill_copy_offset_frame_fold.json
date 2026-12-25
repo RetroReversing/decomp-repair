@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_spill_copy_offset_frame_fold",
+  "description": "Locals m2c names that the source did not have, taken out in one child so that the frame shrinks by all of them: a pointer read once before m2c copies it to its stack home (`temp_v0 = M2C_FIELD(p, s32 **, 8); n = M2C_FIELD(temp_v0, u8 *, 4); sp108 = temp_v0;`, written `sp108 = M2C_FIELD(p, s32 **, 8); n = M2C_FIELD(sp108, u8 *, 4);`), an element's byte offset read twice in one pass (`temp_s5 = i * 0x24;`), and every scalar nothing names. IDO -O2 makes the same instructions either way but gives each declared scalar a frame home, so only stack rows are left and each edit alone scores the same: a greedy search never starts. ido_sp_frame_gaps then places the remaining locals. Runs after the loop is a `for`; m2c_ido_unnamed_temps_frame_fold takes other temporaries the same way. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 33 -> 33, then ido_sp_frame_gaps 0 (without this rule it finds no order).",
+  "families": [
+    "m2c_spill_copy_offset_frame_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);(?P<g1>(?:(?!\\b(?P=t)\\b)[^{}])*)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?P<g2>(?:(?!\\b(?P=t)\\b)[^{}])*;)[ \\t]*\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "g1",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{s}"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {e};{g1}{s}{g2}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>(?P<i>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<m0>(?:(?!\\b(?P=t)\\b|\\b(?:do|while|for|goto|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?P<m1>(?:(?!\\b(?P=t)\\b|\\b(?:do|while|for|goto|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e}){m1}({e})"
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]*\\**(?P<t>temp_\\w+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=t) = (?:[^;{}\\n]+);(?:(?:(?!\\b(?P=t)\\b)[^{}])*)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?:(?:(?!\\b(?P=t)\\b)[^{}])*;)[ \\t]*\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);(?![\\s\\S]*\\b(?P=t)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]*\\**(?P<t>temp_\\w+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=t) = (?:(?P<i>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?:(?:(?!\\b(?P=t)\\b|\\b(?:do|while|for|goto|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?:(?:(?!\\b(?P=t)\\b|\\b(?:do|while|for|goto|case|default)\\b|\\b(?P=i) [-+]?= |\\b(?P=i)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=i)\\b)[^\\0])*?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?![\\s\\S]*\\b(?P=t)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]*\\**(?P<t>(?:unset|temp|var)_\\w+);[ \\t]*\\n(?![\\s\\S]*\\b(?P=t)\\b)(?=[\\s\\S]*?^[ \\t]*(?:sp[0-9A-F]+ = (?P<c>temp_\\w+);(?![\\s\\S]*\\b(?P=c)\\b)|temp_\\w+ = @IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+);))",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_spill_copy_offset_frame_fold"
+  }
+}

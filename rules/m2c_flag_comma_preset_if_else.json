@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_comma_preset_if_else",
+  "description": "A flag m2c presets in a comma between the two tests that clear it, `if ((A) || (v = 1, (B))) { v = 0; }`, written as the two arms the source had: `if ((A) || (B)) { v = 0; } else { v = 1; }`. m2c puts the preset where the compiler moved the `else` arm's constant (a branch slot or the line before the second test). The second test must not name the flag. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 1293 -> 333.",
+  "families": [
+    "m2c_flag_comma_preset_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 117,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>[^;{}\\n]+?) \\|\\| \\((?P<v>@IDENT@) = (?P<k>-?\\w+), (?P<b>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+)\\)\\) \\{\\n[ \\t]*(?P=v) = (?P<z>-?\\w+);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{l}if ({a} || {b}) {\n{l}    {v} = {z};\n{l}} else {\n{l}    {v} = {k};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_comma_preset_if_else"
+  }
+}

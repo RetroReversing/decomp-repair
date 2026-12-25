@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_skip_arm_for_guard_break",
+  "description": "m2c's goto form of a counted loop that skips some elements and leaves at the last one: `i = 0; if (n > 0) { loop_2: PRE if ((f != 0) || !(C)) { BODY if (i == LAST) { } else { REST goto block_18; } } else { block_18: i += 1; if (i < n) { goto loop_2; } } i = 0; }`, written as the loop it was, `for (i = 0; i < n; i++) { PRE if ((f == 0) && (C)) { continue; } BODY if (i == LAST) { break; } REST }`, then `i = 0;` for the walk after it. The label sits inside the skipping arm, so the loop rules that look for a label between statements never take it. A test of another shape stays an `if` round the body; IDO -O2 then lacks the `bnel` that steps the counter in its slot, so the guard is offered wherever the test has the flag form. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 6146 -> 2554.",
+  "families": [
+    "m2c_goto_loop_skip_arm_for_guard_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{\\n(?P<lab>loop_\\d+):\\n(?P<pre>(?:(?!\\b(?:(?P=lab)|continue|break|goto|case)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^\\0])*?)[ \\t]*if \\(\\((?P<f>@IDENT@) != 0\\) \\|\\| !\\((?P<c>[^;{}\\n]+)\\)\\) \\{\\n(?P<body>(?:(?!\\b(?:(?P=lab)|continue|break|goto|case)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^\\0])*?)[ \\t]*if \\((?P<e>\\(?(?P=i) == [^;{}\\n]+)\\) \\{\\s*\\} else \\{\\n(?P<rest>(?:(?!\\b(?:(?P=lab)|continue|break|goto|case)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^\\0])*?)[ \\t]*goto (?P<b>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=b):\\n[ \\t]*(?P=i) (?:\\+= 1|= (?P=i) \\+ 1);\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=i) = 0;\\n[ \\t]*\\}\\n(?![^\\0]*\\b(?:(?P=lab)|(?P=b))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{pre}{lead}    if (({f} == 0) && ({c})) {\n{lead}        continue;\n{lead}    }\n{body}{lead}    if ({e}) {\n{lead}        break;\n{lead}    }\n{rest}{lead}}\n{lead}{i} = 0;\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{\\n(?P<lab>loop_\\d+):\\n(?P<pre>(?:(?!\\b(?:(?P=lab)|continue|break|goto|case)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^\\0])*?)[ \\t]*if \\((?P<t>[^;{}\\n]+)\\) \\{\\n(?P<body>(?:(?!\\b(?:(?P=lab)|continue|break|goto|case)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^\\0])*?)[ \\t]*if \\((?P<e>\\(?(?P=i) == [^;{}\\n]+)\\) \\{\\s*\\} else \\{\\n(?P<rest>(?:(?!\\b(?:(?P=lab)|continue|break|goto|case)\\b|\\b(?P=i) ?(?:[-+*/|&^]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=i)\\b)[^\\0])*?)[ \\t]*goto (?P<b>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=b):\\n[ \\t]*(?P=i) (?:\\+= 1|= (?P=i) \\+ 1);\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=i) = 0;\\n[ \\t]*\\}\\n(?![^\\0]*\\b(?:(?P=lab)|(?P=b))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{pre}{lead}    if ({t}) {\n{body}{lead}        if ({e}) {\n{lead}            break;\n{lead}        }\n{rest}{lead}    }\n{lead}}\n{lead}{i} = 0;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_skip_arm_for_guard_break"
+  }
+}
