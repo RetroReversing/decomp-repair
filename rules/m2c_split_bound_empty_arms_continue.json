@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_split_bound_empty_arms_continue",
+  "description": "The lone empty statements m2c_split_bound_offset_loop_for leaves in the arms of a ladder of early exits, `for (i = 0; i < N; i++) { p = (i * K) + G; .. if (a) { ; } else { .. if (b) { ; } else { WORK } } }`, written as `continue;`, which they are: each stood where the draft worked out the loop's bound just before its test. Only the arms before an `else` change; the empty statement at a path's end stays. IDO -O2 then gives each guard its own copy of the bound product and a jump to the test. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 11046 -> 5748. A step of its own because the loop rule's other case (a 150-instruction billboard pass) is exact without it: there it scores 160 -> 115 but its other steps then stop at 65.",
+  "families": [
+    "m2c_split_bound_empty_arms_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*);\\n(?=[ \\t]*\\} else\\b)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*for \\((?P<i>\\w+) = 0; (?P=i) < \\w+; (?P=i)\\+\\+\\) \\{\\n[^\\n]*\\n?[^\\n]* = \\((?P=i) \\* \\w+\\) \\+ \\w+;"
+          }
+        }
+      ],
+      "replace": "{l}continue;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_split_bound_empty_arms_continue"
+  }
+}

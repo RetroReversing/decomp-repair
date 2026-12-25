@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_result_two_names_word_local",
+  "description": "The byte result of a call that m2c keeps under two names in each arm, `u8 v; u8 c; if (t) { v = f(a); c = v; } else { v = f(b); c = v; }` (the target copies `$v0` to two registers), then tests and scales one name and passes the other, masked with 0xFF. One word local: `s32 v;`, the copies and the masks gone. Taken only when the first name is set by nothing but calls each followed by the copy, and the second by nothing but the copy. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 3205 -> 2115, 1265 when left out at the end.",
+  "families": [
+    "m2c_byte_result_two_names_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u8 (?P<v>@IDENT@);\\n[ \\t]*u8 (?P<c>@IDENT@);\\n(?=[\\s\\S]*^[ \\t]*(?P=v) = @IDENT@\\([^;\\n]*\\);\\n[ \\t]*(?P=c) = (?P=v);)(?![\\s\\S]*^[ \\t]*(?P=v) = (?!@IDENT@\\([^;\\n]*\\);\\n[ \\t]*(?P=c) = (?P=v);))(?![\\s\\S]*\\b(?P=c) (?:[-+*/|&^]=|= (?!(?P=v);)))",
+      "replace": "{l}s32 {v};\n"
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = @SAME:v@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:v@ & 0xFF\\b",
+      "replace": "{same:v}",
+      "companion": true
+    },
+    {
+      "match": "\\b@SAME:c@\\b",
+      "replace": "{same:v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_result_two_names_word_local",
+    "require_all_sites": false
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_float_member_bound_sum_read_again",
+  "description": "A record's float member held for a sum and a later call, `t = p->r; if (d < (q->f + t)) { .. f(.., t) .. }`, read where it is used, with the sum's operands turned round, `if (d < (p->r + q->f)) { .. f(.., p->r) .. }`. As the plain member read IDO 5.3 -O2 loads the two in the other order, so the written order that gives `lwc1 $ftN, f; add.s $ft, $ftN, $fvN` is the reverse of m2c's. The local costs a frame home. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; the last step, 2 -> 0 together with ido_sp_declaration_order (alone 8).",
+  "families": [
+    "m2c_float_member_bound_sum_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<k>\\w+)\\));\\n[ \\t]*if \\((?P<x>@IDENT@) < \\((?P<o>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<k2>\\w+)\\)) \\+ (?P=t)\\)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$f\\w+), {k}\\(\\$\\w+\\)\\nlwc1 (?P<q>\\$f\\w+), {k2}\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?add\\.s \\$f\\w+, (?P=q), (?P=r)$"
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{l}if ({x} < ({e} + {o})) {"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_member_bound_sum_read_again"
+  }
+}
