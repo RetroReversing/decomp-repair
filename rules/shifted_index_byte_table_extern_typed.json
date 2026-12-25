@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "shifted_index_byte_table_extern_typed",
+  "description": "m2c's read of a table by a narrow index, spelled as shifts on a byte table, `extern u8 D[]; .. v = *(s32 *)(((s32) (x << 0x10) >> 0xE) + D);`, written as the subscript it was with the table declared by its element, `extern s32 D[]; .. v = D[(s16) x];`. The extern's type is what counts: GCC forms the address of a word table before it scales the index, and that of a byte sum after it, so a cast subscript on the u8 table changes nothing. Taken only when every mention of the table in the function is such a read. narrow_shift_table_index writes the cast subscript and leaves the declaration. Case: a 335-instruction N64 menu input handler (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), its last step: 240 -> 0.",
+  "families": [
+    "shifted_index_byte_table_extern_typed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\((?P<t>s32|u32|f32) \\*\\) ?\\(\\(\\(s32\\) \\((?P<x>@IDENT@) << (?:0x10|16)\\) >> (?:0xE|14)\\) \\+ (?P<d>@IDENT@)\\)(?![\\s\\S]*(?<!>> 0xE\\) \\+ )(?<!>> 14\\) \\+ )\\b(?P=d)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u8 \\[\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!>> 0xE\\) \\+ )(?<!>> 14\\) \\+ )\\b{d}\\b"
+          }
+        }
+      ],
+      "replace": "{d}[(s16) {x}]"
+    },
+    {
+      "match": "^extern u8 @SAME:d@\\[\\];",
+      "in": "declarations",
+      "companion": true,
+      "replace": "extern {same:t} {same:d}[];"
+    }
+  ],
+  "children": {
+    "all": "shifted_index_byte_table_extern_typed",
+    "require_all_sites": true
+  }
+}
