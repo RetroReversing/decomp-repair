@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_quotient_and_numerator_unnamed",
+  "description": "A quotient of two float members that m2c names together with its numerator because the target keeps both in registers (`t = M2C_FIELD(p, f32 *, 0x10); q = t / M2C_FIELD(p, f32 *, 0xC); .. 1.0f - (q * 0.5f) .. t > 5.0f .. 2.0f - q`), written out at every read. IDO shares the division itself; the two locals change the order in which its registers are given out over the whole function. Case: a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 8390 -> 5670.",
+  "families": [
+    "m2c_quotient_and_numerator_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>temp_\\w+) = (?P<a>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*(?P<q>temp_\\w+) = (?P=n) / (?P<b>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n",
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "n",
+        "q"
+      ],
+      "where": [
+        {
+          "body_through": {
+            "lacks": "\\b{q} =(?!=)[^\\n]*\\n[\\s\\S]*\\b{q} =(?!=)"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*f32 (?:@SAME:n@|@SAME:q@);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.])@SAME:q@\\b(?! =(?!=))",
+      "replace": "({same:a} / {same:b})",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.])@SAME:n@\\b(?! =(?!=))",
+      "replace": "{same:a}"
+    }
+  ],
+  "children": {
+    "all": "m2c_quotient_and_numerator_unnamed"
+  }
+}

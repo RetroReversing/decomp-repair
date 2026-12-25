@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_float_spill_copy_named_by_slot",
+  "description": "A float local m2c keeps under two names, the register's (`var_ft4`, `temp_ft5`) and the frame slot the target saves it in before a call (`spB0 = var_ft4;`): one name, the slot's, so the copy goes and the frame's layout can be read from the names (ido_sp_declaration_order). One local a time, the last copy first; only a slot that holds nothing else, and not where a `do` loop follows, whose register copy is a web of its own (18124 -> 19035 on a matched colour pass). Case: a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step four times, 3118 -> 127, all of it at the fourth.",
+  "families": [
+    "m2c_float_spill_copy_named_by_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<v>(?:var|temp)_f\\w+);[ \\t]*\\n(?![\\s\\S]*^[ \\t]*do \\{)(?![\\s\\S]*\\b(?P=s) = (?!(?P=v);))(?![\\s\\S]*^[ \\t]*(?P<s2>sp[0-9A-F]+) = (?!(?P=v);)(?P<v2>(?:var|temp)_f\\w+);(?![\\s\\S]*\\b(?P=s2) = (?!(?P=v2);)))",
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "v"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<!f32 )\\b{s}\\b(?! = {v};)"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:v@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:s@ = @SAME:v@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:v@\\b",
+      "replace": "{same:s}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_spill_copy_named_by_slot"
+  }
+}

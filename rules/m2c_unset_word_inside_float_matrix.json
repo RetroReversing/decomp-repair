@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unset_word_inside_float_matrix",
-  "description": "m2c_unset_words_inside_float_matrix with one word: a 4x4 float matrix a callee fills through its address, split by m2c into the slot it passes (`M2C_UNK spBC; .. f(.., &spBC);`) and a single stack word 0x30 to 0x38 bytes above that nothing sets (`s32 spF0; .. if (spF0 > -360.0f)`), which the target reads as a float: one component of the matrix's position. One `f32 spBC[16];`, passed by name, the read its element. That rule needs all three words of the row; as drafted the read converts an unset int. Case: a 302-instruction N64 landing check of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 9944 -> 8004.",
+  "description": "m2c_unset_words_inside_float_matrix with one word: a 4x4 float matrix a callee fills through its address, split by m2c into the slot it passes (`M2C_UNK spBC; .. f(.., &spBC);`) and a single stack word 0x30 to 0x38 bytes above that nothing sets (`s32 spF0; .. if (spF0 > -360.0f)`), which the target reads as a float: one component of the matrix's position. One `f32 spBC[16];`, passed by name, the read its element. That rule needs all three words of the row; as drafted the read converts an unset int. Case: a 302-instruction N64 landing check of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 9944 -> 8004. The slot may also be drafted as one float whose address is passed (`f32 sp6C; .. f(&sp6C);`, a callee known to take a `float *`): a 453-instruction path-following actor update, where the matrix is needed before the later steps of its chain, 8230 -> 8390 as a single step and to 0 with them; on six matched functions of the same game it gave 1541 -> 1027, 1273 -> 867, 3986 -> 3546, 2706 -> 2423, 6722 -> 6527 and one unchanged.",
   "families": [
     "m2c_unset_word_inside_float_matrix"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+);[ \\t]*\\n(?P<mid>(?:(?!M2C_UNK sp)[^{}])*?)^(?P<lead>[ \\t]*)M2C_UNK sp(?P<lo>[0-9A-F]+);",
+      "match": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+);[ \\t]*\\n(?P<mid>(?:(?!M2C_UNK sp)[^{}])*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32(?= sp(?P<at0>[0-9A-F]+);[^\\0]*?&sp(?P=at0)\\b)) sp(?P<lo>[0-9A-F]+);",
       "where": [
         {
           "number_holds": "hex(x) - hex(lo) >= 48 && hex(x) - hex(lo) <= 56"

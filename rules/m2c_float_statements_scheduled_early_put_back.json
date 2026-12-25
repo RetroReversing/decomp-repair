@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_float_statements_scheduled_early_put_back",
+  "description": "Two float statements that the scheduler moved up and m2c writes where the instruction stands: a word of the frame loaded before a test and only compared inside its arm (`v = sp6C[14]; if (c) { if (v < ..`) goes back into the arm, and a zeroed frame word between the second and third of three neighbouring members read in a row (`a = p->x; b = p->y; d = 0.0f; c = p->z;`) goes after the third. Case: a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 4441 -> 3118.",
+  "families": [
+    "m2c_float_statements_scheduled_early_put_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>var_\\w+) = (?P<e>sp[0-9A-F]+(?:\\[[^\\]\\n]+\\])?);\\n(?P<mid>(?:(?P=i)[^\\s{}][^;{}\\n]*;\\n)?(?:(?P=i)[^\\s{}][^;{}\\n]*;\\n)?(?P=i)if \\([^\\n]+\\) \\{\\n)(?P<j>[ \\t]*)(?P<test>if \\((?P=v) < )",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{mid}{j}{v} = {e};\n{j}{test}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<x>@IDENT@ = M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, 0x(?P<a>[0-9A-F]+)\\);\\n)[ \\t]*(?P<y>@IDENT@ = M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<b>[0-9A-F]+)\\);\\n)[ \\t]*(?P<o>(?P<s>sp[0-9A-F]+) = 0\\.0f;\\n)[ \\t]*(?P<z>@IDENT@ = M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<c>[0-9A-F]+)\\);\\n)",
+      "where": [
+        {
+          "number_holds": "hex(b) == hex(a) + 4 && hex(c) == hex(b) + 4"
+        }
+      ],
+      "replace": "{i}{x}{i}{y}{i}{z}{i}{o}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_statements_scheduled_early_put_back"
+  }
+}
