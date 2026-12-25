@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "tile_coordinates_beside_halfword_copies",
+  "description": "A tile bounds test and the tile's index, `x = (u32)(arg0 << 0x10) >> 0x13; y = ..; if (x >= WIDTH || y >= HEIGHT) ..; cell = (u16)(x + y * WIDTH);` as m2c writes the shift pair of a `u16` pixel coordinate divided by eight, with a halfword copy of each tile coordinate for the index and the first comparison made on halfwords: `x = arg0 >> 3; x_low = x; .. if ((u16) (arg0 >> 3) >= WIDTH ..) .. (u16) (x_low + y_low * WIDTH)`. The target keeps one register for the word and one for its copy (`lsrs r2, r0, #0x13; adds r6, r2, #0`), and compares a halfword so that the width stays one for the product, whose operands trade places otherwise. Each half of it alone is worse than both. The values are the same: a halfword over eight is a halfword. Taken only where the target copies two such shifted registers. Cases: two tile lookups of a GBA game, agbcc -mthumb-interwork -O2: a 102-instruction one 2075 -> 0 once its records and tables are declared (3085 -> 2070 before that), and m2c's draft of the other 3185 -> 2755.",
+  "families": [
+    "tile_coordinates_beside_halfword_copies"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:u32|unsigned int|unsigned)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x13|19)[ \\t]*;\\s*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:u32|unsigned int|unsigned)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<q>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x13|19)[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u32|unsigned int|unsigned"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "u32|unsigned int|unsigned"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "asm_matches": "^lsrs (?P<a>r\\d), r\\d, #(?:0x13|19)\\nadds r\\d, (?P=a), #0(?:x0)?\\nlsrs (?P<b>r\\d), r\\d, #(?:0x13|19)\\nadds r\\d, (?P=b), #0(?:x0)?$"
+        }
+      ],
+      "declare": "u16 {x}_low, {y}_low;",
+      "replace": "{lead}{x} = {p} >> 3;\n{lead}{x}_low = {x};\n{lead}{y} = {q} >> 3;\n{lead}{y}_low = {y};"
+    },
+    {
+      "match": "\\b(?P<v>@SAME:x@)(?P<o>[ \\t]*(?:>=|<)[ \\t]*(?!<|=))",
+      "required": true,
+      "replace": "(u16) ({same:p} >> 3){o}"
+    },
+    {
+      "match": "\\([ \\t]*u16[ \\t]*\\)[ \\t]*\\([ \\t]*@SAME:x@[ \\t]*\\+[ \\t]*(?P<o>\\(?)[ \\t]*@SAME:y@[ \\t]*\\*",
+      "required": true,
+      "replace": "(u16) ({same:x}_low + {o}{same:y}_low *"
+    }
+  ],
+  "children": {
+    "all": "tile_coordinates_beside_halfword_copies"
+  }
+}
