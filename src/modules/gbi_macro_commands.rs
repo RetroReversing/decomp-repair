@@ -665,6 +665,8 @@ struct Run {
     advances: Vec<(usize, Text, i128)>,
     until: Vec<(Text, usize)>,
     names: BTreeSet<Text>,
+    /// What the cursor held at each read `plan` released from the end of the run (`release_tail_reads`).
+    released: Vec<Base>,
 }
 
 struct Resolved {
@@ -735,7 +737,7 @@ fn plan(clean: &[char], spans: &[Span], cursor: &[char], size: i128, records: &R
                 runs[r].base.push((key, origin));
                 runs[r].statements.push(index);
             } else {
-                runs.push(Run { base: vec![(key, Base::Root)], statements: vec![index], stores: vec![], advances: vec![], until: vec![], names: BTreeSet::from([x.clone()]) });
+                runs.push(Run { base: vec![(key, Base::Root)], statements: vec![index], stores: vec![], advances: vec![], until: vec![], names: BTreeSet::from([x.clone()]), released: vec![] });
             }
             let (r, _) = owner(&runs, &live, &x).unwrap();
             runs[r].names.insert(x);
@@ -785,6 +787,9 @@ fn plan(clean: &[char], spans: &[Span], cursor: &[char], size: i128, records: &R
             last = None;
         }
     }
+    for run in &mut runs {
+        release_tail_reads(run, clean, spans, &read);
+    }
     let mut out = vec![];
     for run in &runs {
         let mut scales = vec![1i128];
@@ -799,6 +804,32 @@ fn plan(clean: &[char], spans: &[Span], cursor: &[char], size: i128, records: &R
         }
     }
     Ok(out)
+}
+
+/// A cursor read after the run's last store and publication that nothing is stored or published through
+/// (`_cur1 = cursor; *out = _cur1;`, the write-back of a function handed a `Gfx **`) is not the run's: it stays where
+/// it is and reads the cursor the packets left, so its local may be used elsewhere. `resolve` checks that the cursor
+/// then held the run's whole length.
+fn release_tail_reads(run: &mut Run, clean: &[char], spans: &[Span], read: &Regex) {
+    loop {
+        let Some(&last) = run.statements.iter().max() else { return };
+        let ends = fm(format!("#{last}"));
+        let Some(at) = run.base.iter().position(|(k, b)| matches!(b, Base::From(..)) && k.ends_with(&ends)) else { return };
+        let key = run.base[at].0.clone();
+        let used = run.stores.iter().any(|((p, _), _)| *p == key) || run.advances.iter().any(|(_, p, _)| *p == key) || run.base.iter().any(|(_, b)| matches!(b, Base::From(p, _) if *p == key));
+        if used || read.match_at(&clean[spans[last].0..spans[last].1], 0).is_none() {
+            return;
+        }
+        let (_, base) = run.base.remove(at);
+        run.statements.retain(|&i| i != last);
+        let name = key[..key.len() - ends.len()].to_vec();
+        let prefix = cat(&[&name, &ch("#")]);
+        if !run.base.iter().any(|(k, _)| k.starts_with(&prefix)) {
+            run.names.remove(&name);
+            run.until.retain(|u| u.0 != name);
+        }
+        run.released.push(base);
+    }
 }
 
 fn call_re() -> Regex {
@@ -821,10 +852,12 @@ fn offset_of(run: &Run, name: &[char], scale: i128, depth: usize) -> Option<i128
 fn resolve(run: &Run, scale: i128) -> Option<Resolved> {
     let mut words: BTreeMap<i128, (usize, Text)> = BTreeMap::new();
     for ((pointer, offset), hits) in &run.stores {
-        if hits.len() != 1 || offset.rem_euclid(4) != 0 {
+        // one literal stored twice into a word (a draft that repeats `g[1].words.w1 = 0;`) is one store, the later one
+        let repeated = hits.len() > 1 && hits.iter().all(|h| h.1 == hits[0].1) && matches!(numeric(&hits[0].1), Ok(Some(_)));
+        if (hits.len() != 1 && !repeated) || offset.rem_euclid(4) != 0 {
             return None;
         }
-        words.insert(offset_of(run, pointer, scale, 0)? + offset, hits[0].clone());
+        words.insert(offset_of(run, pointer, scale, 0)? + offset, hits[hits.len() - 1].clone());
     }
     let mut totals = vec![];
     for (_, p, k) in &run.advances {
@@ -834,6 +867,12 @@ fn resolve(run: &Run, scale: i128) -> Option<Resolved> {
         return None;
     }
     let max = *totals.iter().max().unwrap();
+    for base in &run.released {
+        let Base::From(parent, k) = base else { return None };
+        if offset_of(run, parent, scale, 0)? + k * scale != max {
+            return None;
+        }
+    }
     let count = max.div_euclid(8);
     if max.rem_euclid(8) != 0 || words.len() as i128 != count * 2 || !words.keys().enumerate().all(|(i, k)| *k == i as i128 * 4) || totals.iter().any(|t| t.rem_euclid(8) != 0) {
         return None;
@@ -1230,6 +1269,40 @@ fn changes_cursor(text: &[char], cursor: &[char]) -> bool {
     assign.find_all(text).iter().any(|m| !rstrip(&text[..m[0].unwrap()]).ends_with(&['*']))
 }
 
+/// A run that starts from a pointer the caller handed over, `g = (Gfx *) *arg0; cursor = g + 1;`: the cursor takes the
+/// value first and the local reads it back (`cursor = (Gfx *) *arg0; g = cursor;`), which stores the same words and
+/// gives the run the cursor read `plan` counts from. Only where the next statement to name the local or the cursor
+/// publishes the cursor from that local, with no call, label, jump or brace on the way (a callee could read the cursor).
+fn entry_reads(source: &[char], name: &[char], cursor: &[char]) -> R<Text> {
+    let Some(part) = view(source, name) else { return Ok(source.to_vec()) };
+    let clean = &part.clean;
+    let (start, end) = (part.opening + 1, part.end - 1);
+    let entry = re(&format!(r"({IDENT})\s*=\s*((?:\(\s*{IDENT}\s*\*\s*\)\s*)?\*\s*({IDENT}))\s*;\Z"));
+    let control = re_m(r"\b(?:goto|return|case|default|break|continue|for|while|do|switch|if|else)\b|^\s*\w+\s*:(?!:)");
+    let call = call_re();
+    let spans = statements(clean, start, end);
+    let mut edits: Vec<Edit> = vec![];
+    for (index, &(a, b)) in spans.iter().enumerate() {
+        let text = &clean[a..b];
+        let Some(m) = entry.match_at(text, 0) else { continue };
+        let (local, value, from) = (group(text, &m, 1), group(text, &m, 2), group(text, &m, 3));
+        if local == cursor || from == cursor || from == local {
+            continue;
+        }
+        let named = re(&format!(r"\b(?:{}|{})\b", esc(cursor), esc(local)));
+        let publish = re(&format!(r"{}\s*=\s*{}\s*\+\s*(?:{NUMBER})\s*;\Z", esc(cursor), esc(local)));
+        let Some(&(na, nb)) = spans[index + 1..].iter().find(|&&(c, d)| named.search(&clean[c..d], 0).is_some()) else { continue };
+        let between = &clean[b..na];
+        if publish.match_at(&clean[na..nb], 0).is_none() || between.iter().any(|&x| x == '{' || x == '}') || call.search(between, 0).is_some() || control.search(between, 0).is_some() {
+            continue;
+        }
+        let line = (rfind_to(clean, '\n', a) + 1) as usize;
+        let lead = lead_blank(&clean[line..a]);
+        edits.push((a, b, cat(&[cursor, &ch(" = "), value, &ch(";\n"), lead, local, &ch(" = "), cursor, &ch(";")])));
+    }
+    Ok(edit(source, &edits))
+}
+
 pub(crate) fn explicit_reads(source: &[char], name: &[char], cursor: &[char], kind: &[char]) -> R<Text> {
     let Some(part) = view(source, name) else { return Ok(source.to_vec()) };
     let clean = &part.clean;
@@ -1485,6 +1558,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(Strin
     let mut source = source.to_vec();
     for p in &pointers {
         let cursor = group(head, p, 2);
+        source = entry_reads(&source, name, cursor)?;
         source = distribute(&source, name, cursor, &records)?;
         let armed = arm_stores(&source, name, &records)?;
         source = explicit_reads(&armed, name, cursor, group(head, p, 1))?;
@@ -1794,6 +1868,28 @@ mod tests {
         let text = got.iter().find(|t| t.contains("gDPTileSync(gCursor++)")).expect("a child");
         let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}: {text}"));
         assert!(at("gDPPipeSync(gCursor++)") < at("if (gReady != 0)") && at("if (gReady != 0)") < at("gDPTileSync(gCursor++)"), "{text}");
+    }
+
+    #[test]
+    fn a_run_from_a_pointer_the_caller_handed_over_counts_from_the_cursor() {
+        let source = "typedef union { struct { unsigned int w0; unsigned int w1; } words; long long force_structure_alignment; } Gfx;\nextern Gfx *gCursor;\nvoid f(void **out, s32 a) {\n    Gfx *g;\n\n    g = (Gfx *) *out;\n    gCursor = g + 1;\n    g->words.w0 = 0xE7000000;\n    g->words.w1 = 0;\n}\n";
+        let got = macros(source);
+        assert!(got.iter().any(|t| t.contains("gCursor = (Gfx *) *out;\n    gDPPipeSync(gCursor++);\n}")), "{got:?}");
+        // the write-back a `Gfx **` function ends with reads the cursor after the packets
+        let back = macros(&source.replace("    g->words.w1 = 0;\n}", "    g->words.w1 = 0;\n    *out = gCursor;\n}"));
+        assert!(back.iter().any(|t| t.contains("gDPPipeSync(gCursor++);\n    _cur1 = gCursor;\n    *out = _cur1;\n}")), "{back:?}");
+        // a plain statement may stand before the publication, a call may not
+        assert!(!macros(&source.replace("    gCursor = g + 1;\n", "    a = 1;\n    gCursor = g + 1;\n")).is_empty());
+        assert!(macros(&source.replace("    gCursor = g + 1;\n", "    use(a);\n    gCursor = g + 1;\n")).is_empty());
+    }
+
+    #[test]
+    fn a_literal_stored_twice_into_one_word_is_one_store() {
+        let source = "typedef union { struct { unsigned int w0; unsigned int w1; } words; long long force_structure_alignment; } Gfx;\nextern Gfx *gCursor;\nvoid f(s32 a) {\n    Gfx *g;\n\n    g = gCursor;\n    gCursor = g + 1;\n    g->words.w0 = 0xE7000000;\n    gCursor = g + 2;\n    g[1].words.w0 = 0xE8000000;\n    g->words.w1 = 0;\n    g[1].words.w1 = 0;\n    g->words.w1 = 0;\n}\n";
+        let got = macros(source);
+        assert!(got.iter().any(|t| t.contains("gDPPipeSync(gCursor++);\n    gDPTileSync(gCursor++);")), "{got:?}");
+        // two different values in one word are not one packet
+        assert!(macros(&source.replace("    g[1].words.w1 = 0;\n    g->words.w1 = 0;", "    g[1].words.w1 = 0;\n    g->words.w1 = a;")).is_empty());
     }
 
     #[test]
