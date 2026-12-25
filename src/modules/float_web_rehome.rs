@@ -24,8 +24,17 @@
 //! webs alike.
 //!
 //! A web is the run of a local from a plain assignment at the function's top level (not reading the local) to the next
-//! such assignment. It moves into a local that is not mentioned over it and whose next mention after it, if any, is
-//! again a top-level plain assignment, so neither value is live across the other. Functions with `goto` are skipped.
+//! such assignment. It moves into a local that is not mentioned from its start to its last mention and that is set
+//! again before it is next read, so neither value is live across the other.
+//!
+//! "Set again before it is next read" (`dead_from`) is a plain assignment at the top level, or one inside `if`/`else`
+//! blocks only, when the local's next mention after that block is again such an assignment: a double-precision
+//! routine (SN GCC 2.8.1 `-O2`, 90 -> 20 -> 0) kept two table products in a local whose later value is set inside an
+//! `if`, and they belong in the local of the dot product, which is set again at once and later inside another `if`.
+//! For the same reason a web also ends before such a nested assignment of its own local.
+//!
+//! A `goto` no longer skips the function: the web must end before the first `goto` and the first label, and a label
+//! behind an assignment that is said to come first must be reached only from behind that assignment too.
 
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
@@ -131,9 +140,11 @@ fn address_taken(clean: &[char], lo: usize, l: &Local) -> bool {
 
 /// `name = rhs;` at `at`, as a whole statement at the body's top level, `rhs` not reading `name`.
 fn plain_top_assignment(clean: &[char], at: usize, name: &[char], lo: usize, hi: usize, depth: &[usize]) -> bool {
-    if depth[at - lo] != 0 {
-        return false;
-    }
+    depth[at - lo] == 0 && plain_assignment(clean, at, name, lo, hi)
+}
+
+/// `name = rhs;` at `at`, as a whole statement of a braced block at any depth, `rhs` not reading `name`.
+fn plain_assignment(clean: &[char], at: usize, name: &[char], lo: usize, hi: usize) -> bool {
     match prev_char(clean, at, lo) {
         None | Some(';') | Some('{') | Some('}') => {}
         _ => return false,
@@ -149,13 +160,108 @@ fn plain_top_assignment(clean: &[char], at: usize, name: &[char], lo: usize, hi:
     mentions(clean, name, j + 1, semi).is_empty()
 }
 
+/// The body's braced blocks, labels and `goto`s, by position.
+struct Flow {
+    blocks: Vec<(usize, usize)>,
+    labels: Vec<(usize, Vec<char>)>,
+    gotos: Vec<(usize, Vec<char>)>,
+}
+
+fn word_at(clean: &[char], at: usize, hi: usize) -> Vec<char> {
+    clean[at..hi].iter().copied().take_while(|&c| ident(c)).collect()
+}
+
+fn flow(clean: &[char], lo: usize, hi: usize) -> Flow {
+    let mut out = Flow { blocks: vec![], labels: vec![], gotos: vec![] };
+    let mut open = vec![];
+    for i in lo..hi {
+        if clean[i] == '{' {
+            open.push(i);
+        } else if clean[i] == '}' {
+            if let Some(o) = open.pop() {
+                out.blocks.push((o, i));
+            }
+        }
+    }
+    for m in mentions(clean, &cs("goto"), lo, hi) {
+        let mut j = m + 4;
+        while j < hi && clean[j].is_whitespace() {
+            j += 1;
+        }
+        out.gotos.push((m, word_at(clean, j, hi)));
+    }
+    let mut i = lo;
+    while i < hi {
+        if !ident(clean[i]) || clean[i].is_ascii_digit() || (i > lo && ident(clean[i - 1])) {
+            i += 1;
+            continue;
+        }
+        let word = word_at(clean, i, hi);
+        let mut j = i + word.len();
+        while j < hi && clean[j].is_whitespace() {
+            j += 1;
+        }
+        let starts = matches!(prev_char(clean, i, lo), None | Some(';') | Some('{') | Some('}') | Some(':'));
+        if starts && j < hi && clean[j] == ':' && clean.get(j + 1) != Some(&':') && word != cs("default") {
+            out.labels.push((i, word.clone()));
+        }
+        i += word.len();
+    }
+    out
+}
+
+impl Flow {
+    /// Nothing jumps and nothing is jumped to up to `at`: the code that far runs in the order it is written.
+    fn straight_to(&self, at: usize) -> bool {
+        self.gotos.is_empty() || (self.gotos.iter().all(|g| g.0 > at) && self.labels.iter().all(|l| l.0 > at))
+    }
+
+    /// Every label between `a` and `b` is reached only by `goto`s between them.
+    fn closed(&self, a: usize, b: usize) -> bool {
+        let inside = |p: usize| p > a && p < b;
+        self.labels.iter().filter(|l| inside(l.0)).all(|l| self.gotos.iter().filter(|g| g.1 == l.1).all(|g| inside(g.0)))
+    }
+
+    /// The blocks around `at`, the innermost last.
+    fn around(&self, at: usize) -> Vec<(usize, usize)> {
+        let mut found: Vec<(usize, usize)> = self.blocks.iter().copied().filter(|b| b.0 < at && at < b.1).collect();
+        found.sort();
+        found
+    }
+}
+
+/// The block opened at `open` is the arm of an `if` or an `else`: it runs at most once, after what stands before it.
+fn if_block(clean: &[char], lo: usize, open: usize) -> bool {
+    let from = clean[lo..open].iter().rposition(|&c| c == ';' || c == '{' || c == '}').map(|p| lo + p + 1).unwrap_or(lo);
+    let head: String = clean[from..open].iter().collect();
+    let head = head.trim();
+    head == "else" || ["if", "else if"].iter().any(|k| head.strip_prefix(k).is_some_and(|rest| rest.trim_start().starts_with('(')))
+}
+
+/// The local's value at `from` is never read: it has no mention from there on, or its next one is a plain assignment
+/// that every later read lies behind. That is one at the top level, or one inside `if`/`else` arms only whose block
+/// is followed, for this local, by nothing or by such an assignment again.
+fn dead_from(clean: &[char], lo: usize, hi: usize, jumps: &Flow, name: &[char], all: &[usize], from: usize) -> bool {
+    let mut from = from;
+    loop {
+        let Some(&next) = all.iter().find(|&&m| m >= from) else { return true };
+        if !plain_assignment(clean, next, name, lo, hi) {
+            return false;
+        }
+        let around = jumps.around(next);
+        let Some(&(_, close)) = around.last() else { return jumps.closed(next, hi) };
+        if !around.iter().all(|b| if_block(clean, lo, b.0)) || !jumps.closed(next, close) {
+            return false;
+        }
+        from = close;
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let (lo, hi) = (part.opening + 1, part.end - 1);
-    if mentions(clean, &cs("goto"), lo, hi).len() > 0 {
-        return vec![];
-    }
+    let jumps = flow(clean, lo, hi);
     let mut depth = Vec::with_capacity(hi - lo + 1);
     let mut d = 0usize;
     for &c in &clean[lo..hi] {
@@ -182,25 +288,35 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     for a in &usable {
         let heads: Vec<usize> = a.mentions.iter().copied().filter(|&m| plain_top_assignment(clean, m, &a.name, lo, hi, &depth)).collect();
         for (k, &start) in heads.iter().enumerate() {
-            let stop = heads.get(k + 1).copied().unwrap_or(hi);
+          let top = heads.get(k + 1).copied().unwrap_or(hi);
+          // the web also ends before the first assignment inside `if` arms that every later read lies behind
+          let nested = a.mentions.iter().copied().find(|&m| {
+              m > start && m < top && plain_assignment(clean, m, &a.name, lo, hi) && dead_from(clean, lo, hi, &jumps, &a.name, &a.mentions, m)
+          });
+          for stop in std::iter::once(top).chain(nested) {
             let web: Vec<usize> = a.mentions.iter().copied().filter(|&m| m >= start && m < stop).collect();
             if web.len() == a.mentions.len() {
                 continue; // the whole local: float_local_merge's job
+            }
+            let last_use = *web.last().unwrap();
+            if !jumps.straight_to(last_use) || !dead_from(clean, lo, hi, &jumps, &a.name, &a.mentions, stop) {
+                continue;
             }
             for b in &usable {
                 if b.name == a.name || b.ty != a.ty {
                     continue;
                 }
-                if b.mentions.iter().any(|&m| m >= start && m < stop) {
+                if b.mentions.iter().any(|&m| m >= start && m <= last_use) {
                     continue;
                 }
-                if let Some(&next) = b.mentions.iter().find(|&&m| m >= stop) {
-                    if !plain_top_assignment(clean, next, &b.name, lo, hi, &depth) {
-                        continue;
-                    }
+                if !dead_from(clean, lo, hi, &jumps, &b.name, &b.mentions, last_use) {
+                    continue;
                 }
                 let mut edits: Vec<(usize, usize, Vec<char>)> = web.iter().map(|&m| (m, m + a.name.len(), b.name.clone())).collect();
                 push(edit(source, &edits), &mut out);
+                if !jumps.gotos.is_empty() {
+                    continue; // the merge below reads the function as straight code
+                }
                 // the later float locals that start after the new variable's last use share it too
                 let mut last = b.mentions.iter().copied().chain(web.iter().copied()).max().unwrap_or(start);
                 let mut later: Vec<&&Local> = usable
@@ -223,6 +339,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                     push(edit(source, &edits), &mut out);
                 }
             }
+          }
         }
     }
     out.truncate(LIMIT);
@@ -347,8 +464,67 @@ void f(void *arg0) {
         let src = "void f(s32 x) {\n    f32 t;\n    f32 v;\n\n    t = a();\n    g(t);\n    v = b();\n    if (x) {\n        v = c();\n    }\n    g(v);\n}\n";
         // v has one web only (the conditional store is part of it): nothing to move
         assert!(texts(src).is_empty());
-        let jump = "void f(void) {\n    f32 t;\n    f32 v;\n\n    t = a();\n    g(t);\n    v = b();\n    g(v);\n    v = c();\nL:\n    g(v);\n    goto L;\n}\n";
+        // a label ahead of the web: the jump back to it runs the web again
+        let jump = "void f(void) {\n    f32 t;\n    f32 v;\n\n    t = a();\nL:\n    g(t);\n    v = b();\n    g(v);\n    v = c();\n    g(v);\n    goto L;\n}\n";
         assert!(texts(jump).is_empty());
+        // a label behind the assignment that ends the web, reached from ahead of it
+        let over = "void f(s32 x) {\n    f32 t;\n    f32 v;\n\n    t = a();\n    g(t);\n    v = b();\n    g(v);\n    if (x) {\n        goto L;\n    }\n    v = c();\nL:\n    g(v);\n}\n";
+        assert!(texts(over).is_empty());
+    }
+
+    const NESTED: &str = "\
+void f(s32 x, f64 *p) {
+    f64 d;
+    f64 k;
+    f64 e;
+
+    d = a();
+    g(d);
+    k = p[0] * 2.0;
+    g(k);
+    d = b();
+    g(d);
+    k = p[1] * 2.0;
+    g(k);
+    if (x) {
+        d = c();
+        if (d > 1.0) {
+            e = d;
+            if (e > 2.0) {
+                e = 0.0;
+                goto apply;
+            }
+            g(e);
+        }
+apply:
+        g(d);
+        k = d * 3.0;
+        k += 1.0;
+        g(k);
+    }
+}
+";
+
+    #[test]
+    fn a_web_ends_at_an_assignment_inside_an_if_and_a_goto_behind_it_is_no_obstacle() {
+        let out = texts(NESTED);
+        // the first product: `d` is set again right after it, though the web's next top-level assignment comes later
+        assert!(out.iter().any(|t| t.contains("    d = p[0] * 2.0;\n    g(d);\n    d = b();") && t.contains("    k = p[1] * 2.0;\n    g(k);")), "{out:#?}");
+        // the second: `k` and `d` are both next set inside the `if`, ahead of every later read
+        assert!(out.iter().any(|t| t.contains("    k = p[0] * 2.0;\n    g(k);") && t.contains("    d = p[1] * 2.0;\n    g(d);\n    if (x) {\n        d = c();") && t.contains("        k = d * 3.0;\n        k += 1.0;")), "{out:#?}");
+        // the value `d` holds inside the `if` is read after the label: it never moves into `k`
+        assert!(!out.iter().any(|t| t.contains("k = c();")), "{out:#?}");
+    }
+
+    #[test]
+    fn an_assignment_in_a_loop_or_followed_by_a_read_outside_its_arm_ends_no_web() {
+        let looped = "void f(s32 x) {\n    f32 t;\n    f32 v;\n\n    t = a();\n    g(t);\n    v = b();\n    while (v > 0.0f) {\n        v = c();\n    }\n}\n";
+        assert!(texts(looped).is_empty());
+        let read = "void f(s32 x) {\n    f32 t;\n    f32 v;\n\n    t = a();\n    g(t);\n    v = b();\n    g(v);\n    if (x) {\n        v = c();\n    }\n    g(v);\n}\n";
+        assert!(texts(read).is_empty());
+        // and a home whose value is read again after the arm that sets it is none
+        let home = "void f(s32 x) {\n    f32 t;\n    f32 v;\n\n    t = a();\n    v = b();\n    g(v);\n    v = c();\n    g(v);\n    if (x) {\n        t = d();\n    }\n    g(t);\n}\n";
+        assert!(texts(home).is_empty());
     }
 
     #[test]
