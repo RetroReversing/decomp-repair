@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_default_before_read_table_index_local",
+  "description": "Two small orders a GCC 2.96 target shows: a default set before the read its test uses (`dir = -1; keys = g->keys;`, m2c writes the read first), and a table read's computed index in a local (`i = a * 4 + b; v = T[i];`). A GBA menu step (camelot-gcc): with a record element typed right, 120 -> 0 with both, 60 with either.",
+  "families": [
+    "thumb_default_before_read_table_index_local",
+    "thumb_default_before_read_table_index_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<read>M2C_FIELD@PARENS@|@IDENT@->@IDENT@);\\n[ \\t]*(?P<y>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "read",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}{y} = {k};\n{lead}{x} = {read};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<t>D_[0-9A-F]{8})\\[(?P<i>[^\\]\\[;\\n]*[+*][^\\]\\[;\\n]*)\\];",
+      "replace": "{lead}idx_ = {i};\n{lead}{v} = {t}[idx_];",
+      "declare": "s32 idx_;"
+    }
+  ],
+  "children": {
+    "all": "thumb_default_before_read_table_index_local",
+    "each": {
+      "family": "thumb_default_before_read_table_index_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
