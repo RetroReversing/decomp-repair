@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "two_factor_locals_one_product",
+  "description": "Two float locals set in a row and read only as a product, `a = E1; b = E2; ... (a * b)`, written as one local that holds the product, `a = (E1) * (E2); ... a`. The product alone usually moves nothing; it leaves one local for `disjoint_local_merge` to join with the function's other scratch values, which decides the register all of them share (KMC GCC 2.7.2).",
+  "families": [
+    "two_factor_locals_one_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 700,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<x>[^;=]+);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = (?P<y>[^;=]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float|f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float|f64|double"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{lead}{a} = ({x:strip}) * ({y:strip});",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\(\\s*{a} \\* {b}\\s*\\)",
+          "replace": "{a}"
+        }
+      ],
+      "must_vanish": [
+        "b"
+      ],
+      "drop_unused": [
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "two_factor_locals_one_product"
+  }
+}
