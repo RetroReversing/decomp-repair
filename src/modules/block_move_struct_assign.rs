@@ -267,7 +267,7 @@ fn past(clean: &[char], opening: usize, left: char, right: char) -> Option<usize
 }
 
 /// One copy m2c spelled loosely: the lines it covers, both ends' first addresses, the cursors and the size.
-struct Copy { start: usize, stop: usize, dst: Text, src: Text, dinit: Option<Text>, sinit: Option<Text>, size: i128, tested: bool, after: Text, scratch: Vec<Text> }
+struct Copy { start: usize, stop: usize, dst: Text, src: Text, dinit: Option<Text>, sinit: Option<Text>, size: i128, tested: bool, after: Text, carry: Vec<Text>, scratch: Vec<Text> }
 
 /// A 16-byte loop: the two cursors, how many bytes it moves, where it ends.
 struct Loop { dst: Text, src: Text, bytes: i128, stop: usize, scratch: Vec<Text> }
@@ -277,6 +277,27 @@ fn flat(text: &[char]) -> Vec<Text> {
     let open = super::csource::sub(&re(r"\bwhile\s*\(\s*0\s*\)\s*;|\bdo\b|[{}]"), text, &cs(" "));
     open.split(|&c| c == ';').map(|part| strip(part).to_vec()).filter(|part| !part.is_empty()).collect()
 }
+
+/// A statement in the spellings a search leaves (#1798135562, #1798136292 of the request list), as the `M2C_FIELD` move the
+/// rest reads: the field macro written out (`(*(T *)((s8 *)p + K))`) and a word moved by `__builtin_memcpy`.
+fn normal(statement: &[char]) -> Text {
+    let side = format!(r"\(\s*(?:s8|char)\s*\*\s*\)\s*\(\s*\(\s*(?:s8|char)\s*\*\s*\)\s*\(?\s*({ID})\s*\)?\s*\+\s*({NUM})\s*\)");
+    if let Some(m) = full(&format!(r"__builtin_memcpy\(\s*{side}\s*,\s*{side}\s*,\s*4\s*\)"), statement) {
+        let field = |k: usize| format!("M2C_FIELD({}, s32 *, {})", txt(g(statement, &m, k)), txt(g(statement, &m, k + 1)));
+        return cs(&format!("{} = M2C_UNALIGNED32({})", field(1), field(3)));
+    }
+    let core = format!(r"\*\s*\(\s*(\w+)\s*\*\s*\)\s*\(\s*\(\s*(?:s8|char)\s*\*\s*\)\s*({ID})\s*\+\s*({NUM})\s*\)");
+    let field = |t: &[char], m: &[Option<usize>]| cs(&format!("M2C_FIELD({}, {} *, {})", txt(g(t, m, 2)), txt(g(t, m, 1)), txt(g(t, m, 3))));
+    let text = super::csource::sub_with(&re(&format!(r"(?<!\w)\(\s*{core}\s*\)")), statement, field);
+    super::csource::sub_with(&re(&core), &text, field)
+}
+
+/// `K` of `BASE + K` or `BASE - K`, signed, for a match of `sum()`.
+fn signed(text: &[char], m: &Caps) -> Option<i128> {
+    let k = num(g(text, m, 3)).ok()?;
+    Some(if g(text, m, 2) == ['-'] { -k } else { k })
+}
+fn sum() -> String { format!(r"\(*([^;]*?)([+-])\s*({NUM})\s*\)*") }
 
 /// `M2C_FIELD(d, T *, K) = M2C_FIELD(s, U *, K)`: (d, s, K, width). Under `M2C_UNALIGNED32` it is a word whatever `T` says.
 fn moved(statement: &[char]) -> Option<(Text, Text, i128, i128)> {
@@ -288,7 +309,8 @@ fn moved(statement: &[char]) -> Option<(Text, Text, i128, i128)> {
         "s8" | "u8" | "char" | "M2C_UNK8" => 1,
         "s16" | "u16" | "M2C_UNK16" => 2,
         "s32" | "u32" | "int" | "M2C_UNK" | "M2C_UNK32" => 4,
-        _ => 0,
+        // the word record an earlier repair wrote a run of words as
+        t => t.strip_prefix("__repair_words").and_then(|n| n.parse::<i128>().ok()).filter(|n| (1..=4).contains(n)).map_or(0, |n| 4 * n),
     };
     let width = match m[8].map(|_| txt(g(statement, &m, 4))) {
         Some(t) if t.contains("32") => 4,
@@ -308,23 +330,36 @@ fn set_before(clean: &[char], opening: usize, at: usize, name: &[char]) -> Optio
 
 /// The loop at `at`, where its `do` or its label starts.
 fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<Loop> {
-    let head = re(&format!(r"(?:do|({ID})\s*:)\s*\{{")).match_at(&clean[at..end], 0)?;
-    let open = at + head[1]? - 1;
-    let close = past(clean, open, '{', '}')?;
-    let rest = &clean[close..end];
-    let (left, right, stop) = if head[2].is_none() {
-        let m = re(r"\s*while\s*\(\s*(\w+)\s*!=\s*([^;{}]*)\)\s*;").match_at(rest, 0)?;
-        (g(rest, &m, 1), g(rest, &m, 2), close + m[1]?)
+    let head = re(&format!(r"(?:do\s*\{{|({ID})\s*:(?!:)\s*(\{{)?)")).match_at(&clean[at..end], 0)?;
+    let jump = |label: &[char]| {
+        let label = txt(&escape(label));
+        format!(r"(?<!\w)if\s*\(\s*(\w+)\s*!=\s*([^;{{}}]*)\)\s*(?:\{{\s*goto\s+{label}\s*;\s*\}}|goto\s+{label}\s*;)")
+    };
+    let (body, left, right, stop): (&[char], &[char], &[char], usize) = if head[2].is_some() && head[4].is_none() {
+        // a bare label, as m2c writes it: the loop is the statements up to the jump back
+        let from = at + head[1]?;
+        let rest = &clean[from..end];
+        let m = re(&jump(g(&clean[at..end], &head, 1))).search(rest, 0)?;
+        (&rest[..m[0]?], g(rest, &m, 1), g(rest, &m, 2), from + m[1]?)
     } else {
-        let label = txt(&escape(g(&clean[at..end], &head, 1)));
-        let m = re(&format!(r"\s*if\s*\(\s*(\w+)\s*!=\s*([^;{{}}]*)\)\s*\{{\s*goto\s+{label}\s*;\s*\}}")).match_at(rest, 0)?;
-        (g(rest, &m, 1), g(rest, &m, 2), close + m[1]?)
+        let open = at + head[1]? - 1;
+        let close = past(clean, open, '{', '}')?;
+        let rest = &clean[close..end];
+        let m = if head[2].is_none() {
+            re(r"\s*while\s*\(\s*(\w+)\s*!=\s*([^;{}]*)\)\s*;").match_at(rest, 0)?
+        } else {
+            re(&format!(r"\s*{}", jump(g(&clean[at..end], &head, 1)))).match_at(rest, 0)?
+        };
+        (&clean[open + 1..close - 1], g(rest, &m, 1), g(rest, &m, 2), close + m[1]?)
     };
     let (mut words, mut steps): (Vec<i128>, Vec<(Text, i128)>) = (vec![], vec![]);
     let mut ends: Option<(Text, Text)> = None;
     // a word loaded into a scratch local first and stored from it later in the body
     let (mut staged, mut scratch): (Vec<(Text, Text)>, Vec<Text>) = (vec![], vec![]);
-    for mut statement in flat(&clean[open + 1..close - 1]) {
+    for statement in flat(body) {
+        let mut statement = normal(&statement);
+        // a scratch word declared in the loop's own block goes with the loop
+        if full(&format!(r"(?:M2C_UNK(?:8|16|32)?|[su](?:8|16|32)|int)\s+{ID}"), &statement).is_some() { continue; }
         if let Some(m) = full(&format!(r"({ID})\s*=\s*((?:\(\s*\w+\s*\)\s*)?(?:M2C_UNALIGNED32\(\s*)?M2C_FIELD\([^;]*)"), &statement) {
             staged.push((g(&statement, &m, 1).to_vec(), g(&statement, &m, 2).to_vec()));
             continue;
@@ -335,9 +370,9 @@ fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<L
             statement = [g(&statement, &m, 1), &load].concat();
             scratch.push(word);
         }
-        if let Some((d, s, offset, 4)) = moved(&statement) {
+        if let Some((d, s, offset, width)) = moved(&statement).filter(|x| x.3 % 4 == 0) {
             if !steps.is_empty() || ends.get_or_insert((d.clone(), s.clone())) != &(d, s) { return None; }
-            words.push(offset);
+            words.extend((0..width / 4).map(|k| offset + 4 * k));
         } else {
             let m = full(&format!(r"({ID})\s*\+=\s*({NUM})"), &statement)?;
             steps.push((g(&statement, &m, 1).to_vec(), num(g(&statement, &m, 2)).ok()?));
@@ -351,19 +386,37 @@ fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<L
     if left != &src[..] && left != &dst[..] { return None; }
     let scale = 16 / step(&left.to_vec())?;
     let mut bound = strip(right).to_vec();
-    if full(ID, &bound).is_some() { bound = set_before(clean, opening, at, &bound)?.0; }
-    let m = full(&format!(r"\(*([^;]*?)\+\s*({NUM})\s*\)*"), &bound)?;
-    let mut length = num(g(&bound, &m, 2)).ok()?;
-    // an end written `BASE + K` with the source cursor set to `BASE + C` is `K - C` bytes away, not `K`
+    // the end in a local, which may itself be a copy of another local's value at that point (`e = d;` after `d = b + K;`)
+    let mut seen = at;
+    for _ in 0..3 {
+        if full(ID, &bound).is_none() { break; }
+        let (value, from, _) = set_before(clean, opening, seen, &bound)?;
+        (bound, seen) = (value, from);
+    }
+    let m = full(&sum(), &bound)?;
+    let mut length = signed(&bound, &m)?;
+    // an end written `BASE + K` with the source cursor set to `BASE + C` is `K - C` bytes away, not `K`; both may be
+    // written back from the destination (`s = d - 0x48; e = d - 8;`)
     if let Some((init, ..)) = set_before(clean, opening, at, &src) {
-        if let Some(from) = full(&format!(r"\(*([^;]*?)\+\s*({NUM})\s*\)*"), &init) {
+        if let Some(from) = full(&sum(), &init) {
             if plain(g(&init, &from, 1)) == plain(g(&bound, &m, 1)) {
-                length -= num(g(&init, &from, 2)).ok()?;
+                length -= signed(&init, &from)?;
             }
         }
     }
     let bytes = length * scale;
     (bytes >= 16 && bytes % 16 == 0).then_some(Loop { dst, src, bytes, stop, scratch })
+}
+
+/// Whether `statement` only steps a scalar local of the function that the copy does not use and nothing takes the address of.
+fn local_step(clean: &[char], opening: usize, end: usize, statement: &[char], found: &Loop) -> bool {
+    let Some(m) = full(&format!(r"({ID})\s*[+-]=\s*{NUM}"), statement) else { return false };
+    let name = g(statement, &m, 1);
+    if name == &found.dst[..] || name == &found.src[..] || found.scratch.iter().any(|x| x == name) { return false; }
+    let named = txt(&escape(name));
+    let body = &clean[opening..end];
+    re_m(&format!(r"^[ \t]*(?:M2C_UNK(?:8|16|32)?|[su](?:8|16|32)|int)[ \t]+{named}[ \t]*;")).search(body, 0).is_some()
+        && re(&format!(r"(?&)\s*{named}\b")).search(body, 0).is_none()
 }
 
 /// The block move at `at`: both arms of an alignment test or the one loop, and the words after it.
@@ -400,13 +453,23 @@ fn loose_copy(clean: &[char], opening: usize, at: usize, end: usize) -> Option<C
         (a, stop, false)
     };
     let mut size = found.bytes;
+    // a local's own step that m2c left between the loop and its tail words moves past them
+    let (mut carry, mut waiting, mut read): (Vec<Text>, Option<Text>, usize) = (vec![], None, stop);
     while after.is_empty() {
-        let from = skip(stop);
+        let from = skip(read);
         let Some(semi) = clean[from..end].iter().position(|&c| c == ';').map(|n| from + n) else { break };
-        let Some((d, s, offset, width)) = moved(strip(&clean[from..semi])) else { break };
+        let statement = normal(strip(&clean[from..semi]));
+        let Some((d, s, offset, width)) = moved(&statement) else {
+            if waiting.is_some() || size != found.bytes || !local_step(clean, opening, end, &statement, &found) { break; }
+            waiting = Some([&statement[..], &[';']].concat());
+            read = semi + 1;
+            continue;
+        };
         if d != found.dst || s != found.src || offset != size - found.bytes || size - found.bytes + width > 15 { break; }
         size += width;
-        stop = semi + 1;
+        read = semi + 1;
+        stop = read;
+        carry.extend(waiting.take());
     }
     if !tested && size % 4 != 0 { return None; }
     // the cursors' and the bound's own statements, right before the copy, go into it
@@ -430,7 +493,7 @@ fn loose_copy(clean: &[char], opening: usize, at: usize, end: usize) -> Option<C
         start = from;
         if dinit.is_some() && sinit.is_some() { break; }
     }
-    Some(Copy { start, stop, dst: found.dst, src: found.src, dinit, sinit, size, tested, after, scratch: found.scratch })
+    Some(Copy { start, stop, dst: found.dst, src: found.src, dinit, sinit, size, tested, after, carry, scratch: found.scratch })
 }
 
 /// Whether `jump` (`goto L;`) reaches the same statements as `tail`, which stands in the arm of an `if` that ends at `from`:
@@ -475,8 +538,12 @@ fn loose(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let end = c_close(&clean, opening as isize, &cs("{"), &cs("}")).filter(|&e| e > 0)? as usize;
     let mut copies: Vec<Copy> = vec![];
     let mut done = opening;
-    for m in re(&format!(r"\bif\s*\(|\bdo\s*\{{|\b{ID}\s*:\s*\{{")).find_all(&clean[opening..end]) {
-        let at = opening + m[0]?;
+    let mut starts: Vec<usize> = re(&format!(r"\bif\s*\(|\bdo\s*\{{|\b{ID}\s*:\s*\{{")).find_all(&clean[opening..end]).iter().filter_map(|m| m[0]).collect();
+    // m2c's own labels, each on a line of its own
+    starts.extend(re_m(&format!(r"^[ \t]*({ID})[ \t]*:[ \t]*$")).find_all(&clean[opening..end]).iter().filter_map(|m| m[2]));
+    starts.sort();
+    for at in starts {
+        let at = opening + at;
         if at < done { continue; }
         let left = |c: &Copy| [&c.dst, &c.src].into_iter().chain(&c.scratch).all(|n| left_behind(&clean, c.stop, end, n));
         if let Some(found) = loose_copy(&clean, opening, at, end).filter(left) {
@@ -530,6 +597,7 @@ fn loose(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
                 }
             }
             lines.push(format!("*({record} *){to} = *({record} *){};", s.as_ref().map_or(txt(&c.src), |x| format!("({})", txt(x)))));
+            lines.extend(c.carry.iter().map(|x| txt(x)));
             if !c.after.is_empty() { lines.push(txt(&c.after)); }
             edits.push((c.start, c.stop, cs(&lines.join(&format!("\n{}", txt(&indent))))));
         }
@@ -625,5 +693,40 @@ mod loose_tests {
         let source = format!("void f(void) {{\n    u8 sp10;\n    M2C_UNK *s;\n    u8 *d;\n    d = &sp10;\n    s = &gT;\n    if (((s32) d | (s32) &gT) & 3) {{\n do {{\n {} s += 0x10;\n d += 0x10;\n }} while (s != (&gT + 0x40));\n }} else {{\n do {{\n {WORDS} s += 0x10;\n d += 0x10;\n }} while (s != (&gT + 0x40));\n }}\n    M2C_FIELD(d, u8 *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, 0));\n    p = &sp10;\n}}\n", unaligned());
         let out = children(&source);
         assert!(out[0].contains("    __repair_block44 sp10;\n") && out[0].contains("    *(__repair_block44 *)(&sp10) = *(__repair_block44 *)(&gT);\n    p = (u8 *) &sp10;\n"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_bare_label_loop_with_its_end_written_back_from_the_destination() {
+        let source = format!("void f(void) {{\n    s32 n;\n    s32 e;\n    void *d;\n    void *s;\n    d = (gI * 0x48) + gT;\n    s = d - 0x48;\n    e = d - 8;\n    gA = 1;\nloop_2:\n {WORDS}    s += 0x10;\n    d += 0x10;\n    if (s != e) {{\n        goto loop_2;\n    }}\n    n += 1;\n    M2C_FIELD(d, s32 *, 0) = (s32) M2C_FIELD(s, const s32 *, 0);\n    M2C_FIELD(d, s32 *, 4) = (s32) M2C_FIELD(s, const s32 *, 4);\n    gI += 1;\n}}\n");
+        let out = children(&source);
+        assert!(out[0].starts_with("typedef struct { s32 data[0x12]; } __repair_block48w;\nvoid f(void) {"), "{}", out[0]);
+        assert!(out[0].contains("    gA = 1;\n*(__repair_block48w *)d = *(__repair_block48w *)s;\nn += 1;\n    gI += 1;\n"), "{}", out[0]);
+        assert!(children(&source.replace("    n += 1;\n", "    gN += 1;\n")).is_empty(), "a global's step stays where it is");
+        assert!(children(&source.replace("e = d - 8;", "e = gT - 8;")).is_empty(), "the end is off another base");
+    }
+
+    #[test]
+    fn written_out_fields_staged_words_and_a_word_record_tail() {
+        let load = |w: &str, k: &str| format!("    {w} = ( s32 ) ( * ( s32 * ) ( ( s8 * ) s + {k} ) ) ;\n");
+        let store = |w: &str, k: &str| format!("    ( * ( s32 * ) ( ( s8 * ) d + {k} ) ) = {w} ;\n");
+        let body = [load("w0", "0"), load("w2", "8"), load("w1", "4"), load("w3", "0xC"), store("w0", "0"), store("w1", "4"), store("w2", "8"), store("w3", "0xC")].concat();
+        let source = format!("typedef struct {{\ns32 w [ 2 ] ;\n}}\n__repair_words2 ;\nvoid f ( void * a ) {{\n    s32 w0 ;\n    s32 w1 ;\n    s32 w2 ;\n    s32 w3 ;\n    void * e ;\n    void * s ;\n    void * d ;\n    do {{\n    s = a ;\n    }}\n    while ( 0 ) ;\n    do {{\n    e = s + 0x30 ;\n    }}\n    while ( 0 ) ;\n    gA = 1 ;\n    d = gT ;\n    rows : {{\n{body}    do {{\n    s += 0x10 ;\n    }}\n    while ( 0 ) ;\n    d += 0x10 ;\n    }}\n    if ( s != e ) goto rows ;\n    ( * ( __repair_words2 * ) ( ( s8 * ) d + 0x0 ) ) = * ( __repair_words2 * ) ( ( s8 * ) s + 0x0 ) ;\n    gA += 1 ;\n}}\n");
+        let out = children(&source);
+        assert!(out[0].contains("typedef struct { s32 data[0xE]; } __repair_block38w;\nvoid f ( void * a ) {"), "{}", out[0]);
+        assert!(out[0].contains("    gA = 1 ;\n    *(__repair_block38w *)(gT) = *(__repair_block38w *)s;\n    gA += 1 ;\n"), "{}", out[0]);
+        assert!(children(&source.replace("s8 * ) s + 8", "s8 * ) s + 4")).is_empty(), "a word is moved twice");
+    }
+
+    #[test]
+    fn memcpy_pieces_a_word_record_view_and_an_end_copied_from_a_local() {
+        let first = "    b = gB;\n    d = b + 0x368;\n    s = b + 0x338;\n    e = d;\n    gA = 0;\n    loop_0: {\n        s32 t0;\n        w = M2C_FIELD(s, s32 *, 0);\n        t0 = M2C_FIELD(s, s32 *, 4);\n        M2C_FIELD(d, s32 *, 0) = w;\n        M2C_FIELD(d, s32 *, 4) = t0;\n        M2C_FIELD(d, s32 *, 8) = M2C_FIELD(s, s32 *, 8);\n        do { M2C_FIELD(d, s32 *, 0xC) = M2C_FIELD(s, s32 *, 0xC); s += 0x10; } while (0);\n        do { d += 0x10; } while (0);\n    } if (s != e) { goto loop_0; }\n";
+        let piece = |k: &str| format!("            __builtin_memcpy((char *) ((char *) (q) + {k}), (char *) ((char *) (p) + {k}), 4);\n");
+        let second = format!("    q = gB + 0x1C;\n    p = gS + 0x2E;\n    h = gS + 0x2EE;\n    if (((s32) p | (s32) q) & 3) {{\n        loop_1: {{\n            w = M2C_UNALIGNED32(M2C_FIELD(p, s32 *, 0));\n            M2C_FIELD(q, s32 *, 0) = w;\n{}{}{}            do {{ p += 0x10; }} while (0);\n            do {{ q += 0x10; }} while (0);\n        }} if (p != h) {{ goto loop_1; }}\n    }} else {{\n        do {{\n            M2C_FIELD(q, __repair_words4 *, 0x0) = *(__repair_words4 *) ((s8 *) p + 0x0);\n            do {{ p += 0x10; }} while (0);\n            do {{ q += 0x10; }} while (0);\n        }} while (p != h);\n    }}\n", piece("4"), piece("8"), piece("0xC"));
+        let source = format!("typedef struct {{ s32 w[4]; }} __repair_words4;\nvoid f(void) {{\n    s32 w;\n    void *b;\n    void *d;\n    void *s;\n    void *e;\n    void *q;\n    void *p;\n    void *h;\n{first}{second}    gA = 1;\n}}\n");
+        let out = children(&source);
+        assert!(out[0].contains("typedef struct { s32 data[0xC]; } __repair_block30w;\ntypedef struct { u8 data[0x2C0]; } __repair_block2C0;\nvoid f(void) {"), "{}", out[0]);
+        assert!(out[0].contains("    gA = 0;\n    *(__repair_block30w *)d = *(__repair_block30w *)s;\n"), "{}", out[0]);
+        assert!(out[0].contains("    h = gS + 0x2EE;\n    *(__repair_block2C0 *)q = *(__repair_block2C0 *)p;\n    gA = 1;\n"), "{}", out[0]);
+        assert!(children(&source.replace("(char *) (p) + 8), 4)", "(char *) (p) + 8), 2)")).len() < 2 || !children(&source.replace("(char *) (p) + 8), 4)", "(char *) (p) + 8), 2)"))[0].contains("__repair_block2C0"), "half a word is no word of the copy");
     }
 }
