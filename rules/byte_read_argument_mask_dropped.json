@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "byte_read_argument_mask_dropped",
+  "description": "A byte read masked again as a call's only argument, `f(*p & 0xFF);` with `u8 *p`, or `f(T[i] & 0xFF);` with `u8 T[]`: m2c writes out the `andi $a0, .., 0xff` that the callee's own `u8` prototype makes. The value is the same, but with the mask IDO -O2 has two expressions where the source had one and colours the shared read differently. Written `f(*p);`. Case: an N64 sound-emitter updater (IDO 7.1 -O2 -mips2, 185 instructions), two calls: 720 -> 325.",
+  "families": [
+    "byte_read_argument_mask_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\(\\*(?P<p>@IDENT@) & 0xFF\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{ind}{f}(*{p});"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\((?P<T>@IDENT@)\\[(?P<i>@IDENT@)\\] & 0xFF\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "u8 \\[\\]"
+          }
+        }
+      ],
+      "replace": "{ind}{f}({T}[{i}]);"
+    }
+  ],
+  "children": {
+    "all": "byte_read_argument_mask_dropped"
+  }
+}

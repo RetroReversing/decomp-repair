@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "narrowed_second_store_temp",
+  "description": "A value stored to two globals, the second narrowed (`A = v; B = (u8) v;`): the narrowed value taken into a word local first and both stores after it, so the mask is computed before the first store as GCC 2.8 does when the source had the temporary.",
+  "families": [
+    "narrowed_second_store_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\s*=\\s*\\(\\s*(?P<t>u8|u16|s8|s16)\\s*\\)\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "v",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 narrowed = ({t}) {v};\n{lead}    {a} = {v};\n{lead}    {b} = narrowed;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "narrowed_second_store_temp"
+  },
+  "order": 63
+}

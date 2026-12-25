@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_sentinel_slot_scan_while",
+  "description": "m2c's search of a byte table for its sentinel, bounded by a last index: `n = 0; if (T != S) { p = &T; loop_1: t = M2C_FIELD(p, u8 *, 1); n += 1; p += 1; if (t != S) { if (n != M) { goto loop_1; } } }` with `extern u8 T;`, written as the loop it came from, `n = 0; while (T[n] != S && n != M) { n++; }` with `extern u8 T[];`. IDO -O2 makes the stepped address of `T[n]` itself and uses the same register for `&T[n]` after the loop; m2c's own cursor and byte local are colored apart from it, so the slot's address, the counter and everything after them sit in other registers. 600 declaration orders and every respelling of the goto loop left the rows as they were. Case: an N64 sound-emitter updater's voice slot search (IDO 7.1 -O2 -mips2, 185 instructions): 3190 -> 3170, and the steps after it (cursor_byte_copy_locals_direct, guarded_byte_cursor_beside_counter_subscript_for, scanned_slot_address_local_direct, byte_read_argument_mask_dropped, m2c_field_byte_sum_member_rows) then reach 0.",
+  "families": [
+    "m2c_sentinel_slot_scan_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@) = 0;\\s*?\\n[ \\t]*if \\((?P<T>@IDENT@) != (?P<S>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*?\\n[ \\t]*(?P<p>@IDENT@) = &(?P=T);\\s*?\\n[ \\t]*(?P<l>loop_\\d+):\\s*?\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P=p), u8 \\*, 1\\);\\s*?\\n(?:[ \\t]*(?P=n) \\+= 1;\\s*?\\n[ \\t]*(?P=p) \\+= 1;|[ \\t]*(?P=p) \\+= 1;\\s*?\\n[ \\t]*(?P=n) \\+= 1;)\\s*?\\n[ \\t]*if \\((?P=t) != (?P=S)\\) \\{\\s*?\\n[ \\t]*if \\((?P=n) != (?P<M>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*?\\n[ \\t]*goto (?P=l);\\s*?\\n[ \\t]*\\}\\s*?\\n[ \\t]*\\}\\s*?\\n[ \\t]*\\}",
+      "replace": "{ind}{n} = 0;\n{ind}while ({T}[{n}] != {S} && {n} != {M}) {\n{ind}    {n}++;\n{ind}}",
+      "drop_unused": [
+        "p",
+        "t"
+      ],
+      "must_vanish": [
+        "p",
+        "t"
+      ]
+    },
+    {
+      "match": "&\\(&(?P<g>@SAME:T@)\\)\\[",
+      "replace": "&{g}["
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ind>[ \\t]*extern[ \\t]*u8[ \\t]*)(?P<g>@SAME:T@);",
+      "replace": "{ind}{g}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_sentinel_slot_scan_while"
+  }
+}

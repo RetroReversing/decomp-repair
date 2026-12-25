@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "scanned_slot_address_local_direct",
+  "description": "m2c's local for the address of a global byte table's element, `u8 *q; q = &T[n]; f(.., *q, n); *q = v;`, written as the element at each use, `T[n]`. IDO -O2 shares the address with the loop that searched for `n`, and a local of its own is colored apart from it. Case: an N64 sound-emitter updater's voice slot (IDO 7.1 -O2 -mips2, 185 instructions): 940 -> 720.",
+  "families": [
+    "scanned_slot_address_local_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@) = &(?P<T>@IDENT@)\\[(?P<n>@IDENT@)\\];[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "u8 \\[\\]"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ]
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*|[(,=][ \\t]*|\\([us](?:8|16|32)\\) ?)\\*(?P<q>@IDENT@)\\b",
+      "nearest": "^[ \\t]*{q} = &(?P<T>@IDENT@)\\[(?P<n>@IDENT@)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{T}[{n}]",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "scanned_slot_address_local_direct"
+  }
+}

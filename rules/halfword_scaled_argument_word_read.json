@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "halfword_scaled_argument_word_read",
+  "description": "m2c's read of a call's halfword argument through a table held as a word, `f(G, *(s32 *)(T + (E * 2)))` with `extern s32 T;`: a word cannot sit at a halfword's stride, and the target loads it with `lh $aN, 0($r)`. Written as the table it is, `f(G, ((s16 *) T)[E])`. Case: an N64 sound-emitter updater's handle table (IDO 7.1 -O2 -mips2, 185 instructions): 3335 -> 3190.",
+  "families": [
+    "halfword_scaled_argument_word_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?P<T>@IDENT@) \\+ \\((?P<E>[^;\\n]*?) \\* 2\\)\\)(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({T}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lh \\$a\\d, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((s16 *) {T})[{E}]"
+    }
+  ],
+  "children": {
+    "all": "halfword_scaled_argument_word_read"
+  }
+}
