@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "local_record_trailing_pad_drop",
+  "description": "A record typedef of a stack local ends in a pad array nobody names: without it the frame is that much smaller and the parameter spill slots move down (KMC GCC 2.7.2 -g on an N64 game, 41 -> 0).",
+  "families": ["local_record_trailing_pad_drop"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "typedef\\s+struct\\s*\\{(?P<members>[^{}]*;)\\s*(?:s32|u32|u8|s8|char|int)\\s+_?(?:pad|unused)\\w*\\s*\\[\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*\\]\\s*;\\s*\\}\\s*(?P<t>\\w+)\\s*;",
+      "replace": "typedef struct {{members} } {t};"
+    },
+    {
+      "match": "(?P<found>^[ \\t]*(?:volatile\\s+)?@SAME:t@\\s+\\w+\\s*;)",
+      "present": true,
+      "required": true,
+      "replace": "{found}"
+    }
+  ],
+  "children": {"all": "local_record_trailing_pad_drop"}
+}
