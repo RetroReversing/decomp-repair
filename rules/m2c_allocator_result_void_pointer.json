@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_allocator_result_void_pointer",
+  "description": "An allocator m2c declared to return a word, `s32 memAlloc(s32, s32);`, declared `void *`, and the local that holds its last result a byte pointer. The order of what IDO -O2 hoists out of a loop, and the slots, move (1205 with the word, 0 without). Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_allocator_result_void_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^s32 (?P<f>\\w*[Aa]lloc\\w*)\\(",
+      "replace": "void *{f}("
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>temp_v0);\\n(?=[\\s\\S]*?^[ \\t]*(?P=v) = @SAME:f@\\()",
+      "replace": "{l}u8 *{v};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_allocator_result_void_pointer"
+  }
+}

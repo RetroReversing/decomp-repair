@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "id": "m2c_walk_cursors_as_row_subscripts",
+  "description": "m2c's cursors of an IDO -O2 counted walk over records, `p = base + 5; do { f(p); .. p += 0x24; t = i + 1; i = t; } while (t < n);` (any number of them, the base itself stepped too, and the row's address `t = (i * 0x24) + base;`), taken out: the base is declared a pointer to a record of that size and each use is the element, `&base[i]`. uopt made the cursors itself by strength reduction and spilled them; as locals they have the wrong homes. The record's members are not known, so it is a union of byte, halfword, word and float arrays, which compiles as the typed record does; m2c_row_view_fields_as_members then writes the reads. A walk with a goto label in it needs m2c_goto_table_search_as_row_for first, a cursor whose loop still has another cursor between the counter's two statements goes on a second run, and the row temporaries on the run after (three in the case). Siblings: m2c_spilled_result_one_name, m2c_guarded_do_detached_zero_for, m2c_scaled_sums_of_a_result_as_elements, m2c_stored_word_channels_read_back, m2c_vertex_packet_address_local_first, m2c_symbol_word_argument_as_pointer, m2c_allocator_result_void_pointer, m2c_word_counter_beside_halfword_type, m2c_record_byte_store_before_pointer, m2c_counter_zero_after_first_call, m2c_packet_and_element_pointers_block_scope. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_walk_cursors_as_row_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 69,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>\\w+) \\+= (?P<k>(?:0x[0-9A-F]*[048C]|[48]));\\n(?=[^{}]*?^[ \\t]*(?P<i>\\w+) = (?P<n>\\w+);\\n[^{}]*\\} while \\((?P=n) <)",
+      "replace": "",
+      "nearest": "^[ \\t]*{p} = (?P<b>sp[0-9A-F]+) \\+ (?P<o>(?:0x[0-9A-F]+|\\d+));",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{p} = {b} \\+ {o};\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD(&{b}[{i}],",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{p}\\b(?!;\\n|, \\w+ \\*)(?! \\+=)",
+          "replace": "(u8 *) &{b}[{i}] + {o}",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)s32 {b};\\n",
+          "replace": "{ind}M2cRow{k} *{b};\n",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>\\w+) \\+= (?P<k>(?:0x[0-9A-F]*[048C]|[48]));\\n(?=[^{}]*?^[ \\t]*(?P<i>\\w+) = (?P<n>\\w+);\\n[^{}]*\\} while \\((?P=n) <)",
+      "replace": "",
+      "nearest": "^[ \\t]*{p} = (?P<b>sp[0-9A-F]+);",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{p} = {b};\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD(&{b}[{i}],",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{p}\\b(?!;\\n|, \\w+ \\*)(?! \\+=)",
+          "replace": "(u8 *) &{b}[{i}]",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)s32 {b};\\n",
+          "replace": "{ind}M2cRow{k} *{b};\n",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<cnt>[ \\t]*(?P<n>temp_\\w+) = (?P<i>\\w+) \\+ 1;\\n[ \\t]*(?P=i) = (?P=n);\\n)[ \\t]*(?P<p>\\w+) \\+= (?P<k>(?:0x[0-9A-F]*[048C]|[48]));\\n(?=[^{}]*\\} while \\((?P=n) <)",
+      "replace": "{cnt}",
+      "nearest": "^[ \\t]*{p} = (?P<b>sp[0-9A-F]+) \\+ (?P<o>(?:0x[0-9A-F]+|\\d+));",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{p} = {b} \\+ {o};\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD(&{b}[{i}],",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{p}\\b(?!;\\n|, \\w+ \\*)(?! \\+=)",
+          "replace": "(u8 *) &{b}[{i}] + {o}",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)s32 {b};\\n",
+          "replace": "{ind}M2cRow{k} *{b};\n",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<cnt>[ \\t]*(?P<i>\\w+) = (?P=i) \\+ 1;\\n)[ \\t]*(?P<p>\\w+) \\+= (?P<k>(?:0x[0-9A-F]*[048C]|[48]));\\n(?=[^{}]*\\} while \\((?P=i) <)",
+      "replace": "{cnt}",
+      "nearest": "^[ \\t]*{p} = (?P<b>sp[0-9A-F]+) \\+ (?P<o>(?:0x[0-9A-F]+|\\d+));",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{p} = {b} \\+ {o};\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD(&{b}[{i}],",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{p}\\b(?!;\\n|, \\w+ \\*)(?! \\+=)",
+          "replace": "(u8 *) &{b}[{i}] + {o}",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)s32 {b};\\n",
+          "replace": "{ind}M2cRow{k} *{b};\n",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<cnt>[ \\t]*(?P<n>temp_\\w+) = (?P<i>\\w+) \\+ 1;\\n[ \\t]*(?P=i) = (?P=n);\\n)[ \\t]*(?P<p>\\w+) \\+= (?P<k>(?:0x[0-9A-F]*[048C]|[48]));\\n(?=[^{}]*\\} while \\((?P=n) <)",
+      "replace": "{cnt}",
+      "nearest": "^[ \\t]*{p} = (?P<b>sp[0-9A-F]+);",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{p} = {b};\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD(&{b}[{i}],",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{p}\\b(?!;\\n|, \\w+ \\*)(?! \\+=)",
+          "replace": "(u8 *) &{b}[{i}]",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)s32 {b};\\n",
+          "replace": "{ind}M2cRow{k} *{b};\n",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<cnt>[ \\t]*(?P<i>\\w+) = (?P=i) \\+ 1;\\n)[ \\t]*(?P<p>\\w+) \\+= (?P<k>(?:0x[0-9A-F]*[048C]|[48]));\\n(?=[^{}]*\\} while \\((?P=i) <)",
+      "replace": "{cnt}",
+      "nearest": "^[ \\t]*{p} = (?P<b>sp[0-9A-F]+);",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{p} = {b};\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD(&{b}[{i}],",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{p}\\b(?!;\\n|, \\w+ \\*)(?! \\+=)",
+          "replace": "(u8 *) &{b}[{i}]",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)s32 {b};\\n",
+          "replace": "{ind}M2cRow{k} *{b};\n",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = \\((?P<i>\\w+) \\* (?P<k>(?:0x[0-9A-F]*[048C]|[48]))\\) \\+ (?P<b>sp[0-9A-F]+);\\n",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*do \\{\\n"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t}\\b",
+          "replace": "(u8 *) &{b}[{i}]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_walk_cursors_as_row_subscripts"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_table_search_as_row_for",
+  "description": "m2c's goto search through a global table of records with a stepped cursor, `if (N > 0) { c = T; loop: if ((x != F(c, 0x2C)) || ..) { i += 1; c += 0x30; if (i < N) { goto loop; } } }`, written `for (i = 0; i < N; i++) { if (!(..)) { break; } }` on `T[i]`, the table declared a pointer to a union row of that size, and `(N * 0x30) + T` written `&T[N]`. guarded_goto_word_compare_for_break takes two word cursors, not a table's records. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_goto_table_search_as_row_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<n>\\w+) > 0\\) \\{\\n[ \\t]*(?P<c>var_\\w+) = (?P<g>\\w+);\\n(?P<lab>\\w+):\\n[ \\t]*if (?P<t>@PARENS@) \\{\\n[ \\t]*(?P<i>var_\\w+) \\+= 1;\\n[ \\t]*(?P=c) \\+= (?P<k>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{l}    if (!{t}) {\n{l}        break;\n{l}    }\n{l}}\n",
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ],
+      "substitute": [
+        {
+          "group": "t",
+          "match": "M2C_FIELD\\({c}, (?P<ty>\\w+) \\*, (?P<o>(?:0x[0-9A-F]+|\\d+))\\)",
+          "replace": "M2C_FIELD(&{g}[{i}], {ty} *, {o})"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>temp_\\w+) = \\((?P<e>\\w+) \\* @SAME:k@\\) \\+ @SAME:g@;\\n",
+      "replace": "{l}{p} = &{same:g}[{e}];\n"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern u8 \\*@SAME:g@;\\n",
+      "replace": "typedef union { u8 b[{same:k}]; u16 h[{same:k} / 2]; s32 w[{same:k} / 4]; f32 f[{same:k} / 4]; } M2cRow{same:k};\nextern M2cRow{same:k} *{same:g};\n",
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_table_search_as_row_for"
+  }
+}

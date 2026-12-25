@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_word_counter_beside_halfword_type",
+  "description": "m2c types a loop counter `s16` from the halfword it is stored in, where the target steps and compares the whole register (`addiu $s0, $s0, 1; slt $at, $s0, ..`, no `sll`/`sra` between): the counter is a word. Another variable may own that register: on three other matched functions' drafts the child went 1410 -> 715, 5627 -> 6907 and 3569 -> 4919. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_word_counter_beside_halfword_type"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s16 (?P<v>var_(?P<r>s\\d));\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\${r}, \\${r}, 0x1$"
+        },
+        {
+          "asm_matches": "^slt \\$at, \\${r}, \\$\\w+$"
+        }
+      ],
+      "replace": "{l}s32 {v};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_counter_beside_halfword_type"
+  }
+}

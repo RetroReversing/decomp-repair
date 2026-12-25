@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_vertex_packet_address_local_first",
+  "description": "A vertex-load packet (F3D command 4) as m2c orders it, address word first, `g[1] = (((n & M) * 0x10) + v + 0x80000000); g[0] = (((t * 0x10) | lo) & 0xFF) << 0x10) | 0x04000000 | ..;`, written as the SDK macro does: the vertex's address in a pointer local before the packet, the command first, `t << 4` in the byte field, both stores on one line. IDO -O2 shares `t * 0x10` with the length field but not `t << 4`; as1 orders the two stores by their line. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_vertex_packet_address_local_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>(?P<t>temp_\\w+) = [^;\\n]+;)\\n[ \\t]*(?P<g>(?P<v>temp_\\w+) = [^;\\n]+;)\\n[ \\t]*M2C_FIELD\\((?P=v), s32 \\*, 4\\) = \\(s32\\) \\((?P<a>\\([^;\\n]*\\) \\+ \\w+) \\+ 0x80000000\\);\\n[ \\t]*M2C_FIELD\\((?P=v), s32 \\*, 0\\) = \\(s32\\) \\(\\(\\(\\(\\((?P=t) \\* 0x10\\) \\| (?P<lo>\\([^()]*\\))\\) & 0xFF\\) << 0x10\\) \\| 0x04000000 \\| (?P<n>[^;\\n]*)\\);\\n",
+      "replace": "{l}{h}\n{l}{v}_vtx = (u8 *) ({a});\n{l}{g}\n{l}M2C_FIELD({v}, s32 *, 0) = (s32) (0x04000000 | (((({t} << 4) | {lo}) & 0xFF) << 0x10) | {n}); M2C_FIELD({v}, s32 *, 4) = (s32) ((u32) {v}_vtx + 0x80000000);\n",
+      "declare": "u8 *{v}_vtx;"
+    }
+  ],
+  "children": {
+    "all": "m2c_vertex_packet_address_local_first"
+  }
+}

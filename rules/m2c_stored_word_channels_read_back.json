@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_stored_word_channels_read_back",
+  "description": "The colour channels m2c converts from the frame word it has just stored in a record, `p->k = w; .. = (f32) ((w >> 24) & 0xFF) * k;`, read from the record as the source did, `((p->k >> 24) & 0xFF)`, and a temporary that holds such a word written out. The frame word's address was passed to a call, so IDO -O2 loads it again after each store through `p`; the member it stored it keeps in the register. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_stored_word_channels_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\((?P<x>sp[0-9A-F]+) >> (?P<s>\\w+)\\) & 0xFF\\)(?= \\* )",
+      "nearest": "^[ \\t]*M2C_FIELD\\((?P<p>\\w+), s32 \\*, (?P<o>(?:0x[0-9A-F]+|\\d+))\\) = {x};",
+      "replace": "((M2C_FIELD({p}, s32 *, {o}) >> {s}) & 0xFF)"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<f>M2C_FIELD\\(\\w+, s32 \\*, (?:0x[0-9A-F]+|\\d+)\\));\\n(?=[^{}]*\\(\\((?P=t) >> )",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\(\\({t} >> (?P<s>\\w+)\\) & 0xFF\\)",
+          "replace": "(({f} >> {s}) & 0xFF)"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_stored_word_channels_read_back"
+  }
+}

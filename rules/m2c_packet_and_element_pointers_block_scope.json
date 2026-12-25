@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_packet_and_element_pointers_block_scope",
+  "description": "The pointers m2c declares at the function's top for one packet or one table element each (`t = &dl[i]; t->w0 = ..; t->w1 = ..;`), declared in the block that uses them, as the SDK's macros do. IDO -O2 gives block locals their homes below the function's own, though no instruction uses them, so the count that stands under the last named slot is the count of these. The score does not change until ido_sp_frame_gaps fills the rest. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_packet_and_element_pointers_block_scope"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{\\n(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>&\\w+\\[\\w+\\];)\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "void \\*"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{\n{l}void *{t} = {e}\n",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*void \\*{t};\\n",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>&\\w+\\[\\w+\\]);\\n(?P<s>[ \\t]*M2C_FIELD\\((?P=t), s32 \\*, 0\\) = [^\\n]*;\\n(?:[ \\t]*M2C_FIELD\\((?P=t), s32 \\*, 4\\) = [^\\n]*;\\n)?)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "void \\*"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{l}{\n{l}void *{t} = {e};\n{s}{l}}\n",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*void \\*{t};\\n",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_packet_and_element_pointers_block_scope"
+  }
+}

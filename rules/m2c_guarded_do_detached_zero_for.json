@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_do_detached_zero_for",
+  "description": "m2c's guarded do/while over a counter, `if ((s32) N > 0) { do { .. t = i + 1; i = t; } while (t < (s32) N); }`, whose zero stands inside the `if`, or further up (uopt moves the inner loop's `i = 0` to the head of the outer body), or is some earlier value of the counter, written as the `for` it came from; with no single zero to move, `for (; i < N; i++)`. The body may hold blocks and loops of its own. The outermost loop first, one nest a run. guarded_do_step_copy_for takes the zero right above the `if` and a body without loops. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_guarded_do_detached_zero_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*(?P<i>\\w+) = 0;\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<t>temp_\\w+) = (?P=i) \\+ 1;\\n[ \\t]*(?P=i) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}\n",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*(?P<i>\\w+) = 0;\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P=i) (?:= (?P=i) \\+ 1|\\+= 1);\\n[ \\t]*\\} while \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<t>temp_\\w+) = (?P<i>\\w+) \\+ 1;\\n[ \\t]*(?P=i) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}\n",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;\\n"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{i} = 0;\\n[\\s\\S]*^[ \\t]*{i} = 0;\\n"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{i} = 0;\\n",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<i>\\w+) (?:= (?P=i) \\+ 1|\\+= 1);\\n[ \\t]*\\} while \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;\\n"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{i} = 0;\\n[\\s\\S]*^[ \\t]*{i} = 0;\\n"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{i} = 0;\\n",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<t>temp_\\w+) = (?P<i>\\w+) \\+ 1;\\n[ \\t]*(?P=i) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for (; {i} < {n}; {i}++) {\n{b}{l}}\n",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;\\n[\\s\\S]*^[ \\t]*{i} = 0;\\n"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<i>\\w+) (?:= (?P=i) \\+ 1|\\+= 1);\\n[ \\t]*\\} while \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for (; {i} < {n}; {i}++) {\n{b}{l}}\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;\\n[\\s\\S]*^[ \\t]*{i} = 0;\\n"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_do_detached_zero_for"
+  }
+}

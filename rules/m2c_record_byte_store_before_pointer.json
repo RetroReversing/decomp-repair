@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_record_byte_store_before_pointer",
+  "description": "Two stores into a new record that m2c writes in the target's order, a pointer at 0x14 and then a byte at 0x10, written in the members' order. as1 puts the saved register's `sw` into the load delay of the byte's `lbu` (`lbu $t; sw $s1, 0x14; sb $t, 0x10`), which is what the site asks the target for. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_record_byte_store_before_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, (?P<x>(?:0x[0-9A-F]+|\\d+))\\) = \\w+;\\n)(?P<b>[ \\t]*M2C_FIELD\\((?P=p), u8 \\*, (?P<y>(?:0x[0-9A-F]+|\\d+))\\) = \\w+;\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "x",
+            "op": ">",
+            "than": "y"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), \\w+\\(\\$sp\\)\\nsw \\$\\w+, {x}\\((?P<q>\\$\\w+)\\)\\nsb (?P=r), {y}\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{b}{a}"
+    }
+  ],
+  "children": {
+    "all": "m2c_record_byte_store_before_pointer"
+  }
+}
