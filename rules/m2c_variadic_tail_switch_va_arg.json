@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "m2c_variadic_tail_switch_va_arg",
+  "description": "m2c's draft of a function whose variadic tail is read in a `switch` at its end: the unnamed arguments as fixed parameters (`s8 arg6, s8 arg7, s16 arg8`) and each case rounding `&arg6` for itself, `t = (s32) &arg6 & ~3; x = *(s32 *)t; return t + 4;`, with every IRIX `va_arg(ap, double)` as an `if (cur & 1) {..} else { if (cur & 2) {..} else {..} }` tree read at -8 (the last of a case without its own step: `v = cur - 0xF`, `cur - 0x1E`), and the dead cursor returned. Written back in one child: `...` after the last named parameter, one `char *` cursor set just before the `switch`, words in the comma form of `va_arg` (round, step, read below), doubles as the header's three-way choice, and `void`, since what it returns is the cursor or a report's leftover `$v0`. m2c_variadic_split_cursor_va_arg takes the draft whose cursor starts as a local (`var_s0 = &arg1;`). Case: the pending-draw queue insert of an N64 flight game (302 instructions, five cases, ido-5.3 -O2 -mips2): the untouched draft 9999 -> 7690, then with this pull request's other rules and shipped families to 0. No other stored draft of the game has the shape.",
+  "families": [
+    "m2c_variadic_tail_switch_va_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[\\s\\S]*?\\bswitch \\([\\s\\S]*?= \\(s32\\) &(?P<first>arg[0-9]+) & ~3;)",
+      "present": true,
+      "required": true,
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "(?P<head>\\b\\w+ \\**(?P<last>@IDENT@)),\\s*\\w+ \\**@SAME:first@\\b[^.]*$",
+      "replace": "{head}, ...",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)switch \\(",
+      "replace": "{lead}__ap = (char *) (&{same:last} + 1);\n{lead}switch (",
+      "declare": "char *__ap;",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bswitch \\("
+          }
+        }
+      ]
+    },
+    {
+      "match": "if \\([^;{}\\n]*? & 1\\) \\{\\s*(?P<b>(?:var|temp)_\\w+) = [^;{}]*;\\s*(?P<v>(?:var|temp)_\\w+) = (?P=b) - 0x16;\\s*\\} else \\{\\s*if \\([^;{}\\n]*? & 2\\) \\{\\s*(?P=b) = [^;{}]*;\\s*(?P<w>(?:var|temp)_\\w+) = (?P=b) - 0x28;\\s*\\} else \\{\\s*(?P=b) = [^;{}]* & ~7\\) \\+ 8;\\s*(?P=w) = (?P=b);\\s*\\}\\s*(?P=v) = (?P=w);\\s*\\}\\s*(?:(?:var|temp)_\\w+ = \\(s32\\) \\((?P=b) \\+ 3\\) & ~3;\\s*)?(?P<x>[^;{}]*?)M2C_FIELD\\((?P=v), f64 \\*, -8\\)",
+      "replace": "{x}(((s32) __ap & 1) ? (__ap += 7, (f64 *) (__ap - 0x16)) : (((s32) __ap & 2) ? (__ap += 0xA, (f64 *) (__ap - 0x28)) : (__ap = (char *) ((((s32) __ap + 7) & ~7) + 8), (f64 *) __ap)))[-1]",
+      "drop_unused": [
+        "v",
+        "w",
+        "b"
+      ],
+      "required": true
+    },
+    {
+      "match": "if \\((?:\\(s32\\) )?(?P<b>(?:var|temp)_\\w+) & 1\\) \\{\\s*(?P<v>(?:var|temp)_\\w+) = (?P=b) - 0xF;\\s*\\} else \\{\\s*if \\((?:\\(s32\\) )?(?P=b) & 2\\) \\{\\s*(?P<w>(?:var|temp)_\\w+) = (?P=b) - 0x1E;\\s*\\} else \\{\\s*(?P=b) \\+= 7;\\s*(?P=w) = \\((?:\\(s32\\) )?(?P=b) & ~7\\) \\+ 8;\\s*\\}\\s*(?P=v) = (?P=w);\\s*\\}\\s*(?P<x>[^;{}]*?)M2C_FIELD\\((?P=v), f64 \\*, -8\\)",
+      "replace": "{x}(((s32) __ap & 1) ? (__ap += 7, (f64 *) (__ap - 0x16)) : (((s32) __ap & 2) ? (__ap += 0xA, (f64 *) (__ap - 0x28)) : (__ap = (char *) ((((s32) __ap + 7) & ~7) + 8), (f64 *) __ap)))[-1]",
+      "drop_unused": [
+        "v",
+        "w",
+        "b"
+      ]
+    },
+    {
+      "match": "(?:\\*\\((?P<ty>s32 \\*)\\) ?(?P<t>temp_\\w+)|M2C_FIELD\\((?:var|temp)_\\w+, s32 \\*, -4\\))(?=;)",
+      "replace": "*(s32 *) (__ap = (char *) (((s32) __ap + 3) & ~3), __ap += 4, __ap - 4)"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>(?:var|temp)_\\w+) = (?:\\(s32\\) &@SAME:first@ & ~3|\\(s32\\) \\((?:var|temp)_\\w+ \\+ 3\\) & ~3|\\((?:var|temp)_\\w+ \\+ 7\\) & ~3|\\(\\((?:var|temp)_\\w+ \\+ 7\\) & ~3\\) \\+ 4|temp_\\w+ \\+ 4);[ \\t]*\\n",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\breturn (?:(?:var|temp)_\\w+ \\+ 4|\\(s32\\) (?:var|temp)_\\w+);",
+      "replace": "return;",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return (?P<call>@IDENT@\\([^;{}\\n]*\\));",
+      "replace": "{lead}{call};\n{lead}return;"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<h>[ \\t]*(?:static )?)s32 ",
+      "replace": "{h}void ",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_variadic_tail_switch_va_arg"
+  }
+}

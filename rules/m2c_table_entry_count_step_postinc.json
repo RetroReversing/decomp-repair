@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "m2c_table_entry_count_step_postinc",
+  "description": "The next free record of a table, `p = &T[count++];`, as m2c drafts it around a full-table guard: the scaled count in a temporary before the guard (`t = G * 0x24; if (G >= LIMIT) { ..; return; } G += 1; p = t + L;`, either order of the last two), or read just before the step with one statement between (`t = G * 0x24; G += 1; x = -x; p = t + L;`). Written as the element's address at the stepped count, `p = &((struct { u8 b[0x24]; } *) L)[G++];`, the temporary dropped: IDO then keeps the product in a `$t` register and the count's address in `$v0`, as the target does. The table may stay the word global m2c declares. Case: the pending-draw queue insert of an N64 flight game (302 instructions, ido-5.3 -O2 -mips2), two tables in one child, 1370 -> 410 on the way from m2c's draft to 0. No other stored draft of the game has the shape.",
+  "families": [
+    "m2c_table_entry_count_step_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<g>@IDENT@) \\* (?P<k>0x[0-9A-F]+);[ \\t]*\\n(?P<guard>[ \\t]*if \\([^{};]*\\) \\{[^{}]*\\breturn\\b[^{}]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)(?P=g) \\+= 1;\\s*(?P<p>@IDENT@) = (?P=t) \\+ (?P<l>@IDENT@);",
+      "replace": "{guard}{lead}{p} = &((struct { u8 b[{k}]; } *) {l})[{g}++];",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "l",
+            "type": "s32|u32|\\w+ \\*"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<g>@IDENT@) \\* (?P<k>0x[0-9A-F]+);[ \\t]*\\n(?P<guard>[ \\t]*if \\([^{};]*\\) \\{[^{}]*\\breturn\\b[^{}]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P=t) \\+ (?P<l>@IDENT@);\\s*(?P=g) \\+= 1;",
+      "replace": "{guard}{lead}{p} = &((struct { u8 b[{k}]; } *) {l})[{g}++];",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "l",
+            "type": "s32|u32|\\w+ \\*"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<g>@IDENT@) \\* (?P<k>0x[0-9A-F]+);[ \\t]*\\n(?P<lead>[ \\t]*)(?P=g) \\+= 1;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*(?P<p>@IDENT@) = (?P=t) \\+ (?P<l>@IDENT@);",
+      "replace": "{lead}{p} = &((struct { u8 b[{k}]; } *) {l})[{g}++];\n{mid}",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "l",
+            "type": "s32|u32|\\w+ \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{l}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_table_entry_count_step_postinc"
+  }
+}
