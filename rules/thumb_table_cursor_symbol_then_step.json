@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_table_cursor_symbol_then_step",
+  "description": "A cursor started inside a fixed ROM or work-RAM table in one sum, `src = (u16 *)0x083C6F20 + (u16)tile;`, written as the table's symbol and then the step, `src = D_083C6F20; src += (u16)tile;` with `extern u16 D_083C6F20[];`. From a cast agbcc knows the address is a constant and folds or orders the sum around it; the symbol's address is loaded first and the scaled index added to it. thumb_constant_address_casts_as_externs takes a table read directly or by subscript, not a cursor set from a sum. Case: a GBA 68-instruction tile blitter (agbcc -mthumb-interwork -O2): 13 differing rows -> 6 with this child, 0 once the s32 index parameter it casts is declared u16.",
+  "families": [
+    "thumb_table_cursor_symbol_then_step"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[238][0-9A-F]{6})[ \\t]*\\+[ \\t]*(?P<e>(?:\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*)?@IDENT@|@PARENS@)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{p}"
+          }
+        }
+      ],
+      "declare": "extern {t} D_{a}[];",
+      "replace": "{lead}{p} = D_{a};\n{lead}{p} += {e};",
+      "nearest": "^[ \\t]*{t}[ \\t]*\\*[ \\t]*{p}[ \\t]*;"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_cursor_symbol_then_step"
+  }
+}
