@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "zero_test_constant_store_arms_flipped",
+  "description": "An `if (x == 0) { L = A; } else { L = B; }` whose arms store two constants in one place, written with the test turned round and the arms exchanged, `if (x != 0) { L = B; } else { L = A; }`. GCC 2.8.1 lays the second arm out behind the branch and takes its store into the annulled slot, so the branch names the source's `else`: `beql $v0, $zero, E; sw $s5, 0xA0($s0); sw $zero, 0xA0($s0)` is a source that began `!= 0`, and `bnel` one that began `== 0` (the second site). m2c names the test after the branch, the other way round. Taken only where the target has that branch with both stores after it. `disjunction_constant_store_arms_flipped` is the form for `||` tests. Case: the visibility flag of ten records set from ten others in a loop of a 170-instruction N64 screen set-up (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64), 270 -> 60, then 0 with loop_start_inits_before_do.",
+  "families": [
+    "zero_test_constant_store_arms_flipped",
+    "zero_test_constant_store_arms_flipped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:\\}[ \\t]*else[ \\t]+)?)if \\((?P<x>[^;{}\\n&|?]+?) == 0\\) \\{[ \\t]*\\n(?P<i>[ \\t]*)(?P<g>[A-Za-z_*(][^;{}=\\n]*?) = (?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n(?P<e>[ \\t]*)\\} else \\{[ \\t]*\\n[ \\t]*(?P=g) = (?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beql \\$\\w+, \\$zero, \\S+\\n(?P<op>s[bhw]) \\$\\w+, (?P<o>[^\\n]+)\\n(?P=op) \\$\\w+, (?P=o)$"
+        }
+      ],
+      "replace": "{lead}if ({x} != 0) {\n{i}{g} = {b};\n{e}} else {\n{i}{g} = {a};\n{e}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:\\}[ \\t]*else[ \\t]+)?)if \\((?P<x>[^;{}\\n&|?]+?) != 0\\) \\{[ \\t]*\\n(?P<i>[ \\t]*)(?P<g>[A-Za-z_*(][^;{}=\\n]*?) = (?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n(?P<e>[ \\t]*)\\} else \\{[ \\t]*\\n[ \\t]*(?P=g) = (?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$zero, \\S+\\n(?P<op>s[bhw]) \\$\\w+, (?P<o>[^\\n]+)\\n(?P=op) \\$\\w+, (?P=o)$"
+        }
+      ],
+      "replace": "{lead}if ({x} == 0) {\n{i}{g} = {b};\n{e}} else {\n{i}{g} = {a};\n{e}}"
+    }
+  ],
+  "children": {
+    "all": "zero_test_constant_store_arms_flipped",
+    "each": {
+      "family": "zero_test_constant_store_arms_flipped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
