@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_count_in_later_loop_counter",
+  "description": "m2c's local for a scaled count that two calls read, `t = (n + 0x21) << 5; G = alloc(t); clear(.., (u32) t);`, in a function that later counts a loop with a local of its own: the count was held in the loop's counter and scaled where it is passed, `i = n + 0x21; G = alloc(i << 5); clear(.., (u32) (i << 5));`. Taken only where the target keeps the unscaled count in the saved register the loop's counter is cleared in (`addiu $s0, $s0, 0x21; sll $s1, $s0, 5; .. or $s0, $zero, $zero`): with one local for the product IDO -O2 never gives the count a saved register. Case: a 227-instruction N64 graphics set-up that carves its buffers from one pool (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 430 -> 145 in the chain, 4085 -> 4075 alone.",
+  "families": [
+    "m2c_scaled_count_in_later_loop_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = \\((?P<e>[^;{}\\n]+ \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+))\\) << (?P<s>\\d+);(?=[\\s\\S]*?\\n[ \\t]*(?P<v>var_\\w+) = 0;)(?P<a>(?:(?!\\b(?P=t)\\b|\\b(?P=v)\\b)[^{}])*)\\b(?P=t)\\b(?P<b>(?:(?!\\b(?P=t)\\b|\\b(?P=v)\\b)[^{}])*)\\b(?P=t)\\b(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), (?:0x)?{k}\\nsll (?P<q>\\$s\\d), (?P=r), {s}\\n[\\s\\S]*?^(?:or|addu) (?P=r), \\$zero, \\$zero$"
+        },
+        {
+          "body_before": {
+            "lacks": "^[^;]*\\b{v}\\b[^;]* = "
+          }
+        }
+      ],
+      "replace": "{l}{v} = {e};{a}({v} << {s}){b}({v} << {s})",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_count_in_later_loop_counter"
+  }
+}

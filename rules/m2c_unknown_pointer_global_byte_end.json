@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_pointer_global_byte_end",
+  "description": "An end address m2c sums from a pointer global whose pointee it does not know, `extern M2C_UNK *P; .. E = P + 0x2000;`: `M2C_UNK` is a word, so C scales the count by four. Written on bytes, `E = (u8 *) P + 0x2000;`, where the target adds the count itself. m2c_field_ptr_add_byte_type is the same for a pointer member. Case: a 227-instruction N64 graphics set-up that carves its buffers from one pool (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 895 -> 600.",
+  "families": [
+    "m2c_unknown_pointer_global_byte_end"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<e>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "M2C_UNK \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<s>\\$\\w+), \\$\\w+, (?:0x)?{k}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=s), %lo\\({e}\\)"
+        }
+      ],
+      "replace": "{l}{e} = (u8 *) {p} + {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_pointer_global_byte_end"
+  }
+}
