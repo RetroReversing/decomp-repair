@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "flag_guarded_set_as_condition_value",
+  "description": "A 0/1 flag cleared, set under one condition with no else, and tested at once, `F = 0; if (COND) { F = 1; } if (F) {`, where COND joins an `||` group and an `&&` (`(a() || b()) && c`): the flag is the condition's value, `F = COND; if (F) {`. COND is evaluated once either way with the same short-circuits, and F ends 0 or 1. Taken only when the target sets a saved register to 1 in a likely branch's delay slot. Case: an N64 bowling game's screen start of 168 instructions (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 945 -> 0.",
+  "families": [
+    "flag_guarded_set_as_condition_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "bgezl",
+        "bltzl",
+        "bnel",
+        "beql",
+        "bgtzl",
+        "blezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<decl>(?:s32|int) )?(?P<f>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<c>\\([^;{}\\n]*\\|\\|[^;{}\\n]*\\) && [^;{}|\\n]+)\\) \\{\\s*(?P=f) = 1;\\s*\\}[ \\t]*\\n(?P<t>[ \\t]*if \\((?P=f)(?: != 0)?\\) \\{)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{f}"
+          }
+        },
+        {
+          "asm_matches": "^b\\w+l \\$\\w+, [^\\n]*\\naddiu \\$s\\d, \\$zero, 0x1$"
+        }
+      ],
+      "replace": "{lead}{decl}{f} = {c};\n{t}"
+    }
+  ],
+  "children": {
+    "all": "flag_guarded_set_as_condition_value"
+  }
+}
