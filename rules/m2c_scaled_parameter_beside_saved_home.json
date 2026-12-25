@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_parameter_beside_saved_home",
+  "description": "A float parameter the function scales in place while a copy of the product stays in a local: `sp98 = (1.0f - a) * x; x = sp98;`. IDO -O2 works the product out once and keeps both (`swc1 $fv0, 0x98($sp); .. mov.s $fs5, $fv0`), and m2c names the shared value, `t = (1.0f - a) * x; .. sp98 = t;`, reading `t` where the source read the parameter again. Written back as the two assignments; the temporary goes. Two forms: the temporary is read once more, where nothing after the product names the parameter (it was the parameter), or it is stored to the parameter itself (`x = t;`). One pair a child, the first in the file, so a run of them takes a step each. Only products of parameters and literals (a difference kept twice is another shape: 19122 -> 24570), moved past assignments to m2c's own temporaries. Case: a pass that blends vertex colours in HSV towards a colour, with one set of terms for flagged vertices and one for the others (ido-5.3 -O2 -mips2, 250 instructions): 4482 -> 979 -> 86, then 0.",
+  "families": [
+    "m2c_scaled_parameter_beside_saved_home"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?=[^;\\n]* \\* )(?P<e>(?:(?!\\w\\(|\\b(?:sp|var_|temp_|D_)\\w)[-+*/() .\\w])*\\b(?P<p>arg\\d+)\\b(?:(?!\\w\\(|\\b(?:sp|var_|temp_|D_)\\w)[-+*/() .\\w])*);\\n(?P<m>(?:(?!\\b(?:if|do|for|while|switch|goto|return)\\b|\\w\\(|\\*[\\w(]|\\barg\\d\\d? ?[-+*/]?=(?! sp)[^=])[^{}])*?)[ \\t]*(?P<h>sp(?P<o>[0-9A-F]+)) = (?P=t);\\n(?P<n>(?:(?!\\b(?P=t)\\b|\\b(?P=p)\\b)[\\s\\S])*?)\\b(?P=t)\\b(?! *[-+*/]?=[^=])(?![\\s\\S]*\\b(?:(?P=t)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^swc1 (?P<r>\\$\\w+), 0x{o}\\(\\$sp\\)\\n(?:(?!jal )[\\s\\S])*?\\bmov\\.s \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{m}{lead}{h} = {e};\n{lead}{p} = {h};\n{n}{p}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?=[^;\\n]* \\* )(?P<e>(?:(?!\\w\\(|\\b(?:sp|var_|temp_|D_)\\w)[-+*/() .\\w])*\\b(?P<p>arg\\d+)\\b(?:(?!\\w\\(|\\b(?:sp|var_|temp_|D_)\\w)[-+*/() .\\w])*);\\n(?P<m>(?:(?!\\b(?:if|do|for|while|switch|goto|return)\\b|\\w\\(|\\*[\\w(]|\\barg\\d\\d? ?[-+*/]?=(?! sp)[^=])[^{}])*?)[ \\t]*(?P<h>sp(?P<o>[0-9A-F]+)) = (?P=t);\\n(?P<n>(?:(?!\\b(?P=t)\\b|\\b(?P=p)\\b)[\\s\\S])*?)(?P=p) = (?P=t);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^swc1 (?P<r>\\$\\w+), 0x{o}\\(\\$sp\\)\\n(?:(?!jal )[\\s\\S])*?\\bmov\\.s \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{m}{lead}{h} = {e};\n{n}{p} = {h};",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_parameter_beside_saved_home"
+  }
+}

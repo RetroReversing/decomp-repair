@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_ido_guarded_ne_do_while_for",
-  "description": "m2c's guarded do/while whose exit test is an inequality, `v = 0; ..; if (n > 0) { do { BODY v += 1; } while (v != n); }`, as IDO's uopt leaves a counted loop, written as the loop it was, `for (v = 0; v < n; v++) { BODY }`; with `n >= 0` and `v != (n + 1)` it is `v <= n`. Plain statements between the start value and the guard stay before the loop. Every such loop in one child. Left alone when the body assigns the counter or the bound, or leaves the loop. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 910 -> 805. Also the loop whose bound m2c copies to a local of its own for the exit test, `c = (s32) n; v = 0; ..; if ((s32) n > 0) { do { .. {body} v += 1; } while (v != c); }`, with a body of nested blocks: the copy goes and the loop reads `n`. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3485 -> 3089.",
+  "description": "m2c's guarded do/while whose exit test is an inequality, `v = 0; ..; if (n > 0) { do { BODY v += 1; } while (v != n); }`, as IDO's uopt leaves a counted loop, written as the loop it was, `for (v = 0; v < n; v++) { BODY }`; with `n >= 0` and `v != (n + 1)` it is `v <= n`. Plain statements between the start value and the guard stay before the loop. Every such loop in one child. Left alone when the body assigns the counter or the bound, or leaves the loop. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 910 -> 805. Also the loop whose bound m2c copies to a local of its own for the exit test, `c = (s32) n; v = 0; ..; if ((s32) n > 0) { do { .. {body} v += 1; } while (v != c); }`, with a body of nested blocks: the copy goes and the loop reads `n`. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3485 -> 3089. Also with assignments between the guard and the `do`, `if (n > 0) { a *= k; b = t; do { .. } while (v != n); }`: values as1 or uopt moved past the guard's branch, which go above the `for`, the body with blocks of its own. Not when one of them is a cursor the loop steps: that guard is left to the rules for cursor loops (a draft at 5 went to 229). Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions), its draft 18124 -> 0 with its companions.",
   "families": [
     "m2c_ido_guarded_ne_do_while_for"
   ],
@@ -117,6 +117,36 @@
         "c"
       ],
       "replace": "{p}{l}for ({v} = 0; {v} < {n}; {v}++) {\n{h}{{b}}\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;[ \\t]*\\n(?P<p>[^{}]*?)[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n(?!(?:(?!\\bdo \\{)[\\s\\S])*?\\b(?P<c>@IDENT@) = [^;{}\\n]*;(?:(?!\\} while \\((?P=v) != )[\\s\\S])*?\\b(?P=c) ?(?:\\+\\+|--|[-+*/|&^]?=(?!=)))(?P<g>(?:(?!\\b(?:if|do|for|while|switch|goto|return)\\b|\\w\\(|\\*[\\w(]|\\b(?P=n) ?[-+*/]?=)[^{}])*?;[ \\t]*\\n)[ \\t]*do \\{[ \\t]*\\n(?!(?:(?!\\} while \\((?P=v) != )[\\s\\S])*?\\b(?:continue\\b|goto\\b|(?:(?P=v)|(?P=n)) ?(?:=[^=]|[-*/|&^]=|\\+= [^1]|--|\\+\\+)))(?P<b>(?:(?!\\} while \\((?P=v) != )[\\s\\S])*?)[ \\t]*(?P=v) \\+= 1;[ \\t]*\\n(?P<t>(?:(?!\\b(?P=v)\\b)[^{}])*?)[ \\t]*\\} while \\((?P=v) != (?P=n)\\);[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "p",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{p}{g}{l}for ({v} = 0; {v} < {n}; {v}++) {\n{b}{t}{l}}"
     }
   ],
   "children": {

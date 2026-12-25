@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_float_local_in_quotient",
+  "description": "A byte or word converted to float in a local of its own that one quotient reads, `v = (f32) (u32) M2C_FIELD(p, u8 *, 0xC); .. f(v / 255.0f, ..);`, as m2c_unsigned_to_float_ladder_fold leaves m2c's draft, written where it is read: `f((f32) (u32) M2C_FIELD(p, u8 *, 0xC) / 255.0f, ..)`. IDO -O2 works a call's arguments out one after another, so each division starts right after its own conversion (`lbu; div.s` of the one before); from locals the conversions all come first. Also gives back the local's frame home. Taken only for a local read once, with no block between, and every such local in one child. Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions, three colour bytes over 255): 6543 -> 4482.",
+  "families": [
+    "m2c_unsigned_float_local_in_quotient"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>(?:var|temp)_f\\w+) = (?P<e>\\(f32\\) \\(u32\\) (?:M2C_FIELD@PARENS@|\\(M2C_FIELD@PARENS@\\)|@IDENT@));[ \\t]*\\n(?=(?:(?!\\b(?P=t)\\b|[\\])] = )[^{}])*\\b(?P=t) / )(?![\\s\\S]*\\b(?P=t)\\b[\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_float_local_in_quotient"
+  }
+}
