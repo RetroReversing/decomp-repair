@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_slot_copy_temp_reads",
-  "description": "A value m2c keeps twice, in a temporary and in the stack slot it is stored to, where the temporary is read exactly twice more: `temp_v0 = f(..); sp94 = temp_v0; .. M2C_FIELD(temp_v0, ..) .. + temp_v0` written on the slot's local alone. The temporary is a second local with a second home, stored beside the first. Or read once more, with other lines between it and its copy (`temp_fv1 = g(..) * K; x = m[12]; sp34 = temp_fv1; .. temp_fv1`). `m2c_slot_copy_temp_fold` does it for one more read of a copy on the next line; a virtual call reads its object twice. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 769 -> 46.",
+  "description": "A value m2c keeps twice, in a temporary and in the stack slot it is stored to, where the temporary is read exactly twice more: `temp_v0 = f(..); sp94 = temp_v0; .. M2C_FIELD(temp_v0, ..) .. + temp_v0` written on the slot's local alone. The temporary is a second local with a second home, stored beside the first. Or read once more, with other lines between it and its copy (`temp_fv1 = g(..) * K; x = m[12]; sp34 = temp_fv1; .. temp_fv1`). `m2c_slot_copy_temp_fold` does it for one more read of a copy on the next line; a virtual call reads its object twice. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 769 -> 46. With a copy that carries a pointer cast (`temp_a0 = arg0 + 0x40; sp20 = (f32 *) temp_a0;`, as a C++ unit needs it) every temporary of the function copied to a slot on the next line goes in the same child, each with any number of reads: one slot may serve two arms of a `switch`, and the frame is right only when all of them are gone. A temporary with a cast copy that is used in a sum is left, and there is no child then. Case: a 229-instruction N64 stage event handler (ido-7.1-ncc -O2), three temporaries, 13 -> 0 with m2c_address_only_frame_matrix_slots beside it (21 alone).",
   "families": [
     "m2c_slot_copy_temp_reads"
   ],
@@ -31,6 +31,36 @@
       "drop_unused": [
         "v"
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?P<cs>temp_)\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<s>sp\\w+) = \\((?P<ct>\\w+ \\*+)\\) (?P=v);",
+      "replace": "{lead}{s} = ({ct}) ({e});",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@SAME:cs@\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<s>sp\\w+) = (?P=v);",
+      "replace": "{lead}{s} = {e};",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<![&\\w])(?P<r>@SAME:cs@\\w+)\\b(?! [-+=]|\\[|\\+\\+|--)",
+      "nearest": "^[ \\t]*{r} = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P<rs>sp\\w+) = (?:\\(\\w+ \\*+\\) )?{r};",
+      "replace": "{rs}"
+    },
+    {
+      "match": "(?<![&\\w])(?P<r>@SAME:cs@\\w+)(?= [-+] )",
+      "nearest": "^[ \\t]*{r} = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P<rs>sp\\w+) = {r};",
+      "replace": "{rs}"
     }
   ],
   "children": {
