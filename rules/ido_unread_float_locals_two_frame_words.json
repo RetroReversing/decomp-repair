@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_unread_float_locals_two_frame_words",
+  "description": "m2c's float locals that nothing mentions any more (after their values were written out) still take frame words; the target's frame is 0x18, the two-word frame of two declared f32 and the compiler's own spill. One child: every unread `f32 temp_/var_/sp` declaration goes and two unused f32 locals are declared. Case: a 405-instruction N64 rectangle clip (ido-7.1 -O2 -mips2), 54 -> 0.",
+  "families": [
+    "ido_unread_float_locals_two_frame_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 (?P<n>(?:temp_|var_|sp)\\w+);[ \\t]*\\n(?![\\s\\S]*?\\b(?P=n)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x18$"
+        },
+        {
+          "body_before": {
+            "lacks": "__frame_word"
+          }
+        }
+      ],
+      "declare": "f32 __frame_word0, __frame_word1;",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "ido_unread_float_locals_two_frame_words"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_entry_empty_ifs_unhoist_float_constants",
+  "description": "IDO -O2: the target loads each float constant where it is used and saves no $fs1, where the candidate's uopt hoists the constants into saved registers. Eight empty `if (p == NULL) {}` blocks after the first `x = NULL;` (a pointer arg0) add basic blocks, so a new saved register's first use costs more than the hoist saves. No code is emitted; 7 or more work, 6 do nothing. Case: a 210-instruction N64 nearest-target search (ido-7.1 -O2 -mips2), 2176 -> 120.",
+  "families": [
+    "ido_entry_empty_ifs_unhoist_float_constants"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sdc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\*[ \\t]*arg0\\b",
+      "present": true,
+      "required": true,
+      "replace": "*arg0"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>\\w+) = NULL;[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "= NULL;|if \\(arg0 == NULL\\)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^sdc1 \\$fs1)[\\s\\S]*^sdc1 \\$fs0"
+        }
+      ],
+      "replace": "{ind}{v} = NULL;\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n{ind}if (arg0 == NULL) {}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_entry_empty_ifs_unhoist_float_constants"
+  }
+}
