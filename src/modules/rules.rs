@@ -512,8 +512,11 @@ fn or_address(asm: &[char], n: &str, text: impl Fn(&str) -> Option<String>) -> O
 
 /// Where `symbol` lies, as the target says it. A `D_XXXXXXXX` name is its own address. Any other name is read from the
 /// words in splat's `/* offset address word */` prefix: the `lui` of its `%hi(symbol)` and an instruction with its
-/// `%lo(symbol)` hold the two halves, the low one signed. None when the listing has no such pair with words (a symbol
-/// reached through `$gp`, a listing without the prefix), or when two pairs disagree.
+/// `%lo(symbol)` hold the two halves, the low one signed. A pair written with an addend, `%hi(symbol + 0x12C)` and
+/// `%lo(symbol + 0x12C)`, is the address that many bytes on, so the symbol lies the addend below it: the only pairs a
+/// function has when it reads data inside a symbol and never the symbol itself. None when the listing has no such pair
+/// with words (a symbol reached through `$gp`, a listing without the prefix, a low half whose addend no high half
+/// has), or when two pairs disagree.
 pub fn symbol_address(asm: &[char], symbol: &str) -> Option<i64> {
     if symbol.is_empty() || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return None;
@@ -524,25 +527,51 @@ pub fn symbol_address(asm: &[char], symbol: &str) -> Option<i64> {
         }
     }
     let text: String = asm.iter().collect();
-    let (mut high, mut low): (Option<i64>, Option<i64>) = (None, None);
+    // (addend, high half, low half)
+    let mut pairs: Vec<(i64, Option<i64>, Option<i64>)> = vec![];
     for line in text.lines() {
         let Some((prefix, code)) = line.rsplit_once("*/") else { continue };
         let half = [("%hi(", true), ("%lo(", false)].into_iter().find_map(|(mark, upper)| {
-            let rest = code.split(mark).nth(1)?;
-            (rest.strip_prefix(symbol)?.starts_with(')')).then_some(upper)
+            let rest = code.split(mark).nth(1)?.strip_prefix(symbol)?;
+            Some((upper, addend(rest.split_once(')')?.0)?))
         });
-        let Some(upper) = half else { continue };
+        let Some((upper, addend)) = half else { continue };
         let word = prefix.split_whitespace().last().filter(|w| w.len() == 8).and_then(|w| i64::from_str_radix(w, 16).ok())?;
         let value = word & 0xFFFF;
-        let slot = if upper { &mut high } else { &mut low };
         // (the low half is signed: `addiu`, a load's or a store's offset)
         let value = if upper { value << 16 } else { value - ((value & 0x8000) << 1) };
+        let at = pairs.iter().position(|p| p.0 == addend).unwrap_or_else(|| {
+            pairs.push((addend, None, None));
+            pairs.len() - 1
+        });
+        let slot = if upper { &mut pairs[at].1 } else { &mut pairs[at].2 };
         if slot.is_some_and(|seen| seen != value) {
             return None;
         }
         *slot = Some(value);
     }
-    Some(high? + low?)
+    let mut found = pairs.iter().filter_map(|&(addend, high, low)| Some(high? + low? - addend));
+    let at = found.next()?;
+    found.all(|other| other == at).then_some(at)
+}
+
+/// What follows a symbol's name inside `%hi(..)` or `%lo(..)`: nothing (0), or ` + 0x12C`, `+300`, ` - 0x4`. None for
+/// anything else, as the rest of a longer name is.
+fn addend(rest: &str) -> Option<i64> {
+    let rest = rest.trim();
+    if rest.is_empty() {
+        return Some(0);
+    }
+    let (sign, digits) = match rest.split_at(1) {
+        ("+", digits) => (1, digits.trim()),
+        ("-", digits) => (-1, digits.trim()),
+        _ => return None,
+    };
+    let value = match digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")) {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None => digits.parse().ok()?,
+    };
+    (0..=0x7FFF_FFFF).contains(&value).then_some(sign * value)
 }
 
 /// `{type_of:name}` in `replace` or `declare`: what the named group of a `declared_as` or `member_declared_as` type read.

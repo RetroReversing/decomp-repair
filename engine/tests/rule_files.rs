@@ -2124,6 +2124,26 @@ fn address_reads_a_symbols_place_from_the_listings_words() {
     assert_eq!(symbol_address(&chars("lui $v0, %hi(state)\naddiu $a0, $v0, %lo(state)\n"), "state"), None);
     // two pairs that disagree
     assert_eq!(symbol_address(&chars(&format!("{listing}    /* 24 80001024 3C02800A */  lui        $v0, %hi(state)\n")), "state"), None);
+    // a pair written with an addend is the address that far on: data read inside a symbol, never the symbol itself
+    let inside = "glabel f\n    /* 10 80001010 3C018018 */  lui        $at, %hi(table + 0x12C)\n    /* 14 80001014 A42AEF54 */  sh         $t2, %lo(table + 0x12C)($at)\n    /* 18 80001018 3C018018 */  lui        $at, %hi(pair+0x1A0)\n    /* 1C 8000101C C42BE188 */  lwc1       $f11, %lo(pair+0x1A0)($at)\n    /* 20 80001020 C42AE18C */  lwc1       $f10, %lo(pair+0x1A4)($at)\n    /* 24 80001024 3C018018 */  lui        $at, %hi(before - 0x4)\n    /* 28 80001028 8C22EF54 */  lw         $v0, %lo(before - 0x4)($at)\n";
+    assert_eq!(symbol_address(&chars(inside), "table"), Some(0x8017EF54 - 0x12C));
+    assert_eq!(symbol_address(&chars(inside), "pair"), Some(0x8017E188 - 0x1A0));
+    assert_eq!(symbol_address(&chars(inside), "before"), Some(0x8017EF54 + 4));
+    assert_eq!(symbol_address(&chars(inside), "tab"), None);
+    // a second addend's pair must say the same place, and a low half alone says nothing
+    let again = "    /* 2C 8000102C 3C018018 */  lui        $at, %hi(table + 0x130)\n    /* 30 80001030 A42AEF58 */  sh         $t2, %lo(table + 0x130)($at)\n";
+    assert_eq!(symbol_address(&chars(&format!("{inside}{again}")), "table"), Some(0x8017EF54 - 0x12C));
+    assert_eq!(symbol_address(&chars(&format!("{inside}{}", again.replace("EF58", "EF5C"))), "table"), None);
+    assert_eq!(symbol_address(&chars("    /* 20 80001020 C42AE18C */  lwc1       $f10, %lo(pair+0x1A4)($at)\n"), "pair"), None);
+    // the shipped rule that names such places by their address
+    let rule = rf::bundled().into_iter().find(|f| f.path.ends_with("offset_into_symbol_own_address_extern.json")).unwrap();
+    let rule = rf::compile_rule(&json::parse(&rule.text.unwrap()).unwrap(), "").unwrap();
+    let source = "extern u8 table[];\nextern u8 pair[];\nvoid f(s32 i, s16 v) {\n    *(s16 *)(table + 0x12C + i * 2) = v;\n    g(*(f64 *)(pair + 0x1A0), pair + 0x200);\n}\n";
+    let wanted = "extern u8 table[];\nextern u8 pair[];\nextern s16 D_8017EF54[];\nextern f64 D_8017E188;\nvoid f(s32 i, s16 v) {\n    D_8017EF54[i] = v;\n    g(D_8017E188, pair + 0x200);\n}\n";
+    let out = rule.apply(source, "f", inside, "");
+    assert_eq!(out.iter().map(|c| c.1.as_str()).collect::<Vec<_>>(), vec![wanted], "an addend no relocation of the target carries stays");
+    assert!(rule.apply(&source.replace("extern u8 table[];", "extern s16 table[];").replace("extern u8 pair[];", "extern f32 pair[];"), "f", inside, "").is_empty(), "not byte arithmetic");
+    assert!(rule.apply(source, "f", &inside.replace(" + 0x12C", "").replace("+0x1A0", ""), "").is_empty(), "the target adds the offsets itself");
 
     let rule = with_sites(r##"{"match": "(?<![\\w.>&])(?P<sym>@IDENT@)(?=\\.x)", "where": [{"number_holds": "address(sym) > 0"}], "replace": "D_{=address(sym):08X}", "declare_above": "extern T D_{=address(sym):08X};"}"##);
     assert!(rule.needs.contains(&"asm".to_string()));
