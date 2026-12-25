@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_held_part_address_in_place",
+  "description": "The address of a part of the record a saved register holds, kept in a frame slot and passed to two calls (`sp30 = temp_s0 + 8; f((s32) sp30); .. f((s32) sp30);`), written at each call, `f((s32) (temp_s0 + 8))`, and the name dropped. IDO -O2 shares the address itself and spills it to a word of its own below the declared locals (`addiu $a0, $s0, 0x8; jal f; sw $a0, 0x30($sp)`); a declared local takes one more word among them. m2c_spilled_part_address_in_place takes the draft's first form, with a register name beside the slot's; this one is what m2c_shared_values_named_once_unnamed leaves of it. Case: a 427-instruction N64 view drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), a step of its draft's way to 0.",
+  "families": [
+    "m2c_slot_held_part_address_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<e>temp_s\\d \\+ (?:0x[0-9A-F]+|\\d));\\n(?![\\s\\S]*^[ \\t]*(?P=s) = )(?![\\s\\S]*&(?P=s)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$s\\d, \\w+\\n(?:[^\\n]*:\\n)?jal \\w+\\nsw \\$a0, 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "(?<![&\\w])@SAME:s@\\b(?! = |;)",
+      "required": true,
+      "replace": "({same:e})"
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_held_part_address_in_place"
+  }
+}
