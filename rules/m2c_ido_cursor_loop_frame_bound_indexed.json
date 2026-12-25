@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_cursor_loop_frame_bound_indexed",
+  "description": "m2c's draft of an IDO -O2 counted loop over a frame array, whose counter strength reduction took away: up to three cursors set above a do/while, each stepped by its own stride, and the last one compared with the next frame slot's address (`p = arg0; q = &spC0; r = &sp9C; do { ..; r += 3; ..; p += 4; q += 1; } while ((u32) r < (u32) &spC0);`). Written as the loop it was, a counter and rows of the bases (`((T (*)[3]) (&sp9C))[i]`), the count worked out from the two slots' names. The row type matters: IDO scales `base + i * 3` as a word index and keeps a counter of 3, where a row subscript gives the cursors back. uopt then makes the cursors and the end address itself, in the target's saved registers and order. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared): 2948 -> 1317, with m2c_ido_cursor_loop_offset_bound_indexed 449.",
+  "families": [
+    "m2c_ido_cursor_loop_frame_bound_indexed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<p1>@IDENT@) = (?P<b1>(?:&?@IDENT@(?: \\+ (?:0x)?[0-9A-Fa-f]+)?));\\n[ \\t]*)?(?:(?P<p2>@IDENT@) = (?P<b2>(?:&?@IDENT@(?: \\+ (?:0x)?[0-9A-Fa-f]+)?));\\n[ \\t]*)?(?P<p3>@IDENT@) = (?P<b3>&sp(?P<lo>[0-9A-F]+));\\n(?P=lead)do \\{(?=(?P<body>@BODY@)\\} while \\(\\(u32\\) (?P=p3) < \\(u32\\) &sp[0-9A-F]+\\);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}__i_{p3} = 0;\n{lead}do {",
+      "declare": "s32 __i_{p3};"
+    },
+    {
+      "match": "^[ \\t]*(?P<g1>@SAME:p1@) \\+= (?P<s1>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<after1>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "after1",
+            "word": "{g1}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<g2>@SAME:p2@) \\+= (?P<s2>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<after2>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "after2",
+            "word": "{g2}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<g3>@SAME:p3@) \\+= (?P<s3>(?:0x)?[0-9A-Fa-f]+);\\n(?=(?P<after3>[^{}]*)\\} while \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "after3",
+            "word": "{g3}"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\} while \\(\\(u32\\) (?P<q>@SAME:p3@) < \\(u32\\) &sp(?P<hi>[0-9A-F]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?P<t>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "{l}    __i_{same:p3} += 1;\n{l}} while (__i_{same:p3} < (s32) ((0x{hi} - 0x{same:lo}) / ({same:s3} * sizeof({type_of:t}))));"
+    },
+    {
+      "match": "(?<!\\w \\*)\\b(?P<m1>@SAME:p1@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m1",
+            "type": "(?P<t1>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "(({type_of:t1} (*)[{same:s1}]) ({same:b1}))[__i_{same:p3}]",
+      "drop_unused": [
+        "m1"
+      ],
+      "must_vanish": [
+        "m1"
+      ]
+    },
+    {
+      "match": "(?<!\\w \\*)\\b(?P<m2>@SAME:p2@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m2",
+            "type": "(?P<t2>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "(({type_of:t2} (*)[{same:s2}]) ({same:b2}))[__i_{same:p3}]",
+      "drop_unused": [
+        "m2"
+      ],
+      "must_vanish": [
+        "m2"
+      ]
+    },
+    {
+      "match": "(?<!\\w \\*)\\b(?P<m3>@SAME:p3@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m3",
+            "type": "(?P<t3>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "(({type_of:t3} (*)[{same:s3}]) ({same:b3}))[__i_{same:p3}]",
+      "drop_unused": [
+        "m3"
+      ],
+      "must_vanish": [
+        "m3"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_cursor_loop_frame_bound_indexed"
+  }
+}
