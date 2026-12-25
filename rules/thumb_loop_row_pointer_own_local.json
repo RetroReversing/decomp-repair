@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_row_pointer_own_local",
+  "description": "A loop that starts by copying a walked pointer into a local an earlier loop used too (`while (n != 0) { d = row; row += 120; ... }` in the second arm), where the target keeps the walked pointer in a low register (`adds r1, r6, #0; ..; adds r6, #0xf0`) and ours has it in ip (`mov r1, ip; ..; mov ip, r3`). GCC 2.96's `*thumb_addsi3` has a stack pointer alternative, so the add of a small constant makes STACK_REG the walked pointer's cheapest class by a little, and the one shared copy, tied between the two classes, tips it. With a copy of its own in the last loop (declared in the loop's block, hiding the outer one) the walked pointer prefers LO_REGS. Only the last loop that names the local is taken, so nothing reads the hidden one. A lever for judging 3.0 code under 2.96, not the original's C. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce, an 80-instruction row copier with an odd and an even arm whose typed C is exact under a scratch GCC 3.0 -O2: 2635 -> 1730 by it alone once the row width is in a local (thumb_record_size_in_multiplier_local), then 350 with thumb_countdown_in_spare_value_local.",
+  "families": [
+    "thumb_loop_row_pointer_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>while[ \\t]*@PARENS@|for[ \\t]*\\([^(){}]*\\)|do)[ \\t]*\\{(?P<nl>\\s*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;(?=@BODY@\\}(?P<tail>[\\s\\S]*))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?P<t>\\w+(?: \\w+)? \\*+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{d}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{d}[ \\t]*=[^=]"
+          }
+        },
+        {
+          "asm_matches": "^adds? r[0-7], (?P<rp>r[0-7]), #0(?:x0+)?\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?adds? (?P=rp), #"
+        }
+      ],
+      "replace": "{lead}{head} {{nl}{type_of:t}{d};{nl}{d} = {p};"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_row_pointer_own_local"
+  }
+}
