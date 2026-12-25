@@ -170,6 +170,77 @@ fn expand(text: &[char], defs: &[Macro], depth: usize) -> Option<Text> {
     Some(out)
 }
 
+/// `text` with each line that expansion wrote (not one of `original`'s) laid out one statement a line: a macro's
+/// block comes out on the line of its use, and every repair that reads statements by line then has nothing to match
+/// (nine `LOOP(a, b)` uses of a saved best: 2300, the rule that reads them 0 once laid out).
+fn one_statement_a_line(text: &[char], original: &[char]) -> Text {
+    let original: Vec<&[char]> = original.split(|&c| c == '\n').collect();
+    let lines: Vec<Text> = text
+        .split(|&c| c == '\n')
+        .map(|line| {
+            if original.contains(&line) || !line.contains(&'{') {
+                return line.to_vec();
+            }
+            let indent: Text = line.iter().copied().take_while(|c| c.is_whitespace()).collect();
+            let (mut out, mut current): (Vec<(usize, Text)>, Text) = (vec![], vec![]);
+            let (mut depth, mut parens, mut quote, mut escaped) = (0usize, 0i32, None, false);
+            for &c in strip(line) {
+                current.push(c);
+                if let Some(q) = quote {
+                    if !escaped && c == q {
+                        quote = None;
+                    }
+                    escaped = !escaped && c == '\\';
+                    continue;
+                }
+                match c {
+                    '"' | '\'' => quote = Some(c),
+                    '(' => parens += 1,
+                    ')' => parens -= 1,
+                    '{' | ';' if parens == 0 => {
+                        out.push((depth, strip(&current).to_vec()));
+                        current.clear();
+                        depth += usize::from(c == '{');
+                    }
+                    '}' if parens == 0 => {
+                        current.pop();
+                        if !strip(&current).is_empty() {
+                            out.push((depth, strip(&current).to_vec()));
+                        }
+                        depth = depth.saturating_sub(1);
+                        out.push((depth, cs("}")));
+                        current.clear();
+                    }
+                    _ => {}
+                }
+            }
+            if !strip(&current).is_empty() {
+                out.push((depth, strip(&current).to_vec()));
+            }
+            if out.len() < 2 {
+                return line.to_vec();
+            }
+            let mut joined: Vec<(usize, Text)> = vec![];
+            for (level, statement) in out {
+                let word: String = statement.iter().take_while(|c| c.is_alphanumeric()).collect();
+                match joined.last_mut() {
+                    Some(last) if last.1 == cs("}") && (word == "while" || word == "else") => {
+                        last.1.push(' ');
+                        last.1.extend(statement);
+                    }
+                    _ => joined.push((level, statement)),
+                }
+            }
+            joined
+                .into_iter()
+                .map(|(level, statement)| [&indent[..], &cs(&"    ".repeat(level)), &statement[..]].concat())
+                .collect::<Vec<_>>()
+                .join(&'\n')
+        })
+        .collect();
+    lines.join(&'\n')
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
@@ -202,7 +273,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             child = without;
         }
     }
-    vec![(FAMILY.to_string(), child)]
+    let laid_out = one_statement_a_line(&child, source);
+    let mut out = vec![(FAMILY.to_string(), child)];
+    if laid_out != out[0].1 {
+        out.push((FAMILY.to_string(), laid_out));
+    }
+    out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -222,5 +298,13 @@ mod tests {
         let src = "#define FLT(sym, o) (*(f32 *)((sym) + (o)))\n#define OFF ((s32)arg0 * 0x30)\nvoid f(u8 arg0) {\n    FLT(D_1, OFF) = 0.0f;\n}\n";
         let out: String = variants(&cs(src), &cs("f")).remove(0).1.into_iter().collect();
         assert!(out.contains("(*(f32 *)((D_1) + (((s32)arg0 * 0x30)))) = 0.0f;") && !out.contains("define"), "{out}");
+    }
+
+    #[test]
+    fn a_statement_macro_is_also_written_one_statement_a_line() {
+        let src = "#define LOOP(n) \\\n    if (n > 0) { \\\n        do { g(); i++; } while (i < n); \\\n    }\nvoid f(int n) {\n    int i = 0;\n    LOOP(n)\n}\n";
+        let out = variants(&cs(src), &cs("f"));
+        let laid: String = out[1].1.iter().collect();
+        assert!(laid.contains("    if (n > 0) {\n        do {\n            g();\n            i++;\n        } while (i < n);\n    }\n"), "{laid}");
     }
 }
