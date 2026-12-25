@@ -1964,4 +1964,12 @@ loop_1:
         assert!(made[0].contains(r#"(Rec_var_v1 *) D_80200000;"#), "{}", made[0]);
         assert!(made.iter().all(|t| !t.contains(r#"extern Rec_D_80200000 D_80200000[];"#)), "{made:?}");
     }
+
+    /// The slot pointer, and the array four bytes on whose counter starts at 1: two members, not one array of words.
+    #[test]
+    fn an_array_counted_from_one_starts_at_its_own_symbol() {
+        let source = "extern char D_80001000[];\nextern char D_80001004[];\nvoid func_1(s32 arg0, void *arg1) {\n    char *var_v1;\n    s32 temp_v0;\n    s32 var_a1;\n    *(void **)(D_80001000 + arg0 * 0x3C) = arg1;\n    *(s32 *)(D_80001004 + arg0 * 0x3C) = 5;\n    var_a1 = 1;\n    var_v1 = D_80001004;\n    do {\n        temp_v0 = *(s32 *)(var_v1 + arg0 * 0x3C);\n        var_v1 += 4;\n        *(s32 *)(D_80001004 + arg0 * 0x3C + var_a1 * 4) = temp_v0 + 0x800;\n        var_a1 += 1;\n    } while (var_a1 < 8);\n}\n";
+        let got = run(source, "");
+        assert!(got.iter().any(|c| c.contains("void *unk0;") && c.contains("].unk4[var_a1 - 1] + 0x800")), "{got:?}");
+    }
 }
