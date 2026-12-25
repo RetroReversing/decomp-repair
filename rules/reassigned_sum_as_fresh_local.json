@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "reassigned_sum_as_fresh_local",
+  "description": "A local reassigned with a sum of itself inside a loop, `x = E + x;`, where the same pass of the loop gave `x` its value before (an assignment above it with no shallower line, loop, label or goto between, so a running total over the loop is left alone): the sum goes into a fresh local of `x`'s type and every later read in the block is renamed (`m = E + x; ... (m << 26) | ...`, the carry fix-ups `if (h >= 100) { h -= 100; sc++; }` too). GCC 2.7.2 then has two pseudos where it had one with two sets, and the target's `addu $a3, $v0, $a1` (the sum in a register of its own while the addend is still live) replaces `addu $a3, $a3, $v0`. One child with every such sum of the function. Case: a 512-instruction N64 results recorder (KMC GCC 2.7.2 -O2) with three sums in each of two loops.",
+  "families": [
+    "reassigned_sum_as_fresh_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<x>@IDENT@) = (?P<e>[^;\\n=]+?) \\+ (?P=x);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<t>u32|s32|int|unsigned int|unsigned|u16|s16|u8|s8)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^(?P<in>[ \\t]+){x} = [^;\\n]+;\\n(?![\\s\\S]*(?:\\n(?!(?P=in)|\\Z)|\\b(?:for|while|do|goto)\\b|^\\w+:))"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{x}"
+          }
+        }
+      ],
+      "declare": "{type_of:t} __sum_{x};",
+      "replace": "{lead}__sum_{x} = {e} + {x};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "__sum_{x}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "reassigned_sum_as_fresh_local"
+  }
+}
