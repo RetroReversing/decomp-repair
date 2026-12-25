@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "unset_cursor_set_before_first_store",
+  "description": "A cursor declared without a value and stored through once before the statement that sets it (`*d++ = *s++; d = K;`): the setting goes first, `d = K; *d++ = *s++;`. Seen in an N64 osInitialize taken from another game's libultra (KMC GCC 2.7.2 -O2 -mips3), in the copy of the debug monitor's vector: 3518 -> 320 with that function's missing calls written.",
+  "families": [
+    "unset_cursor_set_before_first_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>\\*(?P<d>@IDENT@)\\+\\+ = [^;={}]+;)[ \\t]*\\n[ \\t]*(?P<set>(?P=d) = (?P<v>[^;={}]+);)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[\\w \\t]+\\*[ \\t]*{d};"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:^|[^*\\w.>])\\s*{d}\\s*=[^=]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&\\s*{d}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{lead}{set}\n{lead}{store}"
+    }
+  ],
+  "children": {
+    "all": "unset_cursor_set_before_first_store"
+  }
+}

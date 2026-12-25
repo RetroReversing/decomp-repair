@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "sdk_cause_wait_audio_registers_inserted",
+  "description": "Before `if (!G) {`, the target calls a function, spins while a bit of its result is set (`andi; beqz; j .`) and stores three constants to the N64's audio registers 0xA4500008, 0xA4500010 and 0xA4500014, and the C has none of it: the callee, the mask and the values are written from the target, the registers as volatile lvalues. Seen in an N64 osInitialize taken from another game's libultra (KMC GCC 2.7.2 -O2 -mips3), which came without that block: 6285 -> 4718.",
+  "families": [
+    "sdk_cause_wait_audio_registers_inserted"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>    )(?P<test>if \\(!?(?P<g>@IDENT@)(?: == 0)?\\) \\{)",
+      "where": [
+        {
+          "asm_matches": "^jal (?P<f>\\w+)\\nsw [^\\n]*\\nandi \\$\\w+, \\$\\w+, (?P<m>0x[0-9A-Fa-f]+)\\nbeqz \\$\\w+, \\.L\\w+\\nlui \\$\\w+, \\(0xA4500008 >> 16\\)\\n\\.L\\w+:\\nj \\.L\\w+\\nnop\\n[\\s\\S]*?0xA4500010 & [\\s\\S]*?%lo\\({g}\\)[\\s\\S]*?0xA4500014 & [\\s\\S]*?\\naddiu \\$\\w+, \\$zero, (?P<x>0x\\w+)\\nsw \\$\\w+, 0x0\\(\\$\\w+\\)\\naddiu \\$\\w+, \\$zero, (?P<y>0x\\w+)\\nsw \\$\\w+, 0x0\\(\\$\\w+\\)\\naddiu \\$\\w+, \\$zero, (?P<z>0x\\w+)\\nsw \\$\\w+, 0x0\\(\\$\\w+\\)\\nbnez "
+        },
+        {
+          "body_before": {
+            "lacks": "0xA4500008"
+          }
+        }
+      ],
+      "replace": "{lead}if ({asm:f}() & {asm:m}) {\n{lead}    while (1) {\n{lead}    }\n{lead}}\n{lead}*(volatile u32 *) 0xA4500008 = {asm:x};\n{lead}*(volatile u32 *) 0xA4500010 = {asm:y};\n{lead}*(volatile u32 *) 0xA4500014 = {asm:z};\n{lead}{test}"
+    }
+  ],
+  "children": {
+    "all": "sdk_cause_wait_audio_registers_inserted"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:f}\\s*\\(",
+    "text": "extern u32 {asm:f}();\n"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "sdk_clock_read_to_target_calls",
+  "description": "A look-alike's clock read (`f(); c &= ~0xF; if (c != 0) { G = c; }`, its PI read lost or kept) where the target makes two argument-less calls and then reads `G`: the two callees are written from the target, the unset local dropped. Seen in an N64 osInitialize taken from another game's libultra (KMC GCC 2.7.2 -O2 -mips3): 6285 -> 5085.",
+  "families": [
+    "sdk_clock_read_to_target_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\(\\);)[ \\t]*\\n(?:[ \\t]*(?:@IDENT@\\([^;{}()]*&[ \\t]*(?P<k>@IDENT@)\\))?;[ \\t]*\\n)?[ \\t]*(?P<c>@IDENT@) &= ~0xF;\\s*if \\((?P=c)(?: != 0)?\\) \\{\\s*(?P<g>@IDENT@) = (?P=c);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nnop\\njal (?P<a>\\w+)\\nnop\\njal (?P<b>\\w+)\\nnop\\nlui \\$\\w+, %hi\\({g}\\)$"
+        }
+      ],
+      "replace": "{lead}{call}\n{lead}{asm:a}();\n{lead}{asm:b}();",
+      "drop_unused": [
+        "c"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = 0;[ \\t]*\\n(?=[\\s\\S]*?\\bif \\(@SAME:c@\\b[^\\n]*\\n\\s*(?P<g>@IDENT@) = @SAME:c@;)",
+      "replace": "",
+      "companion": true,
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nnop\\njal (?P<a>\\w+)\\nnop\\njal (?P<b>\\w+)\\nnop\\nlui \\$\\w+, %hi\\({g}\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "sdk_clock_read_to_target_calls"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:a}\\s*\\(",
+    "text": "extern void {asm:a}();\nextern void {asm:b}();\n"
+  }
+}
