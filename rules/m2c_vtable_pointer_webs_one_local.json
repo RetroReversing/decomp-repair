@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_vtable_pointer_webs_one_local",
+  "description": "The vtable pointer of every virtual call, which m2c keeps in a temporary each (`void *temp_v1; void *temp_v1_2; .. temp_v1_14 = M2C_FIELD(o, M2C_UNK **, K);`), as one local set again before each call, for three or more in $v1: IDO -O2 puts the one web in $v1, where most of the separate ones take $v0, and each declared local is a word of the frame. Only $v1: separate locals take $v0 by themselves, and in a sample of 24 matched functions' drafts, joining $v0 ones moved 23 by at most 20 points, mostly not at all, and took one from 2 to 66. m2c_virtual_calls_one_vtable_local joins two calls of a straight run, m2c_embedded_virtual_calls_one_vtable_local those on `&p[..] + K`. Case: a 291-instruction N64 vehicle spawn-state reset with 13 virtual calls (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), from m2c's draft to 0 by library steps alone; this step 307 -> 227; without it field_pointer_local_read_again reads the tables in place and the chain stops at 134.",
+  "families": [
+    "m2c_vtable_pointer_webs_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*void \\*(?P<w>temp_v1_\\d+);[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=w) = M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, \\w+\\);)(?=[\\s\\S]*\\btemp_v1_3\\b)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*temp_v1;"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$v1, 0x\\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{w}\\b",
+          "replace": "temp_v1"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_vtable_pointer_webs_one_local"
+  }
+}
