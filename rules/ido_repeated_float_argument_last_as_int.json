@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "ido_repeated_float_argument_last_as_int",
+  "description": "A call given the same whole float literal three times in a row, `scaleMatrix(m, 40.0f, 40.0f, 40.0f)`, whose target loads each argument register by itself (`lui $a1, 0x4220; lui $a2, 0x4220; lui $a3, 0x4220`) where ours builds the constant once in a float register and moves it over (`mtc1 $at, $f0; mfc1 $a1, $f0; ..`): the last of the three written as the integer the prototype converts, `40`. IDO -O2 keeps the literal and the converted integer apart, so neither has the three uses that earn a register; one mixed form of any argument gives the same, three integers do not. Only for a matrix of the frame (its slot tells the call in the target) and a callee the file declares with three `f32` (or `float`) parameters in a row. Case: a 482-instruction N64 boss state update (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one of its two such calls.",
+  "families": [
+    "ido_repeated_float_argument_last_as_int"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<call>\\b(?P<fn>@IDENT@)\\(&?sp(?P<at>[0-9A-F]+)(?:\\.\\w+)?, )(?P<k>\\d+)\\.0f, (?P=k)\\.0f, (?P=k)\\.0f(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, 0x{at}\\n(?:(?!^jal )[\\s\\S])*?^lui \\$a1, \\((?P<c>0x[0-9A-F]+) >> 16\\)\\nlui \\$a2, \\((?P=c) >> 16\\)\\nlui \\$a3, \\((?P=c) >> 16\\)$"
+        }
+      ],
+      "replace": "{call}{k}.0f, {k}.0f, {k}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>[^;\\n]*\\b@SAME:fn@\\([^;\\n]*\\b(?P<ty>f32|float)\\b[^;,\\n]*,\\s*(?P=ty)\\b[^;,\\n]*,\\s*(?P=ty)\\b[^;,\\n]*\\);)",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    }
+  ],
+  "children": {
+    "all": "ido_repeated_float_argument_last_as_int"
+  }
+}

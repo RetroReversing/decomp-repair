@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_byte_member_tested_twice_read_again",
+  "description": "m2c's byte member kept in a temporary by a comma between the two tests that read it, `if ((M == 4) && ((v = N, (v == 1)) || (v == 2)))`, written as the source had it, `((N == 1) || (N == 2))`. IDO -O2 loads the member once either way, but the temporary is a value of its own: it takes `$v1` where the target gives the member `$v0` (or the other way round), and a home in the frame. m2c_call_results_and_tests_unnamed_frame takes the same shape only beside other temporaries it unnames, a virtual call's table among them. Case: a 482-instruction N64 boss state update (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared).",
+  "families": [
+    "m2c_comma_byte_member_tested_twice_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "\\((?P<v>@IDENT@) = (?P<e>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)), \\((?P=v) (?P<o1>[!=]=) (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\) (?P<j>\\|\\||&&) \\((?P=v) (?P<o2>[!=]=) (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "({e} {o1} {a}) {j} ({e} {o2} {b})"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_byte_member_tested_twice_read_again"
+  }
+}
