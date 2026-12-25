@@ -1,6 +1,8 @@
 //! store_flag_compare_inline.py: m2c's float compare flags (`v = 1; if (!(x <= K)) { v = 0; }`) written back as the compares.
 //! `_drop_unused` walks a Python `set` of flag names (hash order, so Python itself varies between runs); the twin walks them
 //! in order of first appearance, which only differs when two flags' declarations interact through the stale function span.
+//! Beyond the Python: a flag cleared by a bare equality test (`v = 1; if (x != K) { v = 0; }`, m2c's spelling of `x == K`)
+//! is a web too, so the child of every web has all of a function's flags.
 use super::csource::{blank, find, sub};
 use super::wave3_i_util::*;
 use super::{cs, escape, rx};
@@ -70,12 +72,20 @@ struct Web { start: usize, end: usize, c0: usize, c1: usize, var: Text, cmp: Tex
 fn webs(source: &[char], name: &[char]) -> Vec<Web> {
     let Some(span) = span_of(source, name) else { return vec![] };
     let clean = blank(source);
-    let def = re(&format!(r"^([ \t]*)({IDENT})\s*=\s*1\s*;[ \t]*\n((?:[ \t]*[^;{{}}\n]*;[ \t]*\n){{0,3}}?)([ \t]*)if\s*\(\s*!\s*\(([^;{{}}]*?(?:<=|>=|<|>|==|!=)[^;{{}}]*?)\)\s*\)\s*(?:{{\s*(?P=2)\s*=\s*0\s*;\s*}}|(?P=2)\s*=\s*0\s*;)[ \t]*\n").replace("(?P=2)", r"\2"), MULTILINE);
+    let def = re(&format!(r"^([ \t]*)({IDENT})\s*=\s*1\s*;[ \t]*\n((?:[ \t]*[^;{{}}\n]*;[ \t]*\n){{0,3}}?)([ \t]*)if\s*\(\s*(?:!\s*\(([^;{{}}]*?(?:<=|>=|<|>|==|!=)[^;{{}}]*?)\)|([^;{{}}()=!<>&|?]+?)(==|!=)([^;{{}}()=!<>&|?]+?))\s*\)\s*(?:{{\s*(?P=2)\s*=\s*0\s*;\s*}}|(?P=2)\s*=\s*0\s*;)[ \t]*\n").replace("(?P=2)", r"\2"), MULTILINE);
     let kw = re(KEYWORDS, 0);
     let head = &clean[..span.1.min(clean.len())];
     let mut out = vec![];
     for hit in finditer(&def, &clean, span.0, span.1) {
-        let (var, cmp) = (g(&clean, &hit, 2).to_vec(), strip(g(&clean, &hit, 5)).to_vec());
+        let var = g(&clean, &hit, 2).to_vec();
+        // `if (a != b) { v = 0; }` has no `!( )` around it: the flag is the opposite test. Only `==` and `!=` are
+        // read that way, since they alone are each other's opposite for floats too (`!(a < b)` is not `a >= b`).
+        let cmp = if hit[10].is_some() {
+            strip(g(&clean, &hit, 5)).to_vec()
+        } else {
+            let opposite = if g(&clean, &hit, 7) == &cs("==")[..] { "!=" } else { "==" };
+            cat(&[strip(g(&clean, &hit, 6)), &cs(" "), &cs(opposite), &cs(" "), strip(g(&clean, &hit, 8))])
+        };
         let mid = g(&clean, &hit, 3);
         let mention_rx = mention(&var);
         if !plain(&cmp) || mention_rx.search(mid, 0).is_some() || idents(&cmp).iter().any(|n| written(n, mid)) { continue; }
@@ -206,5 +216,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "store_flag_compare_inline.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BARE: &str = "void f(f32 a, f32 b, s32 *o) {\n    s32 v0;\n    s32 v1;\n\n    v0 = 1;\n    if (a != 0.0f) {\n        v0 = 0;\n    }\n    v1 = 1;\n    if (!(b < -50.0f)) {\n        v1 = 0;\n    }\n    if (v0 & v1) {\n        *o = 1;\n    }\n    v1 = 1;\n    if (b == 0.0f) {\n        v1 = 0;\n    }\n    if ((*o != 2) & v1) {\n        *o = 3;\n    }\n}\n";
+
+    #[test]
+    fn bare_equality_flags_join_the_child_of_every_web() {
+        let out = variants(&cs(BARE), &cs("f"));
+        assert!(!out.is_empty());
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("if ((a == 0.0f) & (b < -50.0f)) {"), "{first}");
+        assert!(first.contains("if ((*o != 2) & (b != 0.0f)) {"), "{first}");
+        assert!(!first.contains("v0") && !first.contains("v1"), "{first}");
+    }
+
+    #[test]
+    fn a_bare_ordering_test_is_left_alone() {
+        let source = "void f(f32 a, s32 *o) {\n    s32 v0;\n\n    v0 = 1;\n    if (a < 0.0f) {\n        v0 = 0;\n    }\n    if (v0 & *o) {\n        *o = 1;\n    }\n}\n";
+        assert!(variants(&cs(source), &cs("f")).is_empty());
     }
 }
