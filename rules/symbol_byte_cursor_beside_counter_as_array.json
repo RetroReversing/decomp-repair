@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "id": "symbol_byte_cursor_beside_counter_as_array",
+  "description": "A byte cursor m2c starts at the address of a scalar extern and steps by the extern's own size beside a counter, `i = 0; c = (char *) &G; do { ... *(s16 *)c ...; c += 2; i += 1; } while (i < 3);`, is the array the game declared: `extern s16 G[];` read and written `G[i]`, the cursor, its setup and its step gone, and every other use of the global in the function `G[0]`. Two such cursors of one loop go in one child (the last one set up and one before it). With `extern s16 G;` GCC 2.7.2 stores `G = K` through `$at` and builds the loop's `&G` apart; with the array the store's address is the symbol the loop's cursor starts from and one register is shared. Case: a 55-instruction N64 bounding-box loop over two such globals (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), m2c's shape 2147 -> 627 with symbol_cursor_counter_index's child for the third cursor, and 0 by constant_local and counter_companion from there.",
+  "families": [
+    "symbol_byte_cursor_beside_counter_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = (?:\\((?:char|s8|u8) \\*\\)[ \\t]*)?&(?P<g>@IDENT@);[ \\t]*\\n(?!(?:[^\\n]*\\n)?[ \\t]*@IDENT@ = (?:\\([\\w ]+\\*\\)[ \\t]*)?&@IDENT@;)",
+      "nearest": "^[ \\t]*(?P<i>@IDENT@) = 0;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16|u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:char|s8|u8) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*[ \\t]*\\([ \\t]*(?:s16|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*{c}\\b",
+          "replace": "{g}[{i}]"
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{c} \\+= 2;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?P<keep>^[ \\t]*{i} \\+= 1;)",
+          "replace": "{keep}"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){g}\\b(?![ \\t]*\\[)",
+          "replace": "{g}[0]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "c"
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>[ \\t]*extern[ \\t]+(?:s16|u16)[ \\t]+)@SAME:g@[ \\t]*;",
+      "replace": "{x}{same:g}[];"
+    },
+    {
+      "match": "^[ \\t]*(?P<c2>@IDENT@) = (?:\\((?:char|s8|u8) \\*\\)[ \\t]*)?&(?P<g2>@IDENT@);[ \\t]*\\n(?=(?:[^\\n]*\\n)?[ \\t]*@IDENT@ = (?:\\([\\w ]+\\*\\)[ \\t]*)?&@IDENT@;)",
+      "nearest": "^[ \\t]*(?P<i2>@IDENT@) = 0;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g2",
+            "type": "s16|u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c2",
+            "type": "(?:char|s8|u8) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c2",
+            "from": [
+              "i2"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*[ \\t]*\\([ \\t]*(?:s16|u16)[ \\t]*\\*[ \\t]*\\)[ \\t]*{c2}\\b",
+          "replace": "{g2}[{i2}]"
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{c2} \\+= 2;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){g2}\\b(?![ \\t]*\\[)",
+          "replace": "{g2}[0]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "c2"
+      ],
+      "drop_unused": [
+        "c2"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x2>[ \\t]*extern[ \\t]+(?:s16|u16)[ \\t]+)@SAME:g2@[ \\t]*;",
+      "replace": "{x2}{same:g2}[];"
+    },
+    {
+      "match": "^[ \\t]*(?P<c3>@IDENT@) = (?:\\((?:char|s8|u8) \\*\\)[ \\t]*)?&(?P<g3>@IDENT@);[ \\t]*\\n(?!(?:[^\\n]*\\n)?[ \\t]*@IDENT@ = (?:\\([\\w ]+\\*\\)[ \\t]*)?&@IDENT@;)",
+      "nearest": "^[ \\t]*(?P<i3>@IDENT@) = 0;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g3",
+            "type": "s32|u32|f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c3",
+            "type": "(?:char|s8|u8) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c3",
+            "from": [
+              "i3"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*[ \\t]*\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\*[ \\t]*\\)[ \\t]*{c3}\\b",
+          "replace": "{g3}[{i3}]"
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{c3} \\+= 4;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?P<keep3>^[ \\t]*{i3} \\+= 1;)",
+          "replace": "{keep3}"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){g3}\\b(?![ \\t]*\\[)",
+          "replace": "{g3}[0]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "c3"
+      ],
+      "drop_unused": [
+        "c3"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x3>[ \\t]*extern[ \\t]+(?:s32|u32|f32)[ \\t]+)@SAME:g3@[ \\t]*;",
+      "replace": "{x3}{same:g3}[];"
+    },
+    {
+      "match": "^[ \\t]*(?P<c4>@IDENT@) = (?:\\((?:char|s8|u8) \\*\\)[ \\t]*)?&(?P<g4>@IDENT@);[ \\t]*\\n(?=(?:[^\\n]*\\n)?[ \\t]*@IDENT@ = (?:\\([\\w ]+\\*\\)[ \\t]*)?&@IDENT@;)",
+      "nearest": "^[ \\t]*(?P<i4>@IDENT@) = 0;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g4",
+            "type": "s32|u32|f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c4",
+            "type": "(?:char|s8|u8) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c4",
+            "from": [
+              "i4"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*[ \\t]*\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\*[ \\t]*\\)[ \\t]*{c4}\\b",
+          "replace": "{g4}[{i4}]"
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{c4} \\+= 4;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){g4}\\b(?![ \\t]*\\[)",
+          "replace": "{g4}[0]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "c4"
+      ],
+      "drop_unused": [
+        "c4"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x4>[ \\t]*extern[ \\t]+(?:s32|u32|f32)[ \\t]+)@SAME:g4@[ \\t]*;",
+      "replace": "{x4}{same:g4}[];"
+    }
+  ],
+  "children": {
+    "all": "symbol_byte_cursor_beside_counter_as_array"
+  }
+}
