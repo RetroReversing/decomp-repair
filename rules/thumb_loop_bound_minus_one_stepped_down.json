@@ -1,0 +1,41 @@
+{
+ "schema": 1,
+ "id": "thumb_loop_bound_minus_one_stepped_down",
+ "description": "A counted loop up to one less than a count nothing reads afterwards, `for (i = 0; i < n - 1; i++) {..}`, written with the count stepped down first: `n--; for (i = 0; i < n; i++) {..}`. Same passes. GCC 3.0 -O2 -mthumb keeps `n - 1` in a register of its own beside the dead count; stepped in place it is one register, and every saved register after it moves. A GBA level-meter drawer (-mthumb-interwork -mcpu=arm7tdmi): 4820 -> 0.",
+ "families": [
+  "thumb_loop_bound_minus_one_stepped_down"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = (?P<a>\\w+); (?P=i) (?P<op><|!=) (?P<n>@IDENT@) - 1; (?P<step>(?P=i)\\+\\+|\\+\\+(?P=i))\\)(?!(?:(?!\\n(?P=lead)\\}|\\n\\n)[\\s\\S])*?\\b(?P=n)\\b)",
+   "where": [
+    {
+     "group_differs": {
+      "group": "n",
+      "from": [
+       "i",
+       "a"
+      ]
+     }
+    },
+    {
+     "declared_as": {
+      "group": "n",
+      "type": "(?:s8|u8|s16|u16|s32|u32|int)"
+     }
+    },
+    {
+     "never_read_after": "n"
+    }
+   ],
+   "replace": "{lead}{n}--;\n{lead}for ({i} = {a}; {i} {op} {n}; {step})"
+  }
+ ],
+ "children": {
+  "all": "thumb_loop_bound_minus_one_stepped_down"
+ }
+}
