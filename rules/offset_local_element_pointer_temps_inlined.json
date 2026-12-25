@@ -8,7 +8,7 @@
   "mips"
  ],
  "order": 100,
- "description": "m2c element pointer temporaries p = (T *)(TABLE + off) sharing a byte offset local off = i * K: every *p is written on the element with the offset inline, and the temporaries and offset assignment go. KMC GCC 2.7.2 -O2; reported 135 -> 60.",
+ "description": "m2c element pointer temporaries p = (T *)(TABLE + off) sharing a byte offset local off = i * K: every *p is written on the element with the offset inline, and the temporaries go, with each offset assignment that stands right before its first temporary (a second offset in another block too: left behind, it kept the scale a pseudo of its own, 60 against 15). KMC GCC 2.7.2 -O2; reported 135 -> 60, judged 135 -> 15 with every offset assignment gone.",
  "sites": [
   {
    "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>@INTEGER@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<s>@IDENT@)[ \\t]*\\+[ \\t]*(?P<o>@IDENT@)[ \\t]*\\)[ \\t]*;[ \\t]*\\n",
@@ -32,11 +32,11 @@
    ]
   },
   {
-   "match": "^[ \\t]*(?P<o>@SAME:o@)[ \\t]*=[ \\t]*\\w+[ \\t]*\\*[ \\t]*\\d+[ \\t]*;[ \\t]*\\n",
+   "match": "^[ \\t]*(?P<o2>@IDENT@)[ \\t]*=[ \\t]*\\w+[ \\t]*\\*[ \\t]*\\d+[ \\t]*;[ \\t]*\\n(?=[ \\t]*@IDENT@[ \\t]*=[ \\t]*\\([ \\t]*@INTEGER@[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\+[ \\t]*(?P=o2)[ \\t]*\\)[ \\t]*;)",
    "replace": "",
    "companion": true,
    "drop_unused": [
-    "o"
+    "o2"
    ]
   }
  ],
