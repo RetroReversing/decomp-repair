@@ -36,7 +36,9 @@
 //! (the same function's sibling `updateStageSequence`: two matrices and three floats whose `&` kept them at the top,
 //! 11 -> 0), and `..._addressed_slots` orders each block's `spXX` names by offset with unnamed words in the holes
 //! between them (`checkCarrierTrap`, 41 -> 0). NCC gives homes scope by scope, so which block declares a local
-//! decides its slot.
+//! decides its slot. `..._addressed_counters` keeps at the function's level the words a call assigns to a `temp_`
+//! (NCC places them above its own call temps) and declares the loop counters with the arrays of the block around
+//! their loops, ahead of that block's other words (`updateStageAnnouncer`, 11 -> 0).
 use std::collections::BTreeMap;
 
 use super::declaration_scope_sink_repairs::{blocks, innermost};
@@ -53,6 +55,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
         "array_declaration_scope_sink_all",
         "declaration_scope_sink_all_addressed",
         "declaration_scope_sink_all_addressed_slots",
+        "declaration_scope_sink_all_addressed_counters",
     ],
     needs: &["source", "name"],
     order: 190,
@@ -70,6 +73,8 @@ const FAMILY_ARRAYS: &str = "array_declaration_scope_sink_all";
 /// The same, locals whose address is passed on sunk too (and, `_slots`, in the order their `spXX` names give).
 const FAMILY_ADDRESSED: &str = "declaration_scope_sink_all_addressed";
 const FAMILY_SLOTS: &str = "declaration_scope_sink_all_addressed_slots";
+/// The same, with what NCC lays out first left at the top and the loop counters beside their block's arrays.
+const FAMILY_COUNTERS: &str = "declaration_scope_sink_all_addressed_counters";
 const HEAD_ARGS: &str = r"\((?:[^(){}]|\((?:[^(){}]|\([^(){}]*\))*\))*\)";
 const KEYWORDS: [&str; 6] = ["return", "case", "else", "goto", "sizeof", "do"];
 
@@ -385,6 +390,73 @@ fn slot_order<'a>(items: &[&'a SinkItem]) -> Option<Vec<&'a SinkItem>> {
     (!same).then_some(out)
 }
 
+/// Whether the body assigns `name` a call's result (`name = f(..)`, casts aside).
+fn assigned_from_call(source: &[char], name: &[char]) -> bool {
+    let esc = st(&escape(name));
+    re(&format!(r"(?<![\w.>]){esc}\s*=\s*(?:\([\w\s*]+\)\s*)*{IDENT}\s*\(")).search(source, 0).is_some()
+}
+
+/// Whether `name` is stepped by one, as a loop counter is.
+fn stepped(source: &[char], name: &[char]) -> bool {
+    let esc = st(&escape(name));
+    re(&format!(r"(?<![\w.>]){esc}\s*(?:\+=\s*1\b|\+\+)|\+\+\s*{esc}\b")).search(source, 0).is_some()
+}
+
+/// The offset just past the `}` that closes the block opened before `at`.
+fn block_end(clean: &[char], at: usize) -> usize {
+    let mut depth = 1usize;
+    for (k, &c) in clean.iter().enumerate().skip(at) {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return k + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    clean.len()
+}
+
+/// `items` as NCC orders them: a `temp_` word a call assigns stays at the function's level, and a counter moves to the
+/// nearest block with a sunk array around it, after that block's arrays. None when that changes nothing.
+fn counter_order(source: &[char], name: &[char], mut items: Vec<SinkItem>) -> Option<Vec<SinkItem>> {
+    let clean = view(source, name)?.clean;
+    let arrays: Vec<(usize, usize)> = items.iter().filter(|i| i.is_array).map(|i| (i.insert_at, block_end(&clean, i.insert_at))).collect();
+    let before = items.len();
+    items.retain(|i| i.is_array || i.addressed || !(i.name.starts_with(&cs("temp_")) && assigned_from_call(&clean, &i.name)));
+    let mut changed = items.len() != before;
+    let mut counters = vec![];
+    for (k, item) in items.iter_mut().enumerate() {
+        if item.is_array || item.addressed || !item.word || !stepped(&clean, &item.name) {
+            continue;
+        }
+        let Some(&(open, _)) = arrays.iter().filter(|a| a.0 <= item.insert_at && item.insert_at < a.1).max_by_key(|a| a.0) else {
+            continue;
+        };
+        if open != item.insert_at {
+            let decl = strip(&item.decl_line).to_vec();
+            item.decl_line = [&cs("\n")[..], &block_indent(source, open - 1), &decl].concat();
+            item.insert_at = open;
+            changed = true;
+        }
+        counters.push(k);
+    }
+    if !changed {
+        return None;
+    }
+    // stable: arrays, then counters, then the rest, each as declared
+    let mut ranked: Vec<(u8, SinkItem)> = items
+        .into_iter()
+        .enumerate()
+        .map(|(k, i)| (if i.is_array { 0 } else if counters.contains(&k) { 1 } else { 2 }, i))
+        .collect();
+    ranked.sort_by_key(|r| r.0);
+    Some(ranked.into_iter().map(|r| r.1).collect())
+}
+
 /// The children that also sink locals whose address is passed on: all such locals and arrays, the scalars alone (a
 /// matrix declared over the function's constants must stay at the top), or the one-word scalars alone, each as declared
 /// and by slot names.
@@ -405,6 +477,12 @@ fn addressed_variants(source: &[char], name: &[char], out: &mut Vec<(Text, Text)
             if !list.is_empty() && child != source && !out.iter().any(|(_, c)| *c == child) {
                 out.push((cs(family), child));
             }
+        }
+    }
+    if let Some(list) = counter_order(source, name, collect_sinks(source, name, true)) {
+        let child = apply_sinks(source, &list.iter().collect::<Vec<_>>());
+        if child != source && !out.iter().any(|(_, c)| *c == child) {
+            out.push((cs(FAMILY_COUNTERS), child));
         }
     }
 }
@@ -586,6 +664,37 @@ void f(u8 *arg0, s32 n) {
         let got = run(src, "f");
         assert_eq!(got[0].0, FAMILY_ADDRESSED);
         assert!(got[0].1.contains("if (arg0[i]) {\n            s32 band;\n            FMtx m;\n            f32 x;\n"), "{}", got[0].1);
+    }
+
+    #[test]
+    fn counters_join_their_arrays_and_call_results_stay_at_the_top() {
+        let src = "\
+void f(u8 *arg0) {
+    s32 temp_s0;
+    s32 sp160;
+    f32 sp114[16];
+    s32 sp104;
+    s32 var_s1;
+    if (arg0[0]) {
+        temp_s0 = pick(&sp160);
+        use_val(temp_s0, temp_s0);
+    }
+    if (arg0[1]) {
+        init(sp114);
+        if (arg0[2]) {
+            sp104 = count(sp114);
+            for (var_s1 = 0; var_s1 < sp104; var_s1++) {
+                use_val(var_s1);
+            }
+        }
+    }
+}
+";
+        let got = run(src, "f");
+        let child = &got.iter().find(|g| g.0 == FAMILY_COUNTERS).expect("child").1;
+        assert!(child.starts_with("void f(u8 *arg0) {\n    s32 temp_s0;\n"), "{child}");
+        assert!(child.contains("    if (arg0[1]) {\n        f32 sp114[16];\n        s32 var_s1;\n"), "{child}");
+        assert!(child.contains("        if (arg0[2]) {\n            s32 sp104;\n"), "{child}");
     }
 
     #[test]
