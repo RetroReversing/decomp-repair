@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_float_temp_copies_one_name",
+  "description": "A float m2c names twice, in a temporary and in the local or frame slot it is copied to (`temp_ft4 = *arg0; .. var_fs0 = temp_ft4;`, `temp_fa1 = a - b; .. sp40 = temp_fa1;`), kept under the second name alone, every such copy in one child, since each spare name takes a register or a frame home and the halves are worse alone. uopt splits a live range by itself, so the target's `mov.s` is not a second local. Taken only in a function that calls nothing (with calls the slot can be the save of a register around one, m2c_float_spill_copy_named_by_slot; offered there too, 6 of 30 judged matched functions' drafts were worse, by up to 896), for a temporary set once, a copy at the function's own level, and no read of the temporary after the copy's name is set again except past an arm that returns. Case: an N64 routine that clips a segment to a box and moves its heights (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), 18779 -> 12410 from m2c's untouched draft.",
+  "families": [
+    "m2c_float_temp_copies_one_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<w>(?:sp|var_)\\w+) = (?P<t>temp_\\w+);[ \\t]*\\n(?![^\\0]*\\b(?P=t) [-+*/]?= )(?![^\\0]*&(?P=w)\\b)(?![^\\0]*\\b(?P=w) [-+*/]?= (?:(?!^        return;\\n    \\})[^\\0])*\\b(?P=t)\\b)",
+      "nearest": "^    {t} = (?P<e>[^;{}]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{w}\\b(?!;\\n    f32|;\\n\\n)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!^jal)[^\\0])*^jr \\$ra(?:(?!^jal)[^\\0])*\\Z"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<!f32 )\\b{t}\\b",
+          "replace": "{w}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_temp_copies_one_name"
+  }
+}

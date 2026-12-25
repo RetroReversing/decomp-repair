@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "m2c_pointee_start_slots_reread",
+  "description": "A frame scalar m2c names for the value a float pointer parameter had on entry (`sp30 = *arg3;`, or `var_fs2 = *arg1; sp34 = var_fs2;`), set once and only read later to see how far the working copy moved (`var_fs2 - sp34`): the source read the parameter again, `var_fs2 - *arg1`, and the slot is uopt's own save of that read. Written as a local, the copy takes a frame home among the locals and changes which values get registers; the slot below the declared locals and a value stored to its slot and loaded back from it at once (`lwc1 $ft0, 0($a3); swc1 $ft0, K($sp); lwc1 $fs3, K($sp)`) are the sign. Every such slot goes in one child. Taken only for a slot set once whose address is never taken; the first form also not where the pointee is stored to before a read, except in an arm that returns (the second form does not check that, the judge decides). Case: an N64 routine that clips a segment to a box and moves its heights (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), 18779 -> 16118 alone from m2c's untouched draft, 6025 -> 1018 after its companions of the same pull request.",
+  "families": [
+    "m2c_pointee_start_slots_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<s>sp[0-9A-F]+) = \\*(?P<q>arg\\d+);[ \\t]*\\n(?=[^\\0]*\\b(?P=s)\\b)(?![^\\0]*\\b(?P=s) [-+*/]?= )(?![^\\0]*&(?P=s)\\b)(?![^\\0]*^    \\*(?P=q) = [^\\0]*\\b(?P=s)\\b)(?![^\\0]*^[ \\t]{5,}\\*(?P=q) = (?:(?!\\breturn\\b)[^{}])*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{s}\\b(?!;\\n)"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{s}\\b",
+          "replace": "*{q}"
+        }
+      ]
+    },
+    {
+      "match": "^    (?P<s>sp[0-9A-F]+) = (?P<w>(?:temp|var)_\\w+);[ \\t]*\\n(?=[^\\0]*\\b(?P=s)\\b)(?![^\\0]*\\b(?P=s) [-+*/]?= )(?![^\\0]*&(?P=s)\\b)",
+      "nearest": "^    {w} = \\*(?P<q>arg\\d+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32 \\*"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{s}\\b",
+          "replace": "*{q}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_pointee_start_slots_reread"
+  }
+}

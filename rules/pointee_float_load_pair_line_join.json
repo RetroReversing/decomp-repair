@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "id": "pointee_float_load_pair_line_join",
+  "description": "Two neighbouring loads through neighbouring float pointer parameters, `x = *arg0;` then `y = *arg1;`, written on one source line, as a point's two coordinates are. IDO's as1 breaks scheduling ties by source line, so on one line the second load is issued first and the copies and stores that follow change places. One child for each pair of the first five parameters, and one with all. Case: an N64 routine that clips a segment to a box and moves its heights (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared): 145 -> 55 on the way from m2c's draft, and 90 -> 0 as the last step by hand.",
+  "families": [
+    "pointee_float_load_pair_line_join",
+    "pointee_float_load_pair_line_join_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = \\*(?P<p>@PARAM0@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = \\*(?P<q>@PARAM1@);[ \\t]*$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32 \\*"
+          }
+        }
+      ],
+      "replace": "{i}{a} = *{p}; {b} = *{q};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = \\*(?P<p>@PARAM1@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = \\*(?P<q>@PARAM2@);[ \\t]*$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32 \\*"
+          }
+        }
+      ],
+      "replace": "{i}{a} = *{p}; {b} = *{q};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = \\*(?P<p>@PARAM2@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = \\*(?P<q>@PARAM3@);[ \\t]*$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32 \\*"
+          }
+        }
+      ],
+      "replace": "{i}{a} = *{p}; {b} = *{q};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = \\*(?P<p>@PARAM3@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = \\*(?P<q>@PARAM4@);[ \\t]*$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32 \\*"
+          }
+        }
+      ],
+      "replace": "{i}{a} = *{p}; {b} = *{q};"
+    }
+  ],
+  "children": {
+    "all": "pointee_float_load_pair_line_join",
+    "each": {
+      "family": "pointee_float_load_pair_line_join_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
