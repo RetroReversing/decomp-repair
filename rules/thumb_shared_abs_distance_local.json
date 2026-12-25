@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_shared_abs_distance_local",
+  "description": "Two absolute differences taken one after the other, `if (t < 0) t = -t; dx = t; .. if (t < 0) t = -t; dy = t;`, with `dx` and `dy` both `u16`. The source set one distance local both times and copied the first away: `dy = t; dx = dy;`. Set in two blocks, `dy` is no longer local to the last block, so global allocation places it after the record pointers (target: pointers in r2 and r3, the second distance in r4; without it r2 goes to the distance). A GBA circle overlap test under agbcc -O2: 360 -> 15, then a staged sum gave 0.",
+  "families": [
+    "thumb_shared_abs_distance_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<a>[ \\t]*if[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*<[ \\t]*0[ \\t]*\\)\\s*\\{?\\s*(?P=t)[ \\t]*=[ \\t]*-(?P=t)[ \\t]*;\\s*\\}?\\s*?\\n)(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?P<mid>[^{}]*?)(?P<b>[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*<[ \\t]*0[ \\t]*\\)\\s*\\{?\\s*(?P=t)[ \\t]*=[ \\t]*-(?P=t)[ \\t]*;\\s*\\}?\\s*)(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "u16"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{a}{lead}{y} = {t};\n{lead}{x} = {y};{mid}{b}{y} = {t};"
+    }
+  ],
+  "children": {
+    "all": "thumb_shared_abs_distance_local"
+  }
+}
