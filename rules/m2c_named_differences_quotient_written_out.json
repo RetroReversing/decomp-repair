@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "m2c_named_differences_quotient_written_out",
+  "description": "A slope m2c divides from two differences it has named, `dy = y1 - y0; .. dx = x1 - x0; .. slope = dy / dx;`, written with the differences in it, `slope = (y1 - y0) / (x1 - x0);`, the named ones kept for their later reads. uopt shares the subtraction either way, but as reads of the named locals the division keeps both locals in registers across the function, where the target stores them in the frame and loads them back for the later tests. Case: an N64 routine that clips a segment to a box and moves its heights (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), 12410 -> 6025 on the way from m2c's draft to 0; written by hand it was the largest single step (9583 -> 1400).",
+  "families": [
+    "m2c_named_differences_quotient_written_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<n>(?:temp_\\w+|sp[0-9A-F]+)) = (?P<en>@IDENT@ - @IDENT@);(?P<m1>[^\\0]*?)^    (?P<d>(?:temp_\\w+|sp[0-9A-F]+)) = (?P<ed>@IDENT@ - @IDENT@);(?P<m2>[^\\0]*?)^    (?P<v>@IDENT@) = (?P=n) / (?P=d);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "    {n} = {en};{m1}    {d} = {ed};{m2}    {v} = ({en}) / ({ed});"
+    },
+    {
+      "match": "^    (?P<d>(?:temp_\\w+|sp[0-9A-F]+)) = (?P<ed>@IDENT@ - @IDENT@);(?P<m1>[^\\0]*?)^    (?P<n>(?:temp_\\w+|sp[0-9A-F]+)) = (?P<en>@IDENT@ - @IDENT@);(?P<m2>[^\\0]*?)^    (?P<v>@IDENT@) = (?P=n) / (?P=d);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "    {d} = {ed};{m1}    {n} = {en};{m2}    {v} = ({en}) / ({ed});"
+    }
+  ],
+  "children": {
+    "all": "m2c_named_differences_quotient_written_out"
+  }
+}
