@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "arm_signed_halfword_read_scaled_shift",
+  "description": "A signed halfword table entry shifted right by a small constant, `v = T[i] >> 3;`, where the target loads it signed and then shifts (`ldrsh rV, [rA, rI]; asrs rV, rV, #3`), written as the fixed-point scale `(T[i] * 32) >> 8`. agbcc folds the plain shift into the extension instead (`ldrh; lsls #16; asrs #19`); the product keeps the sign-extending load and folds back to the same single shift. Same value for a signed halfword: the product fits 32 bits. Only a whole operand is taken (after `=`, `(`, `,` or `return`): in `a + T[i] >> 3` the shift covers the sum. Case: a sine table read for a shot's speed in a GBA enemy function (agbcc -mthumb-interwork -O2, 834 instructions), 1870 -> 750 alone, 0 once the two index sums are also written the other way round.",
+  "families": [
+    "arm_signed_halfword_read_scaled_shift",
+    "arm_signed_halfword_read_scaled_shift_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*1(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*1|1)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 128) >> 8"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*2(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*2|2)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 64) >> 8"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*3(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*3|3)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 32) >> 8"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*4(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*4|4)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 16) >> 8"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*5(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*5|5)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 8) >> 8"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*6(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*6|6)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 4) >> 8"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)[ \\t]*)(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*7(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^ldr?sh (?P<r>r\\d+), \\[r\\d+, r\\d+\\]\\nasrs (?P=r), (?P=r), #(?:0x0*7|7)$"
+        }
+      ],
+      "replace": "{lead}({t}{x} * 2) >> 8"
+    }
+  ],
+  "children": {
+    "all": "arm_signed_halfword_read_scaled_shift",
+    "each": {
+      "family": "arm_signed_halfword_read_scaled_shift_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
