@@ -19,7 +19,7 @@
 //!   COND_EXPR either way, but only the written-out form gives each path its own `X`/`Y` before cross-jumping, so
 //!   `x = b; if (c) x = a` (jump.c) applies per path and jump2 merges the copies into the target's shared
 //!   `lui; mtc1; bc1f` after two compares (2009 -> 1189).
-use super::csource::{blank, find};
+use super::csource::{blank, find, unbraced_body};
 use super::integer_repair_support::edit;
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
@@ -312,6 +312,9 @@ fn sum_steps(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text
         for p in &pieces[1..] {
             text.push_str(&format!("\n{ind}{var} += {p};"));
         }
+        if unbraced_body(clean, m[4].unwrap()) {
+            text = format!("{{ {text} }}");
+        }
         let e = (m[4].unwrap(), m[1].unwrap(), cs(&text));
         // Select parallel integer lookups separately from unrelated scalar and matrix sums.
         let table = match pieces.as_slice() {
@@ -580,5 +583,12 @@ void f(u16 i, u16 packed, s32 selector) {
     fn leaves_a_ternary_without_a_comparison() {
         let src = "void f(f32 d) {\n    if (d > 0.0f ? g() : h()) {\n        k(1);\n    }\n}\n";
         assert!(run(src, "cond_compare_per_path").is_empty());
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 q) {\n    s32 a;\n    if (p)\n        a = p + q;\n    g(a);\n}\n";
+        let out = run(src, "sum_compound_steps");
+        assert_eq!(out, [src.replace("a = p + q;", "{ a = p;\n        a += q; }")]);
     }
 }

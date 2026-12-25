@@ -1,5 +1,6 @@
 //! register_reuse_repairs.py: small def/use hypotheses for register-only near misses (constant and copy reuse, a
 //! final in-place shift). Uses `loop_liveness::final_reuse`.
+use super::csource::unbraced_body;
 use super::integer_repair_support::{edit, refs, view, Decl, IDENT, INTEGER, NUMBER};
 use super::loop_liveness;
 use super::pattern_repairs::{finditer, re, rstrip, slice, slice_from};
@@ -120,6 +121,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let assign_rx = re(&format!(r"\b{variable}\s*=\s*({IDENT})\s*;"));
         for assignment in assign_rx.find_all(part.body()) {
             let end = part.opening + 1 + assignment[1].unwrap();
+            // `if (c) a = b;`: past the statement the two are equal only when the test held
+            if unbraced_body(clean, part.opening + 1 + assignment[0].unwrap()) {
+                continue;
+            }
             let source_name = part.body()[assignment[2].unwrap()..assignment[3].unwrap()].to_vec();
             let Some(origin) = locals.iter().find(|d| d.name == source_name && d.type_ == local.type_) else { continue };
             if origin.name == local.name {
@@ -185,5 +190,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "register_reuse_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_made_only_under_an_unbraced_if_is_not_read_as_its_origin() {
+        let reused = |head: &str| {
+            let source = format!("void f(s32 c) {{\n    s32 a;\n    s32 b;\n    a = g();\n    b = g();\n    {head}a = b;\n    h(a);\n}}\n");
+            variants(&cs(&source), &cs("f")).iter().any(|(_, t)| t.iter().collect::<String>().contains("h(b);"))
+        };
+        assert!(reused(""));
+        for head in ["if (c) ", "if (c)\n        ", "if (c) g(); else ", "while (g()) "] {
+            assert!(!reused(head), "{head}");
+        }
     }
 }

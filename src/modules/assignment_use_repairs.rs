@@ -102,7 +102,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(S, S)> {
             moved.extend_from_slice(&source[used.0..]);
             result.push((cs(FAMILY), moved));
         }
-        let first = re(&format!(r"(?<![\w.>]){vs}\b(?!\s*=(?!=))")).search(&clean[used.0..used.1], 0);
+        let line = &clean[used.0..used.1];
+        // a loop's head runs the assignment again on every pass, and a `for` that sets the variable itself wants no other value
+        let first = re(&format!(r"(?<![\w.>]){vs}\b(?!\s*=(?!=))"))
+            .search(line, 0)
+            .filter(|_| re(r"\s*(?:for|while)\b").match_at(line, 0).is_none());
         if let Some(f) = first {
             let at = used.0 + f[0].unwrap();
             let mut text: S = source[..hit[0].unwrap()].to_vec();
@@ -128,5 +132,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "assignment_use_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_assignment_is_not_written_into_a_loops_head() {
+        let children = |line: &str| -> Vec<String> {
+            let source = format!("void f(s32 p) {{\n    s32 i;\n    s32 n;\n    i = 1;\n    n = 2;\n    {line}\n}}\n");
+            variants(&cs(&source), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+        };
+        assert!(children("g(i);").iter().any(|s| s.contains("g((i = 1));")));
+        for line in ["for (i = 0; i < p; i++) g(p);", "for (; i < p; i++) g(p);", "while (i < p) i++;"] {
+            assert!(children(line).iter().all(|s| !s.contains("(i = 1)")), "{line}");
+            assert!(children(line).iter().any(|s| s.contains("    n = 2;\n    i = 1;\n")), "{line}");
+        }
     }
 }

@@ -1,5 +1,6 @@
 //! chained_assignment_split.py: a chained assignment `a = b = t;` written as separate statements, and two adjacent ones joined into a chain.
 //! `Err(())` (the dispatch answers `ni`): Python raises an `IndexError` on an empty assignment target (`"= b = c;"`).
+use super::csource::unbraced_body;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, re, re_m};
 use super::wave3_m_util::{fullmatch, grp, sub};
@@ -78,6 +79,7 @@ fn fanout(source: &[char], clean: &[char], opening: usize, pend: usize) -> Vec<(
         let mut ab = a.clone();
         ab.extend_from_slice(&b);
         if NOT_STATEMENT.contains(&t.as_str())
+            || unbraced_body(clean, hit[3].unwrap())
             || !free(&src)
             || a == b
             || re(&format!(r"\b{t}\b")).search(&ab, 0).is_some()
@@ -183,7 +185,11 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()>
             f.push(';');
             forms.push(f);
         }
-        for text in forms {
+        let alone = unbraced_body(clean, hit[4].unwrap());
+        for mut text in forms {
+            if alone {
+                text = cs(&format!("{{ {} }}", tx(&text)));
+            }
             out.push((cs(FAMILY), edit(source, &[(hit[4].unwrap(), hit[1].unwrap(), text)])));
         }
     }
@@ -198,7 +204,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()>
         }
         let (b, e) = (&one[0], &one[1]);
         let (a, again) = (&two[0], &two[1]);
-        if not_statement(b)? || a == b || again != b || e.is_empty() || !free(e) {
+        if unbraced_body(clean, first[4].unwrap()) || not_statement(b)? || a == b || again != b || e.is_empty() || !free(e) {
             continue;
         }
         if !lvalue(a) || !lvalue(b) {
@@ -231,5 +237,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_all(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 q, s32 *v) {\n    s32 a;\n    if (p)\n        a = q + 1;\n    v[1] = a;\n}\n";
+        assert!(run_all(src).is_empty());
+        assert!(run_all(&src.replace("    if (p)\n", "")).iter().any(|t| t.contains("v[1] = a = q + 1;")));
+        let split = run_all(&src.replace("a = q + 1;", "v[2] = a = q;"));
+        assert!(!split.is_empty() && split.iter().all(|t| t.contains("{ a = q;")), "{split:?}");
     }
 }

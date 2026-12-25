@@ -633,6 +633,23 @@ fn run_embedded_assign_first_use(
         let Some((b_start, b_end)) = find_first_ident(&s2, var) else {
             continue;
         };
+        // A body the head may skip or repeat is no place for it (`for (..) a = (b = c) * 5;` leaves `b` unset with no pass),
+        // nor is the head of a loop: only the condition of an `if` or a `switch` is read once.
+        let word: String = s2.trim_start().chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        match word.as_str() {
+            "for" | "while" | "do" | "else" => continue,
+            "if" | "switch" => {
+                let mut depth = 0i32;
+                let closed = s2.char_indices().find(|&(_, c)| {
+                    depth += (c == '(') as i32 - (c == ')') as i32;
+                    c == ')' && depth == 0
+                });
+                if closed.map_or(true, |(at, _)| at < b_start) {
+                    continue;
+                }
+            }
+            _ => {}
+        }
         // Avoid replacing LHS of assignment
         let before_in_s2 = s2[..b_start].trim();
         if before_in_s2.is_empty() {
@@ -2394,5 +2411,15 @@ mod tests {
         let out = by_family(src, "do_while_limit_to_u8_for");
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("for (i = 0; i < arg1; i++) {"));
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 q) {\n    s32 a;\n    s32 b;\n    s32 i;\n    b = q + 1;\n    a = b * 5;\n    g(a, b);\n}\n";
+        assert_eq!(by_family(src, "embedded_assign_first_use").len(), 1);
+        for head in ["if (p)\n        ", "for (i = 0; i < p; i++)\n        ", "while (p--)\n        "] {
+            assert!(by_family(&src.replace("a = b", &format!("{head}a = b")), "embedded_assign_first_use").is_empty(), "{head}");
+        }
+        assert!(by_family(&src.replace("a = b * 5;", "if (b > 5) a = p;"), "embedded_assign_first_use")[0].contains("if ((b = q + 1) > 5) a = p;"));
     }
 }

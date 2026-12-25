@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "m2c_field_record_view";
 const POINTER: i128 = 4;
+const ANY_POINTER: &str = "void *";
 const MAX_BASES: usize = 8;
 
 fn field_rx() -> Regex {
@@ -23,6 +24,25 @@ fn size_of(t: &str) -> Option<i128> {
         "s64" | "u64" | "f64" => 8,
         _ => return None,
     })
+}
+
+/// The member an access through `typ` and `stars` stars reads, and its size. `M2C_FIELD(p, u8 **, 0x40)` is a `u8 *`: written
+/// `void *` a body that reads through it (`*p->m40`) does not compile, and `p->m40 + 1` steps by the wrong size.
+fn member_of(typ: &str, stars: usize) -> (String, Option<i128>) {
+    match stars {
+        1 => (typ.to_string(), size_of(typ)),
+        2 if typ != "void" => (format!("{typ} *"), Some(POINTER)),
+        _ => (ANY_POINTER.to_string(), Some(POINTER)),
+    }
+}
+
+/// Two accesses agree on their member; two pointers to different types share an untyped one.
+fn merge(held: &mut (String, i128), member: &str, size: i128) -> bool {
+    if held.0 != member && held.0.ends_with('*') && member.ends_with('*') {
+        held.0 = ANY_POINTER.to_string();
+        return true;
+    }
+    held.0 == member && held.1 == size
 }
 
 fn int0(t: &[char]) -> Option<i128> {
@@ -72,7 +92,7 @@ fn layouts(body: &[char], extra: &[(String, i128, String)]) -> Option<Layout> {
     let mut seen: Vec<(String, Vec<(i128, (String, i128))>)> = vec![];
     let mut refused: Vec<String> = vec![];
     for (base, offset, typ, stars) in accesses {
-        let (member, size) = if stars > 1 { ("void *".to_string(), Some(POINTER)) } else { (typ.clone(), size_of(&typ)) };
+        let (member, size) = member_of(&typ, stars);
         let idx = match seen.iter().position(|(b, _)| *b == base) {
             Some(i) => i,
             None => {
@@ -87,8 +107,8 @@ fn layouts(body: &[char], extra: &[(String, i128, String)]) -> Option<Layout> {
                     true
                 } else {
                     let fields = &mut seen[idx].1;
-                    match fields.iter().find(|(o, _)| *o == offset) {
-                        Some((_, v)) => *v != (member.clone(), sz),
+                    match fields.iter_mut().find(|(o, _)| *o == offset) {
+                        Some((_, v)) => !merge(v, &member, sz),
                         None => {
                             fields.push((offset, (member.clone(), sz)));
                             false
@@ -225,7 +245,7 @@ fn byte_accesses(body: &[char], symbol: &str) -> Result<Option<(Vec<ByteAccess>,
         let typ: String = g(inner, &parts, 2).iter().collect();
         let stars = g(inner, &parts, 3).len();
         let offset = int0(g(inner, &parts, 4)).ok_or(())?;
-        let (member, size) = if stars > 1 { ("void *".to_string(), Some(POINTER)) } else { (typ.clone(), size_of(&typ)) };
+        let (member, size) = member_of(&typ, stars);
         let Some(size) = size else { return Ok(None) };
         if offset % size != 0 {
             return Ok(None);
@@ -294,7 +314,7 @@ fn byte_record(source: &[char], name: &str, start: usize, symbol: &str, header: 
     let mut arrays: BTreeSet<i128> = BTreeSet::new();
     for (_, _, offset, member, size, index) in &accesses {
         let cur = members.entry(*offset).or_insert_with(|| (member.clone(), *size));
-        if *cur != (member.clone(), *size) {
+        if !merge(cur, member, *size) {
             return Ok(None);
         }
         if index.is_some() {
@@ -555,5 +575,37 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(body: &str) -> Vec<String> {
+        let source = format!("void f(void *a, void *b) {{\n{body}}}\n");
+        variants(&cs(&source), &cs("f"), &[]).unwrap().into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_pointer_member_has_the_type_the_access_names() {
+        let out = children("    M2C_FIELD(b, u8 *, 0x5) = *M2C_FIELD(b, u8 **, 0x8);\n    M2C_FIELD(b, u8 **, 0x8) = M2C_FIELD(b, u8 **, 0x8) + 1;\n");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("    u8 m5;\n    char pad6[0x2];\n    u8 *m8;\n} Rec_f_b;"), "{}", out[0]);
+        assert!(out[0].contains("= *(((Rec_f_b *) b)->m8);"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_pointer_of_no_one_type_stays_untyped() {
+        for (body, member) in [
+            ("    g(M2C_FIELD(a, void **, 0x4));\n", "void *m4;"),
+            ("    g(M2C_FIELD(a, u8 ***, 0x4));\n", "void *m4;"),
+            ("    g(M2C_FIELD(a, u8 **, 0x4));\n    g(M2C_FIELD(a, s32 **, 0x4));\n", "void *m4;"),
+            ("    g(M2C_FIELD(a, s32 **, 0x4));\n", "s32 *m4;"),
+        ] {
+            assert!(children(body)[0].contains(member), "{body}");
+        }
+        // a word and a pointer at one offset are still no member
+        assert!(children("    g(M2C_FIELD(a, u8 **, 0x4));\n    g(M2C_FIELD(a, s32 *, 0x4));\n").is_empty());
     }
 }

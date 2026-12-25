@@ -1,5 +1,6 @@
 //! live_range_retarget_repairs.py: one short live range of a local given to another local that is free there.
 //! Texts are `&[char]`, offsets code points. Complete.
+use super::csource::unbraced_body;
 use super::integer_repair_support::{locals_for, view};
 use super::line_scan::{apply, lines, mentions, Line};
 use super::pattern_repairs::{re, Edit};
@@ -43,7 +44,12 @@ fn after_first_eq(t: &[char]) -> &[char] {
     &t[p.min(t.len())..]
 }
 
-fn dead_after(body: &[Line], start: usize, stop: usize, var: &[char]) -> bool {
+/// The line is the whole body of an unbraced `if`, `else` or loop: what it assigns is assigned only when that runs.
+fn conditional(clean: &[char], line: &Line) -> bool {
+    unbraced_body(clean, line.start + line.indent().len())
+}
+
+fn dead_after(clean: &[char], body: &[Line], start: usize, stop: usize, var: &[char]) -> bool {
     let goto = re(r"(?<![\w.>])goto\b");
     let plain_re = re(&format!(r"{}\s*=(?!=)", esc(var)));
     let (mut depth, mut kill): (i64, Option<i64>) = (0, None);
@@ -53,7 +59,7 @@ fn dead_after(body: &[Line], start: usize, stop: usize, var: &[char]) -> bool {
             return false;
         }
         if at > stop && mentions(text, var) {
-            let plain = plain_re.match_at(text, 0).is_some() && !mentions(after_first_eq(text), var);
+            let plain = plain_re.match_at(text, 0).is_some() && !mentions(after_first_eq(text), var) && !conditional(clean, &body[at]);
             if plain && depth <= 0 {
                 return true;
             }
@@ -100,7 +106,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let defs: Vec<usize> = (0..body.len())
             .filter(|&i| {
                 let s = body[i].stripped();
-                s.last() == Some(&';') && start_re.match_at(s, 0).is_some() && !mentions(after_first_eq(s), var)
+                s.last() == Some(&';') && start_re.match_at(s, 0).is_some() && !mentions(after_first_eq(s), var) && !conditional(&part.clean, &body[i])
             })
             .collect();
         if defs.len() < 2 {
@@ -125,7 +131,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             if region.iter().any(|l| loopish.match_at(l.stripped(), 0).is_some()) {
                 continue;
             }
-            if joins_or_jumps(region) || leaves_block(region) || !dead_after(&body, i, stop, var) {
+            if joins_or_jumps(region) || leaves_block(region) || !dead_after(&part.clean, &body, i, stop, var) {
                 continue;
             }
             for other in &decls {
@@ -134,7 +140,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 }
                 let after = (stop + 1..body.len()).find(|&k| mentions(body[k].stripped(), other));
                 let Some(after) = after else { continue };
-                if !assigns(body[after].stripped(), other) {
+                if !assigns(body[after].stripped(), other) || conditional(&part.clean, &body[after]) {
                     continue;
                 }
                 let pat = re(&format!(r"(?<![\w.>]){}\b", esc(var)));
@@ -160,5 +166,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(tail: &str) -> Vec<String> {
+        let source = format!("void f(s32 p) {{\n    s32 a;\n    s32 b;\n    a = p * 3;\n    g(a);\n{tail}    g(a + b);\n}}\n");
+        variants(&cs(&source), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_value_replaced_only_under_an_unbraced_if_is_still_live() {
+        let moved = "    b = p * 3;\n    g(b);\n";
+        assert!(children("    a = p;\n    b = 1;\n").iter().any(|s| s.contains(moved)));
+        // `a` keeps the first value when the test fails, and so does `b` in the second
+        assert!(children("    if (p)\n        a = p;\n    b = 1;\n").iter().all(|s| !s.contains(moved)));
+        assert!(children("    a = p;\n    if (p)\n        b = 1;\n").iter().all(|s| !s.contains(moved)));
     }
 }

@@ -733,3 +733,31 @@ fn a_records_address_call_is_followed_by_an_empty_loop() {
 }
 
 
+#[test]
+fn a_loop_entered_in_its_middle_is_endless_with_the_exit_between_its_halves() {
+    let run = |src: &str| registry::run("rule:goto_entered_do_while_endless_middle_exit", &Context::new(src, "f")).expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>();
+    let src = "void f(s32 n) {\n    s32 i = 0;\n    goto start;\n    do {\n        a();\n        if (k(n)) {\n            break;\n        }\n    start:\n        c(i);\n        i++;\n    } while (i != 10);\n    d(i);\n}\n";
+    let want = "void f(s32 n) {\n    s32 i = 0;\n    for (;;) {\n        c(i);\n        i++;\n        if (i == 10) {\n            break;\n        }\n        a();\n        if (k(n)) {\n            break;\n        }\n    }\n    d(i);\n}\n";
+    assert_eq!(run(src), [want]);
+    assert_eq!(run(&src.replace("i != 10", "i != 10 && k(i)")), [want.replace("i == 10", "!(i != 10 && k(i))")]);
+    // a `continue` in either half, a declaration at the loop's head, a second jump to the label
+    for (from, to) in [("        a();", "        if (k(1)) continue;"), ("        i++;", "        if (k(2)) continue;\n        i++;"), ("        a();", "        s32 q = a();"), ("    goto start;", "    if (n) goto start;\n    goto start;"), ("        i++;", "        if (k(3)) goto start;\n        i++;")] {
+        assert!(run(&src.replacen(from, to, 1)).is_empty(), "{to}");
+    }
+}
+
+#[test]
+fn a_local_step_read_once_after_a_block_is_written_in_the_index() {
+    let run = |src: &str| thumb_children("rule:thumb_local_step_into_index_after_block", src, "\tldr r0, [r0]\n");
+    let src = "void f(u8 k, s32 state) {\n    u32 *rows[4];\n    int n;\n    g(rows);\nagain:\n    n = k - 1;\n    if (state == 1) {\n    next:\n        if (h()) {\n            goto next;\n        }\n    }\n    use(rows[n], 3);\n    k = h();\n}\n";
+    let want = src.replace("    int n;\n", "").replace("    n = k - 1;\n", "").replace("rows[n]", "rows[k - 1]");
+    assert_eq!(run(src), [want]);
+    // a loop after the statement that sets the source behind the read
+    let looped = src.replace("if (state == 1) {", "while (state) {").replace("    }\n    use(rows[n], 3);\n    k = h();\n", "        use(rows[n], 3);\n        k = h();\n    }\n");
+    assert!(run(&looped).is_empty());
+    assert_eq!(run(&looped.replace("        k = h();\n", "")).len(), 1);
+    // a jump into the stretch from outside, the source set in it, a sum that wraps as u8 or u32, a second read, part of a sum
+    for (from, to) in [("    g(rows);", "    if (state) goto next;"), ("goto next;", "k = 2;"), ("int n;", "u8 n;"), ("u8 k", "u32 k"), ("    k = h();", "    k = n;"), ("rows[n]", "rows[n * 2]")] {
+        assert!(run(&src.replacen(from, to, 1)).is_empty(), "{to}");
+    }
+}

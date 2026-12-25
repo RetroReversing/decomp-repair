@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_local_step_into_index_after_block",
+  "description": "A local one step from another local, set before a block and read once after it as an index or an argument (`n = frame - 1; if (state == 1) { .. } draw(rows[n]);`), written where it is read, the local dropped: `draw(rows[frame - 1])`. The block may hold labels and jumps of its own. agbcc -O2 computes the value before the block either way, but the named local is a pseudo made with the declarations and the unnamed one is made later, so the two get their stack slots in another order. frame_copy_local_fold and scaffold_strip do this for a function without `for` or jumps, outer_loop_argument_into_inner_call for a loop. Not offered when the source is written before the read, when either local is unsigned 32 bits or the named one is narrow (the sum would wrap elsewhere), or when something jumps in between. Case: a GBA briefing screen, 12 -> 0.",
+  "families": [
+    "thumb_local_step_into_index_after_block"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>(?P<a>@IDENT@)[ \\t]*[-+][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)[^{}])*\\{(?:(?!\\b(?P=v)\\b)[\\s\\S])*[\\[(,][ \\t]*(?P=v)[ \\t]*[\\]),](?![\\s\\S]*\\b(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u8|s8|u16|s16|s32|int"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "v",
+        "value": "expr"
+      },
+      "drop_unused": [
+        "v"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_local_step_into_index_after_block",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

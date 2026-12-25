@@ -1,6 +1,6 @@
 //! value_repairs.py: small type/lifetime and addition hypotheses isolated from repair suggestions.
 //! `variants(source, name)` answers `[(family, new_source)]`. `close` is the module's own helper (also public in Python).
-use super::csource::{blank, find, strip};
+use super::csource::{blank, find, strip, unbraced_body};
 use super::{cs, escape, rx};
 use crate::pyre::{Regex, IGNORECASE};
 
@@ -165,6 +165,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
                 format!("{lhs} = {l}; {lhs} += {r};")
             };
             let (m0, m1) = g(&m, 0);
+            // two statements under an unbraced `if`, `else` or loop need the braces
+            let text = if unbraced_body(&clean, opening + m0) { format!("{{ {text} }}") } else { text };
             add(&mut result, source, "sum_shape", vec![(opening + m0, opening + m1, cs(&text))]);
             if n_of(&result, "sum_shape") >= 4 {
                 break;
@@ -196,5 +198,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sum_split_under_an_unbraced_if_gets_braces() {
+        let children = |line: &str| -> Vec<String> {
+            let source = format!("void f(s32 b, s32 c) {{\n    s32 a;\n    {line}\n    g(a);\n}}\n");
+            variants(&cs(&source), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+        };
+        assert!(children("a = b + c;").iter().any(|s| s.contains("\n    a = b; a += c;\n")));
+        assert!(children("if (c) { a = b + c; }").iter().any(|s| s.contains("if (c) { a = b; a += c; }")));
+        assert!(children("if (c)\n        a = b + c;").iter().any(|s| s.contains("if (c)\n        { a = b; a += c; }\n")));
+        assert!(children("while (g(c)) a = b + c;").iter().all(|s| !s.contains(") a = b; a += c;")));
     }
 }

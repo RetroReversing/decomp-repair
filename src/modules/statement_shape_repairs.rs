@@ -28,7 +28,7 @@
 //! - `disjoint_local_merge`: two float locals whose texts do not overlap (every mention of the first before the
 //!   second's first assignment) written as one: one pseudo with both live ranges' references, which global.c ranks
 //!   first (iz/d/ang in one variable took `$f20`; 24194 -> 23639 and the FP order after it).
-use super::csource::{blank, find};
+use super::csource::{blank, find, unbraced_body};
 use super::integer_repair_support::edit;
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
@@ -296,7 +296,7 @@ fn local_inline(source: &[char], clean: &[char], lo: usize, hi: usize, blocks: &
         for (k, &st) in run.iter().enumerate() {
             let Some((v, rs, re_)) = assignment(clean, st) else { continue };
             let expr = s(&source[rs..re_]).trim().to_string();
-            if !pure(&expr) || mentions(clean, &v, rs, re_).len() > 0 {
+            if unbraced_body(clean, st.0) || !pure(&expr) || mentions(clean, &v, rs, re_).len() > 0 {
                 continue;
             }
             let Some(ty) = declared_type(clean, lo, hi, &v) else { continue };
@@ -447,13 +447,15 @@ fn compound_steps(source: &[char], clean: &[char], blocks: &[Vec<(usize, usize)>
                 s(&source[k..st.0])
             };
             let src = |a: usize, b: usize| s(&source[rs + a..rs + b]).trim().to_string();
+            let alone = unbraced_body(clean, st.0);
+            let block = |text: String| cs(&if alone { format!("{{ {text} }}") } else { text });
             for (op, fam) in [('*', "compound_product_step"), ('-', "minus_step")] {
                 if let Some((l, r)) = split_binary(&expr, op) {
                     let a = src(0, l);
                     let b = src(r, expr.len());
                     let text = format!("{v} = {a};\n{ind}{v} {op}= {b};");
                     if out.len() < LIMIT * 2 {
-                        out.push((cs(fam), edit(source, &[(st.0, st.1, cs(&text))])));
+                        out.push((cs(fam), edit(source, &[(st.0, st.1, block(text))])));
                     }
                     if op == '-' {
                         let text = format!("{v} = -({b}) + {a};");
@@ -470,7 +472,7 @@ fn compound_steps(source: &[char], clean: &[char], blocks: &[Vec<(usize, usize)>
                     let a = s(&source[rs + aa..rs + aa + l]).trim().to_string();
                     let b = s(&source[rs + aa + r..rs + ab]).trim().to_string();
                     let text = format!("{v} = {a};\n{ind}{v} += {b};\n{ind}{v} = {f}({v});");
-                    out.push((cs("call_arg_sum_steps"), edit(source, &[(st.0, st.1, cs(&text))])));
+                    out.push((cs("call_arg_sum_steps"), edit(source, &[(st.0, st.1, block(text))])));
                 }
             }
         }
@@ -804,5 +806,13 @@ mod tests {
         let out = run(src, "disjoint_local_merge");
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(squash(&out[0]).contains("a = x + 1.0f; g(a);"), "{}", out[0]);
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 q, s32 *v) {\n    s32 a;\n    if (p)\n        a = p - q;\n    v[1] = a;\n    v[2] = a;\n}\n";
+        assert!(run(src, "local_index_inline").is_empty());
+        assert_eq!(run(&src.replace("    if (p)\n", ""), "local_index_inline").len(), 1);
+        assert_eq!(run(src, "minus_step"), [src.replace("a = p - q;", "{ a = p;\n        a -= q; }")]);
     }
 }

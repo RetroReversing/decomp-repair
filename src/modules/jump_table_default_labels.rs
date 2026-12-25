@@ -8,6 +8,8 @@
 //! so there each value whose entry is the default's address and that no case names is added, and only those. A switch
 //! whose cases start above the table's first value compiles to a shorter table, or to compares below five cases:
 //! a 100-instruction GBA function with cases 2 to 15 of a table from 0 (old_agbcc -mthumb-interwork -O2), 5875 -> 0.
+//! A Thumb switch with no `default:` gets them as an empty arm at its end (`case 1: break;`): with four of the five values
+//! of a table from 0 to 4 named, agbcc writes compares (a 930-line GBA text page, 18145 -> 0).
 //! A draft that keeps the subtraction in the `switch` (`switch (t - 0x3C)` with cases from 0) has its labels from zero:
 //! a 102-instruction tile lookup (agbcc -mthumb-interwork -O2), 7795 -> 3085.
 use super::integer_repair_support::view;
@@ -100,21 +102,21 @@ fn thumb_tables(asm: &str) -> Vec<(i64, Vec<bool>)> {
     out
 }
 
-/// The children for a Thumb table: the default's values that no case names, written on `default:`.
+/// The children for a Thumb table: the default's values that no case names, written on `default:`, or as an empty arm at
+/// the end of a switch without one (its table sends them past the switch).
 fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) -> Vec<(Text, Text)> {
     let tables = thumb_tables(&asm.iter().collect::<String>());
     let mut out: Vec<(Text, Text)> = vec![];
-    for (brace, _, inside) in super::switch_empty_case::switches(clean, from, to) {
+    for (brace, close, inside) in super::switch_empty_case::switches(clean, from, to) {
         let labels: Vec<Option<i64>> = re(r"(?<![\w])case\b([^:;{}]*):")
             .find_all(&inside)
             .iter()
             .map(|m| address(&inside[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>()))
             .collect();
         let Some(named) = labels.into_iter().collect::<Option<Vec<i64>>>().filter(|n| !n.is_empty()) else { continue };
-        let Some(default) = re(r"(?<![\w])default\s*:").search(&inside, 0) else { continue };
-        let at = brace + default[0].unwrap();
-        let line = clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-        let indent: String = clean[line..at].iter().take_while(|c| c.is_whitespace()).collect();
+        let default = re(r"(?<![\w])default\s*:").search(&inside, 0).map(|m| brace + m[0].unwrap());
+        let line_of = |at: usize| clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+        let indent_of = |at: usize| clean[line_of(at)..at].iter().take_while(|c| c.is_whitespace()).collect::<String>();
         let head = &clean[brace.saturating_sub(200)..brace];
         let counted_from = re(r"-\s*(\w+)\s*\)\s*\Z").search(head, 0).and_then(|m| address(&head[m[2]?..m[3]?].iter().collect::<String>()));
         for (low, entries) in &tables {
@@ -126,7 +128,17 @@ fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) 
                 continue;
             }
             let missing: Vec<i64> = (*low..).zip(entries).filter(|(v, d)| **d && !named.contains(v)).map(|(v, _)| v).collect();
-            let labels: String = missing.iter().map(|v| format!("case {v}:\n{indent}")).collect();
+            let (at, labels) = match default {
+                Some(at) => (at, missing.iter().map(|v| format!("case {v}:\n{}", indent_of(at))).collect::<String>()),
+                None => {
+                    let own_line = clean[line_of(close)..close].iter().all(|c| c.is_whitespace());
+                    let indent = if own_line { indent_of(close) } else { " ".to_string() };
+                    let end = if own_line { "\n" } else { " " };
+                    let arm: String = missing.iter().map(|v| format!("{indent}case {v}:{end}")).collect();
+                    let inner = if own_line { "    " } else { "" };
+                    (if own_line { line_of(close) } else { close }, format!("{arm}{indent}{inner}break;{end}"))
+                }
+            };
             let mut child = source.to_vec();
             child.splice(at..at, labels.chars());
             let item = (cs(FAMILY), child);
@@ -259,6 +271,20 @@ mod tests {
         assert!(run(&src.replace("case 3:", "case 9:"), THUMB).is_empty());
         assert!(run(&src.replace("case 3:", "case THREE:"), THUMB).is_empty());
         assert!(run(src, &THUMB.replace("\t.4byte _08000040\n", "")).is_empty());
+    }
+
+    #[test]
+    fn a_thumb_switch_without_a_default_gets_an_empty_arm() {
+        let src = "void f(s32 x) {\n    switch (x) {\n    case 2:\n    case 5:\n        g();\n        break;\n    case 3:\n        i();\n        break;\n    }\n    h();\n}\n";
+        let want = src.replace("    }\n    h();", "    case 1:\n    case 4:\n    case 6:\n        break;\n    }\n    h();");
+        assert_eq!(run(src, THUMB), vec![want.clone()]);
+        assert!(run(&want, THUMB).is_empty());
+        assert_eq!(
+            run("void f(s32 x) { switch (x) { case 2: case 5: g(); break; case 3: i(); } h(); }\n", THUMB),
+            vec!["void f(s32 x) { switch (x) { case 2: case 5: g(); break; case 3: i();  case 1:  case 4:  case 6:  break; } h(); }\n".to_string()]
+        );
+        // a value the table sends to an arm of its own is not an empty case
+        assert!(run(&src.replace("    case 3:\n        i();\n        break;\n", ""), THUMB).iter().all(|s| !s.contains("case 3:")));
     }
 
     #[test]

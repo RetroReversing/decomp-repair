@@ -13,6 +13,7 @@
 //! each run with its destinations in the opposite order (the store order changes; the judge decides).
 //! The value must be an identifier or a numeric literal, each destination a plain lvalue (a name, `*(T *)&name`,
 //! a member or a constant subscript) that does not name the value or another destination's base.
+use super::csource::unbraced_body;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m};
 use super::{cs, RustRepairMeta};
@@ -35,6 +36,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 /// One store line: its span (line start .. after `;`), its indent, destination and value.
 struct Store {
+    /// the unbraced body of an `if` or a loop: no chain starts with it
+    alone: bool,
     start: usize,
     end: usize,
     indent: Text,
@@ -72,6 +75,7 @@ fn stores(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<St
             continue;
         }
         out.push(Store {
+            alone: unbraced_body(clean, s),
             start: s,
             end: e,
             indent: group(source, &hit, 1).to_vec(),
@@ -105,7 +109,7 @@ fn runs(source: &[char], all: &[Store]) -> Vec<(usize, usize)> {
         let word = value.trim_start_matches('-').to_string();
         let ident = re(&format!(r"^{IDENT}$")).search(&cs(&word), 0).is_some();
         let w = if ident { Some(word.as_str()) } else { None };
-        if !fits(&all[i].dest, &[], w) {
+        if all[i].alone || !fits(&all[i].dest, &[], w) {
             i += 1;
             continue;
         }
@@ -247,5 +251,12 @@ void f(s32 arg0, s32 arg1) {\n    *(s32 *)&C = arg0;\n    A = arg0;\n    *(s32 *
         assert!(run("void f(s32 v) {\n    a = g(v);\n    b = g(v);\n}\n").is_empty());
         assert!(run("void f(s32 v) {\n    a = v;\n    g();\n    b = v;\n}\n").is_empty());
         assert!(run("void f(s32 v) {\n    volatile s32 x;\n    a = v;\n    b = v;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn an_unbraced_body_keeps_its_own_statement() {
+        let src = "void f(s32 p, s32 *v) {\n    if (p)\n        v[0] = p;\n    v[1] = p;\n    v[2] = p;\n}\n";
+        let out = run(src);
+        assert!(!out.is_empty() && out.iter().all(|t| t.contains("        v[0] = p;\n")), "{out:?}");
     }
 }
