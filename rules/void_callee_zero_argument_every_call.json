@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "void_callee_zero_argument_every_call",
+  "description": "m2c's `f()` for a callee whose matched C takes nothing (`T f(void);`), where the target clears `$a0` in the slot of every call to it (`jal f; or $a0, $zero, $zero`): the header the callers saw had a parameter, `f(0)`, and the prototype gets an `s32`. All its calls go at once. void_callee_dropped_address_zero_arguments takes an address and a zero. Case: a 121-instruction N64 state handler with three timer reads (ido-7.1-ncc -O2 -mips2), 1060 -> 460.",
+  "families": [
+    "void_callee_zero_argument_every_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\(\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^jal {f}\\n(?!(?:or|addu) \\$a0, \\$zero, \\$zero$|move \\$a0, \\$zero$))[\\s\\S]*^jal {f}$"
+        }
+      ],
+      "replace": "{f}(0)",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<t>[ \\t]*(?:extern )?\\w+(?: \\*)?[ ]?)(?P<g>@SAME:f@)\\(void\\);",
+      "replace": "{t}{g}(s32);",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "void_callee_zero_argument_every_call",
+    "require_all_sites": true
+  }
+}

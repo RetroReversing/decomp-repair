@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unset_words_inside_float_matrix",
-  "description": "A 4x4 float matrix a callee fills through its address, which m2c splits into the slot it passes (`M2C_UNK sp54; .. f(.., &sp54);`) and three stack words it never sets (`s32 sp84; s32 sp88; s32 sp8C; .. x = sp84; y = sp88; z = sp8C;`): the words are the matrix's translation row, read by the target as floats at the slot's address plus their offset. For reads after the call: `m2c_passed_matrix_translation_words` takes the ones with the matrix's address still to come. One `f32 sp54[16];`, passed by name, the reads its elements. As drafted the reads convert three unset ints. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 8467 -> 6125.",
+  "description": "A 4x4 float matrix a callee fills through its address, which m2c splits into the slot it passes (`M2C_UNK sp54; .. f(.., &sp54);`) and three stack words it never sets (`s32 sp84; s32 sp88; s32 sp8C; .. x = sp84; y = sp88; z = sp8C;`): the words are the matrix's translation row, read by the target as floats at the slot's address plus their offset. For reads after the call: `m2c_passed_matrix_translation_words` takes the ones with the matrix's address still to come. One `f32 sp54[16];`, passed by name, the reads its elements. As drafted the reads convert three unset ints. The words may also be a call's arguments, `g(p, sp80, sp84 - 1800.0f, sp88);`, where a word argument is loaded with `lw $a2` (a 121-instruction N64 state handler, ido-7.1-ncc, 2409 -> 1060); a function pointer m2c cast to take `M2C_UNK *` there takes `f32 *`, which C++ needs. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 8467 -> 6125.",
   "families": [
     "m2c_unset_words_inside_float_matrix"
   ],
@@ -17,10 +17,10 @@
           "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{lo}$"
         },
         {
-          "asm_matches": "^lwc1 \\$\\w+, 0x{x}\\(\\$sp\\)$"
+          "asm_matches": "^(?:lwc1 \\$\\w+|lw \\$a[1-3]), 0x{x}\\(\\$sp\\)$"
         },
         {
-          "asm_matches": "^lwc1 \\$\\w+, 0x{z}\\(\\$sp\\)$"
+          "asm_matches": "^(?:lwc1 \\$\\w+|lw \\$a[1-3]), 0x{z}\\(\\$sp\\)$"
         },
         {
           "body_through": {
@@ -28,27 +28,34 @@
           }
         }
       ],
-      "replace": "{mid}{lead}f32 sp{lo}[16];"
+      "replace": "{mid}{lead}f32 sp{lo}[16];",
+      "required": true
+    },
+    {
+      "match": "(?P<fn>M2C_FIELD\\(\\w+, M2C_UNK \\(\\*\\*\\)\\([^;\\n]*?)M2C_UNK \\*(?P<mid>\\), \\w+\\)\\([^;\\n]*, )&sp(?P<at>@SAME:lo@)(?=\\))",
+      "replace": "{fn}f32 *{mid}sp{at}"
     },
     {
       "match": "&sp(?P<at>@SAME:lo@)\\b",
       "replace": "sp{at}"
     },
     {
-      "match": "(?<== )sp(?P<rx>@SAME:x@)(?=;)",
-      "replace": "sp{same:lo}[(0x{rx} - 0x{same:lo}) / 4]"
+      "match": "(?<![&\\w])sp(?P<rx>@SAME:x@)\\b",
+      "replace": "sp{same:lo}[(0x{rx} - 0x{same:lo}) / 4]",
+      "required": true
     },
     {
-      "match": "(?<== )sp(?P<ry>@SAME:y@)(?=;)",
-      "replace": "sp{same:lo}[(0x{ry} - 0x{same:lo}) / 4]"
+      "match": "(?<![&\\w])sp(?P<ry>@SAME:y@)\\b",
+      "replace": "sp{same:lo}[(0x{ry} - 0x{same:lo}) / 4]",
+      "required": true
     },
     {
-      "match": "(?<== )sp(?P<rz>@SAME:z@)(?=;)",
-      "replace": "sp{same:lo}[(0x{rz} - 0x{same:lo}) / 4]"
+      "match": "(?<![&\\w])sp(?P<rz>@SAME:z@)\\b",
+      "replace": "sp{same:lo}[(0x{rz} - 0x{same:lo}) / 4]",
+      "required": true
     }
   ],
   "children": {
-    "all": "m2c_unset_words_inside_float_matrix",
-    "require_all_sites": true
+    "all": "m2c_unset_words_inside_float_matrix"
   }
 }
