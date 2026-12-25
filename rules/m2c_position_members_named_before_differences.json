@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_position_members_named_before_differences",
+  "description": "Three neighbouring members minus three frame floats, one after the other (`sp78 = p->x - sp88; sp7C = -(p->y - sp84); sp74 = p->z - sp80;`), where the target loads all three members before the first subtraction: the members were locals of their own, set first. They are declared above the first of the frame floats, where the target's frame has three words. m2c_vector_difference_terms_named_first does it for products minus members. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request.",
+  "families": [
+    "m2c_position_members_named_before_differences"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?=\\w+ = -?\\(?M2C_FIELD\\((?P<p>@IDENT@), )(?P<a>sp[0-9A-F]+) = (?P<na>-\\(|)(?P<fa>M2C_FIELD\\((?P=p), f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) - (?P<oa>sp[0-9A-F]+)(?P<ca>\\)|);\\n[ \\t]*(?P<b>sp[0-9A-F]+) = (?P<nb>-\\(|)(?P<fb>M2C_FIELD\\((?P=p), f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) - (?P<ob>sp[0-9A-F]+)(?P<cb>\\)|);\\n[ \\t]*(?P<c>sp[0-9A-F]+) = (?P<nc>-\\(|)(?P<fc>M2C_FIELD\\((?P=p), f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) - (?P<oc>sp[0-9A-F]+)(?P<cc>\\)|);\\n",
+      "replace": "{l}{oa}_from = {fa};\n{l}{ob}_from = {fb};\n{l}{oc}_from = {fc};\n{l}{a} = {na}{oa}_from - {oa}{ca};\n{l}{b} = {nb}{ob}_from - {ob}{cb};\n{l}{c} = {nc}{oc}_from - {oc}{cc};\n",
+      "where": [
+        {
+          "asm_matches": "^jalr? [^\\n]*\\n(?:(?!jal|sub\\.s)[\\s\\S])*?^lwc1 (?P<x>\\$f\\w+), 0x\\w+\\(\\$s\\d\\)\\n(?:(?!jal|sub\\.s)[\\s\\S])*?^lwc1 (?P<y>\\$f\\w+), 0x\\w+\\(\\$s\\d\\)\\n(?:(?!jal|sub\\.s)[\\s\\S])*?^lwc1 (?P<z>\\$f\\w+), 0x\\w+\\(\\$s\\d\\)\\n(?:(?!jal|sub\\.s)[\\s\\S])*?^sub\\.s "
+        }
+      ]
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?=f32 @SAME:oa@;)",
+      "replace": "{dl}f32 {same:oa}_from;\n{dl}f32 {same:ob}_from;\n{dl}f32 {same:oc}_from;\n{dl}"
+    }
+  ],
+  "children": {
+    "all": "m2c_position_members_named_before_differences"
+  }
+}

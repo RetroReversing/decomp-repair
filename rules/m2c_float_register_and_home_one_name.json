@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_float_register_and_home_one_name",
+  "description": "One float under two names that m2c joins by one copy: a call's result kept in its slot and read back into the register's name (`sp60 = f(..); v = f2(..); var_ft5 = sp60;`, in each arm), or a call's result copied to the slot that is set again later (`sp5C = var_fv0; .. sp5C = K;`). Written with the slot's name alone. m2c_float_spill_copies_all_named_by_slot takes a slot that is only copied from its register, m2c_float_slot_and_register_one_value one that goes both ways. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; 4181 -> 3245 and 1063 -> 87 on the way.",
+  "families": [
+    "m2c_float_register_and_home_one_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 (?P<v>var_f\\w+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<s>sp[0-9A-F]+) = @IDENT@\\([^;\\n]*\\);[ \\t]*\\n(?:[^;{}\\n]*;[ \\t]*\\n)?[ \\t]*(?P=v) = (?P=s);[ \\t]*\\n)(?![\\s\\S]*(?<! = )\\b(?P=s)\\b(?! = |;))",
+      "replace": "",
+      "must_vanish": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{v} = {s};[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b(?! = {s};)",
+          "replace": "{s}"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*f32 (?P<w>var_f\\w+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=w) = @IDENT@\\([^;\\n]*\\);[\\s\\S]*?(?<!:\\n)^[ \\t]*(?P<h>sp[0-9A-F]+) = (?P=w);[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=h) = )(?![\\s\\S]*\\b(?P=w) = )(?![\\s\\S]*\\b(?P=h) = [\\s\\S]*\\b(?P=w)\\b))",
+      "replace": "",
+      "must_vanish": [
+        "w"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{h} = {w};[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>-]){w}\\b(?=[ ),])|(?<=-){w}\\b",
+          "replace": "{h}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_register_and_home_one_name"
+  }
+}

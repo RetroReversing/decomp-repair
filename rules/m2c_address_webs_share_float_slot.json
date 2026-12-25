@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_address_webs_share_float_slot",
+  "description": "One frame slot that m2c types `f32` because one arm spills a float there, though other arms keep an address in it: `f32 sp24; .. sp24 = temp_ft4; .. temp_a0_2 = arg0 + 0x2C; sp24 = temp_a0_2; .. f(sp24, ..);`, which does not compile. The slot is a compiler temporary: every copy into it goes, and each use of it, and of the names m2c gave the same address in the other arms, is written as the address, `(f32 *) (arg0 + 0x2C)`. m2c_spilled_part_address_in_place wants a slot that holds one address only. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request: the draft does not compile before it.",
+  "families": [
+    "m2c_address_webs_share_float_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 (?P<s>sp[0-9A-F]+);[^\\n]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<t>temp_\\w+) = (?P<e>@PARAM0@ \\+ 0x[0-9A-F]+);[ \\t]*\\n[\\s\\S]*?^[ \\t]*(?P=s) = (?P=t);)",
+      "replace": "",
+      "must_vanish": [
+        "s"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{s} = temp_\\w+;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<=[(,] ){s}\\b(?=[,)])|(?<=\\(){s}\\b(?=[,)])",
+          "replace": "(f32 *) ({e})"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<u>temp_\\w+) = (?P<g>@SAME:e@);[ \\t]*\\n",
+      "companion": true,
+      "replace": "",
+      "drop_unused": [
+        "u"
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<=[(,] ){u}\\b(?=[,)])|(?<=\\(){u}\\b(?=[,)])",
+          "replace": "(f32 *) ({g})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_address_webs_share_float_slot"
+  }
+}
