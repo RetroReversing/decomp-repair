@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "label_retry_goto_as_while_continue",
+  "description": "A label whose only jumps come from inside the `if`/`else` that ends the retried stretch (`again: ...; if (c) { ... goto again; }`) as `while (1) { ...; if (c) { ... continue; } break; }`: GCC sees a loop there and hoists its invariants differently. The goto must come before the next label. KMC GCC 2.7.2 -O2, an N64 racing game's save dialog: 1035 -> 85.",
+  "families": [
+    "label_retry_goto_as_while_continue",
+    "label_retry_goto_as_while_continue_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?=(?:(?!:\\n)[\\s\\S])*?\\bgoto (?P=l);)(?P<lead>[ \\t]*)(?P<pre>[^{}]*?(?:\\{@BODY@\\}[^{}]*?)?)(?P<arms>\\bif \\([^{}\\n]*\\) \\{@BODY@\\}(?: else if \\([^{}\\n]*\\) \\{@BODY@\\})?(?: else \\{@BODY@\\})?)",
+      "substitute": [
+        {
+          "group": "arms",
+          "match": "\\bgoto {l};",
+          "replace": "continue;"
+        }
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{l}"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{lead}{pre}{arms}\n{lead}break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "label_retry_goto_as_while_continue",
+    "each": {
+      "family": "label_retry_goto_as_while_continue_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

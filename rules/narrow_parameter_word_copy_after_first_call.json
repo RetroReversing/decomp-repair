@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "narrow_parameter_word_copy_after_first_call",
+  "description": "`void f(s16 a)`: a call that takes `a`, a counter set to 0, then a loop that reads `a`, and later statements that read it again: the loop reads an `s32` copy made after the counter's start, the tail keeps the parameter. The target moves the sign extension it made for the call into another saved register after the `jal`. KMC GCC 2.7.2 -O2, an N64 racing game's sound start: 705 -> 120.",
+  "families": [
+    "narrow_parameter_word_copy_after_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([^;{}]*\\b(?P<p>@PARAM0@)\\);\\n)(?P<start>[ \\t]*@IDENT@ = 0;\\n)(?P<stretch>[^\\n]*\\b(?P=p)\\b[^\\n]*;[^\\n]*\\n[^\\n]*\\b(?:do|for \\([^{}\\n]*\\)|while \\([^{}\\n]*\\)) \\{@BODY@\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[su](?:8|16)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "stretch",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{p}__word"
+        }
+      ],
+      "declare": "s32 {p}__word;",
+      "replace": "{lead}{call}{start}{lead}{p}__word = {p};\n{stretch}"
+    }
+  ],
+  "children": {
+    "all": "narrow_parameter_word_copy_after_first_call"
+  }
+}

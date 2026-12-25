@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "pointer_copied_for_both_arms_calls",
+  "description": "`s = BUF; if (x) ...; if (c) { f(s, ..); } else { g(.., s); }`: the arms' calls are given a copy, `out = s;`, made right after the pointer is set (an inline helper's parameter has this shape). The target copies the pointer into the argument register before the first branch. KMC GCC 2.7.2 -O1, a printf-style formatter: 325 -> 0.",
+  "families": [
+    "pointer_copied_for_both_arms_calls",
+    "pointer_copied_for_both_arms_calls_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<e>[^;{}=\\n]+);\\n(?P<mid>(?:[ \\t]*if \\([^{}\\n]*\\) \\{[^{}]*\\}[ \\t]*\\n)?)(?P<arms>[ \\t]*if \\([^{}\\n]*\\) \\{[^{}]*[(,][ \\t]*(?P=s)[ \\t]*[,)][^{}]*\\} else \\{[^{}]*[(,][ \\t]*(?P=s)[ \\t]*[,)][^{}]*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?P<to>\\w+(?: \\w+)?) \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "arms",
+          "match": "(?P<o>[(,][ \\t]*){s}(?P<c>[ \\t]*[,)])",
+          "replace": "{o}{s}__out{c}"
+        }
+      ],
+      "declare": "{type_of:to} *{s}__out;",
+      "replace": "{lead}{s} = {e};\n{lead}{s}__out = {s};\n{mid}{arms}"
+    }
+  ],
+  "children": {
+    "all": "pointer_copied_for_both_arms_calls",
+    "each": {
+      "family": "pointer_copied_for_both_arms_calls_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

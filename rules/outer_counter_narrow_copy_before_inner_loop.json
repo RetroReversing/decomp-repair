@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "outer_counter_narrow_copy_before_inner_loop",
+  "description": "The outer counter of a nest of `for` loops passed as the last argument of calls inside an endless inner loop: an `s16` copy set just before that loop is passed instead. The sign extension of a variable set after a conditional stays where the target has it (one reload before each call), where a compiler temporary is hoisted out of both loops. KMC GCC 2.7.2 -O2, an N64 racing game's path timing: 2573 -> 10.",
+  "families": [
+    "outer_counter_narrow_copy_before_inner_loop",
+    "outer_counter_narrow_copy_before_inner_loop_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for \\(;;\\) \\{|while \\(1\\) \\{)(?P<body>@BODY@)\\}",
+      "nearest": "^[ \\t]*for \\((?P<c>\\w+) = 0;[^\\n]*\\n[ \\t]*for \\(",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?P<call>\\b\\w+\\((?:[^();]*, )?){c}\\)",
+          "replace": "{call}{c}__half)"
+        }
+      ],
+      "declare": "s16 {c}__half;",
+      "replace": "{lead}{c}__half = {c};\n{lead}{head}{body}}"
+    }
+  ],
+  "children": {
+    "all": "outer_counter_narrow_copy_before_inner_loop",
+    "each": {
+      "family": "outer_counter_narrow_copy_before_inner_loop_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
