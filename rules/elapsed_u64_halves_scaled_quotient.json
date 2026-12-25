@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "elapsed_u64_halves_scaled_quotient",
+  "description": "m2c's halves of libultra's elapsed time in microseconds or nanoseconds: `t = osGetTime(); lo = (u32) t; d = lo - F(&G, u32 *, 4); q = f((((t - F(&G, s32 *, 0)) - (lo < F(&G, u32 *, 4))) << 6) | (d >> 0x1A), d << 6, 0, N); S; D = q;`, where f is libgcc's __udivdi3 under whatever name the project has. The source is one 64-bit expression, `D = (osGetTime() - G) * 64 / N;` (OS_CYCLES_TO_USEC, N 3000, or _NSEC, N 3), with G declared `u64`: a cast through G's address hoists the address into a saved register, so the declaration changes with it. m2c's store of the quotient sits after the statement the scheduler moved above it; the assignment goes back in front, which is what puts D's %hi in a saved register across the calls. ostime_halves_stored_u64 and split_u64_elapsed_accumulate take the undivided difference. Case: an N64 scheduler thread of 103 instructions (SN GCC 2.8.1, -G0 -mips3 -O2), m2c's draft 13205 -> 9890 alone, 7840 -> 4310 after goto_message_loop_switch.",
+  "families": [
+    "elapsed_u64_halves_scaled_quotient"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        {
+          "op": [
+            "srl"
+          ],
+          "argc": 3,
+          "arg2": "26"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<call>@IDENT@\\(\\));[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@) = (?:\\(u32\\) )?(?P=t);[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = (?P=lo) - M2C_FIELD\\(&(?P<g>@IDENT@), u32 \\*, 4\\);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@) = (?:\\(u32\\) )?(?P<f>@IDENT@)\\(\\(\\(\\((?P=t) - M2C_FIELD\\(&(?P=g), s32 \\*, 0\\)\\) - \\((?P=lo) < (?:\\(u32\\) )?M2C_FIELD\\(&(?P=g), u32 \\*, 4\\)\\)\\) << 6\\) \\| \\((?P=d) >> (?:0x1[Aa]|26)\\), (?P=d) << 6, 0, (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n(?P<s>[^;{}\\n]*;[ \\t]*\\n)[ \\t]*(?P<dst>[^;={}\\n]+?) = (?P=q);",
+      "replace": "{lead}{dst} = ({call} - {g}) * 64 / {n};\n{lead}{s:strip}",
+      "drop_unused": [
+        "t",
+        "lo",
+        "d",
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<call>@IDENT@\\(\\));[ \\t]*\\n[ \\t]*(?P<lo>@IDENT@) = (?:\\(u32\\) )?(?P=t);[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = (?P=lo) - M2C_FIELD\\(&(?P<g>@IDENT@), u32 \\*, 4\\);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@) = (?:\\(u32\\) )?(?P<f>@IDENT@)\\(\\(\\(\\((?P=t) - M2C_FIELD\\(&(?P=g), s32 \\*, 0\\)\\) - \\((?P=lo) < (?:\\(u32\\) )?M2C_FIELD\\(&(?P=g), u32 \\*, 4\\)\\)\\) << 6\\) \\| \\((?P=d) >> (?:0x1[Aa]|26)\\), (?P=d) << 6, 0, (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n",
+      "replace": "{lead}{q} = ({call} - {g}) * 64 / {n};\n",
+      "drop_unused": [
+        "t",
+        "lo",
+        "d"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[ \\t]*extern[ \\t]+)[^;{}()\\n]*?\\b@SAME:g@(?:\\[\\])?[ \\t]*;",
+      "replace": "{e}u64 {same:g};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "elapsed_u64_halves_scaled_quotient"
+  }
+}
