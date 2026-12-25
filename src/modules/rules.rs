@@ -34,6 +34,9 @@
 //! longer needs there (`spare_local`), the guard `{"inside_loop": true}` asks that the site is in a loop's body, and
 //! `"children": {"cross": {"family", "max"}}` is one child for each choice of one edit of every site, for halves that
 //! only pay off together and stand at one of many places.
+//! Also: the guard `{"member_at": {"base", "offset", "as"}}`: the record `base` is (or points at, or is an array of) has
+//! a member exactly `offset` bytes in, an `int_expr` over the site's groups and what its earlier `asm_matches` captured;
+//! `{type_of:as}` writes that member's name, so a load of `SYM + 7` the target makes can be written `T[i].m7`.
 //! Also: a site's `"unset_local": {"as": name, "type": regex}` lends the site a local the function reads and nothing sets
 //! (`unset_local`), so a rule can say which local that read was in the source.
 //! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
@@ -250,6 +253,8 @@ pub struct Guard {
     pub helper: Option<String>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
+    /// `member_at`: the group naming a record variable, the offset worked out, and the name the member is lent under.
+    pub member_at: Option<MemberAt>,
     /// `inside_loop`: the site stands in the braces of a `for`, `while` or `do`.
     pub looped: bool,
     /// `float_product`: the integer literal `group` captured is the single-precision product of the two float literals
@@ -279,6 +284,19 @@ pub struct BodyGuard {
     pub through: bool,
     /// `lacks`: the pattern must not be found, and what earlier sites of the rule took is not looked at.
     pub lacks: bool,
+}
+
+/// `member_at`: the record that the variable `base` names is, points at or is an array of has a member that starts
+/// exactly `offset` bytes in. `offset` is arithmetic (`int_expr`) over the site's groups and what an earlier `asm_matches`
+/// of the site captured: `hex(sym) - hex(table)` for a load of `%lo(D_8006BD9F)` beside `extern Row D_8006BD98[];`. The
+/// member's name is lent as `{type_of:<name>}`.
+#[derive(Clone, Debug)]
+pub struct MemberAt {
+    pub base: String,
+    pub offset: String,
+    pub name: String,
+    /// How the member's own type must read (`u8`, `s32 \*`), as a pattern for all of it.
+    pub kind: Option<String>,
 }
 
 /// `member_offset`: the literal `offset` captured is the one `from` captured plus the place of member `member` in the
@@ -1397,6 +1415,24 @@ fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char
     })
 }
 
+/// `member_at`: the name of the member that starts `offset` bytes into the record the variable `base` is, points at or is
+/// an array of (`R v`, `R *v`, `R v[]`), a `typedef struct` of the file or its header with members of known size. None
+/// when the offset falls inside a member or past the record, or when `kind` is given and the member's type reads otherwise.
+fn member_at(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], offset: i64, kind: Option<&str>) -> Option<Text> {
+    if base.is_empty() || offset < 0 {
+        return None;
+    }
+    let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
+    let owner = cs(&owner);
+    let record: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
+    [clean.to_vec(), blank(header)].iter().find_map(|text| {
+        let fields = super::member_run_pointer_view::layout(&text.iter().collect::<String>(), &record)?;
+        let (name, ty, stars, _, _) = fields.iter().find(|field| field.3 == offset)?;
+        let reads = if stars.is_empty() { ty.clone() } else { format!("{ty} {stars}") };
+        kind.is_none_or(|wanted| reads_as(wanted, &reads).is_some()).then(|| cs(name))
+    })
+}
+
 fn declared_as(part: &View, types: &str, name: &[char], top: usize) -> bool {
     // earlier declarators of the same statement may stand before the name (`u32 t0, d;`); a pointer one keeps its `*`
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])?(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
@@ -1899,6 +1935,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
+                }
+                if let Some(at) = &g.member_at {
+                    let offset = crate::int_expr::value(&at.offset, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
+                    let base = strip(group_text(&code_text, &hit, names, &at.base).unwrap_or(&[]));
+                    let read = offset.and_then(|offset| member_at(&part.clean, header, (top, part.end), base, offset, at.kind.as_deref()));
+                    types.extend(read.iter().map(|name| (at.name.clone(), name.clone())));
+                    return read.is_some();
                 }
                 if let Some(near) = &g.near {
                     let Some(wanted) = fill_same(&cs(&near.pattern), SAME_TEXT, &bound, true) else { return false };

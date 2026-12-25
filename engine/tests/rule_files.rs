@@ -1081,6 +1081,39 @@ fn member_offset_reads_the_records_layout() {
 }
 
 #[test]
+fn member_at_names_the_member_an_offset_lands_on() {
+    // the offset is arithmetic over the site's groups and what its `asm_matches` captured; the name is `{type_of:as}`
+    let rule = |more: &str| with_sites(&format!(r#"{{"match": "\\bget\\((?P<t>D_(?P<ta>[0-9A-F]{{8}}))\\[(?P<i>\\w+)\\]\\);", "where": [{{"asm_matches": "^lbu \\$v0, %lo\\(D_(?P<sa>[0-9A-F]{{8}})\\)\\(\\$v0\\)$"}}, {{"member_at": {{"base": "t", "offset": "hex(sa) - hex(ta)", "as": "m"{more}}}}}], "replace": "use({{t}}[{{i}}].{{type_of:m}});"}}"#));
+    let source = |declared: &str| format!("typedef struct {{ u8 m0; u8 m1; s16 h; s32 *p; u8 tail[3]; u8 last; }} Row;\n{declared}\nvoid f(s32 i) {{\n    get(D_80001000[i]);\n}}\n");
+    let child = |rule: &rf::Rule, declared: &str, symbol: &str| only_child(rule, &source(declared), &format!("lbu $v0, %lo({symbol})($v0)\n"));
+    let loose = rule("");
+    let array = "extern Row D_80001000[];";
+    assert!(child(&loose, array, "D_80001001").unwrap().contains("use(D_80001000[i].m1);"));
+    assert!(child(&loose, array, "D_80001002").unwrap().contains("use(D_80001000[i].h);"));
+    assert!(child(&loose, array, "D_8000100B").unwrap().contains("use(D_80001000[i].last);"));
+    // a pointer to the record and the record itself are read as the array is
+    assert!(child(&loose, "extern Row *D_80001000;", "D_80001004").unwrap().contains(".p);"));
+    assert!(child(&loose, "extern Row D_80001000;", "D_80001000").unwrap().contains(".m0);"));
+    // inside a member, past the record, before it, a record nobody defines, a pointer to a pointer
+    assert!(child(&loose, array, "D_80001003").is_none() && child(&loose, array, "D_80001009").is_none());
+    assert!(child(&loose, array, "D_8000100C").is_none() && child(&loose, array, "D_80000FFF").is_none());
+    assert!(child(&loose, "extern Other D_80001000[];", "D_80001001").is_none() && child(&loose, "extern Row **D_80001000;", "D_80001001").is_none());
+    // "type": how the member's own type must read
+    let typed = rule(r#", "type": "u8""#);
+    assert!(child(&typed, array, "D_80001001").is_some() && child(&typed, array, "D_80001002").is_none() && child(&typed, array, "D_80001004").is_none());
+    assert!(child(&rule(r#", "type": "s32 \\*""#), array, "D_80001004").is_some());
+    let guarded = |guard: &str| with_site(&format!(r#"{{"where": [{guard}]}}"#));
+    refused(&guarded(r#"{"member_at": {"base": "nope", "offset": "1", "as": "m"}}"#), "\"member_at\" is");
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "1 +", "as": "m"}}"#), "\"member_at\" is");
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "1", "as": "9m"}}"#), "\"member_at\" is");
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "1"}}"#), "\"member_at\" is");
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "1", "as": "m", "type": "("}}"#), "\"member_at\" is");
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "nope + 1", "as": "m"}}"#), "\"member_at\" names nope");
+    refused(&with_site(r#"{"replace": "{type_of:m}"}"#), "type_of:m");
+    assert!(rf::problems(&with_site(r#"{"where": [{"member_at": {"base": "v", "offset": "4", "as": "m"}}], "replace": "{type_of:m}"}"#)).is_empty());
+}
+
+#[test]
 fn a_biased_record_views_reads_become_its_members() {
     let rule = shipped("biased_record_view_member_update");
     let source = "typedef struct { char pad[0x30]; f32 x, y; } Two;\ntypedef struct { char pad[0x30]; f32 x, y; } M;\nvoid f(u8 *e, D *d) {\n    u8 *o;\n    M *v;\n    o = *(u8 **)(e + 0xC);\n    v = (M *)(o + 0xC0);\n    v->x = *(f32 *)(o + 0xF0) + d->x;\n    v = (M *)(o + 0x80);\n    v->y = *(f32 *)(o + 0xB4) + d->y * 16.0f;\n}\n";
