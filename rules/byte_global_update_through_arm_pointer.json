@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "byte_global_update_through_arm_pointer",
+  "families": [
+    "byte_global_update_through_arm_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A byte global read and written by name in one statement and the tests after it (`G += dir; if (G <= 0) { G = 8; } else if (G >= 9) { G = 1; }`, `G = (G + dir) & 7;`, `G ^= 1;`), through one pointer local the function shares, set at each place (`p = &G; *p += dir; if (*p <= 0) { *p = 8; } ..`). By name GCC 2.7.2 keeps only `%hi` in a register and each access is `%lo(G)($r)`; cse never makes the pseudo for the address itself, so the target's `lui; addiu $r, $r, %lo(G); lbu 0x0($r) .. sb 0x0($r)` and the store tails its switch arms share (one `sb $v0, 0x0($v1)` reached from every arm) come only when the source held the address. One pointer for every arm, so the tails can cross-jump; all the places in one child, since one arm alone only moves registers. Taken where the target builds that global's whole address in a register that is not an argument's, and only for a statement that reads the global as it writes it; a plain store (`G = 2;`) stays by name. Case: a 675-instruction N64 settings menu, two switches of sixteen such arms (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 18885 -> 3135. Not written: an arm whose pointer is taken again after its branches join, and a global held in a call-saved register across calls.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) (?=(?:[-+^|&]|<<|>>)=|= [^;\\n]*\\b(?P=g)\\b)(?P<op>(?:[-+^|&]|<<|>>)?=) (?P<rhs>[^;\\n]+);\\n(?P<rest>(?:[ \\t]*if \\([^\\n{}]*\\) \\{\\n[^{}]*?\\}(?: else(?: if \\([^\\n{}]*\\))? \\{\\n[^{}]*?\\})?(?: else(?: if \\([^\\n{}]*\\))? \\{\\n[^{}]*?\\})?(?: else(?: if \\([^\\n{}]*\\))? \\{\\n[^{}]*?\\})?(?: else(?: if \\([^\\n{}]*\\))? \\{\\n[^{}]*?\\})?\\n)?(?:[ \\t]*if \\([^\\n{}]*\\) \\{\\n[^{}]*?\\}(?: else(?: if \\([^\\n{}]*\\))? \\{\\n[^{}]*?\\})?(?: else(?: if \\([^\\n{}]*\\))? \\{\\n[^{}]*?\\})?\\n)?)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>s8|u8)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$(?:v[01]|t\\d|s\\d)), (?P=r), %lo\\({g}\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "break"
+          }
+        }
+      ],
+      "declare": "{type_of:t} *__arm_{type_of:t};",
+      "substitute": [
+        {
+          "group": "rhs",
+          "match": "(?<![\\w.>&]){g}\\b(?!\\s*(?:\\+\\+|--|\\[|\\())",
+          "replace": "*__arm_{type_of:t}",
+          "optional": true
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){g}\\b(?!\\s*(?:\\+\\+|--|\\[|\\())",
+          "replace": "*__arm_{type_of:t}",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}__arm_{type_of:t} = &{g};\n{lead}*__arm_{type_of:t} {op} {rhs};\n{rest}"
+    }
+  ],
+  "children": {
+    "all": "byte_global_update_through_arm_pointer"
+  }
+}
