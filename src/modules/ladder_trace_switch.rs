@@ -8,8 +8,12 @@
 //! something else that a jump goes through becomes an `if` with the rest of the path in each side (a second selector's
 //! tree there is then read the same way). Why no JSON rule: which statements an arm has comes from walking the labels.
 //!
-//! Children: the tail all arms share after the switch or in every arm, the arms by value or as the draft wrote them, and
-//! the default last or first.
+//! A ladder whose block goes on with loops ends at a label of its own block or with its first `if`, and a jump to the
+//! statement after it is a `break`. Values far apart are read one by one, and a local an enclosing `if (x == N)`
+//! names counts as N.
+//!
+//! Children: the tail all arms share after the switch or in every arm, the arms running on into one another, by value or
+//! as the draft wrote them, and the default last or first. At most 12.
 //!
 //! Five N64 functions (KMC GCC 2.7.2), e.g. 3105 -> 200 before a second repair reaches 0.
 use super::compare_tree_default_switch::statement_if;
@@ -233,6 +237,8 @@ struct Walk<'a> {
     selector: &'a str,
     value: i64,
     steps: usize,
+    /// Branches being walked inside one another: a loop in a jumped path would nest them without end.
+    nested: usize,
     /// The path has given the selector another value: its later tests are not about this case.
     changed: bool,
 }
@@ -314,12 +320,17 @@ impl Walk<'_> {
                         out.push(Out::Line(src.clone()));
                     } else {
                         let changed = self.changed;
+                        if self.nested == 40 {
+                            return None;
+                        }
+                        self.nested += 1;
                         let mut yes = self.run(*then, 0, set.clone())?;
                         self.changed = changed;
                         let mut no = match other {
                             Some(o) => self.run(*o, 0, set.clone())?,
                             None => self.run(block, at, set.clone())?,
                         };
+                        self.nested -= 1;
                         let tail = common_tail(&[&yes, &no]);
                         let shared = yes.split_off(yes.len() - tail);
                         no.truncate(no.len() - tail);
@@ -451,10 +462,79 @@ struct Ladder {
     /// Values the tree tests on their own that go where the default goes.
     named_default: Vec<i64>,
     tree: Tree,
+    /// Locals the tree compares with whose value an enclosing `if (x == N)` gives.
+    known: BTreeMap<String, i64>,
+}
+
+/// The value of a local at `start` when an `if (local == N) {` around it says so and nothing wrote it since. GCC
+/// reuses that register for a case's own compare, so m2c writes `!= temp` for `!= N`.
+fn enclosing_value(clean: &[char], start: usize, local: &str) -> Option<i64> {
+    if !re(r"^[A-Za-z_]\w*$").match_at(&cs(local), 0).is_some() {
+        return None;
+    }
+    let before = cs(&st(&clean[..start]));
+    let test = re(&format!(r"\bif\s*\(\s*{local}\s*==\s*(-?(?:0x[0-9A-Fa-f]+|\d+))\s*\)\s*\{{"));
+    let found = test.find_all(&before);
+    let m = found.last()?;
+    let mut depth = 0i64;
+    for &c in &before[m[1].unwrap()..] {
+        depth += (c == '{') as i64 - (c == '}') as i64;
+        if depth < 0 {
+            return None;
+        }
+    }
+    let writes = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|&)\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--)"));
+    if writes.search(&before[m[1].unwrap()..], 0).is_some() {
+        return None;
+    }
+    number(&st(&before[m[2].unwrap()..m[3].unwrap()]))
 }
 
 fn tests(tree: &Tree) -> Vec<(String, String, String)> {
     tree.blocks.iter().flatten().filter_map(|n| if let Node::If { cond, .. } = n { condition(cond) } else { None }).collect()
+}
+
+/// The names the function declares as plain integer locals: only their stores can be dead.
+fn integer_locals(function: &[char]) -> BTreeSet<String> {
+    let declaration = re(r"(?m)^[ \t]*(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \t]+([A-Za-z_]\w*)[ \t]*;");
+    let body = cs(&st(function));
+    declaration.find_all(&body).iter().map(|m| st(&body[m[2].unwrap()..m[3].unwrap()])).collect()
+}
+
+/// The local a line sets to a constant.
+fn constant_store(line: &str) -> Option<String> {
+    let t = cs(line);
+    let m = re(r"^([A-Za-z_]\w*)\s*=\s*-?(?:0x[0-9A-Fa-f]+|\d+)[uU]?\s*;$").match_at(&t, 0)?;
+    Some(st(&t[m[2].unwrap()..m[3].unwrap()]))
+}
+
+fn mentions(arm: &[Out], v: &str) -> bool {
+    let word = re(&format!(r"(?<![\w.>]){v}\b"));
+    arm.iter().any(|o| match o {
+        Out::Line(l) => word.search(&cs(l), 0).is_some(),
+        Out::Branch(c, a, b) => word.search(&cs(c), 0).is_some() || mentions(a, v) || mentions(b, v),
+    })
+}
+
+/// A local set to a constant just before a `return` that does not read it: left in, two arms that do the same
+/// thing look different (a range of values that all return is then read as cases of its own).
+fn drop_dead(arm: &mut Vec<Out>, locals: &BTreeSet<String>) {
+    while arm.len() >= 2 && matches!(&arm[arm.len() - 1], Out::Line(l) if l.starts_with("return")) {
+        let dead = match &arm[arm.len() - 2] {
+            Out::Line(l) => constant_store(l).is_some_and(|v| locals.contains(&v) && !mentions(&arm[arm.len() - 1..], &v)),
+            _ => false,
+        };
+        if !dead {
+            break;
+        }
+        arm.remove(arm.len() - 2);
+    }
+    for o in arm.iter_mut() {
+        if let Out::Branch(_, a, b) = o {
+            drop_dead(a, locals);
+            drop_dead(b, locals);
+        }
+    }
 }
 
 fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bool) -> Option<Ladder> {
@@ -500,28 +580,44 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
     if mine.len() < if need_jump { 2 } else { 3 } || (need_jump && !jumps) {
         return None;
     }
-    let bounds: Vec<i64> = mine.iter().filter_map(|(_, k)| number(k)).collect();
+    let known: BTreeMap<String, i64> =
+        mine.iter().filter(|(_, k)| number(k).is_none()).filter_map(|(_, k)| Some((k.clone(), enclosing_value(clean, start, k)?))).collect();
+    let value_of = |k: &str| number(k).or_else(|| known.get(k).copied());
+    let bounds: Vec<i64> = mine.iter().filter_map(|(_, k)| value_of(k)).collect();
     let (low, high) = (*bounds.iter().min()?, *bounds.iter().max()?);
-    if high - low > 64 {
-        return None;
-    }
-    let walk = |value: i64| Walk { tree: &tree, selector: &selector, value, steps: 0, changed: false }.run(0, 0, BTreeMap::new());
+    // values far apart (a switch on a flag field) are read one by one, with their neighbours
+    let sparse = high - low > 64;
+    let locals = integer_locals(clean);
+    let walk = |value: i64| {
+        let mut arm = Walk { tree: &tree, selector: &selector, value, steps: 0, nested: 0, changed: false }.run(0, 0, known.clone())?;
+        drop_dead(&mut arm, &locals);
+        Some(arm)
+    };
     let default = walk(high + 100_000)?;
     let negative = tests(&tree).iter().any(|t| t.0 == selector && number(&t.2).is_some_and(|k| k < 0));
     let mut cases = BTreeMap::new();
     let mut named_default = vec![];
-    for value in (if negative { low - 1 } else { 0 })..=high + 1 {
+    let values: BTreeSet<i64> = if sparse {
+        bounds.iter().flat_map(|&k| [k - 1, k, k + 1]).collect()
+    } else {
+        ((if negative { low - 1 } else { 0 })..=high + 1).collect()
+    };
+    for value in values {
         let arm = walk(value)?;
         if arm != default {
+            // a neighbour of a sparse value that does something else is a range, not a case
+            if sparse && !bounds.contains(&value) {
+                return None;
+            }
             cases.insert(value, arm);
-        } else if mine.iter().any(|(op, k)| (op == "==" || op == "!=") && number(k) == Some(value)) {
+        } else if mine.iter().any(|(op, k)| (op == "==" || op == "!=") && value_of(k) == Some(value)) {
             named_default.push(value);
         }
     }
     if cases.len() < 2 || cases.len() > MAX_CASES || cases.contains_key(&(high + 1)) {
         return None;
     }
-    Some(Ladder { start, end, selector, cases, default, named_default, tree })
+    Some(Ladder { start, end, selector, cases, default, named_default, tree, known })
 }
 
 fn condition_at(source: &[char], clean: &[char], at: usize) -> Option<String> {
@@ -549,7 +645,21 @@ fn first_ladder(source: &[char], name: &[char], need_jump: bool, nth: usize) -> 
             depth += (clean[i] == '{') as i64 - (clean[i] == '}') as i64;
             depth < 0
         })?;
-        match read(source, &clean, at, end, need_jump) {
+        let whole = read(source, &clean, at, end, need_jump).or_else(|| {
+            if !need_jump {
+                return None;
+            }
+            // the block goes on with loops of its own: end the ladder at a label its arms join at, or with its first `if`
+            let first = statement_if(&clean, at)?.end;
+            let mut ends: Vec<usize> = finditer(&re(r"(?m)^(?:block_\d+)\s*:"), &clean, first, end).iter()
+                .map(|m| m[0].unwrap())
+                // only between statements of the ladder's own block: a label deeper in is not where an end can be
+                .filter(|&l| clean[first..l].iter().map(|&c| (c == '{') as i64 - (c == '}') as i64).sum::<i64>() == 0)
+                .collect();
+            ends.push((first..end).find(|&i| !clean[i].is_whitespace()).unwrap_or(end));
+            ends.into_iter().find_map(|e| read(source, &clean, at, e, need_jump))
+        });
+        match whole {
             Some(l) if skip == 0 => return Some(l),
             Some(_) => {
                 skip -= 1;
@@ -575,11 +685,21 @@ fn literal(v: i64) -> String {
 }
 
 /// The function with the ladder written as a `switch`; `shared` puts the tail every arm has after it.
-fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_value: bool, default_first: bool) -> Option<Vec<char>> {
+fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_value: bool, default_first: bool, fall: bool) -> Option<Vec<char>> {
     let (start, stop) = find(source, name)?;
     let clean = blank(source);
     let mut cases: Vec<(i64, Vec<Out>)> = ladder.cases.iter().map(|(k, v)| (*k, v.clone())).collect();
     let mut default = ladder.default.clone();
+    // a jump to the statement right after the ladder is the arm's `break`
+    let rest = cs(&st(&clean[ladder.end..stop.min(clean.len())]));
+    if let Some(m) = re(r"([A-Za-z_]\w*)\s*:(?!:)").match_at(&rest, 0) {
+        let jump = Out::Line(format!("goto {};", st(&rest[m[2].unwrap()..m[3].unwrap()])));
+        for arm in cases.iter_mut().map(|c| &mut c.1).chain([&mut default]) {
+            if arm.last() == Some(&jump) {
+                arm.pop();
+            }
+        }
+    }
     let mut tail = vec![];
     if shared {
         let mut all: Vec<&Vec<Out>> = cases.iter().map(|c| &c.1).collect();
@@ -609,6 +729,18 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
         constants(&mut c.1, &locals);
     }
     constants(&mut default, &locals);
+    // a store the tail after the switch makes again, not read before it gets there
+    let stored: Vec<(Out, String)> = tail.iter().filter_map(|o| match o {
+        Out::Line(l) => constant_store(l).filter(|v| locals.contains(v)).map(|v| (o.clone(), v)),
+        _ => None,
+    }).collect();
+    for arm in cases.iter_mut().map(|c| &mut c.1).chain([&mut default]) {
+        for (line, v) in &stored {
+            while let Some(i) = (0..arm.len()).find(|&i| arm[i] == *line && !mentions(&arm[i + 1..], v)) {
+                arm.remove(i);
+            }
+        }
+    }
     // values with one and the same arm share it
     let mut groups: Vec<(Vec<i64>, Vec<Out>)> = vec![];
     for (value, arm) in cases {
@@ -627,18 +759,29 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
     let line = source[..ladder.start].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
     let pad: String = source[line..ladder.start].iter().take_while(|c| **c == ' ' || **c == '\t').collect();
     let deeper = format!("{pad}    ");
-    let arm = |label: String, body: &[Out]| {
+    let arm = |label: String, body: &[Out], falls: bool| {
         let mut s = label;
         write(body, &deeper, &mut s);
-        if !ends(body) {
+        if !falls && !ends(body) {
             s.push_str(&format!("{deeper}break;\n"));
         }
         s
     };
-    let mut arms: String = groups.iter().map(|(values, body)| arm(values.iter().map(|v| format!("{pad}case {}:\n", literal(*v))).collect(), body)).collect();
+    let mut fell = false;
+    let mut arms = String::new();
+    for (i, (values, body)) in groups.iter().enumerate() {
+        // an arm that ends with all of the next one runs on into it
+        let next = groups.get(i + 1).map(|g| &g.1).filter(|n| fall && !n.is_empty() && n.len() < body.len() && body.ends_with(n));
+        let own = next.map_or(&body[..], |n| &body[..body.len() - n.len()]);
+        fell |= next.is_some();
+        arms.push_str(&arm(values.iter().map(|v| format!("{pad}case {}:\n", literal(*v))).collect(), own, next.is_some()));
+    }
+    if fall && !fell {
+        return None;
+    }
     if !default.is_empty() || !ladder.named_default.is_empty() {
         let label: String = ladder.named_default.iter().map(|v| format!("{pad}case {}:\n", literal(*v))).collect();
-        let d = arm(format!("{label}{pad}default:\n"), &default);
+        let d = arm(format!("{label}{pad}default:\n"), &default, false);
         arms = if default_first { d + &arms } else { arms + &d };
     } else if default_first {
         return None;
@@ -656,7 +799,7 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
             continue;
         }
         let (b, a) = ladder.tree.labels[&label];
-        let mut run = Walk { tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, changed: false }.run(b, a, BTreeMap::new())?;
+        let mut run = Walk { tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, nested: 0, changed: false }.run(b, a, ladder.known.clone())?;
         constants(&mut run, &locals);
         for part in [&mut before, &mut after] {
             while let Some(m) = jump.search(part, 0) {
@@ -684,15 +827,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut found: Vec<Vec<Vec<char>>> = vec![vec![]; ladders.len()];
     for (ladder, texts) in ladders.iter().zip(&mut found) {
         for shared in [true, false] {
-            for by_value in [true, false] {
+            for (by_value, fall) in [(true, true), (true, false), (false, false)] {
                 for default_first in [false, true] {
-                    let Some(mut text) = render(source, name, ladder, shared, by_value, default_first) else { continue };
+                    let Some(mut text) = render(source, name, ladder, shared, by_value, default_first, fall) else { continue };
                     // a second selector's tree, left in an arm, needs no jump any more
                     for _ in 0..3 {
                         let Some(inner) = first_ladder(&text, name, false, 0) else { break };
-                        let Some(next) = render(&text, name, &inner, true, by_value, default_first)
-                            .or_else(|| render(&text, name, &inner, false, by_value, default_first))
-                            .or_else(|| render(&text, name, &inner, false, by_value, false))
+                        let Some(next) = render(&text, name, &inner, true, by_value, default_first, false)
+                            .or_else(|| render(&text, name, &inner, false, by_value, default_first, false))
+                            .or_else(|| render(&text, name, &inner, false, by_value, false, false))
                         else {
                             break;
                         };
@@ -746,6 +889,34 @@ mod tests {
             out[0],
             "void f(Rec *o, s32 n) {\n\n    switch (o->kind) {\n    case 0:\n        a();\n        g(2);\n        break;\n    case 1:\n        g(3);\n        break;\n    case 2:\n        c();\n        g(4);\n        break;\n    default:\n        d();\n        break;\n    }\n    e();\n}\n"
         );
+    }
+
+    #[test]
+    fn runs_on_into_the_next_case_with_a_value_the_enclosing_test_gives() {
+        let out = run("void f(s32 m) {\n    s32 t;\n\n    t = g;\n    if (t == 1) {\n        if (m != t) {\n            if (m >= 2) {\n                if (m != 2) {\n                    if (m != 4) {\n\n                    } else {\n                        goto block_4;\n                    }\n                } else {\n                    goto block_3;\n                }\n            } else if (m != 0) {\n\n            } else {\n                a();\n                goto block_2;\n            }\n        } else {\nblock_2:\n            b();\nblock_3:\n            c();\nblock_4:\n            d();\n        }\n    }\n}\n");
+        assert!(out[0].contains("case 0:\n            a();\n        case 1:\n            b();\n        case 2:\n            c();\n        case 4:\n            d();\n            break;\n        }"), "{}", out[0]);
+    }
+
+    #[test]
+    fn reads_sparse_values_one_by_one() {
+        let out = run(&DRAFT.replace("o->kind != 1)", "o->kind != 0x20000000)").replace("o->kind < 2)", "o->kind < 0x20000000)").replace("o->kind != 0)", "o->kind != 0x10000000)").replace("o->kind != 2)", "o->kind != 0x30000000)"));
+        assert!(out[0].contains("case 0x10000000:") && out[0].contains("case 0x30000000:"), "{}", out[0]);
+    }
+
+    #[test]
+    fn ends_the_ladder_before_a_loop_that_follows_it() {
+        let out = run(&DRAFT.replace("    e();\n", "    e();\nagain:\n    if (h()) {\n        goto again;\n    }\n"));
+        assert!(out[0].contains("switch (o->kind)") && out[0].contains("goto again;"), "{}", out[0]);
+    }
+
+    #[test]
+    fn drops_stores_that_nothing_reads() {
+        let mut arm = vec![Out::Line("v = 0x1E;".into()), Out::Line("return 1;".into())];
+        drop_dead(&mut arm, &BTreeSet::from(["v".to_string()]));
+        assert_eq!(arm, [Out::Line("return 1;".into())]);
+        let mut global = vec![Out::Line("gv = 1;".into()), Out::Line("return 1;".into())];
+        drop_dead(&mut global, &BTreeSet::new());
+        assert_eq!(global.len(), 2);
     }
 
     #[test]
