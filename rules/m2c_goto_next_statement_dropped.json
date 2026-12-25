@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_next_statement_dropped",
+  "description": "m2c's jump to the statement that follows the block anyway, `if (c) { ..; goto block_37; } block_37: ..`, with the label used nowhere else: the goto and the label dropped. The label ends IDO -O2's block and keeps uopt from carrying a condition's loads and values over it. Not in a loop, where the same words leave it. Worse alone while the draft still holds its other temporaries, so it belongs after them. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "m2c_goto_next_statement_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*goto (?P<g>\\w+);\\n(?P<c>[ \\t]*\\}\\n(?:    \\}\\n)?)[ \\t]*(?P=g):[ \\t]*\\n(?![^\\0]*\\bgoto (?P=g);)",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {g};"
+          }
+        }
+      ],
+      "replace": "{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_next_statement_dropped"
+  }
+}

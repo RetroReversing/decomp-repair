@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_box_clip_register_locals_between_homes",
+  "description": "The declaration order of the locals in a segment's clip against a box, once they are named: the count, the two arrays of results, the three differences in the three-word gap below them, the extremes in two rows of three (the third of each never leaves its register, so m2c gives it no `spXX` name and the frame a hole), then the fraction and the crossings. IDO -O2 gives each a word in declaration order. Only where the gaps are exactly those. ido_sp_declaration_order orders only the names that carry an offset. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "ido_box_clip_register_locals_between_homes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<r>\\w+ \\*sp[0-9A-F]+\\[2\\];\\n[ \\t]*\\w+ \\*sp(?P<q>[0-9A-F]+)\\[2\\];\\n)[ \\t]*f32 sp(?P<a>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<b>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<c>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<d>[0-9A-F]+);\\n(?=[^\\0]*?^[ \\t]*f32 (?P<e>delta_\\w+), (?P<f>delta_\\w+), (?P<g>delta_\\w+);\\n)(?=[^\\0]*?^[ \\t]*(?P<m>var_\\w+) = (?P<y>\\w+);\\s+(?P<n>var_\\w+) = (?P<x>\\w+);\\s+\\} else \\{\\s+(?P=m) = (?P=x);\\s+(?P=n) = (?P=y);)(?=[^\\0]*? = \\((?P<t>\\w+) \\* (?P=e)\\) \\+ )(?=[^\\0]*?\\[(?P<k>\\w+)\\] = (?P=t);\\n)",
+      "where": [
+        {
+          "number_holds": "hex(q) - hex(a) == 16 && hex(a) - hex(b) == 4 && hex(b) - hex(c) == 8 && hex(c) - hex(d) == 4"
+        }
+      ],
+      "replace": "{l}s32 {k};\n{l}{r}{l}f32 {e};\n{l}f32 {f};\n{l}f32 {g};\n{l}f32 sp{a};\n{l}f32 sp{b};\n{l}f32 {m};\n{l}f32 sp{c};\n{l}f32 sp{d};\n{l}f32 {n};\n{l}f32 {t};\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:e@, @SAME:f@, @SAME:g@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:m@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:n@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:t@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:k@;\\n",
+      "replace": "",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_box_clip_register_locals_between_homes"
+  }
+}

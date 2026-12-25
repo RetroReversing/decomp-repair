@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_overridden_extremes_into_else_arm",
+  "description": "The larger and the smaller of two values that m2c starts with one order and overrides, `hi = b; lo = a; if (b < a) { hi = a; lo = b; }`, written with both arms, `if (b < a) { hi = a; lo = b; } else { hi = b; lo = a; }`, as the target's branch over an arm that is empty after allocation shows (`mov.s; b .L; mov.s; .L:`). The defaults leave no such branch. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "m2c_overridden_extremes_into_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<x>\\w+);\\n[ \\t]*(?P<b>\\w+) = (?P<y>\\w+);\\n[ \\t]*if \\((?P=x) < (?P=y)\\) \\{\\n(?P<m>[ \\t]*(?P=a) = (?P=y);\\n[ \\t]*(?P=b) = (?P=x);\\n)[ \\t]*\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^mov\\.s (?P<r>\\$\\w+), \\$\\w+\\nb (?P<g>\\.L\\w+)\\nmov\\.s \\$\\w+, \\$\\w+\\n *(?P=g):?$"
+        }
+      ],
+      "replace": "{l}if ({x} < {y}) {\n{m}{l}} else {\n{l}    {a} = {x};\n{l}    {b} = {y};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_overridden_extremes_into_else_arm"
+  }
+}
