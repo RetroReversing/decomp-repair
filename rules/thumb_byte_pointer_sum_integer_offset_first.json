@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_pointer_sum_integer_offset_first",
+  "description": "A byte pointer local plus an integer local, `p = base + off;`, summed as integers with the offset written first, `p = (void *)(off + (s32)base);`. The same address. GCC keeps a pointer sum's pointer as the first operand of the `add` however the terms are written (`off + base` compiles the same), while an integer sum keeps the written order: the target's `adds r0, r2, r0` has the offset first where ours had the base. Only a `u8 *` or `s8 *` base, so no term was scaled. Case: a 28-instruction GBA loop clearing a flag per active record (agbcc -mthumb-interwork -O2), 5 -> 0 after reassociate had taken it 10 -> 5.",
+  "families": [
+    "thumb_byte_pointer_sum_integer_offset_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<decl>(?:(?:u8|s8)[ \\t]*\\*[ \\t]*)?)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*(?P<o>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u8|s8) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{decl}{p} = (void *)({o} + (s32){b});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_byte_pointer_sum_integer_offset_first",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
