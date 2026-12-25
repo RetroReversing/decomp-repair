@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "id": "default_override_value_op_sunk",
+ "description": "m2c's if arm that sets a literal, else arm that sets a default and overrides it (`limit = K2; if (siz != 1 && siz != 2) { limit = K3; }`), then one operation on the value after the join (`step = limit / width;`): written as a three-way chain with the operation in each arm, `else if (siz == 1 || siz == 2) { step = K2 / width; } else { step = K3 / width; }`. The target has one division per arm. An N64 racing game (KMC GCC 2.7.2 -O2): 635 -> 565 as reported; judged today 1525 -> 1455, the same as the proven edit.",
+ "families": [
+  "default_override_value_op_sunk"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "sites": [
+  {
+   "match": "^(?P<h>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*(?P<v>@IDENT@) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+)U?);\\s*\\} else \\{\\s*(?P=v) = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+)U?);\\s*if \\((?P<x>@IDENT@) != (?P<m>(?:0x[0-9A-Fa-f]+|\\d+)U?) && (?P=x) != (?P<n>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\) \\{\\s*(?P=v) = (?P<d>(?:0x[0-9A-Fa-f]+|\\d+)U?);\\s*\\}\\s*\\}\\s*(?P<s>@IDENT@) = (?P=v) (?P<op>[/%]|<<|>>|\\*) (?P<w>@IDENT@|(?:0x[0-9A-Fa-f]+|\\d+)U?);",
+   "where": [
+    {
+     "never_read_after": "v"
+    },
+    {
+     "declared_type": {
+      "group": "v",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "w",
+      "from": [
+       "v"
+      ]
+     }
+    }
+   ],
+   "replace": "{h}if ({c}) {\n{h}    {s} = {a} {op} {w};\n{h}} else if ({x} == {m} || {x} == {n}) {\n{h}    {s} = {b} {op} {w};\n{h}} else {\n{h}    {s} = {d} {op} {w};\n{h}}"
+  },
+  {
+   "match": "^(?P<h>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*(?P<v>@IDENT@) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+)U?);\\s*\\} else \\{\\s*(?P=v) = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+)U?);\\s*if \\((?P<t>[^;{}\\n]+)\\) \\{\\s*(?P=v) = (?P<d>(?:0x[0-9A-Fa-f]+|\\d+)U?);\\s*\\}\\s*\\}\\s*(?P<s>@IDENT@) = (?P=v) (?P<op>[/%]|<<|>>|\\*) (?P<w>@IDENT@|(?:0x[0-9A-Fa-f]+|\\d+)U?);",
+   "where": [
+    {
+     "never_read_after": "v"
+    },
+    {
+     "declared_type": {
+      "group": "v",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "w",
+      "from": [
+       "v"
+      ]
+     }
+    }
+   ],
+   "replace": "{h}if ({c}) {\n{h}    {s} = {a} {op} {w};\n{h}} else if ({t}) {\n{h}    {s} = {d} {op} {w};\n{h}} else {\n{h}    {s} = {b} {op} {w};\n{h}}"
+  }
+ ],
+ "children": {
+  "all": "default_override_value_op_sunk"
+ }
+}
