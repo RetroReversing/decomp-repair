@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "thumb_second_loop_frame_address_from_first_loop",
+  "description": "A local array passed to the calls of the second of two counted `for` loops, where the target makes its address in a low register just before that loop and copies it to a high one (`add r1, sp, #20; ..; mov r8, r1`). GCC 3.0 gives this from the plain C. GCC 2.96 keeps the address in a low register, and with the pointer stepped before the loop (`p = buf; p++; p--;`, `thumb_loop_frame_address_known_to_registers`) in the right one, but made by two instructions (`mov r1, #20; ..; add r1, r1, sp`), as reload splits a sum meant for a high register. Here the loop's pointer is copied from another one, set in the last straight run of the loop before: cse knows the copy's value from there and notes it, combine cannot merge the two sets across the block's end, and the first pointer, live over that loop's calls with every saved register taken, gets no register, so reload writes `add r1, sp, #20` at the copy and nothing in the first loop. Only without gcse, which moves the address out of the first loop. A lever for judging GCC 3.0 code under 2.96, not the original's C. A 274-instruction list drawer of a GBA cheat cartridge (camelot-gcc -O1 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fschedule-insns2 -fexpensive-optimizations -fcse-follow-jumps -frerun-cse-after-loop -fstrength-reduce -fcse-skip-blocks): 6450 -> 950 from the plain typed C, then `thumb_loop_exit_global_address_two_locals` 0.",
+  "families": [
+    "thumb_second_loop_frame_address_from_first_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "add"
+          ],
+          "arg1": "sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*\\w+[ \\t]+(?P<v>@IDENT@)\\[[^\\];]*\\];)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^add (?P<lo>r[0-7]), sp, #\\w+\\n[\\s\\S]{0,160}?mov (?:r8|r9|r10|r11|sb|sl|fp), (?P=lo)$"
+        }
+      ],
+      "replace": "{decl}"
+    },
+    {
+      "match": "^(?P<end>[ \\t]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<call>@IDENT@[ \\t]*@PARENS@[ \\t]*;)(?=[^{}]*\\}[^{}]*?\\bfor[ \\t]*\\([^;{}]*;[^;{}]*;[^;{}]*\\)[ \\t]*\\{(?:(?!\\bfor\\b)[\\s\\S])*?[(,][ \\t]*@SAME:v@[ \\t]*[,)])",
+      "replace": "{end}{lead}__line_{same:v} = {same:v};\n{lead}__line_{same:v}++;\n{lead}__line_{same:v}--;\n{lead}{call}"
+    },
+    {
+      "match": "\\bfor[ \\t]*\\((?P<init>[^;{}]+);(?=[^;{}]*;[^;{}]*\\)[ \\t]*\\{(?:(?!\\bfor\\b)[\\s\\S])*?[(,][ \\t]*@SAME:v@[ \\t]*[,)])",
+      "replace": "for ({init}, __loop_{same:v} = __line_{same:v};"
+    },
+    {
+      "match": "(?P<pre>[(,][ \\t]*)(?P<b>@SAME:v@)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?P<element>\\w+) \\[\\w+\\]"
+          }
+        }
+      ],
+      "declare": "{type_of:element} *__loop_{b}, *__line_{b};",
+      "replace": "{pre}__loop_{b}"
+    }
+  ],
+  "children": {
+    "all": "thumb_second_loop_frame_address_from_first_loop",
+    "require_all_sites": true
+  }
+}
