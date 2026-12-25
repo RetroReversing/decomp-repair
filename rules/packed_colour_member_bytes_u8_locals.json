@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "packed_colour_member_bytes_u8_locals",
+  "description": "A display-list packet whose second word packs three byte members of one record, `{ Gfx *_g = gfx++; _g->w0 = K; _g->w1 = ((E.r & 0xFF) << 24) | ((E.g & 0xFF) << 16) | ((E.b & 0xFF) << 8) | a; }`, with the bytes read into `u8` locals above the packet: `{ u8 __r = E.r, __g = E.g, __b = E.b; { Gfx *_g = ..` (inside it, after the first word's store, they change nothing). Written on the members the compiler knows each byte is already zero-extended and drops the masks; the target keeps `lbu $a0; andi $a0, $a0, 0xFF; sll $a0, $a0, 16`, which a narrow local gives (an inlined colour helper with u8 parameters is the usual source). SN GCC 2.8.1 -O2 -mfp32, the primitive colour packet of a 1301-instruction N64 display-list builder: 485 -> 0.",
+  "families": [
+    "packed_colour_member_bytes_u8_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>\\{[ \\t]*@IDENT@[ \\t]*\\*[ \\t]*@IDENT@[ \\t]*=[^;{}]*;\\s*@IDENT@->@IDENT@[ \\t]*=[^;{}]*;\\s*)(?P<h>@IDENT@->@IDENT@[ \\t]*=(?!=)[^;{}]*?)(?<![\\w.>\\]])(?P<e>@IDENT@(?:->|[\\w.\\[\\]])*)\\.(?P<r>@IDENT@)(?P<m1>\\b[^;{}]*?<<[^;{}]*?\\b24\\b[^;{}]*?)(?<![\\w.>\\]])(?P=e)\\.(?P<g>@IDENT@)(?P<m2>\\b[^;{}]*?<<[^;{}]*?\\b16\\b[^;{}]*?)(?<![\\w.>\\]])(?P=e)\\.(?P<b>@IDENT@)(?P<m3>\\b[^;{}]*?<<[^;{}]*?\\b8\\b[^;{}]*);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<x>\\$\\w+), [^\\n]*\\n[\\s\\S]*?^andi (?P=x), (?P=x), 0xFF\\nsll (?P=x), (?P=x), 16$"
+        }
+      ],
+      "replace": "{lead}{ u8 __r = {e}.{r}, __g = {e}.{g}, __b = {e}.{b};\n{lead}{pre}{h}__r{m1}__g{m2}__b{m3}; } }"
+    }
+  ],
+  "children": {
+    "all": "packed_colour_member_bytes_u8_locals"
+  }
+}
