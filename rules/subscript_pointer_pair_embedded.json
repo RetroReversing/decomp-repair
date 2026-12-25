@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "subscript_pointer_pair_embedded",
+  "description": "A record's address and a member's address set in two statements just before a call that subscripts a table through the second, `r = &G; q = &r->m; f(.., T[q->i], ..);`, set inside the subscript instead: `f(.., T[(r = &G, q = &r->m)->i], ..)`. GCC expands the table's address before the subscript, so its `lui` comes ahead of the record's (`lui $v1, %hi(T); lui $s0, %hi(G); addiu $s0, $s0, %lo(G); addiu $s0, $s0, K`) where the two statements give the record's first. An original inline accessor of the record (`T[pending_index(&G)]`) gives the same code. Embedding the second assignment alone stalls. The target must form both addresses in that order. SN GCC 2.8.1 -G0 -mips3 -O2, a 546-instruction N64 match-title screen: 210 -> 0 as the last step after local_web_split and arm_head_loop_note. The call's other arguments may not mention either pointer.",
+  "families": [
+    "subscript_pointer_pair_embedded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<g>(?:\\([^()\\n;]*\\) ?)?&@IDENT@);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@) = (?P<m>(?:\\([^()\\n;]*\\) ?)?&(?P=r)->@IDENT@);[ \\t]*\\n[ \\t]*(?P<call>@IDENT@\\((?:(?!\\b(?:(?P=r)|(?P=q))\\b)[^;{}\\n])*?)(?P<t>@IDENT@)\\[(?P=q)->(?P<i>@IDENT@)\\](?P<rest>(?:(?!\\b(?:(?P=r)|(?P=q))\\b)[^;{}\\n])*\\);)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<b>\\$\\w+), %hi\\((?P<table>\\w+)\\)\\nlui (?P<s>\\$\\w+), %hi\\((?P<rec>\\w+)\\)\\naddiu (?P=s), (?P=s), %lo\\((?P=rec)\\)\\naddiu \\$\\w+, (?P=s), (?:0x)?[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{lead}{call}{t}[({r} = {g}, {q} = {m})->{i}]{rest}"
+    }
+  ],
+  "children": {
+    "all": "subscript_pointer_pair_embedded"
+  }
+}
