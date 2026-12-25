@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ncc_mode_byte_and_matrix_declared_in_block",
+  "description": "A mode byte read into a local for a call, and the frame matrix used only in that branch, both declared inside the branch: NCC gives a nested block's locals their frame words after the function's own. The byte is a word local passed to a `u8` parameter. For NCC profiles. Case: an N64 stage intro update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 13 -> 19, then the next two steps bring it to 0.",
+  "families": [
+    "ncc_mode_byte_and_matrix_declared_in_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{\\n(?P<pre>(?:[ \\t]*[^\\n{}]*;\\n)?(?:[ \\t]*[^\\n{}]*;\\n)?)(?P<l>[ \\t]*)(?P<m>__\\w+_byte) = (?P<g>@IDENT@);\\n[ \\t]*(?P<f>@IDENT@)\\((?P=m)\\);\\n(?P<i>[ \\t]*@IDENT@\\((?P<x>sp[0-9A-F]+)\\);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lui (?!\\$a0)(?P<r>\\$\\w+), %hi\\({g}\\)\\njal {f}\\nlbu \\$a0, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{\n{l}f32 {x}[16];\n{l}s32 {m};\n\n{pre}{l}{m} = {g};\n{l}{f}({m});\n{i}"
+    },
+    {
+      "match": "^[ \\t]*u8 @SAME:m@;\\n",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<d>\\b@SAME:f@\\()(?:\\.\\.\\.|s32)\\)",
+      "companion": true,
+      "replace": "{d}u8)"
+    },
+    {
+      "match": "^ {4}f32 @SAME:x@\\[16\\];\\n(?=[ \\t]*\\w)",
+      "required": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "ncc_mode_byte_and_matrix_declared_in_block"
+  }
+}

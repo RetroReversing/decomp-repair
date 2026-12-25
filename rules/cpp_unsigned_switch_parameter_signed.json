@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "cpp_unsigned_switch_parameter_signed",
+  "description": "The unsigned parameter a C++ switch selects on, as `s32`: MIPSpro 7.2.1's front end makes no jump table for an unsigned selector, and the target has one (`sltiu` before the table). For NCC profiles only. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 4230 -> 1880.",
+  "families": [
+    "cpp_unsigned_switch_parameter_signed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 22,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bu32 (?P<v>arg\\d+)\\b",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$at, \\$a[0-3], 0x\\w+$"
+        }
+      ],
+      "replace": "s32 {v}"
+    },
+    {
+      "match": "switch \\(@SAME:v@\\)",
+      "present": true,
+      "required": true,
+      "replace": "switch ({same:v})"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<ex>extern)\\b",
+      "present": true,
+      "required": true,
+      "replace": "{ex}"
+    }
+  ],
+  "children": {
+    "all": "cpp_unsigned_switch_parameter_signed"
+  }
+}

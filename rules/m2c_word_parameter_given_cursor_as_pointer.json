@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_word_parameter_given_cursor_as_pointer",
+  "description": "A callee declared with a word parameter that m2c gives a pointer cursor through a cast, `f((s32) p, 1)`: the parameter a `void *` and the cast gone, one callee a child. No code changes; the cast otherwise hides the cursor from later rules. Case: an N64 enemy group set-up of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0.",
+  "families": [
+    "m2c_word_parameter_given_cursor_as_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 48,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<f>\\b(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<pre>(?:(?:[^,;(){}\\n]|@PARENS@)+, )?)\\(s32\\) (?P<p>@IDENT@)(?P<end>[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|void) \\*"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "lacks": "\\(s32\\) {p}\\b"
+          }
+        }
+      ],
+      "replace": "{f}({pre}{p}{end}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<h>\\b@SAME:f@\\((?:[\\w ]+\\*+, )?)s32(?P<e>[,)])",
+      "replace": "{h}void *{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_parameter_given_cursor_as_pointer"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "float_three_difference_arguments_named",
+  "description": "A call whose three float arguments are differences of fields and whose result is compared at once, `if (f(a->x - b->x, a->y - b->y, a->z - b->z) < K)`: the differences named (`dx`, `dy`, `dz`) and the result kept in a local, which gives the target's float registers. Case: an N64 path follower (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 5430 -> 3477.",
+  "families": [
+    "float_three_difference_arguments_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<f>@IDENT@)\\((?P<a0>(?:[^;,(){}]|@PARENS@)+ - (?:[^;,(){}]|@PARENS@)+), (?P<a1>(?:[^;,(){}]|@PARENS@)+ - (?:[^;,(){}]|@PARENS@)+), (?P<a2>(?:[^;,(){}]|@PARENS@)+ - (?:[^;,(){}]|@PARENS@)+)\\) (?P<op>[<>]=?) (?P<k>[\\w.]+)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s \\$fv0, \\$f\\w+, \\$f\\w+\\n(?:(?!jal)[^\\n]*\\n)?(?:(?!jal)[^\\n]*\\n)?(?:(?!jal)[^\\n]*\\n)?(?:(?!jal)[^\\n]*\\n)?mfc1 \\$a2, \\$fv0\\n(?:[^\\n]*\\n)?jal \\w+\\n"
+        }
+      ],
+      "declare": "f32 __dx, __dy, __dz, __range;",
+      "replace": "{ind}__dx = {a0};\n{ind}__dy = {a1};\n{ind}__dz = {a2};\n{ind}__range = {f}(__dx, __dy, __dz);\n{ind}if (__range {op} {k}) {"
+    },
+    {
+      "match": "^(?P<ind3>[ \\t]*)if \\((?P<r3>@IDENT@\\((?:[^;,(){}]|@PARENS@)+, (?:[^;,(){}]|@PARENS@)+\\)) < (?P<k3>\\d+\\.\\d+f)\\) \\{",
+      "companion": true,
+      "declare": "f32 __first;",
+      "replace": "{ind3}__first = {r3};\n{ind3}if (__first < {k3}) {"
+    },
+    {
+      "match": "^(?P<ind2>[ \\t]*)\\} else if \\(\\((?P<c>[^;{}\\n]+ == \\w+)\\) && \\(@SAME:f@\\((?P<a3>(?:[^;,(){}]|@PARENS@)+ - (?:[^;,(){}]|@PARENS@)+), (?P<a4>(?:[^;,(){}]|@PARENS@)+ - (?:[^;,(){}]|@PARENS@)+), (?P<a5>(?:[^;,(){}]|@PARENS@)+ - (?:[^;,(){}]|@PARENS@)+)\\) (?P<op2>[<>]=?) (?P<k2>[\\w.]+)\\)\\) \\{(?P<b>@BODY@)\\}",
+      "companion": true,
+      "replace": "{ind2}} else if ({c}) {\n{ind2}    __dx = {a3};\n{ind2}    __dy = {a4};\n{ind2}    __dz = {a5};\n{ind2}    __range = {same:f}(__dx, __dy, __dz);\n{ind2}    if (__range {op2} {k2}) {{b}}\n{ind2}}"
+    }
+  ],
+  "children": {
+    "all": "float_three_difference_arguments_named"
+  }
+}

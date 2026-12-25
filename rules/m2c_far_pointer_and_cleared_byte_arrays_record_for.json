@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_far_pointer_and_cleared_byte_arrays_record_for",
+  "description": "Four pointers stored at consecutive far offsets of a record, then the bytes after them cleared one by one: the members of one far record, `r->parts[0] = ..`, the bytes cleared by a `for` the compiler unrolled. Case: an N64 stage layout of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 3485 -> 3774, then the field view 130.",
+  "families": [
+    "m2c_far_pointer_and_cleared_byte_arrays_record_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)M2C_FIELD\\((?P<o>@IDENT@), (?P<T>[us]8 \\*\\*), (?P<p0>0x[89A-F][0-9A-F]{3})\\) = (?P<e0>[^;\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=o), (?P=T), (?P<p1>0x\\w+)\\) = (?P<e1>[^;\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=o), (?P=T), (?P<p2>0x\\w+)\\) = (?P<e2>[^;\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=o), (?P=T), (?P<p3>0x\\w+)\\) = (?P<e3>[^;\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=o), (?P<Z>[us]8 \\*), (?P<z0>0x\\w+)\\) = 0;\\n[ \\t]*M2C_FIELD\\((?P=o), (?P=Z), (?P<z1>0x\\w+)\\) = 0;\n[ \\t]*M2C_FIELD\\((?P=o), (?P=Z), (?P<z2>0x\\w+)\\) = 0;\n[ \\t]*M2C_FIELD\\((?P=o), (?P=Z), (?P<z3>0x\\w+)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<k>\\$[va]\\d), \\$zero, 0x8000\\naddu (?P<b>\\$[va]\\d), \\$\\w+, (?P=k)$[\\s\\S]*?^sw \\$\\w+, 0x\\w+\\((?P=b)\\)$[\\s\\S]*?^sb \\$zero, 0x\\w+\\((?P=b)\\)$"
+        },
+        {
+          "group_compares": {
+            "group": "z3",
+            "op": "==",
+            "than": "z2",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "z2",
+            "op": "==",
+            "than": "z1",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "z1",
+            "op": "==",
+            "than": "z0",
+            "plus": 1
+          }
+        }
+      ],
+      "declare_above": "struct __Far{p0} { u8 pad[{p0}]; u8 *parts[4]; u8 flags[4]; };",
+      "declare": "s32 __slot;",
+      "replace": "{ind}((__Far{p0} *) {o})->parts[0] = {e0};\n{ind}((__Far{p0} *) {o})->parts[1] = {e1};\n{ind}((__Far{p0} *) {o})->parts[2] = {e2};\n{ind}((__Far{p0} *) {o})->parts[3] = {e3};\n{ind}for (__slot = 0; __slot < 4; __slot++) {\n{ind}    ((__Far{p0} *) {o})->flags[__slot] = 0;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_far_pointer_and_cleared_byte_arrays_record_for"
+  }
+}

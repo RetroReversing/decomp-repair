@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_slot_frame_matrices_one_child",
+  "description": "Frame matrices m2c declares as one element (`s8 sp10C;`, `f32 sp2C;`) because only their address is used, all of them `f32 spXX[16]` and passed by name in one child: with one still short, the frame's offsets are wrong and no single step improves. Case: an N64 stage intro update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0 and of an intro scene update.",
+  "families": [
+    "m2c_byte_slot_frame_matrices_one_child"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 22,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s8|u8|f32|M2C_UNK) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "where": [
+        {
+          "number_holds": "hex(hi) - hex(lo) >= 64 && hex(hi) - hex(lo) <= 96"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ],
+      "replace": "{l}f32 {v}[16];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "&{v}\\b",
+          "replace": "{v}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?:s8|u8) (?P<w>sp(?P<l3>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=w)\\b)(?![\\s\\S]*(?<![&\\w])(?P=w)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(l3) >= 64 && fr - hex(l3) <= 80"
+        }
+      ],
+      "replace": "{l2}f32 {w}[16];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "&{w}\\b",
+          "replace": "{w}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l4>[ \\t]*)(?:s8|u8|f32|M2C_UNK) (?P<v4>sp(?P<lo4>[0-9A-F]{2,3}));(?=[\\s\\S]*\\w*(?:[mM]tx|[mM]atrix)\\w*\\([^;\\n]*&(?P=v4)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v4)\\b)",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi4>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "where": [
+        {
+          "number_holds": "hex(hi4) - hex(lo4) > 96"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo4}$"
+        }
+      ],
+      "replace": "{l4}f32 {v4}[16];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "&{v4}\\b",
+          "replace": "{v4}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_slot_frame_matrices_one_child"
+  }
+}

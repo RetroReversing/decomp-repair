@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "block_copied_table_elements_one_local",
+  "description": "Float elements of tables copied into the frame, each read into a local of its own by block_copied_table_float_element_argument: one local for two of them, as a source with a single `level` has. Case: an N64 intro scene update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0.",
+  "families": [
+    "block_copied_table_elements_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*f32 (?P<x>__element_\\w+);(?:(?!__element_)[^{}])*?)^[ \\t]*f32 (?P<y>__element_\\w+);[ \\t]*\\n",
+      "replace": "{a}",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b{y}\\b",
+          "replace": "{x}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "block_copied_table_elements_one_local"
+  }
+}

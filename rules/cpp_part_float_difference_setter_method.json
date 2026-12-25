@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cpp_part_float_difference_setter_method",
-  "description": "A difference or sum of a record's float and a local stored in an object embedded in the record, `t = q; (t + S)->m = t->b - x;`, written with the classes' inline methods, `q->part.set(q->get_b() - x)`. ncc then forms the embedded object's address by itself (`addiu $v0, $v1, 0x6D0; swc1 $f6, 0x170($v0)`, where the plain store folds it, `0x840($v0)`), and the float registers of the statements after it follow. The target must keep the address and the store's offset apart. For NCC profiles only. cpp_field_difference_nested_setter_methods is the shape whose second operand is a field of the same record, passed to a call before. Case: a 470-instruction N64 stage update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 347 -> 48.",
+  "description": "A difference or sum of a record's float and a local stored in an object embedded in the record, `t = q; (t + S)->m = t->b - x;`, written with the classes' inline methods, `q->part.set(q->get_b() - x)`. ncc then forms the embedded object's address by itself (`addiu $v0, $v1, 0x6D0; swc1 $f6, 0x170($v0)`, where the plain store folds it, `0x840($v0)`), and the float registers of the statements after it follow. The target must keep the address and the store's offset apart. For NCC profiles only. cpp_field_difference_nested_setter_methods is the shape whose second operand is a field of the same record, passed to a call before. Case: a 470-instruction N64 stage update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 347 -> 48. Later sums of the same member of the owner, passed to calls, use the same accessor.",
   "families": [
     "cpp_part_float_difference_setter_method"
   ],
@@ -29,6 +29,14 @@
         "t"
       ],
       "required": true
+    },
+    {
+      "match": "\\b(?P<t2>@IDENT@) = (?P<g2>[^;{}\\n]+);[ \\t]*\\n(?P<l2>[ \\t]*)(?P<f>@IDENT@)\\((?P<c>(?:\\((?:void|u8) \\*\\) ?)?)(?P=t2), M2C_FIELD\\((?P=t2), f32 \\*, 0x@SAME:b@\\)(?P<y> [-+] [\\w.]+)\\);",
+      "companion": true,
+      "replace": "{f}({c}{g2}, ((__Owner_{same:s} *) {g2})->get_{same:b}(){y});",
+      "drop_unused": [
+        "t2"
+      ]
     },
     {
       "in": "return_type",

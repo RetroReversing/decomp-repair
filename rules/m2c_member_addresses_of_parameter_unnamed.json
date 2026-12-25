@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_member_addresses_of_parameter_unnamed",
+  "description": "The address of a parameter's member that m2c keeps in a frame slot, `sp28 = (f32 *) (arg0 + K); f(sp28); g(.., sp28);`, written at each use: the slot is the compiler's spill. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 4232 -> 4230; in an intro scene update 80 -> 49.",
+  "families": [
+    "m2c_member_addresses_of_parameter_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 330,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>sp[0-9A-F]+) = (?:\\([usf]\\d+ \\*\\) ?)?\\(+(?:\\(u8 \\*\\) ?)?arg\\d \\+ 0x[0-9A-F]+\\)+;[ \\t]*\\n",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "(?<=[(, ])(?P<r>@SAME:v@)\\b(?=[,)])",
+      "nearest": "^[ \\t]*{r} = (?P<e>(?:\\([usf]\\d+ \\*\\) ?)?\\(+(?:\\(u8 \\*\\) ?)?arg\\d \\+ 0x[0-9A-F]+\\)+);",
+      "required": true,
+      "replace": "{e}",
+      "drop_unused": [
+        "r"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_addresses_of_parameter_unnamed"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_frame_matrix_scattered_words",
-  "description": "A 4x4 float matrix of the frame passed by address that m2c declares as its first element, `f32 spD0; .. f(&spD0); .. spD0 .. sp100 .. spC4`, with any other elements as locals or unset words of their own: `f32 spD0[16];`, passed by name, each `spXX` within 0x40 bytes above it the element at that offset. The lowest such matrix a child, so two take two steps. m2c_passed_matrix_translation_words and m2c_unset_words_inside_float_matrix take only the translation row. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 21331 -> 15232 and 6448 -> 5038 (judged under ido-7.1). Improves most drafts of that game with such a matrix (a sample: 1768 -> 779, 1623 -> 700, 1487 -> 783).",
+  "description": "A 4x4 float matrix of the frame passed by address that m2c declares as its first element, `f32 spD0; .. f(&spD0); .. spD0 .. sp100 .. spC4`, with any other elements as locals or unset words of their own: `f32 spD0[16];`, passed by name, each `spXX` within 0x40 bytes above it the element at that offset. The lowest such matrix a child, so two take two steps. m2c_passed_matrix_translation_words and m2c_unset_words_inside_float_matrix take only the translation row. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 21331 -> 15232 and 6448 -> 5038 (judged under ido-7.1). Improves most drafts of that game with such a matrix (a sample: 1768 -> 779, 1623 -> 700, 1487 -> 783). The words taken are those of the matrix chosen, whatever floats are declared between; an element compared for equality is a plain float, not a matrix.",
   "families": [
     "m2c_frame_matrix_scattered_words"
   ],
@@ -11,19 +11,18 @@
   "order": 98,
   "sites": [
     {
-      "match": "^(?P<l>[ \\t]*)f32 (?P<m>sp(?P<mx>[0-9A-F]+));(?=[\\s\\S]*?\\w\\(&(?P=m)[,)])(?![\\s\\S]*?^[ \\t]*f32 (?P<q>sp[0-9A-F]+);[\\s\\S]*?\\w\\(&(?P=q)[,)])",
+      "match": "^(?P<l>[ \\t]*)f32 (?P<m>sp(?P<mx>[0-9A-F]+));(?=[\\s\\S]*?\\w\\(&(?P=m)[,)])(?![\\s\\S]*?\\b(?P=m) [=!]= )(?![\\s\\S]*?^[ \\t]*f32 (?P<q>sp[0-9A-F]+);[\\s\\S]*?\\w\\(&(?P=q)[,)])",
       "replace": "{l}f32 {m}[16];",
       "required": true
     },
     {
       "match": "(?<![&\\w])(?P<w>sp(?P<x>[0-9A-F]+))\\b(?!;)",
-      "nearest": "^[ \\t]*f32 sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*?\\(&sp(?P=lo)[,)])",
       "where": [
         {
-          "number_holds": "hex(x) - hex(lo) > 0 && hex(x) - hex(lo) < 64 && (hex(x) - hex(lo)) % 4 == 0"
+          "number_holds": "hex(x) - hex({same:mx}) > 0 && hex(x) - hex({same:mx}) < 64 && (hex(x) - hex({same:mx})) % 4 == 0"
         }
       ],
-      "replace": "sp{lo}[{=(hex(x) - hex(lo)) / 4}]",
+      "replace": "{same:m}[{=(hex(x) - hex({same:mx})) / 4}]",
       "drop_unused": [
         "w"
       ],

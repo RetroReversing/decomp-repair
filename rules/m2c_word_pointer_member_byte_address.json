@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_word_pointer_member_byte_address",
+  "description": "An address m2c works out from a word-pointer member after the field view, `rec->m14 + 0x8F4`, where the target adds the number in bytes (`addiu $a0, $v0, 0x8F4`): `(s8 *) (rec->m14) + 0x8F4`. Case: an N64 enemy group set-up of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 609 -> 9.",
+  "families": [
+    "m2c_word_pointer_member_byte_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<p>\\(\\(\\((?P<r>@IDENT@) \\*\\) (?P<b>@IDENT@)\\)->(?P<m>m[0-9A-F]+)\\)) \\+ (?P<k>0x[0-9A-F]+)\\b",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$\\w+, {k}$"
+        }
+      ],
+      "replace": "(s8 *) {p} + {k}"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<all>\\bM2C_UNK \\*[ \\t]*@SAME:m@;)",
+      "replace": "{all}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_pointer_member_byte_address"
+  }
+}

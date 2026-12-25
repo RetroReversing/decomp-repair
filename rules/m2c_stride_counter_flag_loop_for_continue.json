@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_stride_counter_flag_loop_for_continue",
+  "description": "m2c's loop over embedded elements with a byte counter, a cursor and a flag spilled around the call, `do { sp20 = i; sp33 = flag; if (f(cur) != 0) { flag = 0; } .. i += K; cur += K; } while (i != N);`: an indexed `for` whose body is `if (!f(base + i * K)) { continue; } flag = 0;`. The `continue` makes IDO keep the counter and cursor in the frame around the call. Case: an N64 boss update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 10119 -> 8178.",
+  "families": [
+    "m2c_stride_counter_flag_loop_for_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@) = (?P<base>@IDENT@ \\+ (?:0x\\w+|\\d+));\\n(?P<mid>(?:[^\\n{}]*[;{]\\n)?(?:[^\\n{}]*[;{]\\n)?(?:[^\\n{}]*[;{]\\n)?)(?P<ind>[ \\t]*)do \\{\\n(?:[ \\t]*(?P<s1>sp[0-9A-F]+) = \\w+;\\n)?(?:[ \\t]*(?P<s2>sp[0-9A-F]+) = \\w+;\\n)?[ \\t]*if \\((?P<c>@IDENT@)\\((?P=q)\\) != 0\\) \\{\\n[ \\t]*(?P<g>@IDENT@) = (?P<n>\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P<i>@IDENT@) \\+= (?P<k>0x\\w+|\\d+);\\n[ \\t]*(?P=q) \\+= (?P=k);\\n[ \\t]*\\} while \\((?P=i) (?:!=|<) (?P<e>0x\\w+|\\d+)\\);",
+      "where": [
+        {
+          "asm_matches": "^sw (?P<ri>\\$[av]\\d), 0x[0-9A-F]+\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw (?P=ri), 0x[0-9A-F]+\\(\\$sp\\)$[\\s\\S]*?^addiu (?P=ri), (?P=ri), {k}$"
+        }
+      ],
+      "replace": "{mid}{ind}for ({i} = 0; {i} < {=e / k}; {i}++) {\n{ind}    if ({c}({base} + {i} * {k}) == 0) {\n{ind}        continue;\n{ind}    }\n{ind}    {g} = {n};\n{ind}}",
+      "drop_unused": [
+        "q",
+        "s1",
+        "s2"
+      ],
+      "must_vanish": [
+        "q"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_stride_counter_flag_loop_for_continue"
+  }
+}

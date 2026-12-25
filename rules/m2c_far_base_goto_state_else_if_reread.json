@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_far_base_goto_state_else_if_reread",
+  "description": "m2c's shared tail for a far byte two paths read: one path sets `v = p + 0x7FFF; goto block;`, the other reads the byte into a local, tests it and falls to the block that reads it again through `v`. Written as the source has it: `} else if (p->m == 0) {` and a fresh read at each test. The far base (`addiu $v0, $s0, 0x7FFF`) is the compiler's, not a variable. Case: an N64 boss update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 10004 -> 10119, needed before the next steps bring it to 0.",
+  "families": [
+    "m2c_far_base_goto_state_else_if_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 20,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@) = (?P<o>@IDENT@) \\+ 0x7FFF;\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P<v>@IDENT@) = (?P<f>M2C_FIELD\\((?P=o), [us]8 \\*, 0x[89A-F][0-9A-F]{3}\\));\\n(?P<in2>[ \\t]*)if \\((?P=v) == (?P<k>\\w+)\\) \\{(?P<b>@BODY@)\\n[ \\t]*(?P=p) = (?P=o) \\+ 0x7FFF;\\n[ \\t]*(?P=l):\\n[ \\t]*(?P=v) = M2C_FIELD\\((?P=p), [us]8 \\*, 0x\\w+\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{l}"
+          }
+        }
+      ],
+      "replace": "{in2}} else if ({f} == {k}) {{b}\n{in2}}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{f}"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "p"
+      ],
+      "must_vanish": [
+        "v",
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_far_base_goto_state_else_if_reread"
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_effect_tint_and_scale_inline_setters",
+  "description": "Runs of stores that set an object's tint (three `(s16) (s32) (x * 255.0f)`, a frame count and an alpha) and its three scale floats: inline methods of a class, one call each. For NCC profiles only. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0; without it the same route ends at 20.",
+  "families": [
+    "m2c_effect_tint_and_scale_inline_setters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>temp_\\w+) = (?P<e>[^;\\n]+);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<l>0x[0-9A-F]+)\\) = (?P<n>\\w+);\\s*M2C_FIELD\\((?P=p), f32 \\*, (?P<a>0x[0-9A-F]+)\\) = (?P<v>[\\w.]+);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c1>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<x>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c2>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<y>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c3>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<z>[\\w.]+) \\* 255\\.0f\\);",
+      "where": [
+        {
+          "number_holds": "hex(c2) == hex(c1) + 2 && hex(c3) == hex(c1) + 4 && hex(l) == hex(c1) + 20 && hex(a) == hex(l) + 2"
+        }
+      ],
+      "required": true,
+      "replace": "{i}((__EffectTint *) {e})->setTint({x}, {y}, {z}, {n}, {v});",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>temp_\\w+) = (?P<e>[^;\\n]+);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c1>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<x>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c2>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<y>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c3>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<z>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<l>0x[0-9A-F]+)\\) = (?P<n>\\w+);\\s*M2C_FIELD\\((?P=p), f32 \\*, (?P<a>0x[0-9A-F]+)\\) = (?P<v>[\\w.]+);",
+      "where": [
+        {
+          "number_holds": "hex(c1) == hex({same:c1}) && hex(c2) == hex(c1) + 2 && hex(c3) == hex(c1) + 4 && hex(l) == hex(c1) + 20 && hex(a) == hex(l) + 2"
+        }
+      ],
+      "replace": "{i}((__EffectTint *) {e})->setTint({x}, {y}, {z}, {n}, {v});",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>temp_\\w+) = (?P<e>[^;\\n]+);\\s*M2C_FIELD\\((?P=p), f32 \\*, (?P<s>0x[0-9A-F]+)\\) = (?P<x>[\\w.]+);\\s*M2C_FIELD\\((?P=p), f32 \\*, (?P<s2>0x[0-9A-F]+)\\) = (?P<y>[\\w.]+);\\s*M2C_FIELD\\((?P=p), f32 \\*, (?P<s3>0x[0-9A-F]+)\\) = (?P<z>[\\w.]+);",
+      "required": true,
+      "where": [
+        {
+          "number_holds": "hex(s2) == hex(s) + 4 && hex(s3) == hex(s) + 8 && hex(s) + 12 <= hex({same:c1})"
+        }
+      ],
+      "replace": "{i}((__EffectTint *) {e})->setScale({x}, {y}, {z});",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern\\b(?=[^\\n\\w]{4})[^\\n]*)",
+      "required": true,
+      "replace": "struct __EffectTint {\n    u8 pad0[{same:s}];\n    f32 scale[3];\n    u8 pad1[{same:c1} - {same:s} - 12];\n    s16 r, g, b;\n    u8 pad2[14];\n    s16 frames;\n    f32 alpha;\n    void setTint(f32 x, f32 y, f32 z, s16 n, f32 w) { r = (s32) (x * 255.0f); g = (s32) (y * 255.0f); b = (s32) (z * 255.0f); frames = n; alpha = w; }\n    void setScale(f32 x, f32 y, f32 z) { scale[0] = x; scale[1] = y; scale[2] = z; }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "m2c_effect_tint_and_scale_inline_setters"
+  }
+}

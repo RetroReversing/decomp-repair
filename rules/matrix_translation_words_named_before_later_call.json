@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "matrix_translation_words_named_before_later_call",
+  "description": "The translation row of a frame matrix, passed to a later call as `m[12], m[13], m[14]`, read into float locals before the calls between where the target loads them into saved registers there. Case: an N64 enemy group set-up of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 4037 -> 3202.",
+  "families": [
+    "matrix_translation_words_named_before_later_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<tr>@IDENT@\\((?P<m>@IDENT@), (?P<x>@IDENT@), (?P<y>@IDENT@), (?P<z>@IDENT@)\\);)\\n(?P<mid>[ \\t]*[^\\n{}]*;\\n(?:[ \\t]*[^\\n{}]*;\\n)?(?:[ \\t]*[^\\n{}]*;\\n)?(?:[ \\t]*[^\\n{}]*;\\n)?)(?P<h>[ \\t]*@IDENT@\\([^;\\n]*, )(?P=m)\\[12\\], (?P=m)\\[13\\], (?P=m)\\[14\\]\\);",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\nlwc1 (?P<a>\\$fs\\d), 0x[0-9A-F]+\\(\\$sp\\)\\nlwc1 (?P<b>\\$fs\\d), 0x[0-9A-F]+\\(\\$sp\\)\\nlwc1 \\$fs\\d, 0x[0-9A-F]+\\(\\$sp\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{ind}{tr}\n{ind}{x} = {m}[12];\n{ind}{y} = {m}[13];\n{ind}{z} = {m}[14];\n{mid}{h}{x}, {y}, {z});"
+    }
+  ],
+  "children": {
+    "all": "matrix_translation_words_named_before_later_call"
+  }
+}

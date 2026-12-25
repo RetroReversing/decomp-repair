@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ncc_nested_call_result_named_word",
+  "description": "A call's result passed as the first argument of another call, `g(f(x), ..)`, through a word local, which takes a frame word in NCC's layout. For NCC profiles only. Case: an N64 stage intro update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 19 -> 6.",
+  "families": [
+    "ncc_nested_call_result_named_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 76,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<g>(?P<gn>@IDENT@)\\((?:[^;(),]|@PARENS@)+\\)), (?P<r>[^;()]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {gn}\\n[^\\n]*\\nor \\$a0, \\$v0, \\$zero\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "declare": "s32 __id;",
+      "replace": "{l}__id = {g};\n{l}{f}(__id, {r});"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<ex>extern \\\"C\\\"|extern)",
+      "present": true,
+      "required": true,
+      "replace": "{ex}"
+    }
+  ],
+  "children": {
+    "all": "ncc_nested_call_result_named_word"
+  }
+}

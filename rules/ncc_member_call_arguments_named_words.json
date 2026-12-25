@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ncc_member_call_arguments_named_words",
+  "description": "A pointer member passed to a call, and an address K bytes into it passed to another, each through a local: they take the frame words the target leaves. For NCC profiles only. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 1870 -> 1867, and with the field view 7.",
+  "families": [
+    "ncc_member_call_arguments_named_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>f32 __element_sp[0-9A-F]+;)",
+      "required": true,
+      "replace": "{l}{d}\n{l}void *__owner;\n{l}u8 *__member;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>temp_\\w+ = @IDENT@\\()(?P<e>M2C_FIELD\\(arg\\d+, [\\w ]+\\*\\*?, 0x[0-9A-F]+\\))\\);",
+      "required": true,
+      "replace": "{i}__owner = (void *) {e};\n{i}{h}__owner);"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>@IDENT@\\()(?P<e>\\(u8 \\*\\) M2C_FIELD\\(arg\\d+, [\\w ]+\\*\\*?, 0x[0-9A-F]+\\) \\+ 0x[0-9A-F]+)(?P<t>, \\([^\\n;]*);",
+      "required": true,
+      "replace": "{i}__member = {e};\n{i}{h}__member{t};"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<ex>extern)\\b",
+      "present": true,
+      "required": true,
+      "replace": "{ex}"
+    }
+  ],
+  "children": {
+    "all": "ncc_member_call_arguments_named_words"
+  }
+}

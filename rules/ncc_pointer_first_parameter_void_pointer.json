@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ncc_pointer_first_parameter_void_pointer",
+  "description": "A callee whose first parameter is `s32 *`, given `u8 * + K`: NCC refuses the argument, `void *` takes it. No code changes. For NCC profiles only. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: before it the draft doesn't compile.",
+  "families": [
+    "ncc_pointer_first_parameter_void_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 21,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>extern\\b[^\\n(]*?\\b@IDENT@\\()(?:s32|u32|f32) \\*(?P<t>, [^\\n;]*\\bf32\\b[^\\n;]*\\);)",
+      "required": true,
+      "replace": "{h}void *{t}"
+    },
+    {
+      "match": "(?P<f>(?<![\\w*])(?!M2C_)@IDENT@\\()(?P<a>M2C_FIELD\\(@IDENT@, [su]32 \\*, 0x\\w+\\) \\+ 0x\\w+)(?=, )",
+      "companion": true,
+      "replace": "{f}(void *) ({a})"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<ex>extern \\\"C\\\"|extern)",
+      "present": true,
+      "required": true,
+      "replace": "{ex}"
+    }
+  ],
+  "children": {
+    "all": "ncc_pointer_first_parameter_void_pointer"
+  }
+}
