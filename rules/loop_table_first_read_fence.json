@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "loop_table_first_read_fence",
+  "description": "A counted loop that starts by loading one member of a record table's element into a local and then passes it to a call with other members of the same element: the first load alone in a one-shot loop, `v = T[i].m; -> do { v = T[i].m; } while (0);`. The loop notes stop cse there, so the table's address is loaded once more after it; loop.c then no longer sees the member address `T + 4` as the last use of the hoisted base (force_movables) and leaves it in the body (`mov r0, r8; adds r0, #4; adds r0, r7, r0`), where the plain form folds both into one stepped pointer (`ldr r1, [r5, #4]`). Case: the start-up routine of a GBA sound library under agbcc and old_agbcc -mthumb-interwork -O2 (70 instructions): 4410 -> 0.",
+  "families": [
+    "loop_table_first_read_fence"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "mov"
+          ],
+          "argc": 2,
+          "arg0": "r8"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for \\([^{}]*\\) \\{[ \\t]*\\n)(?P<in>[ \\t]*)(?P<ty>(?:struct )?@IDENT@ ?\\**) ?(?P<v>@IDENT@) = (?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@IDENT@);(?P<call>\\s*@IDENT@\\((?P=v), (?P=t)\\[(?P=i)\\]\\.@IDENT@[^;{}]*;)",
+      "replace": "{lead}{head}{in}{ty}{v};\n{in}do { {v} = {t}[{i}].{m}; } while (0);{call}"
+    }
+  ],
+  "children": {
+    "all": "loop_table_first_read_fence"
+  }
+}
