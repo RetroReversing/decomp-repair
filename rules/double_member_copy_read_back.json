@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "double_member_copy_read_back",
+  "description": "A double member copied to another, then the first read again in the next statement (`p->a = p->b; q->x = (u16) (s32) (p->b * K + L);`): the second read is of the copy, `p->a * K`. Both loads are then one register that the store and the product share (`ldc1 $f2; mul.d $f0, $f2, ..; sdc1 $f2`), where reading the source twice loads it twice. float_copy_store_member_readback is the f32 copy staged in a local. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), no change alone, 925 -> 645 after the store above it is a member's in a chain of rules that ends at 0.",
+  "families": [
+    "double_member_copy_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sdc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>[^;{}=\\n]*?->@IDENT@\\)?)[ \\t]*=[ \\t]*\\(?(?P<b>\\([^;{}=\\n]*->@IDENT@\\))\\)?;(?P<m>[ \\t]*\\n[^;{}=\\n]*[^;{}=!<>\\n]=(?!=)[^;{}\\n]*?)(?P=b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^ldc1 (?P<f>\\$\\w+), 0x\\w+\\(\\$\\w+\\)\\nmul.d \\$\\w+, (?P=f), \\$\\w+\\n(?:(?!jal|ldc1).*\\n)?(?:(?!jal|ldc1).*\\n)?(?:(?!jal|ldc1).*\\n)?(?:(?!jal|ldc1).*\\n)?(?:(?!jal|ldc1).*\\n)?sdc1 (?P=f), 0x\\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{i}{a} = {b};{m}{a}"
+    }
+  ],
+  "children": {
+    "all": "double_member_copy_read_back"
+  }
+}

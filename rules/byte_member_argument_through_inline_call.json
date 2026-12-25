@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "byte_member_argument_through_inline_call",
+  "description": "One call made over and over with a global's address first and a byte member second (`f(G, (s32) M2C_FIELD(p, u8 *, 0x2C), 0x202)`), through a `static inline` wrapper taking the object: `__repair_member_call(p, G, 0x202)`. The wrapper's object is worked out before the global's address is built, so the first call of a run hoists the object table's base ahead of G's (`lui $v1, %hi(TABLE); lui $s5; addiu $s4; lui $s0, %hi(G)`); written out, G comes first in every spelling of the argument. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), 605 -> 365 in a chain of rules that ends at 0.",
+  "families": [
+    "byte_member_argument_through_inline_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<g>@IDENT@),[ \\t]*(?:\\(s32\\)[ \\t]*)?M2C_FIELD\\((?P<p>[^;{},\\n]+),[ \\t]*u8 \\*,[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\),[ \\t]*(?P<c>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({g}\\)\\nlw \\$\\w+, .*\\naddiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "__repair_{f}({p}, {g}, {c})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<d>[^\\n;{}]*\\b(?P<n>@SAME:f@)\\([^\\n;{}]*\\);)",
+      "replace": "{d}\nstatic __inline__ int __repair_{n}(void *object, void *global, int code) {\n    return {n}(global, *(unsigned char *) ((char *) object + {same:k}), code);\n}"
+    }
+  ],
+  "children": {
+    "all": "byte_member_argument_through_inline_call",
+    "require_all_sites": true
+  }
+}

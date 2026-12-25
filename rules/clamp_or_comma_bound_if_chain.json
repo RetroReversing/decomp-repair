@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "clamp_or_comma_bound_if_chain",
-  "description": "m2c's two-sided clamp through one shared local, `v = lo; if ((x < v) || (v = hi, (v < x))) { x = v; }` (one other assignment may stand between the load of `lo` and the `if`), written as the chain the game compiled, `if (x < lo) { x = lo; } else if (hi < x) { x = hi; }`, when `v` is not read again. Under -g the local keeps one register through both tests and the arms never split the way the target's do. Case: an N64 boat racing game's collision impulse, two such clamps (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 114 instructions): 310 -> 150, then 0 with `offset_read_through_derived_pointer`.",
+  "description": "m2c's two-sided clamp through one shared local, `v = lo; if ((x < v) || (v = hi, (v < x))) { x = v; }` (one other assignment may stand between the load of `lo` and the `if`), written as the chain the game compiled, `if (x < lo) { x = lo; } else if (hi < x) { x = hi; }`, when `v` is not read again. Under -g the local keeps one register through both tests and the arms never split the way the target's do. A third site takes the clamp whose value sits in a local too (`t = p->x; v = lo; p->n = 0; if ((t < v) || (v = hi, (v < t))) { p->x = v; }`), written on the member itself; case for it: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), the last step but one to 0. Case: an N64 boat racing game's collision impulse, two such clamps (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 114 instructions): 310 -> 150, then 0 with `offset_read_through_derived_pointer`.",
   "families": [
     "clamp_or_comma_bound_if_chain"
   ],
@@ -17,6 +17,10 @@
     {
       "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<a>(?:(?!\\w\\(|\\+\\+|--)[^;=\\n])+);\\n(?P<il>[ \\t]*)if \\(\\((?P<x>(?:(?!\\w\\()[^;=|\\n])+?) < (?P=v)\\) \\|\\| \\((?P=v) = (?P<b>[^;=\\n]+?), \\((?P=v) < (?P=x)\\)\\)\\) \\{\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": "{il}if ({x} < {a}) {\n{il}    {x} = {a};\n{il}} else if ({b} < {x}) {\n{il}    {x} = {b};\n{il}}"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<t>@IDENT@) = (?P<x>(?:(?!\\w\\(|\\+\\+|--)[^;=\\n])+);\\n[ \\t]*(?P<v>@IDENT@) = (?P<a>(?:(?!\\b(?P=t)\\b|\\w\\(|\\+\\+|--)[^;=\\n])+);\\n(?P<mid>(?:(?!(?P=x) =|\\b(?P=v)\\b|\\b(?P=t)\\b|\\w\\()[^;={}\\n])+ = (?:(?!\\b(?P=v)\\b|\\b(?P=t)\\b|\\w\\()[^;={}\\n])+;\\n)?[ \\t]*if \\(\\((?P=t) < (?P=v)\\) \\|\\| \\((?P=v) = (?P<b>[^;=\\n]+?), \\((?P=v) < (?P=t)\\)\\)\\) \\{\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=t))\\b)",
+      "replace": "{mid}{il}if ({x} < {a}) {\n{il}    {x} = {a};\n{il}} else if ({b} < {x}) {\n{il}    {x} = {b};\n{il}}"
     }
   ],
   "children": {

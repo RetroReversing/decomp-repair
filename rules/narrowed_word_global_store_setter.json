@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "narrowed_word_global_store_setter",
+  "description": "A halfword member given a word global cast down (`M2C_FIELD(p, s16 *, 0x58) = (s16) G;`) where the target loads all of the word (`lw $v1, %lo(G)($r); .. sh $v1`): stored through a `static inline` setter whose value parameter is a word. GCC narrows the direct store's load to `lhu G+2`; a word local for the value keeps the `lw` but can give it and the object each other's registers. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), 915 -> 605 in a chain of rules that ends at 0.",
+  "families": [
+    "narrowed_word_global_store_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<d>M2C_FIELD\\([^;{}=\\n]+,[ \\t]*[su]16 \\*,[ \\t]*-?(?:0[xX][0-9A-Fa-f]+|\\d+)\\))[ \\t]*=[ \\t]*\\([su]16\\)[ \\t]*(?P<g>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:(?!jal|sw|sh).*\\n)?(?:(?!jal|sw|sh).*\\n)?(?:(?!jal|sw|sh).*\\n)?(?:(?!jal|sw|sh).*\\n)?(?:(?!jal|sw|sh).*\\n)?sh (?P=r), 0x"
+        }
+      ],
+      "replace": "{i}__repair_set_half(&{d}, {g});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "__repair_set_half\\s*\\(short",
+    "text": "static __inline__ void __repair_set_half(short *half, int value) { *half = value; }\n"
+  },
+  "children": {
+    "all": "narrowed_word_global_store_setter"
+  }
+}
