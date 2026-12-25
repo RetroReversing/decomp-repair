@@ -2,7 +2,8 @@
 //! with the loop's tail spread over temporaries (`t = c + 1; off += 0x24; c = t; if (t >= n) { n = ...; goto end; }
 //! goto loop;`), written as `for (c = 0; c < n; c++)`. A `goto` to a label just before the tail is `continue`, and a
 //! byte offset stepped beside the counter is `c * stride`. Seen in an N64 flight game's triple record scan (IDO 5.3 -O2,
-//! 134 instructions, m2c's draft 7945).
+//! 134 instructions, m2c's draft 7945). A `goto` to a label inside the last test, ahead of what the loop does on its way
+//! out, is `break`, and the counter set there again follows the loop when it is read next.
 //!
 //! Rule capability considered: the existing goto rules take one label at a time with a two-statement tail; this walks
 //! the statement tree, follows the tail's temporaries to the counter and its bound, converts innermost first and turns
@@ -157,7 +158,10 @@ fn convert(text: &[char], list: &[Stmt], at: usize) -> Option<Conversion> {
         remove.push(zeroed(off)?);
     }
     // The bound: a variable is read back from what the set-up gave it.
-    let bound_text = match id(bound) {
+    // A variable the body or what follows still reads is set above anyway, and stays the limit.
+    let reads = |from: usize, to: usize, name: &str| lex(&text[from..to]).iter().any(|t| t.text == name);
+    let kept = id(bound).is_some_and(|n| reads(then[top].end, exit.start, n) || reads(guard.end, text.len(), n));
+    let bound_text = match id(bound).filter(|_| !kept) {
         Some(n) => match assignment(inits, n).or_else(|| assignment(&list[..at], n)) {
             Some((s, _)) => {
                 let eq = (s.start..s.end).find(|&k| text[k] == '=')?;
@@ -166,6 +170,7 @@ fn convert(text: &[char], list: &[Stmt], at: usize) -> Option<Conversion> {
             // A parameter.
             None => n.to_string(),
         },
+        // The limit as the exit writes it, its cast with it.
         None => {
             let t = slice(text, exit.start, exit.end);
             let open = t.find(">=")? + 2;
@@ -173,7 +178,7 @@ fn convert(text: &[char], list: &[Stmt], at: usize) -> Option<Conversion> {
             t.get(open..close)?.trim().to_string()
         }
     };
-    let bound_text = bound_text.trim_start_matches("(s32)").trim().to_string();
+    let bound_text = if kept { bound_text } else { bound_text.trim_start_matches("(s32)").trim().to_string() };
     // The guard is `n > 0`, which a for says itself.
     let guard_redundant = matches!(cond, Ex::Bin(gt, a, z) if gt == ">" && number(z) == Some(0)
         && (id(a) == id(bound) && id(bound).is_some() || plain(a) == plain(bound)));
@@ -193,11 +198,40 @@ fn convert(text: &[char], list: &[Stmt], at: usize) -> Option<Conversion> {
     let mut inner: Vec<char> = text[from..to].to_vec();
     let mut found = Vec::new();
     gotos(body, false, &mut found);
-    let mut inside: Vec<(usize, usize, Vec<char>)> = found
-        .iter()
-        .filter(|(l, _, nested)| continues.contains(*l) && !*nested)
-        .map(|(_, s, _)| (s.start - from, s.end - from, cs("continue;")))
-        .collect();
+    // A label ahead of the exit's own statements goes with the loop's foot: a jump to it is `break`, and what it ran on
+    // into then follows the loop.
+    let landed = leave.iter().position(|s| !matches!(s.kind, Kind::Label(_)))?;
+    let foot: BTreeSet<&str> = leave.iter().filter_map(|s| if let Kind::Label(l) = &s.kind { Some(l.as_str()) } else { None }).collect();
+    let breaks: BTreeSet<&str> = leave[..landed].iter().filter_map(|s| if let Kind::Label(l) = &s.kind { Some(l.as_str()) } else { None }).collect();
+    let mut inside: Vec<(usize, usize, Vec<char>)> = Vec::new();
+    for (l, s, nested) in &found {
+        let with = if continues.contains(*l) {
+            "continue;"
+        } else if breaks.contains(l) {
+            "break;"
+        } else if foot.contains(l) {
+            return None;
+        } else {
+            continue;
+        };
+        // From an inner loop neither word reaches this one, and the label goes away.
+        if *nested {
+            return None;
+        }
+        inside.push((s.start - from, s.end - from, cs(with)));
+    }
+    let own = &leave[landed..leave.len() - 1];
+    let again = own.iter().all(|s| matches!(&s.kind, Kind::Expr(Ex::Assign(op, l, r)) if op == "=" && id(l) == Some(&counter) && number(r).is_some()));
+    if found.iter().any(|(l, _, _)| breaks.contains(l)) && !again {
+        return None;
+    }
+    // The counter set again on the way out is kept when what follows reads it.
+    let read_next = {
+        let rest: Vec<char> = text[guard.end..].to_vec();
+        let toks = lex(&rest);
+        toks.iter().position(|t| t.text == counter).is_some_and(|k| toks.get(k + 1).is_none_or(|n| n.text != "="))
+    };
+    let after: Vec<String> = if again && read_next { own.iter().map(|s| slice(text, s.start, s.end)).collect() } else { vec![] };
     if !inside.is_empty() {
         inside.sort();
         inner = edit(&inner, &inside);
@@ -210,12 +244,15 @@ fn convert(text: &[char], list: &[Stmt], at: usize) -> Option<Conversion> {
     let indent: String = text[line..guard.start].iter().take_while(|c| c.is_whitespace()).collect();
     let mut inits_text = String::new();
     for s in inits {
-        if !remove.iter().any(|r| r.start == s.start) && !(id(bound).is_some() && assigns(s, id(bound))) {
+        if !remove.iter().any(|r| r.start == s.start) && !(id(bound).is_some() && !kept && assigns(s, id(bound))) {
             inits_text.push_str(&format!("{}\n{indent}", slice(text, s.start, s.end)));
         }
     }
     let head = format!("for ({counter} = 0; {counter} < {bound_text}; {counter}++) {{");
-    let new_loop = format!("{head}{}\n{indent}}}", inner.trim_end());
+    let mut new_loop = format!("{head}{}\n{indent}}}", inner.trim_end());
+    for s in &after {
+        new_loop.push_str(&format!("\n{indent}{s}"));
+    }
     let replacement = if guard_redundant {
         format!("{inits_text}{new_loop}")
     } else {
@@ -386,6 +423,54 @@ block_33:
         assert!(child.contains("for (sp60 = 0; sp60 < list[sp64]; sp60++) {"), "{child}");
         assert!(child.contains("continue;") && child.contains("h((sp60 * 0x24));"), "{child}");
         assert!(!child.contains("goto") && !child.contains("loop_"), "{child}");
+    }
+
+    const LAST_PASS: &str = "s32 f(s32 n) {
+    s32 i;
+    s32 k;
+
+    k = g();
+    n = m->count;
+    i = 0;
+    if (n > 0) {
+loop_2:
+        if (h(i) != 0) {
+            k += 1;
+            if ((i + 1) == n) {
+                goto block_22;
+            }
+            goto block_21;
+        }
+block_21:
+        i += 1;
+        if (i >= n) {
+block_22:
+            i = 0;
+            goto block_23;
+        }
+        goto loop_2;
+    }
+block_23:
+    if (k > 0) {
+        do {
+            i += 1;
+        } while (i < k);
+    }
+    return i;
+}
+";
+
+    #[test]
+    fn a_jump_into_the_last_test_is_a_break() {
+        let out = variants(&cs(LAST_PASS), &cs("f"));
+        let child: String = out[0].1.iter().collect();
+        assert!(child.contains("if ((i + 1) == n) {\n                break;"), "{child}");
+        // The limit's local is read in the body too, so the loop keeps it.
+        assert!(child.contains("for (i = 0; i < n; i++) {") && child.contains("n = m->count;"), "{child}");
+        assert!(child.contains("    }\n    i = 0;\n") && !child.contains("goto") && !child.contains("block_22"), "{child}");
+        // From an inner loop a break would leave only that one: no child with a jump to a label that is gone.
+        let inner = LAST_PASS.replace("if ((i + 1) == n) {\n                goto block_22;\n            }", "do {\n                if (k == n) {\n                    goto block_22;\n                }\n            } while (h(k));");
+        assert!(variants(&cs(&inner), &cs("f")).is_empty());
     }
 
     #[test]
