@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "call_byte_argument_local_shared_with_packed_store",
+  "description": "A `u8` local passed to a call where the target masks the argument itself (`andi $aN, $rX, 0xff` before the `jal`), with a later packed value stored straight through a pointer (`*dst = (row[0] << 4) | row[1];`): the original used one wider local for both, so the local becomes `s16`, the call takes `v & 0xFF` and the packed value goes through it (`v = (row[0] << 4) | row[1]; *dst = v;`). With a `u8` local there is no `andi` at the call and the local is tied to the argument register, which moves a copy before it to another register. All three edits in one child; none is offered alone. Case: an N64 function (KMC GCC 2.7.2 -O2 -g), 135 -> 0.",
+  "families": [
+    "call_byte_argument_local_shared_with_packed_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<v>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^andi \\$a[0-3], \\$\\w+, 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<pre>(?:[^;{}()]*,\\s*)?)@SAME:v@(?P<post>\\s*[,)])",
+      "replace": "{f}({pre}{same:v} & 0xFF{post}"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)\\*(?P<d>@IDENT@) = (?P<e>\\([^;{}]+ << \\d+\\) \\| [^;{}]+);",
+      "replace": "{l2}{same:v} = {e};\n{l2}*{d} = {same:v};"
+    }
+  ],
+  "children": {
+    "all": "call_byte_argument_local_shared_with_packed_store",
+    "require_all_sites": true
+  }
+}

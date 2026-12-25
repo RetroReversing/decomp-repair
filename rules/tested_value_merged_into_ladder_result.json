@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "tested_value_merged_into_ladder_result",
+  "description": "A computed integer `t` that only the conditions (and arms) of the `if`/`else if`/`else` ladder after it read, where every arm sets one other integer local `v` that is read afterwards: `if (g) { v = 4; } else if (t >= 0x95U) { v = 0; } else { v = (-(t < 0x31U) & 3) | 2; } .. v << 5 ..` is written with the one variable, `if (g) { t = 4; } else if (t >= 0x95U) { t = 0; } else { t = ..; } .. t << 5 ..`, and `v`'s declaration goes. The original reused the variable, so the tested value and the result share a register (the target keeps both in `$a0`); two locals get two pseudos and the result's is tied to its later use instead. Case: an N64 function (KMC GCC 2.7.2 -O2 -g), 25 -> 0.",
+  "families": [
+    "tested_value_merged_into_ladder_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\([^;{}]+\\) \\{\\s*(?P<v>@IDENT@) = [^;{}]+;\\s*\\}\\s*else if \\((?P<t>(?!(?P=v)\\b)@IDENT@) (?:[<>]=?|[!=]=) [^;{}]+\\) \\{\\s*(?P=v) = [^;{}]+;\\s*\\}(?:\\s*else if \\([^;{}]+\\) \\{\\s*(?P=v) = [^;{}]+;\\s*\\})?(?:\\s*else if \\([^;{}]+\\) \\{\\s*(?P=v) = [^;{}]+;\\s*\\})?\\s*else \\{\\s*(?P=v) = [^;{}]+;\\s*\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*[;,])"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "all",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{t}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{t}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{all}"
+    }
+  ],
+  "children": {
+    "all": "tested_value_merged_into_ladder_result"
+  }
+}
