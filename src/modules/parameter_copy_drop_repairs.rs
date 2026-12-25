@@ -1,5 +1,9 @@
 //! parameter_copy_drop_repairs.py: m2c's local copy of a parameter (`var = arg;`) written back as the parameter itself.
 //! Complete for every argument (the Python never raises).
+//!
+//! m2c's draft of a function that keeps its parameters in the frame copies each through casts instead, `sp8 = (s32) arg2;
+//! sp10 = (s32) (u16) arg4;`, with the stack parameters as words. `cast_copies` drops those too, and types a word parameter that is only
+//! ever read through one narrow cast as that type: nine copies of a 146-instruction GBA map copy (agbcc -O2), 7195 -> 5767.
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, group, lstrip, re, re_m, rstrip, slice, span, Edit};
 use super::wave3_m_util::{fullmatch, sub};
@@ -130,6 +134,84 @@ fn singles(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     result
 }
 
+fn is_word(kind: &str) -> bool { matches!(kind, "s32" | "u32" | "int" | "unsigned int" | "unsigned" | "M2C_UNK" | "M2C_UNK32") }
+fn is_narrow(kind: &str) -> bool { matches!(kind, "u8" | "s8" | "u16" | "s16") }
+
+/// One copy `local = (casts) param;` at the function's outer level folded into the parameter, when nothing else writes either.
+fn cast_copy(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let body = part.body();
+    let base = part.opening + 1;
+    if re_m(r"\b(?:asm|__asm__|setjmp|longjmp)\b|^\s*#").search(body, 0).is_some() { return None; }
+    let params = parameters(&part);
+    let copy_re = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*=[ \t]*((?:\([ \t]*(?:s32|u32|u16|s16|u8|s8)[ \t]*\)[ \t]*)*)({IDENT})[ \t]*;[ \t]*\n"));
+    for copy in finditer(&copy_re, body, 0, body.len()) {
+        let (local, param) = (g(group(body, &copy, 1)), g(group(body, &copy, 3)));
+        let (from, to) = (copy[0].unwrap(), copy[1].unwrap());
+        let Some(ptype) = lookup(&params, &cs(&param)).map(|t| g(t)) else { continue };
+        if local == param || lookup(&params, &cs(&local)).is_some() { continue; }
+        let before = &body[..from];
+        if before.iter().filter(|&&c| c == '{').count() != before.iter().filter(|&&c| c == '}').count() { continue; }
+        let declaration = finditer(&re_m(&format!(r"^[ \t]*(?!return\b|goto\b)({TYPE})((?:\s*\*)*)\s*\b{local}[ \t]*;[ \t]*\n")), body, 0, body.len());
+        let [declaration] = &declaration[..] else { continue };
+        let (ds, de) = (declaration[0].unwrap(), declaration[1].unwrap());
+        let mut ltype = g(&norm(group(body, declaration, 1)));
+        let stars: String = group(body, declaration, 2).iter().filter(|&&c| c == '*').collect();
+        if !stars.is_empty() { ltype = format!("{ltype} {stars}"); }
+        let taken = |n: &str| re(&format!(r"(?<!&)&\s*{n}\b")).search(body, 0).is_some();
+        if assigned(body, &local, (from, to)) || assigned(body, &param, (from, from)) || taken(&local) || taken(&param) { continue; }
+        let word = |n: &str| re(&format!(r"(?<![\w.>])(?<!->){n}\b"));
+        if finditer(&word(&local), before, 0, from).iter().any(|m| !(ds..de).contains(&m[0].unwrap())) { continue; }
+        // what the copy keeps of the parameter: every narrow cast on the way, and the local's own type
+        let casts = g(group(body, &copy, 2));
+        let mut kinds: Vec<String> = casts.split(|c: char| !c.is_alphanumeric()).filter(|k| is_narrow(k)).map(str::to_string).collect();
+        if is_narrow(&ltype) { kinds.push(ltype.clone()); }
+        kinds.dedup();
+        let mut edits: Vec<Edit> = vec![(base + from, base + to, vec![]), (base + ds, base + de, vec![])];
+        let held = match &kinds[..] {
+            [] if ltype == ptype => ptype.clone(),
+            [] if is_word(&ltype) && (is_word(&ptype) || is_narrow(&ptype)) => ptype.clone(),
+            [one] if *one == ptype => ptype.clone(),
+            [one] if is_word(&ptype) && (is_word(&ltype) || is_narrow(&ltype)) => {
+                // a word parameter becomes the narrow one only when no read of it is whole
+                let whole = finditer(&word(&param), body, 0, body.len()).iter().any(|m| {
+                    re(&format!(r"\(\s*{one}\s*\)\s*\Z")).search(&body[..m[0].unwrap()], 0).is_none()
+                });
+                let head = &part.clean[..part.opening];
+                let list = re(r"\(([^()]*)\)\s*\Z").search(head, 0)?;
+                let typed = re(&format!(r"({TYPE})\s+{param}\s*(?:,|\))")).search(head, list[0]?);
+                let Some(typed) = typed.filter(|_| !whole) else { continue };
+                edits.push((typed[2]?, typed[3]?, cs(one)));
+                one.clone()
+            }
+            _ => continue,
+        };
+        // the local's own word type where it says how the value compares
+        let put = if is_word(&ltype) && (ltype.starts_with('u') != held.starts_with('u') && is_word(&held) || ltype.starts_with('u') && is_narrow(&held)) {
+            format!("({ltype}) {param}")
+        } else {
+            param.clone()
+        };
+        for read in finditer(&word(&local), body, to, body.len()) {
+            edits.push((base + read[0].unwrap(), base + read[1].unwrap(), cs(&put)));
+        }
+        return Some(edit(source, &edits));
+    }
+    None
+}
+
+/// Every such copy dropped, when at least one of them goes through a cast (`singles` has the plain ones).
+fn cast_copies(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let cast = re_m(&format!(r"^[ \t]*{IDENT}[ \t]*=[ \t]*(?:\([ \t]*[su]\d+[ \t]*\)[ \t]*)+{IDENT}[ \t]*;"));
+    cast.search(part.body(), 0)?;
+    let mut text = cast_copy(source, name)?;
+    for _ in 0..32 {
+        match cast_copy(&text, name) { Some(next) => text = next, None => break }
+    }
+    Some(text)
+}
+
 /// Every `u8`/`s8`/`u16`/`s16` parameter of `name` declared `s32`.
 fn widened(source: &[char], name: &[char]) -> Option<Text> {
     let part = view(source, name)?;
@@ -160,6 +242,9 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Vec<(Text, 
         if let Some(wide) = widened(&text, name) { result.insert(0, (cs(FAMILY), wide)); }
         if result.iter().all(|i| text != i.1) { result.insert(0, (cs(FAMILY), text)); }
     }
+    if let Some(text) = cast_copies(source, name) {
+        if result.iter().all(|i| text != i.1) { result.insert(0, (cs(FAMILY), text)); }
+    }
     result
 }
 
@@ -182,5 +267,32 @@ mod tests {
         assert!(found[0].contains("G = e + c + d + a + b;"), "{}", found[0]);
         assert!(found[0].contains("u8 b"));
         assert!(found[1].contains("G = e + c + d + a + b;") && found[1].contains("void f(u32 a, s32 b,"), "{}", found[1]);
+    }
+
+    fn first(source: &str) -> Option<String> {
+        cast_copies(&cs(source), &cs("f")).map(|t| g(&t))
+    }
+
+    const FRAME: &str = "void f(s32 *a, u16 b, s32 c, s32 d) {\n    s32 *sp0;\n    s32 sp4;\n    s32 sp8;\n    s32 spC;\n    u16 n;\n    s32 i;\n\n    sp0 = a;\n    sp4 = (s32) b;\n    sp8 = (s32) (u16) c;\n    n = (u16) d;\n    spC = (s32) n;\n    for (i = 0; i != spC; i++) {\n        sp0[i] = sp4 + sp8;\n    }\n}\n";
+
+    #[test]
+    fn copies_through_casts_go_and_the_word_parameters_take_the_casts_type() {
+        assert_eq!(first(FRAME).unwrap(), "void f(s32 *a, u16 b, u16 c, u16 d) {\n    s32 i;\n\n    for (i = 0; i != d; i++) {\n        a[i] = b + c;\n    }\n}\n");
+    }
+
+    #[test]
+    fn a_copy_that_is_written_or_a_parameter_read_whole_stays() {
+        // the local steps: its copy stays, the others go
+        let stepped = first(&FRAME.replace("        sp0[i] =", "        sp4 += 1;\n        sp0[i] =")).unwrap();
+        assert!(stepped.contains("sp4 = (s32) b;") && stepped.contains("a[i] = sp4 + c;"), "{stepped}");
+        // `c` is read whole as well: it is not a halfword
+        let whole = first(&FRAME.replace("= sp4 + sp8;", "= sp4 + sp8 + c;")).unwrap();
+        assert!(whole.contains("s32 c, u16 d") && whole.contains("sp8 = (s32) (u16) c;"), "{whole}");
+        // an address taken, and an unsigned local's comparisons
+        let address = first(&FRAME.replace("    for (", "    g(&sp4);\n    for (")).unwrap();
+        assert!(address.contains("sp4 = (s32) b;"), "{address}");
+        assert!(first(&FRAME.replace("s32 sp8;", "u32 sp8;")).unwrap().contains("a[i] = b + (u32) c;"));
+        // no cast at all is the older children's
+        assert!(first("void f(s32 a) {\n    s32 b;\n\n    b = a;\n    g(b);\n}\n").is_none());
     }
 }
