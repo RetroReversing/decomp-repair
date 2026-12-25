@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "label_to_function_end_gotos_while_continue",
+  "description": "A label reached only by `goto`s that come after it, the last of them the function's final statement (`L: HEAD switch (m) { case A: ..; goto L; case B: ..; goto L; case C: break; } TAIL if (p == NULL) { goto L; } do { .. } while (..); goto L; }`), written as the endless loop it was: `while (1) { .. continue; .. }`, the final `goto` dropped. m2c writes a thread's message loop this way when every case of its switch jumps back. The same program: every `goto L;` rewritten stands before the first `do`, `for` or `while` after the label, so `continue` binds to the new loop (a `switch` does not catch it), and the site is left alone when the label is named after that point or before its own line. m2c_switch_loop takes one `goto` only. With a real loop GCC moves the loop's invariants (a jump table's base, a constant compared in an inner loop) into the prologue. Case: a 139-instruction N64 scheduler thread loop (KMC GCC 2.7.2 -O2), 2824 -> 2209.",
+  "families": [
+    "label_to_function_end_gotos_while_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)(?P<flat>(?:(?!\\b(?:do|for|while)\\b)[\\s\\S])*)(?P<rest>[\\s\\S]*?)^(?P=lead)goto (?P=l);[ \\t]*\\n(?=\\s*\\}?\\s*\\Z)",
+      "substitute": [
+        {
+          "group": "flat",
+          "match": "\\bgoto {l};",
+          "replace": "continue;"
+        }
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{l}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{l}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{lead}{flat}{rest}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "label_to_function_end_gotos_while_continue"
+  }
+}

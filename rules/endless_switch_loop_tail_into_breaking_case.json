@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "endless_switch_loop_tail_into_breaking_case",
+  "description": "An endless loop whose `switch` has no default and one case that only leaves it, written last (`while (1) { HEAD switch (m) { case A: ..; continue; case C: break; } TAIL }`), with the statements after the switch written in that case: `case C: TAIL break; }`. Not the same program: before, a value no case names ran TAIL; after, it goes back to the loop's head, which is what the target does when the branch of its jump table's bounds test goes there. m2c loses that default when it prints the shared tail after the switch (label_to_function_end_gotos_while_continue makes the loop this reads). Left alone when another case has a `break` or the switch a `default`, and when TAIL has a `break` of its own. Case: the same N64 scheduler thread loop (KMC GCC 2.7.2 -O2): 2209 -> 2239 alone, 2144 -> 2034 once a split 64-bit global was written as one.",
+  "families": [
+    "endless_switch_loop_tail_into_breaking_case"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>while \\(1\\)|for \\(;;\\))\\s*\\{(?P<head>[^{}]*?)\\bswitch \\((?P<v>[^{}\\n]*)\\)\\s*\\{(?P<sw>(?:[^{}]|\\{@BODY@\\})*?)\\bcase (?P<k>[^:\\n]+):\\s*break;\\s*\\}[ \\t]*\\n(?P<tail>(?:[^{}]|\\{@BODY@\\})*?;[ \\t]*\\n)[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "sw",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "sw",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}{loop} {{head}switch ({v}) {{sw}case {k}:\n{tail}{lead}    break;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "endless_switch_loop_tail_into_breaking_case"
+  }
+}
