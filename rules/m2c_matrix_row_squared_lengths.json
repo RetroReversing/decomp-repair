@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_row_squared_lengths",
+  "description": "The squared lengths of a matrix's three rows as m2c writes them, the last square first (`x = ((m[2] * m[2]) + ((m[0] * m[0]) + (m[1] * m[1]))) * k;` three times, `f(m, 1.0f / ((..) + ((..) + (..))), ..)`): the sums in element order, the scaling as three statements after the three sums (`x *= k;`; the target adds into the register it then multiplies in place), and the three reciprocals held in locals before the call when the target divides into `$fv0`, `$fv1` and `$fa0` instead of the temporaries an expression gets. One child: a sum's order alone moves the registers of everything after it. Case: a 257-instruction N64 segment test over a model's parts (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 7470 -> 3135.",
+  "families": [
+    "m2c_matrix_row_squared_lengths"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<x>@IDENT@) = \\(\\((?P<c0>@IDENT@\\[\\d+\\]) \\* (?P=c0)\\) \\+ \\(\\((?P<a0>@IDENT@\\[\\d+\\]) \\* (?P=a0)\\) \\+ \\((?P<b0>@IDENT@\\[\\d+\\]) \\* (?P=b0)\\)\\)\\) \\* (?P<k>@IDENT@);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = \\(\\((?P<c1>@IDENT@\\[\\d+\\]) \\* (?P=c1)\\) \\+ \\(\\((?P<a1>@IDENT@\\[\\d+\\]) \\* (?P=a1)\\) \\+ \\((?P<b1>@IDENT@\\[\\d+\\]) \\* (?P=b1)\\)\\)\\) \\* (?P=k);[ \\t]*\\n[ \\t]*(?P<z>@IDENT@) = \\(\\((?P<c2>@IDENT@\\[\\d+\\]) \\* (?P=c2)\\) \\+ \\(\\((?P<a2>@IDENT@\\[\\d+\\]) \\* (?P=a2)\\) \\+ \\((?P<b2>@IDENT@\\[\\d+\\]) \\* (?P=b2)\\)\\)\\) \\* (?P=k);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^mul\\.s (?P<r>\\$f\\w+), (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{i}{x} = ({a0} * {a0}) + ({b0} * {b0}) + ({c0} * {c0});\n{i}{y} = ({a1} * {a1}) + ({b1} * {b1}) + ({c1} * {c1});\n{i}{z} = ({a2} * {a2}) + ({b2} * {b2}) + ({c2} * {c2});\n{i}{x} *= {k};\n{i}{y} *= {k};\n{i}{z} *= {k};\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@\\((?:[^;(){}\\n]*, )?)1\\.0f / \\(\\((?P<c0>@IDENT@\\[\\d+\\]) \\* (?P=c0)\\) \\+ \\(\\((?P<a0>@IDENT@\\[\\d+\\]) \\* (?P=a0)\\) \\+ \\((?P<b0>@IDENT@\\[\\d+\\]) \\* (?P=b0)\\)\\)\\), 1\\.0f / \\(\\((?P<c1>@IDENT@\\[\\d+\\]) \\* (?P=c1)\\) \\+ \\(\\((?P<a1>@IDENT@\\[\\d+\\]) \\* (?P=a1)\\) \\+ \\((?P<b1>@IDENT@\\[\\d+\\]) \\* (?P=b1)\\)\\)\\), 1\\.0f / \\(\\((?P<c2>@IDENT@\\[\\d+\\]) \\* (?P=c2)\\) \\+ \\(\\((?P<a2>@IDENT@\\[\\d+\\]) \\* (?P=a2)\\) \\+ \\((?P<b2>@IDENT@\\[\\d+\\]) \\* (?P=b2)\\)\\)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^div\\.s \\$fv0, \\$f\\w+, \\$f\\w+$"
+        }
+      ],
+      "declare": "f32 __inv_x, __inv_y, __inv_z;",
+      "replace": "{i}__inv_x = 1.0f / (({a0} * {a0}) + ({b0} * {b0}) + ({c0} * {c0}));\n{i}__inv_y = 1.0f / (({a1} * {a1}) + ({b1} * {b1}) + ({c1} * {c1}));\n{i}__inv_z = 1.0f / (({a2} * {a2}) + ({b2} * {b2}) + ({c2} * {c2}));\n{i}{f}__inv_x, __inv_y, __inv_z);"
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_row_squared_lengths"
+  }
+}
