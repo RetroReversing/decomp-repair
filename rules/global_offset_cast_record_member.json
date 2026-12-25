@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_offset_cast_record_member",
+  "description": "A field of a global written as an offset cast (`M2C_FIELD(&G, s16 *, 2)`), where the target folds the offset into the relocation (`lui $at, %hi(G+0x2); sh $t, %lo(G+0x2)($at)`): G declared as a record and the access as its member, `G.f2`. IDO 5.3 and 7.1 fold the offset only for a member of a global record object; a cast of the address gives `lui; addiu %lo(G); sh 2($t)`. About 1885 per global on an N64 racing game function. One global and offset per child.",
+  "families": [
+    "global_offset_cast_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?=[^\\n]*?M2C_FIELD\\(&(?P<g>[A-Za-z_]\\w*), (?P<t>(?:s8|u8|s16|u16|s32|u32|f32)) \\*, (?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\))",
+      "replace": "",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "M2C_FIELD\\(&@SAME:g@, @SAME:t@ \\*, @SAME:k@\\)",
+      "replace": "{same:g}.f{same:k}"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?:M2C_UNK|M2C_UNK8|M2C_UNK16|M2C_UNK32|(?:s8|u8|s16|u16|s32|u32|f32)) @SAME:g@;",
+      "replace": "typedef struct { u8 pad[{same:k}]; {same:t} f{same:k}; } {same:g}_record;\nextern {same:g}_record {same:g};"
+    }
+  ],
+  "children": {
+    "all": "global_offset_cast_record_member",
+    "require_all_sites": true
+  }
+}

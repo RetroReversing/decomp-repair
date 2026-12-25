@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_field_indexed_offset_member_array",
+  "description": "`M2C_FIELD(p + i * S, T *, K)` (or with a second index, `p + i * S + j * E`), where the target computes the scaled index once and adds it to the base before the offset: the access as a member array behind a pad, `((struct { u8 pad[K]; T v[1][S / sizeof(T)]; } *) p)->v[i][j]`. IDO 5.3 and 7.1 -g3 -O1: a subscript of a member array shares the scaled index; 1140 -> 715 and 3935 -> 3845 on two N64 racing game functions.",
+  "families": [
+    "m2c_field_indexed_offset_member_array",
+    "m2c_field_indexed_offset_member_array_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<base>[A-Za-z_]\\w*) \\+ \\(?(?P<i>M2C_FIELD\\([A-Za-z_]\\w*, (?:s8|u8|s16|u16|s32|u32|f32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|[A-Za-z_]\\w*) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+))\\)? \\+ \\(?(?P<j>M2C_FIELD\\([A-Za-z_]\\w*, (?:s8|u8|s16|u16|s32|u32|f32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|[A-Za-z_]\\w*) \\* (?P<e>2|4)\\)?, (?P<t>(?:s8|u8|s16|u16|s32|u32|f32)) \\*, (?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\)",
+      "replace": "((struct { u8 pad[{k}]; {t} v[1][{s} / {e}]; } *) {base})->v[{i}][{j}]"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<base>[A-Za-z_]\\w*) \\+ \\(?(?P<i>M2C_FIELD\\([A-Za-z_]\\w*, (?:s8|u8|s16|u16|s32|u32|f32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|[A-Za-z_]\\w*) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+))\\)?, (?P<t>(?:s8|u8|s16|u16|s32|u32|f32)) \\*, (?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\)",
+      "replace": "((struct { u8 pad[{k}]; {t} v[1][{s} / sizeof({t})]; } *) {base})->v[{i}][0]"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<base>[A-Za-z_]\\w*) \\+ (?P<i>M2C_FIELD\\((?P=base), (?:s8|u8|s16|u16|s32|u32|f32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)), (?P<t>s8|u8) \\*, (?P<k>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\)",
+      "replace": "((struct { u8 pad[{k}]; {t} v[1]; } *) {base})->v[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_indexed_offset_member_array",
+    "each": {
+      "family": "m2c_field_indexed_offset_member_array_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

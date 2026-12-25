@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "byte_base_index_offset_member_array",
+  "description": "A byte pointer indexed by a loaded or local index plus a constant offset (`p[*(s8 *)(p + K0) + K]`, or the read `*(s8 *)(idx + p + K)`), where the target adds the index to the base and then uses the offset: the access as a member array behind a pad, `((struct { u8 pad[K]; s8 v[1]; } *) p)->v[idx]`. IDO 5.3 -g3 -O1: the member form gives `addu` its operands base first; 250 -> 215 on an N64 racing game function, one step of its match.",
+  "families": [
+    "byte_base_index_offset_member_array",
+    "byte_base_index_offset_member_array_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&\\]])(?P<base>[A-Za-z_]\\w*)\\[(?P<idx>\\*\\((?:s8|u8|s16|u16) \\*\\)\\((?P=base) \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)|[a-z]\\w*) \\+ (?P<k>0x[0-9A-Fa-f]+)\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?P<el>u8|s8) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; {type_of:el} v[1]; } *) {base})->v[{idx}]"
+    },
+    {
+      "match": "\\*\\((?P<t>s8|u8|s16|u16) \\*\\)\\((?P<idx>\\*\\((?:s8|u8|s16|u16) \\*\\)\\((?P<base>[A-Za-z_]\\w*) \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)) \\+ (?P=base) \\+ (?P<k>0x[0-9A-Fa-f]+)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?P<el>u8|s8) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; {t} v[1]; } *) {base})->v[{idx}]"
+    }
+  ],
+  "children": {
+    "all": "byte_base_index_offset_member_array",
+    "each": {
+      "family": "byte_base_index_offset_member_array_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
