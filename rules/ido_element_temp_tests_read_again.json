@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_element_temp_tests_read_again",
+  "description": "An array element m2c holds in a temporary for the two tests of an `if`/`else if`, `t = a[i]; if (t == 1) { .. } else if (t == 2) { .. }`, written with the element in both tests, and the temporary dropped. IDO -O2 reads it once either way, but a declared local comes first in the compare (`bne $v1, $s4`) where the target has the constant held in a saved register first (`bne $s4, $v1`). field_pointer_local_read_again and compared_load_inline take M2C_FIELD reads, not subscripts. Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, the last step, 10 -> 0 (no child of 2,745 from the library closed it).",
+  "families": [
+    "ido_element_temp_tests_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>@IDENT@\\[@IDENT@\\]);[ \\t]*\\n(?P<a>[ \\t]*if \\(\\(?)(?P=t)(?P<b> == [\\w-]+\\)?\\)\\s*\\{(?P<body>@BODY@)\\}\\s*else\\s+if \\(\\(?)(?P=t)(?= == [\\w-]+\\))",
+      "replace": "{a}{e}{b}{e}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "where": [
+        {
+          "asm_matches": "^bne \\$(?P<k>s\\d), \\$(?P<v>v\\d), [\\s\\S]*^bne \\$s\\d, \\$(?P=v), "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_element_temp_tests_read_again"
+  }
+}
