@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "m2c_rounding_bias_sums_at_each_use",
+  "description": "m2c's names for a value plus its rounding constant (`t = c + 0.5f;`), each only subtracted in two or more statements (`x = (s32) ((f32) x - t);`), written out at every use, `(f32) x - (c + 0.5f)`, both sums of a coordinate pair in one child. IDO -O2 makes the sum once either way, so no instruction changes, but every named local takes a word of the frame: with the names gone the frame shrinks by them, and ido_sp_frame_gaps or a declaration order can then place what is left. Case: a 171-instruction N64 thick line drawer (ido-7.1 -O2 -mips2 -G 0 -non_shared; exact under ido-5.3 too): 14 -> 8 together with unread_spill_copies_all, then ido_sp_frame_gaps 0.",
+  "families": [
+    "m2c_rounding_bias_sums_at_each_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t1>temp_f\\w+) = (?P<e1>@IDENT@ [-+] \\d+\\.\\d+f);[ \\t]*\\n(?=[\\s\\S]*- (?P=t1)\\);[\\s\\S]*- (?P=t1)\\);)(?!(?:[\\s\\S]*[^-]|[\\s\\S]*[^ ]-) (?P=t1)\\b)(?![\\s\\S]*\\b(?P=t1) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t1",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_f\\w+ = \\w+ [-+] \\d+\\.\\d+f;"
+          }
+        },
+        {
+          "asm_matches": "^trunc\\.w\\.s "
+        }
+      ],
+      "drop_unused": [
+        "t1"
+      ],
+      "must_vanish": [
+        "t1"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "- @SAME:t1@\\);",
+      "replace": "- ({same:e1}));"
+    },
+    {
+      "match": "^[ \\t]*(?P<t2>temp_f\\w+) = (?P<e2>@IDENT@ [-+] \\d+\\.\\d+f);[ \\t]*\\n(?=[\\s\\S]*- (?P=t2)\\);[\\s\\S]*- (?P=t2)\\);)(?!(?:[\\s\\S]*[^-]|[\\s\\S]*[^ ]-) (?P=t2)\\b)(?![\\s\\S]*\\b(?P=t2) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t2",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_f\\w+ = \\w+ [-+] \\d+\\.\\d+f;"
+          }
+        },
+        {
+          "asm_matches": "^trunc\\.w\\.s "
+        }
+      ],
+      "drop_unused": [
+        "t2"
+      ],
+      "must_vanish": [
+        "t2"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "- @SAME:t2@\\);",
+      "replace": "- ({same:e2}));"
+    }
+  ],
+  "children": {
+    "all": "m2c_rounding_bias_sums_at_each_use"
+  }
+}
