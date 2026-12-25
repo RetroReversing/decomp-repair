@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_last_store_volatile_out_of_branch_slot",
+  "description": "A loop whose last statement stores to an element or a global of the file's own extern, `for (..) { ..; G[i] = v; }`, where the target keeps that store before the loop's closing likely branch, whose slot holds the loop top's first instruction instead (`sh $a2, 0x0($a1); bnel $v0, $zero, top; andi $a1, $s2, 0xFFFF`), while ours moves the store into the slot of a plain `bnez`. reorg.c never moves a volatile reference into a delay slot (resource_conflicts_p), so the game declared the array volatile (a latch another thread reads): `extern u16 G[];` becomes `extern volatile u16 G[];`. The first such store of the function names the extern; no child when the extern is volatile already or stands in the header. Case: a 328-instruction N64 controller latch routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 605 -> 305 after volatile_element_step_written_out, where a matched neighbour declares the array volatile too.",
+  "families": [
+    "loop_last_store_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)(?P<rest>(?:\\[[^\\[\\];{}=\\n]+\\])?\\s*=(?!=)\\s*[^;{}\\n]+?\\s*;)(?=[ \\t]*\\n[ \\t]*\\}(?!\\s*(?:else|while)\\b))",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^s[bhw] \\$\\w+, (?:0x0)?\\(\\$\\w+\\)\\nb(?:ne|eq)l \\$\\w+, \\$\\w+, \\.\\w+$"
+        }
+      ],
+      "replace": "{lead}{g}{rest}",
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<pre>[ \\t]*extern[ \\t]+)(?P<ty>(?!volatile\\b)(?:(?:unsigned|signed|struct)[ \\t]+)?(?!volatile\\b)@IDENT@[ \\t*]+)@SAME:g@(?=[ \\t]*[\\[;])",
+      "replace": "{pre}volatile {ty}{same:g}"
+    }
+  ],
+  "children": {
+    "all": "loop_last_store_volatile"
+  }
+}

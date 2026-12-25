@@ -1,0 +1,68 @@
+{
+ "schema": 1,
+ "id": "m2c_matrix_list_copy_loop_for",
+ "description": "m2c's draft of IDO -O2 for a loop that copies one 4x4 matrix an entry into the pool slots a halfword list names: the counter, the list's byte offset and the matrix's (`f += 0x40`) as three locals, the pool a word global and the slot scaled into a temporary, `x = id << 6; copy(G + x, M2C_FIELD(q, s32 *, K) + f);`. Written as `for (c = 0; c < n; c++) { id = M2C_FIELD(p, u16 **, K)[c]; copy(((f32 (*)[16]) G)[id], M2C_FIELD(q, f32 (**)[16], K)[c]); .. }`. The matrices have to be passed as elements of arrays: by the address of a record IDO -O2 keeps the counter's product in the loop and gives the model pointer the register (2360 against 0). Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+ "families": [
+  "m2c_matrix_list_copy_loop_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "sll"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = 0;\\n\\s*if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\s*(?P<o>@IDENT@) = 0;\\s*(?P<f>@IDENT@) = 0;\\s*do \\{\\n(?P<i>[ \\t]*)(?P<t>@IDENT@) = \\*\\((?:s32|u16) \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P=o)\\);\\s*(?P<x>@IDENT@) = (?P=t) << 6;\\s*(?P<F>@IDENT@)\\((?P<G>@IDENT@) \\+ (?P=x), M2C_FIELD\\((?P<q>@IDENT@), s32 \\*, (?P<h>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P=f)\\);\\n(?P<w>@BODY@)(?<=\\n)[ \\t]*(?P=c) \\+= 1;\\s*(?P=o) \\+= 2;\\s*(?P=f) \\+= 0x40;\\s*\\} while \\((?P=c) != (?P=n)\\);\\s*\\}\\n",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "u16|s32"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "G",
+      "type": "s32"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "w",
+      "word": "continue"
+     }
+    },
+    {
+     "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlhu \\$\\w+, 0x0\\((?P=a)\\)$"
+    }
+   ],
+   "drop_unused": [
+    "o",
+    "f",
+    "x"
+   ],
+   "must_vanish": [
+    "x"
+   ],
+   "substitute": [
+    {
+     "group": "w",
+     "match": "\\b{G} \\+ {x}\\b",
+     "replace": "((f32 (*)[16]) {G})[{t}]",
+     "optional": true
+    }
+   ],
+   "replace": "{l}for ({c} = 0; {c} < {n}; {c}++) {\n{i}{t} = M2C_FIELD({p}, u16 **, {k})[{c}];\n{i}{F}(((f32 (*)[16]) {G})[{t}], M2C_FIELD({q}, f32 (**)[16], {h})[{c}]);\n{w}{l}}\n"
+  }
+ ],
+ "children": {
+  "all": "m2c_matrix_list_copy_loop_for",
+  "require_all_sites": true
+ }
+}

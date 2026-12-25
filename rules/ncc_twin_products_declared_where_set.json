@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ncc_twin_products_declared_where_set",
+  "description": "The two locals of m2c_twin_of_spilled_product_named, and the computed `var_f`/`temp_f` locals set after them in the same block, declared where they are set, `f32 sp40 = ..;`. NCC lays out a block's locals below the function's own, so the pair's frame homes come out where the target has them. Only in a unit with virtual methods, and only a pair not mentioned after its block. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request.",
+  "families": [
+    "ncc_twin_products_declared_where_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<vs>struct __Virtual\\w*)(?= \\{)",
+      "present": true,
+      "required": true,
+      "replace": "{vs}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>(?P<b>sp[0-9A-F]+)_first) = (?P<ea>[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P=b) = (?P<eb>[^;{}\\n]+;)[ \\t]*\\n(?=@BODY@\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=b)\\b))",
+      "drop_unused": [
+        "a",
+        "b"
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "optional": true,
+          "match": "^(?P<ci>[ \\t]+)(?P<c>(?:var|temp)_f\\w+)(?= = (?:\\(?M2C_FIELD|\\w+ [-+*/] \\w+;))",
+          "replace": "{ci}f32 {c}"
+        }
+      ],
+      "replace": "{i}f32 {a} = {ea}\n{i}f32 {b} = {eb}\n"
+    }
+  ],
+  "children": {
+    "all": "ncc_twin_products_declared_where_set"
+  }
+}

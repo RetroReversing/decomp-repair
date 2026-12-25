@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "id": "m2c_unset_home_register_webs_one_local",
+ "description": "A local one path reads before anything sets it: IDO loads its register from its frame home there (`lw $s0, 0x44($sp)`), and m2c names the home `sp44`, copies it, `var_s0_2 = sp44;`, and splits the register's other values into `temp_s0`, `var_s0`, `var_s0_3`. They are one local, whose home is that slot: every web of the register is named `sp44` and the copies and the other declarations go. unset_path_scalar_one_local takes a home that one path sets. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 7020 -> 5313.",
+ "families": [
+  "m2c_unset_home_register_webs_one_local"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 61,
+ "gate": [
+  {
+   "asm_has": [
+    "lw"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<v>var_(?P<r>[a-z]\\d)(?:_\\d+)?) = (?P<s>sp(?P<h>[0-9A-F]+));\\n(?![\\s\\S]*\\b(?P=s) = )",
+   "where": [
+    {
+     "body_before": {
+      "lacks": "= {s};|\\b{s} = |\\*(?:var|temp)_{r}(?:_\\d+)?;|&{s}\\b|\\b[fv]\\w+ (?:var|temp)_{r}(?:_\\d+)?;"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "s",
+      "type": "s32"
+     }
+    },
+    {
+     "asm_matches": "^lw \\${r}, 0x{h}\\(\\$sp\\)$"
+    }
+   ],
+   "substitute": [
+    {
+     "region": "body",
+     "match": "^[ \\t]*[su](?:8|16|32) (?:var|temp)_{r}(?:_\\d+)?;\\n",
+     "replace": ""
+    },
+    {
+     "region": "body",
+     "match": "^[ \\t]*var_{r}(?:_\\d+)? = {s};\\n",
+     "replace": "",
+     "optional": true
+    },
+    {
+     "region": "body",
+     "match": "(?<![su]\\d\\d )(?<![su]8 )\\b(?:var|temp)_{r}(?:_\\d+)?\\b(?! = {s};)",
+     "replace": "{s}"
+    }
+   ],
+   "replace": ""
+  }
+ ],
+ "children": {
+  "all": "m2c_unset_home_register_webs_one_local",
+  "require_all_sites": true
+ }
+}

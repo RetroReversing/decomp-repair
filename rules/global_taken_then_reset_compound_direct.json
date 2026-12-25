@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "global_taken_then_reset_compound_direct",
+  "description": "A global copied to a local only to be added somewhere after the global is reset: `t = G; G = 0; x->m[i] += t;`. Written with the update first and no local: `x->m[i] += G; G = 0;`. Same value unless the update's target is the global itself or its address computation reads it; the judge decides. The local costs a register across the store, and the target loads the global, adds and stores before it clears it. Case: an N64 puzzle game's board update (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2, 781 instructions): 710 -> 690 after scaled_table_term_plus_constant_inline_helper (20 of the function's last 710).",
+  "families": [
+    "global_taken_then_reset_compound_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=g)[ \\t]*=[ \\t]*(?P<v>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=lead)(?P<dst>[^;{}=\\n]*?[^;{}=\\n!<>+\\-*/%&|^ \\t])[ \\t]*(?P<op>\\+|-|\\||&|\\^)=[ \\t]*(?P=t)[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "dst",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "dst",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}{dst} {op}= {g};\n{lead}{g} = {v};",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "global_taken_then_reset_compound_direct"
+  }
+}

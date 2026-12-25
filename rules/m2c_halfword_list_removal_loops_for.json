@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "m2c_halfword_list_removal_loops_for",
+ "description": "An id taken out of a counted global list of halfwords, m2c's draft of IDO -O2: a do/while with the counter, its byte offset and the count's two copies in locals of their own, and inside it a second do/while that moves the later ids down through `p = L + q; t = M2C_FIELD(p, u16 *, 2); M2C_FIELD(p, u16 *, 0) = t;`. Written as the source's two loops, `for (c = 0; c < n; c++) { if (id == L[c]) { for (j = c; j < n; j++) { L[j] = L[j + 1]; } n--; } }`, with the count read from its global each time. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul); the function that sets the same object's flags has the same loop.",
+ "families": [
+  "m2c_halfword_list_removal_loops_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "lhu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<n>@IDENT@);\\n(?:[ \\t]*(?P<z>@IDENT@) = 0;\\n)?[ \\t]*(?P<o>@IDENT@) = 0;\\s*(?P<v>@IDENT@) = (?P=a);\\s*if \\(\\(s32\\) (?P=a) > 0\\) \\{\\s*do \\{\\s*if \\((?P<k>@IDENT@) == \\*(?:\\(u16 \\*\\))?\\((?P<i>@IDENT@) \\+ (?P=o)\\)\\) \\{\\s*(?P<j>@IDENT@) = (?P<c>@IDENT@);\\s*if \\((?P=c) < \\(s32\\) (?P=v)\\) \\{\\s*(?P<q>@IDENT@) = (?P=j) \\* 2;\\s*do \\{\\s*(?P=j) \\+= 1;\\s*(?P<p>@IDENT@) = (?P=i) \\+ (?P=q);\\s*(?P<t>@IDENT@) = M2C_FIELD\\((?P=p), u16 \\*, 2\\);\\s*(?P=q) \\+= 2;\\s*M2C_FIELD\\((?P=p), u16 \\*, 0\\) = (?P=t);\\s*(?P=a) = (?P=n);\\s*\\} while \\((?P=j) < \\(s32\\) (?P=a)\\);\\s*\\}\\s*(?P<d>@IDENT@) = (?P=a) - 1;\\s*(?P=a) = (?P=d) & 0xFFFF;\\s*(?P=v) = (?P=a);\\s*(?P=n) = (?P=d);\\s*\\}\\s*(?P=c) \\+= 1;\\s*(?P=o) \\+= 2;\\s*\\} while \\((?P=c) < \\(s32\\) (?P=v)\\);\\s*\\}\\n",
+   "where": [
+    {
+     "body_through": {
+      "has": "\\b{c} = 0;"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "n",
+      "type": "u16"
+     }
+    }
+   ],
+   "drop_unused": [
+    "a",
+    "o",
+    "v",
+    "q"
+   ],
+   "replace": "{l}for ({c} = 0; {c} < {n}; {c}++) {\n{l}    if ({k} == ((u16 *) {i})[{c}]) {\n{l}        for ({j} = {c}; {j} < {n}; {j}++) {\n{l}            ((u16 *) {i})[{j}] = ((u16 *) {i})[{j} + 1];\n{l}        }\n{l}        {n}--;\n{l}    }\n{l}}\n"
+  }
+ ],
+ "children": {
+  "all": "m2c_halfword_list_removal_loops_for",
+  "require_all_sites": true
+ }
+}

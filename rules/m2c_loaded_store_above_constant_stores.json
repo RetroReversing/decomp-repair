@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_loaded_store_above_constant_stores",
+  "description": "A store that needs a load or a division (`M2C_FIELD(p, u8 *, 0x20) = (u8) gSide;`, `M2C_FIELD(p, f32 *, 0x24) = 120.0f / (f32) M2C_FIELD(p, u8 *, 0x22);`) that m2c lists after up to six constant stores to the same record, moved above them. as1 puts the constants, which need no load, into the wait for the loaded value, and m2c writes the stores in the order they end up. m2c_constant_stores_below_converted_stores is the same for a run that opens an arm of halfword stores from floats. Case: a 367-instruction N64 stage set-up method (ido-5.3 -O2 -mips2 -G 0 -non_shared), twice, one step from m2c's untouched draft to 0: 2364 -> 1589.",
+  "families": [
+    "m2c_loaded_store_above_constant_stores",
+    "m2c_loaded_store_above_constant_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*M2C_FIELD\\((?P<p>\\w+), \\w+ \\*, \\w+\\) = -?\\d[\\w.]*;\\n(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:-?\\d[\\w.]*);\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:-?\\d[\\w.]*);\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:-?\\d[\\w.]*);\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:-?\\d[\\w.]*);\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:-?\\d[\\w.]*);\\n)?)(?P<s>[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:\\(\\w+\\) )?(?:[A-Za-z_]\\w*|\\((?:\\([^()\\n]*\\) *)?-?\\d[\\w.]* / [^;\\n]*\\));\\n)",
+      "replace": "{s}{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_loaded_store_above_constant_stores",
+    "each": {
+      "family": "m2c_loaded_store_above_constant_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

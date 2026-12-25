@@ -349,6 +349,41 @@ pub fn runs_min(clean: &[char], start: usize, end: usize, minimum: usize) -> R<V
     Ok(runs.into_iter().filter(|r| r.len() >= minimum).collect())
 }
 
+/// The members and constant elements of a local record or array, each read as a variable of its own, so that stores to
+/// different ones may pass each other. Only for a local that, up to the end of the run, is never used whole or has its
+/// address taken: then nothing else can reach its storage.
+fn split_aggregates(read: &mut [Text], before: &[char]) {
+    let member = re(&format!(r"(?<![\w.>&])({IDENT})\s*(?:\.\s*({IDENT})|\[\s*(\d+|0[xX][0-9a-fA-F]+)\s*\])"));
+    let mut names: BTreeSet<Text> = BTreeSet::new();
+    for text in read.iter() {
+        for m in member.find_all(text) {
+            names.insert(g(text, &m, 1).to_vec());
+        }
+    }
+    for name in names {
+        let x = st(&name);
+        let declaration = re(&format!(r"[;{{]\s*(?:struct\s+)?{IDENT}\s+{x}\s*(?:\[[^\]]*\])?\s*;"));
+        let Some(declared) = declaration.search(before, 0) else { continue };
+        // what is between the declaration and the run, and what the run does outside its calls: a call that takes the
+        // address is never slid across anyway
+        let mut rest: Text = before[declared[1].unwrap()..].to_vec();
+        for text in read.iter().filter(|t| call_re().search(t, 0).is_none()) {
+            rest.push(' ');
+            rest.extend_from_slice(text);
+        }
+        if re(&format!(r"&\s*\(?\s*{x}\b|(?<![\w.>]){x}\b(?!\s*[.\[])")).search(&rest, 0).is_some() {
+            continue;
+        }
+        let one = re(&format!(r"(?<![\w.>]){x}\s*(?:\.\s*({IDENT})|\[\s*(\d+|0[xX][0-9a-fA-F]+)\s*\])"));
+        for text in read.iter_mut() {
+            *text = sub_with(&one, text, |t, m| {
+                let part = if m[2].is_some() { g(t, m, 1) } else { g(t, m, 2) };
+                cs(&format!("{x}__part_{}", st(part)))
+            });
+        }
+    }
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let safe = locals_of(&part);
@@ -364,8 +399,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(Strin
                 None => t.clone(),
             });
         }
+        let plain = read.clone();
+        split_aggregates(&mut read, &part.clean[part.opening..run[0].0]);
         for index in 0..texts.len() {
-            for step in 1..=REACH {
+            // a store to a member often has the whole record's initialisation to cross
+            let reach = if plain[index] != read[index] { REACH * 2 } else { REACH };
+            for step in 1..=reach {
                 for sign in [1i64, -1] {
                     let target = index as i64 + sign * step as i64;
                     if target < 0 || target >= texts.len() as i64 {
@@ -432,6 +471,15 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod bare_block_tests {
     use super::*;
+
+    #[test]
+    fn slides_member_stores_of_a_local_record_that_nothing_else_reaches() {
+        let source = cs("void f(void) {\n    Cfg cfg;\n    cfg.a = 1;\n    cfg.b = 2;\n    cfg.c = 3;\n    g(&cfg);\n}\n");
+        let got = variants(&source, &cs("f"), &[]).unwrap();
+        assert!(got.iter().any(|(_, t)| st(t).contains("cfg.c = 3;\n    cfg.a = 1;")), "{}", got.len());
+        let aliased = cs("void f(void) {\n    Cfg cfg;\n    p = &cfg;\n    cfg.a = 1;\n    M2C_FIELD(p, s32 *, 0) = 2;\n    cfg.c = 3;\n}\n");
+        assert!(variants(&aliased, &cs("f"), &[]).unwrap().iter().all(|(_, t)| !st(t).contains("cfg.c = 3;\n    cfg.a")));
+    }
 
     #[test]
     fn never_slides_a_statement_across_a_bare_block() {

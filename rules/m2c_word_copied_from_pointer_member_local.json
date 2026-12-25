@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_word_copied_from_pointer_member_local",
+  "description": "A word copied from the record a pointer member points at into the member's own record, `M2C_FIELD(arg0, s32 *, 0x5B38) = (s32) M2C_FIELD(M2C_FIELD(arg0, M2C_UNK **, 0x5B34), s32 *, 0x7168);`, whose pointer the target holds in $v0: it was read into a local first. IDO gives an unnamed base a $tN and a local $v0. record_pointer_member_store_local does it for constant stores through the pointer and declares the same local, so run it first: this rule reuses its `__base`. Case: a 367-instruction N64 stage set-up method (ido-5.3 -O2 -mips2 -G 0 -non_shared), a step from m2c's untouched draft to 0, 2649 -> 2364.",
+  "families": [
+    "m2c_word_copied_from_pointer_member_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<o>\\w+), (?P<t>\\w+ \\*), (?P<k>0x[0-9A-F]+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P<p>M2C_FIELD\\((?P=o), \\w+ \\*\\*, (?P<m>0x[0-9A-F]+)\\)), (?P<u>\\w+ \\*), (?P<q>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, {m}\\(\\$\\w+\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?lw \\$\\w+, {q}\\(\\$v0\\)$"
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*__base;"
+          }
+        }
+      ],
+      "replace": "{i}__base = {p};\n{i}M2C_FIELD({o}, {t}, {k}) = M2C_FIELD(__base, {u}, {q});"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_copied_from_pointer_member_local"
+  }
+}

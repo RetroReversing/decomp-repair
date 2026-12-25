@@ -1,0 +1,28 @@
+{
+ "schema": 1,
+ "id": "m2c_same_member_temp_and_var_one_local",
+ "description": "m2c's `temp_a1` and `var_a1`, one register's two names for the same member, `temp_a1 = M2C_FIELD(p, u8 *, 0x18);` in one arm and `var_a1 = M2C_FIELD(p, u8 *, 0x18);` in another, as one local: IDO -O2 gives a source variable one register, and a local of its own for the first value lands in another. Two different values that only share the register are left alone (merged, 7 of 11 sampled drafts got worse), and so are names where either name is read after the other was set, as they would be alive together. m2c_suffixed_webs_one_local merges the numbered names only. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1259 -> 964: the count of the object's old parts, read in two arms.",
+ "families": [
+  "m2c_same_member_temp_and_var_one_local"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 121,
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<y>[su](?:8|16|32)) temp_(?P<r>[a-z]\\d);\\n(?=[\\s\\S]*\\btemp_(?P=r) = (?P<e>M2C_FIELD\\([^;\\n]+\\));[\\s\\S]*\\bvar_(?P=r) = (?P=e);)(?=[^{}]*?^[ \\t]*(?P=y) var_(?P=r);\\n)(?![\\s\\S]*\\bvar_(?P=r) [-+*/|&^]?= [^;]*;(?:(?!\\btemp_(?P=r) = )[\\s\\S])*?\\btemp_(?P=r)\\b(?! = ))(?![\\s\\S]*\\btemp_(?P=r) [-+*/|&^]?= [^;]*;(?:(?!\\bvar_(?P=r) = )[\\s\\S])*?\\bvar_(?P=r)\\b(?! = ))",
+   "substitute": [
+    {
+     "region": "body",
+     "match": "\\btemp_{r}\\b",
+     "replace": "var_{r}"
+    }
+   ],
+   "replace": ""
+  }
+ ],
+ "children": {
+  "all": "m2c_same_member_temp_and_var_one_local"
+ }
+}

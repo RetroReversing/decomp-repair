@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "fenced_record_address_copy_in_arm",
+  "description": "A nested arm entered on a test of a global record's member, `if (REC.m != 0) { .. REC.a .. f(&REC, ..) .. }` (m2c: `if (M2C_FIELD(&REC, s32 *, 4) != 0) { .. }`), where the target copies the record's address into a second saved register in that test's delay slot and reads the arm through the copy (`lw $v0, 0x4($s0); beqz $v0, ..; addu $s2, $s0, $zero; lw $v1, 0x30($s2)`): the arm takes the address in a local of its own behind an empty fence, `do { } while (0); p = &REC;`, and every access of the arm goes through it (`p->a`, `f(p, ..)`). Without the fence cse writes the record's address back in the clean form and nothing changes; m2c's `M2C_FIELD` form judged the same with and without it. The pointer is a fresh local of the record's own type. Both forms are tied to the target by the member's offset, which the typed form has only while the member keeps its offset name (`REC.unk4`); a named member is not offered. Case: a 246-instruction N64 status text builder (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), m2c's draft 296 points nearer, the typed source 375.",
+  "families": [
+    "fenced_record_address_copy_in_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>\\bif \\([^{}\\n;&]*?&(?P<rec>@IDENT@)[^{}\\n;&]*?(?:0x)?(?P<k>[0-9A-Fa-f]+)\\) != 0\\) \\{)(?P<nl>[ \\t]*\\n)(?P<lead>[ \\t]*)(?![ \\t]|do \\{ \\} while \\(0\\);)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<v>\\$\\w+), 0x{k}\\((?P<s>\\$s\\d)\\)\\n(?:[^\\n]+\\n)?b(?:eqz|nez|eq|ne) (?P=v), [^\\n]+\\n(?:move|addu) (?P<c>\\$s\\d), (?P=s)(?:, \\$zero)?$"
+        }
+      ],
+      "declare": "__typeof__({rec}) *__fenced_{rec};",
+      "replace": "{head}{nl}{lead}do { } while (0);\n{lead}__fenced_{rec} = &{rec};\n{lead}",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "&{rec}\\b",
+          "replace": "__fenced_{rec}"
+        }
+      ]
+    },
+    {
+      "match": "(?P<head>\\bif \\((?P<rec>@IDENT@)\\.unk_?(?P<k>[0-9A-Fa-f]+) != 0\\) \\{)(?P<nl>[ \\t]*\\n)(?P<lead>[ \\t]*)(?![ \\t]|do \\{ \\} while \\(0\\);)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<v>\\$\\w+), 0x{k}\\((?P<s>\\$s\\d)\\)\\n(?:[^\\n]+\\n)?b(?:eqz|nez|eq|ne) (?P=v), [^\\n]+\\n(?:move|addu) (?P<c>\\$s\\d), (?P=s)(?:, \\$zero)?$"
+        }
+      ],
+      "declare": "__typeof__({rec}) *__fenced_{rec};",
+      "replace": "{head}{nl}{lead}do { } while (0);\n{lead}__fenced_{rec} = &{rec};\n{lead}",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&])&{rec}\\b(?!\\s*[.\\[])",
+          "replace": "__fenced_{rec}",
+          "optional": true
+        },
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){rec}\\.",
+          "replace": "__fenced_{rec}->"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "fenced_record_address_copy_in_arm",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

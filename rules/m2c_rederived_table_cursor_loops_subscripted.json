@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "m2c_rederived_table_cursor_loops_subscripted",
+  "description": "m2c's loops over a byte table whose cursor it derives again from the counter each time round, back to subscripts. A guarded count-up `if (i < N) { p = i + (&T[0]); do { .. *((u8 *) (((char *) p) + (-1))) .. *((u8 *) p) ..; i += 1; p = i + (&T[0]); } while (i < N); }` becomes `for (; i < N; i++) { .. T[i - 1] .. T[i] .. }`, a leading `x = p[-1]; x += i;` written as the one statement `x = T[i - 1] + i;` (split it judged 110 where the joined one gave 15, later in the chain); a countdown `do { a = j + (&T[0]); k = j + 1; b = k + (&T[0]); .. *a .. *b ..; } while (j > 0);` with `u8 *a, *b` loses its cursors, `T[j]` and `T[j + 1]`. Both loops go in one child, either alone when only one is there, and the table the cursors read as `u8` is declared so (`extern signed char T[];` -> `extern u8 T[];`), since a subscript reads with the table's own sign. m2c writes GCC's strength-reduced induction variables back as pointer locals; the source indexed the table. Case: a 71-instruction N64 slot table rebuild (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 105 -> 90, then paired_integer_lifetimes 15 (the two counters as one local) and temporary_hoist 0.",
+  "families": [
+    "m2c_rederived_table_cursor_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<i>@IDENT@) < (?P<n>\\w+)\\)\\s*\\{\\s*(?P<p>@IDENT@) = (?P=i) \\+ \\(?&(?P<t>@IDENT@)\\[0\\]\\)?;\\s*do\\s*\\{(?P<body>@BODY@)(?P=i) \\+= 1;\\s*(?P=p) = (?P=i) \\+ \\(?&(?P=t)\\[0\\]\\)?;\\s*\\}\\s*while \\((?P=i) < (?P=n)\\);\\s*\\}",
+      "replace": "{lead}for (; {i} < {n}; {i}++)\n{lead}{{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?P<x>@IDENT@) = \\(?\\*\\s*\\(\\s*\\(\\s*(?:u8|unsigned char)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*char\\s*\\*\\s*\\)\\s*{p}\\s*\\)\\s*\\+\\s*\\(\\s*-1\\s*\\)\\s*\\)\\s*\\)\\)?;\\s*(?P=x) \\+= {i};",
+          "replace": "{x} = {t}[{i} - 1] + {i};",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\(?\\*\\s*\\(\\s*\\(\\s*(?:u8|unsigned char)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*\\(\\s*char\\s*\\*\\s*\\)\\s*{p}\\s*\\)\\s*\\+\\s*\\(\\s*-1\\s*\\)\\s*\\)\\s*\\)\\)?",
+          "replace": "{t}[{i} - 1]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\(?\\*\\s*\\(\\s*\\(\\s*(?:u8|unsigned char)\\s*\\*\\s*\\)\\s*{p}\\s*\\)\\)?",
+          "replace": "{t}[{i}]"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)do\\s*\\{\\s*(?P<a>@IDENT@) = (?P<j>@IDENT@) \\+ \\(?&(?P<t>@IDENT@)\\[0\\]\\)?;\\s*(?P<k>@IDENT@) = (?P=j) \\+ 1;\\s*(?P<b>@IDENT@) = (?P=k) \\+ \\(?&(?P=t)\\[0\\]\\)?;(?P<body2>@BODY@)\\}\\s*while \\((?P=j) > 0\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "{lead2}do\n{lead2}{{body2}}\n{lead2}while ({j} > 0);",
+      "substitute": [
+        {
+          "group": "body2",
+          "match": "\\(?\\*\\s*{a}\\b\\)?",
+          "replace": "{t}[{j}]"
+        },
+        {
+          "group": "body2",
+          "match": "\\(?\\*\\s*{b}\\b\\)?",
+          "replace": "{t}[{j} + 1]"
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "b"
+      ],
+      "drop_unused": [
+        "a",
+        "b",
+        "k"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*extern[ \\t]+)(?:signed char|char|s8)(?P<sp>[ \\t]+)@SAME:t@(?=[ \\t]*\\[)",
+      "replace": "{h}u8{sp}{same:t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_rederived_table_cursor_loops"
+  }
+}

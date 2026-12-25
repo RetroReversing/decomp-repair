@@ -1,0 +1,49 @@
+{
+ "schema": 1,
+ "id": "m2c_member_halfword_list_goto_scan_for",
+ "description": "m2c's goto loop over a list of halfword ids a member points at, left as soon as an id fails a test: `c = 0; if ((s32) N > 0) { o = 0; L: id = *(s32 *)(M2C_FIELD(p, s32 *, K) + o); if (x < (s32) id) { c += 1; o += 2; BODY if (c < (s32) N) { goto L; } } }`, written `for (c = 0; c < N; c++) { id = M2C_FIELD(p, u16 **, K)[c]; if (!(x < (s32) id)) { break; } BODY }`. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+ "families": [
+  "m2c_member_halfword_list_goto_scan_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "lhu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = 0;\\n\\s*if \\((?:\\(s32\\) )?(?P<n>M2C_FIELD\\(&?@IDENT@, u16 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) > 0\\) \\{\\s*(?P<o>@IDENT@) = 0;\\s*(?P<L>@IDENT@):\\n(?P<i>[ \\t]*)(?P<t>@IDENT@) = \\*\\((?:s32|u16) \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P=o)\\);\\s*if \\((?P<q>[^\\n{}]+)\\) \\{\\s*(?P=c) \\+= 1;\\s*(?P=o) \\+= 2;\\n(?P<w>[^{}]*?)[ \\t]*if \\((?P=c) < (?:\\(s32\\) )?(?P=n)\\) \\{\\s*goto (?P=L);\\s*\\}\\s*\\}\\s*\\}\\n",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "u16"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "w",
+      "word": "{o}"
+     }
+    },
+    {
+     "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlhu \\$\\w+, 0x0\\((?P=a)\\)$"
+    }
+   ],
+   "drop_unused": [
+    "o"
+   ],
+   "replace": "{l}for ({c} = 0; {c} < {n}; {c}++) {\n{i}{t} = M2C_FIELD({p}, u16 **, {k})[{c}];\n{i}if (!({q})) {\n{i}    break;\n{i}}\n{w}{l}}\n"
+  }
+ ],
+ "children": {
+  "all": "m2c_member_halfword_list_goto_scan_for",
+  "require_all_sites": true
+ }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_abs_if_else_ternary",
-  "description": "Rewrite m2c's float abs if/else-into-temp followed by an if comparison (`if (E > 0.0f) { v = E; } else { v = -E; } if (v < K) {`) into an inline ternary inside the if condition (`if (((E > 0.0f) ? E : -E) < K) {`). Under IDO 7.1 -O2, holding the abs result in a reused local swaps float registers ($f12 vs $f2) with a live global factor across the block; inlining both sites as ternaries matched func_803142F8 (55 -> 0).",
+  "description": "Rewrite m2c's float abs if/else-into-temp followed by an if comparison (`if (E > 0.0f) { v = E; } else { v = -E; } if (v < K) {`) into an inline ternary inside the if condition (`if (((E > 0.0f) ? E : -E) < K) {`). Under IDO 7.1 -O2, holding the abs result in a reused local swaps float registers ($f12 vs $f2) with a live global factor across the block; inlining both sites as ternaries matched func_803142F8 (55 -> 0). Also with the limit first, `if (K < v) {`, as m2c writes `ABS(x) > K`; case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way to 0.",
   "families": [
     "float_abs_if_else_ternary",
     "float_abs_if_else_ternary_one"
@@ -62,6 +62,28 @@
         }
       ],
       "replace": "{lead}if ((({expr:strip} {cmp} {zero}) ? -{expr:strip} : {expr:strip}) {op} {rhs:strip}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<expr>[^;{}]+?)\\s*(?P<cmp>>=?)\\s*(?P<zero>0(?:\\.0f?)?)\\s*\\)\\s*\\{\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<pos>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=var)\\s*=\\s*-\\s*(?P<neg>[^;{}]+?)\\s*;\\s*\\}\\s*\\n[ \\t]*if\\s*\\(\\s*(?P<rhs>@IDENT@|\\d+\\.\\d*f?)\\s*(?P<op><=?)\\s*(?P=var)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "pos",
+            "of": [
+              "expr"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "neg",
+            "of": [
+              "expr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({rhs} {op} (({expr:strip} {cmp} {zero}) ? {expr:strip} : -{expr:strip})) {"
     }
   ],
   "children": {

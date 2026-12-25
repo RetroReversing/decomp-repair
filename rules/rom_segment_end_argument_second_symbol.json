@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "rom_segment_end_argument_second_symbol",
+  "description": "A ROM address symbol that is the end of one segment in a size (`size = D_B8A390 - D_B82BC0;`) and then passed to a call as the start of the next (`alBnkfNew(ctl, D_B8A390);`): the game had two linker symbols at one address, so the target builds the address again for the call instead of keeping the one the difference used. The argument is written with a second name for the same address, `D_00B8A390` (the judge resolves any address-shaped name), declared like the first. Case: a 339-instruction N64 audio initialisation (KMC GCC 2.7.2 -G0 -mips3 -O2), two such arguments: 2421 -> 0.",
+  "families": ["rom_segment_end_argument_second_symbol", "rom_segment_end_argument_second_symbol_one"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<pre>[(,][ \\t]*)(?P<s>D_(?P<h>[0-9A-F]{6}))(?P<post>[ \\t]*[,)])",
+      "where": [
+        {"declared_as": {"group": "s", "type": "(?P<t>\\w+) \\[\\]"}},
+        {"body_before": {"has": "=[ \\t]*{s}[ \\t]*-[ \\t]*D_[0-9A-F]{6,8}[ \\t]*;"}}
+      ],
+      "replace": "{pre}D_00{h}{post}",
+      "declare_above": "extern {type_of:t} D_00{h}[];"
+    }
+  ],
+  "children": {
+    "all": "rom_segment_end_argument_second_symbol",
+    "each": {"family": "rom_segment_end_argument_second_symbol_one", "when_sites_over": 1, "max": 4}
+  }
+}

@@ -1,6 +1,8 @@
 //! global_offset_symbol.py: a field read through a global's address and an offset, written as the global the game
-//! declared at that address (the inverse of `global_read_via_base`).
+//! declared at that address (the inverse of `global_read_via_base`). A base that has been renamed is
+//! `global_offset_renamed`'s.
 use super::csource::sub;
+use super::global_offset_renamed::volatile_read;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, re, re_m};
 use super::{cs, rx};
@@ -186,6 +188,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
                 edits.push((p, p, r));
             }
             result.push((FAMILY.to_string(), edit(source, &edits)));
+            // `lbu; sll; sra` off a symbol: only a volatile byte keeps its sign extension apart from the load.
+            if let Some(p) = point.filter(|_| choice.iter().all(|&(a, _)| volatile_read(clean, a, kind))) {
+                let mut with = edits.clone();
+                for e in with.iter_mut().filter(|e| e.0 == p && e.1 == p) {
+                    e.2.splice("extern ".len().."extern ".len(), "volatile ".chars());
+                }
+                result.push((FAMILY.to_string(), edit(source, &with)));
+            }
         }
     }
     result.truncate(LIMIT);

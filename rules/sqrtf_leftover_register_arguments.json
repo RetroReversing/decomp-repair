@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sqrtf_leftover_register_arguments",
-  "description": "Arguments m2c gives `sqrtf` beside its one float, `sqrtf(x * x + y * y, temp_fa1, arg0)`: registers still holding a value at the call, which it takes for arguments because the callee is declared with none. They go, and the prototype becomes `f32 sqrtf(f32);` in the same child: without it C passes the argument as a double. call_site_prototype and float_prototype want every call to agree on the count. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), two of three calls: m2c's untouched draft 15938 -> 9669, and on to 0 with the rules of the same pull request.",
+  "description": "Arguments m2c gives `sqrtf` beside its one float, `sqrtf(x * x + y * y, temp_fa1, arg0)`: registers still holding a value at the call, which it takes for arguments because the callee is declared with none. They go, and the prototype becomes `f32 sqrtf(f32);` in the same child: without it C passes the argument as a double. call_site_prototype and float_prototype want every call to agree on the count. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), two of three calls: m2c's untouched draft 15938 -> 9669, and on to 0 with the rules of the same pull request. The prototype may already name the extra floats (`f32 sqrtf(f32, f32);`, m2c's own guess from the call). On a 76083-scoring ribbon drawer's draft whose prototype has two floats: 76083 -> 74643.",
   "families": [
     "sqrtf_leftover_register_arguments"
   ],
@@ -23,7 +23,7 @@
     },
     {
       "in": "declarations",
-      "match": "\\b(?P<t>f32|float)[ \\t]+sqrtf\\([ \\t]*\\);",
+      "match": "\\b(?P<t>f32|float)[ \\t]+sqrtf\\((?:[ \\t]*|(?P=t), [^()\\n;]*)\\);",
       "replace": "{t} sqrtf({t});"
     }
   ],

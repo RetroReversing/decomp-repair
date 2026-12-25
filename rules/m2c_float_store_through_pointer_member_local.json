@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_float_store_through_pointer_member_local",
+  "description": "A float constant stored through a pointer member, `M2C_FIELD(M2C_FIELD(arg0, M2C_UNK **, 0x5B34), f32 *, 0x7160) = 3.0f;`, whose pointer the target holds in $v0: read into a local first, the load and the store on ONE source line (as1 orders what is ready together by line number). record_pointer_member_store_local does it for integer constants and declares the local this rule reuses, `__base`, so it comes after that one. Case: a 367-instruction N64 stage set-up method (ido-5.3 -O2 -mips2 -G 0 -non_shared), a step from m2c's untouched draft to 0, 1589 -> 1553.",
+  "families": [
+    "m2c_float_store_through_pointer_member_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<p>M2C_FIELD\\(\\w+, \\w+ \\*\\*, (?P<m>0x[0-9A-F]+)\\)), f32 \\*, (?P<k>0x[0-9A-F]+)\\) = (?P<v>-?\\d+\\.\\d+f);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, {m}\\(\\$\\w+\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?swc1 \\$f\\w+, {k}\\(\\$v0\\)$"
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*__base;"
+          }
+        }
+      ],
+      "replace": "{i}__base = {p}; M2C_FIELD(__base, f32 *, {k}) = {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_store_through_pointer_member_local"
+  }
+}

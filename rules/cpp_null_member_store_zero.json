@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "cpp_null_member_store_zero",
+  "description": "`M2C_FIELD(p, M2C_UNK **, 0xDC) = NULL;` in a unit already written as C++ (it has a class with virtual methods): NCC refuses a `void *` there, a plain 0 compiles. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; without it the draft does not compile as C++.",
+  "families": [
+    "cpp_null_member_store_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<vs>struct __Virtual\\w*)(?= \\{)",
+      "present": true,
+      "required": true,
+      "replace": "{vs}"
+    },
+    {
+      "match": "(?P<a>\\bM2C_FIELD\\([^;=\\n]*, \\w+ \\*\\*, \\w+\\) = )NULL;",
+      "replace": "{a}0;"
+    }
+  ],
+  "children": {
+    "all": "cpp_null_member_store_zero"
+  }
+}

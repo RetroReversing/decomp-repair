@@ -14,7 +14,7 @@
       "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>@IDENT@@PARENS@);\\n(?P<l2>[ \\t]*)(?P<m>M2C_FIELD@PARENS@|@PARENS@(?:->@IDENT@)?\\[[^;{}=\\n\\]]+\\]|@IDENT@->@IDENT@(?:\\[@IDENT@\\])?) = (?P=t);\\n(?P<l3>[ \\t]*)(?P<g>@IDENT@\\((?:\\([us]?\\w+ ?\\**\\) ?)?)(?P=t)(?P<rest>[,)][^;{}\\n]*;\\n)(?![\\s\\S]*(?<![\\w.>])(?P=t)\\b)",
       "where": [
         {
-          "asm_matches": "^sw \\$v0, [^\\n]+\\n(?:(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?jal [^\\n]+\\n(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?$|(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?\\njal )"
+          "asm_matches": "^sw \\$v0, [^\\n]+\\n(?:(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?jal [^\\n]+\\n(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?$|(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?\\njal )|^sw \\$v0, (?!\\w+\\(\\$sp\\))[^\\n]+\\n(?:(?!\\bjal\\b)[\\s\\S])*?^(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?$"
         },
         {
           "group_lacks": {

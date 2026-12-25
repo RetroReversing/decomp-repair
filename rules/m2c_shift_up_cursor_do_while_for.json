@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "m2c_shift_up_cursor_do_while_for",
+  "description": "m2c's draft of the loop that opens a place in a byte table, `for (j = G; j > i; j--) { T[j] = T[j - 1]; }`: the count in a local from before the full-table test, a cursor at its end, and the element below read and stored through the cursor, `n = G; if (n == K) { .. } p = &(&T)[n]; if (i < n) { do { x = M2C_FIELD(p, u8 *, -1); p -= 1; M2C_FIELD(p, u8 *, 1) = x; } while ((u32) &(&T)[i] < (u32) p); }`. The target loads the count again where the full-table arm joins, so the local is not the program's: every read is the global's, the third argument m2c gave the format call in that arm (the count still in `$a2`) goes (so does one passed on after the loop to a call whose block writes no `$a2`), and the cursor is the counter. Case: a 339-instruction N64 sound playlist insert (exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 9349 -> 0 with its companions of the same pull request.",
+  "families": [
+    "m2c_shift_up_cursor_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>temp_\\w+) = (?P<g>@IDENT@);\\n(?=[ \\t]*if \\((?P=n) == )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\nlw (?P<r>\\$\\w+), [^\\n]*\\n(?:\\.L\\w+:?\\n)?slt \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "n"
+      ],
+      "drop_unused": [
+        "n"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = &(?P<t>\\(&@IDENT@\\)|@IDENT@)\\[@SAME:n@\\];\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<i>@IDENT@) < @SAME:n@\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<x>temp_\\w+) = M2C_FIELD\\((?P=v), u8 \\*, -1\\);\\n[ \\t]*(?P=v) -= 1;\\n[ \\t]*M2C_FIELD\\((?P=v), u8 \\*, 1\\) = (?P=x);\\n[ \\t]*\\} while \\(\\(u32\\) &(?P=t)\\[(?P=i)\\] < \\(u32\\) (?P=v)\\);\\n[ \\t]*\\}",
+      "replace": "{l}for ({v} = {same:g}; {v} > {i}; {v}--) {\n{l}    {t}[{v}] = {t}[{v} - 1];\n{l}}",
+      "required": true,
+      "drop_unused": [
+        "x"
+      ]
+    },
+    {
+      "match": "^(?P<a>[ \\t]*@IDENT@\\(&@IDENT@, [^;{}\\n]*)@SAME:n@(?P<b>[^;{}\\n]*), \\(u8\\) @SAME:n@\\);",
+      "replace": "{a}{same:g}{b});"
+    },
+    {
+      "match": "^(?P<a2>[ \\t]*(?P<f2>@IDENT@)\\(&(?P<fmt>@IDENT@), [^,;{}\\n]+), \\(u8\\) @SAME:n@\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\({fmt}\\)\\n(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?jal {f2}\\n(?![^\\n]*\\$a[23])[^\\n]*$"
+        }
+      ],
+      "replace": "{a2});"
+    },
+    {
+      "match": "(?<![\\w*] )(?<![\\w*])(?:\\(u8\\) )?@SAME:n@\\b(?! =[^=])",
+      "replace": "{same:g}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)u8 \\*@SAME:v@;",
+      "replace": "{d}s32 {same:v};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_shift_up_cursor_do_while_for"
+  }
+}

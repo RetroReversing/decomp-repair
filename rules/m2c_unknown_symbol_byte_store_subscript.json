@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_symbol_byte_store_subscript",
+  "description": "A byte stored in a table through a symbol m2c could not type, `*(&D_80123456 + i) = x;` with `extern M2C_UNK D_80123456;`, written as the byte element it is, `((u8 *) &D_80123456)[i] = x;`. m2c's form stores a word and scales the index by four; the target adds the index unscaled to the symbol's address and stores with `sb` (through a register that holds the address, or `lui $at; addu $at, $at, $i; sb $v, %lo(D)($at)`), which the guard asks for. m2c_unknown_symbol_byte_subscript is the same for reads. Case: a 339-instruction N64 sound playlist insert (exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 9349 -> 0 with its companions of the same pull request.",
+  "families": [
+    "m2c_unknown_symbol_byte_store_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>(?:[^()=;\\n]|@PARENS@)+)\\)(?= = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)$(?:[\\s\\S]*?)^addu (?P<t>\\$\\w+), (?P=r), \\$\\w+\\n(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?sb \\$\\w+, 0x0\\((?P=t)\\)$"
+        }
+      ],
+      "replace": "((u8 *) &{g})[{i}]"
+    },
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>(?:[^()=;\\n]|@PARENS@)+)\\)(?= = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\n(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?:j|b)[^\\n]*\\n)?sb \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "((u8 *) &{g})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_symbol_byte_store_subscript"
+  }
+}

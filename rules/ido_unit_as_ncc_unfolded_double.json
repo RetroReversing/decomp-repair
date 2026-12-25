@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_unit_as_ncc_unfolded_double",
-  "description": "A C draft written as valid C++ for IDO's C++ front end (NCC): its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, a call's result cast to its pointer local's type. IDO's C front end folds `2.0f * x` to `x + x` (`add.s`), NCC keeps the product, so a target that multiplies by a 2.0 it loaded (`lui $at, 0x4000; mtc1 $at, $f24; ..; mul.s $f20, $f24, $f18`) where the C has a literal `2.0f *` may be C++. The same for a product of two literals, `1.0f * 255.0f`, which m2c writes only where the target multiplies a loaded 1.0 by a loaded 255.0: an inline function's float parameter, given 1.0. Or of a literal and a local m2c sets to a constant, `50.0f * var_f`, where the target multiplies a constant built with `mtc1` by a rodata word loaded on the line before: two constant locals. A `void *` parameter copied to a typed cursor gets its cast too, and so does an address `t = arg0 + 0x2C;` of a byte pointer set to another pointer type. Useful under an ido-*-ncc profile, where m2c's draft otherwise does not compile; the C compiler refuses the child. unit_as_cplusplus is the same rewrite for another sign (SN GCC 2.8.1, an address kept in a saved register) and adds no casts. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft from no compile to 5372, then 0 with its companions. And a 144-instruction colour setter with `1.0f * 255.0f`: no compile -> 19305, then 0 with m2c_scaled_colour_quad_inline_setter and its companions. A third sign is the dispatch: nine or more `beq` tests of one register in a row, whatever their order, which m2c writes as a ladder `if (v != 1) { if (v != 2) { ..` nine deep. IDO's C front end gives nine labels a jump table or a compare tree (`slti; bnez`), NCC tests them one after another. A byte pointer copied to a local of another pointer type gets its cast as well, and `f(p + 4, &sp2C)` with p a byte pointer the type of the frame value beside it. Case: a 229-instruction N64 stage event handler (18 cases, ido-7.1-ncc): no compile -> 13239, then 0 with embedded_if_tree_switch, ido_byte_flag_one_store_unsigned, switch_chain_empty_case_between, m2c_slot_copy_temp_reads and m2c_address_only_frame_matrix_slots. A fifth: `1.0f * temp_f`, a float local multiplied by a loaded 1.0, which IDO's C front end drops. Case: a 274-instruction N64 wingman mover (the same profile): no compile -> 12665, then 0 with cpp_vtable_slot_calls_as_virtual and the companions of its pull request. A further sign: the draft already calls virtual methods (cpp_vtable_slot_calls_as_virtual has written `((__Virtual_V *) o)->vN(..)`), and the target has the table's `lh; lw $t9; jalr $t9`. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change. Another: one part of a record under two cursors, the part and the matrix inside it, `f(r, m); M2C_FIELD(q, s8 *, 0xAC) = 1;`, where the target copies the part's address to a register of its own before the call and stores the byte through the copy after it (`or $s1, $s3, $zero; .. jal; .. sb $s6, 0xAC($s1)`): the `this` of an inlined method. Case: a 258-instruction N64 per-frame update of an effect object (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): no compile -> 15116, then 0 with the other rules of this change. One more sign: two members past 0x7FFF of one record, each read through its own `addiu $r, $b, 0x7FFF; lw $t, 0x14CD($r)`, where IDO's C front end shares one base. Case: two 90-instruction N64 object set-ups (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): their drafts do not compile as C++ without it, and end at 0 with companions.",
+  "description": "A C draft written as valid C++ for IDO's C++ front end (NCC): its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, a call's result cast to its pointer local's type. IDO's C front end folds `2.0f * x` to `x + x` (`add.s`), NCC keeps the product, so a target that multiplies by a 2.0 it loaded (`lui $at, 0x4000; mtc1 $at, $f24; ..; mul.s $f20, $f24, $f18`) where the C has a literal `2.0f *` may be C++. The same for a product of two literals, `1.0f * 255.0f`, which m2c writes only where the target multiplies a loaded 1.0 by a loaded 255.0: an inline function's float parameter, given 1.0. Or of a literal and a local m2c sets to a constant, `50.0f * var_f`, where the target multiplies a constant built with `mtc1` by a rodata word loaded on the line before: two constant locals. A `void *` parameter copied to a typed cursor gets its cast too, and so does an address `t = arg0 + 0x2C;` of a byte pointer set to another pointer type. Useful under an ido-*-ncc profile, where m2c's draft otherwise does not compile; the C compiler refuses the child. unit_as_cplusplus is the same rewrite for another sign (SN GCC 2.8.1, an address kept in a saved register) and adds no casts. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft from no compile to 5372, then 0 with its companions. And a 144-instruction colour setter with `1.0f * 255.0f`: no compile -> 19305, then 0 with m2c_scaled_colour_quad_inline_setter and its companions. A third sign is the dispatch: nine or more `beq` tests of one register in a row, whatever their order, which m2c writes as a ladder `if (v != 1) { if (v != 2) { ..` nine deep. IDO's C front end gives nine labels a jump table or a compare tree (`slti; bnez`), NCC tests them one after another. A byte pointer copied to a local of another pointer type gets its cast as well, and `f(p + 4, &sp2C)` with p a byte pointer the type of the frame value beside it. Case: a 229-instruction N64 stage event handler (18 cases, ido-7.1-ncc): no compile -> 13239, then 0 with embedded_if_tree_switch, ido_byte_flag_one_store_unsigned, switch_chain_empty_case_between, m2c_slot_copy_temp_reads and m2c_address_only_frame_matrix_slots. A fifth: `1.0f * temp_f`, a float local multiplied by a loaded 1.0, which IDO's C front end drops. Case: a 274-instruction N64 wingman mover (the same profile): no compile -> 12665, then 0 with cpp_vtable_slot_calls_as_virtual and the companions of its pull request. A further sign: the draft already calls virtual methods (cpp_vtable_slot_calls_as_virtual has written `((__Virtual_V *) o)->vN(..)`), and the target has the table's `lh; lw $t9; jalr $t9`. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change. Another: one part of a record under two cursors, the part and the matrix inside it, `f(r, m); M2C_FIELD(q, s8 *, 0xAC) = 1;`, where the target copies the part's address to a register of its own before the call and stores the byte through the copy after it (`or $s1, $s3, $zero; .. jal; .. sb $s6, 0xAC($s1)`): the `this` of an inlined method. Case: a 258-instruction N64 per-frame update of an effect object (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): no compile -> 15116, then 0 with the other rules of this change. One more sign: two members past 0x7FFF of one record, each read through its own `addiu $r, $b, 0x7FFF; lw $t, 0x14CD($r)`, where IDO's C front end shares one base. Case: two 90-instruction N64 object set-ups (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): their drafts do not compile as C++ without it, and end at 0 with companions. A further sign: the element after the one just read, through an address of its own, `lwc1 $ft0, 0x4($v0); addiu $a0, $v0, 0xC; lwc1 $ft2, 0x4($a0)`, which m2c writes `M2C_FIELD((p + 0xC), f32 *, 4)`: an inline `operator[]` that returns a reference. A word member plus an offset kept in a pointer, `p = M2C_FIELD(o, s32 *, K) + i * 4;`, gets its cast. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): no compile -> 47388, then to 0 with the companions of its pull request.",
   "families": [
     "ido_unit_as_ncc_unfolded_double"
   ],
@@ -24,7 +24,7 @@
       "replace": "extern \"C\" {type}",
       "where": [
         {
-          "asm_matches": "^lui \\$at, \\(0x(?:40000000|3F800000) >> 16\\)\\n(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?mtc1 \\$at, (?P<two>\\$f\\w+)\\n(?:(?!^mtc1 \\$(?:\\w\\w|zero) (?P=two)$)[\\s\\S])*?^mul\\.s \\$f\\w+, (?:(?P=two), \\$f\\w+|\\$f\\w+, (?P=two))$|^mtc1 \\$at, (?P<k>\\$f\\w+)\\n(?:(?!^jal |^mtc1 \\$(?:\\w\\w|zero), (?P=k)$)[\\s\\S])*?^lwc1 (?P<c>\\$f\\w+), %lo\\(\\w+\\)\\(\\$at\\)\\nmul\\.s \\$f\\w+, (?P=k), (?P=c)$|^beq (?P<sel>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n|^lh \\$\\w+, 0x[0-9A-F]+\\((?P<vt>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jalr \\$t9$|^or (?P<th>\\$s\\d), \\$s\\d, \\$zero$(?:(?!^jr )[\\s\\S])*?^jal [^\\n]*\\n(?:(?!^(?:jal|jr) )[\\s\\S])*?^sb \\$\\w+, 0x\\w+\\((?P=th)\\)$|^addiu (?P<fa>\\$\\w+), (?P<far>\\$\\w+), 0x7FFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l(?:w|hu?|bu?) \\$\\w+, 0x[0-9A-F]+\\((?P=fa)\\)$[\\s\\S]*?^addiu (?P<fb>\\$\\w+), (?P=far), 0x7FFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l(?:w|hu?|bu?) \\$\\w+, 0x[0-9A-F]+\\((?P=fb)\\)$"
+          "asm_matches": "^lui \\$at, \\(0x(?:40000000|3F800000) >> 16\\)\\n(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?mtc1 \\$at, (?P<two>\\$f\\w+)\\n(?:(?!^mtc1 \\$(?:\\w\\w|zero) (?P=two)$)[\\s\\S])*?^mul\\.s \\$f\\w+, (?:(?P=two), \\$f\\w+|\\$f\\w+, (?P=two))$|^mtc1 \\$at, (?P<k>\\$f\\w+)\\n(?:(?!^jal |^mtc1 \\$(?:\\w\\w|zero), (?P=k)$)[\\s\\S])*?^lwc1 (?P<c>\\$f\\w+), %lo\\(\\w+\\)\\(\\$at\\)\\nmul\\.s \\$f\\w+, (?P=k), (?P=c)$|^beq (?P<sel>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n[^\\n]*\\n(?:(?!b)[^\\n]*\\n)?(?:(?!b)[^\\n]*\\n)?beq (?P=sel), \\$\\w+, \\S+\\n|^lh \\$\\w+, 0x[0-9A-F]+\\((?P<vt>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jalr \\$t9$|^or (?P<th>\\$s\\d), \\$s\\d, \\$zero$(?:(?!^jr )[\\s\\S])*?^jal [^\\n]*\\n(?:(?!^(?:jal|jr) )[\\s\\S])*?^sb \\$\\w+, 0x\\w+\\((?P=th)\\)$|^addiu (?P<fa>\\$\\w+), (?P<far>\\$\\w+), 0x7FFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l(?:w|hu?|bu?) \\$\\w+, 0x[0-9A-F]+\\((?P=fa)\\)$[\\s\\S]*?^addiu (?P<fb>\\$\\w+), (?P=far), 0x7FFF\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l(?:w|hu?|bu?) \\$\\w+, 0x[0-9A-F]+\\((?P=fb)\\)$|^lwc1 \\$f\\w+, (?P<ek>0x[48])\\((?P<eb>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?addiu (?P<en>\\$\\w+), (?P=eb), 0x\\w+\\n(?:[^\\n]*\\n)?lwc1 \\$f\\w+, (?P=ek)\\((?P=en)\\)$"
         }
       ]
     },
@@ -41,7 +41,7 @@
       "replace": "extern \"C\" {type}{fn}({args});"
     },
     {
-      "match": "(?P<two>(?<![\\w.])2\\.0f \\* |\\* 2\\.0f\\b|(?<![\\w.])1\\.0f \\* \\d+\\.\\d+f\\b|(?<![\\w.])1\\.0f \\* (?:temp|var)_f\\w+|(?<![\\w.])\\d+\\.\\d+f \\* var_f\\w+|if \\((?P<sel>@IDENT@) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*|\\(\\(__Virtual\\w* \\*\\) |(?P<pq>\\w+) = (?P<pb>\\w+) \\+ 0x[0-9A-F]+;(?=\\n[ \\t]*(?P<pr>\\w+) = (?P=pb) \\+ 0x[0-9A-F]+;\\n[\\s\\S]*?\\b\\w+\\((?P=pr), &?sp[0-9A-F]+\\);\\n(?:[ \\t]*\\w+ \\+= \\w+;\\n)?[ \\t]*M2C_FIELD\\((?P=pq), [su]8 \\*, 0x[0-9A-F]+\\) = 1;)|\\bM2C_FIELD\\(\\w+, [\\w ]+\\*+, 0x[89A-F][0-9A-F]{3}\\))",
+      "match": "(?P<two>(?<!\\w)M2C_FIELD\\(\\(\\w+ \\+ (?:0x[0-9A-F]+|\\d+)\\), f32 \\*, [48]\\)|(?<![\\w.])2\\.0f \\* |\\* 2\\.0f\\b|(?<![\\w.])1\\.0f \\* \\d+\\.\\d+f\\b|(?<![\\w.])1\\.0f \\* (?:temp|var)_f\\w+|(?<![\\w.])\\d+\\.\\d+f \\* var_f\\w+|if \\((?P<sel>@IDENT@) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*if \\((?P=sel) != \\w+\\) \\{\\s*|\\(\\(__Virtual\\w* \\*\\) |(?P<pq>\\w+) = (?P<pb>\\w+) \\+ 0x[0-9A-F]+;(?=\\n[ \\t]*(?P<pr>\\w+) = (?P=pb) \\+ 0x[0-9A-F]+;\\n[\\s\\S]*?\\b\\w+\\((?P=pr), &?sp[0-9A-F]+\\);\\n(?:[ \\t]*\\w+ \\+= \\w+;\\n)?[ \\t]*M2C_FIELD\\((?P=pq), [su]8 \\*, 0x[0-9A-F]+\\) = 1;)|\\bM2C_FIELD\\(\\w+, [\\w ]+\\*+, 0x[89A-F][0-9A-F]{3}\\))",
       "present": true,
       "required": true,
       "replace": "{two}"
@@ -85,32 +85,13 @@
         {
           "declared_as": {
             "group": "p",
-            "type": "void \\*"
+            "type": "(?:void|[us]8) \\*"
           }
         },
         {
           "declared_as": {
             "group": "v",
             "type": "(?P<ty>(?!void\\b)\\w+ \\*)"
-          }
-        }
-      ],
-      "replace": "{lead}{v} = ({type_of:ty}) {p};"
-    },
-    {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<p>@IDENT@);",
-      "companion": true,
-      "where": [
-        {
-          "declared_as": {
-            "group": "p",
-            "type": "[us]8 \\*"
-          }
-        },
-        {
-          "declared_as": {
-            "group": "v",
-            "type": "(?P<ty>(?!void\\b|[us]8 \\*)\\w+ \\*)"
           }
         }
       ],
@@ -134,6 +115,19 @@
         }
       ],
       "replace": "{fn}(({type_of:ty} *) ({p} + {k}), &{m})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>M2C_FIELD\\((?:\\w+), s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) \\+ [^;\\n]+);",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({type_of:ty}) ({e});"
     }
   ],
   "children": {

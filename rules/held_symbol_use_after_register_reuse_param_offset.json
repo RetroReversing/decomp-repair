@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "held_symbol_use_after_register_reuse_param_offset",
+  "description": "A pointer local that holds a symbol's address (`T *held = &rec;`, set where it is declared) stored to a slot after the target has given its saved register a new value: `addiu $sN, $sN, %lo(rec)` early, then `addiu $sN, $sM, K` with `$sM` a parameter's home (`addu $sM, $aI, $zero`), then `sw $sN, off($sp)`. The stored value is the parameter plus K, not the symbol: `slot = held;` becomes `slot = (void *) ((s8 *) argI + K);`, K read from the target. Not the same meaning: the draft carried the wrong value, and the judge decides. Case: a 79-instruction N64 list handler (SN GCC 2.8.1 -G0 -mips3 -O2), where an agent's rewrite had put the held record's address into the list head handed on by address: 385 -> 0.",
+  "families": [
+    "held_symbol_use_after_register_reuse_param_offset",
+    "held_symbol_use_after_register_reuse_param_offset_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]*?[^;{}=\\n!<>+\\-*/%&|^ \\t])[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;(?P<p>(?=@PARAM0@)|)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*\\w[\\w \\t]*\\*[ \\t]*{v} = &\\w+;"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<m>\\$s\\d), \\$a0(?:, \\$zero)?\\n[\\s\\S]*?^addiu (?P<n>\\$s\\d), (?P=n), %lo\\(\\w+\\)\\n[\\s\\S]*?^addiu (?P=n), (?P=m), (?P<k>-?0x[0-9A-Fa-f]+|-?\\d+)\\n[\\s\\S]*?^sw (?P=n), \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = (void *) ((s8 *) @PARAM0@ + {asm:k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]*?[^;{}=\\n!<>+\\-*/%&|^ \\t])[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;(?P<p>(?=@PARAM1@)|)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*\\w[\\w \\t]*\\*[ \\t]*{v} = &\\w+;"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<m>\\$s\\d), \\$a1(?:, \\$zero)?\\n[\\s\\S]*?^addiu (?P<n>\\$s\\d), (?P=n), %lo\\(\\w+\\)\\n[\\s\\S]*?^addiu (?P=n), (?P=m), (?P<k>-?0x[0-9A-Fa-f]+|-?\\d+)\\n[\\s\\S]*?^sw (?P=n), \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = (void *) ((s8 *) @PARAM1@ + {asm:k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]*?[^;{}=\\n!<>+\\-*/%&|^ \\t])[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;(?P<p>(?=@PARAM2@)|)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*\\w[\\w \\t]*\\*[ \\t]*{v} = &\\w+;"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<m>\\$s\\d), \\$a2(?:, \\$zero)?\\n[\\s\\S]*?^addiu (?P<n>\\$s\\d), (?P=n), %lo\\(\\w+\\)\\n[\\s\\S]*?^addiu (?P=n), (?P=m), (?P<k>-?0x[0-9A-Fa-f]+|-?\\d+)\\n[\\s\\S]*?^sw (?P=n), \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = (void *) ((s8 *) @PARAM2@ + {asm:k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]*?[^;{}=\\n!<>+\\-*/%&|^ \\t])[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;(?P<p>(?=@PARAM3@)|)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*\\w[\\w \\t]*\\*[ \\t]*{v} = &\\w+;"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<m>\\$s\\d), \\$a3(?:, \\$zero)?\\n[\\s\\S]*?^addiu (?P<n>\\$s\\d), (?P=n), %lo\\(\\w+\\)\\n[\\s\\S]*?^addiu (?P=n), (?P=m), (?P<k>-?0x[0-9A-Fa-f]+|-?\\d+)\\n[\\s\\S]*?^sw (?P=n), \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = (void *) ((s8 *) @PARAM3@ + {asm:k});"
+    }
+  ],
+  "children": {
+    "all": "held_symbol_use_after_register_reuse_param_offset",
+    "each": {
+      "family": "held_symbol_use_after_register_reuse_param_offset_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

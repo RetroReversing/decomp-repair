@@ -1,0 +1,59 @@
+{
+ "schema": 1,
+ "id": "m2c_free_slot_search_loops_for",
+ "description": "Free slots looked up in a global byte table, one for each new entry of an object's halfword list, each search starting after the last slot taken: m2c drafts it with a goto for each loop, a byte pointer stepped beside the slot, the entry's counter narrowed to a byte and the start to an `s16`. Written as the source's loops, `s = 0; for (c = a; c < n; c++) { for (i = s; i < N; i++) { if (T[i] == 0) { break; } } if (i >= N) { .. return; } T[i] = 1; ..; list[c] = i; s = i + 1; }`, in the `else if` of the shorter list's arm, and the start as a word. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+ "families": [
+  "m2c_free_slot_search_loops_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "lbu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<x>[ \\t]*)goto (?P<E>@IDENT@);\\n(?P<l>[ \\t]*)\\}\\s*if \\((?P<g>\\(s32\\) (?P<a>@IDENT@) < (?P<n>\\(s32\\) (?P<m>@IDENT@)))\\) \\{\\s*(?P<e>@IDENT@) = 0;\\s*(?P<c>(?P<cb>(?:var|temp)_[a-z]\\d)(?:_\\d+)?) = (?P=a);\\s*if \\((?P=g)\\) \\{\\s*(?P<O>@IDENT@):\\s*(?P<s>@IDENT@) = (?P=e);\\s*if \\((?P=e) < (?P<N>\\(s32\\) M2C_FIELD\\(&?@IDENT@, u16 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))\\) \\{\\s*(?P<q>@IDENT@) = (?P<T>@IDENT@) \\+ (?P=e);\\s*(?P<I>@IDENT@):\\s*if \\(\\*(?P=q) != 0\\) \\{\\s*(?P=s) \\+= 1;\\s*(?P=q) \\+= 1;\\s*if \\((?P=s) < (?P=N)\\) \\{\\s*goto (?P=I);\\s*\\}\\s*\\}\\s*\\}\\n[ \\t]*if \\((?P=s) >= (?P=N)\\) \\{\\n(?P<R>[^{}]*)\\}\\n(?P<i>[ \\t]*)(?P<o>@IDENT@) = (?P=c) \\* 2;\\n(?P<w>[^{}]*?)[ \\t]*(?P=c) \\+= 1;\\s*(?P=e) = (?P=s) \\+ 1;\\n(?P<y>[^{}]*?)[ \\t]*\\*\\((?:s32|u16) \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P=o)\\) = (?P=s);\\s*if \\((?P=c) == (?P=m)\\) \\{\\s*goto (?P=E);\\s*\\}\\s*goto (?P=O);\\s*\\}\\s*\\}\\s*(?P=E):\\n",
+   "where": [
+    {
+     "declared_as": {
+      "group": "cb",
+      "type": "s32"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "q",
+      "type": "u8 \\*"
+     }
+    }
+   ],
+   "drop_unused": [
+    "q",
+    "o",
+    "c"
+   ],
+   "substitute": [
+    {
+     "group": "R",
+     "match": "\\b{c}\\b",
+     "replace": "{cb}"
+    }
+   ],
+   "replace": "{l}} else if ({g}) {\n{l}    {e} = 0;\n{l}    for ({cb} = {a}; {cb} < {n}; {cb}++) {\n{i}for ({s} = {e}; {s} < {N}; {s}++) {\n{i}    if (((u8 *) {T})[{s}] == 0) {\n{i}        break;\n{i}    }\n{i}}\n{i}if ({s} >= {N}) {\n{R}}\n{w}{y}{i}M2C_FIELD({p}, u16 **, {k})[{cb}] = {s};\n{i}{e} = {s} + 1;\n{l}    }\n{l}}\n"
+  },
+  {
+   "match": "^(?P<ty>[ \\t]*)s16 (?P<ev>@SAME:e@);",
+   "replace": "{ty}s32 {ev};",
+   "companion": true
+  }
+ ],
+ "children": {
+  "all": "m2c_free_slot_search_loops_for"
+ }
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_converted_member_temps_read_again",
+  "description": "m2c's local for a halfword member converted to float, `temp_f = (f32) M2C_FIELD(p, s16 *, K);` or `(f32) (M2C_FIELD(p, s16 *, K) - 1)`, and for the halfword itself where it is converted or limits another value, written as the member at every use. IDO shares the load and the conversion by itself; the named local is a frame word and another live range. Members only, so a call or store in between may change it: the judge decides. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 25251 -> 24774 on the way from m2c's draft to 0. On five other drafts of the same game: 19062 -> 18720, 4299 -> 4477, 76083 -> 77014, and two that do not compile either way.",
+  "families": [
+    "m2c_converted_member_temps_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<e>\\(f32\\) (?:M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x[0-9A-F]+|\\d+)\\)|\\(M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x[0-9A-F]+|\\d+)\\) [-+] \\d+\\)));[ \\t]*\\n(?![\\s\\S]*?\\b(?P=t)[ \\t]*(?:=[^=]|[-+*/]=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x[0-9A-F]+|\\d+)\\));[ \\t]*\\n(?=[\\s\\S]*?(?:\\(f32\\) \\(?(?P=t)\\b| >= (?P=t)\\)|\\((?P=t) < \\w+\\) \\? (?P=t) : ))(?![\\s\\S]*?\\b(?P=t)[ \\t]*(?:=[^=]|[-+*/]=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s16|s32"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_converted_member_temps_read_again"
+  }
+}

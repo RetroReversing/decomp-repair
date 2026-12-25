@@ -1,4 +1,6 @@
 //! counter_companion_repairs.py: pointers and byte offsets stepped beside a loop counter, written as the counter times the stride.
+//! A cursor set afresh after its loop (the next loop reusing the local) is rewritten too; those children also come in a
+//! spelling that keeps the local, set from the counter at the head of the body, and one child covers every loop.
 //! `ni`: an integer literal `int(text, 0)` rejects (a leading-zero decimal) or one beyond `i128`.
 use super::c_scan;
 use super::csource::{blank, find};
@@ -190,6 +192,55 @@ fn earlier_init(clean: &[char], opening: usize, start: usize, var: &str, reads: 
     Ok(if block >= 0 && close_of(block)? > start as isize { Some(hit) } else { None })
 }
 
+/// Whether `var` is dead after the loop at `start`: nothing later names it, or the first that does sets it afresh
+/// (`p = BASE;` for the next loop) in a block that also holds the loop, so every path out of the loop passes it.
+fn dead_after(clean: &[char], opening: usize, start: usize, body_end: usize, end: usize, var: &str) -> bool {
+    let after = slice(clean, body_end, end);
+    let Some(first) = re(&format!(r"\b{var}\b")).search(after, 0) else { return true };
+    let at = body_end + first[0].unwrap();
+    if !matches!(rstrip_ws(&clean[..at]).last(), Some(';' | '{' | '}')) { return false; }
+    let set = re(&format!(r"{var}\s*=(?!=)(?![^;{{}}]*\b{var}\b)[^;{{}}]*;"));
+    if set.match_at(slice(clean, at, end), 0).is_none() { return false; }
+    c_scan::enclosing_block(clean, at as isize, opening as isize).is_some_and(|block| block >= 0 && (block as usize) < start)
+}
+
+/// The other spelling: each cursor stays a local, set from the counter at the head of the body instead of stepped. A
+/// compiler that keeps the cursor in its own register wants this one. `None` where the body does not open a line.
+fn kept_cursors(source: &[char], clean: &[char], body_open: usize, group: &[&(Text, Text, Init, Text)], counter: &[char],
+                first: i128) -> Result<Option<Vec<Edit>>, ()> {
+    let Some(newline) = (body_open + 1..source.len()).find(|&i| source[i] == '\n') else { return Ok(None) };
+    if !strip(slice(clean, body_open + 1, newline)).is_empty() { return Ok(None); }
+    let indent: Text = source[newline + 1..].iter().copied().take_while(|&c| c == ' ' || c == '\t').collect();
+    let (mut edits, mut sets): (Vec<Edit>, String) = (vec![], String::new());
+    for (var, stride, init, pointer) in group {
+        let val = value(strip(&init.value), stride, counter, pointer, first)?;
+        sets.push_str(&format!("{}{} = {};\n", g(&indent), g(var), g(&val)));
+        let step = re(&format!(r"\b{v}\s*(?:\+=\s*{NUM}|=\s*{v}\s*\+\s*{NUM}|\+\+)\s*;", v = g(var)));
+        let end = close(clean, body_open, '{', '}').ok_or(())?;
+        for m in finditer(&step, clean, body_open + 1, end) {
+            let (a, b) = removal(clean, m[0].unwrap(), m[1].unwrap());
+            edits.push((a, b, vec![]));
+        }
+        let (a, b) = removal(clean, init.start, init.end);
+        edits.push((a, b, vec![]));
+    }
+    edits.push((newline + 1, newline + 1, cs(&sets)));
+    edits.sort();
+    Ok(Some(edits))
+}
+
+fn apply(source: &[char], mut edits: Vec<Edit>) -> Text {
+    edits.sort();
+    let mut text = source.to_vec();
+    for (a, b, v) in edits.iter().rev() {
+        let mut out = slice(&text, 0, *a).to_vec();
+        out.extend_from_slice(v);
+        out.extend_from_slice(slice_from(&text, *b));
+        text = out;
+    }
+    text
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     rewrite(source, name).ok()
@@ -203,6 +254,11 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
     let (Some(opening), Some(end)) = (opening, end) else { return Ok(vec![]) };
     if end == 0 { return Ok(vec![]); }
     let mut result = vec![];
+    // the whole group of each loop, for one child that rewrites them all: uses written out, and cursors kept
+    let mut every: Vec<Vec<Edit>> = vec![];
+    let mut kept: Vec<Vec<Edit>> = vec![];
+    // whether some loop's cursor is used again afterwards: only then are the two children below worth offering
+    let mut reused = false;
     let inits_re = re(&format!(r"(?:[ \t\n]*{IDENT}\s*=(?!=)[^;{{}}]+;)+[ \t\n]*$"));
     let init_re = re(&format!(r"({IDENT})\s*=(?!=)\s*([^;{{}}]+);"));
     for lp in loops(&clean, opening, end) {
@@ -243,7 +299,6 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
         let first = match inits.iter().find(|(k, _)| *k == counter) { Some((_, i)) => int_(&i.value)?, None => None };
         let Some(first) = first else { continue };
         let body_first = body_open + 1 + steps[0].0;
-        let after = slice(&clean, body_end, end);
         let mut companions: Vec<(Text, Text, Init, Text)> = vec![];
         for (_, var, stride) in &steps {
             let init = inits.iter().find(|(k, _)| k == var).map(|(_, i)| i.clone());
@@ -255,7 +310,7 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
             let written = re(&format!(
                 r"(?<![\w.>*]){v}\s*(?:[-+*/&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{v}\b|\b{v}\s*(?:\+\+|--)"));
             let Some(declared) = declared else { continue };
-            if word.search(after, 0).is_some() || word.search(cond, 0).is_some()
+            if !dead_after(&clean, opening, start, body_end, end, &v) || word.search(cond, 0).is_some()
                 || re(&format!(r"(?&)\s*{v}\b")).search(slice(&clean, opening, end), 0).is_some()
                 || written.search(slice(&clean, body_open + 1, body_first), 0).is_some()
                 || word.find_all(slice(&clean, init.start, start)).len() != 1 { continue; }
@@ -267,7 +322,9 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
         if companions.is_empty() { continue; }
         let mut groups: Vec<Vec<&(Text, Text, Init, Text)>> = vec![companions.iter().collect()];
         if companions.len() > 1 { for c in &companions { groups.push(vec![c]); } }
-        for grp in groups {
+        reused |= groups[0].iter().any(|c| re(&format!(r"\b{}\b", g(&c.0))).search(slice(&clean, body_end, end), 0).is_some());
+        kept.extend(kept_cursors(source, &clean, body_open, &groups[0], &counter, first)?);
+        for (nth, grp) in groups.into_iter().enumerate() {
             let mut edits: Vec<Edit> = vec![];
             for (var, stride, init, pointer) in grp {
                 let val = value(strip(&init.value), stride, &counter, pointer, first)?;
@@ -287,15 +344,21 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
                 let (a, b) = removal(&clean, init.start, init.end);
                 edits.push((a, b, vec![]));
             }
-            edits.sort();
-            let mut text = source.to_vec();
-            for (a, b, v) in edits.iter().rev() {
-                let mut out = slice(&text, 0, *a).to_vec();
-                out.extend_from_slice(v);
-                out.extend_from_slice(slice_from(&text, *b));
-                text = out;
-            }
-            result.push((cs("counter_companion"), text));
+            if nth == 0 { every.push(edits.clone()); }
+            result.push((cs("counter_companion"), apply(source, edits)));
+        }
+    }
+    if reused {
+        for edits in &kept { result.push((cs("counter_companion"), apply(source, edits.clone()))); }
+    } else {
+        return Ok(result);
+    }
+    for loops in [every, kept] {
+        if loops.len() < 2 { continue; }
+        let mut edits: Vec<Edit> = loops.concat();
+        edits.sort();
+        if edits.windows(2).all(|w| w[0].1 <= w[1].0) {
+            result.push((cs("counter_companion"), apply(source, edits)));
         }
     }
     Ok(result)
@@ -309,5 +372,33 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &['f']).unwrap().into_iter().map(|(_, t)| g(&t)).collect()
+    }
+
+    const TWO: &str = "void f(void) {\n    char *p;\n    int i;\n    i = 0;\n    p = first;\n    do {\n        g(p);\n        i++;\n        p += 0x10;\n    } while (i < 4);\n    i = 0;\n    p = second;\n    do {\n        g(p);\n        i++;\n        p += 0x20;\n    } while (i < 4);\n}\n";
+
+    #[test]
+    fn a_cursor_set_again_for_the_next_loop_is_still_written_from_the_counter() {
+        let all = children(TWO);
+        assert!(all.iter().any(|c| c.contains("g(((char *) (first) + i * 0x10));") && c.contains("p = second;")), "{all:?}");
+        assert!(all.iter().any(|c| c.contains("g(((char *) (first) + i * 0x10));") && c.contains("g(((char *) (second) + i * 0x20));")), "{all:?}");
+        let kept = "do {\n        p = ((char *) (first) + i * 0x10);\n        g(p);\n        i++;\n    }";
+        assert!(all.iter().any(|c| c.contains(kept) && c.contains("p = ((char *) (second) + i * 0x20);\n        g(p);") && !c.contains("p +=")), "{all:?}");
+    }
+
+    #[test]
+    fn a_cursor_read_after_the_loop_stays() {
+        let read = TWO.replace("    i = 0;\n    p = second;", "    g(p);\n    i = 0;\n    p = second;");
+        assert!(children(&read).iter().all(|c| !c.contains("i * 0x10")));
+        let arm = TWO.replace("    p = second;\n", "    if (i) {\n        p = second;\n    }\n");
+        assert!(children(&arm).iter().all(|c| !c.contains("i * 0x10")));
     }
 }

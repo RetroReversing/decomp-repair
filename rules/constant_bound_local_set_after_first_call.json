@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "constant_bound_local_set_after_first_call",
+  "description": "A loop bound kept in a local with a small constant initialiser, `s32 n = 4;`, in a function that starts with a call, where the target holds the bound in a saved register and tests the counter against it (`addiu $fp, $zero, 4` ... `slt $v0, $s5, $fp`): the local is assigned after the first call, `s32 n; first(a, b); n = 4;`, not in its declaration. The assignment's place among the statements decides the order the saved registers are given out. The first statement is a call that does not name the local. Case: a 122-instruction N64 menu row setup (SN GCC 2.8.1 -G0 -mips3 -O2), 877 -> 607 after `array_base_local_dropped_loop_break`.",
+  "families": [
+    "constant_bound_local_set_after_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s32|u32|int|unsigned int)[ \\t]+(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[1-9]);(?P<decls>(?:(?![=(){}])[\\s\\S])*?)\\n(?P<call>[ \\t]*(?!(?:if|while|for|do|switch|return|sizeof)\\b)@IDENT@\\((?:(?!\\b(?P=n)\\b)[^;{}])*\\);)(?=[\\s\\S]*?(?:<|>=)[ \\t]*(?P=n)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$(?:s\\d|fp)), \\$zero, (?:0x)?{k}\\n(?:[\\s\\S]*?\\n)?sltu? \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}{t} {n};{decls}\n{call}\n{lead}{n} = {k};"
+    }
+  ],
+  "children": {
+    "all": "constant_bound_local_set_after_first_call"
+  }
+}

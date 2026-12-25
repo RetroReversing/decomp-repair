@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "cpp_scaled_side_vector_sum_and_difference",
+  "description": "Two corners either side of a point, `Q = H + S * k; P = H - S * k;` with `H = A * c`, as m2c leaves them after IDO has shared the products and interleaved the three components: an inline method scales S into Q, H is set from A on one line, P is `H - Q` and Q is `H + S * k`, one component a line. Two of the scaled components keep a dead store in the target, which the inlined method gives; H's three stores on separate lines leave a spill's order wrong (2). For `__Vec3Ref` vectors (cpp_frame_floats_reference_vectors) whose component temporaries are gone (cpp_vector_component_temps_read_back). Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), the triangle drawn at every point of the trail: 20571 -> 19939, on the way from m2c's draft to 0.",
+  "families": [
+    "cpp_scaled_side_vector_sum_and_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>temp_\\w+) = (?P<S>@IDENT@)\\[0\\] \\* (?P<k>temp_\\w+);[ \\t]*\\n[ \\t]*(?P<ca>temp_\\w+) = (?P<A>@IDENT@)\\[0\\];[ \\t]*\\n[ \\t]*(?P<y>temp_\\w+) = (?P=S)\\[1\\] \\* (?P=k);[ \\t]*\\n[ \\t]*(?P<H>@IDENT@)\\[0\\] = (?P=ca) \\* (?P<c0>\\w+);[ \\t]*\\n[ \\t]*(?:(?P<cs>sp[0-9A-F]+) = (?P=ca);[ \\t]*\\n[ \\t]*)?(?P<cc>temp_\\w+) = (?P=A)\\[2\\];[ \\t]*\\n[ \\t]*(?P=H)\\[1\\] = (?P=A)\\[1\\] \\* (?P<c1>\\w+);[ \\t]*\\n[ \\t]*(?P<Q>@IDENT@)\\[0\\] = (?P=x);[ \\t]*\\n[ \\t]*(?P=Q)\\[1\\] = (?P=y);[ \\t]*\\n[ \\t]*(?P<f1>temp_\\w+) = (?P=H)\\[1\\] \\+ (?P=y);[ \\t]*\\n[ \\t]*(?P=H)\\[2\\] = (?P=cc) \\* (?P<c2>\\w+);[ \\t]*\\n[ \\t]*(?P<f0>temp_\\w+) = (?P=H)\\[0\\] \\+ (?P=x);[ \\t]*\\n[ \\t]*(?P<P>@IDENT@)\\[0\\] = (?P=H)\\[0\\] - (?P=Q)\\[0\\];[ \\t]*\\n[ \\t]*(?P=Q)\\[0\\] = (?P=f0);[ \\t]*\\n[ \\t]*(?P<q1>temp_\\w+) = (?P=Q)\\[1\\];[ \\t]*\\n[ \\t]*(?P=Q)\\[1\\] = (?P=f1);[ \\t]*\\n[ \\t]*(?P=P)\\[1\\] = (?P=H)\\[1\\] - (?P=q1);[ \\t]*\\n[ \\t]*(?P<z>temp_\\w+) = (?P=S)\\[2\\] \\* (?P=k);[ \\t]*\\n[ \\t]*(?P=P)\\[2\\] = (?P=H)\\[2\\] - (?P=z);[ \\t]*\\n[ \\t]*(?P=Q)\\[2\\] = (?P=H)\\[2\\] \\+ (?P=z);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "S",
+            "type": "__Vec3Ref"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "A",
+            "type": "__Vec3Ref"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "H",
+            "type": "__Vec3Ref"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "Q",
+            "type": "__Vec3Ref"
+          }
+        }
+      ],
+      "replace": "{l}__vec3_scale(&{Q}, &{S}, {k});\n{l}{H}.v[0] = {A}.v[0] * {c0}; {H}.v[1] = {A}.v[1] * {c1}; {H}.v[2] = {A}.v[2] * {c2};\n{l}{P}[0] = {H}[0] - {Q}[0];\n{l}{P}[1] = {H}[1] - {Q}[1];\n{l}{P}[2] = {H}[2] - {Q}[2];\n{l}{Q}[0] = {H}[0] + {S}[0] * {k};\n{l}{Q}[1] = {H}[1] + {S}[1] * {k};\n{l}{Q}[2] = {H}[2] + {S}[2] * {k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&])(?:{cs}|{ca})\\b",
+          "replace": "{A}[0]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){cc}\\b",
+          "replace": "{A}[2]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){f0}\\b",
+          "replace": "{Q}[0]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){f1}\\b",
+          "replace": "{Q}[1]",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "x",
+        "y",
+        "z",
+        "ca",
+        "cs",
+        "cc",
+        "f0",
+        "f1",
+        "q1"
+      ],
+      "must_vanish": [
+        "x",
+        "y",
+        "z",
+        "ca",
+        "cc",
+        "f0",
+        "f1",
+        "q1"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<d>struct __Vec3Ref \\{[^{}]*\\{[^{}]*\\}\\n\\};)",
+      "required": true,
+      "replace": "{d}\n\nstatic inline void __vec3_scale(__Vec3Ref *d, __Vec3Ref *a, f32 s) { d->v[0] = a->v[0] * s; d->v[1] = a->v[1] * s; d->v[2] = a->v[2] * s; }"
+    }
+  ],
+  "children": {
+    "all": "cpp_scaled_side_vector_sum_and_difference"
+  }
+}
