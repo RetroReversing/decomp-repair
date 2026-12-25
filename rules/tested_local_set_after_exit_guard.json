@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "tested_local_set_after_exit_guard",
+  "description": "A table element or member read into a local, tested against zero together with a second test by a guard that leaves, `n = t[i]; if (n == 0 && u[i] == 0) { break; } use(n);`, written with the guard testing the element itself and the local set below it, `if (t[i] == 0 && u[i] == 0) { break; } n = t[i];`. cse folds the second read into the tested value, so the target tests a caller-saved register and copies it to the local's saved one (`lh $a2; bnez $a2; move $s3, $a2`), where a local set first is loaded straight into its saved register. The second test must not name the local. Case: a hand-written near-match of a 224-instruction N64 controller loop (SN GCC 2.8.1 -O2 -mips3): 280 -> 0.",
+  "families": [
+    "tested_local_set_after_exit_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bnezl",
+        "bnel",
+        "bne",
+        "beqz",
+        "beqzl",
+        "beql",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[A-Za-z_][^;{}=()]*?(?:\\]|(?:->|\\.)@IDENT@))[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P=t)[ \\t]*==[ \\t]*(?P<z>0|NULL)[ \\t]*\\)?[ \\t]*&&(?P<rest>(?:(?!\\b(?P=t)\\b)[^;{}])+)\\)[ \\t]*\\{(?P<g>\\s*)(?P<exit>break|continue|return)[ \\t]*;(?P<h>\\s*)\\}(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if (({e} == {z}) &&{rest}) {{g}{exit};{h}}\n{lead}{t} = {e};"
+    }
+  ],
+  "children": {
+    "all": "tested_local_set_after_exit_guard"
+  }
+}
