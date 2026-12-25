@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "cpp_tested_virtual_call_result_local",
+  "description": "C++: `if (((T *) p)->vNN(a) != 0)` with the result in an s32 local first, which gives the block the 8 frame bytes the target has. Case: a 200-instruction N64 announcer update (C++, ido-7.1-ncc -O2 -mips2), part of 33 -> 0.",
+  "families": [
+    "cpp_tested_virtual_call_result_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<call>\\(\\([^\\n]*\\)->v\\w+\\([^;&|\\n]*\\)) != 0\\) \\{",
+      "replace": "{ind}s32 __hit = {call};\n{ind}if (__hit != 0) {",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "lacks": "__hit"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "cpp_tested_virtual_call_result_local"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ]
+}

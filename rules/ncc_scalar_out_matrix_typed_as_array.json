@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "ncc_scalar_out_matrix_typed_as_array",
+  "description": "m2c's lone `f32 sp68;` passed as `&sp68` to a matrix call is the matrix itself: declared `f32 sp68[16];` and passed by name, so the frame holds its 64 bytes. Case: a 200-instruction N64 announcer update (C++, ido-7.1-ncc -O2 -mips2), part of 33 -> 0.",
+  "families": [
+    "ncc_scalar_out_matrix_typed_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)f32 (?P<v>sp\\w+);[ \\t]*\\n(?=[\\s\\S]*\\bmtx\\w*\\(\\w+, &(?P=v)\\))",
+      "replace": "{ind}f32 {v}[16];\n"
+    },
+    {
+      "match": "&@SAME:v@\\b",
+      "replace": "{same:v}"
+    }
+  ],
+  "children": {
+    "all": "ncc_scalar_out_matrix_typed_as_array",
+    "require_all_sites": true
+  }
+}

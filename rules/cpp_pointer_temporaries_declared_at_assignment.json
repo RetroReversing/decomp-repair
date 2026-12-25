@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "cpp_pointer_temporaries_declared_at_assignment",
+  "description": "C++: m2c's `u8 *temp_..;`/`u8 *var_s0_..;` pointers that are assigned once are declared where they are assigned, so their home belongs to the loop body's block and not the function. Case: a 200-instruction N64 announcer update (C++, ido-7.1-ncc -O2 -mips2), part of 33 -> 0.",
+  "families": [
+    "cpp_pointer_temporaries_declared_at_assignment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u8 \\*(?P<v>(?:temp|var)_\\w+);[ \\t]*\\n(?![\\s\\S]*?\\b(?P=v) = [\\s\\S]*?\\b(?P=v) = )(?=[\\s\\S]*?\\n[ \\t]+(?P=v) = )",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<in>[ \\t]+){v} = ",
+          "replace": "{in}u8 *{v} = "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "cpp_pointer_temporaries_declared_at_assignment"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "jalr",
+        "jal"
+      ]
+    }
+  ]
+}

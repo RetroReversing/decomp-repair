@@ -19,7 +19,7 @@
   "sites": [
     {
       "match": "^(?P<ind>[ \\t]*)if \\((?P<c>[^\\n]+)\\) \\{[ \\t]*\\n[ \\t]*if \\((?P<g>[^\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P<z>\\*\\w+ = 0;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<m>\\*\\w+ = -1;)[ \\t]*\\n[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*$",
-      "replace": "{ind}if ({c}) {{ if ({g}) {{ {z} }} {m} return; }}"
+      "replace": "{ind}if ({c}) { if ({g}) { {z} } {m} return; }"
     },
     {
       "match": "^(?P<ind>[ \\t]*)return;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?P<i2>[ \\t]*)if \\((?P<k>\\w+) < ",
@@ -36,7 +36,7 @@
           }
         }
       ],
-      "replace": "{ind}return;\n{close}{i2}if ({k}) {{}}\n{i2}if ({k} < "
+      "replace": "{ind}return;\n{close}{i2}if ({k}) {}\n{i2}if ({k} < "
     }
   ],
   "children": {
