@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "arm_call_result_masked_in_member",
+  "description": "A call's result masked and stored in a member, `p->dir = f() & 7;`, where the target masks it with a constant it already holds in a saved register from an earlier store (`movs r4, #7; strb r4, [r1]; ... bl f; ... ands r0, r4; strh r0, [r1]`), written as `p->dir = f(); p->dir &= 7;`. With the single statement agbcc loads the constant again after the call; with the mask as a statement of its own cse shares the earlier one, and the two stores still become one. Same value: masking the stored value keeps the same low bits, as long as the member is at least as wide as the mask, so only masks up to 0xFF are taken. The guard asks for a constant put in r4-r7 and an `ands r0` with that register. Case: a GBA actor state function (agbcc -mthumb-interwork -O2), 240 -> 0; 160 children of the existing families did not improve it.",
+  "families": [
+    "arm_call_result_masked_in_member",
+    "arm_call_result_masked_in_member_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?!sizeof\\b)@IDENT@@PARENS@)[ \\t]*&[ \\t]*(?P<k>0x[0-9A-Fa-f]{1,2}|[1-9]\\d?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r[4-7]), #[^\\n]+\\n[\\s\\S]*?^bl [\\s\\S]*?^ands r0, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}{v} = {call};\n{lead}{v} &= {k};"
+    }
+  ],
+  "children": {
+    "all": "arm_call_result_masked_in_member",
+    "each": {
+      "family": "arm_call_result_masked_in_member_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
