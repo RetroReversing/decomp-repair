@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_literal_count_held_byte_local",
+  "description": "A counted loop whose literal bound the target sets in a saved register right after an early call and copies to another before the loop (`jal F; ..; addiu $s1, $zero, 0x12`, later `or $s4, $s1, $zero`, `andi $t1, $s0, 0xFF; slt $at, $t1, $s4`): the bound is a `u8` local set there, `F(..); n = 0x12;`, and the copy is its widening. m2c folds it back to the literal and writes the byte counter as two words, `i = 0; .. do { ..; t = (i + 1) & 0xFF; i = (u32) t; } while (t < 0x12);`. Written as `for (i = 0; i < n; i++)` with a `u8 i`; `(f32) 0x12` elsewhere is `(f32) n`. A word local for the bound has no copy (885 against 320 on typed C), the literal compares with `slti`. Case: a 259-instruction N64 title-line drawer that shines each letter (ido-5.3 -O2 -mips2): 17261 -> 16588 from m2c's draft.",
+  "families": [
+    "m2c_literal_count_held_byte_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);(?=[\\s\\S]*\\} while \\(@IDENT@ < (?P<k>0[xX][0-9a-fA-F]+)\\);)",
+      "where": [
+        {
+          "asm_matches": "(?i)^jal {f}\\n[^\\n]+\\naddiu (?P<r>\\$s\\d), \\$zero, {k}$[\\s\\S]*^(?:or|move|addu) (?P<c>\\$s\\d), (?P=r)(?:, \\$zero)?$[\\s\\S]*^slt \\$at, \\$\\w+, (?P=c)$"
+        }
+      ],
+      "replace": "{lead}{f}({a});\n{lead}__count = {k};",
+      "declare": "u8 __count;"
+    },
+    {
+      "match": "^[ \\t]*(?P<i>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?P=i)\\b|\\bdo \\{)[\\s\\S])*?)^(?P<lead>[ \\t]*)do \\{\\n(?P<b>(?:(?!\\b(?:continue|goto|do)\\b|\\b(?P=i) = )[\\s\\S])*?)[ \\t]*(?P<t>@IDENT@) = \\((?P=i) \\+ 1\\) & 0xFF;\\n[ \\t]*(?P=i) = (?:\\(u32\\) )?(?P=t);\\n[ \\t]*\\} while \\((?P=t) < 0[xX][0-9a-fA-F]+\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {i} < __count; {i}++) {\n{b}{lead}}",
+      "drop_unused": [
+        "t"
+      ],
+      "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u32|s32) (?P<i>@IDENT@);(?=[\\s\\S]*^[ \\t]*@IDENT@ = \\((?P=i) \\+ 1\\) & 0xFF;\\n[ \\t]*(?P=i) = )",
+      "replace": "{lead}u8 {i};",
+      "companion": true
+    },
+    {
+      "match": "\\(f32\\) (?P<k>0[xX][0-9a-fA-F]+)(?= [*/+-])",
+      "replace": "(f32) __count",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_literal_count_held_byte_local"
+  }
+}
