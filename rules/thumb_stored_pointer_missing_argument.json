@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_stored_pointer_missing_argument",
+  "description": "A call without arguments right after a store through a local pointer (`M2C_FIELD(p, s32 *, 4) = 0; f();`), where the target's own last store before the `bl` goes through r0 (`str r3, [r0, #4]`; `bl f`): the pointer was built in r0 because it is the callee's first argument, and m2c, which saw no instruction set it up for the call, left it out. The call gets it back, `f(p)`. Under agbcc the draft and the fix compile alike, since it takes r0 first for any scratch value, so the edit only shows under GCC 2.96 (camelot-gcc), which takes r3 first. camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi, a 22-instruction GBA packet header writer: 265 -> 0 (75 under agbcc with and without it).",
+  "families": [
+    "thumb_stored_pointer_missing_argument",
+    "thumb_stored_pointer_missing_argument_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), [^;{}=()]+\\) = [^;{}]+;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^str[bh]? r[1-7], \\[r0(?:, [^\\]\\n]*)?\\]\\nbl {f}$"
+        }
+      ],
+      "replace": "{head}{lead}{f}({p});"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*\\*?(?P<p>@IDENT@)(?:->\\w+(?:\\[\\w+\\])?|\\[\\w+\\])? = [^;{}]+;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[\\w ]+ \\*+"
+          }
+        },
+        {
+          "asm_matches": "^str[bh]? r[1-7], \\[r0(?:, [^\\]\\n]*)?\\]\\nbl {f}$"
+        }
+      ],
+      "replace": "{head}{lead}{f}({p});"
+    }
+  ],
+  "children": {
+    "all": "thumb_stored_pointer_missing_argument",
+    "each": {
+      "family": "thumb_stored_pointer_missing_argument_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
