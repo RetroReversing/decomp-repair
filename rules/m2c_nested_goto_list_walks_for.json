@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_goto_list_walks_for",
+  "description": "m2c's draft of a function that walks one list inside another in a record behind a global (`temp = G; i = 0; o = 0; if (count > 0) { loop_6: p = M2C_FIELD((temp + o), ..); if ((p != NULL) && .. && (temp_2 = G, j = 0, k = 0, n = M2C_FIELD(temp_2, u8 *, K), ((s32) n > 0))) { loop_10: e = ..; if (e == T) { .. } else { block_46: j += 1; k += 4; if (j >= n) goto block_47; goto loop_10; } } else { block_47: ..`), written as the two `for` loops it is: the outer list subscripted by its index, the inner one read at the byte offset stepped beside its index with a `continue` guard on the wanted element, its count kept in the local, and `return K;` at the end in place of the jumps to it. The `default:` in the middle of the `switch` inside, whose `return` the other arms jump to, becomes a `break;` in each arm and the `return` after the switch. The draft does not compile (it compares the element with an `s32`). Cases: two N64 wingman announcers of 246 and 283 instructions (ido-5.3 with four-entry jump tables, -O2 -mips2 -G 0 -non_shared): 1840 and 3093 from a draft that does not compile, each to 0 with this pull request's other rules.",
+  "families": [
+    "m2c_nested_goto_list_walks_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "blez"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l> +)(?P<a>temp_\\w+) = (?P<g>@IDENT@);\\n +(?P<i>var_\\w+) = 0;\\n +(?P<o>var_\\w+) = 0;\\n +if \\(\\(s32\\) M2C_FIELD\\((?P=a), u8 \\*, (?P<n1>\\w+)\\) > 0\\) \\{\\nloop_\\w+:\\n(?P<l2> +)(?P<p>temp_\\w+) = M2C_FIELD\\(\\((?P=a) \\+ (?P=o)\\), M2C_UNK \\*\\*, (?P<k1>\\w+)\\);\\n +if \\((?P<c>[^;{}]*?)M2C_FIELD\\(\\((?P=g) \\+ (?P=o)\\), (?P<ct>\\w+) \\*, (?P=k1)\\)(?P<cz>[^;{}]*?) && \\((?P<b>temp_\\w+) = (?P=g), (?P<j>var_\\w+) = 0, (?P<q>var_\\w+) = 0, (?P<n>var_\\w+) = M2C_FIELD\\((?P=b), u8 \\*, (?P<n2>\\w+)\\), \\(\\(s32\\) (?P=n) > 0\\)\\)\\) \\{\\nloop_\\w+:\\n(?P<l3> +)(?P<e>temp_\\w+) = M2C_FIELD\\(\\((?P=b) \\+ (?P=q)\\), M2C_UNK \\*\\*, (?P<k2>\\w+)\\);\\n +if \\((?P=e) == M2C_FIELD\\((?P<t>\\w+), s32 \\*, (?P<tk>\\w+)\\)\\) \\{\\n",
+      "required": true,
+      "replace": "{l}for ({i} = 0; {i} < (s32) M2C_FIELD({g}, u8 *, {n1}); {i}++) {\n{l2}{p} = ((void **) ({g} + {k1}))[{i}];\n{l2}if ({c}(({ct} *) ({g} + {k1}))[{i}]{cz}) {\n{l3}for ({j} = 0, {q} = 0; {j} < (s32) ({n} = M2C_FIELD({g}, u8 *, {n2})); {j}++, {q} += 4) {\n{l3}    {e} = M2C_FIELD(({g} + {q}), M2C_UNK **, {k2});\n{l3}    if ({e} != M2C_FIELD({t}, void **, {tk})) {\n{l3}        continue;\n{l3}    }\n",
+      "drop_unused": [
+        "a",
+        "b",
+        "o"
+      ]
+    },
+    {
+      "match": "^ +default:\\n(?P<z>block_\\w+):\\n(?P<zl> +)return (?P<zk>-?\\w+);\\n(?= +case )",
+      "replace": "{zl}break;\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<x> +)\\} else \\{\\n +(?P<n9>var_\\w+) = M2C_FIELD\\((?P<g9>@IDENT@), u8 \\*, \\w+\\);\\n +goto (?P<b46>block_\\w+);\\n +\\}\\n +\\} else \\{\\n(?P=b46):\\n +(?P<j9>var_\\w+) \\+= 1;\\n +(?P<q9>var_\\w+) \\+= 4;\\n +if \\((?P=j9) >= \\(s32\\) (?P=n9)\\) \\{\\n +goto (?P<b47>block_\\w+);\\n +\\}\\n +goto loop_\\w+;\\n +\\}\\n +\\} else \\{\\n(?P=b47):\\n +(?P<i9>var_\\w+) \\+= 1;\\n +(?P<o9>var_\\w+) \\+= 4;\\n +if \\((?P=i9) >= \\(s32\\) M2C_FIELD\\((?P=g9), u8 \\*, \\w+\\)\\) \\{\\n +goto (?P<b48>block_\\w+);\\n +\\}\\n +goto loop_\\w+;\\n +\\}\\n(?P<y> +)\\} else \\{\\n(?P=b48):\\n +return (?P<k>-?\\w+);\\n +\\}\\n",
+      "required": true,
+      "replace": "{x}    return {same:zk};\n{x}}\n{y}        }\n{y}    }\n{y}}\n{y}return {k};\n"
+    },
+    {
+      "match": "\\bgoto @SAME:z@;",
+      "companion": true,
+      "replace": "break;"
+    },
+    {
+      "match": "\\bgoto @SAME:b48@;(?=\\n +\\}\\n +(?:if|temp_))",
+      "companion": true,
+      "replace": "return {same:k};"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\(@SAME:g@ \\+ @SAME:o@\\), (?P<ty>\\w+ \\*+), (?P<kk>\\w+)\\)(?!\\) != 0\\) && \\(temp_\\w+ = @SAME:g@)",
+      "companion": true,
+      "replace": "(({ty}) ({same:g} + {kk}))[{same:i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_goto_list_walks_for"
+  }
+}

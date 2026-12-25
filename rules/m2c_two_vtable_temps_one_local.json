@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_two_vtable_temps_one_local",
+  "description": "The vtable pointers of a function's only two virtual calls, which m2c keeps in `void *temp_v1` and `void *temp_v1_2`, as one local set again before the second call, when the target has both in $v1. m2c_vtable_pointer_webs_one_local does three or more, where it moves registers; with two the registers agree already and what it saves is a word of the frame, so the score moves only when ido_sp_declaration_order has placed the other locals. Case: a 331-instruction N64 enemy path search (ido-5.3 with four-entry jump tables, -O2 -mips2 -G 0 -non_shared): 44 -> 0 together with ido_sp_declaration_order.",
+  "families": [
+    "m2c_two_vtable_temps_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jalr"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*void \\*(?P<w>temp_v1_2);[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*temp_v1 = M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, (?P<k>\\w+)\\);)(?=[\\s\\S]*^[ \\t]*temp_v1_2 = M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, (?P=k)\\);)(?![\\s\\S]*\\btemp_v1_3\\b)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*temp_v1;"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$v1, {k}\\(\\$\\w+\\)\\n[\\s\\S]*?^lw \\$v1, {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "(?<!void \\*)\\btemp_v1_2\\b",
+      "companion": true,
+      "replace": "temp_v1"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_vtable_temps_one_local"
+  }
+}

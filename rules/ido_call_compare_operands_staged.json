@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "ido_call_compare_operands_staged",
+  "description": "IDO -O2: `if (.. && f(x) != (v = p->m)) {`, the member kept in a local inside the comparison. IDO then compares `beq $v1, $v0`, the local first, where the target has the call's result first (`beq $v0, $v1`). Both operands set before the test, `(r = f(x), v = p->m, r != v)`, give the target's order and leave the local in its register. `ido_switch_subject_assigned_in_guard_read_twice` drops the local where it has no other use; this is for one the function also uses elsewhere (the count of the loop around it, a pointer set further down), which dropping would move to another register. m2c's own spelling of the test, `(v = p->m, (f(x) != v))`, which loads the member before the call, is taken too. Cases: two N64 wingman announcers under ido-5.3 with four-entry jump tables (246 and 283 instructions), the last row of each: 5 -> 0.",
+  "families": [
+    "ido_call_compare_operands_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq",
+            "beql",
+            "bne",
+            "bnel"
+          ],
+          "argc": 3,
+          "arg0": "$v0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<call>\\b@IDENT@\\s*@PARENS@)\\s*(?P<op>[!=]=)\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}(),=]*(?:->|\\.)@IDENT@)\\s*\\)(?=\\s*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne)l? \\$v0, \\$v1, "
+        }
+      ],
+      "declare": "s32 __call_result;",
+      "replace": "(__call_result = {call}, {v} = {e}, __call_result {op} {v})"
+    },
+    {
+      "match": "\\((?P<v>@IDENT@) = (?P<e>[^;{}=]*?), \\((?P<call>@IDENT@@PARENS@) (?P<op>[!=]=) (?P=v)\\)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne)l? \\$v0, \\$v1, "
+        }
+      ],
+      "declare": "s32 __call_result;",
+      "replace": "(__call_result = {call}, {v} = {e}, __call_result {op} {v})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_call_compare_operands_staged"
+    }
+  }
+}

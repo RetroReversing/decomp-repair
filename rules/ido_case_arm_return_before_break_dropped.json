@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_case_arm_return_before_break_dropped",
+  "description": "IDO -O2: a `switch` with one `return K;` right after it, whose arms return the same value themselves: `case N: if (C) { ..; return K; } break;`. The code is the same with or without the arm's own return, but not as1's scheduling: each inner return ends a block, and as1 then lifts the zero of an enclosing loop's strength-reduced offset above the load of its bound (`move $s3, $zero; lbu; blez; addu`), where the target has it in the branch's delay slot (`lbu; blez; move $s3, $zero`), far above the switch. The arm is `if (C) { .. } break;`. Case: a 246-instruction N64 wingman announcer under ido-5.3 with four-entry jump tables, three such arms: 65 -> 5, the last row a compare's operand order. Offered for a function with one `switch`.",
+  "families": [
+    "ido_case_arm_return_before_break_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jr"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*return (?P<k>-?\\w+);[ \\t]*\\n(?P<close>[ \\t]*\\}\\s*break;)(?=\\s*(?:case\\b|default\\b|\\})(?:(?!\\bswitch\\b)[\\s\\S])*?(?<=\\bbreak;)\\s*\\}\\s*return (?P=k);)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\bswitch\\b[\\s\\S]*\\bswitch\\b"
+          }
+        }
+      ],
+      "replace": "{close}"
+    }
+  ],
+  "children": {
+    "all": "ido_case_arm_return_before_break_dropped"
+  }
+}

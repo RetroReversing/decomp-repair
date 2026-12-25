@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_three_word_record_argument_by_value",
+  "description": "A 12-byte record (a position) passed by value. The caller copies it word by word into the outgoing argument area (`lw $at; sw $at, 8($sp); lw $a3, 4; sw $a3, 0xC($sp); lw $at, 8; ..; sw $at, 0x10($sp)`) and loads the first word back into its register, which m2c writes as `f(a, b, subroutine_arg2, M2C_FIELD(&D, s32 *, 4), M2C_FIELD(&D, s32 *, 8), ..)` with a local nothing sets. Written as the call it was, `f(a, b, *(struct { s32 w[3]; } *) &D, ..)`, the unset local gone and the callee's word prototype opened to `f()`. Case: a 154-instruction N64 boss set-up with four such calls (ido-5.3 with four-entry jump tables), m2c's draft: 6089 -> 2120.",
+  "families": [
+    "m2c_three_word_record_argument_by_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jal"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<f>@IDENT@)\\([^;{}()]*)(?P<x>subroutine_arg[0-3]), M2C_FIELD\\((?P<d>&?@IDENT@), \\w+ \\*, 4\\), M2C_FIELD\\((?P=d), \\w+ \\*, 8\\)(?=[,)])",
+      "must_vanish": [
+        "x"
+      ],
+      "replace": "{head}*(struct { s32 w[3]; } *) {d}"
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]+subroutine_arg[0-3];[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+@SAME:f@)\\([^;{}()]*\\);",
+      "replace": "{h}();",
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_word_record_argument_by_value"
+  }
+}
