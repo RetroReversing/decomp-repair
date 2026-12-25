@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "split_member_address_two_offsets",
+  "description": "A record member's address passed to a call in a loop, `&A[i].m`, as the two additions the target makes: the constant K its preheader adds to the element (read from the target), then the rest at the call, as with an embedded sub-record (KMC GCC 2.7.2; judged 1402 -> 360, the score of the hand fix).",
+  "families": [
+    "split_member_address_two_offsets",
+    "split_member_address_two_offsets_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<=[(,] )&(?P<a>@IDENT@)\\[(?P<i>[^\\[\\]\\n;]+)\\]\\.(?P<m>@IDENT@)(?=\\s*[,)])",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$\\w+, (?P<k>0x[0-9A-Fa-f]+)\\naddu (?P<r>\\$\\w+), (?P=r), (?P=t)$"
+        }
+      ],
+      "replace": "(void *) ((u8 *) &{a}[{i}] + {asm:k} + ((s32) &((__typeof__({a}[0]) *) 0)->{m} - {asm:k}))"
+    },
+    {
+      "match": "(?<=[(,] )(?P<a>@IDENT@)\\[(?P<i>[^\\[\\]\\n;]+)\\]\\.(?P<m>@IDENT@)(?=\\s*[,)])",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$\\w+, (?P<k>0x[0-9A-Fa-f]+)\\naddu (?P<r>\\$\\w+), (?P=r), (?P=t)$"
+        }
+      ],
+      "replace": "(void *) ((u8 *) &{a}[{i}] + {asm:k} + ((s32) &((__typeof__({a}[0]) *) 0)->{m} - {asm:k}))"
+    }
+  ],
+  "children": {
+    "all": "split_member_address_two_offsets",
+    "each": {
+      "family": "split_member_address_two_offsets_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

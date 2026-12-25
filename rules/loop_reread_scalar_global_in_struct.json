@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "loop_reread_scalar_global_in_struct",
+  "description": "A scalar global the target reloads in a loop through its held address (`lh $v0, 0($t2)`), read through a one-member record, so GCC 2.7.2 marks the load in-struct and does not hoist the value over stores to a local array (KMC GCC 2.7.2; judged 9283 -> 8963 alone; reported 8568 -> 3125 with its companions).",
+  "families": [
+    "loop_reread_scalar_global_in_struct",
+    "loop_reread_scalar_global_in_struct_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<g>g[A-Z]\\w*|D_[0-9A-Fa-f]{8})\\b(?!\\s*(?:=(?!=)|[-+*/|&^]=|\\+\\+|--|<<=|>>=|\\[|\\(|\\.|->))",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\((?:{g}|D_[0-9A-F]{8})\\)\\n(?:[\\s\\S]*?\\n)?l[bhw]u? \\$\\w+, (?:0x)?0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "((struct { __typeof__({g}) v; } *) &{g})->v"
+    }
+  ],
+  "children": {
+    "all": "loop_reread_scalar_global_in_struct",
+    "each": {
+      "family": "loop_reread_scalar_global_in_struct_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

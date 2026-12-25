@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "pointer_local_set_in_both_arms",
+  "description": "A loop's if/else whose arms read through two byte pointers, `(p + K)` in one and a global `(G + x)` in the other, through one local set in both arms, so it is set twice and loop.c leaves G's load in the loop (KMC GCC 2.7.2; judged 3980 -> 3875, the score of the hand fix).",
+  "families": [
+    "pointer_local_set_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<a1>(?:@BODY@)?\\n)(?P<ind>[ \\t]*)(?P<st>[^;{}\\n]*)\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)(?P<b1>@BODY@)\\}\\s*else\\s*\\{(?P<a2>[^{}]*?)\\(\\s*(?P<g>(?!(?P=p)\\b)(?:g[A-Z]\\w*|D_[0-9A-Fa-f]{8}))\\s*\\+(?P<b2>[^{}]*)\\}",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<el>s8|u8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<el>s8|u8|char) \\*"
+          }
+        }
+      ],
+      "declare": "s8 *arm_base;",
+      "replace": "{lead}if {cond} {{a1}{ind}arm_base = {p};\n{ind}{st}(arm_base + {k}){b1}} else {\n{ind}arm_base = {g};\n{ind}{a2:strip}(arm_base +{b2}}"
+    }
+  ],
+  "children": {
+    "all": "pointer_local_set_in_both_arms"
+  }
+}
