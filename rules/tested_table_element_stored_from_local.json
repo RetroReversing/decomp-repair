@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "tested_table_element_stored_from_local",
+  "description": "A table element compared with a constant and stored by the arm's first statement, `if (T[i] != K) { D = T[i]; ..`, read once into a word local: `if ((v = T[i]) != K) { D = v; ..`. When the element and the destination have different widths cse does not join the two reads and the arm loads the byte again (`lbu` in the branch's slot); the target stores the tested register (`beql $v0, $t7, ELSE; ...; j; sh $v0, 0($t2)`). SN GCC 2.8.1 -O2 -mfp32, the vertex-cache lookup of a 1301-instruction N64 display-list builder: 300 -> 0.",
+  "families": [
+    "tested_table_element_stored_from_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<e>@IDENT@\\[[\\w \\t+.\\[\\]>-]+\\])[ \\t]*(?P<op>[!=]=)[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<il>[ \\t]*)(?P<d>@IDENT@(?:->|[\\w.\\[\\]])*)[ \\t]*=[ \\t]*(?P=e)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<x>\\$\\w+), [^\\n]*\\nbeql? (?P=x), \\$\\w+, [^\\n]*\\n[^\\n]*\\nj [^\\n]*\\ns[bhw] (?P=x), "
+        }
+      ],
+      "declare": "s32 __tested;",
+      "replace": "{lead}if ((__tested = {e}) {op} {k}) {\n{il}{d} = __tested;"
+    }
+  ],
+  "children": {
+    "all": "tested_table_element_stored_from_local"
+  }
+}
