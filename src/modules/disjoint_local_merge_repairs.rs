@@ -169,8 +169,8 @@ pub fn text_order(source: &[char], name: &[char]) -> Vec<(String, Text)> {
 }
 
 const FLOW_CANDIDATES: usize = 24;
-const FLOW_SINGLES: usize = 8;
-const FLOW_PAIRS: usize = 16;
+const FLOW_SINGLES: usize = 4;
+const FLOW_PAIRS: usize = 8;
 const FLOW_TRIPLES: usize = 8;
 
 /// Merges decided by following the values along the paths, not by the text's order, and several of them in one child.
@@ -238,14 +238,27 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
     };
     // Alone, only where the lives overlap in the text: the text-order merges above have the others.
     let mut out: Vec<Text> = candidates.iter().filter(|c| c.0 == 0).take(FLOW_SINGLES).map(|&(_, i, j)| child(&[vec![i, j]])).collect();
-    let top: Vec<(usize, usize, usize)> = candidates.into_iter().take(FLOW_CANDIDATES).collect();
-    let mut pairs: Vec<(usize, Vec<Vec<usize>>)> = vec![];
-    let mut triples: Vec<(usize, Vec<usize>)> = vec![];
+    // Several at once only for float locals: that is where one merge alone was measured to lead nowhere, and every
+    // integer pair would double what the module offers over the functions that have nothing to gain from it.
+    let float = |k: usize| matches!(locals[k].kind.iter().collect::<String>().trim_start_matches("register").trim(), "f32" | "f64" | "float" | "double");
+    let top: Vec<(usize, usize, usize)> = candidates.into_iter().filter(|c| float(c.1)).take(FLOW_CANDIDATES).collect();
+    // Two locals one function fills (`len = sqrtf(..)` in one arm, `f = sqrtf(..)` in another) are what a programmer
+    // wrote one variable for, however far apart: groups with such a pair come first, as the caps cut by rank.
+    let call: Vec<Option<Text>> = locals
+        .iter()
+        .map(|l| {
+            let filled = re(&format!(r"(?<![\w.>]){}\s*=\s*([A-Za-z_]\w*)\s*\(", esc(&l.name)));
+            finditer(&filled, &part.clean, part.opening + 1, part.end).first().map(|m| group(&part.clean, m, 1).to_vec())
+        })
+        .collect();
+    let unlike = |members: &[usize]| !members.iter().enumerate().any(|(n, &p)| call[p].is_some() && members[n + 1..].iter().any(|&q| call[p] == call[q]));
+    let mut pairs: Vec<((bool, usize), Vec<Vec<usize>>)> = vec![];
+    let mut triples: Vec<((bool, usize), Vec<usize>)> = vec![];
     for (x, &(_, a, b)) in top.iter().enumerate() {
         for (y, &(_, c, d)) in top.iter().enumerate().skip(x + 1) {
             let shared = [c, d].iter().filter(|&&k| k == a || k == b).count();
             if shared == 0 {
-                pairs.push((x + y, vec![vec![a, b], vec![c, d]]));
+                pairs.push(((unlike(&[a, b]) && unlike(&[c, d]), x + y), vec![vec![a, b], vec![c, d]]));
                 continue;
             }
             let mut members = vec![a, b, c, d];
@@ -255,7 +268,7 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
                 && members.iter().all(|&p| members.iter().all(|&q| p == q || free[p][q]))
                 && !triples.iter().any(|(_, m)| *m == members)
             {
-                triples.push((x + y, members));
+                triples.push(((unlike(&members), x + y), members));
             }
         }
     }
@@ -609,4 +622,15 @@ mod flow_merge_tests {
         assert!(got.iter().any(|c| c.contains("a = x + 2.0f;") && c.contains("c = x + 4.0f;")), "{got:#?}");
         assert!(got.iter().any(|c| c.contains("a = x + 2.0f;") && c.contains("a = x + 3.0f;") && c.contains("d = x + 4.0f;")), "{got:#?}");
     }
+
+    #[test]
+    fn locals_one_call_fills_come_first_among_the_groups_and_integers_merge_one_at_a_time() {
+        let src = "void f(f32 x) {\n    f32 a;\n    f32 len;\n    f32 b;\n    f32 g;\n    f32 h;\n    f32 n;\n\n    a = x + 1.0f;\n    out(a);\n    len = sqrtf(x);\n    out(len);\n    b = x + 2.0f;\n    out(b);\n    g = x + 3.0f;\n    out(g);\n    h = x + 4.0f;\n    out(h);\n    n = sqrtf(a);\n    out(n);\n}\n";
+        let got = kids(src);
+        // the two lengths are the farthest apart, and still make it under the cap
+        assert!(got.iter().any(|c| c.contains("len = sqrtf(a);")), "{got:#?}");
+        let ints = src.replace("f32 ", "s32 ").replace("void f(s32 x)", "void f(f32 x)");
+        assert!(kids(&ints).iter().all(|c| c.matches("    s32 ").count() == 5));
+    }
+
 }
