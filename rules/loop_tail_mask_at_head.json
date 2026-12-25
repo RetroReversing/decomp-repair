@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_tail_mask_at_head",
+  "description": "An index masked before a do/while and again as the loop's last statement, `d = (w - n) & 0x7FFF; do { ...; d &= 0x7FFF; } while (n != 0);`: the compiler's copy of one mask at the loop's head (`d = w - n; do { d &= 0x7FFF; ... } while (n);`), a ring buffer's window position. m2c writes both copies it finds, the one before the loop and the one in the branch's delay slot. Taken only when the target has that second mask in the delay slot, the test does not read the index, no `continue` skips the mask, and the function uses the index nowhere else (after the loop it would be read unmasked). Case: the window copy of gzip's inflate_codes under SN GCC 2.8.1 -G0 -mips3 -O2 (358 instructions): 205 -> 0 as the last edit.",
+  "families": [
+    "loop_tail_mask_at_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = (?![^;\\n]*(?:&&|\\)\\s*,))(?P<e>\\([^;\\n|^?<>=!]+\\)|\\w+) & (?P<m>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?P<gap>(?:(?!\\b(?P=d)\\b|\\{\\n)[\\s\\S])*?)^(?P<i>[ \\t]*)do \\{[ \\t]*\\n(?P<body>(?:(?!\\n(?P=i)\\})[\\s\\S])*?\\n)[ \\t]*(?P=d) &= (?P=m);[ \\t]*\\n(?P=i)\\} while \\((?P<c>[^;\\n]*)\\);(?![\\s\\S]*\\b(?P=d)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{d}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[-=(+*&|<>\\[!~^/%?:]\\s*{d}\\b|\\b{d}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P=r), {m}\\n[\\s\\S]*?^b\\w+ [^\\n]+\\nandi (?P=r), (?P=r), {m}$"
+        }
+      ],
+      "replace": "{lead}{d} = {e:strip};\n{gap}{i}do {\n{i}    {d} &= {m};\n{body}{i}} while ({c});"
+    }
+  ],
+  "children": {
+    "all": "loop_tail_mask_at_head"
+  }
+}
