@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_masked_index_reads_global",
+  "description": "m2c's zero for a buffer index just stored to a halfword global, `t = 0 & 0xFFFF; u = t * 4; G = 0; A = *(&B + u); C = *(&D + u); R = (t * 0x58) + &T;`, written as the source had it, subscripts by the global: `G = 0; A = *(&B + G); C = *(&D + G); R = (G * 0x58) + (u8 *) &T;`, with G unsigned. IDO -O2 carries the stored zero into the reads but still narrows it (`andi $v0, $zero, 0xFFFF`) and scales it at run time, which no literal does. Case: a 227-instruction N64 graphics set-up that carves its buffers from one pool (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4085 -> 1855.",
+  "families": [
+    "m2c_zero_masked_index_reads_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "andi",
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = 0 & 0xFFFF;\\n(?P<m>(?:[ \\t]*@IDENT@ = \\w+;\\n)?(?:[ \\t]*@IDENT@ = \\w+;\\n)?)[ \\t]*(?P<u>temp_\\w+) = (?P=t) \\* 4;\\n(?P<n>(?:[ \\t]*@IDENT@ = \\w+;\\n)?)(?P<l>[ \\t]*)(?P<g>@IDENT@) = 0;\\n",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$zero, 0xFFFF$"
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)"
+        }
+      ],
+      "replace": "{m}{n}{l}{g} = 0;\n",
+      "drop_unused": [
+        "t",
+        "u"
+      ],
+      "must_vanish": [
+        "t",
+        "u"
+      ],
+      "required": true
+    },
+    {
+      "match": "\\*\\(&(?P<a>@IDENT@) \\+ @SAME:u@\\)",
+      "replace": "*(&{a} + {same:g})"
+    },
+    {
+      "match": "\\(@SAME:t@ \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\+ &(?P<d>@IDENT@);",
+      "replace": "({same:g} * {k}) + (u8 *) &{d};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>[ \\t]*extern) s16 @SAME:g@;",
+      "replace": "{x} u16 {same:g};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_masked_index_reads_global"
+  }
+}

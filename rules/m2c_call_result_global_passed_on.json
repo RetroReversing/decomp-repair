@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_call_result_global_passed_on",
+  "description": "m2c's temporary for a call's result that is stored to a global and passed to the next call, `t = alloc(n); G = t; clear((u8 *) t, 0, n);`, written on the global: `G = alloc(n); clear((u8 *) G, 0, n);`, every such temporary in one child. IDO -O2 keeps the stored value in its register, so the read costs no load, but two uses of G make uopt hold its address (`lui $v1; addiu $v1, $v1, %lo(G); sw $v0, 0x0($v1)`), where the named temporary leaves one use and a store through `$at`: the rule asks the target for that held address. global_step_temp_read_back is the -O1 store through `$at` and stops at a call; m2c_packed_word_global_read_back a packed word stored to an element. Case: a 227-instruction N64 graphics set-up that carves its buffers from one pool (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4085 -> 3125.",
+  "families": [
+    "m2c_call_result_global_passed_on"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>@IDENT@\\([^;{}]*\\));\\n[ \\t]*(?P<g>@IDENT@) = (?P=t);\\n(?P<m>[ \\t]*(?!(?:if|while|for|switch|return)\\b)@IDENT@\\((?:(?!(?<!M2C_FIEL)\\w\\()[^;{}])*?)(?<![\\w&])(?P=t)\\b(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$v0, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{l}{g} = {e};\n{m}{g}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_call_result_global_passed_on"
+  }
+}

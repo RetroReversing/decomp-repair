@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "zero_element_store_chain",
-  "description": "Two adjacent zero stores into two arrays at one index, `A[i] = 0; B[i] = 0;`, as one chain, `B[i] = A[i] = 0;`, which stores A first. The chain takes one temporary number less under IDO, so every temporary register from there on moves. same_value_store_chain does it for scalars only. Case: an N64 controller setup loop (IDO 7.1 -O2): 145 -> 0.",
+  "description": "Two adjacent zero stores into two arrays at one index, `A[i] = 0; B[i] = 0;`, as one chain, `B[i] = A[i] = 0;`, which stores A first. The chain takes one temporary number less under IDO, so every temporary register from there on moves. same_value_store_chain does it for scalars only. Case: an N64 controller setup loop (IDO 7.1 -O2): 145 -> 0. A second site takes the two words of one global that m2c clears last word first, `M2C_FIELD(&G, s32 *, 4) = 0; M2C_FIELD(&G, s32 *, 0) = 0;`, as `M2C_FIELD(&G, s32 *, 0) = M2C_FIELD(&G, s32 *, 4) = 0;` (`G[0] = G[1] = 0;`), where the target stores both through the global's held address. Case: a 227-instruction N64 graphics set-up that carves its buffers from one pool (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: five pairs, 600 -> 430.",
   "families": [
     "zero_element_store_chain",
     "zero_element_store_chain_one"
@@ -23,6 +23,15 @@
         }
       ],
       "replace": "{lead}{b} = {a} = {z};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(&(?P<a>@IDENT@), (?P<ty>[suf]32) \\*, 4\\) = (?P<z>0|0\\.0f);[ \\t]*\\n[ \\t]*M2C_FIELD\\(&(?P=a), (?P=ty) \\*, 0\\) = (?P=z);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({a}\\)\\n[\\s\\S]*?^sw \\$zero, 0x4\\((?P=r)\\)\\nsw \\$zero, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD(&{a}, {ty} *, 0) = M2C_FIELD(&{a}, {ty} *, 4) = {z};"
     }
   ],
   "children": {

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ido_halfword_constant_pair_one_line",
+  "description": "Two constants stored to neighbouring halfword globals, `G2 = K2;` then `G1 = K1;` in the order as1 scheduled the stores, written the other way round on one source line, `G1 = K1; G2 = K2;` (a rectangle's left and right, then its top and bottom). IDO -O2 builds the addresses in source order (`lui $s1, %hi(G1); lui $s2, %hi(G2)`) and as1, which orders free instructions by source line, turns the two stores of one line round. Taken only where the target has the two `lui` in one order and the stores in the other. ido_three_halfword_stores_line_join is three stores through a pointer. Case: a 227-instruction N64 graphics set-up that carves its buffers from one pool (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 145 -> 20.",
+  "families": [
+    "ido_halfword_constant_pair_one_line"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<x>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<b>@IDENT@) = (?P<y>-?(?:0x[0-9A-Fa-f]+|\\d+));$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<q>\\$\\w+), %hi\\({b}\\)\\nlui (?P<p>\\$\\w+), %hi\\({a}\\)\\n(?:(?!\\nj)[\\s\\S])*?\\nsh \\$\\w+, 0x0\\((?P=p)\\)\\nsh \\$\\w+, 0x0\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{l}{b} = {y}; {a} = {x};"
+    }
+  ],
+  "children": {
+    "all": "ido_halfword_constant_pair_one_line"
+  }
+}
