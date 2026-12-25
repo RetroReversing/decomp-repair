@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "stepped_counter_miss_goto_same_test_arm",
+  "description": "A counter stepped and tested at the end of a guarded block, with the same test of it right after the block: `if (c) { if (--n != K) { S; } } if (n == K) { T; }`. Written with the miss jumping straight into the second test's arm: `if (c) { if (--n == K) { goto n_same_test; } S; } if (n == K) { n_same_test: T; }`. Same meaning (the jump lands where the second test would send it). GCC 2.7.2 -O2 does not thread that jump by itself: it branches to the second test and loads the counter again there, where the target's `beq` goes to the arm. Case: an N64 puzzle game's board update (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2, 781 instructions): 710 -> 500 after scaled_table_term_plus_constant_inline_helper, 1785 -> 1575 alone.",
+  "families": [
+    "stepped_counter_miss_goto_same_test_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<op>--|\\+\\+)[ \\t]*(?P<x>(?:(?:[\\w.]|->)*(?:->|\\.))?(?P<m>@IDENT@))[ \\t]*!=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<s>(?:(?!^(?P=i1)\\})[^{}])+?)^(?P=i1)\\}[ \\t]*\\n(?P<i0>[ \\t]*)\\}[ \\t]*\\n(?P=i0)if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*==[ \\t]*(?P=k)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?=[ \\t]*[^\\s}])",
+      "where": [
+        {
+          "body_through": {
+            "lacks": "\\b{m}_same_test\\b"
+          }
+        }
+      ],
+      "replace": "{i1}if ({op}{x} == {k}) {\n{i1}    goto {m}_same_test;\n{i1}}\n{s}{i0}}\n{i0}if ({x} == {k}) {\n{i0}{m}_same_test:\n"
+    }
+  ],
+  "children": {
+    "all": "stepped_counter_miss_goto_same_test_arm"
+  }
+}
