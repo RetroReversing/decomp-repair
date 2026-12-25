@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "cpp_call_then_flag_inline_method",
+  "description": "A call that fills a member of a C++ object and the flag set after it, `copy(&p->mtx, m); p->dirty = 1;`, written as the class's own inline method, `p->__fill_dirty(m);`. ncc then keeps the method's `this` in a saved register over the call (`addiu $s3, $s2, 0xF0 .. jal .. sb $fp, 0xAC($s3)`), where the two statements on an element of an array member fold the element's place into the loop's cursor (`sb $fp, 0x19C($s0)`) and take one saved register less; a local pointer to the element keeps the register but gives it another number. Every such pair of the function goes at once, each class that declares the flag before its first virtual method getting the method. Case: a 201-instruction N64 C++ effect initialiser that copies one matrix into itself and into 15 parts (ido-7.1-ncc -O2 -mips2): 1255 -> 0, the last step; with a pointer local 710.",
+  "families": [
+    "cpp_call_then_flag_inline_method"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<fn>@IDENT@)\\(&(?P<o>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:\\[@IDENT@\\])?)(?P<op>->|\\.)(?P<m>@IDENT@), (?P<a>@IDENT@)\\);\\s*(?P=o)(?P=op)(?P<d>@IDENT@) = 1;",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+\\n[^\\n]+\\nsb \\$\\w+, \\w+\\(\\$s\\d\\)$"
+        }
+      ],
+      "replace": "{o}{op}__fill_{d}({a});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:s8|u8|s16|u16|s32|u32)) @SAME:d@;(?P<gap>\\s*)(?=virtual\\b)",
+      "replace": "{lead}{t} {same:d};\n{lead}void __fill_{same:d}(void *__a) { {same:fn}(&{same:m}, __a); {same:d} = 1; }{gap}"
+    }
+  ],
+  "children": {
+    "all": "cpp_call_then_flag_inline_method",
+    "require_all_sites": true
+  }
+}
