@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "do_while_tail_stepped_local_as_counter_product",
+  "description": "m2c's do/while with locals stepped by constants beside its counter, the steps a run at the end of the body: `i = 0; off = 0; p = obj; q = obj; k = 0x98; .. do { .. obj + k .. M2C_FIELD(q, s32 *, 0x15C) .. M2C_FIELD(p, f32 *, 0xC0) .. *(&T + off) ..; off += 0xC; p += 0x30; q += 4; i += 1; k += 0x30; } while (i < 4);`, with each stepped local written at its uses as its start plus the counter's product, `obj + (0x98 + i * 0x30)`, `M2C_FIELD((obj + i * 4), s32 *, 0x15C)`, and its start, step and declaration dropped: one local in the first child, every one (the rule run on its own child, up to five) in the second. A read `*(&T + off)` of a symbol at such an offset is m2c's byte offset on a word symbol (as C it would scale by the element), so it is written `(&T)[start / 4 + i * (K / 4)]`. The draft keeps the registers loop.c made; the source had one counter, and GCC 2.7.2 only forms the same induction variables again when every one of them comes from it, so one local alone is worse (9333 from 5570) and all four together better (4135). Only for a counter zeroed before the loop, stepped by one in that run and tested `<` in the `while`, a start set by a plain assignment that every path to the loop passes and that does not name the counter, a body without `continue`, `goto` or another loop, and a local nothing names afterwards. do_while_stepped_offset_product takes one integer offset zeroed right beside its counter in a flat body, as a local set at the top of the body. Case: a 608-instruction N64 car set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), four such locals in a four-pass loop around a switch: 5570 -> 4135; the rest of that function needs the object's record and the table pairs typed.",
+  "families": [
+    "do_while_tail_stepped_local_as_counter_product",
+    "do_while_tail_stepped_locals_as_counter_products"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{\\n(?=[\\s\\S]*?^[ \\t]*(?P<c>@IDENT@) \\+= 1;\\n(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?[ \\t]*\\} while \\((?P=c) < )(?P<body>(?:(?!\\b(?:continue|goto|do|while|for)\\b)[\\s\\S])*?)^[ \\t]*(?P<v>(?!(?P=c)\\b)@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<tail>(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?(?:[ \\t]*@IDENT@ \\+= \\w+;\\n)?)[ \\t]*\\} while \\((?P=c) < (?P<n>[^;{}\\n]+)\\);",
+      "nearest": "^[ \\t]*{v} = (?P<init>[^;{}\\n]+);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{c} = 0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "init",
+            "word": "{c}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\(&(?P<sym>[A-Za-z_]\\w*) \\+ {v}\\)",
+          "replace": "(&{sym})[({init}) / 4 + {c} * {=k / 4}]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "({init} + {c} * {k})",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v} = [^;{}\\n]+;\\n",
+          "replace": ""
+        }
+      ],
+      "replace": "{lead}do {\n{body}{tail}{lead}} while ({c} < {n});",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "do_while_tail_stepped_local_as_counter_product",
+    "nested": {
+      "family": "do_while_tail_stepped_locals_as_counter_products",
+      "passes": 5
+    }
+  }
+}
