@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "id": "m2c_byte_ladder_frame_cursor_for_continue",
+ "description": "A counted loop that turns a byte table's flag bits into a frame array of words, as m2c drafts it after IDO's strength reduction: a source cursor, a destination cursor (`p = &sp54[0]`), a guard on the count, and in every arm of the `if (t & 1) .. else if (t & 2) ..` ladder its own copy of the end address (`v = &(&sp54[0])[n];`) for `while ((u32) p < (u32) v)`. Written as `for (i = 0; i < N; i++) { if (T[i] & 1) { sp54[i] = 0x17; continue; } .. }`, the table an array extern and the count read from memory each time. The `continue` that ends each arm, the last one too, matters: with a plain else-if ladder IDO puts each arm's `addu` of the end address before its store (0 -> 660 on the finished source), and without the last arm's `continue` its reloads are ordered otherwise (180). Case: a 526-instruction N64 fighter-select sprite set-up (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; exact under ido-5.3 too), m2c's untouched draft 8526 -> 0 with its companions: 8526 -> 5303 as the first step.",
+ "families": [
+  "m2c_byte_ladder_frame_cursor_for_continue"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 62,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<b>var_\\w+) = (?P<n>M2C_FIELD\\(&?@IDENT@, \\w+ \\*+, \\w+\\));\\n[ \\t]*(?P<q>var_\\w+) = &(?P<d>D_\\w+);\\n[ \\t]*(?P<p>var_\\w+) = &(?P<a>sp[0-9A-F]+)\\[0\\];\\n[ \\t]*if \\(\\(s32\\) (?P=b) > 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>temp_\\w+) = \\*(?P=q);\\n",
+   "replace": "{l}for (__i = 0; __i < {n}; __i++) {\n",
+   "declare": "s32 __i;",
+   "required": true,
+   "drop_unused": [
+    "b",
+    "q",
+    "p",
+    "t"
+   ],
+   "must_vanish": [
+    "b",
+    "q",
+    "p",
+    "t"
+   ]
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<v>var_\\w+) = &\\(&@SAME:a@\\[0\\]\\)\\[@SAME:b@\\];\\n",
+   "replace": "{l}continue;\n",
+   "required": true
+  },
+  {
+   "match": "(?<![\\w)] )\\*@SAME:p@(?= = )",
+   "replace": "{same:a}[__i]",
+   "required": true
+  },
+  {
+   "match": "^[ \\t]*(?P<x>sp\\w+) = @SAME:q@;\\n[ \\t]*(?P<y>sp\\w+) = (?:\\(\\w+ \\*\\) )?@SAME:p@;\\n",
+   "replace": "",
+   "drop_unused": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "match": "(?P<c>@IDENT@\\([^,;\\n()]+), @SAME:q@(?:, \\w+)?\\)",
+   "replace": "{c})"
+  },
+  {
+   "match": "^[ \\t]*@SAME:p@ \\+= 4;\\n[ \\t]*@SAME:q@ \\+= 1;\\n[ \\t]*\\} while \\(\\(u32\\) @SAME:p@ < \\(u32\\) (?P<e>\\w+)\\);\\n(?P<l>[ \\t]*)\\}\\n",
+   "replace": "{l}}\n",
+   "required": true,
+   "drop_unused": [
+    "e"
+   ]
+  },
+  {
+   "match": "(?<![\\w.>])@SAME:t@(?= & )",
+   "replace": "{same:d}[__i]",
+   "required": true
+  },
+  {
+   "match": "^[ \\t]*@SAME:b@ = D_\\w+;\\n",
+   "replace": ""
+  },
+  {
+   "match": "(?<![\\w.>])@SAME:b@\\b(?! =(?!=))(?!;)",
+   "replace": "{same:n}"
+  },
+  {
+   "in": "declarations",
+   "match": "^extern u8 @SAME:d@;",
+   "replace": "extern u8 {same:d}[];"
+  }
+ ],
+ "children": {
+  "all": "m2c_byte_ladder_frame_cursor_for_continue"
+ }
+}

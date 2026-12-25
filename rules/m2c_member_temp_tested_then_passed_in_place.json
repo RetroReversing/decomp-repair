@@ -1,0 +1,29 @@
+{
+ "schema": 1,
+ "id": "m2c_member_temp_tested_then_passed_in_place",
+ "description": "A member m2c reads into a temporary because the target keeps it in a register over a test and the call it guards (`t = M2C_FIELD(p, s32 *, 0x50); sp38 = t; if (t != -1) { f(t, ..`), written out in both places; the copy to a spill slot goes too. IDO -O2 shares the two reads itself, and makes the spill by itself; the declared locals each cost a frame word. Only where the test and the call follow at once and neither the temporary nor the slot's local has another use; a slot read again later is a real local, left to m2c_slot_copy_temp_reads. Case: a 526-instruction N64 fighter-select sprite set-up (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; exact under ido-5.3 too), m2c's untouched draft 8526 -> 0 with its companions: 87 -> 72, and the last 15 need it.",
+ "families": [
+  "m2c_member_temp_tested_then_passed_in_place"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 62,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(&?@IDENT@, \\w+ \\*+, \\w+\\));\\n(?:[ \\t]*(?P<s>sp\\w+) = (?P=t);\\n)?(?P<c>[ \\t]*if \\()(?P=t)(?P<o> [!=<>]=? -?\\w+\\) \\{\\n[ \\t]*@IDENT@\\()(?P=t)(?P<r>[,)])",
+   "replace": "{c}{e}{o}{e}{r}",
+   "drop_unused": [
+    "t",
+    "s"
+   ],
+   "must_vanish": [
+    "t",
+    "s"
+   ]
+  }
+ ],
+ "children": {
+  "all": "m2c_member_temp_tested_then_passed_in_place"
+ }
+}

@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "id": "m2c_switch_constant_arms_shared_frame_store",
+ "description": "A first `switch` that only picks a constant into a frame local, its arms sharing one store in m2c's draft, any number of them: `case 1: v = 4; block_8: sp4C = v; goto block_9; case 2: v = 2; goto block_8; ..`. Each arm stores its own constant and leaves (`sp4C = 4; break;`). With it go m2c's second name for the slot read back before the next `switch` (`v2 = sp4C; switch (..) { .. sp4C = v2; f(..); if (v2 & 1)` as `if (sp4C & 1)`) and the 64-bit detour of the call's result (`temp_ret = f(..); t = temp_ret; v2 = (u32) (u64) temp_ret;` as `t = f(..);`). `switch_label_shared_literal_store_into_arms` does two arms that end in `break`; m2c_ranged_switch_else_joined_tail turns `goto block_9` into `break`, before or after this. Case: a 526-instruction N64 fighter-select sprite set-up (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; exact under ido-5.3 too), m2c's untouched draft 8526 -> 0 with its companions: 5303 -> 3138, then m2c_ranged_switch_else_joined_tail 2508.",
+ "families": [
+  "m2c_switch_constant_arms_shared_frame_store"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 62,
+ "sites": [
+  {
+   "match": "^(?P<i>[ \\t]*)(?P<a>var_\\w+) = (?P<k>\\w+);\\n(?P<b>block_\\w+):\\n[ \\t]*(?P<s>sp\\w+) = (?P=a);\\n[ \\t]*(?P<x>break|goto block_\\w+);\\n",
+   "replace": "{i}{s} = {k};\n{i}{x};\n",
+   "required": true,
+   "drop_unused": [
+    "a"
+   ],
+   "must_vanish": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "match": "^(?P<i>[ \\t]*)@SAME:a@ = (?P<k>\\w+);\\n[ \\t]*goto @SAME:b@;\\n",
+   "replace": "{i}{same:s} = {k};\n{i}{same:x};\n",
+   "required": true
+  },
+  {
+   "match": "^[ \\t]*(?P<v>var_\\w+) = @SAME:s@;\\n(?=[ \\t]*switch \\()",
+   "replace": "",
+   "drop_unused": [
+    "v"
+   ],
+   "must_vanish": [
+    "v"
+   ],
+   "companion": true
+  },
+  {
+   "match": "^[ \\t]*@SAME:s@ = @SAME:v@;\\n",
+   "replace": "",
+   "companion": true
+  },
+  {
+   "match": "(?<![\\w.>])@SAME:v@(?= & )",
+   "replace": "{same:s}",
+   "companion": true
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<r>temp_ret\\w*) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<t>temp_\\w+) = (?P=r);\\n[ \\t]*@SAME:v@ = \\(u32\\) \\(u64\\) (?P=r);\\n",
+   "replace": "{l}{t} = {c};\n",
+   "drop_unused": [
+    "r"
+   ],
+   "companion": true
+  }
+ ],
+ "children": {
+  "all": "m2c_switch_constant_arms_shared_frame_store"
+ }
+}

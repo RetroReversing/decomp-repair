@@ -1,0 +1,32 @@
+{
+ "schema": 1,
+ "id": "m2c_frame_words_after_array_elements",
+ "description": "m2c's guessed `s32 sp54[16]; s32 sp58; s32 sp5C;`: a frame array it only knows from its first element's address, and the two words right after that element as scalars of their own. They are elements 1 and 2: `s32 sp54[3]`, `sp54[1]`, `sp54[2]`. Only where the three offsets are four bytes apart; m2c's other `[16]` arrays, whose next scalars lie elsewhere, are left alone. Without it the stores through the subscript and the reads of the scalars are different slots. Case: a 526-instruction N64 fighter-select sprite set-up (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; exact under ido-5.3 too), m2c's untouched draft 8526 -> 0 with its companions: 72 -> 15.",
+ "families": [
+  "m2c_frame_words_after_array_elements"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 62,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<ty>s32|u32|f32) (?P<a>sp(?=\\w+0\\[16\\];\\s*\\w+ sp\\w+4;\\s*\\w+ sp\\w+8;|\\w+4\\[16\\];\\s*\\w+ sp\\w+8;\\s*\\w+ sp\\w+C;)(?P<h0>[0-9A-F]+))\\[16\\];\\n[ \\t]*(?P=ty) (?P<s1>sp(?P<h1>[0-9A-F]+));\\n[ \\t]*(?P=ty) (?P<s2>sp(?P<h2>[0-9A-F]+));\\n",
+   "replace": "{l}{ty} {a}[{=(hex(h2) - hex(h0)) / 4 + 1}];\n",
+   "required": true
+  },
+  {
+   "match": "(?<![\\w.>])@SAME:s1@\\b",
+   "replace": "{same:a}[1]",
+   "required": true
+  },
+  {
+   "match": "(?<![\\w.>])@SAME:s2@\\b",
+   "replace": "{same:a}[2]",
+   "required": true
+  }
+ ],
+ "children": {
+  "all": "m2c_frame_words_after_array_elements"
+ }
+}
