@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "ido_vcall_inline_vtable_getter_v0_busy",
+  "description": "IDO -O2: a guarded virtual call as m2c writes it, `t = M2C_FIELD(o, M2C_UNK **, K); M2C_FIELD(o, s8 *, F) = 0; M2C_FIELD(t, M2C_UNK (**)(..), S)(M2C_FIELD(t, s16 *, D) + o + A, o);`, where the target loads the vtable pointer into $v1 and ours into $v0 (3 register rows, nothing else differing). uopt forbids $v0 to the other values of a block that reads a call's result, an inlined function's result included, and emits nothing for it. So the vtable pointer comes from a `static __inline` getter called at both uses (the call through it typed void, or the count reloaded after it loses $v0 too), as the original's C++ accessor would give it. With it, a loop count m2c keeps in a `u8` local is read from its member at each test, and a search's double `do { } while (0)` round the cursor's start is opened. An N64 loop over an owner's object pointers (31 instructions, ido-7.1 -O2 -mips2): 15 -> 0; the getter alone 50, with the void callee 35, with the fence opened 20. docs/learnings/finding/ido-inlined-getter-result-makes-v0-busy.md in decompdecomp.",
+  "families": [
+    "ido_vcall_inline_vtable_getter_v0_busy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "lw",
+          "argc": 2,
+          "arg0": "$v1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<o>@IDENT@), (?:M2C_UNK|void|s32|u8) \\*\\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);\\s*(?P<store>M2C_FIELD\\((?P=o), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = [^;{}()=]+;)\\s*M2C_FIELD\\((?P=t), (?:M2C_UNK|void|s32) \\(\\*\\*\\)(?P<args>\\([^(){};]*\\)), (?P<f>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\(M2C_FIELD\\((?P=t), s16 \\*, (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v1, {k}\\(\\$a[0-3]\\)\\n(?:s[bhw] .*\\n)?lh \\$t\\d, {d}\\(\\$v1\\)\\nlw \\$t9, {f}\\(\\$v1\\)$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{store}\n{lead}M2C_FIELD(vtable_of({o}), void (**){args}, {f})(M2C_FIELD(vtable_of({o}), s16 *, {d}){rest});"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*(?P<c>@IDENT@) = (?P<e>M2C_FIELD\\(@IDENT@, u8 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\));[ \\t]*\\n(?=[\\s\\S]*\\} while \\(@IDENT@ < (?:\\(s32\\) )?(?P=c)\\))",
+      "replace": "",
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^(?P<pre>[ \\t]*(?:\\} while|if) \\([^;{}\\n]*)(?<![\\w.>])@SAME:c@(?P<post>\\)|\\s*[<>])",
+      "replace": "{pre}{same:e}{post}"
+    },
+    {
+      "companion": true,
+      "match": "\\bdo \\{ do \\{ (?P<s>@IDENT@ = @IDENT@;) \\} while \\(0\\); \\} while \\(0\\);",
+      "replace": "{s}"
+    },
+    {
+      "companion": true,
+      "in": "return_type",
+      "match": "^(?P<rt>(?:void|[su](?:8|16|32)|f32)[ \\t]+)",
+      "replace": "static __inline void *vtable_of(void *object) {\n    return *(void **) ((s8 *) object + {same:k});\n}\n\n{rt}"
+    }
+  ],
+  "children": {
+    "all": "ido_vcall_inline_vtable_getter_v0_busy"
+  }
+}
