@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_global_byte_copy_tested_twice_reread",
+  "description": "m2c's copy of a global byte, `t = gMode; .. if (t == 0xC) .. if (t == 0xC)`, where the source tests the global each time: every test reads the global and the copy goes. IDO keeps the byte in a register for as long as it may. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 3660 -> 3637 (judged under ido-7.1); two more drafts of that game 1097 -> 647 and 1582 -> 884.",
+  "families": [
+    "m2c_global_byte_copy_tested_twice_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<g>(?!(?:temp|var|arg|sp|unset)\\w*;)[A-Za-z_]\\w*);\\n(?=(?P<z>[ \\t]*(?:[^\\n;{}]*;\\n[ \\t]*)?)if \\((?P=t) (?:==|!=) )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[us]8"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "(?P<p>if \\()@SAME:t@(?P<c> [!=]= )",
+      "replace": "{p}{same:g}{c}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_global_byte_copy_tested_twice_reread"
+  }
+}

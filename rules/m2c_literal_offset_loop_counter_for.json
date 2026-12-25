@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_literal_offset_loop_counter_for",
+  "description": "m2c's loop on a strength-reduced offset alone, `o = 0; do { .. (b + o) ..; o += 4; } while (o != 0xA0);`, as the counted loop `for (o = 0; o < 0x28; o++)` with `(o * 4)`. The body has no goto or continue. One loop a child, the last first. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 3587 -> 3497 (judged under ido-7.1). Two other drafts of that game: 60 -> 45 and 4074 -> 3764.",
+  "families": [
+    "m2c_literal_offset_loop_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{(?=(?P<body>@BODY@)\\n[ \\t]*(?P=o) \\+= (?P<k>(?:0x)?[0-9A-F]+);\\n[ \\t]*\\} while \\((?P=o) (?:!=|<) (?P<n>(?:0x)?[0-9A-F]+)\\);)(?![\\s\\S]*^[ \\t]*(?P<o2>@IDENT@) = 0;\\n[ \\t]*do \\{[\\s\\S]*?\\n[ \\t]*(?P=o2) \\+= (?!1;)(?:0x)?[0-9A-F]+;\\n[ \\t]*\\} while \\((?P=o2) (?:!=|<) (?:0x)?[0-9A-F]+\\);)",
+      "where": [
+        {
+          "number_holds": "n % k == 0 && k > 1 && n > k"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<a>\\$s\\d), (?P=a), (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{l}for ({o} = 0; {o} < {=n / k:x}; {o}++) {",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:o@ \\+= @SAME:k@;\\n(?P<e>[ \\t]*\\}) while \\(@SAME:o@ (?:!=|<) \\w+\\);",
+      "replace": "{e}",
+      "required": true
+    },
+    {
+      "match": "\\+ @SAME:o@\\b",
+      "replace": "+ ({same:o} * {same:k})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_literal_offset_loop_counter_for"
+  }
+}
