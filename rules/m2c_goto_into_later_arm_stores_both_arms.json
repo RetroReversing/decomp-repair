@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_into_later_arm_stores_both_arms",
+  "description": "m2c's jump from one arm into the last statements of a later one, `if (A) { X; goto block_7; } Y; if (B) { Z; block_7: S; }`, where the two arms share the tail of S: S written in both arms, `if (A) { X; S; } else { Y; if (B) { Z; S; } }`, with no label. Only a label with one `goto`, and plain statements in every part. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; alone 10897 -> 10696, and m2c_matrix_word_read_after_calls_element reads the frame word in S only once the label is gone (8911 -> 8181 together).",
+  "families": [
+    "m2c_goto_into_later_arm_stores_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>[^\\n{}]+)\\) \\{\\n(?P<s>[^{}:]*?)[ \\t]*goto (?P<lab>block_\\w+);\\n(?P=i)\\}\\n(?P<t>[^{}:]*?)(?P=i)if \\((?P<b>[^\\n{}]+)\\) \\{\\n(?P<u>[^{}:]+?)(?P=lab):\\n(?P<z>[^{}:]+?;\\n)(?P=i)\\}(?=[ \\t]*\\n)(?![\\s\\S]*\\bgoto (?P=lab);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {lab};"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{i}if ({a}) {\n{s}{z}{i}} else {\n{t}{i}if ({b}) {\n{u}{z}{i}}\n{i}}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_into_later_arm_stores_both_arms"
+  }
+}

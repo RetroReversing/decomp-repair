@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_two_limits_one_local_goto_else_if",
+  "description": "A float held between two limits, as m2c drafts it when both arms end in one register move: `v = 500.0f; if (x < 500.0f) { goto block_19; } v = HI; if (v < x) { block_19: x = v; }`, with a local for the limit that nothing reads later. Written as the clamp it was, `if (x < 500.0f) { x = 500.0f; } else if (x > HI) { x = HI; }`, also with the upper limit tested first. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 3509 -> 3251.",
+  "families": [
+    "m2c_two_limits_one_local_goto_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>var_\\w+) = (?P<k>-?\\d+\\.\\d+f);\\n[ \\t]*if \\((?P<x>@IDENT@) < (?P=k)\\) \\{\\n[ \\t]*goto (?P<lab>block_\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P=v) = (?P<h>-?\\d+\\.\\d+f|D_\\w+);\\n[ \\t]*if \\((?P=v) < (?P=x)\\) \\{\\n(?P=lab):\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?=[ \\t]*\\n)(?![\\s\\S]*(?:\\bgoto (?P=lab);|\\b(?P=v)\\b))",
+      "replace": "{i}if ({x} < {k}) {\n{i}    {x} = {k};\n{i}} else if ({x} > {h}) {\n{i}    {x} = {h};\n{i}}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>var_\\w+) = (?P<k>-?\\d+\\.\\d+f);\\n[ \\t]*if \\((?P<x>@IDENT@) > (?P=k)\\) \\{\\n[ \\t]*goto (?P<lab>block_\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P=v) = (?P<h>-?\\d+\\.\\d+f|D_\\w+);\\n[ \\t]*if \\((?P=x) < (?P=v)\\) \\{\\n(?P=lab):\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*\\}(?=[ \\t]*\\n)(?![\\s\\S]*(?:\\bgoto (?P=lab);|\\b(?P=v)\\b))",
+      "replace": "{i}if ({x} > {k}) {\n{i}    {x} = {k};\n{i}} else if ({x} < {h}) {\n{i}    {x} = {h};\n{i}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_limits_one_local_goto_else_if"
+  }
+}

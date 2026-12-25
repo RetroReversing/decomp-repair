@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_signed_unit_steps_ternaries",
+  "description": "Two arms that push a value away from zero by what is left of a distance, one per axis, which m2c writes in two ways because the compiler merged the ends of only one: `a = |d|; t = K - a; if (y >= 0.0f) { y += 1.0f * t; } else { y += -1.0f * t; }` and `b = |e|; if (x >= 0.0f) { s = 1.0f; } else { s = -1.0f; } x += s * (K - b);`. Both written the same way, on the same locals, with conditional expressions: `a = d > 0.0f ? d : -d; t = K - a; s = y >= 0.0f ? 1.0f : -1.0f; y += s * t;`. The conditional expressions only pay off together (644 -> 2823 for the signs alone, 644 for the absolute values alone, 4 with both). Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 901 -> 27.",
+  "families": [
+    "m2c_signed_unit_steps_ternaries"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=(?P<i>[ \\t]*))[ \\t]*if \\((?P<d>@IDENT@) > 0\\.0f\\) \\{\\n[ \\t]*(?P<a>@IDENT@) = (?P=d);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=a) = -(?P=d);\\n[ \\t]*\\}\\n[ \\t]*(?P<t>@IDENT@) = (?P<k>\\d+\\.\\d+f) - (?P=a);\\n[ \\t]*if \\((?P<y>@IDENT@) >= 0\\.0f\\) \\{\\n[ \\t]*(?P=y) \\+= 1\\.0f \\* (?P=t);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=y) \\+= -1\\.0f \\* (?P=t);\\n[ \\t]*\\}\\n(?=[\\s\\S]*?^[ \\t]*(?P<s>var_\\w+) = 1\\.0f;\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=s) = -1\\.0f;)",
+      "required": true,
+      "replace": "{i}{a} = {d} > 0.0f ? {d} : -{d};\n{i}{t} = {k} - {a};\n{i}{s} = {y} >= 0.0f ? 1.0f : -1.0f;\n{i}{y} += {s} * {t};\n"
+    },
+    {
+      "match": "^(?=(?P<i>[ \\t]*))[ \\t]*if \\((?P<d>@IDENT@) > 0\\.0f\\) \\{\\n[ \\t]*(?P<b>@IDENT@) = (?P=d);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=b) = -(?P=d);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P<x>@IDENT@) >= 0\\.0f\\) \\{\\n[ \\t]*@SAME:s@ = 1\\.0f;\\n[ \\t]*\\} else \\{\\n[ \\t]*@SAME:s@ = -1\\.0f;\\n[ \\t]*\\}\\n[ \\t]*(?P=x) \\+= @SAME:s@ \\* \\((?P<k2>\\d+\\.\\d+f) - (?P=b)\\);\\n",
+      "required": true,
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{i}{same:a} = {d} > 0.0f ? {d} : -{d};\n{i}{same:t} = {k2} - {same:a};\n{i}{same:s} = {x} >= 0.0f ? 1.0f : -1.0f;\n{i}{x} += {same:s} * {same:t};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_signed_unit_steps_ternaries"
+  }
+}

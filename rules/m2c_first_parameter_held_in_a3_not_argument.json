@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_first_parameter_held_in_a3_not_argument",
+  "description": "A function that keeps its first parameter in `$a3` (`or $a3, $a0, $zero`, reloaded from its home after every call) and nothing else ever in it: m2c passes that parameter as the last argument of the calls made meanwhile, `f(a, 0, p, arg0)`. The argument goes from the calls and from the prototypes m2c guessed for them, C++ virtual calls (`->v60(m, arg0)`) included. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 9011 -> 8911.",
+  "families": [
+    "m2c_first_parameter_held_in_a3_not_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<c>(?<![\\w>])(?P<f>(?!M2C_)@IDENT@)\\((?:[^;{}\\n]*, )[^,;{}\\n]*), @PARAM0@\\);",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[\\s\\S]*^or \\$a3, \\$a0, \\$zero$)(?![\\s\\S]*^(?!s[wbh] |b)\\w+ \\$a3, (?!\\$a0, \\$zero$|0x\\w+\\(\\$sp\\)$))"
+        }
+      ],
+      "required": true,
+      "replace": "{c});"
+    },
+    {
+      "match": "(?P<c>->v[0-9A-F]+\\([^;{}\\n]+), @PARAM0@\\);",
+      "companion": true,
+      "replace": "{c});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b\\w+\\([^(),;\\n]+, [^(),;\\n]+, [^(),;\\n]+), void \\*\\)(?=;)",
+      "companion": true,
+      "replace": "{h})"
+    }
+  ],
+  "children": {
+    "all": "m2c_first_parameter_held_in_a3_not_argument"
+  }
+}

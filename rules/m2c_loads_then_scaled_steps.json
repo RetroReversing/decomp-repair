@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_loads_then_scaled_steps",
+  "description": "Two values m2c reads and steps in one expression each, `y = F(p, 0x60) + (75.0f * dt); z = F(p, 0x64) - (100.0f * dt);`, where the target steps each value in its own register (`add.s $fa1, $fa1, $ft0`): read first and then stepped in place, `y = F(p, 0x60); z = F(p, 0x64); y += 75.0f * dt; z -= 100.0f * dt;`. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 4066 -> 3509.",
+  "families": [
+    "m2c_loads_then_scaled_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<m>M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, 0x[0-9A-F]+\\)) (?P<o>[+-]) \\((?P<k>\\d+\\.\\d+f \\* (?P<t>@IDENT@))\\);\\n[ \\t]*(?P<b>@IDENT@) = (?P<n>M2C_FIELD\\((?P=p), f32 \\*, 0x[0-9A-F]+\\)) (?P<q>[+-]) \\((?P<l>\\d+\\.\\d+f \\* (?P=t))\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "t",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "t",
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:add|sub)\\.s (?P<r>\\$f\\w+), (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{i}{a} = {m};\n{i}{b} = {n};\n{i}{a} {o}= {k};\n{i}{b} {q}= {l};"
+    }
+  ],
+  "children": {
+    "all": "m2c_loads_then_scaled_steps"
+  }
+}
