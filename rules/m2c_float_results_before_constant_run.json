@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_float_results_before_constant_run",
+  "description": "A float product stored to a field and the field read back into a second one, `F(0x7C4) = 0.0f; F(0x198) = 0; .. F(0x7CC) = (f32) (v * (5.0f / d)); F(0x7C8) = (f32) (1.0f + F(0x7CC));`, shown after a run of constant stores that as1 only moved up while the division and the product were pending (`div.s; ..; sb $zero ..; mul.s; swc1`): written first, as the source has them. Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0.",
+  "families": [
+    "m2c_float_results_before_constant_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<run>[ \\t]*M2C_FIELD\\((?P<p>\\w+), \\w+ \\*, \\w+\\) = [\\d.]+f?;\\n[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, (?P<rk>0x\\w+)\\) = [\\d.]+f?;\\n(?:(?! = [^\\d])[^{}])*?)(?P<x>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<k>0x\\w+)\\) = \\(f32\\) [^;\\n]* [*/] [^;\\n]*;\\n)(?P<y>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, \\w+\\) = [^;\\n]*M2C_FIELD\\((?P=p), f32 \\*, (?P=k)\\)[^;\\n]*;\\n)",
+      "where": [
+        {
+          "asm_matches": "^div\\.s [^\\n]*\\n[^j]*?^s(?:[bhw] \\$zero|wc1 \\$f\\w+), {rk}\\(\\$\\w+\\)\\n[^j]*?^mul\\.s [^\\n]*\\nswc1 \\$f\\w+, {k}\\("
+        }
+      ],
+      "replace": "{x}{y}{run}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_results_before_constant_run"
+  }
+}

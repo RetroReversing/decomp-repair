@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unsigned_float_local_in_quotient",
-  "description": "A byte or word converted to float in a local of its own that one quotient reads, `v = (f32) (u32) M2C_FIELD(p, u8 *, 0xC); .. f(v / 255.0f, ..);`, as m2c_unsigned_to_float_ladder_fold leaves m2c's draft, written where it is read: `f((f32) (u32) M2C_FIELD(p, u8 *, 0xC) / 255.0f, ..)`. IDO -O2 works a call's arguments out one after another, so each division starts right after its own conversion (`lbu; div.s` of the one before); from locals the conversions all come first. Also gives back the local's frame home. Taken only for a local read once, with no block between, and every such local in one child. Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions, three colour bytes over 255): 6543 -> 4482.",
+  "description": "A byte or word converted to float in a local of its own that one quotient reads, `v = (f32) (u32) M2C_FIELD(p, u8 *, 0xC); .. f(v / 255.0f, ..);`, as m2c_unsigned_to_float_ladder_fold leaves m2c's draft, written where it is read: `f((f32) (u32) M2C_FIELD(p, u8 *, 0xC) / 255.0f, ..)`. IDO -O2 works a call's arguments out one after another, so each division starts right after its own conversion (`lbu; div.s` of the one before); from locals the conversions all come first. Also gives back the local's frame home. Taken only for a local read once, with no block between, and every such local in one child. Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions, three colour bytes over 255): 6543 -> 4482. Also a byte cast converted to float in a local that one stored product reads, `v = (f32) (u8) (a + b); F(p, f32 *, K) = v * (5.0f / d);`: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), a step of the chain that takes its draft from 14834 to 0, one of its last two edits, 285 -> 0 together.",
   "families": [
     "m2c_unsigned_float_local_in_quotient"
   ],
@@ -26,6 +26,17 @@
       },
       "drop_unused": [
         "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<w>(?:var|temp)_f\\w+) = (?P<x>\\(f32\\) \\(u8\\) @PARENS@);[ \\t]*\\n(?=(?:[ \\t]*@IDENT@ = [^;\\n]*;\\n)?[ \\t]*M2C_FIELD\\([^;\\n]*\\) = [^;\\n]*\\b(?P=w) \\* \\([\\d.]+f / )(?![\\s\\S]*\\b(?P=w)\\b[\\s\\S]*\\b(?P=w)\\b)",
+      "replace": "",
+      "inline_reads": {
+        "local": "w",
+        "value": "x"
+      },
+      "drop_unused": [
+        "w"
       ]
     }
   ],

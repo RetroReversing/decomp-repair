@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_parameter_and_literal_stores_before_constant_run",
+  "description": "A run of field stores that sets constants and ends with a parameter and one or more float literals (`F(0x7D8) = 0.0f; F(0x5DC) = 0; .. F(0x938) = 0.0f; F(0x1D) = arg2; F(0x7DC) = 9.0f; F(0x5C8) = 400.0f;`), where the target loads the parameter and the literals (`lbu $t7, 0x4B($sp); lui $at; mtc1`) right after an earlier store of the run: the source stored them there, and as1 let the stores that need no load go first. The parameter's and the literals' stores go up to that place. Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0.",
+  "families": [
+    "m2c_parameter_and_literal_stores_before_constant_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*M2C_FIELD\\((?P<p>\\w+), \\w+ \\*, (?P<k>0x\\w+)\\) = [\\d.]+f?;\\n)(?=(?:(?! = [^\\d])[^{}])+?\\n(?P<run>[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, (?P<pk>0x\\w+)\\) = arg\\d+;\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<fk>0x\\w+)\\) = [\\d.]+f;\\n(?:[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, \\w+\\) = [\\d.]+f;\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, \\w+\\) = [\\d.]+f;\\n)?))",
+      "where": [
+        {
+          "asm_matches": "^s(?:[whb]|wc1) \\$\\w+, {k}\\(\\$\\w+\\)\\nl(?:[bh]u|w) (?P<t>\\$\\w+), \\w+\\(\\$sp\\)\\nlui \\$at, [^\\n]*\\n[^j]*?^s[bhw] (?P=t), {pk}\\(\\$\\w+\\)\\nswc1 \\$f\\w+, {fk}\\("
+        }
+      ],
+      "replace": "{a}{run}"
+    },
+    {
+      "match": "^[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, @SAME:pk@\\) = arg\\d+;\\n[ \\t]*M2C_FIELD\\(\\w+, f32 \\*, @SAME:fk@\\) = [\\d.]+f;\\n(?:[ \\t]*M2C_FIELD\\(\\w+, f32 \\*, \\w+\\) = [\\d.]+f;\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, f32 \\*, \\w+\\) = [\\d.]+f;\\n)?",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_parameter_and_literal_stores_before_constant_run",
+    "require_all_sites": true
+  }
+}

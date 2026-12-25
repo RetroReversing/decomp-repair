@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_byte_member_sum_first_load_last",
+  "description": "Two byte members added and masked to a byte, `(M2C_FIELD(G, u8 *, A) + M2C_FIELD(G, u8 *, B)) & 0xFF` or `(u8) (..)`: written the other way round where the target loads A first and adds in that order (`lbu $t1, A($v1); lbu $t2, B($v1); .. addu $t3, $t1, $t2`), because IDO's front end reads the last of two casts first; the source had named members, which keep the written order. Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0.",
+  "families": [
+    "ido_byte_member_sum_first_load_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<x>M2C_FIELD\\((?P<g>\\w+), u8 \\*, (?P<a>0x\\w+)\\)) \\+ (?P<y>M2C_FIELD\\((?P=g), u8 \\*, (?P<b>0x\\w+)\\))\\)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<s>\\$t\\d), {a}\\((?P<r>\\$\\w+)\\)\\nlbu (?P<t>\\$t\\d), {b}\\((?P=r)\\)\\n(?:l[^\\n]*\\n)?addu \\$t\\d, (?P=s), (?P=t)$"
+        }
+      ],
+      "replace": "({y} + {x})"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_member_sum_first_load_last"
+  }
+}

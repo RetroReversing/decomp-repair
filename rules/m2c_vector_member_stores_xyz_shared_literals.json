@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "m2c_vector_member_stores_xyz_shared_literals",
+  "description": "Three float literals stored to a vector member of a record in the order as1 left them, written x, y, z. Two vectors that share y and z and differ in x (`y = K1; z = K2; x = K3; y2 = K1; z2 = K2; x2 = K4;`, the target holding K1 and K2 in $fv0 and $fv1): both in x, y, z order, the two shared literals in locals of their own, set first; IDO loads shared constants at the top of the block, so the target's literals start with them. One vector whose zero z was stored before y (`x = 0.0f; z = 0.0f; y = K;`): y first. Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0.",
+  "families": [
+    "m2c_vector_member_stores_xyz_shared_literals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=(?P<l>[ \\t]*)M2C_FIELD\\((?P<p>\\w+), )(?P<ay>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<yk>0x\\w+)\\) = )(?P<y>(?:\\(f32\\) )?(?:\\(?-?[\\d.]+f\\)?|D_\\w+));\\n(?P<az>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<zk>0x\\w+)\\) = )(?P<z>(?:\\(f32\\) )?(?:\\(?-?[\\d.]+f\\)?|D_\\w+));\\n(?P<ax>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<xk>0x\\w+)\\) = (?:\\(f32\\) )?(?:\\(?-?[\\d.]+f\\)?|D_\\w+);\\n)(?P<by>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<yj>0x\\w+)\\) = )(?P=y);\\n(?P<bz>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<zj>0x\\w+)\\) = )(?P=z);\\n(?P<bx>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<xj>0x\\w+)\\) = (?:\\(f32\\) )?(?:\\(?-?[\\d.]+f\\)?|D_\\w+);\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "yk",
+            "op": "==",
+            "than": "xk",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "zk",
+            "op": "==",
+            "than": "yk",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "yj",
+            "op": "==",
+            "than": "xj",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "^swc1 (?P<v>\\$fv\\d), {yk}\\((?P<r>\\$\\w+)\\)\\n[^j]*?^swc1 (?P=v), {yj}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{l}__shared_y = {y};\n{l}__shared_z = {z};\n{ax}{ay}__shared_y;\n{az}__shared_z;\n{bx}{by}__shared_y;\n{bz}__shared_z;\n",
+      "declare": "f32 __shared_y, __shared_z;"
+    },
+    {
+      "match": "^(?P<sx>[ \\t]*M2C_FIELD\\((?P<p>\\w+), f32 \\*, (?P<xk>0x\\w+)\\) = 0\\.0f;\\n)(?P<sz>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<zk>0x\\w+)\\) = 0\\.0f;\\n)(?P<sy>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<yk>0x\\w+)\\) = (?:\\(f32\\) )?(?:\\(?-?[\\d.]+f\\)?|D_\\w+);\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "yk",
+            "op": "==",
+            "than": "xk",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "zk",
+            "op": "==",
+            "than": "yk",
+            "plus": 4
+          }
+        }
+      ],
+      "replace": "{sx}{sy}{sz}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vector_member_stores_xyz_shared_literals"
+  }
+}

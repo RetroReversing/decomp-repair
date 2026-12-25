@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_literal_first_member_sum_stepped",
+  "description": "A literal plus a member stored to another member, `F(p, f32 *, A) = (f32) (1.0f + F(p, f32 *, B));`, written in two steps, `F(A) = 1.0f; F(A) += F(B);`. IDO's C front end works out the member before the literal however the sum is written (`+` either way round, a cast or a local for the literal give the same code), so the member gets the lower temporary; in two steps the literal does. Taken where the target loads the literal first and adds with it on the left (`mtc1 $at, $ft3; .. lwc1 $ft5, B; add.s $ft0, $ft3, $ft5; swc1 $ft0, A`). Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0.",
+  "families": [
+    "ido_literal_first_member_sum_stepped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>M2C_FIELD\\((?P<p>\\w+), f32 \\*, (?P<a>0x\\w+)\\)) = (?:\\(f32\\) )?\\(?(?P<c>[\\d.]+f) \\+ (?P<s>M2C_FIELD\\((?P=p), f32 \\*, (?P<b>0x\\w+)\\))\\)?;",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$at, (?P<f>\\$f\\w+)\\n[^j]*?^lwc1 (?P<g>\\$f\\w+), {b}\\(\\$\\w+\\)\\nadd\\.s (?P<h>\\$f\\w+), (?P=f), (?P=g)\\nswc1 (?P=h), {a}\\("
+        }
+      ],
+      "replace": "{l}{d} = {c};\n{l}{d} += {s};"
+    }
+  ],
+  "children": {
+    "all": "ido_literal_first_member_sum_stepped"
+  }
+}
