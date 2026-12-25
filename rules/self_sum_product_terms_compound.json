@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "self_sum_product_terms_compound",
+  "description": "m2c joins two or three steps of a local into one statement, `v = v + (x * K1) + (y * K2);`: written `v += (x * K1); v += (y * K2);`. As one statement v ends in another register, with a copy before the call (`move $a0, $a1`) the target lacks. sum_compound_steps splits a sum that starts a local, self_assign_to_compound takes one term. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) that picks the next pins with random rolls against tables, a seed hashed from its arguments: 655 -> 360.",
+  "families": [
+    "self_sum_product_terms_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P=v) \\+ (?P<a>@PARENS@) \\+ (?P<b>@PARENS@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {a};\n{lead}{v} += {b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P=v) \\+ (?P<a>@PARENS@) \\+ (?P<b>@PARENS@) \\+ (?P<c>@PARENS@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {a};\n{lead}{v} += {b};\n{lead}{v} += {c};"
+    }
+  ],
+  "children": {
+    "all": "self_sum_product_terms_compound"
+  }
+}

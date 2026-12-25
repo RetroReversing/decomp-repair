@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "five_case_pivot_ladder_switch",
+  "description": "m2c's balanced compare tree of a five-case `switch` without a jump table, as GCC writes it for sparse labels: `if (v != A) { if (v < A + 1) { if (v != B) { if (v != C) { } else {..} } else {..} } else if (v != D) { if (v == E) {..} } else {..} } else {..}`. Written as `switch (v)`, each arm whole, its gotos to the join or into a sibling arm kept. GCC lays the arms out in source order, and the case its last test falls into (`addiu $r, $zero, E; bne $v, $r, join`) stands first: E is written first then, the others by the tree. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) that picks the next pins with random rolls against tables, 6235 -> 1625.",
+  "families": [
+    "five_case_pivot_ladder_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<whole>if \\((?P<v>@IDENT@) != (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<a1>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*\\} else \\{(?P<cc>@BODY@)\\}\\s*\\} else \\{(?P<bb>@BODY@)\\}\\s*\\} else if \\((?P=v) != (?P<d>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) == (?P<e>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<ee>@BODY@)\\}\\s*\\} else \\{(?P<dd>@BODY@)\\}\\s*\\} else \\{(?P<aa>@BODY@)\\})",
+      "where": [
+        {
+          "group_compares": {
+            "group": "a1",
+            "op": "==",
+            "than": "a",
+            "plus": 1
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "whole",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, (?:0x)?{e}\\nbne \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {e}: {{ee}}\n{lead}    break;\n{lead}case {b}: {{bb}}\n{lead}    break;\n{lead}case {c}: {{cc}}\n{lead}    break;\n{lead}case {a}: {{aa}}\n{lead}    break;\n{lead}case {d}: {{dd}}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<whole>if \\((?P<v>@IDENT@) != (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<a1>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*\\} else \\{(?P<cc>@BODY@)\\}\\s*\\} else \\{(?P<bb>@BODY@)\\}\\s*\\} else if \\((?P=v) != (?P<d>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) == (?P<e>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<ee>@BODY@)\\}\\s*\\} else \\{(?P<dd>@BODY@)\\}\\s*\\} else \\{(?P<aa>@BODY@)\\})",
+      "where": [
+        {
+          "group_compares": {
+            "group": "a1",
+            "op": "==",
+            "than": "a",
+            "plus": 1
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "whole",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {b}: {{bb}}\n{lead}    break;\n{lead}case {c}: {{cc}}\n{lead}    break;\n{lead}case {a}: {{aa}}\n{lead}    break;\n{lead}case {d}: {{dd}}\n{lead}    break;\n{lead}case {e}: {{ee}}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "five_case_pivot_ladder_switch"
+  }
+}

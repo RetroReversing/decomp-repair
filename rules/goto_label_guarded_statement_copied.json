@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "goto_label_guarded_statement_copied",
+  "description": "One `if` two arms share through a label inside the second, `L: if (x < y) { S; }`, reached by one or more `goto L;`: written in each arm, where the source had it. The compiler merges the equal ends after allocation (cross jumping), so the target's shared tail is no evidence of a shared statement. Only when both places then go on to the same `goto` or `break`. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) that picks the next pins with random rolls against tables, two arms ending in the same test: 1625 -> 655.",
+  "families": [
+    "goto_label_guarded_statement_copied"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):\\s*\\n(?P<lead>[ \\t]*)(?P<st>if \\([^{};]*\\) \\{[^{}]*\\})(?=\\s*\\}[\\s}]*(?P<x>goto @IDENT@;|break;))",
+      "replace": "{lead}{st}"
+    },
+    {
+      "match": "\\bgoto @SAME:l@;(?=\\s*\\}[\\s}]*@SAME:x@)",
+      "replace": "{same:st}"
+    }
+  ],
+  "children": {
+    "all": "goto_label_guarded_statement_copied",
+    "require_all_sites": true
+  }
+}

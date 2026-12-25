@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_object_vtable_delta_bytes",
+  "description": "m2c's virtual call through a `{s16 delta; s16 index; fn}` vtable entry, the object held as a `void **`: `vt = *o; M2C_FIELD(vt, F, K + 4)(o + M2C_FIELD(vt, s16 *, K), ..)`. A `void **` plus the delta scales it by 4 (an extra `sll $a0, $a0, 2`), where the target adds it in bytes (`lh $a0, K($v0); addu $a0, $v1, $a0`): `(s8 *) o + ..`, at every call at once. wide_cast_vtable_delta_byte_add takes a receiver cast to `void **` with the delta as `*(s16 *)`; this is the declared local with M2C_FIELD. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) with six such calls, from its m2c draft: 11216 -> 10616.",
+  "families": [
+    "m2c_object_vtable_delta_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<o>@IDENT@) \\+ M2C_FIELD\\((?P<vt>@IDENT@), s16 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "void \\*\\*"
+          }
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((s8 *) {o} + M2C_FIELD({vt}, s16 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_object_vtable_delta_bytes"
+  }
+}

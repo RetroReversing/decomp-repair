@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "symbol_offset_word_read_halfword",
+  "description": "m2c's read of a halfword table through a byte offset already scaled and kept in a local, `*(s32 *)(off + &D)` with `extern M2C_UNK D;`: the read is a word and the sum scales the offset by 4, where the target adds it unscaled and loads a halfword (`addiu $r, $r, %lo(D); addu $r, $off, $r; lh $v, 0x0($r)`). Written `*(s16 *)(off + (u8 *) &D)` (`u16` for `lhu`), with every other `off + &D` in the same child added in bytes. unknown_symbol_scaled_halfword_read takes an index scaled inside the read; unknown_symbol_address_byte_add only the sums. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) that rolls against eight halfword tables: 10616 -> 9641 on its m2c draft.",
+  "families": [
+    "symbol_offset_word_read_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?P<i>@IDENT@) \\+ (?:\\([us]8 \\*\\) ?)?&(?P<d>@IDENT@)\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "%lo\\({d}\\)\\naddu \\$(?P<r>\\w+), [^\\n]*\\nlh \\$\\w+, 0x0\\(\\$(?P=r)\\)$"
+        }
+      ],
+      "replace": "*(s16 *)({i} + (u8 *) &{d})"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?P<i>@IDENT@) \\+ (?:\\([us]8 \\*\\) ?)?&(?P<d>@IDENT@)\\)(?!\\s*[-+*/|&^]?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "%lo\\({d}\\)\\naddu \\$(?P<r>\\w+), [^\\n]*\\nlhu \\$\\w+, 0x0\\(\\$(?P=r)\\)$"
+        }
+      ],
+      "replace": "*(u16 *)({i} + (u8 *) &{d})"
+    },
+    {
+      "match": "\\b(?P<i>@IDENT@) \\+ &(?P<d>@IDENT@)\\b(?![\\[.(]|->)",
+      "companion": true,
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({d}\\)\\n(?:sll [^\\n]+, 1\\n|)addu "
+        }
+      ],
+      "replace": "{i} + (u8 *) &{d}"
+    }
+  ],
+  "children": {
+    "all": "symbol_offset_word_read_halfword"
+  }
+}
