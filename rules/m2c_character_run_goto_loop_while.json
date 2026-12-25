@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "m2c_character_run_goto_loop_while",
+  "description": "m2c's draft of `n = 0; while (c >= '0' && c <= '9') { digits[n] = c; c = s[++i]; n++; }`, whose subscripts IDO -O2 turned into two cursors: a guarded `loop_N:` that stores through one, reads through the other and tests the two bounds in nested ifs. Written as the while loop with the subscripts, in one child for one or two such runs; a second run whose first character is read just before it shares the first's counter, and its terminator, which m2c writes through a stand-in for the stack pointer (`M2C_FIELD((sp + n), s8 *, 0x88) = 0;` with `u8 sp[256];`), goes to the buffer. m2c declares the buffer as one byte: it becomes an array up to the word declared above it (both named for their stack offsets), and a byte's spill round a call (`sp5C = (s32) c; c = (u8) sp5C;`) goes. Waits for m2c_byte_read_and_copy_one_local where the character has two names. Case: an N64 flight game's on-screen printf (ido-5.3 -O2 -mips2 -G 0 -non_shared), 6963 -> 3230, and its sibling that formats into a buffer, 8037 -> 3425.",
+  "families": [
+    "m2c_character_run_goto_loop_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 0;\\s*if \\(\\(\\(s32\\) (?P<c>@IDENT@) >= (?P<lo>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) && \\(\\(s32\\) (?P=c) < (?P<hi>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\) (?![\\s\\S]*\\b(?P=c) = var_\\w+;)\\{\\s*(?P<p>@IDENT@) = &?(?P<buf>\\w+);\\s*(?:(?P<q>@IDENT@) = (?P<s>@IDENT@) \\+ (?P<i>@IDENT@);\\s*)(?P<lab>@IDENT@):\\s*\\*(?P=p) = (?P=c);\\s*(?P=c) = (?:M2C_FIELD\\((?P=q), u8 \\*, 1\\)|\\(\\*\\(u8 \\*\\) ?\\(\\(s8 \\*\\) ?(?P=q) \\+ 1\\)\\));\\s*(?P=i) \\+= 1;\\s*(?P=q) \\+= 1;\\s*(?P=n) \\+= 1;\\s*(?P=p) \\+= 1;\\s*if \\(\\(s32\\) (?P=c) >= (?P=lo)\\) \\{\\s*if \\(\\(s32\\) (?P=c) < (?P=hi)\\) \\{\\s*goto (?P=lab);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{lead}{n} = 0;\n{lead}while (({c} >= {lo}) && ({c} < {hi})) {\n{lead}    {buf}[{n}] = {c};\n{lead}    {i} += 1;\n{lead}    {c} = *({s} + {i});\n{lead}    {n} += 1;\n{lead}}",
+      "drop_unused": [
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) \\+= 1;\\s*(?P<q>@IDENT@) = (?P<s>@IDENT@) \\+ (?P=i);\\s*(?P<c>@IDENT@) = \\*(?P=q);\\s*(?P<n2>(?!@SAME:n@\\b)@IDENT@) = 0;\\s*if \\(\\(\\(s32\\) (?P=c) >= (?P<lo>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) && \\(\\(s32\\) (?P=c) < (?P<hi>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\) \\{\\s*(?P<p>@IDENT@) = &?(?P<buf>\\w+);\\s*(?P<lab>@IDENT@):\\s*\\*(?P=p) = (?P=c);\\s*(?P=c) = (?:M2C_FIELD\\((?P=q), u8 \\*, 1\\)|\\(\\*\\(u8 \\*\\) ?\\(\\(s8 \\*\\) ?(?P=q) \\+ 1\\)\\));\\s*(?P=i) \\+= 1;\\s*(?P=q) \\+= 1;\\s*(?P=n2) \\+= 1;\\s*(?P=p) \\+= 1;\\s*if \\(\\(s32\\) (?P=c) >= (?P=lo)\\) \\{\\s*if \\(\\(s32\\) (?P=c) < (?P=hi)\\) \\{\\s*goto (?P=lab);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{lead}{i} += 1;\n{lead}{c} = *({s} + {i});\n{lead}{same:n} = 0;\n{lead}while (({c} >= {lo}) && ({c} < {hi})) {\n{lead}    {buf}[{same:n}] = {c};\n{lead}    {i} += 1;\n{lead}    {c} = *({s} + {i});\n{lead}    {same:n} += 1;\n{lead}}",
+      "drop_unused": [
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) \\+= 1;\\s*(?P<q>@IDENT@) = (?P<s>@IDENT@) \\+ (?P=i);\\s*(?P<c>@IDENT@) = \\*(?P=q);\\s*(?P<n>@IDENT@) = 0;\\s*if \\(\\(\\(s32\\) (?P=c) >= (?P<lo>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\) && \\(\\(s32\\) (?P=c) < (?P<hi>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\) \\{\\s*(?P<p>@IDENT@) = &?(?P<buf>\\w+);\\s*(?P<lab>@IDENT@):\\s*\\*(?P=p) = (?P=c);\\s*(?P=c) = (?:M2C_FIELD\\((?P=q), u8 \\*, 1\\)|\\(\\*\\(u8 \\*\\) ?\\(\\(s8 \\*\\) ?(?P=q) \\+ 1\\)\\));\\s*(?P=i) \\+= 1;\\s*(?P=q) \\+= 1;\\s*(?P=n) \\+= 1;\\s*(?P=p) \\+= 1;\\s*if \\(\\(s32\\) (?P=c) >= (?P=lo)\\) \\{\\s*if \\(\\(s32\\) (?P=c) < (?P=hi)\\) \\{\\s*goto (?P=lab);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{lead}{i} += 1;\n{lead}{c} = *({s} + {i});\n{lead}{n} = 0;\n{lead}while (({c} >= {lo}) && ({c} < {hi})) {\n{lead}    {buf}[{n}] = {c};\n{lead}    {i} += 1;\n{lead}    {c} = *({s} + {i});\n{lead}    {n} += 1;\n{lead}}",
+      "drop_unused": [
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "(?:M2C_FIELD\\(|\\(\\*\\(s8 \\*\\) ?\\(\\(s8 \\*\\) ?)\\(sp \\+ @SAME:n2@\\)(?:, s8 \\*, | \\+ )0x(?P<h>[0-9A-F]+)\\)\\)? = 0;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*u8 sp{h}\\b"
+          }
+        }
+      ],
+      "replace": "{same:buf}[{same:n}] = 0;"
+    },
+    {
+      "match": "^[ \\t]*u8 sp\\[256\\];[ \\t]*\\n(?![\\s\\S]*\\bsp\\b(?! \\+ @SAME:n2@\\)))",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:n2@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:n2@\\b",
+      "replace": "{same:n}"
+    },
+    {
+      "match": "^(?P<up>[ \\t]*s32 sp(?P<k>[0-9A-F]+);[ \\t]*\\n[ \\t]*)(?P<ty>[su]8) sp(?P<h>[0-9A-F]+);(?=[\\s\\S]*= &sp(?P=h);\\s*@IDENT@ = )",
+      "replace": "{up}{ty} sp{h}[0x{k} - 0x{h}];",
+      "companion": true
+    },
+    {
+      "match": "&@SAME:buf@\\b",
+      "replace": "{same:buf}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>sp\\w+) = \\(s32\\) (?P<c>@IDENT@);\\s*(?P=c) = \\(u8\\) (?P=t);[ \\t]*\\n",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_character_run_goto_loop_while"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_read_and_copy_one_local",
+  "description": "m2c's draft of an IDO -O2 function that walks text with one `u8` local, which the compiler keeps twice (`lbu $v1; move $a3, $v1`): `var_v1 = *p; ..; var_a3 = var_v1;`, and `var_v1_2` for the same register further on. One local again: the copy goes, every read and write of the first name (and its `_2`) is the second's, and a `(s8)` cast on its store into a frame byte buffer goes with the buffer's type made u8 (the cast changes which of the two registers is stored). Taken only when every assignment of the first name is followed, in its block and before the copy's name is used, by the copy, and the copy is set by nothing but such copies, byte reads and its own reload after a call. Case: an N64 flight game's on-screen printf (277 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 7969 -> 6963, and its sibling that formats into a buffer (242 instructions), 8967 -> 8037; the first of the steps that take both untouched m2c drafts to 0 (m2c_character_run_goto_loop_while, m2c_text_state_loop_while_breaks, m2c_string_append_index_loop, m2c_call_slot_clear_after_call, m2c_loop_character_trailing_call_argument, ido_text_formatter_home_order).",
+  "families": [
+    "m2c_byte_read_and_copy_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[ \\t]*u8 (?P<c>var_\\w+);)(?=[\\s\\S]*?^[ \\t]*(?P=c) = (?P<v>var_[a-z][0-9]);)(?![\\s\\S]*\\b(?P=v)(?P<sfx>(?:_2)?) = (?!(?:(?!\\b(?P=c)\\b)[^{}])*\\b(?P=c) = (?P=v)(?P=sfx);))(?![\\s\\S]*\\b(?P=c) (?:[-+*|&^]=|= (?!var_\\w+;|\\(u8\\) \\w+;|\\*|\\(\\*|M2C_FIELD\\()))",
+      "present": true,
+      "required": true,
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = @SAME:v@(?:_2)?;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*u8 @SAME:v@(?:_2)?;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\((?P<amp>&?)(?P<b>sp\\w+)\\)\\[(?P<n>@IDENT@)\\] = \\(s8\\) @SAME:v@(?:_2)?;",
+      "replace": "{l}({amp}{b})[{n}] = {same:c};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s8 (?P<b2>sp[0-9A-F]+)(?P<dim>(?:\\[\\w+\\])?);(?=[\\s\\S]*^[ \\t]*\\(&?(?P=b2)\\)\\[@IDENT@\\] = \\(s8\\) @SAME:v@(?:_2)?;)",
+      "replace": "{l}u8 {b2}{dim};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\((?P<b>arg\\d) \\+ (?P<n>@IDENT@)\\) = (?:\\(s8\\) )?@SAME:v@(?:_2)?;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s8 \\*"
+          }
+        }
+      ],
+      "replace": "{l}*((u8 *) {b} + {n}) = {same:c};"
+    },
+    {
+      "match": "\\b@SAME:v@(?:_2)?\\b",
+      "replace": "{same:c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_read_and_copy_one_local"
+  }
+}

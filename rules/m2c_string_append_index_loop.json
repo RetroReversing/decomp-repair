@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_string_append_index_loop",
+  "description": "m2c's draft of a string appended to a buffer, `w = t; p = &buf[n]; if (*t != 0) { x = *t; do { *p = x; p += 1; w += 1; n += 1; x = *w; } while (x != 0); }`, or with the store subscripted (`buf[n] = x;`), written as the loop IDO -O2 made it from: `for (k = 0; t[k] != 0; n += 1, k += 1) { buf[n] = t[k]; }` with an index of its own. A flag cleared between the string's read and the loop goes after the loop: the compiler moved it up. Case: an N64 flight game's on-screen printf (ido-5.3 -O2 -mips2 -G 0 -non_shared), 2505 -> 1939, and its sibling that formats into a buffer, 1611 -> 817.",
+  "families": [
+    "m2c_string_append_index_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}]*);\\s*(?P<z>(?:@IDENT@ = 0;\\s*)?)(?P<w>var_\\w+) = (?P=t);\\s*(?P<p>var_\\w+) = &(?P<buf>\\(&?\\w+\\)|\\w+)\\[(?P<n>@IDENT@)\\];\\s*if \\(\\*(?P=t) != 0\\) \\{\\s*(?P<x>var_\\w+) = \\*(?P=t);\\s*do \\{\\s*\\*(?P=p) = (?:\\([su]8\\) )?(?P=x);\\s*(?P=p) \\+= 1;\\s*(?P=w) \\+= 1;\\s*(?P=n) \\+= 1;\\s*(?P=x) = \\*(?P=w);\\s*\\} while \\((?P=x) != 0\\);\\s*\\}",
+      "replace": "{lead}{t} = {e};\n{lead}for (__at_{t} = 0; {t}[__at_{t}] != 0; {n} += 1, __at_{t} += 1) {\n{lead}    {buf}[{n}] = {t}[__at_{t}];\n{lead}}\n{lead}{z}",
+      "declare": "s32 __at_{t};",
+      "drop_unused": [
+        "w",
+        "p",
+        "x"
+      ]
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}]*);\\s*(?P<z>(?:@IDENT@ = 0;\\s*)?)(?P<w>var_\\w+) = (?P=t);\\s*if \\(\\*(?P=t) != 0\\) \\{\\s*(?P<x>var_\\w+) = \\*(?P=t);\\s*do \\{\\s*(?P=w) \\+= 1;\\s*(?P<buf>\\(&?\\w+\\)|\\w+)\\[(?P<n>@IDENT@)\\] = (?:\\([su]8\\) )?(?P=x);\\s*(?P=n) \\+= 1;\\s*(?P=x) = \\*(?P=w);\\s*\\} while \\((?P=x) != 0\\);\\s*\\}",
+      "replace": "{lead}{t} = {e};\n{lead}for (__at_{t} = 0; {t}[__at_{t}] != 0; {n} += 1, __at_{t} += 1) {\n{lead}    {buf}[{n}] = {t}[__at_{t}];\n{lead}}\n{lead}{z}",
+      "declare": "s32 __at_{t};",
+      "drop_unused": [
+        "w",
+        "x"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_string_append_index_loop"
+  }
+}
