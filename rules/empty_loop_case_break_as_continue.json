@@ -1,0 +1,32 @@
+{
+ "schema": 1,
+ "id": "empty_loop_case_break_as_continue",
+ "families": [
+  "empty_loop_case_break_as_continue",
+  "empty_loop_case_break_as_continue_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "An empty switch case inside a loop written continue instead of break: the compare no longer jumps to the switch end, survives to loop.c, and its constant is hoisted with its siblings. KMC GCC 2.7.2 -O2; reported 30 -> 0. Right only when the case cannot be taken or nothing follows the switch; the judge decides.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*case[ \\t]+\\w+:\\s*)break[ \\t]*;(?=\\s*(?:case\\b|default\\b|\\}))",
+   "where": [
+    {
+     "inside_loop": true
+    }
+   ],
+   "replace": "{lead}continue;"
+  }
+ ],
+ "children": {
+  "all": "empty_loop_case_break_as_continue",
+  "each": {
+   "family": "empty_loop_case_break_as_continue_one",
+   "when_sites_over": 1,
+   "max": 8
+  }
+ }
+}
