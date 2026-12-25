@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ncc_byte_global_argument_first_local",
+  "description": "A byte global passed as a call's only argument whose address the target puts in a register other than the argument's, `lui $v0, %hi(G); jal f; lbu $a0, %lo(G)($v0)`: the source read it into an `unsigned char` local first, `m = G; f(m);`. Passed straight, `f(G)`, or through an `s32` local, the pair is `lui $a0; lbu $a0, %lo(G)($a0)`. The local is declared first in the function, above m2c's frame slots, as NCC lays homes out by scope and order. Case: a 302-instruction N64 landing check of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 54 -> 41 (then the layout of the locals alone is left). Under the C front end a 4509 draft gives 4219 with it.",
+  "families": [
+    "ncc_byte_global_argument_first_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?:\\(s32\\) )?(?P<g>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui (?!\\$a0)(?P<r>\\$\\w+), %hi\\({g}\\)\\njal {f}\\nlbu \\$a0, %lo\\({g}\\)\\((?P=r)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "{l}__{g}_byte = {g};\n{l}{f}(__{g}_byte);",
+      "required": true
+    },
+    {
+      "match": "(?<!;\\n)^(?P<l>[ \\t]+)(?P<d>(?!return\\b|if\\b|for\\b|while\\b)\\w+ [^;=(){}\\n]*;)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ],
+      "replace": "{l}u8 __{same:g}_byte;\n{l}{d}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ncc_byte_global_argument_first_local"
+  }
+}
