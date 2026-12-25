@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_copied_value_stepped_in_place",
+  "description": "A value m2c copies and steps from its first name behind a test, `t = E; v = t; .. if (c) { v = t + K; }`, written as one local, `v = E; .. if (c) { v += K; }`. The target copies the register for the step alone (`or $t0, $v1, $zero; .. addiu $t0, $v1, 0xA`). With both names IDO -O2 has one more value to give a register and a frame home. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1764 -> 54 once the float constants are literals.",
+  "families": [
+    "m2c_copied_value_stepped_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+;)\\n(?P<w>(?:[ \\t]*\\w+ = (?:(?!\\b(?P=t)\\b)[^;{}\\n])*;\\n)?)[ \\t]*(?P<v>var_\\w+) = (?P=t);\\n(?P<mid>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[\\s\\S])*?\\n(?P<m>[ \\t]*)if \\((?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^;{}\\n])*\\) \\{\\n)(?P<n>[ \\t]*)(?P=v) = (?P=t) (?P<o>[-+]) (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P=m)\\}\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "w",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^or (?P<c>\\$\\w+), (?P<s>\\$\\w+), \\$zero\\n[\\s\\S]*?^addiu (?P=c), (?P=s), -?(?:0x)?\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{l}{v} = {e}\n{w}{mid}{n}{v} {o}= {k};\n{m}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_copied_value_stepped_in_place"
+  }
+}

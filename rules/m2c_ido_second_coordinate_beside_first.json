@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_second_coordinate_beside_first",
+  "description": "A converted coordinate that m2c writes in a call's arguments behind one or more tests, `x = (s32) (K * sx + m.m30); if (..) {..} if (..) { f(.., x, (s32) ((J * sy) + m.m31), ..); }`, where the target converts both before the first test (two `trunc.w.s` with no branch between them): the second coordinate was a local set right after the first. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 4299 -> 2277.",
+  "families": [
+    "m2c_ido_second_coordinate_beside_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>(?:var|temp)_\\w+) = \\(s32\\) \\((?P<xe>[^;{}\\n]*)\\);\\n(?P<mid>[\\s\\S]*?)(?P<c>^[ \\t]*@IDENT@\\([^;{}\\n]*?)\\(s32\\) (?P<e>\\(\\(\\d+\\.\\d+f \\* (?P<s>\\w+)\\) \\+ (?P<m>sp\\w+)(?P<f>(?:\\.\\w+|\\[\\d+\\])?)\\))(?P<r>[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "for"
+          }
+        },
+        {
+          "asm_matches": "^trunc\\.w\\.s (?P<a>\\$f\\w+), \\$f\\w+\\n(?:(?!\\n(?:b|j|\\.L))[\\s\\S])*?\\ntrunc\\.w\\.s (?P<b>\\$f\\w+), \\$f\\w+\\n(?:(?!\\n(?:b|j|\\.L))[\\s\\S])*?\\nmfc1 \\$\\w+, (?P=b)\\n(?:[^\\n]+\\n)??b(?:ne|eq)"
+        }
+      ],
+      "declare": "s32 __coordinate;",
+      "replace": "{l}{x} = (s32) ({xe});\n{l}__coordinate = (s32) {e};\n{mid}{c}__coordinate{r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_second_coordinate_beside_first"
+  }
+}

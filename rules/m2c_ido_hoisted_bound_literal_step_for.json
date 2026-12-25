@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_ido_hoisted_bound_literal_step_for",
-  "description": "A do-while over a counter with a literal step whose first test reads a bound the compiler moved out of the loop, `b = n - 0xD5; i = 0; do { if ((i >= b) && ..) { .. } i += 0x64; } while (i != 0xBB8);`, written as the `for` it was with the bound back in the test. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 779 -> 734.",
+  "description": "A do-while over a counter with a literal step whose first test reads a bound the compiler moved out of the loop, `b = n - 0xD5; i = 0; do { if ((i >= b) && ..) { .. } i += 0x64; } while (i != 0xBB8);`, written as the `for` it was with the bound back in the test. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 779 -> 734. A second site takes the counter's zero written before the bound's own local, `i = 0; n = (s32) f; b = n - 0xD5; do { .. }`. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), no change by itself, but the bound no longer has a frame home, which the later frame steps need.",
   "families": [
     "m2c_ido_hoisted_bound_literal_step_for"
   ],
@@ -30,10 +30,30 @@
           "asm_matches": "^addiu (?P<x>\\$\\w+), \\$\\w+, (?:0x)?{s}\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??bnel? (?P=x), "
         }
       ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@) = 0;\\n(?P<z>[ \\t]*(?P<y>@IDENT@) = [^;{}\\n]*;\\n)[ \\t]*(?P<b>@IDENT@) = (?P<e>(?P=y) [-+] (?:0x[0-9A-Fa-f]+|\\d+));\\n(?P=l)do \\{\\n(?P<h>[ \\t]*if \\(\\((?P=n) (?:<|>|<=|>=) )(?P=b)(?P<t>\\)[^;{}\\n]*\\{\\n)(?P<body>(?:(?!\\n(?P=l)\\}|\\b(?:continue|break|goto|(?P=b))\\b)[\\s\\S])*?\\n)[ \\t]*(?P=n) \\+= (?P<s>0x[0-9A-Fa-f]+|\\d+);\\n(?P=l)\\} while \\((?P=n) (?P<o>!=|<) (?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\);",
+      "replace": "{z}{l}for ({n} = 0; {n} {o} {k}; {n} += {s}) {\n{h}({e}){t}{body}{l}}",
+      "drop_unused": [
+        "b"
+      ],
+      "must_vanish": [
+        "b"
+      ],
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<x>\\$\\w+), \\$\\w+, (?:0x)?{s}\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??bnel? (?P=x), "
+        }
+      ]
     }
   ],
   "children": {
-    "all": "m2c_ido_hoisted_bound_literal_step_for",
-    "require_all_sites": true
+    "all": "m2c_ido_hoisted_bound_literal_step_for"
   }
 }
