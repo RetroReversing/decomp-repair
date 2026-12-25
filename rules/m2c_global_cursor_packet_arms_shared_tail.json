@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "m2c_global_cursor_packet_arms_shared_tail",
+  "description": "m2c's draft of display-list packets written through a global cursor in several arms that share their last packet: every packet pointer is stepped first (`t = G + 8; t2 = t + 8; .. M2C_FIELD(G, s32 *, 8) = 0x03860010; M2C_FIELD(t, s32 *, 4) = B;`), the last packet's first word stands in each arm (`v = c; M2C_FIELD(t2, s32 *, 8) = A; goto L;`) and its second word, with the cursor's store, behind the label in the last arm (GCC's cross-jumping), written as the SDK macros it came from: a cursor local loaded from the global in each arm, one `{ PacketWords *__pkt = __gfx++; __pkt->w0 = A; __pkt->w1 = B; }` a packet, and the shared packet and the store of the cursor in every arm, `goto L` then only skipping to the step after them. The packet is a record on purpose: a store through `u32 *` makes GCC 2.8.1 read the globals of the second word again after each packet (6750 against 0 at the end of the chain). A pair is taken only when its second pointer is the first plus 8, and there is no child while a stepped pointer is still used. Only when the target copies the cursor and steps it by 8 (`addu $v0, $t0, $zero; addiu $t0, $t0, 0x8`). Case: a 221-instruction N64 light-setting loop, SN GCC 2.8.1 -G0 -mips3 -O2, m2c's draft 15035 -> 14645, then m2c_scaled_symbol_pointer_local_subscript 4290, m2c_four_case_tree_shared_step_switch 655, and the library's loop_stride_from_counter, loop_guard_counter_compare and u16_local_widen_u32 455, 220, 0.",
+  "families": [
+    "m2c_global_cursor_packet_arms_shared_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 181,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?:temp|var)_\\w+) = (?P<c>(?:temp|var)_\\w+);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)(?P<t>(?:temp|var)_\\w+)\\)?(?:, [su]32 \\*,| \\+) \\(?8\\){1,3} = (?P<a>0x\\w+);\\s*(?P<lab>\\w+):\\s*(?P<g>@IDENT@) = (?P=c) \\+ 8;\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)(?P=v)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<tb>[^;{}]+);(?=\\s*[^\\s}])",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move|or) \\$\\w+, (?P<c>\\$\\w+)(?:, \\$zero)?\\naddiu (?P=c), (?P=c), 0x8$"
+        },
+        {
+          "body_before": {
+            "has": "\\b{c} = {t} \\+ 8;"
+          }
+        }
+      ],
+      "declare": "PacketWords *__gfx;",
+      "replace": "{lead}{ PacketWords *__pkt = __gfx++; __pkt->w0 = {a}; __pkt->w1 = (u32) ({tb:strip}); }\n{lead}{g} = (void *) __gfx;\n{lab}:",
+      "required": true,
+      "must_vanish": [
+        "v",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:v@ = (?P<d>@SAME:c@);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)(?P<u>(?:temp|var)_\\w+)\\)?(?:, [su]32 \\*,| \\+) \\(?8\\){1,3} = (?P<e>0x\\w+);\\s*goto @SAME:lab@;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{d} = {u} \\+ 8;"
+          }
+        }
+      ],
+      "replace": "{lead}{ PacketWords *__pkt = __gfx++; __pkt->w0 = {e}; __pkt->w1 = (u32) ({same:tb}); }\n{lead}{same:g} = (void *) __gfx;\n{lead}goto {same:lab};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)@SAME:g@\\)?(?:, [su]32 \\*,| \\+) \\(?0\\){1,3} = (?P<e>0x\\w+);\\s*(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)@SAME:g@\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<f>[^;{}]+);",
+      "replace": "{lead}__gfx = (PacketWords *) {same:g};\n{lead}{ PacketWords *__pkt = __gfx++; __pkt->w0 = {e}; __pkt->w1 = (u32) ({f:strip}); }",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)(?P<p>@IDENT@)\\)?(?:, [su]32 \\*,| \\+) \\(?8\\){1,3} = (?P<e>0x\\w+);\\s*(?:(?:temp|var)_\\w+ = (?:temp|var)_\\w+ \\+ 8;\\s*)?(?P<mid>(?:(?!@SAME:g@)\\w+ = [^;{}]+;\\s*)?)(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)(?P<q>(?:temp|var)_\\w+)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = (?P<f>[^;{}]+);",
+      "where": [
+        {
+          "body_through": {
+            "has": "\\b{q} = {p} \\+ 8;"
+          }
+        }
+      ],
+      "replace": "{lead}{mid}{ PacketWords *__pkt = __gfx++; __pkt->w0 = {e}; __pkt->w1 = (u32) ({f:strip}); }"
+    },
+    {
+      "match": "^[ \\t]*(?P<x>(?:temp|var)_\\w+) = (?:@SAME:g@|(?:temp|var)_\\w+) \\+ 8;[ \\t]*\\n(?=[\\s\\S]*?(?:(?:M2C_FIELD\\(|\\(\\*\\([su]32 \\*\\)\\(\\(s8 \\*\\)[ \\t]*\\(?)(?P=x)\\)?(?:, [su]32 \\*,| \\+) \\(?4\\){1,3} = | = (?P=x);))",
+      "replace": "",
+      "must_vanish": [
+        "x"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*PacketWords\\s*;",
+    "text": "typedef struct { u32 w0; u32 w1; } PacketWords;\n"
+  },
+  "children": {
+    "all": "m2c_global_cursor_packet_arms_shared_tail"
+  }
+}

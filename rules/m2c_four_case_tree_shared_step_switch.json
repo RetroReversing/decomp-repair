@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_tree_shared_step_switch",
+  "description": "m2c's compare tree for a four-case `switch` in a loop, `if (v != 1) { if (v < 2) { if (v != 0) { S } else { A0 S } } else if (v != 2) { if (v != 3) { S } else { A3 goto L; } } else { A2 goto L; } } else { A1 L: S }`, where S is the one statement every value reaches (the loop's offset step that GCC copied into the branch slots), written back as `switch (v) { case 0: .. case 3: .. } S`. Same values: the cases are the compared constants and every other value runs S alone. Not when an arm has a `break`, which would leave the switch instead of the loop. m2c_four_case_ladder_shared_add_switch is the sibling whose cases share a call before the step. Case: a 221-instruction N64 light-setting loop, SN GCC 2.8.1 -G0 -mips3 -O2, 4290 -> 655 after m2c_scaled_symbol_pointer_local_subscript.",
+  "families": [
+    "m2c_four_case_tree_shared_step_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 183,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) < (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k0>\\w+)\\) \\{\\s*(?P<s>[^;{}]+;)\\s*\\} else \\{(?P<b0>@BODY@)\\s(?P=s)\\s*\\}\\s*\\} else if \\((?P=v) != (?P=k2)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*(?P=s)\\s*\\} else \\{(?P<b3>@BODY@)\\sgoto (?P<lab>\\w+);\\s*\\}\\s*\\} else \\{(?P<b2>@BODY@)\\sgoto (?P=lab);\\s*\\}\\s*\\} else \\{(?P<b1>@BODY@)\\n[ \\t]*(?P=lab):\\s*(?P=s)\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b0",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b3",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k0}:{b0}\n{lead}    break;\n{lead}case {k1}:{b1}\n{lead}    break;\n{lead}case {k2}:{b2}\n{lead}    break;\n{lead}case {k3}:{b3}\n{lead}    break;\n{lead}}\n{lead}{s}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_tree_shared_step_switch"
+  }
+}

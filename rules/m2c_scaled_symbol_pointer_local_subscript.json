@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_symbol_pointer_local_subscript",
+  "description": "m2c's pointer local for one element of a global word table, `p = (i * 4) + &T;` (T declared `extern M2C_UNK T;`, so the C scales the byte offset again and reads the wrong word), set alike in several arms and only read through `*p`, written as the subscript at each read, `T[i]`, with `extern s32 T[];`. GCC's cse makes the one address from the repeated subscript, and makes it inside the statement that first reads it, which the local's own statement in front does not (SN GCC 2.8.1: 6030 with the local as `&T[i]`, 0 without, the rest exact). No child when the local is used in any other way or the index is set again before the last read. Case: a 221-instruction N64 light-setting loop, SN GCC 2.8.1 -G0 -mips3 -O2, 14645 -> 4290 after m2c_global_cursor_packet_arms_shared_tail, 15035 -> 13840 on m2c's draft alone.",
+  "families": [
+    "m2c_scaled_symbol_pointer_local_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^[ \\t]*s32 \\*(?P<p>(?:temp|var)_\\w+);[ \\t]*\\n(?=[\\s\\S]*?\\b(?P=p) = \\((?P<d>@IDENT@) \\* 4\\) \\+ &(?P<t>@IDENT@);)(?![\\s\\S]*\\b(?P=d) (?:[-+|&^]|<<|>>)?= [\\s\\S]*\\*(?P=p)\\b)",
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@ = \\(@SAME:d@ \\* 4\\) \\+ &@SAME:t@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "\\*@SAME:p@\\b(?!\\s*=[^=])",
+      "replace": "{same:t}[{same:d}]",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?:M2C_UNK|s32) @SAME:t@;",
+      "replace": "extern s32 {same:t}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_symbol_pointer_local_subscript"
+  }
+}
