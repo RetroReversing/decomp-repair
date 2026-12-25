@@ -36,6 +36,8 @@ pub const MAX_PATTERN: usize = 2000;
 /// Ten since a rule that reads a packet in eight spellings also retypes the parameter and restarts the loop's cursor.
 pub const MAX_SITES: usize = 10;
 pub const MAX_WHERE: usize = 4;
+/// The most `substitute` entries of one site.
+pub const MAX_SUBSTITUTE: usize = 4;
 pub const MAX_CHILDREN: usize = 24;
 pub const MAX_EACH: usize = 16;
 const OPERANDS: [&str; 4] = ["arg0", "arg1", "arg2", "arg3"];
@@ -254,7 +256,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "substitute", "literals", "declare_above"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -331,7 +333,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"replace\" names {{{name}}}, which \"match\" has no group for")))
         .collect();
-    for key in ["required", "companion", "present"] {
+    for key in ["required", "companion", "present", "literals"] {
         if site.get(key).is_some_and(|v| !matches!(v, Json::Bool(_))) {
             out.push(format!("\"{key}\" is true or false"));
         }
@@ -355,6 +357,18 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             }
             _ => out.push("\"declare\" is one line declaring a local, ending in `;` (`u8 *p = {base} + {k};`)".into()),
         }
+    }
+    if let Some(line) = site.get("declare_above") {
+        match line.as_str() {
+            Some(text) if !text.trim().is_empty() && text.trim_end().ends_with(';') && !text.contains('\n') => {
+                let names: Vec<String> = template_names(&self::chars(text)).into_iter().filter(|name| !compiled.names.contains_key(name)).collect();
+                out.extend(names.into_iter().map(|name| format!("\"declare_above\" names {{{name}}}, which \"match\" has no group for")));
+            }
+            _ => out.push("\"declare_above\" is one line put before the function, ending in `;` (`extern u8 D_{=hex(a) + k:08X}[];`)".into()),
+        }
+    }
+    if let Some(list) = site.get("substitute") {
+        out.extend(substitute_problems(list, &compiled, site.get("in").and_then(Json::as_str).is_none_or(|place| place == "body")));
     }
     if let Some(spec) = site.get("inline_reads") {
         let known = |key: &str| spec.get(key).is_some_and(|g| group_known(g, &compiled));
@@ -414,6 +428,24 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             out.push(format!("\"replace\" has {{={expression}}}, which is not arithmetic on groups the site captures"));
         }
     }
+    // the lines a site adds, and what a `substitute` entry writes (its own pattern's groups count there too)
+    let mut lines: Vec<(&str, Vec<char>, String)> = vec![];
+    for key in ["declare", "declare_above"] {
+        lines.extend(site.get(key).and_then(Json::as_str).map(|text| (key, self::chars(text), String::new())));
+    }
+    for entry in site.get("substitute").and_then(Json::as_array).unwrap_or(&[]) {
+        let text = |key: &str| entry.get(key).and_then(Json::as_str).unwrap_or("");
+        lines.push(("substitute", self::chars(text("replace")), text("match").to_string()));
+    }
+    for (key, text, own) in &lines {
+        for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), text, 0, text.len()) {
+            let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+            let known = |n: &String| number(n) || typed(n) || own.contains(&format!("(?P<{n}>"));
+            if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(known)) {
+                out.push(format!("\"{key}\" has {{={expression}}}, which is not arithmetic on groups the site captures"));
+            }
+        }
+    }
     for m in crate::modules::pattern_repairs::re(rules::ASM_CAPTURE).find_all(&template) {
         let name: String = template[m[2].unwrap()..m[3].unwrap()].iter().collect();
         let captured = guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))));
@@ -436,6 +468,59 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         }
     }
     Some(out)
+}
+
+const SUBSTITUTE_SHAPE: &str = "\"substitute\" is a list of at most 4 {\"group\": a group of \"match\" or \"region\": \"after\", \"before\", \"block\" or \"body\", \"match\": regex with {group} for the site's text, \"replace\": template, \"optional\": true (optional)}: every match in that text is rewritten with the site";
+
+/// `"substitute"`: each entry's shape, its pattern (checked as an `asm_matches` one is) and the names its template asks for.
+fn substitute_problems(list: &Json, compiled: &Regex, in_body: bool) -> Vec<String> {
+    let Some(entries) = list.as_array().filter(|l| !l.is_empty() && l.len() <= MAX_SUBSTITUTE) else {
+        return vec![SUBSTITUTE_SHAPE.into()];
+    };
+    let mut out = vec![];
+    for entry in entries {
+        let k = keys(entry);
+        let reach = match (entry.get("group"), entry.get("region").and_then(Json::as_str)) {
+            (Some(group), None) => group_known(group, compiled),
+            (None, Some(region)) => rules::Reach::region(region).is_some(),
+            _ => false,
+        };
+        let shape = matches!(entry, Json::Object(_))
+            && k.is_subset(&BTreeSet::from(["group", "region", "match", "replace", "optional"]))
+            && reach
+            && entry.get("replace").and_then(Json::as_str).is_some()
+            && entry.get("optional").is_none_or(|o| matches!(o, Json::Bool(true)));
+        if !shape {
+            return vec![SUBSTITUTE_SHAPE.into()];
+        }
+        if entry.get("region").is_some() && !in_body {
+            out.push("\"substitute\" with a \"region\" is for a site in the body".into());
+        }
+        let Some(pattern) = entry.get("match") else { return vec![SUBSTITUTE_SHAPE.into()] };
+        let found = asm_matches_problems(pattern, compiled);
+        out.extend(found.iter().map(|p| p.replace("\"asm_matches\" is a regex on the target's assembly", "the \"match\" of a \"substitute\" is a regex").replace("\"asm_matches\"", "the \"match\" of a \"substitute\"")));
+        if !found.is_empty() {
+            continue;
+        }
+        let pattern = pattern.as_str().unwrap_or("");
+        let filled = rules::fill_asm_slots(&chars(pattern), |_| vec!['x']);
+        let own = match compile(&rules::expand(&filled.iter().collect::<String>())) {
+            Ok(own) => own,
+            Err(error) => {
+                out.push(format!("the \"match\" of a \"substitute\" is not a valid regular expression: {error}"));
+                continue;
+            }
+        };
+        for name in own.names.keys().filter(|name| compiled.names.contains_key(*name)) {
+            out.push(format!("a \"substitute\" names its group {name} as \"match\" names one of the site's: give it another name"));
+        }
+        for name in template_names(&chars(entry.get("replace").and_then(Json::as_str).unwrap_or(""))) {
+            if !own.names.contains_key(&name) && !compiled.names.contains_key(&name) {
+                out.push(format!("the \"replace\" of a \"substitute\" names {{{name}}}, which neither its \"match\" nor the site's has a group for"));
+            }
+        }
+    }
+    out
 }
 
 /// The names a site asks of earlier ones, in `match` (`@SAME:name@`) and `replace` (`{same:name}`).
@@ -561,8 +646,8 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         return Some(out);
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["inside_loop"]) {
-        let fine = matches!(guard.get("inside_loop"), Some(Json::Bool(true)));
-        return Some(if fine { vec![] } else { vec!["\"inside_loop\" is true: the site stands in the body of a `for`, `while` or `do`".to_string()] });
+        let fine = matches!(guard.get("inside_loop"), Some(Json::Bool(_)));
+        return Some(if fine { vec![] } else { vec!["\"inside_loop\" is true (the site stands in the body of a `for`, `while` or `do`) or false (it stands in none)".to_string()] });
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["only_assigned"]) {
         let group = guard.get("only_assigned").unwrap();
@@ -960,8 +1045,9 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let member = Some(MemberOffset { record: text("record"), member: text("member"), from: text("from"), offset: text("offset"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
                         return Guard { member, ..Guard::default() };
                     }
-                    if g.get("inside_loop").is_some() {
-                        return Guard { looped: true, ..Guard::default() };
+                    if let Some(inside) = g.get("inside_loop") {
+                        let looped = matches!(inside, Json::Bool(true));
+                        return Guard { looped, unlooped: !looped, ..Guard::default() };
                     }
                     if let Some(group) = g.get("only_assigned").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), assigned_only: true, ..Guard::default() };
@@ -1003,6 +1089,23 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                 (name("local"), name("value"))
             }),
             steady: site.get("inline_reads").is_some_and(|spec| matches!(spec.get("steady"), Some(Json::Bool(true)))),
+            substitute: site
+                .get("substitute")
+                .and_then(Json::as_array)
+                .unwrap_or(&[])
+                .iter()
+                .map(|entry| {
+                    let text = |key: &str| entry.get(key).and_then(Json::as_str).unwrap_or("");
+                    rules::Substitute {
+                        reach: rules::Reach::region(text("region")).unwrap_or_else(|| rules::Reach::Group(text("group").to_string())),
+                        pattern: text("match").to_string(),
+                        template: chars(text("replace")),
+                        optional: entry.get("optional").is_some(),
+                    }
+                })
+                .collect(),
+            literals: matches!(site.get("literals"), Some(Json::Bool(true))),
+            declare_above: site.get("declare_above").and_then(Json::as_str).map(chars),
         })
         .collect();
     let gate: Vec<Vec<AsmItem>> = rule
@@ -1032,7 +1135,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
     if !gate.is_empty() || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
         needs.push("asm".into());
     }
-    if prepend.is_some() || spec_sites.iter().any(|s| s.row_table.is_some()) {
+    if prepend.is_some() || spec_sites.iter().any(|s| s.row_table.is_some() || s.declare_above.is_some()) {
         needs.push("header".into());
     }
     let order = match rule.get("order") {
