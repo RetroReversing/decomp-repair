@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "unused_register_temps_dropped",
+  "description": "The locals m2c or an earlier rewrite declared for registers and nothing names any more (`s32 temp_t2;` alone), dropped in one child. An unoptimised IDO build gives every declared local a home, so each one makes the frame too large; optimising compilers do not, and the target's halfword counter kept in the frame says which build this is (1243 -> 20 on a spline solve).",
+  "families": [
+    "unused_register_temps_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 708,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:(?:unsigned|signed|struct) )?\\w+ \\**(?P<t>(?:temp|var)_\\w+);[ \\t]*\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "where": [
+        {
+          "asm_matches": "\\n\\s*(?:sh|sb|lh|lb|lbu|lhu) \\$?\\w+, ?\\w+\\(\\$?sp\\)\\s*\\n[\\s\\S]*\\n\\s*(?:sh|sb|lh|lb|lbu|lhu) \\$?\\w+, ?\\w+\\(\\$?sp\\)"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "unused_register_temps_dropped"
+  }
+}
