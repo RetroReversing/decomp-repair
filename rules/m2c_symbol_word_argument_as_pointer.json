@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_symbol_word_argument_as_pointer",
+  "description": "A symbol's address m2c passes as a word because the callee's prototype says so, `f(x, (s32) &S, &G)`, passed as the pointer it is and the prototype's second parameter made `void *`. IDO 5.3 -O2 takes the word cast for a loop invariant, hoists the address out of the loop and spills it; the plain address is built at the call (`lui $a1; addiu $a1`). Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_symbol_word_argument_as_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>[A-Za-z]\\w*)\\((?P<a>[^,;\\n]*|\\(s32\\) M2C_FIELD\\([^;\\n()]*\\)), \\(s32\\) &(?P<s>\\w+), ",
+      "replace": "{f}({a}, &{s}, "
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>\\w+ \\**@SAME:f@\\(\\w+(?: \\*)?, )s32, ",
+      "replace": "{h}void *, "
+    }
+  ],
+  "children": {
+    "all": "m2c_symbol_word_argument_as_pointer"
+  }
+}

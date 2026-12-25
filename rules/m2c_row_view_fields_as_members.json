@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "id": "m2c_row_view_fields_as_members",
+  "description": "A field of a record walk that m2c_walk_cursors_as_row_subscripts has given a union row, `M2C_FIELD(&base[i], u8 *, 4)` or `(u8 *) &base[i] + 4`, written as the union's element, `base[i].b[4]`, `&base[i].b[4]`. A halfword -1 is 0xFFFF when the target loads it with `ori`. IDO -O2 shares the row's address between member reads; the macro's cast through a byte pointer is another address to it. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_row_view_fields_as_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<b>\\w+)\\[(?P<i>\\w+)\\], s16 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\) = -1;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "^ori \\$\\w+, \\$zero, 0x[Ff]{4}$"
+        }
+      ],
+      "replace": "{b}[{i}].h[{=k / 2:x}] = 0xFFFF;"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<b>\\w+)\\[(?P<i>\\w+)\\], s16 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\)(?= = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{b}[{i}].h[{=k / 2:x}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<b>\\w+)\\[(?P<i>\\w+)\\], u8 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{b}[{i}].b[{=k:x}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<b>\\w+)\\[(?P<i>\\w+)\\], u16 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{b}[{i}].h[{=k / 2:x}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<b>\\w+)\\[(?P<i>\\w+)\\], s32 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{b}[{i}].w[{=k / 4:x}]"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<b>\\w+)\\[(?P<i>\\w+)\\], f32 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{b}[{i}].f[{=k / 4:x}]"
+    },
+    {
+      "match": "\\(u8 \\*\\) &(?P<b>\\w+)\\[(?P<i>\\w+)\\] \\+ (?P<k>(?:0x[0-9A-F]+|\\d+))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "M2cRow\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "&{b}[{i}].b[{k}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_row_view_fields_as_members"
+  }
+}

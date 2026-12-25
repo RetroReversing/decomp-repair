@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_sums_of_a_result_as_elements",
+  "description": "Elements of an array a call returned, m2c's `t = (i * 8) + r;` with `s32 r`, as `t = &r[i];` with `r` a pointer to a union row of that size (and `r + 0x80000000`, a physical address, on `(u32) r`); and an argument `(i * 4) + base` as `&base[i]`. IDO -O2 orders the `addu` and shares the address by the pointer's type. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_scaled_sums_of_a_result_as_elements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<b>temp_\\w+);\\n(?=[\\s\\S]*?^[ \\t]*(?P=b) = \\w+\\([\\s\\S]*?^[ \\t]*temp_\\w+ = \\(\\w+ \\* (?P<k>(?:0x[0-9A-F]+|\\d+))\\) \\+ (?P=b);\\n)",
+      "replace": "{l}M2cRow{k} *{b};\n",
+      "declare_above": "typedef union { u8 b[{k}]; u16 h[{k} / 2]; s32 w[{k} / 4]; f32 f[{k} / 4]; } M2cRow{k};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = \\((?P<i>\\w+) \\* @SAME:k@\\) \\+ @SAME:b@;\\n",
+      "replace": "{l}{t} = &{same:b}[{i}];\n"
+    },
+    {
+      "match": "\\(@SAME:b@ \\+ 0x80000000\\)",
+      "replace": "((u32) {same:b} + 0x80000000)"
+    },
+    {
+      "match": "(?<=\\()\\((?P<j>\\w+) \\* 4\\) \\+ (?P<c>sp[0-9A-F]+)(?=,)",
+      "replace": "&{c}[{j}]"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:c@;\\n",
+      "replace": "{l}s32 *{same:c};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_sums_of_a_result_as_elements"
+  }
+}
