@@ -15,7 +15,12 @@
 //! Children: the tail all arms share after the switch or in every arm, the arms running on into one another, by value or
 //! as the draft wrote them, and the default last or first. At most 12.
 //!
-//! Five N64 functions (KMC GCC 2.7.2), e.g. 3105 -> 200 before a second repair reaches 0.
+//! When some arms leave (a `return`, or nothing at all in a ladder that ends a `void` function) and the others end alike,
+//! the tail of those others goes after the switch and an empty arm becomes `return;`: copied into each arm instead, GCC
+//! 2.7.2 kept a second switch twice (1289 -> 6119, and 1239 with it after the switch). A test that only jumps away
+//! (`if (!x) goto far;`) is also read with the code under it first (`if (x) { under } else { far }`), the order the
+//! target has them in: every second child (3735 -> 130 on a state machine of nested ladders, where the other order
+//! gives 7105). And a local set to a constant in one side of a test stays when the path after that test reads it.
 use super::compare_tree_default_switch::statement_if;
 use super::csource::{blank, find};
 use super::pattern_repairs::{close, finditer, re};
@@ -250,6 +255,8 @@ struct Walk<'a> {
     nested: usize,
     /// The path has given the selector another value: its later tests are not about this case.
     changed: bool,
+    /// A test that only jumps away is written with the code under it first.
+    fall_first: bool,
 }
 
 impl Walk<'_> {
@@ -344,7 +351,10 @@ impl Walk<'_> {
                         let tail = common_tail(&[&yes, &no]);
                         let shared = yes.split_off(yes.len() - tail);
                         no.truncate(no.len() - tail);
-                        if !yes.is_empty() || !no.is_empty() {
+                        let jumps = other.is_none() && matches!(self.tree.blocks[*then].as_slice(), [Node::Goto(_)]);
+                        if self.fall_first && jumps && !yes.is_empty() && !no.is_empty() {
+                            out.push(Out::Branch(negated(cond), no, yes));
+                        } else if !yes.is_empty() || !no.is_empty() {
                             out.push(Out::Branch(cond.clone(), yes, no));
                         } else {
                             return None;
@@ -408,10 +418,17 @@ fn constants(arm: &mut Vec<Out>, locals: &BTreeSet<String>) {
         }
         i += 1;
     }
-    for o in arm.iter_mut() {
-        if let Out::Branch(_, a, b) = o {
-            constants(a, locals);
-            constants(b, locals);
+    for j in 0..arm.len() {
+        if !matches!(arm[j], Out::Branch(..)) {
+            continue;
+        }
+        // a store in one side that the path after the test reads is not dead
+        let read_later: Vec<&String> = locals.iter().filter(|v| mentions(&arm[j + 1..], v)).collect();
+        let inner: BTreeSet<String> = if read_later.is_empty() { BTreeSet::new() } else { locals.iter().filter(|v| !read_later.contains(v)).cloned().collect() };
+        let inner = if read_later.is_empty() { locals } else { &inner };
+        if let Out::Branch(_, a, b) = &mut arm[j] {
+            constants(a, inner);
+            constants(b, inner);
         }
     }
 }
@@ -474,6 +491,8 @@ struct Ladder {
     tree: Tree,
     /// Locals the tree compares with whose value an enclosing `if (x == N)` gives.
     known: BTreeMap<String, i64>,
+    /// How its paths were walked (`Walk::fall_first`).
+    fall_first: bool,
 }
 
 /// The value of a local at `start` when an `if (local == N) {` around it says so and nothing wrote it since. GCC
@@ -618,7 +637,7 @@ fn promising(source: &[char], clean: &[char], start: usize, end: usize, need_jum
     comparisons(&parse.tree, need_jump).is_some()
 }
 
-fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bool, budget: &mut usize, locals: &std::cell::OnceCell<BTreeSet<String>>) -> Option<Ladder> {
+fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bool, fall_first: bool, budget: &mut usize, locals: &std::cell::OnceCell<BTreeSet<String>>) -> Option<Ladder> {
     if *budget < end - start {
         *budget = 0;
         return None;
@@ -643,7 +662,7 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
         if *budget == 0 {
             return None;
         }
-        let mut path = Walk { source, tree: &tree, selector: &selector, value, steps: 0, nested: 0, changed: false };
+        let mut path = Walk { source, tree: &tree, selector: &selector, value, steps: 0, nested: 0, changed: false, fall_first };
         let arm = path.run(0, 0, known.clone());
         *budget = budget.saturating_sub(path.steps * STEP_COST);
         let mut arm = arm?;
@@ -674,7 +693,7 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
     if cases.len() < 2 || cases.len() > MAX_CASES || cases.contains_key(&(high + 1)) {
         return None;
     }
-    Some(Ladder { start, end, selector, cases, default, named_default, tree, known })
+    Some(Ladder { start, end, selector, cases, default, named_default, tree, known, fall_first })
 }
 
 fn condition_at(source: &[char], clean: &[char], at: usize) -> Option<String> {
@@ -682,7 +701,7 @@ fn condition_at(source: &[char], clean: &[char], at: usize) -> Option<String> {
     condition(&st(&source[p.cond.0..p.cond.1])).map(|c| c.0)
 }
 
-fn ladders_of(source: &[char], name: &[char], need_jump: bool, most: usize, budget: &mut usize) -> Vec<Ladder> {
+fn ladders_of(source: &[char], name: &[char], need_jump: bool, fall_first: bool, most: usize, budget: &mut usize) -> Vec<Ladder> {
     let mut found = vec![];
     let Some((start, stop)) = find(source, name) else { return found };
     let clean = blank(source);
@@ -710,7 +729,7 @@ fn ladders_of(source: &[char], name: &[char], need_jump: bool, most: usize, budg
             break;
         };
         let ladder = promising(source, &clean, at, end, need_jump, budget);
-        let whole = ladder.then(|| read(source, &clean, at, end, need_jump, budget, &locals)).flatten().or_else(|| {
+        let whole = ladder.then(|| read(source, &clean, at, end, need_jump, fall_first, budget, &locals)).flatten().or_else(|| {
             if !need_jump || !ladder {
                 return None;
             }
@@ -722,7 +741,7 @@ fn ladders_of(source: &[char], name: &[char], need_jump: bool, most: usize, budg
                 .filter(|&l| clean[first..l].iter().map(|&c| (c == '{') as i64 - (c == '}') as i64).sum::<i64>() == 0)
                 .collect();
             ends.push((first..end).find(|&i| !clean[i].is_whitespace()).unwrap_or(end));
-            ends.into_iter().find_map(|e| read(source, &clean, at, e, need_jump, budget, &locals))
+            ends.into_iter().find_map(|e| read(source, &clean, at, e, need_jump, fall_first, budget, &locals))
         });
         match whole {
             Some(l) => {
@@ -769,15 +788,33 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
     if shared {
         let mut all: Vec<&Vec<Out>> = cases.iter().map(|c| &c.1).collect();
         all.push(&default);
-        let n = common_tail(&all);
-        if n == 0 {
-            return None;
+        let mut n = common_tail(&all);
+        let mut from = default.clone();
+        let leaving = n == 0;
+        if leaving {
+            // some arms leave and the others end alike: the tail of those others
+            let goes: Vec<&Vec<Out>> = all.iter().copied().filter(|a| !a.is_empty() && !ends(a)).collect();
+            if goes.len() < 2 || goes.len() == all.len() {
+                return None;
+            }
+            n = common_tail(&goes);
+            // an arm with nothing in it has to leave too, which only the end of a `void` function lets it do
+            let last = st(&clean[ladder.end..stop.min(clean.len())]).trim() == "}";
+            let head = st(&clean[start..ladder.start]);
+            let void = re(&format!(r"\bvoid\s+{}\s*\(", st(&escape(name)))).search(&cs(head.split('{').next().unwrap_or("")), 0).is_some();
+            if n == 0 || (all.iter().any(|a| a.is_empty()) && !(last && void)) {
+                return None;
+            }
+            from = goes[0].clone();
         }
-        tail = default[default.len() - n..].to_vec();
-        for c in &mut cases {
-            c.1.truncate(c.1.len() - n);
+        tail = from[from.len() - n..].to_vec();
+        for arm in cases.iter_mut().map(|c| &mut c.1).chain([&mut default]) {
+            if leaving && arm.is_empty() {
+                arm.push(Out::Line("return;".to_string()));
+            } else if !(leaving && ends(arm)) {
+                arm.truncate(arm.len() - n);
+            }
         }
-        default.truncate(default.len() - n);
     }
     // only locals nothing after the ladder mentions can be written away
     let later = words(&clean[ladder.end..stop.min(clean.len())]);
@@ -860,7 +897,7 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
             continue;
         }
         let (b, a) = ladder.tree.labels[&label];
-        let mut run = Walk { source, tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, nested: 0, changed: false }.run(b, a, ladder.known.clone())?;
+        let mut run = Walk { source, tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, nested: 0, changed: false, fall_first: ladder.fall_first }.run(b, a, ladder.known.clone())?;
         constants(&mut run, &locals);
         for part in [&mut before, &mut after] {
             while let Some(m) = jump.search(part, 0) {
@@ -884,40 +921,65 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
     Some(result)
 }
 
+/// The renderings of one ladder, each with the ladders left in its arms written too.
+fn texts_of(source: &[char], name: &[char], ladder: &Ladder, inners: &mut HashMap<Vec<char>, Option<Ladder>>, budget: &mut usize) -> Vec<Vec<char>> {
+    let mut texts: Vec<Vec<char>> = vec![];
+    for shared in [true, false] {
+        for (by_value, fall) in [(true, true), (true, false), (false, false)] {
+            for default_first in [false, true] {
+                if *budget == 0 {
+                    break;
+                }
+                let Some(mut text) = render(source, name, ladder, shared, by_value, default_first, fall) else { continue };
+                *budget = budget.saturating_sub(text.len());
+                // a second selector's tree, left in an arm, needs no jump any more
+                for _ in 0..3 {
+                    // many of the renders are the same text: read each once
+                    if !inners.contains_key(&text) {
+                        let read = ladders_of(&text, name, false, ladder.fall_first, 1, budget).pop();
+                        inners.insert(text.clone(), read);
+                    }
+                    let Some(inner) = &inners[&text] else { break };
+                    let Some(next) = render(&text, name, inner, true, by_value, default_first, false)
+                        .or_else(|| render(&text, name, inner, false, by_value, default_first, false))
+                        .or_else(|| render(&text, name, inner, false, by_value, false, false))
+                    else {
+                        break;
+                    };
+                    text = next;
+                }
+                if !texts.contains(&text) {
+                    texts.push(text);
+                }
+            }
+        }
+    }
+    texts
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut budget = BUDGET;
-    let ladders = ladders_of(source, name, true, LADDERS, &mut budget);
-    let mut found: Vec<Vec<Vec<char>>> = vec![vec![]; ladders.len()];
+    let ladders = ladders_of(source, name, true, false, LADDERS, &mut budget);
     let mut inners: HashMap<Vec<char>, Option<Ladder>> = HashMap::new();
+    let mut found: Vec<Vec<Vec<char>>> = ladders.iter().map(|ladder| texts_of(source, name, ladder, &mut inners, &mut budget)).collect();
+    // the same ladders with the code under a jump first, where that reads differently: every second child
+    let turned = ladders_of(source, name, true, true, LADDERS, &mut budget);
+    let mut inners = HashMap::new();
     for (ladder, texts) in ladders.iter().zip(&mut found) {
-        for shared in [true, false] {
-            for (by_value, fall) in [(true, true), (true, false), (false, false)] {
-                for default_first in [false, true] {
-                    if budget == 0 {
-                        break;
-                    }
-                    let Some(mut text) = render(source, name, ladder, shared, by_value, default_first, fall) else { continue };
-                    budget = budget.saturating_sub(text.len());
-                    // a second selector's tree, left in an arm, needs no jump any more
-                    for _ in 0..3 {
-                        // many of the renders are the same text: read each once
-                        if !inners.contains_key(&text) {
-                            let read = ladders_of(&text, name, false, 1, &mut budget).pop();
-                            inners.insert(text.clone(), read);
-                        }
-                        let Some(inner) = &inners[&text] else { break };
-                        let Some(next) = render(&text, name, inner, true, by_value, default_first, false)
-                            .or_else(|| render(&text, name, inner, false, by_value, default_first, false))
-                            .or_else(|| render(&text, name, inner, false, by_value, false, false))
-                        else {
-                            break;
-                        };
-                        text = next;
-                    }
-                    if !texts.contains(&text) {
-                        texts.push(text);
-                    }
-                }
+        let Some(other) = turned.iter().find(|t| t.start == ladder.start && t.end == ladder.end) else { continue };
+        if other.cases == ladder.cases && other.default == ladder.default {
+            continue;
+        }
+        let mut mixed: Vec<Vec<char>> = vec![];
+        let mut second = texts_of(source, name, other, &mut inners, &mut budget).into_iter();
+        for text in std::mem::take(texts) {
+            mixed.push(text);
+            mixed.extend(second.next());
+        }
+        mixed.extend(second);
+        for text in mixed {
+            if !texts.contains(&text) {
+                texts.push(text);
             }
         }
     }
@@ -993,8 +1055,38 @@ mod tests {
     }
 
     #[test]
+    fn puts_the_tail_of_the_arms_that_go_on_after_the_switch_when_others_leave() {
+        let draft = "void f(Rec *o) {\n    s32 k;\n\n    k = o->kind;\n    if (k != 1) {\n        if (k != 0) {\n            goto outline_block_8;\n        }\n    } else {\n        if (o->x > 1) {\n            a();\n        }\ngoto block_8;\noutline_block_8:\n        if (k != 2) {\n            goto block_8;\n        }\n        if (o->x > 2) {\n            b();\n            return;\n        }\nblock_8:\n        switch (o->kind) {\n            case 1:\n                c();\n                break;\n        }\n    }\n}\n";
+        let out = run(draft);
+        assert!(out[0].contains("    switch (k) {\n    case 0:\n        return;\n    case 1:\n        if (o->x > 1) {\n            a();\n        }\n        break;\n    case 2:\n        if (o->x > 2) {\n            b();\n            return;\n        }\n        break;\n    }\n    switch (o->kind) {"), "{}", out[0]);
+        assert_eq!(out[0].matches("c();").count(), 1, "{}", out[0]);
+        // an empty arm can't leave a function that returns something, or one that goes on after the ladder
+        for other in [draft.replace("void f(", "s32 f("), draft.replace("        }\n    }\n}\n", "        }\n    }\n    e();\n}\n")] {
+            let out = run(&other);
+            assert!(!out.is_empty() && out.iter().all(|t| !t.contains("case 0:\n        return;") && t.matches("c();").count() > 1), "{}", out[0]);
+        }
+    }
+
+    #[test]
+    fn reads_a_test_that_only_jumps_away_with_the_code_under_it_first() {
+        let out = run("void f(Rec *o) {\n    s32 k;\n\n    k = o->kind;\n    if (k == 1) goto one;\n    if (k == 2) goto two;\n    goto rest;\none:\n    a();\n    return;\ntwo:\n    b();\n    return;\nrest:\n    if (o->x == 0) goto far;\n    c();\n    return;\nfar:\n    d();\n    return;\n}\n");
+        assert!(out[0].contains("if (o->x == 0) {\n            d();"), "{}", out[0]);
+        assert!(out[1].contains("if (o->x != 0) {\n            c();\n        } else {\n            d();"), "{}", out[1]);
+    }
+
+    #[test]
+    fn keeps_a_constant_store_in_one_side_that_the_path_after_the_test_reads() {
+        let mut arm = vec![Out::Branch("p".into(), vec![Out::Line("v = 1;".into()), Out::Line("a();".into())], vec![Out::Line("b();".into())]), Out::Line("if (v != 0) {\n    c();\n}".into())];
+        constants(&mut arm, &BTreeSet::from(["v".to_string()]));
+        assert!(matches!(&arm[0], Out::Branch(_, yes, _) if yes.len() == 2), "{arm:?}");
+        let mut dead = vec![Out::Branch("p".into(), vec![Out::Line("v = 1;".into()), Out::Line("a();".into())], vec![Out::Line("b();".into())]), Out::Line("c();".into())];
+        constants(&mut dead, &BTreeSet::from(["v".to_string()]));
+        assert!(matches!(&dead[0], Out::Branch(_, yes, _) if yes.len() == 1), "{dead:?}");
+    }
+
+    #[test]
     fn gives_up_quietly_when_the_work_is_spent() {
-        assert!(ladders_of(&cs(DRAFT), &cs("f"), true, LADDERS, &mut 10).is_empty());
+        assert!(ladders_of(&cs(DRAFT), &cs("f"), true, false, LADDERS, &mut 10).is_empty());
     }
 
     #[test]
