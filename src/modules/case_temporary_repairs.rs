@@ -95,6 +95,12 @@ pub fn groups(clean: &[char], body: (usize, usize), nested: &[(usize, usize)]) -
 }
 
 pub fn eligible(clean: &[char], name: &[char], spans: &[(usize, usize)], outside: &[(usize, usize)]) -> Option<Vec<usize>> {
+    eligible_at(clean, name, spans, outside, false)
+}
+
+/// `eligible`, and with `nested` also a local whose first mention in a case is an assignment inside an `if` arm or a
+/// loop of that case (`if (m) { a = t[i]; } else { a = u[i]; }`): its first use there is still a write.
+fn eligible_at(clean: &[char], name: &[char], spans: &[(usize, usize)], outside: &[(usize, usize)], nested: bool) -> Option<Vec<usize>> {
     let pattern = mentions(name);
     if outside.iter().any(|&(a, b)| search_range(&pattern, clean, a, b).is_some()) {
         return None;
@@ -108,7 +114,7 @@ pub fn eligible(clean: &[char], name: &[char], spans: &[(usize, usize)], outside
         let Some(first) = search_range(&pattern, clean, a, b) else { continue };
         let (fs, fe) = (first[0].unwrap(), first[1].unwrap());
         let before = super::pattern_repairs::rstrip(slice(clean, a, fs));
-        if (!before.is_empty() && !";{}:".contains(*before.last().unwrap())) || depth_at(clean, a, fs) != 0 {
+        if (!before.is_empty() && !";{}:".contains(*before.last().unwrap())) || (!nested && depth_at(clean, a, fs) != 0) {
             return None;
         }
         let statement_end = (fe..clean.len()).find(|&i| clean[i] == ';');
@@ -291,6 +297,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 emit(SPLIT, out, &mut result);
             }
         }
+        emit(SPLIT, split_all_shared(source, &clean, &declarations, &grs, &outside, body, &taken), &mut result);
         for (i, (fi, fu)) in uses.iter().enumerate() {
             for (si, su) in &uses[i + 1..] {
                 if fu.iter().any(|k| su.contains(k)) {
@@ -313,6 +320,63 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     out
 }
 
+/// Every local that two cases or more share, each given a local per case, in ONE child: the counter, the indices and
+/// the call results of cases that each hold a loop. SN GCC 2.8.1 `-O2` gives a variable one pseudo for the whole
+/// function, so every shared name ties the cases' registers together, and splitting one name at a time passes through
+/// worse sources (a 220-instruction N64 switch of three loops: one name 2825 -> 1120, and from there one more is worse).
+/// It also takes the names whose first assignment in a case stands inside an `if` arm or a loop of the case, which the
+/// one-name children decline. The source itself (no child) when fewer than two names are shared.
+fn split_all_shared(source: &[char], clean: &[char], declarations: &[Decl], grs: &[Group], outside: &[(usize, usize); 2], body: (usize, usize), taken: &BTreeSet<Text>) -> Text {
+    let spans: Vec<(usize, usize)> = grs.iter().map(|g| (g.start, g.end)).collect();
+    let mut taken = taken.clone();
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    let mut names = 0;
+    for decl in declarations {
+        if decl.start > body.0 {
+            continue;
+        }
+        let mut apart: Vec<(usize, usize)> = vec![];
+        for &(a, b) in outside {
+            if a <= decl.start && decl.start < b {
+                apart.push((a, decl.start));
+                apart.push((decl.end, b));
+            } else {
+                apart.push((a, b));
+            }
+        }
+        let Some(used) = eligible_at(clean, &decl.name, &spans, &apart, true) else { continue };
+        if used.len() < 2 {
+            continue;
+        }
+        let var = &decl.name;
+        let line = &source[decl.start..decl.end];
+        let Some(cut) = (0..=line.len().saturating_sub(var.len())).rev().find(|&i| line[i..].starts_with(var)) else { continue };
+        let pattern = mentions(var);
+        let mut lines: Text = vec![];
+        for &k in &used {
+            let new = fresh(var, &grs[k].label, k, &taken);
+            taken.insert(new.clone());
+            for m in finditer(&pattern, clean, grs[k].start, grs[k].end) {
+                edits.push((m[0].unwrap(), m[1].unwrap(), new.clone()));
+            }
+            lines.extend_from_slice(&line[..cut]);
+            lines.extend_from_slice(&new);
+            lines.extend_from_slice(&line[cut + var.len()..]);
+        }
+        edits.push((decl.start, decl.end, lines));
+        names += 1;
+    }
+    if names < 2 {
+        return source.to_vec();
+    }
+    edits.sort();
+    let mut out = source.to_vec();
+    for (a, b, new) in edits.into_iter().rev() {
+        out.splice(a..b, new);
+    }
+    out
+}
+
 #[allow(dead_code)]
 fn _unused(_: Edit) {}
 
@@ -324,5 +388,42 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(src: &str) -> Vec<String> {
+        variants(&src.chars().collect::<Vec<_>>(), &"f".chars().collect::<Vec<_>>()).into_iter().filter(|(f, _)| f == SPLIT).map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    const ROLLS: &str = "void f(M *m) {\n    s32 i;\n    s32 a;\n    s32 r;\n\n    switch (m->mode) {\n    case 1:\n        i = 0;\n        while (i < m->n) {\n            g(i);\n            i++;\n        }\n        break;\n    case 4:\n    case 5:\n        i = 0;\n        while (i < m->n) {\n            if (m->mode == 4) {\n                a = t[i];\n            } else {\n                a = u[i];\n            }\n            if (h(m, a)) {\n                r = k(a);\n                g(r);\n            }\n            i++;\n        }\n        break;\n    case 9:\n        a = u[m->n - 1];\n        i = 0;\n        do {\n            r = k(a + i);\n            i++;\n        } while (r == 0);\n        g(r);\n        break;\n    }\n    done(m);\n}\n";
+
+    #[test]
+    fn every_local_the_cases_share_is_split_in_one_child() {
+        let out = kids(ROLLS);
+        let all: Vec<&String> = out.iter().filter(|c| c.contains("a_5 = t[i_5];") && c.contains("r_9 = k(a_9 + i_9);")).collect();
+        assert_eq!(all.len(), 1, "{out:#?}");
+        let c = all[0];
+        assert!(c.contains("    s32 i_1;\n    s32 i_5;\n    s32 i_9;\n    s32 a_5;\n    s32 a_9;\n    s32 r_5;\n    s32 r_9;\n\n    switch"), "{c}");
+        assert!(c.contains("            } else {\n                a_5 = u[i_5];\n            }\n            if (h(m, a_5)) {\n                r_5 = k(a_5);\n                g(r_5);"), "{c}");
+        assert!(c.contains("        a_9 = u[m->n - 1];\n        i_9 = 0;") && c.contains("        } while (r_9 == 0);\n        g(r_9);"), "{c}");
+        assert!(c.contains("            g(i_1);\n            i_1++;"), "{c}");
+        // the one-name children are still there
+        assert!(out.iter().any(|c| c.contains("i_5 = 0;") && c.contains("a = t[i_5];")), "{out:#?}");
+    }
+
+    #[test]
+    fn one_shared_local_or_a_value_read_first_gets_no_combined_child() {
+        // only the counter is shared: the one-name children say it already
+        let one = ROLLS.replace("        a = u[m->n - 1];\n", "").replace("r = k(a + i);", "g(i);").replace("} while (r == 0);\n        g(r);", "} while (i < 3);");
+        assert!(!kids(&one).iter().any(|c| c.contains("a_5")), "{:#?}", kids(&one));
+        // a case that reads `a` before writing it keeps `a` whole; the others still split together
+        let read = ROLLS.replace("        a = u[m->n - 1];\n", "        g(a);\n");
+        let out = kids(&read);
+        assert!(!out.iter().any(|c| c.contains("a_5") || c.contains("a_9")), "{out:#?}");
+        assert!(out.iter().any(|c| c.contains("r_5 = k(a);") && c.contains("r_9 = k(a + i_9);")), "{out:#?}");
     }
 }
