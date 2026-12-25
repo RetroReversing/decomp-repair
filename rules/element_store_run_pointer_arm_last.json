@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "element_store_run_pointer_arm_last",
+  "description": "A run of two or more stores to members of one array element at the head of an `if` arm inside a loop, `if (f(i) != 0) { T[i].a = 0; T[i].b = 0; .. } else { .. }`, written through a pointer to the element declared in that arm, `Rec *__row = &T[i]; __row->a = 0; __row->b = 0;`, with the arm moved behind the other one and the test inverted (`== 0`). Subscripted, GCC 2.7.2 addresses each store off the table's symbol and the scaled counter (`lui $at, %hi(T + K); addu $at, $at, $s0; sw $zero, %lo(T + K)($at)`); through the pointer, loop.c makes the element's address an induction variable of its own and the stores go through that register (`sw $zero, 0x24($s2)` .. `addiu $s2, $s2, 0x28`), which is what a target with two stores through one base register has. Each half alone is worse (the pointer in the first arm leaves the arms the wrong way round, 2646; the swap alone keeps the symbol stores, 2829), so they are one child. Only where the target has two stores in a row through one base register that is not `$sp`. Case: a 69-instruction N64 controller-pak loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): after typed_record_loops' child 2545 -> 180, then call_into_arms 0.",
+  "families": [
+    "element_store_run_pointer_arm_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^;{}]+?) != 0\\) \\{\\n(?P<run>(?P<ilead>[ \\t]*)(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.\\w+ = [^;{}]+;\\n[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?)(?P<rest>@BODY@)\\} else \\{(?P<other>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<rec>\\w+) \\[\\w*\\]"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^s(?:[bhwd]|wc1|dc1) \\$\\w+, (?:0x)?\\w*\\((?P<r>\\$(?:s[0-7]|[atv]\\d))\\)\\ns(?:[bhwd]|wc1|dc1) \\$\\w+, (?:0x)?\\w*\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?<![\\w.>]){t}\\[{i}\\]\\.",
+          "replace": "__row->"
+        }
+      ],
+      "replace": "{lead}if ({cond} == 0) {{other}} else {\n{ilead}{type_of:rec} *__row = &{t}[{i}];\n{run}{rest}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^;{}]+?) == 0\\) \\{\\n(?P<run>(?P<ilead>[ \\t]*)(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.\\w+ = [^;{}]+;\\n[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?(?:[ \\t]*(?P=t)\\[(?P=i)\\]\\.\\w+ = [^;{}]+;\\n)?)(?P<rest>@BODY@)\\} else \\{(?P<other>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<rec>\\w+) \\[\\w*\\]"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^s(?:[bhwd]|wc1|dc1) \\$\\w+, (?:0x)?\\w*\\((?P<r>\\$(?:s[0-7]|[atv]\\d))\\)\\ns(?:[bhwd]|wc1|dc1) \\$\\w+, (?:0x)?\\w*\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?<![\\w.>]){t}\\[{i}\\]\\.",
+          "replace": "__row->"
+        }
+      ],
+      "replace": "{lead}if ({cond} != 0) {{other}} else {\n{ilead}{type_of:rec} *__row = &{t}[{i}];\n{run}{rest}}"
+    }
+  ],
+  "children": {
+    "all": "element_store_run_pointer_arm_last"
+  }
+}
