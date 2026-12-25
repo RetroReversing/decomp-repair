@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "ido_global_word_bytes_from_one_load",
+  "description": "A word global stored byte by byte (`x = (s8) ((s32) G >> 0x18); .. >> 0x10 .. >> 8 .. (s8) G;`) that the target loads once and shifts from that register, where ours loads it again after each byte store: read into a local first, `w = G; x = (s8) ((s32) w >> 0x18); ..`. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 5425 -> 3695.",
+  "families": [
+    "ido_global_word_bytes_from_one_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>[^=;\\n]+ = \\([su]8\\) \\(\\([su]32\\) )(?P<g>@IDENT@) >> 0x18\\);",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>[su]32)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)\\n(?:(?!jal|{g})[^\\0])*?^sra \\$\\w+, (?P=r), 24\\n(?:(?!jal|{g})[^\\0])*?^sra \\$\\w+, (?P=r), 16\\n"
+        }
+      ],
+      "declare": "{type_of:t} __word;",
+      "replace": "{l}__word = {g};\n{l}{d}__word >> 0x18);"
+    },
+    {
+      "match": "(?P<c>\\([su]32\\) )@SAME:g@ >> (?P<k>0x10|8)\\)",
+      "replace": "{c}__word >> {k})"
+    },
+    {
+      "match": "(?P<h>^[ \\t]*[^=;\\n]+ = \\([su]8\\) )@SAME:g@;",
+      "replace": "{h}__word;"
+    }
+  ],
+  "children": {
+    "all": "ido_global_word_bytes_from_one_load"
+  }
+}

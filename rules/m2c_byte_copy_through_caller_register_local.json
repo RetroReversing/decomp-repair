@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_copy_through_caller_register_local",
+  "description": "A byte copied from a record to a buffer or another record in one statement (`B[k] = M2C_FIELD(&G, u8 *, 0x2F);`) where the target holds it in `$v0` or `$v1` (`lbu $v1, 0x2F($a2); sb $v1, ..`), not in a `$tN` temporary: it goes through a byte local, `b = M2C_FIELD(&G, u8 *, 0x2F); B[k] = b;`. Only the copies the target shows that way, all in one child. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 6090 -> 5425.",
+  "families": [
+    "m2c_byte_copy_through_caller_register_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>(?:D_8[0-9A-F]{7}|@IDENT@\\[[^\\]\\n=]+\\]|M2C_FIELD\\(&?@IDENT@, [su]8 \\*, (?:0x)?[0-9A-F]+\\))) = (?P<e>M2C_FIELD\\(&?@IDENT@, u8 \\*, 0x(?P<k>[0-9A-F]+)\\));",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$v[01]), 0x{k}\\(\\$\\w+\\)\\n(?:lui \\$at, [^\\n]+\\n)?sb (?P=r), "
+        }
+      ],
+      "declare": "u8 __byte;",
+      "replace": "{l}__byte = {e};\n{l}{d} = __byte;"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_copy_through_caller_register_local"
+  }
+}

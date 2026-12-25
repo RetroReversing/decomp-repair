@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "m2c_packed_byte_buffer_loops_one_counter",
+  "description": "m2c's draft of a function that packs a record into a global byte buffer in small counted loops, whose counters IDO -O2 replaced by pointers compared with the address after the last byte: words written as four bytes high byte first (`v = &D_80100950; w = &S; do { t = *w; v += 4; M2C_FIELD(v, s8 *, -4) = (s8) ((s32) *w >> 0x18); .. } while ((u32) v < (u32) &D_8010095C);`), byte triples, single bytes, halfwords as two bytes, and the byte checksum with its two peeled additions and four a pass (`a = D_80100950 + D_80100951; do { .. } while (v != &D_80100A4E); m = a & 0xFF;`). The end address compared by `!=` has another type, so the draft does not even compile. Each is written as its loop over ONE shared counter (a counter of its own: 2355), the count worked out from the two symbols' names, the sources that need it declared as the arrays they are, the checksum masked in place. Words and halfwords go through a pointer local for the buffer, so the source is loaded for each byte as in the target; bytes go straight to the array. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: does not compile -> 81723.",
+  "families": [
+    "m2c_packed_byte_buffer_loops_one_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lw>[ \\t]*)(?P<vw>@IDENT@) = &(?P<bw>D_(?P<low>8[0-9A-F]{7}));\\n[ \\t]*(?P<ww>@IDENT@) = &(?P<sw>@IDENT@);\\n[ \\t]*do \\{\\n[ \\t]*(?P<tw>@IDENT@) = \\*(?P=ww);\\n[ \\t]*(?P=vw) \\+= 4;\\n[ \\t]*M2C_FIELD\\((?P=vw), s8 \\*, -4\\) = \\(s8\\) \\(\\(s32\\) \\*(?P=ww) >> 0x18\\);\\n[ \\t]*M2C_FIELD\\((?P=vw), s8 \\*, -3\\) = \\(s8\\) \\(\\(s32\\) \\*(?P=ww) >> 0x10\\);\\n[ \\t]*M2C_FIELD\\((?P=vw), s8 \\*, -2\\) = \\(s8\\) \\(\\(s32\\) \\*(?P=ww) >> 8\\);\\n[ \\t]*(?P=ww) \\+= 4;\\n[ \\t]*M2C_FIELD\\((?P=vw), s8 \\*, -1\\) = \\(s8\\) (?P=tw);\\n[ \\t]*\\} while \\(\\(u32\\) (?P=vw) < \\(u32\\) &D_(?P<hiw>8[0-9A-F]{7})\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "ww",
+            "type": "s32 \\*"
+          }
+        }
+      ],
+      "declare": "s32 __i;",
+      "replace": "{lw}{vw} = (u8 *) &{bw};\n{lw}__i = 0;\n{lw}while (__i < (s32) (0x{hiw} - 0x{low}) / 4) {\n{lw}    {vw}[__i * 4 + 0] = ((s32 *) &{sw})[__i] >> 0x18;\n{lw}    {vw}[__i * 4 + 1] = ((s32 *) &{sw})[__i] >> 0x10;\n{lw}    {vw}[__i * 4 + 2] = ((s32 *) &{sw})[__i] >> 8;\n{lw}    {vw}[__i * 4 + 3] = ((s32 *) &{sw})[__i];\n{lw}    __i++;\n{lw}}"
+    },
+    {
+      "match": "^(?P<lt>[ \\t]*)(?P<vt>@IDENT@) = &(?P<bt>D_(?P<lot>8[0-9A-F]{7}));\\n[ \\t]*(?P<wt>@IDENT@) = &(?P<st>@IDENT@);\\n[ \\t]*do \\{\\n[ \\t]*(?P=vt) \\+= 3;\\n[ \\t]*M2C_FIELD\\((?P=vt), u8 \\*, (?P<k0t>(?:0x)?[0-9A-Fa-f]+)\\) = \\(u8\\) M2C_FIELD\\((?P=wt), u8 \\*, 0\\);\\n[ \\t]*(?P<tt>@IDENT@) = M2C_FIELD\\((?P=wt), u8 \\*, 1\\);\\n[ \\t]*(?P=wt) \\+= 3;\\n[ \\t]*M2C_FIELD\\((?P=vt), u8 \\*, (?P<k1t>(?:0x)?[0-9A-Fa-f]+)\\) = (?P=tt);\\n[ \\t]*M2C_FIELD\\((?P=vt), u8 \\*, (?P<k2t>(?:0x)?[0-9A-Fa-f]+)\\) = \\(u8\\) M2C_FIELD\\((?P=wt), u8 \\*, -1\\);\\n[ \\t]*\\} while \\(\\(u32\\) (?P=vt) < \\(u32\\) &D_(?P<hit>8[0-9A-F]{7})\\);",
+      "declare": "s32 __i;",
+      "replace": "{lt}{vt} = (u8 *) &{bt};\n{lt}for (__i = 0; __i < (s32) (0x{hit} - 0x{lot}) / 3; __i++) {\n{lt}    {tt} = {st}[__i][0];\n{lt}    {vt}[__i * 3 + {k0t} + 3] = {tt};\n{lt}    {tt} = {st}[__i][1];\n{lt}    {vt}[__i * 3 + {k1t} + 3] = {tt};\n{lt}    {tt} = {st}[__i][2];\n{lt}    {vt}[__i * 3 + {k2t} + 3] = {tt};\n{lt}}"
+    },
+    {
+      "match": "^(?P<lb>[ \\t]*)(?P<vb>@IDENT@) = &(?P<bb>D_(?P<lob>8[0-9A-F]{7}));\\n[ \\t]*(?P<wb>@IDENT@) = &(?P<sb>@IDENT@);\\n[ \\t]*do \\{\\n[ \\t]*(?P<tb>@IDENT@) = \\*(?P=wb);\\n[ \\t]*(?P=vb) \\+= 1;\\n[ \\t]*(?P=wb) \\+= 1;\\n[ \\t]*M2C_FIELD\\((?P=vb), u8 \\*, (?P<kb>(?:0x)?[0-9A-Fa-f]+)\\) = (?P=tb);\\n[ \\t]*\\} while \\(\\(u32\\) (?P=vb) < \\(u32\\) &D_(?P<hib>8[0-9A-F]{7})\\);",
+      "declare": "s32 __i;",
+      "replace": "{lb}for (__i = 0; __i < (s32) (0x{hib} - 0x{lob}); __i++) {\n{lb}    {tb} = {sb}[__i];\n{lb}    {bb}[__i + {kb} + 1] = {tb};\n{lb}}"
+    },
+    {
+      "match": "^(?P<lh>[ \\t]*)do \\{\\n[ \\t]*(?P<th>@IDENT@) = \\*(?P<wh>@IDENT@);\\n[ \\t]*(?P<vh>@IDENT@) \\+= 2;\\n[ \\t]*M2C_FIELD\\((?P=vh), s8 \\*, (?P<k0h>(?:0x)?[0-9A-Fa-f]+)\\) = \\(s8\\) \\(\\(s32\\) \\*(?P=wh) >> 8\\);\\n[ \\t]*(?P=wh) \\+= 2;\\n[ \\t]*M2C_FIELD\\((?P=vh), s8 \\*, (?P<k1h>(?:0x)?[0-9A-Fa-f]+)\\) = \\(s8\\) (?P=th);\\n[ \\t]*\\} while \\((?P=vh) != &D_(?P<hih>8[0-9A-F]{7})\\);",
+      "nearest": "^[ \\t]*{vh} = &(?P<bh>D_(?P<loh>8[0-9A-F]{7}));\\n[ \\t]*{wh} = &(?P<sh>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "wh",
+            "type": "u16 \\*"
+          }
+        }
+      ],
+      "declare": "s32 __i;",
+      "replace": "{lh}{vh} = (u8 *) &{bh};\n{lh}__i = 0;\n{lh}while (__i != (0x{hih} - 0x{loh}) / 2) {\n{lh}    {vh}[__i * 2 + {k0h} + 2] = ((u16 *) &{sh})[__i] >> 8;\n{lh}    {vh}[__i * 2 + {k1h} + 2] = ((u16 *) &{sh})[__i];\n{lh}    __i++;\n{lh}}"
+    },
+    {
+      "match": "^(?P<lc>[ \\t]*)(?P<ac>@IDENT@) = (?P<gc>D_(?P<loc>8[0-9A-F]{7})) \\+ (?P<g1c>D_8[0-9A-F]{7});\\n[ \\t]*do \\{\\n[ \\t]*(?P<t2c>@IDENT@) = M2C_FIELD\\((?P<vc>@IDENT@), u8 \\*, 2\\);\\n[ \\t]*(?P<t3c>@IDENT@) = M2C_FIELD\\((?P=vc), u8 \\*, 3\\);\\n[ \\t]*(?P<nc>@IDENT@) = (?P=ac) \\+ M2C_FIELD\\((?P=vc), u8 \\*, 0\\) \\+ M2C_FIELD\\((?P=vc), u8 \\*, 1\\);\\n[ \\t]*(?P=vc) \\+= 4;\\n[ \\t]*(?P=ac) = (?P=nc) \\+ (?P=t2c) \\+ (?P=t3c);\\n[ \\t]*\\} while \\((?P=vc) != &D_(?P<hic>8[0-9A-F]{7})\\);\\n[ \\t]*(?P<mc>@IDENT@) = (?P=ac) & 0xFF;(?=(?:\\n[^\\n]+)?\\n[ \\t]*(?P<fc>@IDENT@)\\([^,;()\\n]+, (?P=mc)\\b)?",
+      "declare": "s32 __i;",
+      "replace": "{lc}{ac} = 0;\n{lc}for (__i = 0; __i < (s32) (0x{hic} - 0x{loc}); __i++) {\n{lc}    {ac} += {gc}[__i];\n{lc}}\n{lc}{ac} &= 0xFF;"
+    },
+    {
+      "match": "(?<!\\w )\\b(?P<mmc>@SAME:mc@)\\b(?! =[^=])",
+      "replace": "{same:ac}",
+      "drop_unused": [
+        "mmc"
+      ]
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<hc>[^\\n;{}()=]*\\b)@SAME:fc@\\((?P<t1c>[^,()\\n]+), s8(?=[,)])",
+      "replace": "{hc}{same:fc}({t1c}, s32"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^extern \\w+ @SAME:sb@;",
+      "replace": "extern u8 {same:sb}[];"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^extern \\w+ @SAME:st@;",
+      "replace": "extern u8 {same:st}[][3];"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^extern u8 @SAME:gc@;",
+      "replace": "extern u8 {same:gc}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_packed_byte_buffer_loops_one_counter"
+  }
+}

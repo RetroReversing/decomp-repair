@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_named_byte_stores_one_buffer",
+  "description": "A global buffer cleared by a call and then filled byte by byte at fixed places, which m2c writes as stores to one scalar extern a byte (`f(&D_80100950, 0U, 0xFEU); D_80100A4C = 0x6C; .. D_80100968 = ..; D_80100969 = ..;`), written as stores through a pointer local, `buf = &D_80100950; .. buf[0x80100968 - 0x80100950] = ..;`, and the buffer defined in the file, not extern. uopt still writes each address in full, but a store through a pointer may alias every global, so each byte's source is loaded again (`lw; sra 24; sb; lw; sra 16; sb`), and a defined array's alignment is known, so as1 shares a `lui $at` over 8 bytes. As plain array stores 93103 against 10950, with an unsized extern 58390. The size is only an upper bound for the definition. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 80408 -> 6090.",
+  "families": [
+    "m2c_named_byte_stores_one_buffer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<b>&(?P<g>D_(?P<h>8[0-9A-F]{7}))), 0U?, (?P<n>0x[0-9A-F]+)U?\\);(?=\\n[ \\t]*D_8[0-9A-F]{7} = )",
+      "required": true,
+      "replace": "{l}__buf = (u8 *) {b};\n{l}{f}({b}, 0, {n});",
+      "declare": "u8 *__buf;"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?P<x>D_(?P<a>8[0-9A-F]{7})) = ",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "[su]8"
+          }
+        }
+      ],
+      "replace": "{l2}__buf[0x{a} - 0x{same:h}] = "
+    },
+    {
+      "in": "declarations",
+      "match": "^extern u8 (?P<d>@SAME:g@)(?:\\[\\])?;",
+      "required": true,
+      "replace": "u8 {d}[{same:n} * 2];"
+    }
+  ],
+  "children": {
+    "all": "m2c_named_byte_stores_one_buffer"
+  }
+}
