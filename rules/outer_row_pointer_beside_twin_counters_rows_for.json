@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "outer_row_pointer_beside_twin_counters_rows_for",
+  "description": "A byte pointer set to a global table before a counted do-while and stepped by the row size beside two counters that count the same passes, read in an inner loop as words of the row: `p = G; .. i = 0; .. c = 0; do { .. for (j ..) { .. *((s32 *) (p + ((2 - j) * 4))) .. } p += 0xC; c += 1; i++; } while (c < 0x19);` with `extern char G[];`, written as the rows it walks: `extern s32 G[][3];` and `for (i = 0; i < 0x19; i++) { .. G[i][(2 - j)] .. }`, the pointer and the second counter dropped with their declarations. This is what stepped_giv_unreduce leaves of m2c's read-back of a strength-reduced row address when the loop has a counter of its own: its index beside the old counter, and the pointer still a user variable, whose address GCC then loads first instead of in the loop's preheader after the hoisted constants. The four edits only pay off together (the pointer as `G + i * 0xC` alone, or with a cast in place of the declaration, scored far worse; the do-while with one counter less well than the `for`), so there is one child, and none unless the declaration is retyped. No child while the body still names the pointer or the dropped counter, or has a `continue` or `goto`; the statements between the pointer's start and the loop are plain ones. The library only proposes: the rule does not check that nothing else reads `G` as bytes, nor that the body leaves the kept counter alone. Case: a 105-instruction N64 vertex-block setup (KMC GCC 2.7.2 -O2): 420 -> 360, the request's hand edit to the same text; the request recorded 120 -> 60, then assignment_at_use to 0.",
+  "families": [
+    "outer_row_pointer_beside_twin_counters_rows_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=p)|for|while|do|goto|case|default|return|if|switch)\\b)[^{}])*?)^(?P<lead>[ \\t]*)(?P<c2>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{(?P<body>(?:[^{}]|\\{@BODY@\\})*?)[ \\t]*(?P=p) \\+= (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=c2) \\+= 1;[ \\t]*\\n[ \\t]*(?P<c1>@IDENT@)(?:\\+\\+| \\+= 1);[ \\t]*\\n[ \\t]*\\} while \\((?P=c2) < (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?:^|(?<=\\n))[ \\t]*{c1} = 0;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "group": "body",
+          "match": "\\*\\(\\((?:s32|int) \\*\\) ?\\({p} \\+ \\((?P<e>[^;\\n]+?) \\* 4\\)\\)\\)",
+          "replace": "{g}[{c1}][{e}]"
+        }
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:char|u8|s8) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "char \\[\\]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "must_vanish": [
+        "p",
+        "c2"
+      ],
+      "drop_unused": [
+        "p",
+        "c2"
+      ],
+      "replace": "{mid}{lead}for ({c1} = 0; {c1} < {n}; {c1}++) {{body}{lead}}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern[ \\t]+)char(?P<sp>[ \\t]+)@SAME:g@\\[\\](?=[ \\t]*;)",
+      "replace": "{head}s32{sp}{same:g}[][{={same:k} / 4}]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "outer_row_pointer_beside_twin_counters_rows_for",
+    "require_all_sites": true
+  }
+}
