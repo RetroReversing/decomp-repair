@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_fixed_record_array_symbol",
-  "description": "A record array read at a fixed GBA work-RAM address (`((Rec *)0x03004C50)[i].flags`) written through the array's own symbol (`extern Rec D_03004C50[];`), where the target's literal pool holds that address. With the literal, agbcc folds a member's offset into the load (`ldr r0, [r2, #0x18]`) or loads the member's address as a second pool word; from a symbol it builds the member's address off the base it already holds (`adds r0, r6, #0; adds r0, #0x18; adds r0, r2, r0`) and keeps the scaled index in its own register. Only a named record type: arrays of the built-in scalar types are left alone. Every use in the function changes together. A 130-instruction entry scan (agbcc -mthumb-interwork -O2): 1375 -> 0.",
+  "description": "A record array read at a fixed GBA work-RAM address (`((Rec *)0x03004C50)[i].flags`) written through the array's own symbol (`extern Rec D_03004C50[];`), where the target's literal pool holds that address. With the literal, agbcc folds a member's offset into the load (`ldr r0, [r2, #0x18]`) or loads the member's address as a second pool word; from a symbol it builds the member's address off the base it already holds (`adds r0, r6, #0; adds r0, #0x18; adds r0, r2, r0`) and keeps the scaled index in its own register. Only a named record type: arrays of the built-in scalar types are left alone. Every use in the function changes together. A 130-instruction entry scan (agbcc -mthumb-interwork -O2): 1375 -> 0. The same for one record read whole, `(*(Rec *)0x03005420).width` or `((Rec *)0x03005420)->width`, written `D_03005420.width` (a GBA metatile map copy, agbcc -O2: 869 -> 0).",
   "families": [
     "thumb_fixed_record_array_symbol"
   ],
@@ -19,6 +19,26 @@
       ],
       "declare": "extern {t} D_{a}[];",
       "replace": "D_{a}["
+    },
+    {
+      "match": "\\(\\s*\\*\\s*\\(\\s*(?!(?:u8|s8|u16|s16|u32|s32|u64|s64|vu8|vs8|vu16|vs16|vu32|vs32|f32|f64|char|short|int|long|void|unsigned|signed|float|double)\\b)(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*0x(?P<a>0[23][0-9A-F]{6})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern {t} D_{a};",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?!(?:u8|s8|u16|s16|u32|s32|u64|s64|vu8|vs8|vu16|vs16|vu32|vs32|f32|f64|char|short|int|long|void|unsigned|signed|float|double)\\b)(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*0x(?P<a>0[23][0-9A-F]{6})\\s*\\)\\s*->\\s*",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+        }
+      ],
+      "declare": "extern {t} D_{a};",
+      "replace": "D_{a}."
     }
   ],
   "children": {

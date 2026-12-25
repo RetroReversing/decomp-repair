@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_quadrant_index_parts_staged",
+  "description": "A 2x2-block table read by a map entry with both halves and both low bits of the coordinates written in the subscripts, `p = &t[map[w * (y >> 1) + (x >> 1)]][y & 1][x & 1];`, with the four parts in u16 locals first. agbcc then takes the halves and the low bits before the multiply, as the target does. Case: a GBA metatile map copy (agbcc -O2), 1915 -> 0 with the other map-copy rules' steps.",
+  "families": [
+    "thumb_quadrant_index_parts_staged"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "mul"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&\\s*(?P<t>@IDENT@)\\s*\\[\\s*(?P<m>@IDENT@)\\s*\\[(?P<w>[^\\[\\];{}]+?)\\s*\\*\\s*\\(\\s*(?P<y>@IDENT@)\\s*>>\\s*1\\s*\\)\\s*\\+\\s*\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*1\\s*\\)\\s*\\]\\s*\\]\\s*\\[\\s*(?P=y)\\s*&\\s*1\\s*\\]\\s*\\[\\s*(?P=x)\\s*&\\s*1\\s*\\]\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}{ u16 __qx = {x} >> 1; u16 __qy = {y} >> 1; u16 __lx = {x} & 1; u16 __ly = {y} & 1;\n{lead}{p} = &{t}[{m}[{w:strip} * __qy + __qx]][__ly][__lx]; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_quadrant_index_parts_staged"
+  }
+}

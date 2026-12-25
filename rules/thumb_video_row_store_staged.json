@@ -33,7 +33,7 @@
           }
         }
       ],
-      "replace": "{lead}{{ u32 row_off = ({row}) + {k}; u16 *row_dst = (u16 *)({base} + row_off); row_dst += {i}; *row_dst = {v}; }}"
+      "replace": "{lead}{ u32 __row_off = ({row}) + {k}; u16 *__row_dst = (u16 *)({base} + __row_off); __row_dst += {i}; *__row_dst = {v}; }"
     },
     {
       "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<k>0x0[2-7][0-9A-Fa-f]{6})\\s*\\+\\s*(?P<row>@IDENT@\\s*(?:\\*\\s*[0-9]+|<<\\s*[0-9]+))\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*=\\s*(?P<v>[^;{}]+?)\\s*;",
@@ -51,7 +51,7 @@
           }
         }
       ],
-      "replace": "{lead}{{ u32 row_off = ({row}) + {k}; u16 *row_dst = (u16 *)({base} + row_off); row_dst += {i}; *row_dst = {v}; }}"
+      "replace": "{lead}{ u32 __row_off = ({row}) + {k}; u16 *__row_dst = (u16 *)({base} + __row_off); __row_dst += {i}; *__row_dst = {v}; }"
     }
   ],
   "children": {
