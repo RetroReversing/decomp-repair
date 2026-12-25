@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "arm_constants_join_store_into_arms",
+  "description": "m2c's `if (C) { v = 2; } else { v = 3; } G = v;`, a constant chosen in two arms and stored once behind them, as `if (C) { G = 2; } else { G = 3; }`, the local gone. GCC's jump pass merges the two stores' tails, so the target shows one `sw` either way; the local, shared with other uses in m2c's draft, is one register where the source had none. Taken only when the target stores G behind a branch slot's constant and v is not read again. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 8090 -> 1850.",
+  "families": [
+    "arm_constants_join_store_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<if>if \\([^;{}\\n]+\\)) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<a>-?\\w+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P<b>-?\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P<g>[A-Za-z_]\\w*) = (?P=v);",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\w+\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?sw (?P=r), %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{i}{if} {\n{i}    {g} = {a};\n{i}} else {\n{i}    {g} = {b};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "arm_constants_join_store_into_arms"
+  }
+}

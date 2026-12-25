@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unit_as_cplusplus",
-  "description": "A C candidate handed to the C++ compiler: its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, nothing else changed. The app compiles a source as C++ when it is not valid C (toolchains with a C++ front end: SN GCC 2.8.1). The code is the same, but cc1plus leaves more notes between the instructions, loop.c counts them in a register's lifetime, and an address used in two inner loops then passes its test and is kept in a saved register outside the outer loop (`lui $v0, %hi(T); addiu $s5, $v0, %lo(T)`), which no spelling of the C gave. Taken only when the target keeps an address that way, never on a source that is C++ already. Case: a 712-instruction N64 menu (SN GCC 2.8.1 -O2), a table address formed again before each of two copy loops: 670 -> 0, and every earlier source of it 670 to 680 closer.",
+  "description": "A C candidate handed to the C++ compiler: its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, nothing else changed. The app compiles a source as C++ when it is not valid C (toolchains with a C++ front end: SN GCC 2.8.1). The code is the same, but cc1plus leaves more notes between the instructions, loop.c counts them in a register's lifetime, and an address used in two inner loops then passes its test and is kept in a saved register outside the outer loop (`lui $v0, %hi(T); addiu $s5, $v0, %lo(T)`), which no spelling of the C gave. Taken only when the target keeps an address that way, never on a source that is C++ already. Case: a 712-instruction N64 menu (SN GCC 2.8.1 -O2), a table address formed again before each of two copy loops: 670 -> 0, and every earlier source of it 670 to 680 closer. A comment at the head of the file (m2c's) is dropped: matching sees it blank, and writing back its first character broke it open.",
   "families": [
     "unit_as_cplusplus"
   ],
@@ -12,7 +12,7 @@
   "sites": [
     {
       "in": "declarations",
-      "match": "\\A(?![\\s\\S]*(?:\\bextern\\b[^;(]*\\{|::|\\bclass\\b|\\btemplate\\b|\\boperator\\b))(?P<first>[\\s\\S])",
+      "match": "\\A(?![\\s\\S]*(?:\\bextern\\b[^;(]*\\{|::|\\bclass\\b|\\btemplate\\b|\\boperator\\b))(?:\\s+|(?P<first>\\S))",
       "present": true,
       "required": true,
       "replace": "{first}"

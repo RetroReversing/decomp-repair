@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "inline_record_draw_coordinates",
+  "description": "m2c's `M2C_FIELD(&S, s16 *, 0x10) = 0x104; M2C_FIELD(&S, s16 *, 0x12) = 0xA0; draw((s32) &S);`, several in one loop, as calls of an inline `draw_at(slot, x, y)` with the coordinates as offsets from an `x` and a `y` set before the loop, the file handed to the C++ compiler. The target gives itself away by one coordinate kept in a saved register across the loop's calls (`addiu $s5, $zero, 0xa4` .. `sh $s5, 0x12($s0)`) while the others are formed beside their stores: loop.c moves a constant out only when its register is no user variable and lives long enough. A folded `y + 4` handed to an inline is such a register, a literal store or a plain local is not, and only cc1plus leaves the notes that make its life long enough. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2) with five such draws, 3135 -> 210, where the same C as C scored 7670 and stores, record pointers, inline parameters of every type and C++ methods stopped at 760.",
+  "families": [
+    "inline_record_draw_coordinates"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_draw_at\\b",
+    "text": "static inline void __repair_draw_at(char *slot, s16 x, s16 y) {\n    M2C_FIELD(slot, s16 *, {same:ox}) = x;\n    M2C_FIELD(slot, s16 *, {same:oy}) = y;\n    {same:fn}({same:casts}slot);\n}\n"
+  },
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\A(?![\\s\\S]*(?:\\bextern\\b[^;(]*\\{|::|\\bclass\\b|\\btemplate\\b|\\boperator\\b))(?:\\s+|(?P<first>\\S))",
+      "present": true,
+      "required": true,
+      "replace": "{first}"
+    },
+    {
+      "match": "^(?P<pre>(?P<il>[ \\t]*)(?:(?P<label>loop_\\w+):[ \\t]*\\n[ \\t]*if \\([^;{}\\n]+\\) \\{|(?:while|for) \\([^\\n{}]*\\) \\{(?:\\n[ \\t]*if \\([^;{}\\n]+\\) (?:break;|\\{\\s*break;\\s*\\}))?)\\n)(?P<leads>[ \\t]*)M2C_FIELD\\(&(?P<s>@IDENT@), s16 \\*, (?P<ox>0x[0-9A-F]+)\\) = (?P<x0>-?(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*M2C_FIELD\\(&(?P=s), s16 \\*, (?P<oy>0x[0-9A-F]+)\\) = (?P<y0>-?(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<casts>\\((?:s32|void \\*)\\) ?)?&(?P=s)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$zero, \\w+\\n[\\s\\S]*?^sh (?P=r), 0x\\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare": "s32 __x, __y;",
+      "replace": "{il}__x = {x0};\n{il}__y = {y0};\n{pre}{leads}__repair_draw_at((char *) &{s}, __x, __y);"
+    },
+    {
+      "match": "^(?P<leadt>[ \\t]*)M2C_FIELD\\(&(?P<t>@IDENT@), s16 \\*, @SAME:ox@\\) = (?P<x1>-?(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*M2C_FIELD\\(&(?P=t), s16 \\*, @SAME:oy@\\) = (?P<y1>-?(?:0x[0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*@SAME:fn@\\((?P<castt>\\((?:s32|void \\*)\\) ?)?&(?P=t)\\);",
+      "required": true,
+      "replace": "{leadt}__repair_draw_at((char *) &{t}, __x + ({x1} - {same:x0}), __y + ({y1} - {same:y0}));"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>(?!(?:extern|static|inline|__inline__|__inline|return|typedef)\\b)[A-Za-z_][\\w \\t*]*?[ \\t*]+)",
+      "required": true,
+      "replace": "extern \"C\" {type}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?:extern[ \\t]+)?(?!(?:typedef|return|static|inline|struct[ \\t]*\\{|extern)\\b)(?P<type>[A-Za-z_][\\w \\t]*?[ \\t*]+)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "companion": true,
+      "replace": "extern \"C\" {type}{fn}(...);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?:extern[ \\t]+)?(?!(?:typedef|return|static|inline|extern)\\b)(?P<type>[A-Za-z_][\\w \\t]*?[ \\t*]+)(?P<fn>@IDENT@)[ \\t]*\\((?P<args>[^()\\n;]*[^()\\s;][^()\\n;]*)\\)[ \\t]*;",
+      "companion": true,
+      "replace": "extern \"C\" {type}{fn}({args});"
+    }
+  ],
+  "children": {
+    "all": "inline_record_draw_coordinates"
+  }
+}

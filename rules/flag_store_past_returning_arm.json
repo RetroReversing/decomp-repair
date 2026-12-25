@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "flag_store_past_returning_arm",
+  "description": "m2c's `v = 1; if (t == 0) { ..; return; } goto L;`, a flag set in the delay slot of a branch over an arm that returns, as `if (t == 0) { ..; return; } v = 1; goto L;`: the source set it on the way out that goes on. The flag is a local, the arm never mentions it and ends in a return, and the test does not read it, so nothing changes for the program. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 2395 -> 1850 with unset_result_tested_after_flag_store's.",
+  "families": [
+    "flag_store_past_returning_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?\\w+);\\n(?P<t>(?P=i)if \\([^;{}\\n()]*\\) \\{\\n)(?P<b>(?:(?!\\b(?:goto|break|continue|case)\\b)[^{}])*?^[ \\t]*return(?: [^;{}\\n]+)?;\\n)(?P=i)\\}\\n(?:(?P=i)(?P=v) = (?P=k);\\n)?(?P=i)goto (?P<l>\\w+);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[su](?:8|16|32) {v};$"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{t}{b}{i}}\n{i}{v} = {k};\n{i}goto {l};"
+    }
+  ],
+  "children": {
+    "all": "flag_store_past_returning_arm"
+  }
+}

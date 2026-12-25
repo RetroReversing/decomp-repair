@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "unequal_guard_goto_arm_to_else",
+  "description": "m2c's `if (t != K) { v = 1; goto L; } REST`, REST the remainder of its block, as `if (t == K) { REST } else { v = 1; goto L; }`: the source tested for K and set the flag in the last else. The target keeps the flag's constant in the slot of the branch it takes (`bnel $v1, $v0, L; addiu $s3, $zero, 1`) and has no jump of its own for the arm; written as a guard the arm is laid out inline with a branch over it. The two mean the same whatever REST does. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 470 -> 0.",
+  "families": [
+    "unequal_guard_goto_arm_to_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<t>@IDENT@) != (?P<k>\\w+)\\) \\{\\n(?P<arm>[ \\t]*@IDENT@ = (?P<c>\\w+);\\n[ \\t]*goto \\w+;\\n)(?P=i)\\}\\n(?P<rest>@BODY@)^(?P<o>[ \\t]*)\\}",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$\\w+, \\.L\\w+\\naddiu \\$s\\d, \\$zero, (?:0x)?{c}$"
+        }
+      ],
+      "replace": "{i}if ({t} == {k}) {\n{rest}{i}} else {\n{arm}{i}}\n{o}}"
+    }
+  ],
+  "children": {
+    "all": "unequal_guard_goto_arm_to_else"
+  }
+}
