@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "m2c_float_slot_values_one_local",
+  "description": "Float values m2c names twice, by register and by the stack slot they are saved to over the calls (`temp_f = E; if (v <= temp_f) ..; sp50 = temp_f; f();`, and `var_f = ..; .. sp54 = var_f; g();` with the register's name read on), each written with the slot's local alone; and a conversion of one kept for several calls, `t = (u32) var_f; sp40 = t; h(.., t); h(.., sp40);`, written out in each call, `h(.., (u32) sp54);`, which IDO -O2 shares by itself. Each extra name is a frame home, so the slots move until all are gone. The register's name may be set in several places before the copy but not after it, and the slot not mentioned before it; a copy that is a label's only statement is left. m2c_slot_copy_temp_reads takes a temporary copied on the line after it is set, m2c_float_spill_copy_named_by_slot one float at a time and m2c_saved_float_named_by_home `var_fN` floats the target reloads; neither takes the conversion, and on the case the floats alone are worse (8 -> 12). Case: a 222-instruction N64 full-screen fade drawer (ido-7.1-ncc or ido-5.3-ncc, -O2 -mips2 -G 0 -non_shared): 8 -> 0 as the last step from m2c's draft.",
+  "families": [
+    "m2c_float_slot_values_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<!:\\n)^[ \\t]*(?P<s>sp(?P<k>[0-9A-F]+)) = (?P<v>(?:temp|var)_f\\w+);[ \\t]*\\n(?P<c>[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)[ \\t]*(?P<t>temp_\\w+) = \\((?P<ty>[us]32)\\) (?P=v);[ \\t]*\\n[ \\t]*(?P<w>sp[0-9A-F]+) = (?P=t);[ \\t]*\\n(?![\\s\\S]*\\b(?:(?P=v)|(?P=t)|(?P=s)|(?P=w)) (?:[-+*/]?=) )",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:{s}|{w})\\b(?!;)"
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{c}",
+      "must_vanish": [
+        "v",
+        "t",
+        "w"
+      ],
+      "drop_unused": [
+        "v",
+        "t",
+        "w"
+      ]
+    },
+    {
+      "match": "(?<!:\\n)^[ \\t]*(?P<s2>sp(?P<k2>[0-9A-F]+)) = (?P<v2>(?:temp|var)_f\\w+);[ \\t]*\\n(?![\\s\\S]*\\b(?:(?P=v2)|(?P=s2)) (?:[-+*/]?=) )",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{s2}\\b(?!;)"
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{k2}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "v2"
+      ],
+      "drop_unused": [
+        "v2"
+      ]
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<!u32 )\\b(?P<u1>@SAME:t@)\\b",
+      "replace": "({same:ty}) {same:s}"
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<!u32 )\\b(?P<u2>@SAME:w@)\\b",
+      "replace": "({same:ty}) {same:s}"
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<!u32 )\\b(?P<u3>@SAME:v@)\\b",
+      "replace": "{same:s}"
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<!u32 )\\b(?P<u4>@SAME:v2@)\\b",
+      "replace": "{same:s2}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_slot_values_one_local"
+  }
+}

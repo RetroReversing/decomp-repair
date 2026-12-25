@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unsigned_float_operand_in_place",
-  "description": "A halfword or byte converted to float in a local of its own, `t = p->h; v = (f32) (u32) t; a = (s32) (x * v * 4.0f);` (what m2c_unsigned_to_float_ladder_fold leaves), written where it is used, `a = (s32) (x * (f32) (u32) p->h * 4.0f);`. Named first, IDO loads and converts it ahead of the other factor and numbers every float register after it differently. Two such pairs set side by side for the next two statements are taken together. Only when neither local is named again. On drafts that still read members by offset it is worse until m2c_field_record_view has run. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 1990 -> 145.",
+  "description": "A halfword or byte converted to float in a local of its own, `t = p->h; v = (f32) (u32) t; a = (s32) (x * v * 4.0f);` (what m2c_unsigned_to_float_ladder_fold leaves), written where it is used, `a = (s32) (x * (f32) (u32) p->h * 4.0f);`. Named first, IDO loads and converts it ahead of the other factor and numbers every float register after it differently. Two such pairs set side by side for the next two statements are taken together. Only when neither local is named again. On drafts that still read members by offset it is worse until m2c_field_record_view has run. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 1990 -> 145. The byte may be a member of a record read through another (`M2C_FIELD(M2C_FIELD(p, T **, 0x40), u8 *, 4)`), the statement a compound one (`v += t;`), and beside such a pair a conversion whose float is read further on loses its byte local alone. Case: a 222-instruction N64 full-screen fade drawer (ido-7.1-ncc or ido-5.3-ncc, -O2 -mips2 -G 0 -non_shared), four conversions at once: 309 -> 49, where each alone is worse (309 -> 416).",
   "families": [
     "m2c_unsigned_float_operand_in_place"
   ],
@@ -28,7 +28,7 @@
       ]
     },
     {
-      "match": "^[ \\t]*(?P<t1>@IDENT@) = (?P<e1>M2C_FIELD\\(@IDENT@, u(?:8|16) \\*, \\w+\\)|\\(?\\(\\(@IDENT@ \\*\\) @IDENT@\\)->@IDENT@\\)?|@IDENT@->@IDENT@);\\n[ \\t]*(?P<v1>@IDENT@) = \\(f32\\) \\(u32\\) (?P=t1);\\n(?P<m>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;\\n)?)(?P<p>[ \\t]*@IDENT@ = [^;{}\\n]*?)\\b(?P=v1)\\b(?![^;]*\\b(?P=v1)\\b)(?![\\s\\S]*\\b(?:(?P=t1)|(?P=v1))\\b)",
+      "match": "^[ \\t]*(?P<t1>@IDENT@) = (?P<e1>M2C_FIELD\\((?:@IDENT@|M2C_FIELD\\([^()\\n]*\\)), u(?:8|16) \\*, \\w+\\)|\\(?\\(\\(@IDENT@ \\*\\) @IDENT@\\)->@IDENT@\\)?|@IDENT@->@IDENT@);\\n[ \\t]*(?P<v1>@IDENT@) = \\(f32\\) \\(u32\\) (?P=t1);\\n(?P<m>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;\\n)?)(?P<p>[ \\t]*@IDENT@ [-+*/]?= [^;{}\\n]*?)\\b(?P=v1)\\b(?![^;]*\\b(?P=v1)\\b)(?![\\s\\S]*\\b(?:(?P=t1)|(?P=v1))\\b)",
       "where": [
         {
           "group_lacks": {
@@ -47,6 +47,14 @@
       "drop_unused": [
         "t1",
         "v1"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t3>@IDENT@) = (?P<e3>M2C_FIELD\\((?:@IDENT@|M2C_FIELD\\([^()\\n]*\\)), u(?:8|16) \\*, \\w+\\));\\n[ \\t]*(?P<v3>@IDENT@) = \\(f32\\) \\(u32\\) (?P=t3);(?![\\s\\S]*\\b(?P=t3)\\b)",
+      "companion": true,
+      "replace": "{l}{v3} = (f32) (u32) {e3};",
+      "drop_unused": [
+        "t3"
       ]
     }
   ],

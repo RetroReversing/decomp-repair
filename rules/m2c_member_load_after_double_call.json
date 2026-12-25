@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_member_load_after_double_call",
+  "description": "A float member m2c reads before a call whose double result a member is taken from, `v = p->limit; e = (f32) (now(0) - (f64) q->start);`, read after it: `e = ..; v = p->limit;`. m2c puts the load where its register is first written, which the scheduler moved up among the instructions after the `jal`; written before the call, IDO -O2 must read it early and save it over the call. Taken only when the target loads that offset after the `jal` and before the `cvt.s.d` of the difference, and the two statements share no local. Case: a 222-instruction N64 full-screen fade drawer (ido-7.1-ncc or ido-5.3-ncc, -O2 -mips2 -G 0 -non_shared): 649 -> 309, one of the steps that take m2c's untouched draft from 11996 to 0.",
+  "families": [
+    "m2c_member_load_after_double_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>M2C_FIELD\\((?:@IDENT@|M2C_FIELD\\([^()\\n]*\\)), f32 \\*, (?:0x)?(?P<k>[0-9A-F]+)\\));[ \\t]*\\n(?P<two>[ \\t]*(?P<r>@IDENT@) = \\(f32\\) \\((?P<fn>@IDENT@)\\([^()\\n;]*\\) - \\(f64\\) [^;{}\\n]*\\);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "two",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{r}"
+          }
+        },
+        {
+          "asm_matches": "^jal {fn}\\n(?:(?!^jal |^cvt\\.s\\.d )[\\s\\S])*?^lwc1 \\$\\w+, 0x{k}\\(\\$\\w+\\)\\n(?:(?!^jal )[\\s\\S])*?^cvt\\.s\\.d "
+        }
+      ],
+      "replace": "{two}\n{lead}{v} = {e};"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_load_after_double_call"
+  }
+}
