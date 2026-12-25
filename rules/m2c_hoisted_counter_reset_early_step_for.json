@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_counter_reset_early_step_for",
+  "description": "m2c's guarded do-while whose counter the scheduler stepped at the top of the body, `c = 0; .. p = x; if (n != 0) { do { [t = ..;] c += K; BODY } while (c < n); }`, written as `for (c = 0, p = x; c < n; c += K) { [t = ..;] BODY }`. The reset may stand well above the loop, where the scheduler moved it (into the delay slot of a guard's branch): it goes back to the `for` header, before the walked pointer's own start, which is what puts `beqz n` between the two in the target. Only a counter stepped by more than 1: one stepped by 1 has its own rules, and with several walked pointers (an N64 list copy, ido-5.3) this header made a draft slightly worse, 1315 -> 1375. No child when a statement between, or the body, names the counter. Case: an N64 flight game's resource table scan (ido-5.3 -O2 -mips2, 362 instructions), both of its loops: 317 -> 58.",
+  "families": [
+    "m2c_hoisted_counter_reset_early_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu",
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<mid>[^\\0]*?)(?P=l)(?P<p>@IDENT@) = (?P<x>@IDENT@);[ \\t]*\\n(?P=l)if \\((?P<n>[^;{}\\n]+?) (?:!=|>) 0\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<h>(?:[ \\t]*temp_\\w+ = [^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P=c) \\+= (?!1;)(?P<k>(?:0[xX])?[0-9A-Fa-f]+);[ \\t]*\\n(?P<body>@BODY@)\\} while \\((?P=c) < (?P=n)\\);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{c}"
+          }
+        }
+      ],
+      "replace": "{mid}{l}for ({c} = 0, {p} = {x}; {c} < {n}; {c} += {k}) {\n{h}{l}    {body:strip}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_counter_reset_early_step_for"
+  }
+}

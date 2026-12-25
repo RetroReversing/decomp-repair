@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_saved_webs_named_by_home",
-  "description": "m2c splits one variable into webs, `var_t1`, `var_t1_2`, .. `var_t1_9`, each copied to the slot the target saves its register in around a call, `sp54 = var_t1_2;`. When every reload of that register (`lw $t1, 0x54($sp)`) is from one slot, the webs are one local whose home is that slot: all of them are named `sp54`, the copies are dropped and m2c's own declaration of the slot is the only one left. A register reloaded from two slots is two variables and is left alone. uopt gives one variable one register and one home, so the separate webs take other registers and a frame word each. m2c_spill_home_names does it for the unnumbered `var_a1`..`var_a3`. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), nine count-down counters, a running size and a flag: 5183 -> 3506 after rounded_cursor_copy_in_place and list_element_local_reread. A halfword's slot counts too, when the register is saved with `sh` (`sh $t4, 0x66($sp)`, `lhu`; a register that only loads a halfword from the frame is no saved local), and a copy through a cast, `sp74 = (s32) var_a2;` with `u8 var_a2; s32 sp74;`: m2c's own declaration of the slot has the width the target saves, so the byte local was a word (before, that draft got two declarations of `sp74` and did not compile). Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared).",
+  "description": "m2c splits one variable into webs, `var_t1`, `var_t1_2`, .. `var_t1_9`, each copied to the slot the target saves its register in around a call, `sp54 = var_t1_2;`. When every reload of that register (`lw $t1, 0x54($sp)`) is from one slot, the webs are one local whose home is that slot: all of them are named `sp54`, the copies are dropped and m2c's own declaration of the slot is the only one left. A register reloaded from two slots is two variables and is left alone. uopt gives one variable one register and one home, so the separate webs take other registers and a frame word each. m2c_spill_home_names does it for the unnumbered `var_a1`..`var_a3`. Case: a 693-instruction N64 model relocator and allocator (IDO 5.3 -O2 -mips2 -G 0 -non_shared), nine count-down counters, a running size and a flag: 5183 -> 3506 after rounded_cursor_copy_in_place and list_element_local_reread. A halfword's slot counts too, when the register is saved with `sh` (`sh $t4, 0x66($sp)`, `lhu`; a register that only loads a halfword from the frame is no saved local), and a copy through a cast, `sp74 = (s32) var_a2;` with `u8 var_a2; s32 sp74;`: m2c's own declaration of the slot has the width the target saves, so the byte local was a word (before, that draft got two declarations of `sp74` and did not compile). Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared). The register must be saved to that slot as well as reloaded from it: `lw $v1, 0x68($sp)` with no `sw $v1` reads a word a callee filled through its address (`f(&sp68); var_v1 = sp68;`), and naming the walked pointer `sp68` made the loops step the callee's output in the frame (an N64 resource table scan, ido-5.3 -O2 -mips2, 362 instructions: 7244 -> 2482, and 826 with the guard).",
   "families": [
     "m2c_saved_webs_named_by_home"
   ],
@@ -21,7 +21,7 @@
       "match": "^[ \\t]*[A-Za-z_]\\w*[ \\t]*\\**[ \\t]*var_(?P<r>[atv]\\d)(?:_\\d+)?;[ \\t]*\\n(?=[^\\0]*\\bsp[0-9A-F]+ = (?:(?:\\((?:[su](?:8|16|32))\\) )?var_(?P=r)(?:_\\d+)?|0);)",
       "where": [
         {
-          "asm_matches": "^l(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+          "asm_matches": "\\A(?=[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\ns[wh] \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
         },
         {
           "asm_matches": "\\A(?![^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
@@ -39,7 +39,7 @@
           "asm_matches": "^s[wh] \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
         },
         {
-          "asm_matches": "^l(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+          "asm_matches": "\\A(?=[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\ns[wh] \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
         },
         {
           "asm_matches": "\\A(?![^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
@@ -54,7 +54,7 @@
       "match": "^[ \\t]*var_(?P<r>[atv]\\d)(?:_\\d+)? = (?:\\((?:[su](?:8|16|32))\\) )?(?P<s>sp[0-9A-F]+);[ \\t]*\\n",
       "where": [
         {
-          "asm_matches": "^l(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+          "asm_matches": "\\A(?=[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\ns[wh] \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
         },
         {
           "asm_matches": "\\A(?![^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
@@ -69,7 +69,7 @@
       "match": "\\bvar_(?P<r>[atv]\\d)(?:_\\d+)?\\b",
       "where": [
         {
-          "asm_matches": "^l(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)$"
+          "asm_matches": "\\A(?=[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<home>[0-9A-F]+)\\(\\$sp\\)\\n)(?=[^\\0]*\\ns[wh] \\${r}, 0x(?P=home)\\(\\$sp\\)\\n)[^\\n]+$"
         },
         {
           "asm_matches": "\\A(?![^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?P<h1>[0-9A-F]+)\\(\\$sp\\)\\n[^\\0]*\\nl(?:w|hu?) \\${r}, 0x(?!(?P=h1)\\()[0-9A-F]+\\(\\$sp\\)\\n)[^\\n]+$"
