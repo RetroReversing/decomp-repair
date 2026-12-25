@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_word_read_after_calls_element",
+  "description": "A word m2c still names by its slot inside a matrix that is already an array, `s32 spC0; .. f32 sp90[16]; f(sp90); .. x = spC0 + 264.0f * k;`, written as the matrix's element, `sp90[12]`, all such words in one child. A callee fills the matrix and the caller reads the element after the last call that passes it, where m2c sees an unset local. The array is the first `f32 spXX[16];` declared below the word (m2c declares slots from the top of the frame down) and has to hold the word's slot; the target reads or writes it with lwc1 or swc1. m2c_passed_matrix_translation_words, which makes the array, writes the words named before the last call that passes it and leaves these; m2c_unset_words_inside_float_matrix takes them from the untouched draft, when the translation row's words are declared together and no array has been made yet. Cases, matched N64 functions' drafts after the first of those rules (IDO -O2 -mips2 -G 0 -non_shared): an object set-up 1684 -> 770, an explosion's set-up 5952 -> 4702, a part's world position 3246 -> 2806.",
+  "families": [
+    "m2c_matrix_word_read_after_calls_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "l.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<a>[0-9A-F]+);[ \\t]*\\n(?=[^{}=(]*?\\bf32 sp(?P<b>[0-9A-F]+)\\[16\\];)(?![\\s\\S]*&sp(?P=a)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 4 && hex(a) - hex(b) <= 60 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1|swc1) \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "&sp{a}\\b"
+          }
+        }
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])(?<!f32 )(?<!s32 )(?<!_UNK )sp(?P<a>[0-9A-F]+) = \\*\\(s32 \\*\\)(?![\\s\\S]*&sp(?P=a)\\b)",
+      "nearest": "^[ \\t]*\\w+[ \\t]+sp{a};[ \\t]*\\n[^{}=(]*?\\bf32 sp(?P<b>[0-9A-F]+)\\[16\\];",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 4 && hex(a) - hex(b) <= 60 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1|swc1) \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "&sp{a}\\b"
+          }
+        }
+      ],
+      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}] = *(f32 *)"
+    },
+    {
+      "match": "(?<![&\\w])(?<!f32 )(?<!s32 )(?<!_UNK )sp(?P<a>[0-9A-F]+)\\b(?! = \\*\\(s32 \\*\\))(?!\\[)(?![\\s\\S]*&sp(?P=a)\\b)",
+      "nearest": "^[ \\t]*\\w+[ \\t]+sp{a};[ \\t]*\\n[^{}=(]*?\\bf32 sp(?P<b>[0-9A-F]+)\\[16\\];",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 4 && hex(a) - hex(b) <= 60 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1|swc1) \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "&sp{a}\\b"
+          }
+        }
+      ],
+      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_word_read_after_calls_element"
+  }
+}
