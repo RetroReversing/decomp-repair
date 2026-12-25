@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "word_frame_slot_as_halfword_array",
+  "description": "m2c's `s32 sp10;` read and written as `*(s32 *)((i << 16 >> 0xF) + &sp10)`, a byte offset that steps by two, is an `s16` array as long as the gap to the next frame variable: `s16 sp10[4]`, each access through `s16 *`. The target has `sh`/`lh`/`lhu` there. KMC GCC 2.7.2 -O2, an N64 racing game's record update: 7309 -> 5635.",
+  "families": [
+    "word_frame_slot_as_halfword_array",
+    "word_frame_slot_as_halfword_array_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 sp(?P<a>[0-9A-F]+);(?P<gap>\\n[^\\n;]*\\bsp)(?P<b>[0-9A-F]+)\\b",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*\\(s32 \\*\\)\\((?P<o>\\([^;{}()]* >> 0xF\\)|\\w+) \\+ &sp{a}\\)",
+          "replace": "*(s16 *)({o} + (s8 *)sp{a})"
+        },
+        {
+          "region": "after",
+          "match": "\\*\\((?P<o>\\(\\(s32\\) \\([^;{}()]*\\) >> 0xF\\)) \\+ &sp{a}\\)",
+          "replace": "*(s16 *)({o} + (s8 *)sp{a})",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?P<t>\\b\\w+) = (?P<o>\\w+) \\+ &sp{a};",
+          "replace": "{t} = (u16 *)({o} + (s8 *)sp{a});",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}s16 sp{a}[{=(hex(b) - hex(a)) / 2}];{gap}{b}"
+    }
+  ],
+  "children": {
+    "all": "word_frame_slot_as_halfword_array",
+    "each": {
+      "family": "word_frame_slot_as_halfword_array_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

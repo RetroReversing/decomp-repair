@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "goto_one_store_label_copied",
+  "description": "m2c's `goto block_N;` into a later arm that makes one store and ends (`} else { block_N: p->f = 1; }`): the store is written in place of the goto, at every such goto in one child and one at a time. Calls are not copied: a shared call copied with them made the same function worse. SN GCC 2.8.1 -O2, an N64 bowling game's announcement pick: 1785 -> 1730.",
+  "families": [
+    "goto_one_store_label_copied",
+    "goto_one_store_label_copied_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto (?P<l>@IDENT@);(?=[\\s\\S]*?\\n[ \\t]*(?P=l):[ \\t]*\\n(?:[ \\t]*@IDENT@:[ \\t]*\\n)?[ \\t]*(?P<st>[^\\n;{}=]* = [^\\n;{}]*;)[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{lead}{st}"
+    }
+  ],
+  "children": {
+    "all": "goto_one_store_label_copied",
+    "each": {
+      "family": "goto_one_store_label_copied_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
