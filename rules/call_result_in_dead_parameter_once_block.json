@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "id": "call_result_in_dead_parameter_once_block",
+  "description": "A call's result kept in a parameter the function no longer reads, with the rest of the block in a block that runs once: `t = f(); if (t & 1) { .. } if (t & 2) { .. } }` after the last read of the integer parameter `arg1` becomes `arg1 = f(); do { if (arg1 & 1) { .. } if (arg1 & 2) { .. } } while (0); }`, and `t` goes. The result then lives in the parameter's pseudo, which gives it the parameter's allocation priority: under GCC 2.7.2 two parameters' call-saved registers exchange to the target's. Neither half alone matched on the case. When several parameters are dead there, this rule takes the last of them; call_result_in_dead_parameter_once_block_first takes the first. The parameter is one the body never names between that read and the call and never reads afterwards; `t` is a local first mentioned at the call. dead_parameter_reuse (a module) reuses a parameter only where a local copies it. Case: a 222-instruction N64 slot result recorder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 290 -> 155 with the second parameter (the first: 290), and 0 with run_weight_scope's block round the parameter's own last reads.",
+  "families": [
+    "call_result_in_dead_parameter_once_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 165,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<p>@PARAM3@)\\b(?P<gap>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n(?P<rest>@BODY@\\n)(?P<close>[ \\t]*)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){t}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{p}{gap}{lead}{p} = {call};\n{lead}do {\n{rest}{lead}} while (0);\n{close}}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@PARAM2@)\\b(?P<gap>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n(?P<rest>@BODY@\\n)(?P<close>[ \\t]*)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){t}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{p}{gap}{lead}{p} = {call};\n{lead}do {\n{rest}{lead}} while (0);\n{close}}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@PARAM1@)\\b(?P<gap>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n(?P<rest>@BODY@\\n)(?P<close>[ \\t]*)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){t}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{p}{gap}{lead}{p} = {call};\n{lead}do {\n{rest}{lead}} while (0);\n{close}}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@PARAM0@)\\b(?P<gap>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n(?P<rest>@BODY@\\n)(?P<close>[ \\t]*)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){t}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{p}{gap}{lead}{p} = {call};\n{lead}do {\n{rest}{lead}} while (0);\n{close}}"
+    }
+  ],
+  "children": {
+    "all": "call_result_in_dead_parameter_once_block"
+  }
+}
