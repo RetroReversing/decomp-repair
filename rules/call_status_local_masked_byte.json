@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "call_status_local_masked_byte",
+  "description": "A word local that only ever takes calls' results and whose bits are tested (`s32 on = isReady(); ... if (on & 1)`), declared `u8`: the callee returns a byte. With the word, GCC 2.8.1 keeps the result in the loop and masks it at the test; with the byte the test's mask is a loop invariant, hoisted into a saved register (`andi $s4, $a0, 0x1` above the loop, `beqz $s4` in it). Case: an N64 menu page updater (SN GCC 2.8.1 -G0 -mips3 -O2): 590 -> 180, then the callee's prototype (`callee_narrow_return`) 0.",
+  "families": [
+    "call_status_local_masked_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:s32|u32|int)(?P<v>[ \\t]+(?P<n>@IDENT@)[ \\t]*(?:;|=[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;))(?=[\\s\\S]*\\b(?P=n)[ \\t]*&[ \\t]*(?:1|0x1)\\b)(?![\\s\\S]*\\b(?P=n)[ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=)(?![ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;))(?![\\s\\S]*(?:&[ \\t]*(?P=n)\\b(?![ \\t]*&)|\\b(?P=n)[ \\t]*(?:\\+\\+|--)))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{n}\\b"
+          }
+        }
+      ],
+      "replace": "{ind}u8{v}"
+    }
+  ],
+  "children": {
+    "all": "call_status_local_masked_byte"
+  }
+}
