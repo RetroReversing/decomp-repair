@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_buffer_literal_arguments_as_symbol",
+  "description": "A fixed work-RAM buffer passed to two calls as an integer literal, `clear((u8 *) 0x02010030, 0, 0x80); add(x, p, 0x1F, (u8 *) 0x02010030, 0x80);`, written as the global there (`extern u8 D_02010030[];`), where the target loads the literal once into a call-saved register and copies it to each argument (`ldr r4, =0x02010030; movs r1, #0; adds r0, r4, #0`). GCC 3.0's second scheduler moves an integer's pool load up over the calls before it; a symbol's is a read of memory to it, which a call blocks. thumb_constant_address_casts_as_externs does the same for `*(T *)0x..` and `((T *)0x..)[i]`, and thumb_adjacent_address_arguments_one_symbol for near addresses in one call. GBA text editor key handler (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi), 358 instructions, 280 -> 0.",
+  "families": [
+    "thumb_buffer_literal_arguments_as_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=[(, ])\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})(?=[ \\t]*[,)])(?P<mid>(?:(?!0x(?P=a)\\b)[\\s\\S])*?(?<=[(, ]))\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P=a)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr (?P<r>r[4-7]), \\S+ @ =0x{a}$\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?^\\s*adds r[0-3], (?P=r), #0(?:x0)?$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "D_{a}{mid}D_{a}"
+    },
+    {
+      "match": "(?<=[(, ])0x(?P<a>0[23][0-9A-F]{6})(?=[ \\t]*[,)])(?P<mid>(?:(?!0x(?P=a)\\b)[\\s\\S])*?(?<=[(, ]))0x(?P=a)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr (?P<r>r[4-7]), \\S+ @ =0x{a}$\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?^\\s*adds r[0-3], (?P=r), #0(?:x0)?$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "(s32) D_{a}{mid}(s32) D_{a}"
+    }
+  ],
+  "children": {
+    "all": "thumb_buffer_literal_arguments_as_symbol"
+  }
+}
