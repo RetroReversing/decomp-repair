@@ -2,6 +2,8 @@
 //! record, or read and stored side by side: consecutive statements that each load or store one of three or more globals at
 //! adjoining addresses, every one with its own `%hi`. GCC 2.7.2 lets such a load float above a store through a pointer
 //! (and such a store sink below a load) while the global is a scalar, not while it is a record's member.
+//! A byte array the target steps off (`extern char D_A[];`) takes the globals stored or read at those offsets, and the
+//! `*(T *)((char *)D_A + k)` reads, as the members of one record.
 //! `variants(source, name, header, asm)` answers every case; `None` (`ni`) only where Python raises
 //! (`int(offset, 0)` of a decimal with a leading zero, or a number beyond 128 bits).
 use super::csource::splitlines;
@@ -169,12 +171,100 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     for g in &groups {
         if let Some(edits) = group_edits(source, &part, g, &known) { if !edits.is_empty() { chosen.push(edits); } }
     }
+    chosen.extend(byte_bases(source, &part, header, &found, &known).into_iter().take(LIMIT));
     let mut out: Vec<(Text, Text)> = chosen.iter().map(|e| (cs(FAMILY), edit(source, e))).collect();
     if chosen.len() > 1 {
         let all: Vec<Edit> = chosen.iter().flatten().cloned().collect();
         out.push((cs(FAMILY), edit(source, &all)));
     }
     Some(out)
+}
+
+/// One record per byte array the target reaches other globals from: `extern char X[];` becomes a record whose members
+/// are the scalars and sized arrays declared at the reached offsets and the cast reads off `X`; a bare `X` is its address.
+fn byte_bases(source: &[char], part: &View, header: &[char], links_: &BTreeSet<(i128, i128)>, known: &[(i128, Caps)]) -> Vec<Vec<Edit>> {
+    let clean = &part.clean;
+    let end = part.end.min(clean.len());
+    let body = &clean[..end];
+    let base_re = re_m(r"^[ \t]*extern[ \t]+(?:(?:un)?signed[ \t]+)?(?:char|s8|u8)[ \t]+(D_([0-9A-Fa-f]{8}))[ \t]*\[[ \t]*\][ \t]*;[ \t]*\n?");
+    let array_re = re_m(r"^[ \t]*extern[ \t]+((?:(?:un)?signed[ \t]+)?[A-Za-z_]\w*)[ \t]+(D_([0-9A-Fa-f]{8}))[ \t]*\[[ \t]*(0x[0-9A-Fa-f]+|\d+)[ \t]*\][ \t]*;[ \t]*\n?");
+    let arrays = finditer(&array_re, clean, 0, part.opening);
+    let text = |h: &Caps, k: usize| group(clean, h, k).iter().collect::<String>();
+    let hex = |h: &Caps, k: usize| i128::from_str_radix(&text(h, k), 16).unwrap();
+    let mut out = vec![];
+    for decl in finditer(&base_re, clean, 0, part.opening) {
+        let (base, address) = (text(&decl, 1), hex(&decl, 2));
+        if re(&format!(r"\b{base}\b")).search(header, 0).is_some() { continue }
+        // offset -> (type, the sized array's length, the name the member replaces)
+        let mut members: Vec<(i128, String, Option<i128>, Option<String>)> = vec![];
+        let mut removed: Vec<(usize, usize)> = vec![];
+        for &(from, to) in links_ {
+            if from != address || to <= address { continue }
+            if let Some((_, h)) = known.iter().find(|k| k.0 == to) {
+                members.push((to - address, join_ws(group(clean, h, 1)), None, Some(text(h, 2))));
+                removed.push(span(h, 0));
+            } else if let Some(h) = arrays.iter().find(|h| hex(h, 3) == to) {
+                let kind = join_ws(group(clean, h, 1));
+                let Some(length) = signed(group(clean, h, 4)) else { continue };
+                if size_of(&kind).is_none() || re(&format!(r"\b{}\b", text(h, 2))).search(header, 0).is_some() { continue }
+                members.push((to - address, kind, Some(length), Some(text(h, 2))));
+                removed.push(span(h, 0));
+            }
+        }
+        if members.is_empty() { continue }
+        let cast_re = re(&format!(r"\*\s*\(\s*([A-Za-z_]\w*)\s*\*\s*\)\s*\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*{base}\s*\+\s*(0x[0-9A-Fa-f]+|\d+)\s*\)"));
+        let mut casts: Vec<(usize, usize, i128)> = vec![];
+        for h in finditer(&cast_re, body, part.opening, end) {
+            let Some(offset) = signed(group(body, &h, 2)) else { continue };
+            let kind = text(&h, 1);
+            if size_of(&kind).is_none() { continue }
+            match members.iter().find(|m| m.0 == offset) {
+                Some(m) if m.1 != kind || m.2.is_some() => continue,
+                Some(_) => {}
+                None => members.push((offset, kind, None, None)),
+            }
+            let (a, b) = span(&h, 0);
+            casts.push((a, b, offset));
+        }
+        members.sort_by_key(|m| m.0);
+        let (mut lines, mut at, mut fits) = (vec![], 0i128, true);
+        for (offset, kind, length, _) in &members {
+            let size = size_of(kind).unwrap();
+            if *offset < at || offset % size != 0 { fits = false; break }
+            if *offset > at { lines.push(format!("    u8 pad{at:X}[0x{:X}];", offset - at)); }
+            let dimension = length.map_or(String::new(), |n| format!("[{n}]"));
+            lines.push(format!("    {kind} unk{offset:X}{dimension};"));
+            at = offset + size * length.unwrap_or(1);
+        }
+        let record = format!("Record_{base}");
+        if !fits || re(&format!(r"\b{record}\b")).search(source, 0).is_some() { continue }
+        let (ds, de) = span(&decl, 0);
+        // the record stands where the last of the replaced declarations stood, after every type it could need
+        let last = removed.iter().copied().chain([(ds, de)]).max().unwrap();
+        let typed = cs(&format!("typedef struct {{\n{}\n}} {record};\nextern {record} {base};\n", lines.join("\n")));
+        let mut edits: Vec<Edit> = removed.iter().copied().chain([(ds, de)]).map(|(a, b)| (a, b, if (a, b) == last { typed.clone() } else { vec![] })).collect();
+        for &(a, b, offset) in &casts { edits.push((a, b, cs(&format!("{base}.unk{offset:X}")))); }
+        for (offset, _, _, name) in &members {
+            let Some(name) = name else { continue };
+            for u in finditer(&re(&format!(r"(?<![\w.>]){name}\b")), body, part.opening + 1, end) {
+                let (a, b) = span(&u, 0);
+                edits.push((a, b, cs(&format!("{base}.unk{offset:X}"))));
+            }
+        }
+        let mut plain = true;
+        for u in finditer(&re(&format!(r"(?<![\w.>]){base}\b")), body, part.opening + 1, end) {
+            let (a, b) = span(&u, 0);
+            if casts.iter().any(|c| c.0 <= a && b <= c.1) { continue }
+            let before = body[..a].iter().rev().find(|c| !c.is_whitespace());
+            let after = body[b..].iter().find(|c| !c.is_whitespace());
+            if !matches!(before, Some('(' | ',' | '=')) || !matches!(after, Some(')' | ',' | ';')) { plain = false; break }
+            edits.push((a, b, cs(&format!("(char *)&{base}"))));
+        }
+        if !plain { continue }
+        edits.sort_by_key(|e| e.0);
+        out.push(edits);
+    }
+    out
 }
 
 fn group_edits(source: &[char], part: &View, group_: &BTreeSet<i128>, known: &[(i128, Caps)]) -> Option<Vec<Edit>> {
@@ -247,5 +337,16 @@ mod tests {
     #[test]
     fn a_hole_or_two_globals_are_not_a_record() {
         assert!(run(&SOURCE.replace("D_80001008", "D_80001010"), &ASM.replace("D_80001008", "D_80001010")).is_empty());
+    }
+
+    #[test]
+    fn a_byte_array_takes_the_globals_stored_off_it() {
+        let source = "extern signed char D_8000000C;\nextern signed char D_8000000D;\nextern char D_80000000[];\nvoid f(void) {\n    g(D_80000000);\n    D_8000000C = 1;\n    D_8000000D = 2;\n}\n";
+        let asm = "addiu $v0, $v0, %lo(D_80000000)\nsb $a0, 0xC($v0)\nsb $a1, 0xD($v0)\n";
+        let out = run(source, asm);
+        assert_eq!(out.len(), 1);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("u8 pad0[0xC];\n    signed char unkC;\n    signed char unkD;\n} Record_D_80000000;\nextern Record_D_80000000 D_80000000;"));
+        assert!(text.contains("g((char *)&D_80000000);\n    D_80000000.unkC = 1;"));
     }
 }
