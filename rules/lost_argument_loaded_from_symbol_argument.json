@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "id": "lost_argument_loaded_from_symbol_argument",
+  "description": "A call that lost its last argument, where the target loads it from the object whose address is the argument before it: `addiu $a0, $a0, %lo(SYM); lh $a1, 0x20($a0); jal f` for the draft's `f(SYM);`. m2c drops an argument register it does not see the callee read. The site writes the load back as `f(SYM, *(s16 *)((u8 *)SYM + 0x20))`, its width from the load (lh, lhu, lw, lb, lbu) and its offset from the target; five sites for a first argument, five for a second (`f(a, SYM)` with $a1 and $a2). The Rust family loaded_call_argument only anchors on a sibling argument that is itself a load. Case: an N64 save routine (SN GCC 2.8.1 -G0 -mips3 -O2), 365 -> 205, then the library reaches 0.",
+  "families": [
+    "lost_argument_loaded_from_symbol_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\({s}\\)\\nlh \\$a1, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a0\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({amp}{s}, *(s16 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\({s}\\)\\nlhu \\$a1, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a0\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({amp}{s}, *(u16 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\({s}\\)\\nlw \\$a1, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a0\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({amp}{s}, *(s32 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\({s}\\)\\nlb \\$a1, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a0\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({amp}{s}, *(s8 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\({s}\\)\\nlbu \\$a1, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a0\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[01]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({amp}{s}, *(u8 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<a>[^,;(){}\\n]+), (?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$\\w+, %lo\\({s}\\)\\nlh \\$a2, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a1\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {amp}{s}, *(s16 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<a>[^,;(){}\\n]+), (?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$\\w+, %lo\\({s}\\)\\nlhu \\$a2, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a1\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {amp}{s}, *(u16 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<a>[^,;(){}\\n]+), (?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$\\w+, %lo\\({s}\\)\\nlw \\$a2, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a1\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {amp}{s}, *(s32 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<a>[^,;(){}\\n]+), (?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$\\w+, %lo\\({s}\\)\\nlb \\$a2, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a1\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {amp}{s}, *(s8 *)((u8 *){amp}{s} + {asm:k}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<a>[^,;(){}\\n]+), (?P<amp>&?)(?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$\\w+, %lo\\({s}\\)\\nlbu \\$a2, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\(\\$a1\\)\\n(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?(?:(?!jal\\b|jalr\\b)(?!.*\\$a[12]\\b).*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {amp}{s}, *(u8 *)((u8 *){amp}{s} + {asm:k}))"
+    }
+  ],
+  "children": {
+    "all": "lost_argument_loaded_from_symbol_argument"
+  }
+}
