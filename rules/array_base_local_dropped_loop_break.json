@@ -1,0 +1,46 @@
+{
+ "schema": 1,
+ "id": "array_base_local_dropped_loop_break",
+ "families": [
+  "array_base_local_dropped_loop_break"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A local holding a global array's base is dropped (the array indexed at every site) and a counted for over a local bound becomes while (1) with a break, so the bound keeps a saved register. SN GCC 2.8.1 -O2; reported 1937 -> 1237.",
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<g>D_[0-9A-F]{8})[ \\t]*;[ \\t]*\\n",
+   "replace": "",
+   "substitute": [
+    {
+     "region": "after",
+     "match": "(?<![\\w.>]){p}\\b",
+     "replace": "{g}"
+    }
+   ],
+   "must_vanish": [
+    "p"
+   ],
+   "drop_unused": [
+    "p"
+   ]
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>@IDENT@)[ \\t]*;[ \\t]*(?P=i)\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\}",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "body",
+      "word": "continue"
+     }
+    }
+   ],
+   "replace": "{lead}{i} = 0;\n{lead}while (1) {\n{lead}    if ({i} >= {n}) {\n{lead}        break;\n{lead}    }{body}    {i}++;\n{lead}}"
+  }
+ ],
+ "children": {
+  "all": "array_base_local_dropped_loop_break"
+ }
+}
