@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_field_divisor_own_local",
+  "description": "A float member that divides a literal inside a stored product, `F(p, f32 *, K) = (f32) (v * (5.0f / M2C_FIELD(G, f32 *, N)));`, read into a float local first. Taken where the target holds the divisor in $fv0 (`lwc1 $fv0, N($v1); .. div.s $ft1, $ft0, $fv0`), which IDO -O2 does for a named value; read in place it takes the next temporary ($ft). Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0.",
+  "families": [
+    "ido_field_divisor_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>M2C_FIELD\\([^;\\n]*\\) = [^;\\n]*\\(-?[\\d.]+f / )(?P<d>M2C_FIELD\\((?P<g>\\w+), f32 \\*, (?P<k>0x\\w+)\\))(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<v>\\$fv\\d), {k}\\(\\$\\w+\\)\\n[^j]*?^div\\.s \\$ft\\d, \\$ft\\d, (?P=v)$"
+        }
+      ],
+      "replace": "{l}__divisor = {d};\n{l}{h}__divisor",
+      "declare": "f32 __divisor;"
+    }
+  ],
+  "children": {
+    "all": "ido_field_divisor_own_local"
+  }
+}

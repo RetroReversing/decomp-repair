@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_spilled_part_address_in_place",
-  "description": "The address of a part of the first parameter that m2c names twice, once for its register and once for its spill slot (`t = arg0 + 0x88; .. sp40 = t; f(.., t); g(sp40, ..);`), written in place at every use, `(arg0 + 0x88)`, and both names dropped. IDO -O2 shares the address and spills it to a compiler temporary below the declared locals; a declared local puts it among them, and both names take a word of the frame. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, one of its last frame steps.",
+  "description": "The address of a part of the first parameter that m2c names twice, once for its register and once for its spill slot (`t = arg0 + 0x88; .. sp40 = t; f(.., t); g(sp40, ..);`), written in place at every use, `(arg0 + 0x88)`, and both names dropped. IDO -O2 shares the address and spills it to a compiler temporary below the declared locals; a declared local puts it among them, and both names take a word of the frame. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, one of its last frame steps. Also where the address is itself stored to a field (`M2C_FIELD(arg0, M2C_UNK **, 0xC) = t;`): a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), a step of the chain that takes its draft from 14834 to 0, 297 -> 290.",
   "families": [
     "m2c_spilled_part_address_in_place"
   ],
@@ -27,7 +27,7 @@
       "replace": ""
     },
     {
-      "match": "(?<![&\\w])(?P<ar>@SAME:as@|@SAME:at@)\\b(?! = |;)",
+      "match": "(?<![&\\w])(?P<ar>@SAME:as@|@SAME:at@)\\b(?! = |;)|(?<=\\) = )@SAME:at@(?=;)",
       "replace": "({same:ae})"
     }
   ],

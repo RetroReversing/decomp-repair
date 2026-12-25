@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unsigned_to_float_ladder_fold",
-  "description": "m2c's spelling of an unsigned integer converted to float, `v = (f32) x; if ((s32) x < 0) { v += 4294967296.0f; }` (IDO writes `mtc1; bgez; cvt.s.w` and adds 2^32 itself), written as the conversion it is, `v = (f32) (u32) x;`. Left spelled out, IDO adds a second ladder or drops the test. m2c_unsigned_float_scale_store folds the same ladder only inside its field store. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), both ladders at once: 77845 -> 68523. One assignment to another local may stand between the conversion and its test, where m2c wrote the next value the scheduler put there. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 10930 -> 8650.",
+  "description": "m2c's spelling of an unsigned integer converted to float, `v = (f32) x; if ((s32) x < 0) { v += 4294967296.0f; }` (IDO writes `mtc1; bgez; cvt.s.w` and adds 2^32 itself), written as the conversion it is, `v = (f32) (u32) x;`. Left spelled out, IDO adds a second ladder or drops the test. m2c_unsigned_float_scale_store folds the same ladder only inside its field store. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), both ladders at once: 77845 -> 68523. One assignment to another local may stand between the conversion and its test, where m2c wrote the next value the scheduler put there. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 10930 -> 8650. A sum masked to a byte, `t = (a + b) & 0xFF; v = (f32) t; if (t < 0) { v += 4294967296.0f; }`, is `v = (f32) (u8) (a + b);` (IDO writes the ladder for a u8 cast of a sum too): a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), a step of the chain that takes its draft from 14834 to 0, 4225 -> 3447.",
   "families": [
     "m2c_unsigned_to_float_ladder_fold"
   ],
@@ -40,6 +40,16 @@
         }
       ],
       "replace": "{lead}{v} = (f32) (u32) {x};{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>temp_\\w+) = (?P<e>@PARENS@) & 0xFF;\\n[ \\t]*(?P<v>@IDENT@) = \\(f32\\) (?P=x);\\s*if\\s*\\(\\s*(?:\\(s32\\)\\s*)?(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{v} = (f32) (u8) {e};",
+      "drop_unused": [
+        "x"
+      ],
+      "must_vanish": [
+        "x"
+      ]
     }
   ],
   "children": {

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_embedded_virtual_calls_one_vtable_local",
+  "description": "Virtual calls on objects embedded in the first object, `t = M2C_FIELD(p, M2C_UNK **, K); ..stores..; M2C_FIELD(t, fn, N + 4)(&p[M2C_FIELD(t, s16 *, N)] + K0, ..);`, whose table pointers m2c keeps in a temporary each, read where as1 moved the load to. The source's calls read the table at the call: every load goes down to its call, and all share one local. IDO -O2 gives each declared local a word of the frame, so nine temporaries are 32 bytes too many. m2c_virtual_calls_one_vtable_local takes two calls on objects of their own (`+ o`). Case: a 355-instruction N64 vehicle set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), one of the steps that take m2c's untouched draft from 14834 to 0. Not the `M2C_FIELD(t, s16 *, N) + p + K0` form of the first object as `void *`: of 23 such drafts of matched functions tried, 4 came 60 to 588 closer, 14 stayed the same and 5 went 2 to 328 further.",
+  "families": [
+    "m2c_embedded_virtual_calls_one_vtable_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, \\w+\\));\\n(?P<mid>(?:(?!\\b(?P=t)\\b|\\)\\(|[a-z0-9]\\(| = M2C)[^{}:])*?(?<=\\n))(?=[ \\t]*(?:M2C_FIELD\\([^;\\n]*\\) = )?M2C_FIELD\\((?P=t), [^;\\n]*&(?P=p)\\[M2C_FIELD\\((?P=t), s16 \\*, \\w+\\)\\] \\+ 0x)",
+      "where": [
+        {
+          "asm_matches": "^jalr \\$t9[\\s\\S]*?^jalr \\$t9"
+        }
+      ],
+      "replace": "{mid}{l}__vtable = {e};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bM2C_FIELD\\({t}(?=, )",
+          "replace": "M2C_FIELD(__vtable"
+        }
+      ],
+      "declare": "void *__vtable;",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_embedded_virtual_calls_one_vtable_local"
+  }
+}
