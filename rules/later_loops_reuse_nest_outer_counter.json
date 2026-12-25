@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "later_loops_reuse_nest_outer_counter",
+  "description": "After a two-deep `for (a = 0; ..; a++) { for (b = 0; ..; b++) { .. } }` the function's later loops count on the inner counter `b`, `for (b = 0; b < n; b++) { .. }`, where the target counts them in the outer counter's register: the rest of the function names `a` instead of `b`, which is how the source read (`i` outside, `j` inside, `i` again for every single loop). Only when the rest never mentions `a` and first sets `b` to 0 in a `for`. `typed_record_loops` names a nest it rebuilds from m2c's cursors the other way round. KMC GCC 2.7.2 -O2, an N64 racing game's slot relocation: 180 -> 0, after `typed_record_loops` (615 -> 405) and `postinc_store_dead_volatile_reread` (-> 180).",
+  "families": [
+    "later_loops_reuse_nest_outer_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<nest>[ \\t]*for \\((?P<a>@IDENT@) = 0; [^;{}]*; (?P=a)\\+\\+\\) \\{\\n[ \\t]*for \\((?P<b>@IDENT@) = 0; [^;{}]*; (?P=b)\\+\\+\\) \\{(?:@BODY@)\\}\\n[ \\t]*\\}\\n)(?P<tail>(?:(?!\\b(?P=b)\\b)[\\s\\S])*?^[ \\t]*for \\((?P=b) = 0; [\\s\\S]*)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{a}"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "group": "tail",
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{a}"
+        }
+      ],
+      "replace": "{nest}{tail}"
+    }
+  ],
+  "children": {
+    "all": "later_loops_reuse_nest_outer_counter"
+  }
+}
