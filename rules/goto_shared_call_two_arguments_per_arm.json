@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "goto_shared_call_two_arguments_per_arm",
+  "description": "m2c's cross-jumped call whose label is the last statement of an if arm: one arm sets two argument locals and jumps, `a = X; b = Y; goto L;`, the other sets the same two and falls into `L: f(.., a, b - a);`, and control then falls out of the enclosing if chain. The original wrote the call in each arm with the values read in place (jump2 joins the two calls again), so the jumping arm gets its own copy of the call followed by a goto to a new label after the chain, and both calls read the arm's values instead of the locals. One line may stand between the assignments and the goto or label (the third argument's own assignment). Only outside loops, where falling out of the closing braces is leaving the chain. goto_shared_call_inline wants one local assigned a constant and goto_label_call_copy two gotos. Case: a 148-instruction N64 course loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), where the shared locals made one arm load a global into $v0 where the target loads it into $a0: 15 -> 0.",
+  "families": [
+    "goto_shared_call_two_arguments_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a1>@IDENT@) = (?P<w1>[^;{}\\n]+);\\n[ \\t]*(?P<a2>@IDENT@) = (?P<w2>[^;{}\\n]+);\\n(?P<mid>(?:[ \\t]*[^\\n{}:]*;\\n)?)[ \\t]*goto (?P<label>@IDENT@);(?=[\\s\\S]*?\\n(?P=label):\\n[ \\t]*@IDENT@\\((?P<args1>[^;{}]*)\\);)(?P<between>[\\s\\S]*?\\n)[ \\t]*(?P=a1) = (?P<v1>[^;{}\\n]+);\\n[ \\t]*(?P=a2) = (?P<v2>[^;{}\\n]+);\\n(?P<mid2>(?:[ \\t]*[^\\n{}:]*;\\n)?)(?P=label):\\n(?P<lead2>[ \\t]*)(?P<f>@IDENT@)\\((?P<args2>[^;{}]*)\\);(?P<closers>\\s*\\}(?:\\s*else\\s*\\{@BODY@\\})?(?:\\s*\\}(?:\\s*else\\s*\\{@BODY@\\})?(?:\\s*\\}(?:\\s*else\\s*\\{@BODY@\\})?(?:\\s*\\}(?:\\s*else\\s*\\{@BODY@\\})?)?)?)?)(?!\\s*(?:else|while)\\b)",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "group_differs": {
+            "group": "a1",
+            "from": [
+              "a2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{label}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {label};"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "args1",
+          "match": "(?<![\\w.>]){a1}\\b",
+          "replace": "({w1})"
+        },
+        {
+          "group": "args1",
+          "match": "(?<![\\w.>]){a2}\\b",
+          "replace": "({w2})"
+        },
+        {
+          "group": "args2",
+          "match": "(?<![\\w.>]){a1}\\b",
+          "replace": "({v1})"
+        },
+        {
+          "group": "args2",
+          "match": "(?<![\\w.>]){a2}\\b",
+          "replace": "({v2})"
+        }
+      ],
+      "replace": "{mid}{lead}{f}({args1});\n{lead}goto {label}_after;{between}{mid2}{lead2}{f}({args2});{closers}\n{label}_after:;"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_call_two_arguments_per_arm"
+  }
+}
