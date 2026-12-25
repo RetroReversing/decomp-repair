@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "negation_local_per_arm_inline",
+  "description": "A float negation m2c put in a local at the head of each arm, `if (c) { k = -v; .. k * a .. k * b } else { k = -v; .. k * c }`, written where it is read: each arm's negation is then a value of that arm, and the first of them can fill the branch's delay slot (KMC GCC 2.7.2, `bc1fl; neg.s`).",
+  "families": [
+    "negation_local_per_arm_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 701,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s",
+        "neg.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<k>@IDENT@) = -(?P<y>@IDENT@);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "f32|float|f64|double"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){k}\\b",
+          "replace": "-{y}"
+        }
+      ],
+      "must_vanish": [
+        "k"
+      ],
+      "drop_unused": [
+        "k"
+      ]
+    }
+  ],
+  "children": {
+    "all": "negation_local_per_arm_inline"
+  }
+}

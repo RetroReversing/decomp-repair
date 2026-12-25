@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "element_read_back_as_its_literal",
+  "description": "A float literal stored to an element of a local array and read back from it, `v[0] = 0.0f; ... if (p->t < v[0]) ...; m[2] = v[0];`, where m2c followed the register: the reads up to the element's next store, or the next `case`, become the literal again. GCC 2.7.2 keeps the literal in a register across a call by taking the frame slot that holds it as the cheapest equivalent (`swc1`/`sw $zero` then `lwc1` of the same slot), while a read of the element after a call that takes the array is a load of its own.",
+  "families": [
+    "element_read_back_as_its_literal",
+    "element_read_back_as_its_literal_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 702,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[(?P<k>\\d+)\\] = (?P<lit>-?\\d+\\.\\d*f?);(?=(?:(?!\\b(?:case|default)\\b|\\b(?P=a)\\[(?P=k)\\] ?(?:[-+*/]?=(?!=)|\\+\\+|--)|&(?P=a)\\b)[\\s\\S])*?\\b(?P=a)\\[(?P=k)\\])(?P<rest>(?:(?!\\b(?:case|default)\\b|\\b(?P=a)\\[(?P=k)\\] ?(?:[-+*/]?=(?!=)|\\+\\+|--)|&(?P=a)\\b)[\\s\\S])*)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:f32|float|f64|double) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{a}[{k}] = {lit};{rest}",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){a}\\[{k}\\]",
+          "replace": "{lit}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "element_read_back_as_its_literal",
+    "each": {
+      "family": "element_read_back_as_its_literal_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
