@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "stack_arguments_zero_constant_exchanged",
+  "description": "A call whose sixth and seventh arguments are the constants `0, K` where the target stores K at 0x14($sp) and zero at 0x18($sp) before the `jal`: m2c or an earlier edit listed them in the order the target loads them, not by slot. Written as `K, 0`, or the other way round for `K, 0` where zero is at 0x14. Only constants change places, and only to the slots the target gives them. Case: a sprite property list (`9, frame, 2, 0xE5, 0xBB, 0`) in a 202-instruction N64 object state machine (ido-7.1 -O2 -mips2): 2 -> 0.",
+  "families": [
+    "stack_arguments_zero_constant_exchanged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>(?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+), 0, (?P<k>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, {k}\\n(?:(?!^j|(?P=r),)[\\s\\S])*?(?:^sw (?P=r), 0x14\\(\\$sp\\)\\n(?:(?!^j)[\\s\\S])*?^sw \\$zero, 0x18\\(\\$sp\\)|^sw \\$zero, 0x18\\(\\$sp\\)\\n(?:(?!^j)[\\s\\S])*?^sw (?P=r), 0x14\\(\\$sp\\))\\n(?:(?!^j)[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {k}, 0);"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>(?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+, (?:[^;{}(),]|@PARENS@)+), (?P<k>0x[0-9A-F]+), 0\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, {k}\\n(?:(?!^j|(?P=r),)[\\s\\S])*?(?:^sw (?P=r), 0x18\\(\\$sp\\)\\n(?:(?!^j)[\\s\\S])*?^sw \\$zero, 0x14\\(\\$sp\\)|^sw \\$zero, 0x14\\(\\$sp\\)\\n(?:(?!^j)[\\s\\S])*?^sw (?P=r), 0x18\\(\\$sp\\))\\n(?:(?!^j)[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "replace": "{f}({a}, 0, {k});"
+    }
+  ],
+  "children": {
+    "all": "stack_arguments_zero_constant_exchanged"
+  }
+}

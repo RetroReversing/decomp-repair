@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "homed_parameter_argument_restored",
+  "description": "A call that leaves out its second argument, `f(x)` or `f(x, K)`, where the target reloads the function's own second parameter from its home into $a1 for it (`sw $a1, 0x34($sp)` at entry; `lw $a1, 0x34($sp)` ... `jal f`) and, for the second form, puts K in $a2. m2c drops it when it has no prototype for the callee, and the constant then moves into $a1. The call gets the parameter back and the callee's one- or two-parameter prototype gets a parameter of its type, in one child: either half alone does not compile or passes a float through the wrong registers. Beside entry_argument_restore, which reads integer and pointer parameters the target never loads. Case: a 202-instruction N64 object state machine (ido-7.1 -O2 -mips2) whose three callees all take the caller's f32: 510 -> 0 from the match with only these arguments left out.",
+  "families": [
+    "homed_parameter_argument_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "present": true,
+      "required": true,
+      "match": "(?P<type>\\b(?:f32|s32|u32|int|float))[ \\t]+@PARAM1@\\b",
+      "where": [],
+      "replace": "{type} @PARAM1@"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>(?:[^;{}(),]|@PARENS@)+), (?P<k>\\d+|0x[0-9A-Fa-f]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, (?P<home>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lw \\$a1, (?P=home)\\(\\$sp\\)$(?:(?!^j|\\$a1,)[\\s\\S])*?\\$a2, \\$zero\\b(?:(?!^j|\\$a1,)[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "replace": "{f}({x}, @PARAM1@, {k});"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>(?:[^;{}(),]|@PARENS@)+)\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, (?P<home>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?(?:^lw \\$a1, (?P=home)\\(\\$sp\\)$(?:(?!^j|\\$a[12],)[\\s\\S])*?^jal {f}\\n(?![^\\n]*\\$a[12],)|^jal {f}\\nlw \\$a1, (?P=home)\\(\\$sp\\)$)"
+        }
+      ],
+      "replace": "{f}({x}, @PARAM1@);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\([^,;()\\n]+), (?P<k>s32|u32|int|u8|s8|u16|s16|M2C_UNK)(?P<tail>[ \\t]*\\w*\\);)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, (?P<home>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lw \\$a1, (?P=home)\\(\\$sp\\)$(?:(?!^j|\\$a1,)[\\s\\S])*?\\$a2, \\$zero\\b(?:(?!^j|\\$a1,)[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "replace": "{head}, {same:type}, {k}{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?!void\\))[^,;()\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, (?P<home>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?(?:^lw \\$a1, (?P=home)\\(\\$sp\\)$(?:(?!^j|\\$a[12],)[\\s\\S])*?^jal {f}\\n(?![^\\n]*\\$a[12],)|^jal {f}\\nlw \\$a1, (?P=home)\\(\\$sp\\)$)"
+        }
+      ],
+      "replace": "{head}, {same:type});"
+    }
+  ],
+  "children": {
+    "all": "homed_parameter_argument_restored"
+  }
+}

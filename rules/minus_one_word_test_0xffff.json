@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "minus_one_word_test_0xffff",
+  "description": "A word compared with -1 (`p->id != -1`) where the target builds 0xFFFF with `ori $at, $zero, 0xFFFF` and compares the unmasked word with it, and never builds -1: the source's sentinel is 0xFFFF (an id a `u16` allocator returned, kept in an s32). -1 needs `addiu $at, $zero, -0x1`. unsigned_minus_one is the store's side of it. Case: a 202-instruction N64 object state machine (ido-7.1 -O2 -mips2), an entity id tested before a call: 200 -> 0.",
+  "families": [
+    "minus_one_word_test_0xffff"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<e>[\\w)\\]]) (?P<op>[=!]=) -1(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^addiu \\$\\w+, \\$zero, -0x1$)[\\s\\S]*?^ori (?P<r>\\$\\w+), \\$zero, 0xFFFF$[\\s\\S]{0,160}?^(?:beq|bne)l? \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{e} {op} 0xFFFF"
+    }
+  ],
+  "children": {
+    "all": "minus_one_word_test_0xffff"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "vtable_word_table_object_reread",
+  "description": "A virtual call written with both pointers in locals of a word table, `s32 *o = p->obj; s32 *vt = (s32 *) o[K]; ((void (*)(s32, ..)) vt[N])(D + (s32) o, ..);`, where the target has the method table in $v0 and the object in $v1: only the table is a local and the object is read again in the call, `vt = (s32 *) ((s32 *) p->obj)[K]; .. (D + (s32) p->obj, ..)`. IDO shares the two reads, so no load is added, but the table's local is coloured before the shared object and takes $v0. ido_vtable_inline_obj_local_vt does this for m2c's M2C_FIELD spelling only. Every such call at once. Case: two calls of a 202-instruction N64 object state machine (ido-7.1 -O2 -mips2): 50 -> 0.",
+  "families": [
+    "vtable_word_table_object_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 187,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<pre>\\{ ?)?(?:s32|u32|int) \\*(?P<o>@IDENT@) = (?P<obj>@IDENT@(?:->|\\.)@IDENT@);\\s*(?P<d>(?:s32|u32|int) \\*(?P<v>@IDENT@) = \\((?:s32|u32|int) \\*\\) ?)(?P=o)(?P<k>\\[\\w+\\]);\\s*(?P<c>\\(\\([^;{}]*?\\(\\*\\)\\([^;{}()]*\\)\\) ?(?P=v)\\[[^;\\]]+\\]\\)\\((?:(?!\\b(?P=o)\\b)[^;{}])*?)\\(s32\\) ?(?P=o)(?P<e>[,)][^;{}]*;)(?![^{}]*\\b(?P=o)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v1, 0x[0-9A-F]+\\(\\$\\w+\\)$[\\s\\S]{0,120}?^lw \\$v0, 0x[0-9A-F]+\\(\\$v1\\)$[\\s\\S]{0,160}?^jalr "
+        }
+      ],
+      "replace": "{i}{pre}{d}((s32 *){obj}){k};\n{i}{c}(s32){obj}{e}"
+    }
+  ],
+  "children": {
+    "all": "vtable_word_table_object_reread"
+  }
+}
