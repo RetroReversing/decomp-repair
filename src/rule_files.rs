@@ -417,6 +417,13 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             || compiled.names.contains_key(name)
             || guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
     };
+    for offset in guards.iter().filter_map(|g| g.get("member_at").and_then(|spec| spec.get("offset")).and_then(Json::as_str)) {
+        for name in crate::int_expr::names(offset, false).unwrap_or_default() {
+            if !number(&name) {
+                out.push(format!("\"member_at\" names {name}, which the site does not capture"));
+            }
+        }
+    }
     for condition in guards.iter().filter_map(|g| g.get("number_holds").and_then(Json::as_str)) {
         for name in crate::int_expr::names(condition, true).unwrap_or_default() {
             if !number(&name) {
@@ -464,10 +471,10 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             let read = guards.iter().any(|g| {
                 ["declared_as", "member_declared_as", "helper_like", "derives_from"].iter().any(|k| {
                     g.get(k).and_then(|spec| spec.get("type").or_else(|| spec.get("definition")).or_else(|| spec.get("base"))).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>")))
-                })
+                }) || g.get("member_at").and_then(|spec| spec.get("as")).and_then(Json::as_str) == Some(name.as_str())
             });
             if !read {
-                out.push(format!("\"{key}\" names {{type_of:{name}}}, which no \"declared_as\" or \"member_declared_as\" type, \"helper_like\" definition or \"derives_from\" base, of the site has a group for"));
+                out.push(format!("\"{key}\" names {{type_of:{name}}}, which no \"declared_as\" or \"member_declared_as\" type, \"helper_like\" definition or \"derives_from\" base, of the site has a group for, and no \"member_at\" lends"));
             }
         }
     }
@@ -714,6 +721,11 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["never_read_after"]) {
         let group = guard.get("never_read_after").unwrap();
+        if matches!(group, Json::Object(_)) {
+            // {"group": g, "until": "return"}: only the path to the `return` that ends the site's block is looked at
+            let good = keys(group) == BTreeSet::from(["group", "until"]) && group.get("group").is_some_and(|g| group_known(g, compiled)) && group.get("until").and_then(Json::as_str) == Some("return");
+            return Some(if good { vec![] } else { vec!["\"never_read_after\" is a group of the pattern, or {\"group\": g, \"until\": \"return\"}: a local not read again before the `return` that ends the site's block".to_string()] });
+        }
         if !hashable(group) {
             return None;
         }
@@ -785,6 +797,22 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
         return Some(if good { vec![] } else { vec!["\"derives_from\" is {\"group\": g, \"base\": regex} with a group the pattern has: a C++ class, and its first base's name".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["member_at"]) {
+        // the names of "offset" are checked with the site's captures, after its guards
+        let spec = guard.get("member_at").unwrap();
+        let mut parts = BTreeSet::from(["as", "base", "offset"]);
+        if spec.get("type").is_some() {
+            parts.insert("type");
+        }
+        let name = spec.get("as").and_then(Json::as_str).is_some_and(|n| compile(&format!("(?P<{n}>.)")).is_ok());
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == parts
+            && spec.get("base").is_some_and(|g| group_known(g, compiled))
+            && spec.get("offset").and_then(Json::as_str).and_then(|e| crate::int_expr::names(e, false)).is_some()
+            && name
+            && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
+        return Some(if good { vec![] } else { vec!["\"member_at\" is {\"base\": g, \"offset\": expression, \"as\": name} with a group the pattern has: a record, a pointer to one or an array of them, the bytes into it, as `hex(sym) - hex(table)`, and the name its member there is written under as {type_of:name}; optionally \"type\": regex, how the member's own type reads".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["member_offset"]) {
         let spec = guard.get("member_offset").unwrap();
         let mut parts = BTreeSet::from(["from", "member", "offset", "record"]);
@@ -804,7 +832,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop, float_product", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop, float_product", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -1036,6 +1064,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), kept: true, ..Guard::default() };
                     }
+                    if let Some(spec) = g.get("never_read_after").filter(|spec| matches!(spec, Json::Object(_))) {
+                        let group = spec.get("group").and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group, unread: true, until_return: true, ..Guard::default() };
+                    }
                     if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), unread: true, ..Guard::default() };
                     }
@@ -1077,6 +1109,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         let member = Some(MemberOffset { record: text("record"), member: text("member"), from: text("from"), offset: text("offset"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
                         return Guard { member, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("member_at") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        let member_at = Some(rules::MemberAt { base: text("base"), offset: text("offset"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
+                        return Guard { member_at, ..Guard::default() };
                     }
                     if let Some(inside) = g.get("inside_loop") {
                         let looped = matches!(inside, Json::Bool(true));

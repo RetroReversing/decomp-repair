@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "call_lost_stack_argument_next_row_member",
+  "description": "A call that lost its fifth (stack) argument where the function's other calls of the same callee pass five, after reads of a table row's members (`b = T[i].m6; f(1, a, b, c);` beside `f(0, T[i].m0, T[i].m1, T[i].m2, T[i].m3);`): the byte the target loads from the table's symbol plus an offset and stores at `0x10($sp)` for that call (`lbu $v0, %lo(D_8006BD9F)($v0); addiu $a0, $zero, 1; sw $v0, 0x10($sp)`, the table declared `extern Row D_8006BD98[];`) is the row's member at that offset, appended as `T[i].m7` (`member_at`: the offset between the two symbols' addresses, looked up in the record's layout). The call's literal first argument picks its own load in the listing. m2c drops a stack argument it cannot see a prototype for. KMC GCC 2.7.2 -O2, a 368-instruction N64 colour blend: 3235 -> 2405, and the library's width repairs then reach 0.",
+  "families": [
+    "call_lost_stack_argument_next_row_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a0>[1-9]), (?P<rest>[^,;(){}]+, [^,;(){}]+, [^,;(){}]+)\\);",
+      "nearest": "(?P<t>D_(?P<ta>[0-9A-F]{8}))\\[(?P<i>@IDENT@)\\]\\.@IDENT@\\b",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){f}\\([^,;{}]+, [^,;{}]+, [^,;{}]+, [^,;{}]+, [^,;{}]+\\);"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\(D_(?P<sa>[0-9A-F]{8})\\)\\((?P=r)\\)\\n(?:(?!jal |lbu ).*\\n)?addiu \\$a0, \\$zero, (?:0x)?{a0}\\n(?:(?!jal |lbu ).*\\n)?sw (?P=r), 0x10\\(\\$sp\\)$"
+        },
+        {
+          "member_at": {
+            "base": "t",
+            "offset": "hex(sa) - hex(ta)",
+            "as": "m",
+            "type": "u8|s8|char|unsigned char"
+          }
+        }
+      ],
+      "replace": "{lead}{f}({a0}, {rest}, {t}[{i}].{type_of:m});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_lost_stack_argument_next_row_member"
+    }
+  }
+}

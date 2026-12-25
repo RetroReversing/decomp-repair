@@ -34,6 +34,11 @@
 //! longer needs there (`spare_local`), the guard `{"inside_loop": true}` asks that the site is in a loop's body, and
 //! `"children": {"cross": {"family", "max"}}` is one child for each choice of one edit of every site, for halves that
 //! only pay off together and stand at one of many places.
+//! Also: the guard `{"member_at": {"base", "offset", "as"}}`: the record `base` is (or points at, or is an array of) has
+//! a member exactly `offset` bytes in, an `int_expr` over the site's groups and what its earlier `asm_matches` captured;
+//! `{type_of:as}` writes that member's name, so a load of `SYM + 7` the target makes can be written `T[i].m7`.
+//! Also: `{"never_read_after": {"group": g, "until": "return"}}` looks only as far as the `return` that ends the site's
+//! block (`unread_until_return`): a local the other paths still read is dead on an early-return branch.
 //! Also: a site's `"unset_local": {"as": name, "type": regex}` lends the site a local the function reads and nothing sets
 //! (`unset_local`), so a rule can say which local that read was in the source.
 //! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
@@ -228,6 +233,8 @@ pub struct Guard {
     pub kept: bool,
     /// `never_read_after`: the local `group` names is not read after the site before it is assigned again.
     pub unread: bool,
+    /// `never_read_after` with `"until": "return"`: reads past the `return` that ends the site's block do not count.
+    pub until_return: bool,
     /// `group_compares`: the integer literal `group` captured is above (`true`) or at least (`false`) the one `others`
     /// names. A rewrite can be equivalent only for some constants: a `while (j != K)` leaving at `j >= N` is a `for`
     /// skipping `K` only when `K >= N`.
@@ -250,6 +257,8 @@ pub struct Guard {
     pub helper: Option<String>,
     /// `member_offset`: the groups naming a record type, its member, and the literals that must differ by its offset.
     pub member: Option<MemberOffset>,
+    /// `member_at`: the group naming a record variable, the offset worked out, and the name the member is lent under.
+    pub member_at: Option<MemberAt>,
     /// `inside_loop`: the site stands in the braces of a `for`, `while` or `do`.
     pub looped: bool,
     /// `float_product`: the integer literal `group` captured is the single-precision product of the two float literals
@@ -279,6 +288,19 @@ pub struct BodyGuard {
     pub through: bool,
     /// `lacks`: the pattern must not be found, and what earlier sites of the rule took is not looked at.
     pub lacks: bool,
+}
+
+/// `member_at`: the record that the variable `base` names is, points at or is an array of has a member that starts
+/// exactly `offset` bytes in. `offset` is arithmetic (`int_expr`) over the site's groups and what an earlier `asm_matches`
+/// of the site captured: `hex(sym) - hex(table)` for a load of `%lo(D_8006BD9F)` beside `extern Row D_8006BD98[];`. The
+/// member's name is lent as `{type_of:<name>}`.
+#[derive(Clone, Debug)]
+pub struct MemberAt {
+    pub base: String,
+    pub offset: String,
+    pub name: String,
+    /// How the member's own type must read (`u8`, `s32 \*`), as a pattern for all of it.
+    pub kind: Option<String>,
 }
 
 /// `member_offset`: the literal `offset` captured is the one `from` captured plus the place of member `member` in the
@@ -1025,6 +1047,36 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
     set_before_read(clean, opening, end, from, name)
 }
 
+/// `never_read_after` with `"until": "return"`: whether the block that `from` stands in ends this path by a `return`
+/// statement of its own, and nothing from `from` through that `return` reads the local `name` before setting it. What
+/// follows the block is another path's, so a function's index that is dead on an early-return branch can count that
+/// branch's loop. The `return` must be a statement of the block itself (after `;`, `{` or `}`, not under an `if` or `else`
+/// without braces, and not in a block inside); a `goto` or a label on the way refuses, as it does without `until`. A
+/// loop around the site does not matter: the `return` leaves it.
+pub fn unread_until_return(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    if name.is_empty() || from > end || opening > from {
+        return false;
+    }
+    let mut depth = 0i64;
+    for m in finditer(&re(r"[{}]|\breturn\b"), clean, from, end) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        match clean[a] {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ if depth == 0 && matches!(strip(&clean[opening..a]).last(), Some(';' | '{' | '}')) => {
+                let Some(stop) = clean[b..end].iter().position(|&c| c == ';') else { return false };
+                return set_before_read(clean, opening, b + stop + 1, from, name);
+            }
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+    }
+    false
+}
+
 /// `spare_local` in a loop that has not set the local yet: whether no loop around `from` mentions `word` before it, in
 /// its header or its body. The next pass then reaches the site without having read the local, so what the site leaves in
 /// it is never seen there; the reads after the site are `set_before_read`'s.
@@ -1394,6 +1446,24 @@ fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char
         let (_, base, stars, offset, _) = fields.iter().find(|field| field.0 == member)?;
         let same = kind.is_none_or(|kind| spelled(&kind.iter().collect::<String>()) == spelled(&format!("{base}{stars}")));
         same.then_some(*offset as u64)
+    })
+}
+
+/// `member_at`: the name of the member that starts `offset` bytes into the record the variable `base` is, points at or is
+/// an array of (`R v`, `R *v`, `R v[]`), a `typedef struct` of the file or its header with members of known size. None
+/// when the offset falls inside a member or past the record, or when `kind` is given and the member's type reads otherwise.
+fn member_at(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], offset: i64, kind: Option<&str>) -> Option<Text> {
+    if base.is_empty() || offset < 0 {
+        return None;
+    }
+    let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
+    let owner = cs(&owner);
+    let record: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
+    [clean.to_vec(), blank(header)].iter().find_map(|text| {
+        let fields = super::member_run_pointer_view::layout(&text.iter().collect::<String>(), &record)?;
+        let (name, ty, stars, _, _) = fields.iter().find(|field| field.3 == offset)?;
+        let reads = if stars.is_empty() { ty.clone() } else { format!("{ty} {stars}") };
+        kind.is_none_or(|wanted| reads_as(wanted, &reads).is_some()).then(|| cs(name))
     })
 }
 
@@ -1900,6 +1970,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
                 }
+                if let Some(at) = &g.member_at {
+                    let offset = crate::int_expr::value(&at.offset, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
+                    let base = strip(group_text(&code_text, &hit, names, &at.base).unwrap_or(&[]));
+                    let read = offset.and_then(|offset| member_at(&part.clean, header, (top, part.end), base, offset, at.kind.as_deref()));
+                    types.extend(read.iter().map(|name| (at.name.clone(), name.clone())));
+                    return read.is_some();
+                }
                 if let Some(near) = &g.near {
                     let Some(wanted) = fill_same(&cs(&near.pattern), SAME_TEXT, &bound, true) else { return false };
                     let filled = fill_asm_slots(&wanted, |n| {
@@ -1971,7 +2048,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if g.assigned_only {
                     only_assigned(&part, value)
                 } else if g.unread {
-                    never_read_after(&part.clean, part.opening, part.end, end, value)
+                    never_read_after(&part.clean, part.opening, part.end, end, value) || g.until_return && unread_until_return(&part.clean, part.opening, part.end, end, value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
                 } else if g.equals_any {
