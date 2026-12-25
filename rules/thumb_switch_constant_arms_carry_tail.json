@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_constant_arms_carry_tail",
+  "description": "Cases of a switch that pick one of two constants (`if (c) n = A; else n = B; break;`), where the target keeps both arms apart (`cmp; beq; movs rN, #B; b; movs rN, #A; b`) and ours sets the constant before the test or makes a flag of it. GCC 2.96's if-conversion (ifcvt.c, find_if_case_1 and _2) moves an arm of one instruction above the branch; GCC 3.0 does not try on Thumb, whose code this is. An arm with more in it is left alone, so the fall-through arm gets a copy of the statement after the switch, reading its record through a volatile view so that the arm's own load is not reused, and goes past it; jump2's cross jumping then merges the copies back into one and nothing is added. The taken arm stays plain, so equal ones (two cases that pick 0x2C) still merge into the later; only a constant no earlier case picked, behind a lone test, gets the copy in both arms. A `do ... while (0)` round the copy keeps sched2 from mixing the constant into it. It is a lever for judging 3.0 code under 2.96, not the original's C. A menu cursor's move of a GBA cheat cartridge, six such cases in a 447-instruction function (GCC 2.96 (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks)): 7795 -> 60, and 0 with `thumb_table_row_cell_index_local`; fences, ternaries, inline functions and moved labels got to 1330 at best.",
+  "families": [
+    "thumb_switch_constant_arms_carry_tail"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "(?<=break;\\n)(?P<lead>[ \\t]*)\\}[ \\t]*\\n[ \\t]*(?P<tail>(?P<g>@IDENT@)->[^;{}()\\n]+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bswitch[ \\t]*\\("
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<p>r\\d+), \\[(?P<q>r\\d+)(?:, #0(?:x0+)?)?\\]\\nmovs? r\\d+, #"
+        }
+      ],
+      "replace": "{lead}}\n{lead}do {\n{lead}    volatile __typeof__({g}) *__view = &{g};\n{lead}    {\n{lead}        __typeof__({g}) {g} = *__view;\n{lead}        {tail}\n{lead}    }\n{lead}} while (0);\n__after_switch:"
+    },
+    {
+      "match": "^(?P<lead1>[ \\t]*)if[ \\t]*\\((?P<c1>[^;{}|&]+)\\)[ \\t]*\\{\\s*(?P<n1>@IDENT@)[ \\t]*=[ \\t]*(?P<a1>\\w+);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=n1)[ \\t]*=[ \\t]*(?P<b1>\\w+);\\s*\\}\\s*break;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch[ \\t]*\\("
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{n1} = {a1};"
+          }
+        }
+      ],
+      "replace": "{lead1}if ({c1}) {\n{lead1}    do {\n{lead1}        {n1} = {a1};\n{lead1}    } while (0);\n{lead1}    do {\n{lead1}        volatile __typeof__({same:g}) *__view = &{same:g};\n{lead1}        {\n{lead1}            __typeof__({same:g}) {same:g} = *__view;\n{lead1}            {same:tail}\n{lead1}        }\n{lead1}    } while (0);\n{lead1}    goto __after_switch;\n{lead1}}\n{lead1}do {\n{lead1}    {n1} = {b1};\n{lead1}} while (0);\n{lead1}do {\n{lead1}    volatile __typeof__({same:g}) *__view = &{same:g};\n{lead1}    {\n{lead1}        __typeof__({same:g}) {same:g} = *__view;\n{lead1}        {same:tail}\n{lead1}    }\n{lead1}} while (0);\n{lead1}goto __after_switch;"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}]+)\\)[ \\t]*\\{\\s*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<a>\\w+);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=n)[ \\t]*=[ \\t]*(?P<b>\\w+);\\s*\\}\\s*break;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch[ \\t]*\\("
+          }
+        }
+      ],
+      "replace": "{lead2}if ({c}) goto __pick_{a}_{b};\n{lead2}do {\n{lead2}    {n} = {b};\n{lead2}} while (0);\n{lead2}do {\n{lead2}    volatile __typeof__({same:g}) *__view = &{same:g};\n{lead2}    {\n{lead2}        __typeof__({same:g}) {same:g} = *__view;\n{lead2}        {same:tail}\n{lead2}    }\n{lead2}} while (0);\n{lead2}goto __after_switch;\n__pick_{a}_{b}:\n{lead2}{n} = {a};\n{lead2}break;"
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_constant_arms_carry_tail",
+    "require_all_sites": true
+  }
+}

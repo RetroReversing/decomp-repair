@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_table_row_cell_index_local",
+  "description": "A read of a table of rows, `v = T[r][c]`, where the target sums the cell's number (`lsls; adds`) before it loads the table's address and ours loads the address first. With the number in a local of its own and the table read flat through its first row (`cell = r * K + c; v = T[0][cell];`) the address load follows the sum, as `ldr rV, [rT, rI]`. A menu cursor's move table of a GBA cheat cartridge (GCC 2.96 (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks)): 60 -> 0, after `thumb_switch_constant_arms_carry_tail`; other spellings kept the load early or swapped the operands.",
+  "families": [
+    "thumb_table_row_cell_index_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)\\[(?P<r>@IDENT@)\\]\\[(?P<c>@IDENT@)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\[\\w*\\] ?\\[(?P<cols>\\w+)\\]"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lsls r\\d+, r\\d+, #\\w+\\nadds r\\d+, r\\d+, r\\d+\\nldr (?P<b>r\\d+), [^\\n]*\\nlsls r\\d+, r\\d+, #\\w+\\nldr r\\d+, \\[(?P=b), r\\d+\\]$"
+        }
+      ],
+      "declare": "s32 __cell_{t};",
+      "replace": "{lead}__cell_{t} = {r} * {type_of:cols} + {c};\n{lead}{v} = {t}[0][__cell_{t}];"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_row_cell_index_local"
+  }
+}
