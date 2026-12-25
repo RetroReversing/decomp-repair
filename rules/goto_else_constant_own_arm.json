@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "goto_else_constant_own_arm",
+  "description": "A `goto` into an `else` that is one constant assignment, m2c's way to write an early exit that shares it: `if (A) { ..; if (c) { goto L; } WORK } else { L: v = 0.0; }`, written with the assignment in the early exit's own arm and the jump past the end, `if (c) { v = 0.0; goto L; } WORK } else { v = 0.0; } L:;`. With the bare `goto`, GCC's jump pass turns the test round and branches straight to the shared assignment; with an assignment in the arm the test keeps its sense, and the two copies are merged afterwards, which leaves the target's branch over a `j` to the shared assignment (`bc1f WORK; j ZERO; nop`). The same program: the label is used nowhere else. Case: a 939-instruction N64 collision between two bodies (sn-n64-281 -G0 -mips3 -O2 -mfp32), 800 -> 0.",
+  "families": [
+    "goto_else_constant_own_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<in>[ \\t]*)(?P<head>(?:\\}[ \\t]*else[ \\t]+)?if[ \\t]*@PARENS@)[ \\t]*\\{\\s*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;\\s*\\}(?P<work>[\\s\\S]*?)^(?P<out>[ \\t]*)\\}[ \\t]*else[ \\t]*\\{\\s*(?P=lab)[ \\t]*:\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>@IDENT@|-?[0-9][0-9A-Fa-fxXuU.]*)[ \\t]*;\\s*\\}(?![\\s\\S]*\\b(?P=lab)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "work",
+            "word": "{lab}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{lab}\\b"
+          }
+        }
+      ],
+      "replace": "{in}{head} {\n{in}    {v} = {k};\n{in}    goto {lab};\n{in}}{work}{out}} else {\n{out}    {v} = {k};\n{out}}\n{lab}:;"
+    }
+  ],
+  "children": {
+    "all": "goto_else_constant_own_arm"
+  }
+}
