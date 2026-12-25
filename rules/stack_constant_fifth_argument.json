@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "stack_constant_fifth_argument",
+  "description": "A call written with four arguments where the target stores a small constant, held in a saved register across a loop, to the fifth argument's word before the call (`addiu $s3, $zero, 2; ... sw $s3, 0x10($sp); ... jal f`): the constant is the missing fifth argument, `f(a, b, c, d, 2)`. m2c drops it when the callee was declared with four. Case: an N64 menu page updater (SN GCC 2.8.1 -G0 -mips3 -O2), 1750 -> 0 with all ten of its calls short of it.",
+  "families": [
+    "stack_constant_fifth_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<head>(?:[^;\\n]*?[^\\w;\\n])?)(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)(?P<open>[ \\t]*\\()(?P<a>(?:[^;,(){}\\n]|@PARENS@)+,(?:[^;,(){}\\n]|@PARENS@)+,(?:[^;,(){}\\n]|@PARENS@)+,(?:[^;,(){}\\n]|@PARENS@)+)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$zero, (?P<k>0x[0-9A-Fa-f]+|[0-9]+)$[\\s\\S]*^sw (?P=r), 0x10\\(\\$sp\\)\\n(?:(?!\\bjal )[\\s\\S])*?\\bjal {f}$"
+        }
+      ],
+      "replace": "{head}{f}{open}{a}, {asm:k});"
+    }
+  ],
+  "children": {
+    "all": "stack_constant_fifth_argument"
+  }
+}

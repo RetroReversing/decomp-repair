@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "if_call_element_member_pointer",
+  "description": "A member of a global record array's element passed last to a call tested in an `if` (`if (!found && !match(a, recs[cur].key)) {`), read through a pointer to the element held inside the condition: `!({ __typeof__(&recs[0]) elem = &recs[cur]; match(a, elem->key); })`. Written with the subscript, GCC 2.8.1 folds the member's offset into the symbol (`lui $a1, %hi(recs+8)`); through the pointer it adds the scaled index to the bare base, which a loop then hoists into a saved register, and the offset last (`addu $a1, $a1, $fp; jal; addiu $a1, $a1, 0x8`). Taken only when the target adds a constant to an argument register around a call and builds the array's bare address. Case: an N64 menu page updater (SN GCC 2.8.1 -G0 -mips3 -O2), 460 -> 0 with the rest in place.",
+  "families": [
+    "if_call_element_member_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<open>\\bif[ \\t]*\\((?:[^;{}\\n]*?(?:&&|\\|\\|)[ \\t]*)?[ \\t]*!?[ \\t]*)(?P<call>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\((?:[^;{}()\\n]*,)?[ \\t]*)(?P<t>@IDENT@)\\[(?P<i>[^\\[\\];{}()\\n]+)\\]\\.(?P<m>@IDENT@)(?P<close>[ \\t]*\\))(?=[^;{}\\n]*\\)[ \\t]*\\{?[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)$[\\s\\S]*^addu (?P<a>\\$a[0-3]), [^\\n]*\\n(?:jal \\S+\\n)?addiu (?P=a), (?P=a), (?:0x[0-9A-Fa-f]+|[0-9]+)$"
+        }
+      ],
+      "replace": "{open}({ __typeof__(&{t}[0]) __elem_{t} = &{t}[{i:strip}]; {call}__elem_{t}->{m}{close}; })"
+    }
+  ],
+  "children": {
+    "all": "if_call_element_member_pointer"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "two_call_symbol_block_local",
+  "description": "A global array passed first to two calls of one block (`entry = lookup(stream, 0xE); ... if (!match(stream, key))`), its address held in a block's own local set just before the first call: `u8 *p = stream; ... lookup(p, 0xE); ... match(p, key)`. With the symbol written twice GCC 2.8.1's loop pass hoists the address out of the loop, which takes a saved register there and pushes every other value one register round; the local is set in the arm and stays there. Taken only when the target builds the address in a saved register right before moving it to `$a0`, twice. Case: an N64 menu page updater (SN GCC 2.8.1 -G0 -mips3 -O2), 965 -> 0 with the rest in place.",
+  "families": [
+    "two_call_symbol_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?!return\\b)(?:(?:const|unsigned|signed|struct)[ \\t]+)?@IDENT@(?:[ \\t]+|[ \\t]*\\*+[ \\t]*)@IDENT@[ \\t]*=[ \\t]*(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\([ \\t]*)(?P<sym>@IDENT@)(?=[ \\t]*,)(?P<mid>(?:(?!\\n(?!(?P=lead))|\\b(?:for|while|switch|goto|case|default)\\b)[\\s\\S])*?\\b(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\([ \\t]*)(?P=sym)(?=[ \\t]*,)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$v[01], %lo\\({sym}\\)\\naddu \\$a0, (?P=r), \\$zero$[\\s\\S]*^addu \\$a0, (?P=r), \\$zero$"
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}__typeof__(&{sym}[0]) __base_{sym} = {sym};\n{lead}{head}__base_{sym}{mid}__base_{sym}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:[A-Za-z_][\\w.>\\[\\]-]*[ \\t]*=[ \\t]*)?(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\([ \\t]*)(?P<sym>@IDENT@)(?=[ \\t]*,)(?P<mid>(?:(?!\\n(?!(?P=lead))|\\b(?:for|while|switch|goto|case|default)\\b)[\\s\\S])*?\\b(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\([ \\t]*)(?P=sym)(?=[ \\t]*,)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$v[01], %lo\\({sym}\\)\\naddu \\$a0, (?P=r), \\$zero$[\\s\\S]*^addu \\$a0, (?P=r), \\$zero$"
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "declare": "__typeof__(&{sym}[0]) __base_{sym};",
+      "replace": "{lead}__base_{sym} = {sym};\n{lead}{head}__base_{sym}{mid}__base_{sym}"
+    }
+  ],
+  "children": {
+    "all": "two_call_symbol_block_local"
+  }
+}
