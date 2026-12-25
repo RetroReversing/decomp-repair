@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_untouched_first_parameter_into_first_call",
+  "description": "m2c's parameter list that starts at arg1 (it never saw r0 read, so it dropped the first parameter) while the function's first call gets the caller's r0 untouched as its argument, which m2c also leaves out: `void f(s32 arg1) { .. = arg1; g();` is `void f(s32 arg0, s32 arg1) { .. = arg1; g(arg0);`, the callee's prototype widened with it. Taken only where no instruction from the function's start to that `bl` names r0 as an operand outside an address. Without the parameter every register argument sits one register low (r0 for r1). The Thumb counterpart of untouched_first_argument_into_first_call. Case: a GBA cheat cartridge's message printers (GCC 2.96, -O2 -mthumb -mthumb-interwork): two functions 0 from their m2c drafts with this step alone.",
+  "families": ["thumb_untouched_first_parameter_into_first_call"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<type>[^,()]*?[ *])arg1\\b",
+      "replace": "s32 arg0, {type}arg1"
+    },
+    {
+      "match": "\\b(?P<callee>sub_[0-9A-Fa-f]+)\\(\\);",
+      "where": [
+        {"asm_matches": "\\A(?:(?!\\bbl | r0[,!])[\\s\\S])*?^bl {callee}$"}
+      ],
+      "replace": "{callee}(arg0);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t*]+)(?P<callee>sub_[0-9A-Fa-f]+)\\((?:void)?\\)(?=;)",
+      "where": [
+        {"asm_matches": "\\A(?:(?!\\bbl | r0[,!])[\\s\\S])*?^bl {callee}$"}
+      ],
+      "replace": "{lead}{callee}(s32)"
+    }
+  ],
+  "children": {"all": "thumb_untouched_first_parameter_into_first_call"}
+}
