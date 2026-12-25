@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "thumb_base_offset_addresses_through_argument_pointer",
+  "description": "Two far members of one fixed work record: the address of the first kept in a call-saved local (`block = D.block;`, `add r1, r8; mov sl, r1`) and a word read from the second (`total = D.total;`, `ldr r1, =K; add r1, r8; ldr r5, [r1]`), where the target builds both addresses in r1 and ours in r2 and r3. One pointer local takes each address in turn and is last set to `block` for a call's second argument: that copy makes it prefer r1, and as a local set several times it is allocated by global.c, which keeps the preference. The call's first argument needs a local of its own, set before it, or the two argument loads change places. One child with the three edits, since the parts alone are 80 to 305. A 222-instruction GBA menu page (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 95 -> 60, and `thumb_shifted_constant_argument_head_local` takes it to 0.",
+  "families": [
+    "thumb_base_offset_addresses_through_argument_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<block>@IDENT@) = (?P<sym>@IDENT@)\\.(?P<m>@IDENT@);",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "block",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^add r1, (?P<base>r\\d+)\\n(?:[^\\n:]*\\n)?mov (?:r8|r9|r10|sl), r1$"
+        }
+      ],
+      "replace": "{lead}__far = {sym}.{m};\n{lead}{block} = __far;",
+      "declare": "u8 *__far;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = @SAME:sym@\\.(?P<n>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^ldr r1, \\S+ @ =0x[0-9A-Fa-f]+\\nadd r1, r\\d+\\nldr r\\d, \\[r1(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}__far = (u8 *)&{same:sym}.{n};\n{lead}{v} = *(s32 *)__far;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:if \\()?)(?P<g>@IDENT@)\\((?P<a>@SAME:sym@\\.@IDENT@), @SAME:block@\\)",
+      "companion": true,
+      "replace": "{lead}__near = {a};\n{lead}__far = {same:block};\n{lead}{head}{g}(__near, __far)",
+      "declare": "u8 *__near;"
+    }
+  ],
+  "children": {
+    "all": "thumb_base_offset_addresses_through_argument_pointer"
+  }
+}
