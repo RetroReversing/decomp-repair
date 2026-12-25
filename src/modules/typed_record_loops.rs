@@ -1454,6 +1454,14 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
 /// The source with the function and the declarations of its symbols replaced.
 fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<Text> {
     let s = |a: usize, b: usize| source[a..b].iter().collect::<String>();
+    // the header's declaration stays, and so does what the other functions read
+    if layout.externs.iter().any(|(n, t)| p.cx.unit.given.get(n).map_or(false, |g| g != t)) {
+        return None;
+    }
+    let ours = |at: usize| (p.func.start..p.func.end).contains(&at) || p.cx.unit.tops.iter().any(|t| t.is_extern && (t.start..t.end).contains(&at));
+    if lex(source)?.iter().any(|(t, at, _)| matches!(t, T::Id(w) if layout.merged.contains(w)) && !ours(*at)) {
+        return None;
+    }
     let mut used = Names::new();
     each_expr(body, &mut |e| {
         if let E::Id(n) = e {
@@ -1539,6 +1547,10 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     }
     out.push_str(&text);
     out.push_str(&s(f.end, source.len()));
+    // a read or a store the source asks for by name stays one
+    if out.matches("volatile").count() < source.iter().collect::<String>().matches("volatile").count() {
+        return None;
+    }
     Some(cs(&out))
 }
 
@@ -1610,5 +1622,344 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str, header: &str) -> Vec<String> {
+        variants(&cs(source), &cs("func_1"), &cs(header), &[]).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    /// Three symbols of one record and a walking pointer.
+    #[test]
+    fn a_goto_loop_over_fields_becomes_one_over_records() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"for (var_v0 = 0; var_v0 < 0x10; var_v0++) {
+        D_80200000[var_v0].unk0 = 0;
+        D_80200000[var_v0].unk4 = -1;
+        D_80200000[var_v0].unk6 = 3;
+    }"#), "{}", made[0]);
+        assert!(made[0].contains(r#"extern Rec_D_80200000 D_80200000[];"#), "{}", made[0]);
+    }
+
+    #[test]
+    fn a_search_keeps_its_return() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(s32 arg0) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+loop_1:
+    if (*(s32 *)(D_80200000 + var_v1) == arg0) {
+        return *(s16 *)(D_80200004 + var_v1);
+    }
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    return -1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"for (var_v0 = 0; var_v0 < 0x10; var_v0++) {
+        if (D_80200000[var_v0].unk0 == arg0) {
+            return D_80200000[var_v0].unk4;
+        }
+    }
+    return -1;"#), "{}", made[0]);
+    }
+
+    #[test]
+    fn rows_inside_records() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_a0;
+    s32 var_a1;
+    u8 *var_v1;
+
+    var_a0 = 0;
+    do {
+        *(s32 *)(D_80200000 + var_a0 * 0x14) = 0;
+        var_a1 = 0;
+        var_v1 = D_80200004 + var_a0 * 0x14;
+        do {
+            *(s32 *)var_v1 = -1;
+            var_a1 += 1;
+            var_v1 += 4;
+        } while (var_a1 < 4);
+        var_a0 += 1;
+    } while (var_a0 < 0x20);
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"s32 unk4[4];"#), "{}", made[0]);
+        assert!(made[0].contains(r#"D_80200000[var_a0].unk4[var_a1] = -1;"#), "{}", made[0]);
+    }
+
+    /// The bound is a global: nothing says it is above zero.
+    #[test]
+    fn a_loop_that_always_runs_once_is_no_for() {
+        let made = run(r#"extern s32 D_80200100;
+void func_2(s32);
+extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        func_2(*(s32 *)(D_80200000 + var_v1));
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < D_80200100);
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"do {"#), "{}", made[0]);
+        assert!(made[0].contains(r#"} while (var_v0 < D_80200100);"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"for ("#)), "{made:?}");
+    }
+
+    #[test]
+    fn a_guard_is_the_first_test_of_the_for() {
+        let made = run(r#"extern s32 D_80200100;
+void func_2(s32);
+extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    if (D_80200100 > 0) {
+    do {
+        func_2(*(s32 *)(D_80200000 + var_v1));
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < D_80200100);
+    }
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"for (var_v0 = 0; var_v0 < D_80200100; var_v0++) {"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"if ("#)), "{made:?}");
+    }
+
+    #[test]
+    fn an_offset_read_after_the_loop_is_worked_out_there() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(s32 arg0) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        if (*(s32 *)(D_80200000 + var_v1) == arg0) {
+            break;
+        }
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < 0x10);
+    return var_v1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"return var_v0 * 8;"#), "{}", made[0]);
+    }
+
+    /// The loop writes over it.
+    #[test]
+    fn a_value_read_before_the_loop_stays_before_it() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(void) {
+    s32 temp_a0;
+    s32 var_v0;
+    s32 var_v1;
+
+    temp_a0 = *(s32 *)(D_80200000 + 8);
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        *(s32 *)(D_80200000 + var_v1) = 7;
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < 0x10);
+    return temp_a0;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"temp_a0 = D_80200000[1].unk0;
+    for ("#), "{}", made[0]);
+        assert!(made[0].contains(r#"return temp_a0;"#), "{}", made[0]);
+    }
+
+    #[test]
+    fn a_loop_without_end_has_nothing_to_compare() {
+        assert_eq!(run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_v1;
+
+    var_v1 = 0;
+loop_1:
+    *(s32 *)(D_80200000 + var_v1) = 0;
+    *(s16 *)(D_80200004 + var_v1) = 0;
+    var_v1 += 8;
+    goto loop_1;
+}
+"#, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn volatile_accesses_stay() {
+        assert_eq!(run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(volatile s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn statements_it_cannot_read_are_left() {
+        assert_eq!(run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(s32 arg0) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+loop_1:
+    if (*(s32 *)(D_80200000 + var_v1) == arg0) {
+        asm("nop");
+        return *(s16 *)(D_80200004 + var_v1);
+    }
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    return -1;
+}
+"#, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_symbol_another_function_reads_keeps_its_type() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+u8 func_3(void) {
+    return D_80200000[3];
+}
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"extern u8 D_80200000[];"#), "{}", made[0]);
+        assert!(made[0].contains(r#"return D_80200000[3];"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"extern Rec_D_80200000 D_80200000[];"#)), "{made:?}");
+    }
+
+    #[test]
+    fn a_symbol_the_header_declares_keeps_its_type() {
+        let made = run(r#"extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, r#"extern u8 D_80200000[];
+"#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"(Rec_var_v1 *) D_80200000;"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"extern Rec_D_80200000 D_80200000[];"#)), "{made:?}");
     }
 }

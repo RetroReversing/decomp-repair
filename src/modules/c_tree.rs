@@ -97,6 +97,8 @@ pub struct Top {
 pub struct Unit {
     pub records: BTreeMap<String, Record>,
     pub typedefs: BTreeMap<String, Ty>,
+    /// What the header declares.
+    pub given: BTreeMap<String, Ty>,
     /// Every name declared above, with its type.
     pub globals: BTreeMap<String, Ty>,
     pub tops: Vec<Top>,
@@ -1361,6 +1363,7 @@ pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)
         p.file(None);
         unit = p.unit;
         unit.tops.clear();
+        unit.given = unit.globals.clone();
     }
     let t = lex(source)?;
     let mut p = Parser::new(&t, unit);
