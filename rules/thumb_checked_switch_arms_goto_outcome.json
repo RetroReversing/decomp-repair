@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_checked_switch_arms_goto_outcome",
+  "description": "A `switch` that sets one variable per case, most from a call and one from a constant, and tests it once after the switch (`case 0: ok = f(n); break; case 1: ok = 1; break; .. } if (ok == 0) { FAIL return; } REST`), where the target keeps the constant arm behind the compare tree (`cmp r2, #1; beq; .. movs r4, #1; b JOIN`) and ours sets the constant above the first compare. Each arm that calls tests its own result and goes to the failure or on (`ok = f(n); if (ok != 0) { goto passed; } goto failed;`). GCC 2.96's if-conversion (ifcvt.c, find_if_case_2) moves an arm above the branch when the block after the switch postdominates the branch; arms that leave by themselves stop that, and jump2's cross jumping merges the tests back into the one after the switch, so no code is added. The polarity matters: with `== 0` first the tests stay separate (650). -O1 with -O2's passes does not help here, since the pass counts the other block's instructions. GCC 3.0 does not try the move on Thumb and gives the target from the plain switch: the gotos are a lever for judging 3.0 code under 2.96. A 344-instruction serial-transfer routine of a GBA cheat cartridge (GCC 2.96 (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks)): 3560 -> 0, after thumb_direct_callee_returns_word (4335 -> 3560); all 120 orders of the cases left it at 4335.",
+  "families": [
+    "thumb_checked_switch_arms_goto_outcome"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=break;\\n)(?P<lead>[ \\t]*)\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{(?P<fail>@BODY@)return;\\s*\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bcase\\b[^:;{}]+:\\s*{v}[ \\t]*=[ \\t]*\\w+;\\s*break;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b__arm_(?:passed|failed)\\b"
+          }
+        },
+        {
+          "asm_matches": "^movs? (?P<r>r\\d+), #(?:0x)?0+\\n(?:\\S+:\\n)?cmp (?P=r), #(?:0x)?0+$"
+        }
+      ],
+      "replace": "{lead}}\n{lead}if ({v} != 0) {\n{lead}    goto __arm_passed;\n{lead}}\n__arm_failed:\n{lead}{{fail}return;\n{lead}}\n__arm_passed:"
+    },
+    {
+      "match": "^(?P<lead1>[ \\t]*)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*@PARENS@)[ \\t]*;\\s*break;(?=[^{}]*\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=v1)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{)",
+      "replace": "{lead1}{v1} = {call};\n{lead1}if ({v1} != 0) {\n{lead1}    goto __arm_passed;\n{lead1}}\n{lead1}goto __arm_failed;"
+    }
+  ],
+  "children": {
+    "all": "thumb_checked_switch_arms_goto_outcome",
+    "require_all_sites": true
+  }
+}
