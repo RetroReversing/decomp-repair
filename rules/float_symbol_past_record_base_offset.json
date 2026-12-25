@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "float_symbol_past_record_base_offset",
+  "description": "A float stored to a symbol a draft invented inside a record whose other member the statement beside it writes (`((View *)&B)->field = 1; D_800A0064[0] = v;`), where the target stores both off the record's own address (`addiu $r, $h, %lo(B); sw $n, 0x9C($r); swc1 $f, 0x7C($r)`): written as a member of a record view of B. A cast read, `*(f32 *) ((u8 *) &B + 0x7C) = v;`, is not enough: the first scheduler then moves the store past the record reads below it. neighbour_symbol_store_base_offset is the word store of a table's next three words. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), 1165 -> 915 in a chain of rules that ends at 0.",
+  "families": [
+    "float_symbol_past_record_base_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>&[ \\t]*(?P<b>@IDENT@)\\)->@IDENT@\\)?[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*\\n[ \\t]*)(?P<s>@IDENT@)\\[0\\](?P<e>[ \\t]*=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:f32|float) \\[\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({b}\\)\\n(?:(?!jal|swc1).*\\n)?(?:(?!jal|swc1).*\\n)?(?:(?!jal|swc1).*\\n)?(?:(?!jal|swc1).*\\n)?(?:(?!jal|swc1).*\\n)?(?:(?!jal|swc1).*\\n)?swc1 \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{h}((__repair_float_{asm:k} *) &{b})->value{e}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_float_{asm:k};",
+    "text": "typedef struct { unsigned char pad[{asm:k}]; float value; } __repair_float_{asm:k};\n"
+  },
+  "children": {
+    "all": "float_symbol_past_record_base_offset"
+  }
+}

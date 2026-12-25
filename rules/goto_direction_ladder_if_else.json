@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "goto_direction_ladder_if_else",
+  "description": "m2c's goto ladder for a move that picks a direction and stops when it turns round (`if (A) { if (d <= 0) goto down; goto stop; } if (B) { if (d >= 0) { d = 1; } else goto stop; } else goto test; } else if (C) { .. down: d = -1; .. } else { test: if (d != 0) { stop: done = 1; } }`), with each shared statement written in the arm that jumps to it: `if (A) { if (d > 0) { done = 1; } else { d = -1; } } else if (B) { if (d < 0) { done = 1; } else { d = 1; } } else if (d != 0) { done = 1; }`. Cross-jumping shares them again, with the target's `bgtzl` and the block order it has. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), 1535 -> 1165 in a chain of rules that ends at 0.",
+  "families": [
+    "goto_direction_ladder_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>[^;{}\\n]+)\\) \\{\\s*if \\((?P<d>[^;{}\\n]+?) <= 0\\) \\{\\s*goto (?P<l1>@IDENT@);\\s*\\}\\s*goto (?P<l2>@IDENT@);\\s*\\}\\s*if \\((?P<b>[^;{}\\n]+)\\) \\{\\s*if \\((?P=d) >= 0\\) \\{\\s*(?P=d) = (?P<up>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\} else \\{\\s*goto (?P=l2);\\s*\\}\\s*\\} else \\{\\s*goto (?P<l3>@IDENT@);\\s*\\}\\s*\\} else if \\((?P<c>[^;{}\\n]+)\\) \\{(?P<m1>(?:(?!\\bgoto\\b)[^:])*?)\\n[ \\t]*(?P=l1):[ \\t]*\\n(?P<s1>[ \\t]*(?P=d) = (?P<dn>-?(?:0[xX][0-9A-Fa-f]+|\\d+));)(?P<m2>(?:(?!\\bgoto\\b)[^:])*?)\\} else \\{\\s*(?P=l3):\\s*if \\((?P=d) != 0\\) \\{\\s*(?P=l2):\\s*(?P<f>@IDENT@) = (?P<one>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\}(?![\\s\\S]*\\bgoto (?:(?P=l1)|(?P=l2)|(?P=l3));)",
+      "replace": "{i}if ({a}) {\n{i}    if ({d} > 0) {\n{i}        {f} = {one};\n{i}    } else {\n{i}        {d} = {dn};\n{i}    }\n{i}} else if ({b}) {\n{i}    if ({d} < 0) {\n{i}        {f} = {one};\n{i}    } else {\n{i}        {d} = {up};\n{i}    }\n{i}} else if ({d} != 0) {\n{i}    {f} = {one};\n{i}}\n} else if ({c}) {{m1}\n{s1}{m2}} else {\n{i}if ({d} != 0) {\n{i}    {f} = {one};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "goto_direction_ladder_if_else"
+  }
+}

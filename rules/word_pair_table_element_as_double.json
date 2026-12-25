@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "word_pair_table_element_as_double",
+  "description": "A table drafted as word pairs and read as `f64 v = T[i][0];` (a word converted), where the target scales the index by eight and loads the element with `ldc1`: the table is doubles, `extern f64 T[]` read as `T[i]`. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), 1835 -> 1535 in a chain of rules that ends at 0.",
+  "families": [
+    "word_pair_table_element_as_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)\\[(?P<x>[^;{}\\n]+)\\]\\[0\\][ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int) \\[\\]\\[2\\]"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 3\\n(?:addu (?P=r), .*\\n)(?:(?!jal|sll).*\\n)?(?:(?!jal|sll).*\\n)?(?:(?!jal|sll).*\\n)?ldc1 \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}{v} = {t}[{x}];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[ \\t]*extern[ \\t]+)(?:s32|u32|int)(?P<s>[ \\t]+@SAME:t@)\\[\\]\\[2\\];",
+      "replace": "{e}f64{s}[];"
+    }
+  ],
+  "children": {
+    "all": "word_pair_table_element_as_double",
+    "require_all_sites": true
+  }
+}

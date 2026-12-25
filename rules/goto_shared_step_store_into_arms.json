@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "goto_shared_step_store_into_arms",
+  "description": "One halfword member stepped down in one arm and up in the other through m2c's shared store (`v = (u16) p->x - 5; goto L; } } else { v = (u16) p->x + 5; if (..) { L: p->x = v; } }`), written as `p->x -= 5;` and `p->x += 5;` in their own arms. The target loads the member twice in each arm (`lh` for the test, `lhu` for the step) and cross-jumps the one `sh`; the draft's local loads the second one late or above the test. goto_shared_tail_after_if keeps a statement that both arms already repeat. Case: a 510-instruction N64 aiming-screen update (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32), 3420 -> 1835 in a chain of rules that ends at 0.",
+  "families": [
+    "goto_shared_step_store_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(u16\\)[ \\t]*(?P<p>[^;=\\n]*?(?:->|\\.)@IDENT@\\)?)[ \\t]*(?P<o1>[-+])[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*goto[ \\t]+(?P<l>@IDENT@);\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*\\(u16\\)[ \\t]*(?P=p)[ \\t]*(?P<o2>[-+])[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<j>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P=l):\\s*(?P=p)[ \\t]*=[ \\t]*(?:\\((?:s16|u16)\\)[ \\t]*)?(?P=v);(?![\\s\\S]*\\bgoto[ \\t]+(?P=l)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{i}{p} {o1}= {k1};\n{j}}\n{j:strip}} else {\n{j}if ({c}) {\n{i}{p} {o2}= {k2};"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_step_store_into_arms"
+  }
+}
