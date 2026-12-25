@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "comma_address_temp_value_compared",
+  "description": "m2c's `a = ADDRESS, t = <reads of a>, v = t, ((l < t) != 0)` in a condition is one assignment compared with the variable first: `v = <reads of ADDRESS>, v > l` (IDO 5.3 -O1, 947 -> 130).",
+  "families": [
+    "comma_address_temp_value_compared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<a>\\btemp_\\w+) = (?P<addr>M2C_FIELD@PARENS@(?:[ \\t]*\\+[ \\t]*@PARENS@)?), (?P<t>\\btemp_\\w+) = (?P<e>[^;?]+?), (?P<v>@IDENT@) = (?P=t), \\(\\(\\(u32\\) (?P<l>M2C_FIELD@PARENS@) < (?P=t)\\) != 0\\)",
+      "replace": "{v} = {e}, {v} > ((u32) {l})",
+      "substitute": [
+        {
+          "group": "e",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{addr}"
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "t"
+      ],
+      "must_vanish": [
+        "a",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "comma_address_temp_value_compared"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "loop_cursor_temporary_stepped_in_place",
+  "description": "`T = P - E; ... P = T - K; continue;` with a temporary that is nothing but the cursor's next value is the cursor stepped in place: `P -= E; ... P -= K;` with T written as P (KMC GCC 2.7.2, 65 -> 20).",
+  "families": [
+    "loop_cursor_temporary_stepped_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<t>\\btemp_\\w+)[ \\t]*=[ \\t]*(?P<p>\\bvar_\\w+)[ \\t]*-[ \\t]*(?P<e>[^;{}]+?)[ \\t]*;(?P<mid>[\\s\\S]*?)\\b(?P=p)[ \\t]*=[ \\t]*(?P=t)[ \\t]*-[ \\t]*(?P<k>\\w+)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{p} -= {e};{mid}{p} -= {k};",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "loop_cursor_temporary_stepped_in_place"
+  }
+}
