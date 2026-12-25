@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_table_index_less_constant",
+  "families": [
+    "m2c_byte_table_index_less_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's byte read at an index less a constant, `M2C_FIELD((n + (u8 *)&T), u8 *, -2)` on `extern M2C_UNK T;`, with the table declared as what it is, `extern u8 T[];`, and read as `T[n - 2]`; the file's other reads `*(u8 *)(i + (u8 *)&T)` become `T[i]`. The same addresses. In m2c's form (and with a cast subscript on `&T`) GCC folds the constant into the symbol, `%lo(T-2)`; as an element of a declared array the table's own address is formed and the constant stays in the load.",
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\((?P<x>M2C_FIELD\\(@IDENT@, \\w+ \\*, 0x[0-9A-Fa-f]+\\)|@IDENT@) \\+ \\((?P<c>u8|s8) \\*\\)&(?P<g>@IDENT@)\\), (?P=c) \\*, -(?P<k>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "replace": "{g}[{x} - {k}]"
+    },
+    {
+      "match": "\\*\\(@SAME:c@ \\*\\)\\((?P<x>@IDENT@|\\(@IDENT@ \\^ \\d+\\)) \\+ \\(@SAME:c@ \\*\\)&@SAME:g@\\)",
+      "replace": "{same:g}[{x}]",
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "^extern M2C_UNK @SAME:g@;",
+      "replace": "extern {same:c} {same:g}[];",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_table_index_less_constant"
+  }
+}

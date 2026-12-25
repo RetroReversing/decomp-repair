@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_split_step_cursor_counter_index",
+  "families": [
+    "m2c_split_step_cursor_counter_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's word cursor over a table of records, read once a pass and stepped in two parts beside a counter, `j = 0; q = &T; .. x = (u8) M2C_FIELD(q, u8 *, O); q++; q += 22; .. j += 1;`, written as the table's subscript by the counter, `x = ((struct { u8 b[4 * (22 + 1)]; } *) &T)[j].b[O];`. The same bytes while the counter and the cursor step together, which the rule reads as: the counter's step is the only one, right before the loop goes round. GCC makes the cursor itself; the written one changes the order of the compare's two loads.",
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?P<j>@IDENT@) = 0;[ \\t]*\\n)[ \\t]*(?P<q>@IDENT@) = &(?P<g>@IDENT@);[ \\t]*\\n(?=[\\s\\S]*?\\b(?P=q)\\+\\+;[ \\t]*\\n[ \\t]*(?P=q) \\+= \\d+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:M2C_UNK|s32|u32) \\*"
+          }
+        }
+      ],
+      "replace": "{pre}",
+      "must_vanish": [
+        "q"
+      ]
+    },
+    {
+      "match": "(?P<x>@IDENT@ = )(?:\\((?:u8|s8)\\) )?M2C_FIELD\\(@SAME:q@, (?P<t>u8|s8) \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*@SAME:q@\\+\\+;[ \\t]*\\n[ \\t]*@SAME:q@ \\+= (?P<k>\\d+);(?=[ \\t]*\\n[ \\t]*if \\([^\\n]*\\{[ \\t]*\\n[^{}]*\\b@SAME:j@ (?:\\+= 1|\\+\\+);[ \\t]*\\n[ \\t]*continue;)",
+      "replace": "{x}((struct { {t} b[4 * ({k} + 1)]; } *) &{same:g})[{same:j}].b[{o}];"
+    }
+  ],
+  "children": {
+    "all": "m2c_split_step_cursor_counter_index",
+    "require_all_sites": true
+  }
+}
