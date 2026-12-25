@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "ido_segment_sphere_differences_written_out",
+  "description": "A segment-against-sphere test from m2c's draft under IDO -O2: three float differences of parameters (`d1 = b1 - a1; ..`), a frame copy of the third (`sp30 = d3`), their squared length copied to its frame name and tested for zero, then three more differences (`e1 = a1 - c1; ..`) read by a dot product with the first three (`b = 2.0f * (..)`), by their own squared length and by `f(len) < r`. Every difference is written out where it is read, the squared length too, and the locals go. uopt shares the expressions anyway, but as expressions they get the target's registers ($f16, $f18, one spilled) and temporaries' homes below the locals ($sp 0x30 and 0x2C); as locals they take $f0/$f2 and a home each. On the typed source, writing out only the second three was worse (2739 -> 4813), only the first three got part of the way (1089), both 63, so it is one child. Case: a 188-instruction N64 function, IDO 7.1 -O2 -mips2, draft with its callees' float prototypes 6043 -> 3297, and 0 with ido_quadratic_roots_written_out, byte_callee_result_word_local_masked_return and three older families.",
+  "families": [
+    "ido_segment_sphere_differences_written_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<b1>@IDENT@) - (?P<a1>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<b2>@IDENT@) - (?P<a2>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<b3>@IDENT@) - (?P<a3>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P=t3)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<l>@IDENT@)[ \\t]*=[ \\t]*\\((?P=t1) \\* (?P=t1)\\) \\+ \\((?P=t2) \\* (?P=t2)\\) \\+ \\((?P=t3) \\* (?P=t3)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<h>@IDENT@) = (?P=l)[ \\t]*;[ \\t]*\\n[ \\t]*if \\((?P=l) == 0\\.0f\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t1",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t3",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b1",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a1",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{lead}{h} = (({b1} - {a1}) * ({b1} - {a1})) + (({b2} - {a2}) * ({b2} - {a2})) + (({b3} - {a3}) * ({b3} - {a3}));\n{lead}if ({h} == 0.0f)",
+      "must_vanish": [
+        "t1",
+        "t2",
+        "t3",
+        "s",
+        "l"
+      ],
+      "drop_unused": [
+        "t1",
+        "t2",
+        "t3",
+        "s",
+        "l"
+      ]
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<e1>@IDENT@)[ \\t]*=[ \\t]*(?P<p1>@IDENT@) - (?P<c1>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<e2>@IDENT@)[ \\t]*=[ \\t]*(?P<p2>@IDENT@) - (?P<c2>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<mid>(?:@IDENT@ = 0;[ \\t]*\\n[ \\t]*)?)(?P<e3>@IDENT@)[ \\t]*=[ \\t]*(?P<p3>@IDENT@) - (?P<c3>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<two>2\\.0f \\* )\\(\\(@SAME:t1@ \\* (?P=e1)\\) \\+ \\(@SAME:t2@ \\* (?P=e2)\\) \\+ \\(@SAME:s@ \\* (?P=e3)\\)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)[ \\t]*=[ \\t]*\\((?P=e1) \\* (?P=e1)\\) \\+ \\((?P=e2) \\* (?P=e2)\\) \\+ \\((?P=e3) \\* (?P=e3)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?:(?P<n>@IDENT@) = (?P=m);[ \\t]*\\n[ \\t]*)?(?P<c>@IDENT@) = (?P=m) - (?P<rr>\\((?P<r>@IDENT@) \\* (?P=r)\\));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e1",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{lead2}{mid}{b} = {two}((({same:b1} - {same:a1}) * ({p1} - {c1})) + (({same:b2} - {same:a2}) * ({p2} - {c2})) + (({same:b3} - {same:a3}) * ({p3} - {c3})));\n{lead2}{c} = (({p1} - {c1}) * ({p1} - {c1})) + (({p2} - {c2}) * ({p2} - {c2})) + (({p3} - {c3}) * ({p3} - {c3})) - {rr};",
+      "must_vanish": [
+        "e1",
+        "e2",
+        "e3",
+        "m",
+        "n"
+      ],
+      "drop_unused": [
+        "e1",
+        "e2",
+        "e3",
+        "m",
+        "n"
+      ]
+    },
+    {
+      "match": "(?P<f>@IDENT@)\\(@SAME:m@\\)(?= < )",
+      "replace": "{f}((({same:p1} - {same:c1}) * ({same:p1} - {same:c1})) + (({same:p2} - {same:c2}) * ({same:p2} - {same:c2})) + (({same:p3} - {same:c3}) * ({same:p3} - {same:c3})))"
+    }
+  ],
+  "children": {
+    "all": "ido_segment_sphere_differences_written_out",
+    "require_all_sites": true
+  }
+}
