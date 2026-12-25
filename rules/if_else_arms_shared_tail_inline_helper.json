@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "if_else_arms_shared_tail_inline_helper",
+  "description": "Both arms of an if/else that set one local to their own value, load the same pointer and then run the same statement on the two (`if (C) { d = E1; o = P; if (d == 0) { f(o); } else { g(o, d); } } else { d = E2; o = P; <the same if/else> }`), written as one `static inline` helper that holds the shared statement and is called in each arm with the pointer and the arm's value: `if (C) { o_d_tail(P, E1); } else { o_d_tail(P, E2); }`. Written out in both arms, GCC computes each arm's value before it loads the pointer and gives the two walked pointers of the surrounding loop the other saved registers; joining the tail after the if/else is worse still. As inlined calls the pointer argument is evaluated first in each arm (the table load, then the subtraction) and the calls are cross-jumped as in the target. The helper takes the two locals' own names and types, in that order (the other order does not match), and both locals go when nothing else uses them. The shared statement must name no other local of the function: a child that does will not compile. Case: a 150-instruction score text routine of an N64 game, SN GCC 2.8.1 -O2: 395 -> 0.",
+  "families": [
+    "if_else_arms_shared_tail_inline_helper"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{\\n(?P<i1>[ \\t]*)(?P<d>@IDENT@) = (?P<e1>[^;{}\\n]+);\\n[ \\t]*(?P<o>@IDENT@) = (?P<p>[^;{}\\n]+);\\n[ \\t]*(?P<tail>if[ \\t]*\\([^{};]*\\)[ \\t]*\\{@BODY@\\}(?:[ \\t]*else[ \\t]*\\{@BODY@\\})?)\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=d) = (?P<e2>[^;{}\\n]+);\\n[ \\t]*(?P=o) = (?P=p);\\n[ \\t]*(?P=tail)\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "e1",
+            "from": [
+              "e2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "o"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "d",
+        "o"
+      ],
+      "replace": "{lead}if ({c}) {\n{i1}{o}_{d}_tail({p}, {e1});\n{lead}} else {\n{i1}{o}_{d}_tail({p}, {e2});\n{lead}}",
+      "literals": true
+    },
+    {
+      "in": "body",
+      "match": "^[ \\t]*(?P<dt>[A-Za-z_]\\w*(?: [A-Za-z_]\\w*)? \\**)@SAME:d@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "in": "body",
+      "match": "^[ \\t]*(?P<ot>[A-Za-z_]\\w*(?: [A-Za-z_]\\w*)? \\**)@SAME:o@;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{same:o}_{same:d}_tail[ \\t]*\\(",
+    "text": "static inline void {same:o}_{same:d}_tail({same:ot} {same:o}, {same:dt} {same:d}) {\n    {same:tail}\n}\n\n"
+  },
+  "children": {
+    "all": "if_else_arms_shared_tail_inline_helper",
+    "require_all_sites": true
+  }
+}
