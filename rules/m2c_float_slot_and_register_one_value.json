@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_float_slot_and_register_one_value",
+  "description": "One float m2c keeps under two names in both directions: the frame slot it is saved in over calls and the register it is loaded back to, `sp94 = E; f(); var_ft4 = sp94;` in one arm and `sp94 = var_ft4; g(); var_ft4 = sp94;` further on, written with the slot's name alone, so the declaration rules know its home. m2c_float_spill_copies_all_named_by_slot takes a slot that is only ever copied from its register. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change.",
+  "families": [
+    "m2c_float_slot_and_register_one_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp(?P<k>[0-9A-F]+)) = (?P<v>(?:var|temp)_f\\w+);[ \\t]*\\n(?P<mid>(?:(?![{}]|\\b(?:(?P=v)|(?P=s)) [-+*/]?= )[\\s\\S])*?)^[ \\t]*(?P=v) = (?P=s);[ \\t]*\\n",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{mid}",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*f32 {v};[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "body",
+          "match": "^[ \\t]*{v} = {s};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "^[ \\t]*{s} = {v};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{v}\\b",
+          "replace": "{s}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s1>@SAME:s@) = (?P<e>(?!@SAME:v@;)[^;{}\\n]+);(?=[ \\t]*\\n(?:(?![{}]|\\b@SAME:v@\\b)[\\s\\S])*?^[ \\t]*@SAME:v@ = @SAME:s@;)",
+      "present": true,
+      "required": true,
+      "replace": "{l}{s1} = {e};"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_slot_and_register_one_value"
+  }
+}
