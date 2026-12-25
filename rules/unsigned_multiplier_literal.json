@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "unsigned_multiplier_literal",
+  "description": "One `x * K` written `x * KU`, at each literal's last multiplication in the function, one literal a child, where the only differences are the registers of constants held across the function. An unsigned use is not the same constant to IDO's uopt as the signed ones (hypothesis from the public uopt source: the highest-priority live range is coloured first, and K's signed range includes its later uses), so K drops behind the others. The low word of the product is the same either way. Case: an N64 1030-instruction function with many `* 0x3E8` sites, IDO 5.3 -O2 -mips2: 105 -> 0 with the last site alone.",
+  "families": [
+    "unsigned_multiplier_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "multu",
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=[\\w\\])])(?P<op>[ \\t]*\\*[ \\t]*)(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d+|[3579])(?![\\w.])(?![\\s\\S]*?[\\w\\])][ \\t]*\\*[ \\t]*(?P=k)(?![\\w.]))",
+      "replace": "{op}{k}U"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "unsigned_multiplier_literal",
+      "max": 8,
+      "when_sites_over": 0
+    }
+  }
+}
