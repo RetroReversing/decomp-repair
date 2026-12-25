@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_table_load_before_record_differences",
+  "description": "A pointer m2c reads from a global's table after three member differences of another record, `v = (*M2C_FIELD(e, u16 **, 4) << 6) + R; a = v->x - p->x; b = ..; c = ..; t = *(s32 *)(M2C_FIELD(G, s32 *, K) + (i * 4));`, read before that record. as1 slides the integer loads between the float ones, so m2c meets the table's last; the temporaries are numbered in the source's order (`lui $t4, %hi(G)` .. `sll $t6` for the table, `$t8` on for the record), and every one of both moves when the statement does. Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), from m2c's draft: 818 -> 753; left out of the finished chain it costs 65.",
+  "families": [
+    "m2c_pointer_table_load_before_record_differences"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<q>[ \\t]*(?P<v>temp_\\w+) = [^;{}\\n]+;\\n[ \\t]*temp_\\w+ = M2C_FIELD\\((?P=v), f32 \\*, \\w+\\) - M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n[ \\t]*temp_\\w+ = M2C_FIELD\\((?P=v), f32 \\*, \\w+\\) - M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n[ \\t]*temp_\\w+ = M2C_FIELD\\((?P=v), f32 \\*, \\w+\\) - M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n)(?P<t>[ \\t]*(?P<d>temp_\\w+) = \\*\\(s32 \\*\\)\\(M2C_FIELD\\((?P<g>@IDENT@), s32 \\*, \\w+\\) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\);\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "q",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q",
+            "word": "{i}"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 [^\\n]+\\nlui \\$\\w+, %hi\\({g}\\)$"
+        }
+      ],
+      "replace": "{t}{q}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_table_load_before_record_differences"
+  }
+}
