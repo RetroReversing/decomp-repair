@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "id": "index_members_through_stepped_pointer",
+ "families": [
+  "index_members_through_stepped_pointer",
+  "index_members_through_stepped_pointer_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A counted loop over an array that writes one member of the element through a pointer stepped beside the counter and the others through the index (`p = arr; for (i = 0; i < n; i++) { p->x = a; arr[i].y = b; arr[i].z = c; p++; }`), written with every member through the pointer (`p->y = b; p->z = c;`). The pointer is set to the array's start right before the loop, the counter starts at 0 and the pointer's step is the body's last statement, so `arr[i]` and `*p` are the same element at every use. With both forms GCC reduces two induction variables for the one element and addresses the members from the wrong one (`4($s0)`/`8($s0)` where the target has `addiu $s0, $s6, 8` and `-4($s0)`/`0($s0)`); through the pointer alone it picks the target's. Case: an N64 model-pose loader with two such loops (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1860 -> 0 with both.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>@IDENT@);[ \\t]*\\n(?P<head>[ \\t]*for \\((?P<i>@IDENT@) = 0;[^;{}]*;[ \\t]*(?:(?P=i)\\+\\+|\\+\\+(?P=i))\\) \\{)(?P<body>@BODY@)(?P<step>(?<![\\w.>])(?:(?P=p)\\+\\+|\\+\\+(?P=p)|(?P=p) \\+= 1);\\s*)\\}",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "base",
+       "i"
+      ]
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "body",
+      "word": "continue"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "\\w+ \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "base",
+      "type": "\\w+ (?:\\*|\\[[^\\]]*\\])"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "(?<![\\w.>&]){base}\\[{i}\\]\\.",
+     "replace": "{p}->"
+    }
+   ],
+   "replace": "{lead}{p} = {base};\n{head}{body}{step}}"
+  }
+ ],
+ "children": {
+  "all": "index_members_through_stepped_pointer",
+  "each": {
+   "family": "index_members_through_stepped_pointer_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
