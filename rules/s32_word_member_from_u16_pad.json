@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "s32_word_member_from_u16_pad",
+  "description": "A record's `u16 m; u16 pad;` after `u8 lead[K];` is one `s32 m;` when the target reads offset K as a word, does arithmetic on it and only then cuts it to 16 bits (`ldr r1, [r2, #8]; adds r1, #0xd; lsls r1, r1, #0x10`). Passed straight to a u16 parameter the word member still reads as `ldrh`. agbcc -O2, Army Men Advance sub_0801F148: 1845 -> 1445 alone, 420 -> 20 once the loop's bases sit in the guard.",
+  "families": [
+    "s32_word_member_from_u16_pad"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<lead>\\bu8[ \\t]+\\w+\\[(?P<k>4|8|0x0*[048C]|0x[0-9A-F]+[048C])\\];\\s*)u16[ \\t]+(?P<m>@IDENT@);\\s*u16[ \\t]+pad\\w*;",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r[0-7]), \\[r[0-7], #(?:0x0?)?{k}\\]\\n(?:adds|subs) (?P=r), #[^\\n]*\\nlsls r[0-7], (?P=r), #(?:0x10|16)$"
+        }
+      ],
+      "replace": "{lead}s32 {m};"
+    }
+  ],
+  "children": {
+    "all": "s32_word_member_from_u16_pad"
+  }
+}
