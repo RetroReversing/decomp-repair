@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "block_tail_same_return_drop",
-  "description": "The same `return v;` at the end of a block that ends the function's work and again right after it (`.. return v; } return v; }`), written once, after the block. IDO -O2 keeps the inner return as a `move $v0` and a branch over the outer one (two instructions the target lacks); m2c and searches leave the pair behind when they write a join label's return into the block. Only the plain duplicate at the function's end, with no `else` between. Case: newtetris/func_800B5B30, 110 instructions, libultra's Game Boy pak ID read (IDO 5.3 -O2 -mips2 -G 0): 243 -> 43 after peeled_byte_checksum_for (2253 -> 2004 alone).",
+  "description": "The same `return v;` at the end of a block that ends the function's work and again right after it (`.. return v; } return v; }`), written once, after the block. IDO -O2 keeps the inner return as a `move $v0` and a branch over the outer one (two instructions the target lacks); m2c and searches leave the pair behind when they write a join label's return into the block. The plain duplicate at the function's end, with no `else` between, or before the next `case` of a switch (`case 1: if (c) { ..; return 1; } return 1; case 2:`: an N64 flight game's collision handler, IDO 7.1 -O2, 1995 -> 1395). Case: newtetris/func_800B5B30, 110 instructions, libultra's Game Boy pak ID read (IDO 5.3 -O2 -mips2 -G 0): 243 -> 43 after peeled_byte_checksum_for (2253 -> 2004 alone).",
   "families": [
     "block_tail_same_return_drop"
   ],
@@ -19,6 +19,10 @@
   "sites": [
     {
       "match": "^[ \\t]*return (?P<v>@IDENT@);\\s*\\n(?P<close>[ \\t]*\\}\\s*\\n[ \\t]*return (?P=v);\\s*\\})(?![\\s\\S]*\\S)",
+      "replace": "{close}"
+    },
+    {
+      "match": "^[ \\t]*return (?P<v>[0-9]+);[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n[ \\t]*return (?P=v);)(?=[ \\t]*\\n[ \\t]*case\\b)",
       "replace": "{close}"
     }
   ],
