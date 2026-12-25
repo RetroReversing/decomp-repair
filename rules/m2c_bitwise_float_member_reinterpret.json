@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_bitwise_float_member_reinterpret",
-  "description": "m2c reads a word it also uses as a float through `M2C_BITWISE(f32, p->m)` or `M2C_BITWISE(f32, M2C_FIELD(p, s32 *, K))`, which the draft's macro turns into an integer-to-float conversion (`lwc1; cvt.s.w`) where the target only loads the float: written as a reinterpreting read of the same address, `*(f32 *)&p->m` / `M2C_FIELD(p, f32 *, K)`. A record view (m2c_field_record_view) types the word `s32` because it is also OR-tested against zero, which keeps its `lw`. Case: a 315-instruction N64 rigid-body step (KMC GCC 2.7.2 -O2 -g), six damping factors, 784 -> 184 on the library's chain.",
+  "description": "m2c reads a word it also uses as a float through `M2C_BITWISE(f32, p->m)` or `M2C_BITWISE(f32, M2C_FIELD(p, s32 *, K))`, which the draft's macro turns into an integer-to-float conversion (`lwc1; cvt.s.w`) where the target only loads the float: written as a reinterpreting read of the same address, `*(f32 *)&p->m` / `M2C_FIELD(p, f32 *, K)`. A record view (m2c_field_record_view) types the word `s32` because it is also OR-tested against zero, which keeps its `lw`. Case: a 315-instruction N64 rigid-body step (KMC GCC 2.7.2 -O2 -g), six damping factors, 784 -> 184 on the library's chain. The mirror is taken too: a float field whose bits go to a word, `M2C_BITWISE(s32, M2C_FIELD(p, f32 *, K))` (an argument of a callee whose matched C takes a word), which the macro turns into `lwc1; trunc.w.s; mfc1` where the target has one `lw`, becomes `M2C_FIELD(p, s32 *, K)`. Case: the last of sixteen loops of a 424-instruction N64 updater (ido-5.3 -O2 -mips2 -G 0).",
   "families": [
     "m2c_bitwise_float_member_reinterpret"
   ],
@@ -17,6 +17,10 @@
     {
       "match": "M2C_BITWISE\\(f32, M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\)\\)",
       "replace": "M2C_FIELD({p}, f32 *, {k})"
+    },
+    {
+      "match": "M2C_BITWISE\\((?P<w>s32|u32), M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, (?P<k>\\w+)\\)\\)",
+      "replace": "M2C_FIELD({p}, {w} *, {k})"
     }
   ],
   "children": {
