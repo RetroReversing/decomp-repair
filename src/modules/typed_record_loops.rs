@@ -609,28 +609,49 @@ fn addresses(cx: &Cx, asm: &str) -> BTreeMap<String, i64> {
     out
 }
 
-/// The steps the target takes in the delay slot of a call and nowhere else: `jal f` / `addiu $s0, $s0, 8`. The call's
-/// arguments were read before them.
-fn slot_steps(asm: &str) -> BTreeSet<i64> {
+/// Steps by the function called: those the target takes in the call's delay slot, or in the slot of the branch on its
+/// result, and never ahead of a call of that function. The call's arguments were read before them.
+fn slot_steps(asm: &str) -> BTreeSet<(String, i64)> {
     let (mut slot, mut other) = (BTreeSet::new(), BTreeSet::new());
-    let mut call = false;
+    let mut ahead: Vec<i64> = vec![];
+    let mut callee = String::new();
+    // lines since the call, and whether the last one was a branch on its result
+    let (mut since, mut branch) = (9, false);
     for line in asm.lines() {
         let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        if t.is_empty() {
+            continue;
+        }
+        if t.ends_with(':') {
+            ahead.clear();
+            since = 9;
+            continue;
+        }
         let mut w = t.splitn(2, char::is_whitespace);
         let (op, rest) = (w.next().unwrap_or(""), w.next().unwrap_or("").trim());
         let parts: Vec<&str> = rest.split(',').map(|x| x.trim()).collect();
+        since += 1;
         if let ("addiu", [a, b, k]) = (op, &parts[..]) {
             if let (true, Some(k)) = (a == b && *a != "$sp", k.strip_prefix('-').map_or(number(k), |k| number(k).map(|k| -k))) {
-                if call { &mut slot } else { &mut other }.insert(k);
+                if since == 1 || since == 3 && branch {
+                    slot.insert((callee.clone(), k));
+                } else {
+                    ahead.push(k);
+                }
             }
         }
-        call = matches!(op, "jal" | "jalr");
+        branch = since == 2 && op.starts_with('b') && rest.starts_with("$v0");
+        if op == "jal" {
+            callee = rest.to_string();
+            other.extend(ahead.drain(..).map(|k| (callee.clone(), k)));
+            since = 0;
+        }
     }
     slot.difference(&other).cloned().collect()
 }
 
 /// `p += 8; f(*p);` as `f(*p); p += 8;` for those steps: m2c writes the delay slot before the call it belongs to.
-fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<i64>) {
+fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<(String, i64)>) {
     if steps.is_empty() {
         return;
     }
@@ -641,7 +662,7 @@ fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<i64>) {
     }
     let mut k = 0;
     while k + 1 < body.len() {
-        if let Some((x, _)) = step_of(&body[k], cx).filter(|s| steps.contains(&s.1)) {
+        if let Some((x, by)) = step_of(&body[k], cx).filter(|s| steps.iter().any(|t| t.1 == s.1)) {
             // the step's own call: the next statement, or the one after others that leave the local alone
             let next = (k + 1..body.len()).find(|&j| {
                 let mut hit = false;
@@ -654,7 +675,12 @@ fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<i64>) {
             };
             let mut reads = false;
             for e in own(&body[j]) {
-                walk(e, &mut |e| reads |= matches!(e, E::Call(_, a) if a.iter().any(|a| uses(a, &x))));
+                walk(e, &mut |e| {
+                    if let E::Call(f, a) = e {
+                        let named = matches!(&**f, E::Id(f) if steps.contains(&(f.clone(), by)));
+                        reads |= named && a.iter().any(|a| uses(a, &x));
+                    }
+                });
             }
             if reads {
                 match &mut body[j] {
