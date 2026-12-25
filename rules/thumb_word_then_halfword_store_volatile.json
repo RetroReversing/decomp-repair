@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_word_then_halfword_store_volatile",
+  "description": "A word member and a halfword one set to constants in two statements in a row, `g->a = 0; *(&g->b) = 1;`, where the target keeps the two stores together in that order (`str r6, [r0, #0x78]; strh r3, [r2, #0x00]`) though the halfword's constant was loaded first: both are volatile accesses. GCC 2.96's second scheduler sees two different types that cannot alias and lets the halfword store go up; volatile accesses keep their order. A 114-instruction set-up routine of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): 220 -> 0 after thumb_halfword_member_constant_store_deref.",
+  "families": [
+    "thumb_word_then_halfword_store_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P<j>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*\\*\\(&(?P<b>@IDENT@->@IDENT@)\\)[ \\t]*=[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^str r[0-7], \\[[^\\n]*\\]\\nstrh r[0-7], \\[[^\\n]*\\]$"
+        }
+      ],
+      "replace": "{lead}*(volatile __typeof__({a}) *)&{a} = {j};\n{lead}*(volatile __typeof__({b}) *)&{b} = {k};"
+    }
+  ],
+  "children": {
+    "all": "thumb_word_then_halfword_store_volatile"
+  }
+}
