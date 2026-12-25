@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_float_product_by_quotient_two_steps",
+  "description": "A product of two factors times a quotient of two members, `v = a * b * (c / d);`, where the target multiplies one register by the quotient (`mul.s $fa0, ..; .. div.s $ft3, ..; mul.s $fa0, $fa0, $ft3`): written in two statements, `v = a * b; v *= c / d;`. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; 2954 -> 2761 on the way.",
+  "families": [
+    "ido_float_product_by_quotient_two_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>M2C_FIELD@PARENS@ \\* @IDENT@|@IDENT@ \\* @IDENT@) \\* \\((?P<q>M2C_FIELD@PARENS@ / M2C_FIELD@PARENS@)\\);",
+      "replace": "{l}{v} = {e};\n{l}{v} *= {q};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.s (?P<r>\\$f\\w+), \\$f\\w+, \\$f\\w+\\n(?:(?!\\njal|\\nb)[\\s\\S])*?^div\\.s (?P<d>\\$f\\w+), \\$f\\w+, \\$f\\w+\\n(?:(?!\\njal|\\nb)[\\s\\S])*?^mul\\.s (?P=r), (?P=r), (?P=d)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_product_by_quotient_two_steps"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_twin_of_spilled_product_named",
+  "description": "Two like products of which m2c names only the one the target spills: `sp40 = (b - q->b) * dt; .. f(.., a + ((a - q->a) * dt * t)); f(b, b + (sp40 * t));`, or `sp28 = q->v * R; f(p, q->u * R, 'z'); f(p, sp28, 'x');`. The first of the pair was a local too, set in the statement before: `sp40_first = (a - q->a) * dt;`, declared just above its twin. With it inside the call's argument the registers of code far from it differ as well. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; the first step after it compiles, 6619 -> 4181.",
+  "families": [
+    "m2c_twin_of_spilled_product_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>sp[0-9A-F]+) = (?P<e>\\(@IDENT@ - M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)\\) \\* (?P<d>@IDENT@));[ \\t]*\\n(?=[\\s\\S]*?\\+ \\((?P<n>\\((?P<x>@IDENT@) - M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)\\) \\* (?P=d)) \\* @IDENT@\\))",
+      "replace": "{l}{s}_first = {n};\n{l}{s} = {e};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<=\\+ \\(){n}(?= \\* )",
+          "replace": "{s}_first"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s2>sp[0-9A-F]+) = (?P<e2>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) \\* (?P<r>[^;{}\\n]+));[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*?), (?P<n2>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) \\* (?P=r)), (?P<k>\\w+)\\);(?=[ \\t]*\\n[ \\t]*(?P=f)\\((?P=a), (?P=s2), )",
+      "replace": "{l}{s2}_first = {n2};\n{l}{s2} = {e2};\n{l}{f}({a}, {s2}_first, {k});"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?=f32 @SAME:s@;)",
+      "companion": true,
+      "replace": "{dl}f32 {same:s}_first;\n{dl}"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?=f32 @SAME:s2@;)",
+      "companion": true,
+      "replace": "{dl}f32 {same:s2}_first;\n{dl}"
+    }
+  ],
+  "children": {
+    "all": "m2c_twin_of_spilled_product_named"
+  }
+}

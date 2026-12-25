@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_two_absolute_limits_goto_or",
+  "description": "Two absolute values tested against one limit, as m2c writes the macros' arms out: `if (x > 0.0f) { v = x; } else { v = -x; } if (!(K < v)) { if (y > 0.0f) { w = y; } else { w = -y; } if (K < w) { goto block_N; } } else { block_N: S; }`, written `if (ABS(x) > K || ABS(y) > K) { S; }` with both absolute values as conditional expressions, no label and neither local. float_abs_if_else_ternary takes a single value and no `!( )`. Case: a 454-instruction N64 homing-object update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; the last step there, 2 -> 0, a leftover local's frame word.",
+  "families": [
+    "m2c_two_absolute_limits_goto_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<x>@IDENT@) > 0\\.0f\\) \\{\\s*(?P<v>var_f\\w+) = (?P=x);\\s*\\} else \\{\\s*(?P=v) = -(?P=x);\\s*\\}\\s*if \\(!\\((?P<k>@IDENT@|\\d+\\.\\d+f) < (?P=v)\\)\\) \\{\\n[ \\t]*if \\((?P<y>@IDENT@) > 0\\.0f\\) \\{\\s*(?P<w>var_f\\w+) = (?P=y);\\s*\\} else \\{\\s*(?P=w) = -(?P=y);\\s*\\}\\s*if \\((?P=k) < (?P=w)\\) \\{\\s*goto (?P<lab>\\w+);\\s*\\}\\s*\\} else \\{\\s*^(?P=lab):[ \\t]*\\n(?P<s>[^{}]*)\\}",
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "replace": "{l}if (((({x} > 0.0f) ? {x} : -{x}) > {k}) || ((({y} > 0.0f) ? {y} : -{y}) > {k})) {\n{s}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<x>@IDENT@) > 0\\.0f\\) \\{\\s*(?P<v>var_f\\w+) = (?P=x);\\s*\\} else \\{\\s*(?P=v) = -(?P=x);\\s*\\}\\s*if \\(!\\((?P<k>@IDENT@|\\d+\\.\\d+f) < (?P=v)\\)\\) \\{\\n[ \\t]*if \\((?P=k) < \\(\\((?P<y>@IDENT@) > 0\\.0f\\) \\? (?P=y) : -(?P=y)\\)\\) \\{\\s*goto (?P<lab>\\w+);\\s*\\}\\s*\\} else \\{\\s*^(?P=lab):[ \\t]*\\n(?P<s>[^{}]*)\\}",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}if (((({x} > 0.0f) ? {x} : -{x}) > {k}) || ((({y} > 0.0f) ? {y} : -{y}) > {k})) {\n{s}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(!\\((?P<k>@IDENT@|\\d+\\.\\d+f) < \\(\\((?P<x>@IDENT@) > 0\\.0f\\) \\? (?P=x) : -(?P=x)\\)\\)\\) \\{\\n[ \\t]*if \\((?P<y>@IDENT@) > 0\\.0f\\) \\{\\s*(?P<w>var_f\\w+) = (?P=y);\\s*\\} else \\{\\s*(?P=w) = -(?P=y);\\s*\\}\\s*if \\((?P=k) < (?P=w)\\) \\{\\s*goto (?P<lab>\\w+);\\s*\\}\\s*\\} else \\{\\s*^(?P=lab):[ \\t]*\\n(?P<s>[^{}]*)\\}",
+      "drop_unused": [
+        "w"
+      ],
+      "replace": "{l}if (((({x} > 0.0f) ? {x} : -{x}) > {k}) || ((({y} > 0.0f) ? {y} : -{y}) > {k})) {\n{s}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(!\\((?P<k>@IDENT@|\\d+\\.\\d+f) < \\(\\((?P<x>@IDENT@) > 0\\.0f\\) \\? (?P=x) : -(?P=x)\\)\\)\\) \\{\\n[ \\t]*if \\((?P=k) < \\(\\((?P<y>@IDENT@) > 0\\.0f\\) \\? (?P=y) : -(?P=y)\\)\\) \\{\\s*goto (?P<lab>\\w+);\\s*\\}\\s*\\} else \\{\\s*^(?P=lab):[ \\t]*\\n(?P<s>[^{}]*)\\}",
+      "replace": "{l}if (((({x} > 0.0f) ? {x} : -{x}) > {k}) || ((({y} > 0.0f) ? {y} : -{y}) > {k})) {\n{s}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_absolute_limits_goto_or"
+  }
+}
