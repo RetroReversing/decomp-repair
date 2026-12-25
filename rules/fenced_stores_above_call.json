@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "fenced_stores_above_call",
+  "description": "Stores fenced in a one-shot loop right after a call, `f(a, 9); do { G.x = 0x41; G.y = 0x4E; } while (0); g(a);` (a draft keeps the order of the target's instructions, where the stores come after the `jal`), written above the call without the fence, `G.x = 0x41; G.y = 0x4E; f(a, 9); g(a);`: the source had them there and the compiler sank them itself (SN GCC 2.8.1 forms the stores' base address before the `jal` and stores after it). The fenced statements have no call, test or block of their own; whether the call reads what they store is the judge's to say. Case: a 23-instruction N64 function (sn-n64-281 -O2 -G0 -mips3 -mgp32 -mfp32): 180 -> 0 after neighbour_globals_record and unused_parameter_drop.",
+  "families": [
+    "fenced_stores_above_call",
+    "fenced_stores_above_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?!(?:if|while|for|switch|return|sizeof|do|else)\\b)@IDENT@\\s*@PARENS@\\s*;)[ \\t]*\\n[ \\t]*do\\s*\\{\\s*(?P<st>[^{}()?:]+?=[^{}()?:]+;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "replace": "{lead}{st:strip}\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "fenced_stores_above_call",
+    "each": {
+      "family": "fenced_stores_above_call_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
