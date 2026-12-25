@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "call_argument_local_pair_written_in_call",
+  "description": "m2c's two argument locals of a call that every arm of an if/else chain makes for itself, set in the two statements right before it (`x = g(S, K); y = S; f(x, r, y);` in each arm, as call_into_each_arm leaves a cross-jumped call it copied into the arms), written as the whole call: `f(g(S, K), r, S);`, every such call in one child, and the two locals gone. With the locals each arm's values are the same two pseudos, so GCC keeps the arms' moves into the argument registers apart from one shared `jal`; written whole, each arm is its own call and cross-jumping joins the tails as the target has them. Taken for either order of the two assignments against the arguments, when the second value does not read the first local, and only when no other use of either local is left afterwards (`must_vanish`). Alone on calls that already stand in their arms it changes nothing; after call_into_each_arm it is the step that pays. Case: a 432-instruction N64 menu screen (KMC GCC 2.7.2 -O2): draft 8458, call_into_each_arm 8448, then this 5673.",
+  "families": [
+    "call_argument_local_pair_written_in_call"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<e1>[^;{}\\n]+);\\n[ \\t]*(?P<y>@IDENT@) = (?P<e2>[^;{}\\n]+);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:[^;{}\\n]*, )?)(?P=x)(?P<mid>, (?:[^;{}\\n]*, )?)(?P=y)(?P<post>(?:, [^;{}\\n]*)?)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e2",
+            "word": "{x}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "x",
+        "y"
+      ],
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "replace": "{lead}{f}({pre}{e1}{mid}{e2}{post});"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<e1>[^;{}\\n]+);\\n[ \\t]*(?P<y>@IDENT@) = (?P<e2>[^;{}\\n]+);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:[^;{}\\n]*, )?)(?P=y)(?P<mid>, (?:[^;{}\\n]*, )?)(?P=x)(?P<post>(?:, [^;{}\\n]*)?)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e2",
+            "word": "{x}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "x",
+        "y"
+      ],
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "replace": "{lead}{f}({pre}{e2}{mid}{e1}{post});"
+    }
+  ],
+  "children": {
+    "all": "call_argument_local_pair_written_in_call"
+  }
+}
