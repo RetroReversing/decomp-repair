@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "sum_and_constant_into_both_arms",
+  "description": "A default sum and a default constant written ahead of an if that rewrites both, `x = E; y = K1; if (C) { y = K2; x = F; }`, as an if/else with the sum written in both arms, `if (C) { x = F; y = K2; } else { x = E; y = K1; }`. IDO keeps the default sum in a register only the arm that uses it needs when it is spelled in each arm. Case: an N64 flight game's status bar (IDO 5.3 -O2), a coin meter whose width gets 28.8 in one mode: 915 -> 0 as one of its steps.",
+  "families": [
+    "sum_and_constant_into_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@) = (?P<e>[^;=\\n]+);\\n(?P=ind)(?P<y>@IDENT@) = (?P<k1>@INTEGER@|0[xX][0-9A-Fa-f]+|[0-9]+);\\n(?P=ind)if \\((?P<c>[^{}\\n]+)\\) \\{\\n(?P<in>[ \\t]+)(?P=y) = (?P<k2>@INTEGER@|0[xX][0-9A-Fa-f]+|[0-9]+);\\n(?P=in)(?P=x) = (?P=x)(?P<rest> [-+] [^;\\n]+);\\n(?P=ind)\\}\\n",
+      "replace": "{ind}if ({c}) {\n{in}{x} = {e}{rest};\n{in}{y} = {k2};\n{ind}} else {\n{in}{x} = {e};\n{in}{y} = {k1};\n{ind}}\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@) = (?P<e>[^;=\\n]+);\\n(?P=ind)(?P<y>@IDENT@) = (?P<k1>@INTEGER@|0[xX][0-9A-Fa-f]+|[0-9]+);\\n(?P=ind)if \\((?P<c>[^{}\\n]+)\\) \\{\\n(?P<in>[ \\t]+)(?P=y) = (?P<k2>@INTEGER@|0[xX][0-9A-Fa-f]+|[0-9]+);\\n(?P=in)(?P=x) = (?P<f>\\([^;\\n]+);\\n(?P=ind)\\}\\n",
+      "replace": "{ind}if ({c}) {\n{in}{x} = {f};\n{in}{y} = {k2};\n{ind}} else {\n{in}{x} = {e};\n{in}{y} = {k1};\n{ind}}\n"
+    }
+  ],
+  "children": {
+    "all": "sum_and_constant_into_both_arms"
+  }
+}
