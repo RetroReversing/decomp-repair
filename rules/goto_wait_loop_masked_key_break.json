@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "goto_wait_loop_masked_key_break",
+  "description": "A wait of so many frames that a held button cuts short after the first few, which m2c writes as a `goto` loop: `v = 1; L: f(); t = v; v += 1; if (t <= A) { goto L; } if (!(1 & keys)) { if (v > B) { } else { goto L; } }`. Written as the endless loop it was, `while (1) { f(); if (v++ > A) { held = keys; mask = 1; mask &= held; if (mask || v > B) { break; } } }`. The loop has to be a real one for GCC to load the global's address once above it (`ldr r4, =D` before the `movs` of the counter), and the 1 has to be a local that takes the result, since a local set twice is not hoisted: with `keys & 1` in the test the loop pass also keeps the 1 in a saved register (`movs r4, #1` above the loop, `adds r3, r4, #0` inside). The halfword goes into a local first, so that its address has the mask's register. Case: a 122-instruction GBA message screen (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks) and its copy.",
+  "families": [
+    "goto_wait_loop_masked_key_break"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]+)(?P<call>@IDENT@@PARENS@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*\\+=[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*<=[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{\\s*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*![ \\t]*\\([ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*&[ \\t]*(?P<keys>[^;{}&|\\n]+?)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*>[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{\\s*\\}\\s*else\\s*\\{\\s*goto[ \\t]+(?P=l)[ \\t]*;\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=t)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{lead}    {call};\n{lead}    if ({v}++ > {a}) {\n{lead}        s32 held_ = {keys};\n{lead}        s32 mask_ = {k};\n{lead}        mask_ &= held_;\n{lead}        if (mask_ || {v} > {b}) {\n{lead}            break;\n{lead}        }\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_wait_loop_masked_key_break"
+  }
+}
