@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_cursor_beside_cursor_fold",
-  "description": "A second byte cursor started a few bytes into a first and stepped beside it, `q = p + 4; do { ... *(T **)q ... *(T **)(q + 0x98) ...; q += 0xA0; p += 0xA0; } while (...)`: its reads written from the first cursor (`*(T **)(p + 4)`, `*(T **)(p + 0x9C)`) and the second cursor gone, its start, its step and its declaration. The target walks one pointer; two cursors take two registers and two steps. The Rust families `cursor_lockstep_fold` and `lockstep_pointer_fold` give no child for byte cursors read through casts. The second site is the same with the first cursor stepped before the second. Case: an N64 routine's loop over 0xA0-byte records, 147 instructions (KMC GCC 2.7.2 -O2 -g): 925 -> 685 after `rules/local_array_pointer_alias_inline.json`.",
+  "description": "A second byte cursor started a few bytes into a first and stepped beside it, `q = p + 4; do { ... *(T **)q ... *(T **)(q + 0x98) ...; q += 0xA0; p += 0xA0; } while (...)`: its reads written from the first cursor (`*(T **)(p + 4)`, `*(T **)(p + 0x9C)`) and the second cursor gone, its start, its step and its declaration. The target walks one pointer; two cursors take two registers and two steps. The Rust families `cursor_lockstep_fold` and `lockstep_pointer_fold` give no child for byte cursors read through casts. The second site is the same with the first cursor stepped before the second. Case: an N64 routine's loop over 0xA0-byte records, 175 instructions (KMC GCC 2.7.2 -O2 -g): 925 -> 685 after `rules/local_array_pointer_alias_inline.json`.",
   "families": [
     "byte_cursor_beside_cursor_fold"
   ],
