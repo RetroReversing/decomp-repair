@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_abs_over_limit_ladder_or_test",
+  "description": "m2c's ladder for one test of three magnitudes, `if (ABS(a) > K || ABS(b) > K || ABS(c) > K) { if (F) { S } REST } n++;` with ABS the ternary macro: `v1 = a; if (!(v1 >= 0.0f)) { v1 = -v1; } fl = F; if (!(v1 > K)) { v2 = b; if (!(v2 >= 0.0f)) { v2 = -v2; } fl = F; if (!(v2 > K)) { v3 = c; if (!(v3 >= 0.0f)) { if (-v3 > K) { fl = F; goto hit; } goto next; } if (!(v3 > K)) { n += 1; } else { goto hit; } } else { goto hit; } } else { hit: if (fl != 0) { S } REST next: n += 1; }`. The flag is the inner `if`'s test, which GCC 2.7.2 computes in the delay slot of each branch into the arm, so m2c names it once per way in; the last magnitude's negative arm is tested on its own, and the step both ways out share is written twice. Written back as the one `||` test with `((x >= 0.0f) ? x : -x)` for each magnitude, the flag's expression as the inner test, and the step once behind it; the three float locals and the flag go when nothing else uses them. Only when no other `goto` names the two labels. Case: a 142-instruction N64 polygon-edge collector (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1579 -> 1434, then typed_record_loops 1395.",
+  "families": [
+    "m2c_abs_over_limit_ladder_or_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@) = (?P<x>[^;{}\\n]+);\\s*if \\(!\\((?P=v1) >= 0\\.0f\\)\\) \\{\\s*(?P=v1) = -(?P=v1);\\s*\\}\\s*(?P<fl>@IDENT@) = (?P<f>[^;{}\\n]+);\\s*if \\(!\\((?P=v1) > (?P<k>[\\w.]+)\\)\\) \\{\\s*(?P<v2>@IDENT@) = (?P<y>[^;{}\\n]+);\\s*if \\(!\\((?P=v2) >= 0\\.0f\\)\\) \\{\\s*(?P=v2) = -(?P=v2);\\s*\\}\\s*(?P=fl) = (?P=f);\\s*if \\(!\\((?P=v2) > (?P=k)\\)\\) \\{\\s*(?P<v3>@IDENT@) = (?P<z>[^;{}\\n]+);\\s*if \\(!\\((?P=v3) >= 0\\.0f\\)\\) \\{\\s*if \\(-(?P=v3) > (?P=k)\\) \\{\\s*(?P=fl) = (?P=f);\\s*goto (?P<l1>@IDENT@);\\s*\\}\\s*goto (?P<l2>@IDENT@);\\s*\\}\\s*if \\(!\\((?P=v3) > (?P=k)\\)\\) \\{\\s*(?P<cnt>[^;{}\\n]+);\\s*\\} else \\{\\s*goto (?P=l1);\\s*\\}\\s*\\} else \\{\\s*goto (?P=l1);\\s*\\}\\s*\\} else \\{\\s*(?P=l1):\\s*if \\((?P=fl) != 0\\) \\{(?P<s1>@BODY@)\\}(?P<rest>[^{}]*?)(?P=l2):\\s*(?P=cnt);\\s*\\}",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\bgoto (?:{l1}|{l2});"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v1",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{lead}if (((({x}) >= 0.0f) ? ({x}) : -({x})) > {k} || ((({y}) >= 0.0f) ? ({y}) : -({y})) > {k} || ((({z}) >= 0.0f) ? ({z}) : -({z})) > {k}) {\n{lead}    if ({f}) {{s1}}{rest}{lead}}\n{lead}{cnt};",
+      "drop_unused": [
+        "v1",
+        "v2",
+        "v3",
+        "fl"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_abs_over_limit_ladder_or_test"
+  }
+}
