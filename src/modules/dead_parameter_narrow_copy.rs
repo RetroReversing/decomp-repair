@@ -1,9 +1,12 @@
 //! Rust-only repair: a narrow local first assigned after a parameter's last read is that parameter, retyped.
 //!
 //! KMC GCC 2.7.2 keeps the copy in the parameter's register. An N64 sound setter: 130 -> 120.
+//! agbcc does too: a local of its own shares the shift temporary's register, a dead parameter does not (a GBA
+//! distance test: 10 -> 0).
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
+use crate::pyre::Regex;
 
 type Text = Vec<char>;
 
@@ -13,7 +16,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     needs: &["source", "name"],
     order: 197,
     lanes: &["draft", "beam", "local"],
-    archs: &["mips"],
+    archs: &["mips", "arm"],
     directives: false,
     sdk: false,
 };
@@ -37,7 +40,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         for piece in re(r"(?:s32|u32|s16|u16|s8|u8|int) ([A-Za-z_]\w*)\s*(?=[,)])").find_all(&cs(&list)) {
             let chars = cs(&list);
             let parameter: String = chars[piece[2].unwrap()..piece[3].unwrap()].iter().collect();
-            if !re(&format!(r"(?<![\w.>]){parameter}\b")).find_all(&body[first..]).is_empty() {
+            let read = re(&format!(r"(?<![\w.>]){parameter}\b"));
+            if !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
             let mut child = source.to_vec();
@@ -51,6 +55,25 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     }
     out.truncate(16);
     out
+}
+
+/// A loop around `at` that also reads the parameter earlier reads it again after the local is assigned.
+fn in_a_loop_with(body: &[char], at: usize, read: &Regex) -> bool {
+    let header = re(r"(?<!\w)(?:do|(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))\s*$");
+    let mut open = vec![];
+    for (i, &c) in body[..at].iter().enumerate() {
+        match c {
+            '{' => open.push(i),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open.into_iter().any(|brace| {
+        let Some(found) = header.find_all(&body[..brace]).last().and_then(|m| m[0]) else { return false };
+        !read.find_all(&body[found..at]).is_empty()
+    })
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -69,5 +92,25 @@ mod tests {
     fn the_parameter_holds_the_copy() {
         let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"));
         assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(s32 a, s16 b) {\n\n    g(a + b);\n    b = a;\n    h(b);\n}\n"), "{}", out.len());
+    }
+
+    /// The GBA case the arm lane takes: the second narrowed difference is the dead `u16` parameter.
+    #[test]
+    fn a_dead_u16_parameter_takes_the_narrowed_difference() {
+        assert!(REPAIR_META.archs.contains(&"arm"));
+        let source = "s32 f(s16 *p, u16 a, u16 b) {\n    s32 d;\n    u16 x;\n    u16 y;\n\n    d = p[0] - a;\n    x = (u16) d;\n    d = p[1] - b;\n    y = (u16) d;\n    return (x * x) + (y * y);\n}\n";
+        let want = "s32 f(s16 *p, u16 a, u16 b) {\n    s32 d;\n    u16 x;\n\n    d = p[0] - a;\n    x = (u16) d;\n    d = p[1] - b;\n    b = (u16) d;\n    return (x * x) + (b * b);\n}\n";
+        let out = variants(&cs(source), &cs("f"));
+        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == want), "{}", out.len());
+    }
+
+    #[test]
+    fn a_parameter_still_read_is_left_alone() {
+        let later = "s32 f(s32 b) {\n    u16 y;\n\n    y = g();\n    return y + b;\n}\n";
+        assert!(variants(&cs(later), &cs("f")).is_empty());
+        for head in ["for (i = 0; i < n(i); i++) {", "while (g()) {", "do {"] {
+            let looped = format!("void f(s32 b) {{\n    u16 y;\n\n    {head}\n        h(b);\n        y = g();\n        h(y);\n    }}\n}}\n");
+            assert!(variants(&cs(&looped), &cs("f")).is_empty(), "{head}");
+        }
     }
 }
