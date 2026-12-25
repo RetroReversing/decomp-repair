@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "thumb_header_then_parameter_walked",
+  "description": "A function that reads a word of a header and then walks the bytes behind it, drafted with a cursor local (`total = 0; count = *(s32 *)((u8 *)arg0 + 4); p = (u8 *)arg0 + 8;`, `arg0` read nowhere else): the parameter itself was the cursor and the header a pointer copied from it before the step (`hdr = (s32 *)arg0; total = 0; arg0 += 8; count = *(s32 *)((u8 *)hdr + 4);`). With a cursor local cse reads the header through the incoming register; the target has the copy `adds r3, r5, #0; ldr r3, [r3, #4]` after `adds r5, r0, #0`, which the assembly guard asks for. A GBA cartridge's unpacker of size-prefixed blocks, camelot-gcc (GCC 2.96): 1535 -> 710 alone, 835 -> 0 after thumb_goto_final_return_copied.",
+  "families": [
+    "thumb_header_then_parameter_walked"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<zero>@IDENT@ = 0;[ \\t]*\\n[ \\t]*)?(?P<n>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P=p)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(void|u8) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b|\\b{q}[ \\t]*="
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<w>r[4-7]), r[0-3], #0x0$[\\s\\S]*?\\nadds (?P<h>r[0-7]), (?P=w), #0x0\\nldr (?P=h), \\[(?P=h), #"
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "declare": "u8 *__header_{p};",
+      "replace": "{lead}__header_{p} = {p};\n{lead}{zero}{p} += {k};\n{lead}{n} = *({t} *)(__header_{p} + {off});"
+    },
+    {
+      "match": "\\b(?P<c>@IDENT@)\\b",
+      "nearest": "^[ \\t]*{c}[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<from>@IDENT@)[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*\\b(?P=from)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{from}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bvoid[ \\t]*\\*[ \\t]*(?P<v>@SAME:p@)\\b",
+      "replace": "u8 *{v}"
+    }
+  ],
+  "children": {
+    "all": "thumb_header_then_parameter_walked"
+  }
+}
