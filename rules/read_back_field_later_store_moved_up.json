@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "read_back_field_later_store_moved_up",
+  "description": "A field stored from a local and read back from memory in the target right after (`swc1 $f6, 0x18($a1); lwc1 $f0, 0x18($a1)`), where the draft's next read of the field takes the stored register: `M2C_FIELD(p, f32 *, 0x18) = t; .. v = M2C_FIELD(p, f32 *, 0xC) / M2C_FIELD(p, f32 *, 0x18); .. M2C_FIELD(p, f32 *, 0x1C) = M2C_FIELD(p, f32 *, 0x10) * 3.0f * t / M2C_FIELD(p, f32 *, 0xC);`. GCC 2.7.2's cse forwards a stored value to the next read of the same field only while no other store comes between, so the source had an independent store there: the first later store through the same pointer that reads the local `t` and not the field, moved up to right after the field's store. The statements passed are plain ones (no block, branch or label), none of them names the moved store's offset or assigns the local, and one of them reads the field. The library only proposes: the rule does not check that the passed statements leave alone what else the moved store reads. statement_slide and diff_guided_store_slide move a statement 4 and 8 places at most and saw no row for a missing load. Case: an 80-instruction N64 float leaf that fills a record (KMC GCC 2.7.2 -O2), the store moved up 7 statements: 2985 -> 1645 from the request's source, and 2895 -> 0 as the last move.",
+  "families": [
+    "read_back_field_later_store_moved_up"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "sw",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<st>M2C_FIELD\\((?P<b>@IDENT@), [^,()]+, (?P<o>0x[0-9A-Fa-f]+)\\) = (?P<t>@IDENT@);[ \\t]*\\n)(?P<gap>(?:(?!\\b(?:if|for|while|do|goto|return|switch|case|default)\\b|\\b(?P=t) ?[-+*/]?=(?!=))[^{}])*?M2C_FIELD\\((?P=b), [^,()]+, (?P=o)\\)(?! ?=(?!=))(?:(?!\\b(?:if|for|while|do|goto|return|switch|case|default)\\b|\\b(?P=t) ?[-+*/]?=(?!=))[^{}])*?)(?P<mv>^[ \\t]*M2C_FIELD\\((?P=b), [^,()]+, (?P<o2>0x[0-9A-Fa-f]+)\\) = (?:(?!, (?P=o)\\))[^;\\n])*\\b(?P=t)\\b(?:(?!, (?P=o)\\))[^;\\n])*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^s(?:wc1|w|h|b) \\$\\w+, {o}\\((?P<r>\\$\\w+)\\)\\nl(?:wc1|w|hu?|bu?) \\$\\w+, {o}\\((?P=r)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "gap",
+            "word": "{o2}"
+          }
+        }
+      ],
+      "replace": "{st}{mv}{gap}"
+    }
+  ],
+  "children": {
+    "all": "read_back_field_later_store_moved_up"
+  }
+}
