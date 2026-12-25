@@ -12,6 +12,8 @@ pub struct Access {
     pub ty: Option<Ty>,
     /// For each term of `rest`, the first value past its index's range when known.
     pub trips: Vec<Option<i64>>,
+    /// Only stored to: the target's `sb` doesn't say whether the byte is signed.
+    pub stored: bool,
 }
 
 /// A base whose accesses are written through a type of its own.
@@ -101,6 +103,7 @@ struct Acc {
     /// Coefficients (sizes), largest first, with the passes of the index when known.
     k: Vec<(i64, Option<i64>)>,
     ty: Option<Ty>,
+    stored: bool,
 }
 
 pub struct Maker<'a> {
@@ -140,7 +143,7 @@ impl<'a> Maker<'a> {
         }
         k.sort_by_key(|x| -x.0);
         k.dedup_by_key(|x| x.0);
-        Acc { low, c: a.rest.c + shift, k, ty: a.ty.clone() }
+        Acc { low, c: a.rest.c + shift, k, ty: a.ty.clone(), stored: a.stored }
     }
 
     fn size(&self, t: &Ty) -> i64 {
@@ -150,10 +153,14 @@ impl<'a> Maker<'a> {
     /// The type that most accesses of one place use.
     fn scalar(&self, v: &[&Acc]) -> Option<Ty> {
         let mut n: Vec<(usize, Ty)> = vec![];
+        let read = v.iter().any(|a| a.ty.is_some() && !a.stored);
         for a in v {
             let Some(t) = &a.ty else { continue };
             let mut t = t.clone();
             t.quals.clear();
+            if !read && t == Ty::of("s8") {
+                t.base = "u8".into();
+            }
             match n.iter_mut().find(|x| x.1 == t) {
                 Some(x) => x.0 += 1,
                 None => n.push((1, t)),
@@ -167,6 +174,9 @@ impl<'a> Maker<'a> {
     fn build(&mut self, accs: &[Acc], extent: Option<i64>, name: &str) -> Option<Ty> {
         self.left = self.left.checked_sub(accs.len())?;
         let mut accs = accs.to_vec();
+        // the address of a row that starts on a member of its own isn't a row there: the row's members say where
+        let own: Vec<_> = accs.iter().filter(|a| a.ty.is_some() && a.k.is_empty()).map(|a| a.low).collect();
+        accs.retain(|a| a.ty.is_some() || !a.k.first().map_or(false, |k| own.iter().any(|x| (a.low..a.low + k.0).contains(x))));
         accs.sort_by_key(|a| (a.low, -a.k.first().map_or(0, |k| k.0)));
         let end = |s: &Self, a: &Acc| a.low + a.ty.as_ref().map_or(1, |t| s.size(t));
         if accs.iter().any(|a| a.low < 0 || extent.map_or(false, |x| end(self, a) > x)) {

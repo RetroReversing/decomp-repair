@@ -175,10 +175,13 @@ struct Finder<'a> {
     counters: &'a BTreeSet<String>,
     trips: BTreeMap<String, i64>,
     out: Vec<Access>,
+    /// The expression looked at is what `=` stores to.
+    stored: bool,
 }
 
 impl Finder<'_> {
     fn expr(&mut self, e: &E) {
+        let stored = std::mem::take(&mut self.stored);
         // a constant only one of the signed and unsigned types holds says which the member is
         if let E::Asg("=", a, v) = e {
             if let (Some((l, ty)), E::Num(v, _)) = (self.cx.address(a), &**v) {
@@ -192,7 +195,7 @@ impl Finder<'_> {
                 if let (Some((base, rest)), true) = (split(&l, self.cx, self.counters), !to.is_empty() && ty.ptr == 0) {
                     let trips = rest.t.iter().map(|_| None).collect::<Vec<_>>();
                     for _ in 0..6 {
-                        self.out.push(Access { base: base.clone(), rest: rest.clone(), ty: Some(Ty::of(to)), trips: trips.clone() });
+                        self.out.push(Access { base: base.clone(), rest: rest.clone(), ty: Some(Ty::of(to)), trips: trips.clone(), stored: false });
                     }
                 }
             }
@@ -217,14 +220,16 @@ impl Finder<'_> {
                         self.expr(&base);
                     }
                     let trips = rest.t.iter().map(|(a, _)| if let E::Id(n) = a { self.trips.get(n).copied() } else { None }).collect();
-                    self.out.push(Access { base, rest, ty, trips });
+                    self.out.push(Access { base, rest, ty, trips, stored });
                     return;
                 }
             }
         }
-        for k in kids(e) {
+        for (n, k) in kids(e).into_iter().enumerate() {
+            self.stored = n == 0 && matches!(e, E::Asg("=", ..));
             self.expr(k);
         }
+        self.stored = false;
     }
     fn list(&mut self, body: &[S]) {
         for s in body {
@@ -350,10 +355,19 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                             }
                             if own_reads == all && !matches!(b[j], S::For(..) | S::Loop(_) | S::While(..) | S::Do(..) | S::Decl(_)) {
                                 let others: Vec<bool> = own(&b[j]).iter().map(|e| pure_but_last(e, &n)).collect();
-                                let same = narrow_kept(&v, &n, cx);
+                                let word = |t: Option<Ty>| t.map_or(false, |t| t.ptr > 0 || t.dims.is_empty() && matches!(t.base.as_str(), "s32" | "u32"));
+                                let masked = matches!(&v, E::Bin("&", ..)) && !matches!(b[j], S::If(..));
+                                // a byte read as the local's own type
+                                let retyped = match (&v, cx.ty(&v), cx.name_type(&n)) {
+                                    (E::Un("*", _) | E::Index(..) | E::Mem(..), Some(a), Some(t)) if !narrow_kept(&v, &n, cx) && !a.is_float() && !t.is_float() && a.ptr == 0 && t.ptr == 0 && a.dims.is_empty() && cx.unit.size(&a) == cx.unit.size(&t) && cx.unit.record(&a).is_none() => {
+                                        Some(un("*", cast(t.pointer(), un("&", v.clone()))))
+                                    }
+                                    _ => None,
+                                };
+                                let same = !masked && (narrow_kept(&v, &n, cx) || retyped.is_some() || cx.lin(&v).t.len() > 1 && word(cx.promoted(&v)) && word(cx.name_type(&n)));
                                 if (!call || others.iter().all(|x| *x)) && same && (pure_own(&b[j]) || all > 1 && step_pure(&b[j]) || !cx.loads(&v) || others.iter().all(|x| *x)) {
                                     let mut one = vec![shallow(&b[j])];
-                                    let by = v.clone();
+                                    let by = if let Some(r) = retyped { r } else if narrow_kept(&v, &n, cx) { v.clone() } else { as_type(cx, &n, &v) };
                                     map_body(&mut one, &mut |e| subst(e, &n, &by));
                                     put_shallow(&mut b[j], one.remove(0));
                                     done = true;
@@ -665,17 +679,9 @@ fn drop_unread(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
             e => kids(e).into_iter().for_each(|k| see(k, read)),
         }
     }
-    each_expr(body, &mut |e| {
-        // `each_expr` comes by every inner expression too: an assignment's own target isn't a read
-        if !matches!(e, E::Id(_)) {
-            for k in kids(e) {
-                if !matches!((e, k), (E::Asg("=", ..), E::Id(_))) {
-                    see(k, &mut read);
-                }
-            }
-            if let E::Asg("=", _, b) = e {
-                see(b, &mut read);
-            }
+    each(body, &mut |s| {
+        for e in own(s) {
+            see(e, &mut read);
         }
     });
     fn go(e: E, gone: &dyn Fn(&str) -> bool) -> E {
@@ -785,7 +791,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
     }
     let count = counters(&body);
-    let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![] };
+    let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
     found.list(&body);
     let acc = found.out;
     let places = p.places.clone();
