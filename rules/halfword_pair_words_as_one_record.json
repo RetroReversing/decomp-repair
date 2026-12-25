@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "id": "halfword_pair_words_as_one_record",
+  "description": "A function's first two word parameters that are read only by halves, `(u16) p`, `p << 16` and `p >> 16`, as the one record of four halfwords passed by value that they are: `s32 f(__HalfwordBox __box, ...)` with `__box.x0`, `.y0`, `.x1` and `.y1` (a box's two corners). The compiler copies such a record out of its registers as one doubleword, the high word first (`adds r5, r1, #0; adds r4, r0, #0`), where two words, or two records of a word each, are copied in order. Taken only when the target's prologue copies r1 before r0 and both words are unsigned and read by their high half, and dropped when any other use of either word is left. A caller passes the same two registers. With the draft's own copies of the parameters: `copied_halfword_pair_words_as_one_record`. Case: a 26-instruction box test in a GBA game, agbcc -mthumb-interwork -O2: 10 -> 0.",
+  "families": [
+    "halfword_pair_words_as_one_record"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*(?=@PARAM0@\\b)|\\([ \\t]*(?=@PARAM0@[ \\t]*&[ \\t]*0x[Ff]{4}[ \\t]*\\)))(?P<v>@PARAM0@)\\b(?:[ \\t]*&[ \\t]*0x[Ff]{4}[ \\t]*\\))?(?![ \\t]*(?:\\[|->|\\.|\\())",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "__box.x0",
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?<![-+*/%~!])(?<![-+*/%~!] )(?P<v>@PARAM0@)[ \\t]*<<[ \\t]*(?:0x10|16)\\b(?![ \\t]*[-+*/%])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "(u32) __box.x0 << 16",
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?<![-+*/%~!])(?<![-+*/%~!] )(?P<v>@PARAM0@)[ \\t]*>>[ \\t]*(?:0x10|16)\\b(?![ \\t]*[-+*/%])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "__box.y0",
+      "must_vanish": [
+        "v"
+      ],
+      "required": true
+    },
+    {
+      "match": "(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*(?=@PARAM1@\\b)|\\([ \\t]*(?=@PARAM1@[ \\t]*&[ \\t]*0x[Ff]{4}[ \\t]*\\)))(?P<v>@PARAM1@)\\b(?:[ \\t]*&[ \\t]*0x[Ff]{4}[ \\t]*\\))?(?![ \\t]*(?:\\[|->|\\.|\\())",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "__box.x1",
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?<![-+*/%~!])(?<![-+*/%~!] )(?P<v>@PARAM1@)[ \\t]*<<[ \\t]*(?:0x10|16)\\b(?![ \\t]*[-+*/%])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "(u32) __box.x1 << 16",
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?<![-+*/%~!])(?<![-+*/%~!] )(?P<v>@PARAM1@)[ \\t]*>>[ \\t]*(?:0x10|16)\\b(?![ \\t]*[-+*/%])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int|unsigned"
+          }
+        }
+      ],
+      "replace": "__box.y1",
+      "must_vanish": [
+        "v"
+      ],
+      "required": true
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "required": true,
+      "match": "\\b(?:u32|unsigned int|unsigned)[ \\t]+(?P<a>@PARAM0@)\\s*,\\s*(?:u32|unsigned int|unsigned)[ \\t]+(?P<b>@PARAM1@)(?=\\s*(?:,|$))",
+      "where": [
+        {
+          "asm_matches": "^push [^\\n]*(?:(?!\\nb|\\n(?:adds|movs?) \\w\\w?, r[01]\\b)[\\s\\S])*?\\n(?:adds r\\d, r1, #0(?:x0)?|mov \\w+, r1)\\n(?:adds r\\d, r0, #0(?:x0)?|mov \\w+, r0)$"
+        }
+      ],
+      "replace": "__HalfwordBox __box"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*__HalfwordBox\\b",
+    "text": "typedef struct { u16 x0, y0, x1, y1; } __HalfwordBox;\n"
+  },
+  "children": {
+    "all": "halfword_pair_words_as_one_record"
+  }
+}
