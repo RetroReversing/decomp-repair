@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "packed_high_half_top_bit_after_shift",
+  "description": "A 16-bit result taken from the high half of a word with its top bit set before the shift, `return (s32) (0x80000000 | x) >> 16;`, written with the halfword's own bit after it: `return (x >> 16) | 0x8000;`. SN GCC 2.8.1 folds the second into `lui 0x8000; or; sra` with the `or` operands the other way round (5 -> 0 on an N64 RGB555 blend, -O2 -mips3).",
+  "families": [
+    "packed_high_half_top_bit_after_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\breturn[ \\t]*\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*\\([ \\t]*(?:0x80000000[uU]?[ \\t]*\\|[ \\t]*(?P<x>@IDENT@)|(?P<y>@IDENT@)[ \\t]*\\|[ \\t]*0x80000000[uU]?)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:16|0x10)[ \\t]*;",
+      "replace": "return ({x}{y} >> 16) | 0x8000;"
+    }
+  ],
+  "children": {
+    "all": "packed_high_half_top_bit_after_shift"
+  }
+}

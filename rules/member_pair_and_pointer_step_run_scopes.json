@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "member_pair_and_pointer_step_run_scopes",
+  "description": "Two member stores in a row that read the same members through a walking pointer (`d.x = p->x + t->x; d.y = p->y + t->y;`) and that pointer's step `p++;` further down, each in a `do { } while (0)` of its own, as macros leave them. Each scope alone keeps the wrong saved register: the weights of both decide which of the pointer and its offset copy GCC allocates first (475 -> 45 with the pair alone, 0 with both, on an N64 sprite list drawer, SN GCC 2.8.1 -O2).",
+  "families": [
+    "member_pair_and_pointer_step_run_scopes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<d>@IDENT@)(?P<o>\\.|->)(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)->(?P=m)(?P<a>[^;{}\\n]*);[ \\t]*\\n[ \\t]*(?P=d)(?P=o)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P=n)(?P<b>[^;{}\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}do {\n{i}    {d}{o}{m} = {p}->{m}{a};\n{i}    {d}{o}{n} = {p}->{n}{b};\n{i}} while (0);",
+      "required": true
+    },
+    {
+      "match": "^(?P<j>[ \\t]*)@SAME:p@\\+\\+[ \\t]*;",
+      "replace": "{j}do { {same:p}++; } while (0);",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "member_pair_and_pointer_step_run_scopes"
+  }
+}
