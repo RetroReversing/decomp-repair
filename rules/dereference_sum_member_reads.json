@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "dereference_sum_member_reads",
+  "description": "The bare word dereferences of a sum that starts with an ordinary term, `p->a + *q + *r`, written as reads of a one-member record, `((__repair_word *) q)->v`, in every such sum at once and one at a time. IDO -O2 moves the last bare dereference of an addition chain to the front (one `lw` out of place and the `addu` order with it); a member read keeps the written order. The words read are the same. A sum of dereferences alone is left as written (rewriting those too scored worse). Case: an N64 1030-instruction function, IDO 5.3 -O2 -mips2: two sums of output parameters, 343 -> 0 (one of them alone 47).",
+  "families": [
+    "dereference_sum_member_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sum>[^;{}=\\n]+=[ \\t]*(?![ \\t*(])(?=[^;{}\\n]*\\+[ \\t]*\\*[ \\t]*@IDENT@)[^;{}\\n]+);",
+      "replace": "{lead}{sum};",
+      "substitute": [
+        {
+          "group": "sum",
+          "match": "(?<=[+=])(?P<gap>[ \\t]*)\\*[ \\t]*(?P<p>@IDENT@)(?![\\w\\[(.>-])",
+          "replace": "{gap}((__repair_word *) {p})->v"
+        }
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*__repair_word[ \\t]*;",
+    "text": "typedef struct { int v; } __repair_word;\n"
+  },
+  "children": {
+    "all": "dereference_sum_member_reads",
+    "each": {
+      "family": "dereference_sum_member_reads",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

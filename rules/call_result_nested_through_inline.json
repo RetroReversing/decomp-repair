@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "call_result_nested_through_inline",
+  "description": "`p = get(K); if (use(p) ..)` written with the call nested as the argument, through an inline wrapper with a one-shot loop: `inline T *__repair_nest_get(void) { do { return get(K); } while (0); }`. In uopt a variable passed straight to a call can no longer take $v1 ($v1 carries no argument), so a shared compiler temporary (a vtable pointer, an inline `this`) that sat in $v1 moves to the target's $a3, and the extra copy leaves no instruction. A plain wrapper is copy-propagated away. C++ only (NCC). Case: a 1548-instruction N64 function, IDO 7.1 NCC front end with the IDO 5.3 back end -O2 -mips2: 350 -> 0.",
+  "families": [
+    "call_result_nested_through_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\);[ \\t]*\\n(?P<head>[ \\t]*(?:if[ \\t]*\\([ \\t(]*(?:!)?)?@IDENT@\\()(?P=p)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>\\w+ \\*+)"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "declare_above": "inline {type_of:t}__repair_nest_{f}(void) { do { return {f}({args}); } while (0); };",
+      "replace": "{head}__repair_nest_{f}()"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_result_nested_through_inline",
+      "max": 16,
+      "when_sites_over": 0
+    }
+  }
+}
