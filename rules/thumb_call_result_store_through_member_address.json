@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_store_through_member_address",
+  "description": "A call's result stored in a member far inside a record reached through a global pointer, `x = (*(Game **)0x03001C3C)->id = f(n);` (or the M2C_FIELD spelling), when the target works out the member's address before the call and stores through it afterwards (`adds r4, r4, r3; bl f; ...; str r5, [r4]`): the address goes into a pointer local set just before, `__member_at = &...->id; x = *__member_at = f(n);`. GCC expands the call of a plain assignment first and builds the address after it. The counterpart of thumb_call_result_store_through_address_local, which takes a fixed RAM address only. Case: a GBA cheat cartridge's connect reply (GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 1600 -> 0 with this step alone.",
+  "families": [
+    "thumb_call_result_store_through_member_address",
+    "thumb_call_result_store_through_member_address_one"
+  ],
+  "archs": ["arm"],
+  "order": 64,
+  "gate": [{"asm_has": ["bl"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<keep>(?:@IDENT@[ \\t]*=[ \\t]*)?)(?P<lv>\\(\\*\\([^()=;\\n]{1,60}\\)[ \\t]*0x0[23][0-9A-Fa-f]{6}\\)->@IDENT@|M2C_FIELD\\(\\*\\([^()=;\\n]{1,60}\\)[ \\t]*0x0[23][0-9A-Fa-f]{6},[^()=;\\n]{1,60}\\))[ \\t]*=[ \\t]*(?P<call>(?P<f>@IDENT@)@PARENS@)[ \\t]*;",
+      "where": [
+        {"asm_matches": "^adds r4, r4, r\\d\\nbl {f}\\n(?:adds r\\d, r0, #0x0+\\n)?str r\\d, \\[r4, #0x0+\\]$"}
+      ],
+      "declare": "s32 *__member_at_{f};",
+      "replace": "{lead}__member_at_{f} = (s32 *)&{lv};\n{lead}{keep}*__member_at_{f} = {call};"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_result_store_through_member_address",
+    "each": {"family": "thumb_call_result_store_through_member_address_one", "when_sites_over": 1, "max": 8}
+  }
+}
