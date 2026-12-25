@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_reread_field_guard_fallthrough",
+  "description": "A guard that leaves, `if (p->used == 0xFFFF) { fail(..); return 0; }`, and then a call that reads the same member again: the target compares the first load and copies it for the call (`ldrh r3, [r5, #0x1c]; cmp r3, r2; beq; adds r1, r3, #0`), ours loads it twice. GCC's cse follows a jump's fall-through path only, and there the first load is known, so the rest of the function goes inside `if (p->used != 0xFFFF) { ... }` with the leaving arm after it. A local for the member is no substitute: it takes the argument's register at once and moves the schedule round the call (260 -> 1125 under GCC 3.0). A GBA save-file eraser (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 200 -> 0.",
+  "families": [
+    "thumb_reread_field_guard_fallthrough"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^(?P<lead> {4}|\\t)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@->@IDENT@)[ \\t]*==[ \\t]*(?P<k>\\w+)[ \\t]*\\)[ \\t]*\\{(?P<arm>[^{}]*\\b(?:return\\b[^;{}]*|goto[ \\t]+\\w+[ \\t]*);)\\s*\\}(?P<rest>[ \\t]*\\n[^;{}]*\\([^;{}]*(?P=x)\\b[^;{}]*;[\\s\\S]*\\breturn\\b[^;{}]*;)(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}if ({x} != {k}) {{rest}\n{lead}}{arm}"
+    }
+  ],
+  "children": {
+    "all": "thumb_reread_field_guard_fallthrough"
+  }
+}
