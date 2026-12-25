@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_positive_result_work_after_error_return",
+  "description": "`if (n > 0) { ..; return K; } report(n); return E;` written with the failure first, `if (n <= 0) { report(n); return E; } ..; return K;`. The branches come out the same, but GCC 3.0's cse follows the fall-through of the test only when the work is its arm, so with the failure first a member offset too large for an immediate (`movs r3, #0x98; lsls r3, r3, #1`) is built again in the work instead of being taken from the register the call's arguments left it in. GBA text editor key handler (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi), 358 instructions, 2185 -> 0 (two instructions short, so everything after moves). guard_return_inverted_tail_arm is the MIPS form for work wrapped in a second test.",
+  "families": [
+    "thumb_positive_result_work_after_error_return"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ble"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{(?P<work>@BODY@\\n[ \\t]*return\\b[^;{}\\n]*;)\\s*\\}[ \\t]*\\n(?P<err>[ \\t]*@IDENT@[ \\t]*\\([^{}]*?;[ \\t]*\\n[ \\t]*return\\b[^;{}\\n]*;)",
+      "replace": "{lead}if ({n} <= 0) {\n{err}\n{lead}}{work}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_positive_result_work_after_error_return"
+  }
+}
