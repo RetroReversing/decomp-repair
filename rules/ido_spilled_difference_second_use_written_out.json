@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "ido_spilled_difference_second_use_written_out",
+  "description": "A difference of two float parameters that m2c names and the code reads twice, once in a sum of products and once more after calls or tests (`sp60 = z1 - z0; d = .. + (sp60 * n.z); .. (sp60 * t) + z0`), written out at both reads and its local dropped, one difference a child, the last named. IDO -O2 shares the subtraction either way, but the shared value's frame word is then a temporary's, below the locals, where the target has it, and not a declared local's among them. On another draft of the game 2038 -> 1628. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 138 -> 140, for the frame order after it.",
+  "families": [
+    "ido_spilled_difference_second_use_written_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>\\w+) = (?P<a>@IDENT@) - (?P<b>@IDENT@);\\n(?=[^{}]*\\((?P=v) \\* )(?=(?:(?!\\b(?P=v)\\b)[^\\0])*\\b(?P=v)\\b(?:(?!\\b(?P=v)\\b)[^\\0])*\\b(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[^\\0])*\\b(?P=v)\\b))(?![^\\0]*^[ \\t]*(?:(?P=a)|(?P=b)) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "({a} - {b})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_spilled_difference_second_use_written_out"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_float_member_and_parameter_spills_read_in_place",
+  "description": "The frame words m2c copies a float parameter or a record's float member to and reads later (`sp48 = arg0; sp4C = sp88.x; .. x1 - sp48; .. dx * sp4C`), read as the parameter or the member they copy, all in one child. They are where IDO -O2 keeps a value it holds in a register across other code, not locals of the source. Only a word set once, at the function's own level, from something not set again after it. m2c_spill_slot_copies_read_as_source needs a word that holds two values. On another draft of the game alone it went 821 -> 1210. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 8624 -> 8624, for the steps after it.",
+  "families": [
+    "m2c_float_member_and_parameter_spills_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<v>sp[0-9A-F]+) = (?P<w>arg\\d+|sp[0-9A-F]+\\.\\w+);[ \\t]*\\n(?=[^\\0]*\\b(?P=v)\\b)(?![^\\0]*^[ \\t]*(?:(?P=v)|(?P=w)) [-+*/]?= )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v} [-+*/]?= "
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "{w}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_member_and_parameter_spills_read_in_place"
+  }
+}

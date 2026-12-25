@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "f32_triple_local_record",
-  "description": "Every `f32 spNN[3]` local written as the record it was: `f32 sp44[3]; .. sp44[1] = y; f(sp44, &sp44[2]);` becomes `RuleFloatTriple sp44; .. sp44.y = y; f(&sp44, &sp44.z);`, all such locals in one child. stack_run_array makes the arrays from m2c's neighbouring `f32 spNN` scalars, and IDO -O2 gives an array's elements other float registers than a record's members: with nothing else changed every `$fN` from the first two loads on differs. A local indexed by anything but 0, 1 or 2, or under `sizeof`, stays an array, and then no child is made. The declarations keep their order; ido_sp_declaration_order puts them in descending order. Case: a 130-instruction N64 look-at frame builder (ido-5.3 -O2 -mips2 -G 0), 314 -> 17 in one child, then 0 with ido_sp_declaration_order.",
+  "description": "Every `f32 spNN[3]` local written as the record it was: `f32 sp44[3]; .. sp44[1] = y; f(sp44, &sp44[2]);` becomes `RuleFloatTriple sp44; .. sp44.y = y; f(&sp44, &sp44.z);`, all such locals in one child. stack_run_array makes the arrays from m2c's neighbouring `f32 spNN` scalars, and IDO -O2 gives an array's elements other float registers than a record's members: with nothing else changed every `$fN` from the first two loads on differs. A local indexed by anything but 0, 1 or 2, or under `sizeof`, stays an array, and then no child is made. The declarations keep their order; ido_sp_declaration_order puts them in descending order. Case: a 130-instruction N64 look-at frame builder (ido-5.3 -O2 -mips2 -G 0), 314 -> 17 in one child, then 0 with ido_sp_declaration_order. Also reads `m2c_passed_vector_unset_words`' subscripts, `sp88[(0x8C - 0x88) / 4]`.",
   "families": [
     "f32_triple_local_record"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)f32 (?P<v>sp[0-9A-F]+)\\[3\\];(?![\\s\\S]*\\b(?P=v)\\[(?!\\s*[012]\\s*\\]))(?![\\s\\S]*\\bsizeof\\s*\\(\\s*(?P=v)\\b)",
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<v>sp[0-9A-F]+)\\[3\\];(?![\\s\\S]*\\b(?P=v)\\[(?!\\s*(?:[012]|\\(0x[0-9A-F]+ - 0x[0-9A-F]+\\) / 4)\\s*\\]))(?![\\s\\S]*\\bsizeof\\s*\\(\\s*(?P=v)\\b)",
       "required": true,
       "replace": "{lead}RuleFloatTriple {v};"
     },
@@ -47,6 +47,36 @@
             "group": "v",
             "type": "f32 \\[3\\]"
           }
+        }
+      ],
+      "replace": "{v}.z"
+    },
+    {
+      "match": "\\b(?P<v>sp[0-9A-F]+)\\[\\(0x(?P<a>[0-9A-F]+) - 0x(?P<b>[0-9A-F]+)\\) / 4\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[3\\]"
+          }
+        },
+        {
+          "number_holds": "hex(a) - hex(b) == 4"
+        }
+      ],
+      "replace": "{v}.y"
+    },
+    {
+      "match": "\\b(?P<v>sp[0-9A-F]+)\\[\\(0x(?P<a>[0-9A-F]+) - 0x(?P<b>[0-9A-F]+)\\) / 4\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[3\\]"
+          }
+        },
+        {
+          "number_holds": "hex(a) - hex(b) == 8"
         }
       ],
       "replace": "{v}.z"

@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "ido_branch_reciprocal_shares_quotient_local",
+  "description": "A reciprocal that scales a few floats in one block (`k = 1.0f / s; a *= k; b *= k; ..`) and a quotient taken later at the function's own level (`t = n / d;`), which m2c gives two names, as one local. Their lives never meet, so the code is the same, but IDO -O2 gives every declared local a word of the frame whether it is stored or not, and the second name moves the homes round it. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 140 -> 85.",
+  "families": [
+    "ido_branch_reciprocal_shares_quotient_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>@IDENT@) = 1\\.0f / (?P<s>[\\w.]+);\\n(?=[^{}]*? \\*= (?P=k);\\n[ \\t]*\\}\\n(?![^\\0]*\\b(?P=k)\\b)[^\\0]*?^[ \\t]*(?P<t>\\w+) = \\w+ / \\w+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t}\\b(?!;)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{t} = 1.0f / {s};\n",
+      "drop_unused": [
+        "k"
+      ],
+      "must_vanish": [
+        "k"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{k}\\b",
+          "replace": "{t}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_branch_reciprocal_shares_quotient_local"
+  }
+}

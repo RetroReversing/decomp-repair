@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_rows_read_by_subscript",
+  "description": "The halfwords m2c reads through a row pointer it named, `temp_v0 = arg6 + (arg7 * 0x10); .. M2C_FIELD(temp_v0, s16 *, 2)`, as members of the table's row, `((s16 (*)[8]) arg6)[arg7][1]`, and the pointer's declaration dropped; every row in one child. IDO -O2 shares the row's address by itself, as a temporary with the base first in its sum (`addu $v0, $a3, $t2`) and no word of the frame, and it loads the row's members together. Only a pointer set once from a base and an index that are not set later, and only when every read of it becomes a subscript. m2c_row_pointer_every_use_subscript writes the row itself, which does not compile under M2C_FIELD's halfword casts with nine reads of three rows. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 18591 -> 11363.",
+  "families": [
+    "m2c_halfword_rows_read_by_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<p>temp_\\w+), (?P<u>[su])16 \\*, (?P<o>0x[0-9A-F]+|\\d+)\\)",
+      "nearest": "^[ \\t]*{p} = (?P<b>[A-Za-z_]\\w*) \\+ \\((?P<i>[A-Za-z_]\\w*) \\* (?P<k>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "number_holds": "k / 2 * 2 == k && o / 2 * 2 == o && o < k"
+        }
+      ],
+      "replace": "(({u}16 (*)[{=k / 2}]) {b})[{i}][{=o / 2}]",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<p>temp_\\w+) = (?P<b>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* (?:0x[0-9A-F]+|\\d+)\\);[ \\t]*\\n(?=[^\\0]*M2C_FIELD\\((?P=p), [su]16 \\*, )(?![^\\0]*\\b(?:(?P=p)|(?P=b)|(?P=i)) = )",
+      "replace": "",
+      "required": true,
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_rows_read_by_subscript"
+  }
+}

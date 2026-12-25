@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_passed_vector_unset_words",
-  "description": "A three-float frame vector a callee fills through its address, which m2c splits into the first element (`f32 sp84; .. f(&sp84, ..); .. x + sp84`) and two stack words it never sets (`s32 sp88; s32 sp8C; .. y + sp88; z + sp8C`), as one `f32 sp84[3];` passed by name, the reads its elements. As drafted the two ints are converted (`cvt.s.w`), where the target loads all three with lwc1. m2c_unset_words_inside_float_matrix does it for a matrix's translation row, m2c_passed_float_triple_frame_vector for three floats the function sets. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 2432 -> 1609 in this step.",
+  "description": "A three-float frame vector a callee fills through its address, which m2c splits into the first element (`f32 sp84; .. f(&sp84, ..); .. x + sp84`) and two stack words it never sets (`s32 sp88; s32 sp8C; .. y + sp88; z + sp8C`), as one `f32 sp84[3];` passed by name, the reads its elements. As drafted the two ints are converted (`cvt.s.w`), where the target loads all three with lwc1. m2c_unset_words_inside_float_matrix does it for a matrix's translation row, m2c_passed_float_triple_frame_vector for three floats the function sets. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 2432 -> 1609 in this step. Also where a later `sp88 == 0.0f` tests a word (a comparison is not a store): a 401-instruction N64 segment-against-triangle test, 19062 -> 0 by library steps.",
   "families": [
     "m2c_passed_vector_unset_words"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^[ \\t]*s32 sp(?P<y>[0-9A-F]+);[ \\t]*\\n[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32) sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)(?=[\\s\\S]*(?<![&\\w])sp(?P=lo)\\b(?!;))",
+      "match": "^[ \\t]*s32 sp(?P<y>[0-9A-F]+);[ \\t]*\\n[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32) sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)(?=[\\s\\S]*(?<![&\\w])sp(?P=lo)\\b(?!;))(?![\\s\\S]*^[ \\t]*sp(?P=lo) =(?!=))",
       "where": [
         {
           "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{lo}$"
@@ -24,7 +24,7 @@
         },
         {
           "body_through": {
-            "lacks": "\\bsp(?:{y}|{z}) ="
+            "lacks": "\\bsp(?:{y}|{z}) =(?!=)"
           }
         }
       ],
@@ -37,7 +37,7 @@
       "required": true
     },
     {
-      "match": "(?<![&\\w])sp(?P<r0>@SAME:lo@)\\b(?!;)",
+      "match": "(?<![&\\w])(?<!f32 )(?<!M2C_UNK )sp(?P<r0>@SAME:lo@)\\b",
       "replace": "sp{r0}[0]"
     },
     {
