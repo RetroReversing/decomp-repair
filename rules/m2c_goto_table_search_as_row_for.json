@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_goto_table_search_as_row_for",
-  "description": "m2c's goto search through a global table of records with a stepped cursor, `if (N > 0) { c = T; loop: if ((x != F(c, 0x2C)) || ..) { i += 1; c += 0x30; if (i < N) { goto loop; } } }`, written `for (i = 0; i < N; i++) { if (!(..)) { break; } }` on `T[i]`, the table declared a pointer to a union row of that size, and `(N * 0x30) + T` written `&T[N]`. guarded_goto_word_compare_for_break takes two word cursors, not a table's records. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "description": "m2c's goto search through a global table of records with a stepped cursor, `if (N > 0) { c = T; loop: if ((x != F(c, 0x2C)) || ..) { i += 1; c += 0x30; if (i < N) { goto loop; } } }`, written `for (i = 0; i < N; i++) { if (!(..)) { break; } }` on `T[i]`, the table declared a pointer to a union row of that size, and `(N * 0x30) + T` written `&T[N]`. guarded_goto_word_compare_for_break takes two word cursors, not a table's records. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps. A member the test reads twice through one temporary set under the label (`loop: t = F(c, 0x2C); if ((x != t) || .. || (z != t))`) is written at both reads (a sibling loader, 549 instructions).",
   "families": [
     "m2c_goto_table_search_as_row_for"
   ],
@@ -31,6 +31,31 @@
           "group": "t",
           "match": "M2C_FIELD\\({c}, (?P<ty>\\w+) \\*, (?P<o>(?:0x[0-9A-F]+|\\d+))\\)",
           "replace": "M2C_FIELD(&{g}[{i}], {ty} *, {o})"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<n>\\w+) > 0\\) \\{\\n[ \\t]*(?P<c>var_\\w+) = (?P<g>\\w+);\\n(?P<lab>\\w+):\\n[ \\t]*(?P<m>temp_\\w+) = M2C_FIELD\\((?P=c), (?P<mt>\\w+) \\*, (?P<mo>(?:0x[0-9A-F]+|\\d+))\\);\\n[ \\t]*if (?P<t>@PARENS@) \\{\\n[ \\t]*(?P<i>var_\\w+) \\+= 1;\\n[ \\t]*(?P=c) \\+= (?P<k>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{l}    if (!{t}) {\n{l}        break;\n{l}    }\n{l}}\n",
+      "drop_unused": [
+        "c",
+        "m"
+      ],
+      "must_vanish": [
+        "c",
+        "m"
+      ],
+      "substitute": [
+        {
+          "group": "t",
+          "match": "M2C_FIELD\\({c}, (?P<ty>\\w+) \\*, (?P<o>(?:0x[0-9A-F]+|\\d+))\\)",
+          "replace": "M2C_FIELD(&{g}[{i}], {ty} *, {o})",
+          "optional": true
+        },
+        {
+          "group": "t",
+          "match": "\\b{m}\\b",
+          "replace": "M2C_FIELD(&{g}[{i}], {mt} *, {mo})"
         }
       ]
     },

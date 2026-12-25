@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_float_literal_local_products",
+  "description": "A float constant m2c keeps in a local because the target loads it once above a loop (`t = 0.0039215f; .. x * t`), read only as a product's last operand, written as the literal at each product. IDO hoists the constant by itself; the local is a value of its own that changes the order the products are scheduled in. Case: an N64 chunk parser, 549 instructions (ido-5.3 -O2 -mips2), whose m2c draft goes 14106 -> 0 in a fixed order with m2c_goto_table_search_as_row_for, m2c_walk_cursors_as_row_subscripts and their siblings; 5469 without this step.",
+  "families": [
+    "m2c_float_literal_local_products"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<k>-?\\d+\\.\\d+f);\\n",
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\* {t}\\b",
+          "replace": "* {k}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_literal_local_products"
+  }
+}

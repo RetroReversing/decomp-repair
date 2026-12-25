@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_spilled_result_one_name",
-  "description": "A call's result that m2c gives a temporary, a copy for the register and a name for its spill slot (`t = f(..); v = t; if (..) { sp = v; .. v = sp; } g = v;`, or `t = f(..); sp = t; .. sp = t;`), under the slot's name alone. IDO -O2 spills one value there. m2c_slot_copy_temp_fold takes the simple copy; this one the copies made again further on. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "description": "A call's result that m2c gives a temporary, a copy for the register and a name for its spill slot (`t = f(..); v = t; if (..) { sp = v; .. v = sp; } g = v;`, or `t = f(..); sp = t; .. sp = t;`), under the slot's name alone. IDO -O2 spills one value there. m2c_slot_copy_temp_fold takes the simple copy; this one the copies made again further on. Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps. A temporary whose later uses start other slots' cursors (`sp48 = t + 4;`) goes the same way, so the cursors are sums of the slot m2c_walk_cursors_as_row_subscripts asks for.",
   "families": [
     "m2c_spilled_result_one_name"
   ],
@@ -42,7 +42,7 @@
       ]
     },
     {
-      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<c>\\w+\\([^;\\n]*\\));\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?=[\\s\\S]*?^[ \\t]*(?P=s) = (?P=t);\\n)",
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<c>\\w+\\([^;\\n]*\\));\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?=[\\s\\S]*?^[ \\t]*(?:(?P=s) = (?P=t)|sp[0-9A-F]+ = (?P=t)(?: \\+ (?:0x[0-9A-F]+|\\d+))?);\\n)",
       "replace": "{l}{s} = {c};\n",
       "drop_unused": [
         "t"
@@ -54,7 +54,8 @@
         {
           "region": "after",
           "match": "^[ \\t]*{s} = {t};\\n",
-          "replace": ""
+          "replace": "",
+          "optional": true
         },
         {
           "region": "after",
