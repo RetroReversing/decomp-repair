@@ -151,9 +151,131 @@ fn top_tested_ranges(part: &View) -> Vec<(usize, usize, usize)> {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let mut out = text_order(source, name);
+    for child in flow_merges(source, name) {
+        if !out.iter().any(|(_, t)| *t == child) {
+            out.push((FAMILY.to_string(), child));
+        }
+    }
+    out
+}
+
+/// The merges the text's order shows, and the goto functions' pairs: what the repairs that build on a merge start from.
+pub fn text_order(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut out = merges(source, name);
     out.extend(suffix_pairs_together(source, name).map(|child| (FAMILY.to_string(), child)));
     out.extend(goto_pairs(source, name).into_iter().map(|child| (FAMILY.to_string(), child)));
+    out
+}
+
+const FLOW_CANDIDATES: usize = 24;
+const FLOW_SINGLES: usize = 4;
+const FLOW_PAIRS: usize = 8;
+const FLOW_TRIPLES: usize = 8;
+
+/// Merges decided by following the values along the paths, not by the text's order, and several of them in one child.
+/// A value only the conditions of an `if` ladder read can share the variable its arms set, though the two lives overlap
+/// in the text. And a float merge alone often moves nothing, or makes it worse, where two of them (two sqrt lengths into
+/// the limit, an error term into the stiffness) or three locals in one (a denominator and both arms' lengths) are what
+/// the target's register allocation asks for (KMC GCC 2.7.2: the shared variable is one global pseudo).
+fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let declaration = re(r"(?<=[\n;{])[ \t]*((?:register[ \t]+)?(?:s8|u8|s16|u16|s32|u32|int|f32|f64|float|double))[ \t]+([A-Za-z_]\w*)[ \t]*;[ \t]*\n");
+    struct Local {
+        kind: Text,
+        name: Text,
+        decl: (usize, usize),
+        first: usize,
+        last: usize,
+    }
+    let mut locals: Vec<Local> = vec![];
+    let mut decls: Vec<Decl> = vec![];
+    for m in finditer(&declaration, &part.clean, part.opening + 1, part.end) {
+        let (kind, local) = (group(&part.clean, &m, 1).to_vec(), group(&part.clean, &m, 2).to_vec());
+        let mention = re(&format!(r"(?<![\w.>]){}\b", esc(&local)));
+        let uses: Vec<usize> = finditer(&mention, &part.clean, m[1].unwrap(), part.end).iter().map(|u| u[0].unwrap()).collect();
+        let written = uses.first().is_some_and(|&at| re(r"\w+\s*=(?!=)").match_at(&part.clean, at).is_some());
+        if written && !address_taken(part.body(), &local) {
+            let end = m[5].unwrap() + part.clean[m[5].unwrap()..].iter().position(|&c| c == ';').unwrap() + 1;
+            decls.push(Decl { start: m[2].unwrap(), end, type_span: span(&m, 1), name_span: span(&m, 2) });
+            locals.push(Local { kind, name: local, decl: span(&m, 0), first: uses[0], last: *uses.last().unwrap() });
+        }
+    }
+    if locals.len() < 2 {
+        return vec![];
+    }
+    let Some(flow) = analyze(source, name, Some(&decls), false) else { return vec![] };
+    let count = locals.len();
+    let mut free = vec![vec![false; count]; count];
+    // (gap between the two lives in the text, the earlier declared, the later declared)
+    let mut candidates: Vec<(usize, usize, usize)> = vec![];
+    for i in 0..count {
+        for j in i + 1..count {
+            let (a, b) = (&locals[i], &locals[j]);
+            if a.kind == b.kind && !interfere(&flow, &a.name, &b.name) {
+                free[i][j] = true;
+                free[j][i] = true;
+                candidates.push((b.first.saturating_sub(a.last).max(a.first.saturating_sub(b.last)), i, j));
+            }
+        }
+    }
+    candidates.sort();
+    // Every local of a group is written as its first declared one.
+    let child = |groups: &[Vec<usize>]| -> Text {
+        let mut edits: Vec<Edit> = vec![];
+        for members in groups {
+            let keep = *members.iter().min().unwrap();
+            for &gone in members.iter().filter(|&&k| k != keep) {
+                let local = &locals[gone];
+                edits.push((local.decl.0, local.decl.1, vec![]));
+                for u in finditer(&re(&format!(r"(?<![\w.>]){}\b", esc(&local.name))), &part.clean, local.decl.1, part.end) {
+                    edits.push((u[0].unwrap(), u[1].unwrap(), locals[keep].name.clone()));
+                }
+            }
+        }
+        edits.sort_by_key(|e| e.0);
+        apply(source, &edits)
+    };
+    // Alone, only where the lives overlap in the text: the text-order merges above have the others.
+    let mut out: Vec<Text> = candidates.iter().filter(|c| c.0 == 0).take(FLOW_SINGLES).map(|&(_, i, j)| child(&[vec![i, j]])).collect();
+    // Several at once only for float locals: that is where one merge alone was measured to lead nowhere, and every
+    // integer pair would double what the module offers over the functions that have nothing to gain from it.
+    let float = |k: usize| matches!(locals[k].kind.iter().collect::<String>().trim_start_matches("register").trim(), "f32" | "f64" | "float" | "double");
+    let top: Vec<(usize, usize, usize)> = candidates.into_iter().filter(|c| float(c.1)).take(FLOW_CANDIDATES).collect();
+    // Two locals one function fills (`len = sqrtf(..)` in one arm, `f = sqrtf(..)` in another) are what a programmer
+    // wrote one variable for, however far apart: groups with such a pair come first, as the caps cut by rank.
+    let call: Vec<Option<Text>> = locals
+        .iter()
+        .map(|l| {
+            let filled = re(&format!(r"(?<![\w.>]){}\s*=\s*([A-Za-z_]\w*)\s*\(", esc(&l.name)));
+            finditer(&filled, &part.clean, part.opening + 1, part.end).first().map(|m| group(&part.clean, m, 1).to_vec())
+        })
+        .collect();
+    let unlike = |members: &[usize]| !members.iter().enumerate().any(|(n, &p)| call[p].is_some() && members[n + 1..].iter().any(|&q| call[p] == call[q]));
+    let mut pairs: Vec<((bool, usize), Vec<Vec<usize>>)> = vec![];
+    let mut triples: Vec<((bool, usize), Vec<usize>)> = vec![];
+    for (x, &(_, a, b)) in top.iter().enumerate() {
+        for (y, &(_, c, d)) in top.iter().enumerate().skip(x + 1) {
+            let shared = [c, d].iter().filter(|&&k| k == a || k == b).count();
+            if shared == 0 {
+                pairs.push(((unlike(&[a, b]) && unlike(&[c, d]), x + y), vec![vec![a, b], vec![c, d]]));
+                continue;
+            }
+            let mut members = vec![a, b, c, d];
+            members.sort();
+            members.dedup();
+            if members.len() == 3
+                && members.iter().all(|&p| members.iter().all(|&q| p == q || free[p][q]))
+                && !triples.iter().any(|(_, m)| *m == members)
+            {
+                triples.push(((unlike(&members), x + y), members));
+            }
+        }
+    }
+    pairs.sort();
+    triples.sort();
+    out.extend(pairs.iter().take(FLOW_PAIRS).map(|(_, g)| child(g)));
+    out.extend(triples.iter().take(FLOW_TRIPLES).map(|(_, m)| child(std::slice::from_ref(m))));
     out
 }
 
@@ -474,4 +596,41 @@ mod goto_pair_tests {
         let got: Vec<String> = variants(&src.chars().collect::<Vec<_>>(), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
         assert!(got.iter().any(|c| c.contains("register u32 cnt;\n    register u8 *ref;\n\n") && c.contains("cnt = cnt & 0x1F;")), "{got:#?}");
     }
+}
+
+#[cfg(test)]
+mod flow_merge_tests {
+    use super::*;
+
+    fn kids(src: &str) -> Vec<String> {
+        flow_merges(&cs(src), &['f']).iter().map(|c| c.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_tested_value_shares_the_variable_the_ladder_sets() {
+        let src = "void f(f32 x, s32 g) {\n    s32 temp;\n    s32 pick;\n\n    temp = (s32)(x * 180.0f);\n    if (g != 0) {\n        pick = 4;\n    } else if (temp >= 0x95) {\n        pick = 0;\n    } else {\n        pick = (temp < 0x31) | 2;\n    }\n    use(pick);\n}\n";
+        let got = kids(src);
+        assert!(got.iter().any(|c| !c.contains("pick") && c.contains("temp = (temp < 0x31) | 2;")), "{got:#?}");
+        // read after the ladder too, the tested value needs a variable of its own
+        assert!(kids(&src.replace("use(pick);", "use(pick);\n    use(temp);")).is_empty());
+    }
+
+    #[test]
+    fn two_merges_and_three_locals_in_one_come_as_one_child() {
+        let src = "void f(f32 x) {\n    f32 a;\n    f32 b;\n    f32 c;\n    f32 d;\n\n    a = x + 1.0f;\n    out(a);\n    b = x + 2.0f;\n    out(b);\n    c = x + 3.0f;\n    out(c);\n    d = x + 4.0f;\n    out(d);\n}\n";
+        let got = kids(src);
+        assert!(got.iter().any(|c| c.contains("a = x + 2.0f;") && c.contains("c = x + 4.0f;")), "{got:#?}");
+        assert!(got.iter().any(|c| c.contains("a = x + 2.0f;") && c.contains("a = x + 3.0f;") && c.contains("d = x + 4.0f;")), "{got:#?}");
+    }
+
+    #[test]
+    fn locals_one_call_fills_come_first_among_the_groups_and_integers_merge_one_at_a_time() {
+        let src = "void f(f32 x) {\n    f32 a;\n    f32 len;\n    f32 b;\n    f32 g;\n    f32 h;\n    f32 n;\n\n    a = x + 1.0f;\n    out(a);\n    len = sqrtf(x);\n    out(len);\n    b = x + 2.0f;\n    out(b);\n    g = x + 3.0f;\n    out(g);\n    h = x + 4.0f;\n    out(h);\n    n = sqrtf(a);\n    out(n);\n}\n";
+        let got = kids(src);
+        // the two lengths are the farthest apart, and still make it under the cap
+        assert!(got.iter().any(|c| c.contains("len = sqrtf(a);")), "{got:#?}");
+        let ints = src.replace("f32 ", "s32 ").replace("void f(s32 x)", "void f(f32 x)");
+        assert!(kids(&ints).iter().all(|c| c.matches("    s32 ").count() == 5));
+    }
+
 }
