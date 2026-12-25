@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_float_member_temp_reread",
-  "description": "m2c's temporary for a float member of a record, `temp_a = p->up.z; .. p->pt.z = p->pos.z + temp_a;`, written as the member at every use and the local dropped. m2c names the value the compiler loaded once for several statements; as a local it is loaded where m2c put it, above stores the source had before it. Taken only when nothing between the load and a use writes that member (or its whole record), stores through another pointer or an index, or calls or loops, and no use of the local is left. A 356-instruction N64 f64 contact step (SN GCC 2.8.1 -O2 -mfp32): 1390 -> 785 after sunk_vector_z_update_back, which comes first (alone from the draft it is worse, 3365 -> 4490).",
+  "description": "m2c's temporary for a float member of a record, `temp_a = p->up.z; .. p->pt.z = p->pos.z + temp_a;`, written as the member at every use and the local dropped. m2c names the value the compiler loaded once for several statements; as a local it is loaded where m2c put it, above stores the source had before it. Taken only when nothing between the load and a use writes that member (or its whole record), stores through another pointer or an index, or calls or loops, and no use of the local is left. A 356-instruction N64 f64 contact step (SN GCC 2.8.1 -O2 -mfp32): 1390 -> 785 after sunk_vector_z_update_back, which comes first (alone from the draft it is worse, 3365 -> 4490). The member may still be spelled `M2C_FIELD(p, f32 *, 0x44)`: without that the temporaries of `t = M2C_FIELD(..); a = t - K; b = t + K;` stay in m2c's draft of a 337-instruction N64 target reticle update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), where they put the frame and the float constants out of place (5586 -> 0 as the last step on the record spelling).",
   "families": [
     "m2c_float_member_temp_reread"
   ],
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^[ \\t]*(?P<t>temp_\\w+)[ \\t]*=(?!=)[ \\t]*(?P<e>(?P<b>@IDENT@)->(?P<m0>\\w+)(?:\\.\\w+)?)[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?(?:\\b(?!(?:if|return|sizeof)\\b)@IDENT@[ \\t]*\\(|\\b(?:for|while|do|goto|case)\\b|^[ \\t]*\\*|^[ \\t]*(?P=e)[ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=)|^[ \\t]*(?P=b)->(?P=m0)[ \\t]*=(?!=)|^[ \\t]*(?!(?P=b)->)\\w+->[^;\\n=]*=(?!=)|^[^;\\n=]*\\][^;\\n=]*=(?!=))[\\s\\S]*\\b(?P=t)\\b)",
+      "match": "^[ \\t]*(?P<t>temp_\\w+)[ \\t]*=(?!=)[ \\t]*(?P<e>(?P<b>@IDENT@)->(?P<m0>\\w+)(?:\\.\\w+)?|M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-F]+\\))[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*?(?:\\b(?!(?:if|return|sizeof)\\b)@IDENT@[ \\t]*\\(|\\b(?:for|while|do|goto|case)\\b|^[ \\t]*\\*|^[ \\t]*(?P=e)[ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=)|^[ \\t]*(?P=b)->(?P=m0)[ \\t]*=(?!=)|^[ \\t]*(?!(?P=b)->)\\w+->[^;\\n=]*=(?!=)|^[^;\\n=]*\\][^;\\n=]*=(?!=))[\\s\\S]*\\b(?P=t)\\b)",
       "where": [
         {
           "declared_as": {
@@ -38,7 +38,7 @@
     },
     {
       "match": "(?<![\\w.>&])(?P<t>temp_\\w+)\\b(?![ \\t]*(?:[-+*/|&^]?=(?!=)|\\+\\+|--|\\())",
-      "nearest": "^[ \\t]*{t}[ \\t]*=(?!=)[ \\t]*(?P<e>(?P<b>@IDENT@)->(?P<m0>\\w+)(?:\\.\\w+)?)[ \\t]*;(?![\\s\\S]*?(?:\\b(?!(?:if|return|sizeof)\\b)@IDENT@[ \\t]*\\(|\\b(?:for|while|do|goto|case)\\b|^[ \\t]*\\*|^[ \\t]*(?P=e)[ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=)|^[ \\t]*(?P=b)->(?P=m0)[ \\t]*=(?!=)|^[ \\t]*(?!(?P=b)->)\\w+->[^;\\n=]*=(?!=)|^[^;\\n=]*\\][^;\\n=]*=(?!=)))",
+      "nearest": "^[ \\t]*{t}[ \\t]*=(?!=)[ \\t]*(?P<e>(?P<b>@IDENT@)->(?P<m0>\\w+)(?:\\.\\w+)?|M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x)?[0-9A-F]+\\))[ \\t]*;(?![\\s\\S]*?(?:\\b(?!(?:if|return|sizeof)\\b)@IDENT@[ \\t]*\\(|\\b(?:for|while|do|goto|case)\\b|^[ \\t]*\\*|^[ \\t]*(?P=e)[ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=)|^[ \\t]*(?P=b)->(?P=m0)[ \\t]*=(?!=)|^[ \\t]*(?!(?P=b)->)\\w+->[^;\\n=]*=(?!=)|^[^;\\n=]*\\][^;\\n=]*=(?!=)))",
       "where": [
         {
           "declared_as": {

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ido_clamp_bound_and_step_float_locals",
+  "description": "Two float constants written in place that were locals of the source: the step of two sum and difference pairs, `a = x - K; b = x + K; c = y - K; d = y + K;`, and the bound of a clamp, `if (v < L) { v = L; }`. IDO -O2 generates the same instructions either way, but each local takes a frame word, so the frame comes out 8 bytes short. The rule names both, `__step = K;` before the pairs and `__bound = L;` before the clamp. Taken only where the target holds the step in one register for the subtractions and the addition, and moves the bound from the register it compared. Declaration order (ido_sp_declaration_order) may have to follow. Case: a 337-instruction N64 target reticle update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 100 -> 26, then 0 with ido_sp_declaration_order.",
+  "families": [
+    "ido_clamp_bound_and_step_float_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>[^;=\\n]+ = (?P<x>[^;=\\n]+?)) - (?P<k>\\d+\\.\\d+f);\\n(?P<b>[ \\t]*[^;=\\n]+ = (?P=x)) \\+ (?P=k);\\n(?P<c>[ \\t]*[^;=\\n]+ = (?P<y>[^;=\\n]+?)) - (?P=k);\\n(?P<e>[ \\t]*[^;=\\n]+ = (?P=y)) \\+ (?P=k);",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s \\$f\\w+, \\$f\\w+, (?P<r>\\$f\\w+)\\n[^j]*?add\\.s \\$f\\w+, \\$f\\w+, (?P=r)\\n[^j]*?sub\\.s \\$f\\w+, \\$f\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{l}__step = {k};\n{l}{a} - __step;\n{b} + __step;\n{c} - __step;\n{e} + __step;",
+      "declare": "f32 __step;"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)if \\((?P<v>@IDENT@) (?P<op>[<>]) (?P<k2>\\d+\\.\\d+f)\\) \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P=v) = (?P=k2);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^c\\.lt\\.s \\$f\\w+, (?P<q>\\$f\\w+)\\n[^j]*?mov\\.s \\$f\\w+, (?P=q)$"
+        }
+      ],
+      "replace": "{l2}__bound = {k2};\n{l2}if ({v} {op} __bound) {\n{in}{v} = __bound;",
+      "declare": "f32 __bound;"
+    }
+  ],
+  "children": {
+    "all": "ido_clamp_bound_and_step_float_locals"
+  }
+}

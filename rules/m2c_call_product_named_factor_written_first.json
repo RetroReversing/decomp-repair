@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_call_product_named_factor_written_first",
+  "description": "A sum with a product of two calls' results that m2c takes apart, because the target makes the second factor's call first: `t = f(b); x = (f32) ((g(a) * p->k * t) + m[12]);`. The source had the first call as the first factor and the rest in parentheses, after the element it is added to: `x = m[12] + (f(b) * (g(a) * p->k));`. IDO -O2 calls in written order, keeps f's result in a saved float register and multiplies by it last (`mov.s $fs0, $fv0; jal g; mul.s $ft3, $fv0, $ft2; mul.s $ft0, $ft3, $fs0`); a named result takes a frame word of its own. A later `x = (f32) ((g(a) * p->k) + m[14]);` on the same array is turned round with it. Taken only where the target has those two calls and two products. Case: a 337-instruction N64 target reticle update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 2515 -> 1845 alone, 1072 -> 0 as the last step.",
+  "families": [
+    "m2c_call_product_named_factor_written_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<f>(?P<fn>@IDENT@)@PARENS@);[ \\t]*\\n[ \\t]*(?P<d>[^;=\\n]+) = \\(f32\\) \\(\\((?P<g>(?P<gn>@IDENT@)@PARENS@) \\* (?P<k>@IDENT@@PARENS@|@IDENT@(?:->@IDENT@|\\[\\d+\\])?) \\* (?P=t)\\) \\+ (?P<b>@IDENT@)\\[(?P<i>\\d+)\\]\\);",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32 \\[\\d+\\]"
+          }
+        },
+        {
+          "asm_matches": "^jal {fn}\\n[^j]*?mov\\.s (?P<s>\\$fs\\d+), \\$fv0\\n[^j]*?jal {gn}\\n[^j]*?mul\\.s (?P<a>\\$f\\w+), \\$fv0, \\$f\\w+\\n[^j]*?mul\\.s \\$f\\w+, (?P=a), (?P=s)$"
+        }
+      ],
+      "replace": "{l}{d} = {b}[{i}] + ({f} * ({g} * {k}));",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "= \\(f32\\) \\(\\((?P<g2>@IDENT@@PARENS@ \\* (?:@IDENT@@PARENS@|@IDENT@(?:->@IDENT@|\\[\\d+\\])?))\\) \\+ (?P<b2>@SAME:b@)\\[(?P<i2>\\d+)\\]\\);",
+      "companion": true,
+      "replace": "= {b2}[{i2}] + ({g2});"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_product_named_factor_written_first"
+  }
+}

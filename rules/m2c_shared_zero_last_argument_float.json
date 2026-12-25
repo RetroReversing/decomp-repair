@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_shared_zero_last_argument_float",
-  "description": "m2c's integer zero as the last argument of a call whose parameter is a float (`M2C_UNK f(s32, M2C_UNK, M2C_UNK); .. f(a, 0x55, 0);`): the parameter becomes `f32` and the argument `0.0f`. Taken only where the target copies a float register set to zero into that argument's register right before the call (`mtc1 $zero, $fs0; .. mfc1 $a2, $fs0; .. jal f`), which IDO does for a `0.0f` it shares with other uses; an integer zero is `or $a2, $zero, $zero`. The call and the prototype change together. float_argument_prototype reads nonzero bit patterns only. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared): 5594 -> 5334 from m2c draft, 360 -> 100 in the chain that reaches 0.",
+  "description": "m2c's integer zero as the last argument of a call whose parameter is a float (`M2C_UNK f(s32, M2C_UNK, M2C_UNK); .. f(a, 0x55, 0);`): the parameter becomes `f32` and the argument `0.0f`. Taken only where the target copies a float register set to zero into that argument's register right before the call (`mtc1 $zero, $fs0; .. mfc1 $a2, $fs0; .. jal f`), which IDO does for a `0.0f` it shares with other uses; an integer zero is `or $a2, $zero, $zero`. The call and the prototype change together. float_argument_prototype reads nonzero bit patterns only. The fourth argument may have stack arguments after it, `f(p, m, q, 0, 0.0f, 0, 0)` with `mfc1 $a3, $fs0`. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared): 5594 -> 5334 from m2c draft, 360 -> 100 in the chain that reaches 0. With the fourth argument followed by three more, four calls in a 337-instruction N64 target reticle update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared): 2515 -> 1715, 800 -> 0 as the last step.",
   "families": [
     "m2c_shared_zero_last_argument_float"
   ],
@@ -46,17 +46,17 @@
       "replace": "{d2}f32"
     },
     {
-      "match": "\\b(?P<f3>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<h3>(?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, )0\\);",
+      "match": "\\b(?P<f3>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<h3>(?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, (?:[^(),;{}\\n]|@PARENS@)+, )0(?P<r3>\\);|, )",
       "where": [
         {
           "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a3, (?P=z)\\n[^j]*?^jal {f3}$"
         }
       ],
-      "replace": "{f3}({h3}0.0f);"
+      "replace": "{f3}({h3}0.0f{r3}"
     },
     {
       "in": "declarations",
-      "match": "(?P<d3>(?<=[ \\t*])@SAME:f3@\\([^,;()]+, [^,;()]+, [^,;()]+, )(?:M2C_UNK|s32)(?=\\)[ \\t]*;)",
+      "match": "(?P<d3>(?<=[ \\t*])@SAME:f3@\\([^,;()]+, [^,;()]+, [^,;()]+, )(?:M2C_UNK|s32)(?=\\)[ \\t]*;|, [^;()]*\\)[ \\t]*;)",
       "replace": "{d3}f32"
     }
   ],
