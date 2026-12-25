@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_float_words_zero_and_literals_one_callee",
+  "description": "A callee whose known prototype takes words and that the target gives floats, in both of m2c's spellings: `f(p, M2C_BITWISE(s32, x), M2C_BITWISE(s32, y), 0);` in one call (or a bit pattern last, `0xC0000000`) and bit patterns, `f(q, 0x45098000, 0x43160000, -0x3FC00000);`, in another. The three parameters become `f32`, the floats are passed as they are, the zero as `0.0f` and the patterns as the literals they are, all in one child: M2C_BITWISE is a cast, so the draft converts the values, and a prototype changed for one call only makes the other convert its words. Taken only where the target copies a float register into $a3 for the call. m2c_bitwise_float_call_arguments wants M2C_BITWISE to the last argument, and float_argument_prototype retypes only the parameters every call passes a pattern for. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 1922 -> 1281 from m2c's draft.",
+  "families": [
+    "m2c_float_words_zero_and_literals_one_callee"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>(?:(?!M2C_BITWISE)[^;{}\\n])+?), M2C_BITWISE\\(s32, (?P<x>[^;{}\\n]+?)\\), M2C_BITWISE\\(s32, (?P<y>[^;{}\\n]+?)\\), 0(?:\\.0f)?\\);",
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$a3, \\$f\\w+\\n[^j]*?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({a}, {x}, {y}, 0.0f);"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<n>\\b@SAME:f@\\([^;()]*?), (?:s32|u32|int|M2C_UNK), (?:s32|u32|int|M2C_UNK), (?:s32|u32|int|M2C_UNK|f32)(?=\\)[ \\t]*;)",
+      "replace": "{n}, f32, f32, f32"
+    },
+    {
+      "companion": true,
+      "match": "\\b(?P<k>@SAME:f@)\\((?P<b>(?:(?!M2C_BITWISE)[^;{}\\n])+?), M2C_BITWISE\\(s32, (?P<x>[^;{}\\n]+?)\\), M2C_BITWISE\\(s32, (?P<y>[^;{}\\n]+?)\\), (?P<z>0x[0-9A-F]{8})\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a3, \\((?P<v2>{z}) >> 16\\)$"
+        }
+      ],
+      "replace": "{k}({b}, {x}, {y}, {asm:v2:f32});"
+    },
+    {
+      "companion": true,
+      "match": "\\b(?P<g>@SAME:f@)\\((?P<b>[^;{}(),\\n]+), (?P<w0>0x[0-9A-F]{8}), (?P<w1>0x[0-9A-F]{8}), -?\\w[\\w.]*\\);",
+      "where": [
+        {
+          "asm_matches": "\\((?P<v0>{w0}) >> 16\\)"
+        },
+        {
+          "asm_matches": "^lui \\$a2, \\((?P<v1>{w1}) >> 16\\)\\n[\\s\\S]{0,160}?^lui \\$a3, \\((?P<v2>0x[0-9A-F]{8}) >> 16\\)$"
+        }
+      ],
+      "replace": "{g}({b}, {asm:v0:f32}, {asm:v1:f32}, {asm:v2:f32});"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_words_zero_and_literals_one_callee"
+  }
+}
