@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "m2c_keyframe_rows_first_key_first",
+  "description": "Two rows of a table blended by two weights, as m2c writes them: `t = M2C_FIELD(p, s32 *, K); if ((t != 0) && (q != NULL)) { b = t + (j * S); a = t + (i * S); o[0] = (b[0] * w1) + (a[0] * w0); ..`, three or four components. The target adds the scaled index to the base (`addu $v1, $a0, $t8`), so the table is a pointer (`M2C_FIELD(p, u8 **, K)`) and is no local of its own; and IDO -O2 loads the second product's row first, so the source has the first row, `a`, set first and named first in each sum. The rows are two locals shared by every such block (one pair of frame words); a pointer read just before the test and tested again in the `else if` goes with the table's. All of it is one child: the exchange of the two sums or of the two addresses alone is worse. Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step 4035 -> 2845.",
+  "families": [
+    "m2c_keyframe_rows_first_key_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n[ \\t]*(?P<v>temp_\\w+) = (?P<ve>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, \\w+\\));\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>(?P=v)) != NULL\\)\\) \\{\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d3>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k3>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k3)\\) \\* (?P=wr)\\)\\);\\n(?P<c>[ \\t]*\\} else if \\()(?P=v)(?P<c2> != NULL\\) \\{\\n)",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({ve} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n{i}{d3} = (M2C_FIELD(__row_a, f32 *, {k3}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k3}) * {wq});\n{c}{ve}{c2}",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n[ \\t]*(?P<v>temp_\\w+) = (?P<ve>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, \\w+\\));\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>(?P=v)) != NULL\\)\\) \\{\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d3>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k3>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k3)\\) \\* (?P=wr)\\)\\);\\n(?P<c>[ \\t]*\\} else if \\()(?P=v)(?P<c2> != NULL\\) \\{\\n)",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({ve} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n{i}{d3} = (M2C_FIELD(__row_a, f32 *, {k3}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k3}) * {wq});\n{c}{ve}{c2}",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>@IDENT@) != NULL\\)\\) \\{\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d3>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k3>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k3)\\) \\* (?P=wr)\\)\\);\\n",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({g} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n{i}{d3} = (M2C_FIELD(__row_a, f32 *, {k3}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k3}) * {wq});\n",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>@IDENT@) != NULL\\)\\) \\{\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d3>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k3>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k3)\\) \\* (?P=wr)\\)\\);\\n",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({g} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n{i}{d3} = (M2C_FIELD(__row_a, f32 *, {k3}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k3}) * {wq});\n",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n[ \\t]*(?P<v>temp_\\w+) = (?P<ve>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, \\w+\\));\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>(?P=v)) != NULL\\)\\) \\{\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n(?![^\\n]*(?P=q))(?P<c>[ \\t]*\\} else if \\()(?P=v)(?P<c2> != NULL\\) \\{\\n)",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({ve} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n{c}{ve}{c2}",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n[ \\t]*(?P<v>temp_\\w+) = (?P<ve>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, \\w+\\));\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>(?P=v)) != NULL\\)\\) \\{\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n(?![^\\n]*(?P=q))(?P<c>[ \\t]*\\} else if \\()(?P=v)(?P<c2> != NULL\\) \\{\\n)",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({ve} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n{c}{ve}{c2}",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>@IDENT@) != NULL\\)\\) \\{\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n(?![^\\n]*(?P=q))",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({g} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<tb>temp_\\w+) = M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n(?P=l)if \\(\\((?P=tb) != 0\\) && \\((?P<g>@IDENT@) != NULL\\)\\) \\{\\n[ \\t]*(?P<r>temp_\\w+) = (?P=tb) \\+ \\((?P<ix>@IDENT@) \\* (?P<z>\\w+)\\);\\n[ \\t]*(?P<q>temp_\\w+) = (?P=tb) \\+ \\((?P<j>@IDENT@) \\* (?P=z)\\);\\n(?P<i>[ \\t]*)(?P<d0>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k0>\\w+)\\) \\* (?P<wq>@IDENT@)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k0)\\) \\* (?P<wr>@IDENT@)\\)\\);\\n[ \\t]*(?P<d1>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k1>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k1)\\) \\* (?P=wr)\\)\\);\\n[ \\t]*(?P<d2>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)) = (?:\\(f32\\) )?\\(\\(M2C_FIELD\\((?P=q), f32 \\*, (?P<k2>\\w+)\\) \\* (?P=wq)\\) \\+ \\(M2C_FIELD\\((?P=r), f32 \\*, (?P=k2)\\) \\* (?P=wr)\\)\\);\\n(?![^\\n]*(?P=q))",
+      "replace": "{l}if ((M2C_FIELD({t}, u8 **, {o}) != 0) && ({g} != NULL)) {\n{i}__row_a = M2C_FIELD({t}, u8 **, {o}) + ({ix} * {z});\n{i}__row_b = M2C_FIELD({t}, u8 **, {o}) + ({j} * {z});\n{i}{d0} = (M2C_FIELD(__row_a, f32 *, {k0}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k0}) * {wq});\n{i}{d1} = (M2C_FIELD(__row_a, f32 *, {k1}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k1}) * {wq});\n{i}{d2} = (M2C_FIELD(__row_a, f32 *, {k2}) * {wr}) + (M2C_FIELD(__row_b, f32 *, {k2}) * {wq});\n",
+      "declare": "u8 *__row_a, *__row_b;",
+      "must_vanish": [
+        "q",
+        "r",
+        "tb"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_keyframe_rows_first_key_first"
+  }
+}

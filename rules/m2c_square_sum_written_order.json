@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_square_sum_written_order",
+  "description": "The squared length of a vector's components with the last one's square in front, `f((d * d) + ((a * a) + (b * b) + (c * c)))`, m2c's reading of `add.s $f12, $f4, $f6`: IDO -O2 writes a sum's later operand first there, so the source has the four in order, `f((a * a) + (b * b) + (c * c) + (d * d))`. With three components too, `f((c * c) + ((a * a) + (b * b)))`. Only for different names, as the argument that ends a call's list, before the components' temporaries are written in place (m2c_member_read_temps_inlined, which needs this first). Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step is worth 270 at the end (the exact source with the last square first: 270).",
+  "families": [
+    "m2c_square_sum_written_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\w+\\()\\((?P<d>@IDENT@) \\* (?P=d)\\) \\+ \\(\\((?P<a>@IDENT@) \\* (?P=a)\\) \\+ \\((?P<b>@IDENT@) \\* (?P=b)\\) \\+ \\((?P<c>@IDENT@) \\* (?P=c)\\)\\)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{h}({a} * {a}) + ({b} * {b}) + ({c} * {c}) + ({d} * {d}))"
+    },
+    {
+      "match": "(?P<h>\\w+\\()\\((?P<c>@IDENT@) \\* (?P=c)\\) \\+ \\(\\((?P<a>@IDENT@) \\* (?P=a)\\) \\+ \\((?P<b>@IDENT@) \\* (?P=b)\\)\\)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{h}({a} * {a}) + ({b} * {b}) + ({c} * {c}))"
+    }
+  ],
+  "children": {
+    "all": "m2c_square_sum_written_order"
+  }
+}

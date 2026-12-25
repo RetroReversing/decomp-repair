@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_member_word_read_at_byte_index",
+  "description": "A byte table read as a word: m2c types the table's member `s32 *` and so the entry a word, `*(s32 *)(M2C_FIELD(p, s32 *, K) + i)`, also through a temporary tested first (`t = M2C_FIELD(p, s32 *, K); if (t != 0) { v = *(s32 *)(t + i);`). An index added unscaled whose sum the target loads with `lbu` is a byte's: `M2C_FIELD(p, u8 **, K)[i]`, and the member is read again in place of the temporary. The first form asks the target for the member's `lw`, the `addu` and the `lbu` of its sum in a row. halfword_scaled_word_read does the entry of two bytes. Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step 9883 -> 9483.",
+  "families": [
+    "m2c_member_word_read_at_byte_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\) \\+ (?P<i>@IDENT@)\\)(?!\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)\\naddu (?P<a>\\$\\w+), (?P=r), \\$\\w+\\nlbu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, u8 **, {k})[{i}]"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\);\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)\\b(?P=t)\\b(?P<m2> != 0\\) \\{\\n[ \\t]*@IDENT@ = )(?:\\(s32\\) )?\\*\\(s32 \\*\\)\\((?P=t) \\+ (?P<i>(?:\\(s32\\) )?@IDENT@)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:b [^\\n]*\\n)?lbu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{l}{mid}M2C_FIELD({p}, u8 **, {k}){m2}M2C_FIELD({p}, u8 **, {k})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_word_read_at_byte_index"
+  }
+}

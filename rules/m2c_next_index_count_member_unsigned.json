@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_next_index_count_member_unsigned",
+  "description": "The index after this one, held at the last entry: m2c's `n = M2C_FIELD(p, u16 *, K); .. x = i + 1; if (n == x) { j = n - 1; } else { j = x; }`. IDO -O2 names neither value, so both locals only cost frame words and an operand's place: the count is a record's member read at each use and the test is unsigned with the sum first, `if ((u32) (i + 1) == p->count)`; the signed test with the sum first is folded to `i == count - 1`, and the raw-offset read of the count compares the operands the other way round (`bne $v0, $t5` for `bne $t5, $v0`). Case: an N64 keyframe pose sampler (361 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft 10103 -> 0 by library steps alone; this step 230 -> 225, and the frame's two words.",
+  "families": [
+    "m2c_next_index_count_member_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>temp_\\w+) = M2C_FIELD\\((?P<p>@IDENT@), u16 \\*, (?P<k>\\w+)\\);\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>temp_\\w+) = (?P<i>@IDENT@) \\+ 1;\\n(?P=l)if \\(@SAME:n@ == (?P=x)\\) \\{\\n(?P<a>[ \\t]*)(?P<j>@IDENT@) = @SAME:n@ - 1;\\n(?P=l)\\} else \\{\\n[ \\t]*(?P=j) = (?P=x);\\n(?P=l)\\}\\n",
+      "replace": "{l}if ((u32) ({i} + 1) == ((CountAt{same:k} *) {same:p})->count) {\n{a}{j} = ((CountAt{same:k} *) {same:p})->count - 1;\n{l}} else {\n{a}{j} = {i} + 1;\n{l}}\n",
+      "must_vanish": [
+        "x"
+      ]
+    },
+    {
+      "match": "(?<!u16 )\\b@SAME:n@\\b",
+      "replace": "M2C_FIELD({same:p}, u16 *, {same:k})"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bCountAt{same:k}\\b",
+    "text": "typedef struct { u8 pad0[{same:k}]; u16 count; } CountAt{same:k};\n"
+  },
+  "children": {
+    "all": "m2c_next_index_count_member_unsigned",
+    "require_all_sites": true
+  }
+}
