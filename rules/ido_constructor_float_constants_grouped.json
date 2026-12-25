@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "ido_constructor_float_constants_grouped",
+  "description": "A constructor's constant field stores under IDO -O2, where two float constants held in locals are stored interleaved (`p->a = twelve; .. p->x = one; .. p->z = one; p->y = one; p->b = twelve;`) and the first of three colour channels (`(s16) (half * c255)`) stands apart from the other two: each constant's stores together, the pair where the first `one` stood, the triple after the plain stores, the three channels side by side, and the four constant locals written as literals, the channels' factor as `(0, 255.0f)` so it is not folded. That is the class's own field order; it gives uopt's constants their registers and as1 its order. Only stores through a field with no call and no field read between them move. The steps pay off only together: on a 74-instruction N64 sprite constructor under ido-7.1-ncc -O2 -mips2, 20 -> 0 (ido-7.1: 15); the moves without the literals 1275, the literals alone 20.",
+  "families": [
+    "ido_constructor_float_constants_grouped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[\\s\\S]*?= (?P<t>[A-Za-z_]\\w*);)(?=[\\s\\S]*?= (?!(?P=t)\\b)(?P<o>[A-Za-z_]\\w*);)(?=[\\s\\S]*?\\((?P<h>[A-Za-z_]\\w*) \\* (?P<c>[A-Za-z_]\\w*)\\))(?=[^{}]*?\\bf32 (?P=t) = (?P<tv>\\d+\\.\\d*[fF]);)(?=[^{}]*?\\bf32 (?P=o) = (?P<ov>\\d+\\.\\d*[fF]);)(?=[^{}]*?\\bf32 (?P=c) = (?P<cv>\\d+\\.\\d*[fF]);)(?=[^{}]*?\\bf32 (?P=h) = (?P<hv>\\d+\\.\\d*[fF]);)[ \\t]*f32 \\w+ = \\d+\\.\\d*[fF];\\n[ \\t]*f32 \\w+ = \\d+\\.\\d*[fF];\\n[ \\t]*f32 \\w+ = \\d+\\.\\d*[fF];\\n[ \\t]*f32 \\w+ = \\d+\\.\\d*[fF];\\n(?P<pre>(?:(?!\\b(?:(?P=t)|(?P=o)|(?P=c)|(?P=h))\\b)[\\s\\S])*?\\n)^(?P<a1>[ \\t]*[^;={}\\n]+= )(?P=t);\\n(?P<m1>(?:(?!\\b(?:(?P=t)|(?P=o)|(?P=c)|(?P=h))\\b|\\w\\(|->|[-+*/=(,] \\*\\(|\\(\\*\\()[^{}])*?)^(?P<b1>[ \\t]*[^;={}\\n]+= )(?P=o);\\n(?P<m2>(?:(?!\\b(?:(?P=t)|(?P=o)|(?P=c)|(?P=h))\\b|\\w\\(|->|[-+*/=(,] \\*\\(|\\(\\*\\()[^{}])*?)^(?P<k1>[ \\t]*[^;={}\\n]+= [()\\w]*\\()(?P=h) \\* (?P=c)(?P<z1>\\)+;\\n)(?P<m3>(?:(?!\\b(?:(?P=t)|(?P=o)|(?P=c)|(?P=h))\\b|\\w\\(|->|[-+*/=(,] \\*\\(|\\(\\*\\()[^{}])*?)^(?P<b2>[ \\t]*[^;={}\\n]+= )(?P=o);\\n^(?P<b3>[ \\t]*[^;={}\\n]+= )(?P=o);\\n^(?P<a2>[ \\t]*[^;={}\\n]+= )(?P=t);\\n(?P<k2>[ \\t]*[^;={}\\n]+= [()\\w]*\\(\\w+ \\* )(?P=c)(?P<z2>\\)+;\\n)(?P<k3>[ \\t]*[^;={}\\n]+= [()\\w]*\\(\\w+ \\* )(?P=c)(?P<z3>\\)+;\\n)(?P<m4>(?:(?!\\b(?:(?P=t)|(?P=o)|(?P=c)|(?P=h))\\b|\\w\\(|->|[-+*/=(,] \\*\\(|\\(\\*\\()[^{}])*?)^(?P<h2>[ \\t]*[^;={}\\n]+= )(?P=h);\\n(?![\\s\\S]*\\b(?:(?P=t)|(?P=o)|(?P=c)|(?P=h))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "o",
+              "c",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "c",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^swc1 (?P<r>\\$\\w+), [^\\n]+\\nswc1 (?P=r), [^\\n]+$"
+        }
+      ],
+      "replace": "{pre}{m1}{a2}{tv};\n{a1}{tv};\n{m2}{m3}{b2}{ov};\n{b3}{ov};\n{b1}{ov};\n{k1}{hv} * (0, {cv}){z1}{k2}(0, {cv}){z2}{k3}(0, {cv}){z3}{m4}{h2}{hv};\n"
+    }
+  ],
+  "children": {
+    "all": "ido_constructor_float_constants_grouped"
+  }
+}
