@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_word_pointer_field_byte_argument",
+  "description": "A byte offset m2c adds to a pointer member of unknown type in a call's first argument, `f(M2C_FIELD(arg0, M2C_UNK **, 0x14) + 0x6B8, ...)`: `M2C_UNK *` is a word pointer, so C scales the offset by four and the target adds the number itself (`lw $a0, 0x14($s0); addiu $a0, $a0, 0x6B8`). The member is read as an `s8 *`. word_pointer_member_byte_argument takes the same sum on a restored record's member. Case: a 199-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 158 -> 8.",
+  "families": [
+    "m2c_word_pointer_field_byte_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<fn>\\b(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\()M2C_FIELD\\((?P<b>@IDENT@), (?:M2C_UNK|M2C_UNK32|s32|u32|f32) \\*\\*, (?P<o>0x[0-9A-F]+)\\) \\+ (?P<k>0x[0-9A-F]+)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, {o}\\(\\$\\w+\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?addiu \\$a0, \\$a0, {k}$"
+        }
+      ],
+      "replace": "{fn}(void *) (M2C_FIELD({b}, s8 **, {o}) + {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_pointer_field_byte_argument"
+  }
+}
