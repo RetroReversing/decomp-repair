@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ido_far_float_member_compare_record",
+  "description": "A float at a far byte offset (0x8000 and up) that a condition compares and an arm sets to a literal, written `*(f32 *)(p + K)`, written for those two as the member of a record view of p, `((RecordAt_K *)p)->value`, while every other access (a trailing `+=` as `*(f32 *)(p + K) = *(f32 *)(p + K) + dt;`) stays raw. Raw everywhere, IDO -O2 merges the three accesses into one `ori/addu` base held in a register; the record accesses are another expression to it, so each builds its own address as the target does. Case: a 73-instruction N64 mode state (ido-7.1-ncc -O2 -mips2), 2225 with the store alone, 835 with the compare alone, 0 with both.",
+  "families": [
+    "ido_far_float_member_compare_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "\\*\\(f32 \\*\\)\\((?P<p>@IDENT@) \\+ (?P<k>0x(?:[89A-Fa-f][0-9A-Fa-f]{3}|[1-9A-Fa-f][0-9A-Fa-f]{4}))\\) (?P<rel>[<>]=?) ",
+      "replace": "((RecordAt_{k} *){p})->value {rel} "
+    },
+    {
+      "match": "\\*\\(f32 \\*\\)\\((?P<p>@SAME:p@) \\+ (?P<k>@SAME:k@)\\) = (?P<c>-?\\d+\\.\\d*f);",
+      "companion": true,
+      "replace": "((RecordAt_{k} *){p})->value = {c};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRecordAt_{same:k}\\b\\s*;",
+    "text": "typedef struct { u8 pad0[{same:k}]; f32 value; } RecordAt_{same:k};\n"
+  },
+  "children": {
+    "all": "ido_far_float_member_compare_record"
+  }
+}
