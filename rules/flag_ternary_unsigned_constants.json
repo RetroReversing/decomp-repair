@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "flag_ternary_unsigned_constants",
+  "description": "A tested flag written as a ternary of 1 and 0 (`if ((G == K) ? 1 : 0)`) takes unsigned constants: IDO -O2 shares a signed 1 with the one a neighbouring loop keeps in a saved register (move $v0, $s3), where the target loads its own (li $v0, 1).",
+  "families": [
+    "flag_ternary_unsigned_constants"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>\\bif\\s*\\(\\s*\\((?P<test>[^;{}?]+?)\\)\\s*\\?\\s*)1\\s*:\\s*0\\s*\\)",
+      "replace": "{head}1U : 0U)"
+    }
+  ],
+  "children": {
+    "all": "flag_ternary_unsigned_constants"
+  }
+}
