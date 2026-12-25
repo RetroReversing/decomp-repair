@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "tested_halfword_limit_pair_neighbour_read",
+  "description": "Two halfword limits side by side, each tested as a bound and its address passed by the overflow report its test guards, `if (n >= A) { check(n, \"..\", &A); return; } .. if (m >= B) { check(m, \"..\", &B); return; }`, where the target builds each address twice (`lhu $t0, %lo(A)($t0)`; `lui $a2; addiu $a2, $a2, %lo(A)`) and ours keeps `&A` for both. In the game they are members of one record of limits, whose member reads and member addresses are different expressions to IDO; without the record's own symbol the tests read each limit through its neighbour, `(&B)[-1]` and `(&A)[1]`, the same addresses. It guesses that B is the halfword right after A: the judge refuses the child when it is not. A one-member record, an array, a block-scope extern and a cast all compile like the plain name (915 each). tested_halfword_address_argument_second_name does one limit, through the address's automatic name, which a renamed listing no longer shows. Case: the pending-draw queue insert of an N64 flight game (302 instructions, ido-5.3 -O2 -mips2), 7690 -> 4630 on the way from m2c's draft to 0; with every other difference gone, 915 -> 0. No other stored draft of the game has the shape.",
+  "families": [
+    "tested_halfword_limit_pair_neighbour_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[\\s\\S]*?\\bif \\(+[^;{}\\n]*(?:<|>)=? ?\\(?(?:\\((?:s32|int)\\) ?)?(?P<a>@IDENT@)\\)+ \\{\\s*(?:@IDENT@ = |return )?@IDENT@\\([^;{}]*, ?&(?P=a)\\);[\\s\\S]*?\\bif \\(+[^;{}\\n]*(?:<|>)=? ?\\(?(?:\\((?:s32|int)\\) ?)?(?P<b>@IDENT@)\\)+ \\{\\s*(?:@IDENT@ = |return )?@IDENT@\\([^;{}]*, ?&(?P=b)\\);)",
+      "present": true,
+      "required": true,
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\({a}\\)\\((?P=r)\\)\\n(?:(?!^jal )[\\s\\S])*?^lui (?P<q>\\$a\\d), %hi\\({a}\\)\\n[\\s\\S]*?^addiu (?P=q), (?P=q), %lo\\({a}\\)$"
+        },
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\({b}\\)\\((?P=r)\\)\\n(?:(?!^jal )[\\s\\S])*?^lui (?P<q>\\$a\\d), %hi\\({b}\\)\\n[\\s\\S]*?^addiu (?P=q), (?P=q), %lo\\({b}\\)$"
+        }
+      ]
+    },
+    {
+      "match": "(?P<ka>\\bif \\(+[^;{}\\n]*(?:<|>)=? ?\\(?(?:\\((?:s32|int)\\) ?)?)@SAME:a@(?=\\)+ \\{\\s*(?:@IDENT@ = |return )?@IDENT@\\([^;{}]*, ?&@SAME:a@\\);)",
+      "replace": "{ka}(&{same:b})[-1]",
+      "required": true
+    },
+    {
+      "match": "(?P<kb>\\bif \\(+[^;{}\\n]*(?:<|>)=? ?\\(?(?:\\((?:s32|int)\\) ?)?)@SAME:b@(?=\\)+ \\{\\s*(?:@IDENT@ = |return )?@IDENT@\\([^;{}]*, ?&@SAME:b@\\);)",
+      "replace": "{kb}(&{same:a})[1]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "tested_halfword_limit_pair_neighbour_read"
+  }
+}
