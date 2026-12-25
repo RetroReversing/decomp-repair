@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_counter_stepped_copy_member_bound_for",
+  "description": "A loop up to a record's narrow count member whose counter IDO keeps in the frame: m2c drafts `i = 0; if ((s32) M > 0) { do { .. t = i + 1; i = t; } while (t < (s32) M); }`. Written `for (i = 0; i < (s32) M; i++) { .. }`; the stepped copy is the compiler's register. m2c_ido_guarded_ne_do_while_for and m2c_member_bound_row_element_loop_for take loops without the copy. Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 624 -> 167 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_slot_counter_stepped_copy_member_bound_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<m>\\(s32\\) M2C_FIELD\\(@IDENT@, [su](?:8|16) \\*, \\w+\\)) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\n[ \\t]*(?P=i) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?P=m)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{l}for ({i} = 0; {i} < {m}; {i}++) {\n{b}{l}}\n",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_counter_stepped_copy_member_bound_for"
+  }
+}

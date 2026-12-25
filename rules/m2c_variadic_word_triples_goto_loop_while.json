@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "id": "m2c_variadic_word_triples_goto_loop_while",
+  "description": "m2c's draft of a variadic function that reads a zero-terminated list of three words an entry: the cursor starts at the first unnamed argument (`cur = &arg3;`), an optional word is read by `t = (s32) &arg3 & ~3; cur = t + 4; x = *(s32 *) t;`, and the list is a `loop_N:` / `goto loop_N;` whose rounds are chained through locals (`t = (cur + 3) & ~3; v = *t; u = (t + 4 + 3) & ~3; if (v != 0) { w = (u + 7) & ~3; .. *u .. *w ..; goto loop_N; }`). Written back in one child: `...` after the last named parameter, one `char *` cursor, every word in the comma form of IRIX `va_arg` (round, step, read below), the loop as `while (1) { v = va_arg; if (v == 0) { break; } x = va_arg; k = va_arg; .. }`. A `while ((v = va_arg) != 0)` is turned round by IDO and its arrays strength-reduced; the `break` keeps the loop as the target has it. The third word goes into the later loop counter whose saved register the target loads it into (`var_s4` for `lw $s4, 0x0($s0)`), or into a local of its own when there is none. m2c_variadic_split_cursor_va_arg takes the drafts with doubles and no list. Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 7740 -> 6404 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_variadic_word_triples_goto_loop_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?=[ \\t]*(?P<cur>@IDENT@) = &(?P<first>@IDENT@);\\n[\\s\\S]*?^@IDENT@:\\n[ \\t]*(?P<t0>@IDENT@) = \\(s32\\) \\((?P=cur) \\+ 3\\) & ~3;\\n[ \\t]*(?P<v0>@IDENT@) = \\*\\(s32 \\*\\) ?(?P=t0);\\n[ \\t]*(?P<u0>@IDENT@) = \\((?P=t0) \\+ 4 \\+ 3\\) & ~3;\\n[ \\t]*if \\((?P=v0) != 0\\) \\{\\n[ \\t]*(?P<w0>@IDENT@) = \\((?P=u0) \\+ 7\\) & ~3;\\n[^{}]*?^[ \\t]*(?P=cur) = (?P=w0) \\+ 4;)",
+      "present": true,
+      "required": true,
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?:M2C_UNK|s32|s8|u8|char|void) \\*"
+          }
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "(?P<head>\\b(?:\\w+ \\**)(?P<last>@IDENT@)),\\s*\\w+ @SAME:first@\\b[^.,]*$",
+      "replace": "{head}, ...",
+      "required": true
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)\\w+ ?\\*@SAME:cur@;",
+      "replace": "{d}char *{same:cur};",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:cur@ = &@SAME:first@;",
+      "replace": "{l}{same:cur} = (char *) (&{same:last} + 1);",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\(s32\\) &@SAME:first@ & ~3;\\n[ \\t]*@SAME:cur@ = (?P=t) \\+ 4;\\n[ \\t]*(?P<x>@IDENT@) = \\*\\(s32 \\*\\) ?(?P=t);",
+      "replace": "{l}{x} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lab>@IDENT@):\\n(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\(s32\\) \\(@SAME:cur@ \\+ 3\\) & ~3;\\n[ \\t]*(?P<v>@IDENT@) = \\*\\(s32 \\*\\) ?(?P=t);\\n[ \\t]*(?P<u>@IDENT@) = \\((?P=t) \\+ 4 \\+ 3\\) & ~3;\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<m>[ \\t]*)(?P<w>@IDENT@) = \\((?P=u) \\+ 7\\) & ~3;\\n(?P<a>[^{}]*?)(?<=\\n)[ \\t]*(?P<x>@IDENT@) = \\*\\(s32 \\*\\) ?(?P=u);\\n(?P<b>[^{}]*?)[ \\t]*@SAME:cur@ = (?P=w) \\+ 4;\\n(?P<c>[^{}]*?)\\*\\(s32 \\*\\) ?(?P=w)(?P<e>;\\n@BODY@)(?<=\\n)[ \\t]*goto (?P=lab);\\n(?=[\\s\\S]*?^[ \\t]*(?P<k>var_(?P<kr>s[0-7])) \\+= 1;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{lab}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "continue"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\${kr}, 0x0\\(\\$s\\d\\)$"
+        }
+      ],
+      "replace": "{l}while (1) {\n{m}{v} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);\n{m}if ({v} == 0) {\n{m}    break;\n{m}}\n{a}{m}{x} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);\n{m}{k} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);\n{b}{c}{k}{e}",
+      "drop_unused": [
+        "t",
+        "u",
+        "w"
+      ],
+      "must_vanish": [
+        "t",
+        "u",
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lab>@IDENT@):\\n(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\(s32\\) \\(@SAME:cur@ \\+ 3\\) & ~3;\\n[ \\t]*(?P<v>@IDENT@) = \\*\\(s32 \\*\\) ?(?P=t);\\n[ \\t]*(?P<u>@IDENT@) = \\((?P=t) \\+ 4 \\+ 3\\) & ~3;\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<m>[ \\t]*)(?P<w>@IDENT@) = \\((?P=u) \\+ 7\\) & ~3;\\n(?P<a>[^{}]*?)(?<=\\n)[ \\t]*(?P<x>@IDENT@) = \\*\\(s32 \\*\\) ?(?P=u);\\n(?P<b>[^{}]*?)[ \\t]*@SAME:cur@ = (?P=w) \\+ 4;\\n(?P<c>[^{}]*?)\\*\\(s32 \\*\\) ?(?P=w)(?P<e>;\\n@BODY@)(?<=\\n)[ \\t]*goto (?P=lab);\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{lab}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{l}while (1) {\n{m}{v} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);\n{m}if ({v} == 0) {\n{m}    break;\n{m}}\n{a}{m}{x} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);\n{m}__third_{v} = *(s32 *) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);\n{b}{c}__third_{v}{e}",
+      "drop_unused": [
+        "t",
+        "u",
+        "w"
+      ],
+      "must_vanish": [
+        "t",
+        "u",
+        "w"
+      ],
+      "declare": "s32 __third_{v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_variadic_word_triples_goto_loop_while"
+  }
+}

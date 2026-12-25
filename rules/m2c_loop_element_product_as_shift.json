@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_loop_element_product_as_shift",
-  "description": "m2c's address of a record in a loop over an array a word parameter points at, `p = (i * 0x10) + arg0;`, with the scale as a shift, `p = (i << 4) + arg0;`. The same address. IDO -O2's uopt strength-reduces the product into a second counter stepped by 0x10 (`addiu $s2, $s2, 0x10`) and tests the loop on it; it leaves a shift alone, as it leaves the subscript of a record array the game had (`&arr[i]` on a 16-byte record), so the target has `sll $t6, $s1, 4; addu $s0, $t6, $s4` in the loop. Taken only where the target shifts by that count and adds the result next. m2c_shifted_counter_element_subscript writes a shifted counter on a member's base as a row subscript; on a parameter that puts the base first in the `addu`. Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions): 4451 -> 21, the score of the subscript with the parameter typed as the record's pointer; the product on a `u8 *` or as a row subscript gives 4836.",
+  "description": "m2c's address of a record in a loop over an array a word parameter points at, `p = (i * 0x10) + arg0;`, with the scale as a shift, `p = (i << 4) + arg0;`. The same address. IDO -O2's uopt strength-reduces the product into a second counter stepped by 0x10 (`addiu $s2, $s2, 0x10`) and tests the loop on it; it leaves a shift alone, as it leaves the subscript of a record array the game had (`&arr[i]` on a 16-byte record), so the target has `sll $t6, $s1, 4; addu $s0, $t6, $s4` in the loop. Taken only where the target shifts by that count and adds the result next. m2c_shifted_counter_element_subscript writes a shifted counter on a member's base as a row subscript; on a parameter that puts the base first in the `addu`. Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions): 4451 -> 21, the score of the subscript with the parameter typed as the record's pointer; the product on a `u8 *` or as a row subscript gives 4836. The same product on a record table read from a member (`temp_s6 = M2C_FIELD(p, s32 *, 0) + (i * 0x10);`) becomes the shift only where the target adds the shifted counter second into that very saved register (`addu $s6, $t2, $t4`): IDO keeps the counter in the frame there and the product costs a second frame word. Without that register test a terrain query's draft went 12071 -> 16943. Case: a 289-instruction N64 query over two vertex tables (ido-5.3 -O2 -mips2), its m2c draft 9400 -> 7740.",
   "families": [
     "m2c_loop_element_product_as_shift"
   ],
@@ -124,6 +124,54 @@
         }
       ],
       "replace": "{lead}{t} = ({i} << 8) + {p};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:temp|var)_(?P<r>s[0-7])(?:_[0-9]+)?) = (?P<b>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)) \\+ \\((?P<i>@IDENT@) \\* (?:8)\\);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$\\w+, 3\\n(?:\\w[^\\n]*\\n)?(?:\\w[^\\n]*\\n)?addu \\${r}, \\$\\w+, (?P=x)$"
+        }
+      ],
+      "replace": "{lead}{t} = {b} + ({i} << 3);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:temp|var)_(?P<r>s[0-7])(?:_[0-9]+)?) = (?P<b>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)) \\+ \\((?P<i>@IDENT@) \\* (?:0x10|16)\\);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$\\w+, 4\\n(?:\\w[^\\n]*\\n)?(?:\\w[^\\n]*\\n)?addu \\${r}, \\$\\w+, (?P=x)$"
+        }
+      ],
+      "replace": "{lead}{t} = {b} + ({i} << 4);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:temp|var)_(?P<r>s[0-7])(?:_[0-9]+)?) = (?P<b>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)) \\+ \\((?P<i>@IDENT@) \\* (?:0x20|32)\\);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$\\w+, 5\\n(?:\\w[^\\n]*\\n)?(?:\\w[^\\n]*\\n)?addu \\${r}, \\$\\w+, (?P=x)$"
+        }
+      ],
+      "replace": "{lead}{t} = {b} + ({i} << 5);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:temp|var)_(?P<r>s[0-7])(?:_[0-9]+)?) = (?P<b>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)) \\+ \\((?P<i>@IDENT@) \\* (?:0x40|64)\\);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$\\w+, 6\\n(?:\\w[^\\n]*\\n)?(?:\\w[^\\n]*\\n)?addu \\${r}, \\$\\w+, (?P=x)$"
+        }
+      ],
+      "replace": "{lead}{t} = {b} + ({i} << 6);"
     }
   ],
   "children": {

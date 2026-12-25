@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_three_frame_cursors_flag_calls_sum_for",
+  "description": "A counted loop over three parallel arrays of the frame that picks one of two calls by a flag in the first and sums the results: m2c drafts IDO's strength-reduced form, three cursors stepped by 4 (which scales a word pointer twice), the call's result in a local and the guarded do/while. Written as the `for` it was, the three elements subscripted by the counter and the sum in each arm (`s += f(p, a[i], b[i], c[i]);`); IDO makes the cursors again. Case: a 289-instruction N64 query over two tables of vertex lists with a variadic filter list (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 6404 -> 2932 on the way from m2c's draft (9400) to 0.",
+  "families": [
+    "m2c_three_frame_cursors_flag_calls_sum_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<i>@IDENT@) = 0;\\n(?P<g>[^{}]*?)(?P<l>[ \\t]*)if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<a>@IDENT@) = &(?P<A>@IDENT@)\\[0\\];\\n[ \\t]*(?P<b>@IDENT@) = &(?P<B>@IDENT@)\\[0\\];\\n[ \\t]*(?P<c>@IDENT@) = &(?P<C>@IDENT@)\\[0\\];\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>@IDENT@) = \\*(?P=a);\\n(?P<l1>[ \\t]*)if \\((?P=t) & (?P<k>\\w+)\\) \\{\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = (?P<f>[^;{}\\n]*?), (?P=t), \\*(?P=b), \\*(?P=c)\\);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P<h>[^;{}\\n]*?), (?P=t), \\*(?P=b), \\*(?P=c)\\);\\n[ \\t]*\\}\\n[ \\t]*(?P<s>@IDENT@) \\+= (?P=v);\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=a) \\+= 4;\\n[ \\t]*(?P=b) \\+= 4;\\n[ \\t]*(?P=c) \\+= 4;\\n[ \\t]*\\} while \\((?P=i) != (?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{g}{l}for ({i} = 0; {i} < {n}; {i}++) {\n{l1}if ({A}[{i}] & {k}) {\n{l2}{s} += {f}, {A}[{i}], {B}[{i}], {C}[{i}]);\n{l1}} else {\n{l2}{s} += {h}, {A}[{i}], {B}[{i}], {C}[{i}]);\n{l1}}\n{l}}\n",
+      "drop_unused": [
+        "a",
+        "b",
+        "c",
+        "t",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_three_frame_cursors_flag_calls_sum_for"
+  }
+}
