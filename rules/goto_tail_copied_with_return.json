@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "goto_tail_copied_with_return",
+  "description": "A void function's labelled closing statements reached by `goto`, written in place of every goto followed by `return`, the label dropped and the fall-through keeping them, so GCC cross-jumps the copies itself (KMC GCC 2.7.2; judged 6810 -> 6505 alone).",
+  "families": [
+    "goto_tail_copied_with_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<label>(?!default\\b)@IDENT@):[ \\t]*\\n[ \\t]*(?P<tail>[^{}:?]+;)(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b\\s*[^\\s;]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bgoto\\s+{label}\\s*;",
+          "replace": "{{tail} return;}"
+        }
+      ],
+      "replace": "{lead}{tail}"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_copied_with_return"
+  }
+}

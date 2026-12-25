@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "float_pointer_offsets_as_bytes",
+  "description": "A draft's byte offsets left on a word-typed global or pointer (`&X + 0x70`, `p += 0x30` on f32), written as byte arithmetic where the target adds that very constant (KMC GCC 2.7.2; judged 18641 -> 18351 on a 509-instruction menu screen).",
+  "families": [
+    "float_pointer_offsets_as_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w&)\\]] )(?<![\\w&)\\]])&\\s*(?P<x>@IDENT@)\\s*(?P<op>\\+)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ty>f32|s32|u32)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, {k}$"
+        }
+      ],
+      "replace": "({type_of:ty} *) ((s8 *) &{x} {op} {k})"
+    },
+    {
+      "match": "(?<![\\w&)\\]] )(?<![\\w&)\\]])&\\s*(?P<x>@IDENT@)\\s*(?P<op>\\-)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ty>f32|s32|u32)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, -{k}$"
+        }
+      ],
+      "replace": "({type_of:ty} *) ((s8 *) &{x} {op} {k})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*(?P<op>\\+)=\\s*(?P<k>0x[0-9A-Fa-f]+)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>f32|s32|u32) \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), {k}$"
+        }
+      ],
+      "replace": "{lead}{p} = ({type_of:ty} *) ((s8 *) {p} {op} {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*(?P<op>\\-)=\\s*(?P<k>0x[0-9A-Fa-f]+)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>f32|s32|u32) \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -{k}$"
+        }
+      ],
+      "replace": "{lead}{p} = ({type_of:ty} *) ((s8 *) {p} {op} {k});"
+    }
+  ],
+  "children": {
+    "all": "float_pointer_offsets_as_bytes"
+  }
+}
