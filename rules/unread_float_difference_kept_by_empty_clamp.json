@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "unread_float_difference_kept_by_empty_clamp",
+  "description": "A float difference of two globals that the target computes before the function's first loop and never reads (`lwc1 A; lwc1 B; .. sub.s fD, fA, fB` with fD dead), which GCC deletes with its unread statement: kept by a nested clamp of the local, `h = A - B; if (h > 0.0f) { if (h < 1.0f) { h = 1.0f; } }`. flow keeps the subtraction because the compare reads `h`, and jump2 then deletes the emptied branches and compares; a single compare with a dead body loses the subtraction too. The first site adds the clamp to a statement the C has; the second writes statement and clamp before the first loop from the target, for globals the function never names (`extern f32` each, a fresh local). KMC GCC 2.7.2 -O2 -g on an N64 game: 900 -> 0 with the statement, and from a body without it.",
+  "families": [
+    "unread_float_difference_kept_by_empty_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)[ \\t]*-[ \\t]*(?P<b>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[ \\t]*for\\s*\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "h"
+        },
+        {
+          "asm_matches": "^lwc1 (?P<x>\\$\\w+), %lo\\({a}\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lwc1 (?P<y>\\$\\w+), %lo\\({b}\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sub\\.s \\$\\w+, (?P=x), (?P=y)$"
+        }
+      ],
+      "replace": "{lead}{h} = {a} - {b};\n{lead}if ({h} > 0.0f) {\n{lead}    if ({h} < 1.0f) {\n{lead}        {h} = 1.0f;\n{lead}    }\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=for\\s*\\()",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<x>\\$\\w+), %lo\\((?P<a>\\w+)\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lwc1 (?P<y>\\$\\w+), %lo\\((?P<b>\\w+)\\)\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sub\\.s \\$\\w+, (?P=x), (?P=y)$",
+          "unnamed_in_body": "a"
+        }
+      ],
+      "declare": "f32 __unread_difference;",
+      "declare_above": "extern f32 {asm:a}, {asm:b};",
+      "replace": "{lead}__unread_difference = {asm:a} - {asm:b};\n{lead}if (__unread_difference > 0.0f) {\n{lead}    if (__unread_difference < 1.0f) {\n{lead}        __unread_difference = 1.0f;\n{lead}    }\n{lead}}\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "unread_float_difference_kept_by_empty_clamp"
+  }
+}

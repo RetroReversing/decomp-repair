@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "clamped_arm_zero_and_step_kept_past_join",
+  "description": "An arm that steps a float global down by another and clamps it at zero, `if (c) { G -= S; if (G <= 0.0f) { G = 0.0f; } } else { ..; break; }`, followed in the same block or case by code that uses `0.0f` and `S` again: the target keeps the zero and the step in the registers the arm loaded them into, past the join (no second `mtc1 $zero`, no reload of `S`). Written with two locals the arm sets, `step = S; G -= step; min = 0.0f; if (G <= min) { G = min; }`, and after the `if`, up to the end of the block or the next `case`, every `0.0f` reads `min` and every `S` inside a nested block reads `step` (a use of `S` in the block's own last statements stays: the target reloads it there, and replacing it too scored 1830). The other arm must leave by `break`, so the locals are set on every path that reaches the reads. KMC GCC 2.7.2 -O2 -g on an N64 game: 1325 -> 600, the hand-made step's own gain (775 -> 0 when it was matched).",
+  "families": [
+    "clamped_arm_zero_and_step_kept_past_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*-=[ \\t]*(?P<s>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=g)[ \\t]*<=[ \\t]*0\\.0f[ \\t]*\\)[ \\t]*\\{\\s*(?P=g)[ \\t]*=[ \\t]*0\\.0f[ \\t]*;\\s*\\}(?P<arm>[^{}]*\\}\\s*else\\s*\\{@BODY@\\bbreak[ \\t]*;\\s*\\})(?P<tail>(?:(?!\\bcase\\b|\\bdefault\\b)[^{}]|\\{@BODY@\\})*)(?=\\}|\\bcase\\b|\\bdefault\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\bgoto\\b"
+          }
+        }
+      ],
+      "declare": "f32 __min_{g}, __step_{g};",
+      "substitute": [
+        {
+          "group": "tail",
+          "match": "(?<![\\w.])0\\.0f\\b",
+          "replace": "__min_{g}"
+        },
+        {
+          "group": "tail",
+          "match": "(?<![\\w.>&]){s}\\b(?!\\s*(?:=(?!=)|[-+*/]=|\\+\\+|--))(?![^{}]*\\Z)",
+          "replace": "__step_{g}",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}__step_{g} = {s};\n{lead}{g} -= __step_{g};\n{lead}__min_{g} = 0.0f;\n{lead}if ({g} <= __min_{g}) {\n{lead}    {g} = __min_{g};\n{lead}}{arm}{tail}"
+    }
+  ],
+  "children": {
+    "all": "clamped_arm_zero_and_step_kept_past_join"
+  }
+}
