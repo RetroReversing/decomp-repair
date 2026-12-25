@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_member_passed_read_again",
+  "description": "A member m2c loads into a temporary that a test and the call it guards read, `t = M2C_FIELD(p, s16 *, 0x2C); if (t != 0) { f(t - 1, 4); }`, read again in the call: `if (M2C_FIELD(p, s16 *, 0x2C) != 0) { f(M2C_FIELD(p, s16 *, 0x2C) - 1, 4); }`. IDO -O2 shares the load itself, and the declared temporary takes a frame home that moves the slots below it. field_pointer_local_read_again leaves it alone because the read stands beside a `-`. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared): 265 -> 253, and only without the temporary do ido_sp_frame_gaps and ido_spill_home_order reach 0 (118 with it).",
+  "families": [
+    "m2c_tested_member_passed_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, \\w+ \\*, \\w+\\));\\n(?P<a>[ \\t]*if \\()(?P=t)(?P<b> [!=<>]=? \\w+\\) \\{\\n[^;{}\\n]*\\()(?P=t)(?P<c> [-+*] \\w+[^;{}\\n]*;\\n)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{a}{e}{b}{e}{c}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_member_passed_read_again"
+  }
+}

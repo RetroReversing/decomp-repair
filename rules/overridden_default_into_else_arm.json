@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "overridden_default_into_else_arm",
+  "description": "A constant set before an `if` that overrides it at once, as m2c writes an arm whose value the target loads above the branch or in its slot: `v = 0; if (c) { v = -1; x = 1; } else { x = 2; }` as `if (c) { v = -1; x = 1; } else { v = 0; x = 2; }`, and `v = 0xFFF; if (id != 0xFFF) { v = id; }` as `if (id != 0xFFF) { v = id; } else { v = 0xFFF; }`. The test does not name the local, so the value is the same on every path. IDO -O2 keeps the arms' own branch (`beq $v1, $v0, L; nop; b L; or $a0, $v0, $zero`), which the default's single store loses, so the second shape is taken only in a function whose target has an unconditional `b`. const_init_into_else_arm does it where the then arm never names the local; constant_init_into_both_arms leaves a dead store in the arm that overrides. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's untouched draft to 0: 10757 -> 10582, and 110 of the last 375. Of 26 already matched functions of that game whose draft has the shape, 19 score better with it (1219 -> 125, 840 -> 20), 2 the same and 5 worse.",
+  "families": [
+    "overridden_default_into_else_arm",
+    "overridden_default_into_else_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<h>(?P=l)if (?:(?!\\b(?P=v)\\b)[^;{}\\n])* \\{\\n)(?P<b>[ \\t]*(?P=v) = -?(?:0x[0-9A-Fa-f]+|\\d+);\\n@BODY@(?P=l)\\} else \\{\\n)(?P<m>[ \\t]*)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{h}{b}{m}{v} = {k};\n{m}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<h>(?P=l)if (?:(?!\\b(?P=v)\\b)[^;{}\\n])* \\{\\n)(?P<m>[ \\t]*)(?P<s>(?P=v) = (?:(?!\\b(?P=v)\\b)[^;{}\\n])*;\\n)(?P=l)\\}\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^b \\S+$"
+        }
+      ],
+      "replace": "{h}{m}{s}{l}} else {\n{m}{v} = {k};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "overridden_default_into_else_arm",
+    "each": {
+      "family": "overridden_default_into_else_arm_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

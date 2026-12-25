@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_rotated_corner_products_unnamed",
+  "description": "The eight texture coordinates of a sprite's corners turned about its centre, as m2c names their products: `n = -w; h = ..; a = n * c; b = h * s; a2 = a; d = n * s; s0 = (u16) (a + b + w); e = h * c; ..`, seven products and three copies of them in locals. Written as the four corners themselves, `s0 = (u16) ((-w * c) + (h * s) + w); t0 = (u16) ((-w * s) - (h * c) + h); ..`, and the products' locals dropped, all in one child. IDO -O2 shares the products itself, keeps each in the unnamed slot the target spills it to (below every declared local), and gives each declared one a frame word of its own, so the names make the frame too large and colour the float registers in another order. Runs after m2c_float_expression_unsigned_conversion and m2c_unsigned_float_scale_local_inline. inline_reads can't do it: it leaves a local alone when a read stands beside `+` or `-`. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's untouched draft to 0: 2897 -> 1419.",
+  "families": [
+    "m2c_rotated_corner_products_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = -(?P<w>temp_f\\w+|var_f\\w+|sp[0-9A-F]+);\\n\\s*(?P<h>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P<he>[^;\\n]+);\\n\\s*(?P<a>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=n) \\* (?P<c>temp_f\\w+|var_f\\w+|sp[0-9A-F]+);\\n\\s*(?P<b>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=h) \\* (?P<s>temp_f\\w+|var_f\\w+|sp[0-9A-F]+);\\n\\s*(?P<a2>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=a);\\n\\s*(?P<d>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=n) \\* (?P=s);\\n\\s*(?P<x0>@IDENT@) = \\(u16\\) \\((?P=a) \\+ (?P=b) \\+ (?P=w)\\);\\n\\s*(?P<e>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=h) \\* (?P=c);\\n\\s*(?P<u1>sp\\w+) = (?P=d);\\n\\s*(?P<u2>sp\\w+) = (?P=e);\\n\\s*(?P<y0>@IDENT@) = \\(u16\\) \\(\\((?P=d) - (?P=e)\\) \\+ (?P=h)\\);\\n\\s*(?P<f>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=w) \\* (?P=c);\\n\\s*(?P<x1>@IDENT@) = \\(u16\\) \\((?P=f) \\+ (?P=b) \\+ (?P=w)\\);\\n\\s*(?P<g>temp_f\\w+|var_f\\w+|sp[0-9A-F]+) = (?P=w) \\* (?P=s);\\n\\s*(?P<y1>@IDENT@) = \\(u16\\) \\(\\((?P=g) - (?P=e)\\) \\+ (?P=h)\\);\\n\\s*(?P<x2>@IDENT@) = \\(u16\\) \\(\\((?P=f) - (?P=b)\\) \\+ (?P=w)\\);\\n\\s*(?P<y2>@IDENT@) = \\(u16\\) \\((?P=g) \\+ (?P=e) \\+ (?P=h)\\);\\n\\s*(?P<x3>@IDENT@) = \\(u16\\) \\(\\((?P=a2) - (?P=b)\\) \\+ (?P=w)\\);\\n\\s*(?P<y3>@IDENT@) = \\(u16\\) \\((?P=d) \\+ (?P=e) \\+ (?P=h)\\);",
+      "drop_unused": [
+        "n",
+        "a",
+        "b",
+        "a2",
+        "d",
+        "e",
+        "f",
+        "g",
+        "u1",
+        "u2"
+      ],
+      "must_vanish": [
+        "n",
+        "a",
+        "b",
+        "a2",
+        "d",
+        "e",
+        "f",
+        "g",
+        "u1",
+        "u2"
+      ],
+      "replace": "{l}{h} = {he};\n{l}{x0} = (u16) ((-{w} * {c}) + ({h} * {s}) + {w});\n{l}{y0} = (u16) ((-{w} * {s}) - ({h} * {c}) + {h});\n{l}{x1} = (u16) (({w} * {c}) + ({h} * {s}) + {w});\n{l}{y1} = (u16) (({w} * {s}) - ({h} * {c}) + {h});\n{l}{x2} = (u16) (({w} * {c}) - ({h} * {s}) + {w});\n{l}{y2} = (u16) (({w} * {s}) + ({h} * {c}) + {h});\n{l}{x3} = (u16) ((-{w} * {c}) - ({h} * {s}) + {w});\n{l}{y3} = (u16) ((-{w} * {s}) + ({h} * {c}) + {h});"
+    }
+  ],
+  "children": {
+    "all": "m2c_rotated_corner_products_unnamed"
+  }
+}

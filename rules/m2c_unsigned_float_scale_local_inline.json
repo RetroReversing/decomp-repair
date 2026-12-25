@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_float_scale_local_inline",
+  "description": "A halfword or byte converted to float in a local that one product with a literal reads, `v = (f32) (u32) M2C_FIELD(p, u16 *, 0xA); w = v * 16.0f;`, as m2c_unsigned_to_float_ladder_fold leaves m2c's draft, written where it is read: `w = (f32) (u32) M2C_FIELD(p, u16 *, 0xA) * 16.0f;`. The local is a value of its own to IDO -O2, which spills it here, and it takes a frame home. m2c_unsigned_float_local_in_quotient does the locals a quotient reads, in functions with a `div.s`. Taken only for a local read once with no block between. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's untouched draft to 0: 5234 -> 2897.",
+  "families": [
+    "m2c_unsigned_float_scale_local_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>(?:var|temp)_f\\w+) = (?P<e>\\(f32\\) \\(u32\\) (?:M2C_FIELD@PARENS@|\\(M2C_FIELD@PARENS@\\)|@IDENT@));[ \\t]*\\n(?=(?:(?!\\b(?P=t)\\b|[\\])] = )[^{}])*\\b(?P=t) \\* \\d)(?![\\s\\S]*\\b(?P=t)\\b[\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_float_scale_local_inline"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "bgez"
+      ]
+    }
+  ]
+}

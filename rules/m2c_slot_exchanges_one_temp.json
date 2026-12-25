@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_exchanges_one_temp",
+  "description": "Two stack slots exchanged twice under one test, as m2c writes it from a target that loads the first pair above the branch: `t = b; if (c) { b = a; u = d; a = t; d = c2; c2 = u; }`, a temporary for each exchange and the one read before the test. Written as the source's exchanges, `if (c) { t = a; a = b; b = t; t = c2; c2 = d; d = t; }`; when two such tests stand one after the other (a sprite's flip in s and in t) both use the one temporary, which leaves one halfword of frame where the target has it. IDO -O2 lifts the loads above the branch itself. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's untouched draft to 0: 1419 -> 985.",
+  "families": [
+    "m2c_slot_exchanges_one_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t1>temp_\\w+) = (?P<b1>sp[0-9A-F]+);\\n(?P<i1>[ \\t]*if (?![^\\n]*\\b(?P=t1)\\b)@PARENS@ \\{\\n)(?P<m1>[ \\t]*)(?P=b1) = (?P<a1>sp[0-9A-F]+);\\n[ \\t]*(?P<u1>temp_\\w+) = (?P<d1>sp[0-9A-F]+);\\n[ \\t]*(?P=a1) = (?P=t1);\\n[ \\t]*(?P=d1) = (?P<c1>sp[0-9A-F]+);\\n[ \\t]*(?P=c1) = (?P=u1);\\n(?=[ \\t]*\\})(?P<z>[ \\t]*\\}\\n)[ \\t]*(?P<t2>temp_\\w+) = (?P<b2>sp[0-9A-F]+);\\n(?P<i2>[ \\t]*if (?![^\\n]*\\b(?P=t2)\\b)@PARENS@ \\{\\n)(?P<m2>[ \\t]*)(?P=b2) = (?P<a2>sp[0-9A-F]+);\\n[ \\t]*(?P<u2>temp_\\w+) = (?P<d2>sp[0-9A-F]+);\\n[ \\t]*(?P=a2) = (?P=t2);\\n[ \\t]*(?P=d2) = (?P<c2>sp[0-9A-F]+);\\n[ \\t]*(?P=c2) = (?P=u2);\\n(?=[ \\t]*\\})(?![\\s\\S]*\\b(?:(?P=t1)|(?P=t2))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t1",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t2",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i1}{m1}{t1} = {a1};\n{m1}{a1} = {b1};\n{m1}{b1} = {t1};\n{m1}{t1} = {c1};\n{m1}{c1} = {d1};\n{m1}{d1} = {t1};\n{z}{i2}{m2}{t1} = {a2};\n{m2}{a2} = {b2};\n{m2}{b2} = {t1};\n{m2}{t1} = {c2};\n{m2}{c2} = {d2};\n{m2}{d2} = {t1};\n",
+      "drop_unused": [
+        "u1",
+        "t2",
+        "u2"
+      ],
+      "must_vanish": [
+        "u1",
+        "t2",
+        "u2"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t1>temp_\\w+) = (?P<b1>sp[0-9A-F]+);\\n(?P<i1>[ \\t]*if (?![^\\n]*\\b(?P=t1)\\b)@PARENS@ \\{\\n)(?P<m1>[ \\t]*)(?P=b1) = (?P<a1>sp[0-9A-F]+);\\n[ \\t]*(?P<u1>temp_\\w+) = (?P<d1>sp[0-9A-F]+);\\n[ \\t]*(?P=a1) = (?P=t1);\\n[ \\t]*(?P=d1) = (?P<c1>sp[0-9A-F]+);\\n[ \\t]*(?P=c1) = (?P=u1);\\n(?=[ \\t]*\\})(?![\\s\\S]*\\b(?P=t1)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t1",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i1}{m1}{t1} = {a1};\n{m1}{a1} = {b1};\n{m1}{b1} = {t1};\n{m1}{t1} = {c1};\n{m1}{c1} = {d1};\n{m1}{d1} = {t1};\n",
+      "drop_unused": [
+        "u1"
+      ],
+      "must_vanish": [
+        "u1"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_exchanges_one_temp"
+  }
+}
