@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "subtracted_unsigned_member_halving_division",
+  "description": "Half of an unsigned halfword member taken off a coordinate, `r.x = x - (r.w >> 1) - sx;` or `x -= r.w >> 1;`, written as the division `r.w / 2`. Both give one `srl reg, reg, 1`, but SN GCC 2.8.1 expands the division through other temporaries, and the first scheduling pass then orders the neighbouring loads and stores differently, so the registers move too. No statement order reaches that from the shift. The value is the same for an unsigned member; the gate asks for the `srl` by one, which a signed `/ 2` does not have, and the judge refuses the rest. Case: a 202-instruction N64 sprite queue function that centres a sprite on x (sn-n64-281 -G0 -mips3 -O2 -mfp64): 1180 -> 0.",
+  "families": [
+    "subtracted_unsigned_member_halving_division",
+    "subtracted_unsigned_member_halving_division_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "srl"
+          ],
+          "argc": 3,
+          "arg2": "1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>-[ \\t]*\\([ \\t]*)(?P<m>@IDENT@[\\w.\\[\\]]*(?:\\.|->)@IDENT@)[ \\t]*>>[ \\t]*1(?P<tail>[ \\t]*\\))",
+      "replace": "{lead}{m} / 2{tail}"
+    },
+    {
+      "match": "(?P<lead>-=[ \\t]*)(?P<m>@IDENT@[\\w.\\[\\]]*(?:\\.|->)@IDENT@)[ \\t]*>>[ \\t]*1(?P<tail>[ \\t]*;)",
+      "replace": "{lead}{m} / 2{tail}"
+    }
+  ],
+  "children": {
+    "all": "subtracted_unsigned_member_halving_division",
+    "each": {
+      "family": "subtracted_unsigned_member_halving_division_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
