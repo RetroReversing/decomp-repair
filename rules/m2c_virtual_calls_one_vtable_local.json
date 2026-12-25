@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_virtual_calls_one_vtable_local",
+  "description": "Two virtual calls in one straight run of code, `t1 = M2C_FIELD(a, M2C_UNK **, K); M2C_FIELD(t1, fn, N + 4)(M2C_FIELD(t1, s16 *, N) + a, ..);`, whose vtable pointers m2c keeps in a temporary each, written on one local. IDO then colours that local after the reloaded object, which takes $v0 and leaves $v1 to the vtable (`lw $v0, K($sp); lw $v1, 0x1A0($v0)`); with a local each the first vtable pointer takes $v0. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 36 -> 11 after `ido_member_object_store_after_word_call`, then exact with `ido_sp_frame_gaps`.",
+  "families": [
+    "m2c_virtual_calls_one_vtable_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t2>temp_\\w+) = M2C_FIELD\\((?P<b>\\w+), M2C_UNK \\*\\*, (?P<vt>0x[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t2), (?P<fn>M2C_UNK \\(\\*\\*\\)\\([^;{}\\n]*?\\)), (?P<k>\\w+)\\)\\(M2C_FIELD\\((?P=t2), s16 \\*, (?P<j>\\w+)\\) \\+ (?P=b)(?P<rest>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=t2)\\b)",
+      "nearest": "^[ \\t]*(?P<t1>temp_\\w+) = M2C_FIELD\\((?P<a>\\w+), M2C_UNK \\*\\*, {vt}\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t1), M2C_UNK \\(\\*\\*\\)\\([^;{}\\n]*?\\), \\w+\\)\\(M2C_FIELD\\((?P=t1), s16 \\*, \\w+\\) \\+ (?P=a)[^;{}\\n]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw \\$v0, \\w+\\(\\$sp\\)\\n(?:(?!jal)[^\\n]+\\n)?lw \\$v1, {vt}\\(\\$v0\\)$"
+        }
+      ],
+      "replace": "{lead}{t1} = M2C_FIELD({b}, M2C_UNK **, {vt});\n{lead}M2C_FIELD({t1}, {fn}, {k})(M2C_FIELD({t1}, s16 *, {j}) + {b}{rest}",
+      "drop_unused": [
+        "t2"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_virtual_calls_one_vtable_local"
+  }
+}

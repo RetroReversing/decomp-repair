@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_bitwise_float_call_arguments",
+  "description": "Float arguments m2c passes as words because the callee's known prototype takes words, `f(p, M2C_BITWISE(s32, x), M2C_BITWISE(s32, -y));` or `f(p, M2C_BITWISE(s32, (a + 180.0f)));`: the last one, two or three parameters of the prototype become `f32` and the floats are passed as they are. M2C_BITWISE is a cast, so the draft converts each value to an integer, which the target never does (it moves the float with `mfc1` or stores and reloads it). All such calls and their prototypes in one child. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 6125 -> 6044, and 4695 -> 3293 on the draft with its clamp repaired.",
+  "families": [
+    "m2c_bitwise_float_call_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>(?:(?!M2C_BITWISE)[^;{}\\n])+?), M2C_BITWISE\\(s32, (?P<f0>[^;{}\\n]+?)\\), M2C_BITWISE\\(s32, (?P<f1>[^;{}\\n]+?)\\), M2C_BITWISE\\(s32, (?P<f2>[^;{}\\n]+?)\\)\\);",
+      "replace": "{lead}{f}({a}, {f0}, {f1}, {f2});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "(?P<n>\\b@SAME:f@\\([^;()]*?), (?:s32|u32|int), (?:s32|u32|int), (?:s32|u32|int)(?=\\);)",
+      "replace": "{n}, f32, f32, f32"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>(?:(?!M2C_BITWISE)[^;{}\\n])+?), M2C_BITWISE\\(s32, (?P<g0>[^;{}\\n]+?)\\), M2C_BITWISE\\(s32, (?P<g1>[^;{}\\n]+?)\\)\\);",
+      "replace": "{lead}{g}({a}, {g0}, {g1});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "(?P<n>\\b@SAME:g@\\([^;()]*?), (?:s32|u32|int), (?:s32|u32|int)(?=\\);)",
+      "replace": "{n}, f32, f32"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)\\((?P<a>(?:(?!M2C_BITWISE)[^;{}\\n])+?), M2C_BITWISE\\(s32, (?P<h0>[^;{}\\n]+?)\\)\\);",
+      "replace": "{lead}{h}({a}, {h0});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "(?P<n>\\b@SAME:h@\\([^;()]*?), (?:s32|u32|int)(?=\\);)",
+      "replace": "{n}, f32"
+    }
+  ],
+  "children": {
+    "all": "m2c_bitwise_float_call_arguments"
+  }
+}

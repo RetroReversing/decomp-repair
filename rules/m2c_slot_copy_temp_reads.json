@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_copy_temp_reads",
+  "description": "A value m2c keeps twice, in a temporary and in the stack slot it is stored to, where the temporary is read exactly twice more: `temp_v0 = f(..); sp94 = temp_v0; .. M2C_FIELD(temp_v0, ..) .. + temp_v0` written on the slot's local alone. The temporary is a second local with a second home, stored beside the first. Or read once more, with other lines between it and its copy (`temp_fv1 = g(..) * K; x = m[12]; sp34 = temp_fv1; .. temp_fv1`). `m2c_slot_copy_temp_fold` does it for one more read of a copy on the next line; a virtual call reads its object twice. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 769 -> 46.",
+  "families": [
+    "m2c_slot_copy_temp_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<s>sp\\w+) = (?P=v);(?P<g1>(?:(?!\\b(?P=v)\\b|&(?P=s)\\b|[^*\\w](?P=s) ?(?:\\+\\+|--|<<=|>>=|[-+*/%|&^]?=(?!=)))[\\s\\S])*)\\b(?P=v)\\b(?P<g2>(?:(?!\\b(?P=v)\\b|&(?P=s)\\b|[^*\\w](?P=s) ?(?:\\+\\+|--|<<=|>>=|[-+*/%|&^]?=(?!=)))[\\s\\S])*)\\b(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b)",
+      "replace": "{lead}{s} = {e};{g1}{s}{g2}{s}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>temp_\\w+) = (?P<e>[^;{}\\n]+);(?P<m>(?:(?!\\b(?P=v)\\b)[^{}])*;)[ \\t]*\\n[ \\t]*(?P<s>sp\\w+) = (?P=v);(?P<g1>(?:(?!\\b(?P=v)\\b|&(?P=s)\\b|[^*\\w](?P=s) ?(?:\\+\\+|--|<<=|>>=|[-+*/%|&^]?=(?!=)))[\\s\\S])*)\\b(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{s}"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {e};{m}{g1}{s}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_copy_temp_reads"
+  }
+}

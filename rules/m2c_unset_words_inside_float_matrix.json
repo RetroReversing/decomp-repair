@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_words_inside_float_matrix",
+  "description": "A 4x4 float matrix a callee fills through its address, which m2c splits into the slot it passes (`M2C_UNK sp54; .. f(.., &sp54);`) and three stack words it never sets (`s32 sp84; s32 sp88; s32 sp8C; .. x = sp84; y = sp88; z = sp8C;`): the words are the matrix's translation row, read by the target as floats at the slot's address plus their offset. For reads after the call: `m2c_passed_matrix_translation_words` takes the ones with the matrix's address still to come. One `f32 sp54[16];`, passed by name, the reads its elements. As drafted the reads convert three unset ints. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 8467 -> 6125.",
+  "families": [
+    "m2c_unset_words_inside_float_matrix"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 sp(?=(?:4.;[^{}]*?_UNK sp1.;|5.;[^{}]*?_UNK sp2.;|6.;[^{}]*?_UNK sp3.;|7.;[^{}]*?_UNK sp4.;|8.;[^{}]*?_UNK sp5.;|9.;[^{}]*?_UNK sp6.;|A.;[^{}]*?_UNK sp7.;|B.;[^{}]*?_UNK sp8.;|C.;[^{}]*?_UNK sp9.;|D.;[^{}]*?_UNK spA.;|E.;[^{}]*?_UNK spB.;|F.;[^{}]*?_UNK spC.;|10.;[^{}]*?_UNK spD.;|11.;[^{}]*?_UNK spE.;|12.;[^{}]*?_UNK spF.;|13.;[^{}]*?_UNK sp10.;|14.;[^{}]*?_UNK sp11.;|15.;[^{}]*?_UNK sp12.;|16.;[^{}]*?_UNK sp13.;|17.;[^{}]*?_UNK sp14.;|18.;[^{}]*?_UNK sp15.;))(?P<x>[0-9A-F]+(?P<l>[0-9A-F]));[ \\t]*\\n[ \\t]*s32 sp(?P<y>[0-9A-F]+);[ \\t]*\\n[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>(?:(?!M2C_UNK sp)[^{}])*?)^(?P<lead>[ \\t]*)M2C_UNK sp(?P<lo>[0-9A-F]+(?P=l));",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{lo}$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{x}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{z}\\(\\$sp\\)$"
+        },
+        {
+          "body_through": {
+            "lacks": "\\bsp(?:{x}|{y}|{z}) ="
+          }
+        }
+      ],
+      "replace": "{mid}{lead}f32 sp{lo}[16];"
+    },
+    {
+      "match": "&sp(?P<at>@SAME:lo@)\\b",
+      "replace": "sp{at}"
+    },
+    {
+      "match": "(?<== )sp(?P<rx>@SAME:x@)(?=;)",
+      "replace": "sp{same:lo}[(0x{rx} - 0x{same:lo}) / 4]"
+    },
+    {
+      "match": "(?<== )sp(?P<ry>@SAME:y@)(?=;)",
+      "replace": "sp{same:lo}[(0x{ry} - 0x{same:lo}) / 4]"
+    },
+    {
+      "match": "(?<== )sp(?P<rz>@SAME:z@)(?=;)",
+      "replace": "sp{same:lo}[(0x{rz} - 0x{same:lo}) / 4]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_words_inside_float_matrix",
+    "require_all_sites": true
+  }
+}

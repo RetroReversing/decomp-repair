@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_symbol_word_run_frame_record",
+  "description": "A constant table copied into the frame word by word in any order, as m2c writes IDO's block move once as1 has scheduled two or more of them together (`M2C_FIELD(&spC8, s32 *, 4) = (s32) M2C_FIELD(&D, s32 *, 4); M2C_FIELD(&spC8, s32 *, 0) = ..;`), written as the one record assignment it was, `spC8 = *(__words6 *) &D;`, with the frame slot declared as the record: m2c's one-word `M2C_UNK spC8;` leaves the rest of the copy on other locals. Four, five, six or eight words, every offset present once; `symbol_block_copy` takes only neighbouring words in ascending order. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 18352 -> 8546 from the untouched draft.",
+  "families": [
+    "m2c_symbol_word_run_frame_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 29,
+  "sites": [
+    {
+      "match": "^[ \\t]*M2C_FIELD\\(&(?P<d>@IDENT@), s32 \\*, (?P<k0>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?P<k4>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k4)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?P<k5>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k5)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =)",
+      "replace": "    {d} = *(__words6 *) &{g};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK (?P<d>@IDENT@);(?=[\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?P<k0>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?P<k4>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k4)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?P<k5>0|4|8|0xC|0x10|0x14)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k5)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =))(?![\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, 0x18\\) =)",
+      "replace": "{lead}__words6 {d};"
+    },
+    {
+      "match": "^[ \\t]*M2C_FIELD\\(&(?P<d>@IDENT@), s32 \\*, (?P<k0>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =)",
+      "replace": "    {d} = *(__words4 *) &{g};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK (?P<d>@IDENT@);(?=[\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?P<k0>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =))(?![\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, 0x10\\) =)",
+      "replace": "{lead}__words4 {d};"
+    },
+    {
+      "match": "^[ \\t]*M2C_FIELD\\(&(?P<d>@IDENT@), s32 \\*, (?P<k0>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?P<k4>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k4)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =)",
+      "replace": "    {d} = *(__words5 *) &{g};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK (?P<d>@IDENT@);(?=[\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?P<k0>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?P<k4>0|4|8|0xC|0x10)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k4)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =))(?![\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, 0x14\\) =)",
+      "replace": "{lead}__words5 {d};"
+    },
+    {
+      "match": "^[ \\t]*M2C_FIELD\\(&(?P<d>@IDENT@), s32 \\*, (?P<k0>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?P<k4>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k4)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?P<k5>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k5)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?!(?P=k5)\\b)(?P<k6>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k6)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?!(?P=k5)\\b)(?!(?P=k6)\\b)(?P<k7>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k7)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =)",
+      "replace": "    {d} = *(__words8 *) &{g};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK (?P<d>@IDENT@);(?=[\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?P<k0>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?P=k0)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?P<k1>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k1)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?P<k2>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k2)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?P<k3>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k3)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?P<k4>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k4)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?P<k5>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k5)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?!(?P=k5)\\b)(?P<k6>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k6)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, (?!(?P=k0)\\b)(?!(?P=k1)\\b)(?!(?P=k2)\\b)(?!(?P=k3)\\b)(?!(?P=k4)\\b)(?!(?P=k5)\\b)(?!(?P=k6)\\b)(?P<k7>0|4|8|0xC|0x10|0x14|0x18|0x1C)\\) = (?:\\(s32\\) )?M2C_FIELD\\(&(?P=g), s32 \\*, (?P=k7)\\);\\n(?![ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, \\w+\\) =))(?![\\s\\S]*?\\n[ \\t]*M2C_FIELD\\(&(?P=d), s32 \\*, 0x20\\) =)",
+      "replace": "{lead}__words8 {d};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__words6\\b",
+    "text": "typedef struct { s32 w[4]; } __words4;\ntypedef struct { s32 w[5]; } __words5;\ntypedef struct { s32 w[6]; } __words6;\ntypedef struct { s32 w[8]; } __words8;\n"
+  },
+  "children": {
+    "all": "m2c_symbol_word_run_frame_record"
+  }
+}
