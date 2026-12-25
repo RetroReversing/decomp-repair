@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_word_result_equals_pointer_member",
+  "description": "A callee that returns a word (`s32 f(..)`) compared with a member m2c reads as a pointer, `f(a, 1) == M2C_FIELD(p, M2C_UNK **, 4)`, which IDO refuses (unacceptable operand of ==): the member read as a word, `M2C_FIELD(p, s32 *, 4)`. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: no compile -> 21331 (judged under ido-7.1).",
+  "families": [
+    "m2c_word_result_equals_pointer_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<cmp>(?<![\\w.])(?P<f>@IDENT@)(?P<a>@PARENS@) [!=]= M2C_FIELD\\(@IDENT@, )M2C_UNK \\*\\*(?=, (?:0x)?[0-9A-F]+\\))",
+      "replace": "{cmp}s32 *",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<t>(?:extern[ \\t]+)?s32 @SAME:f@\\()",
+      "replace": "{t}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_word_result_equals_pointer_member"
+  }
+}

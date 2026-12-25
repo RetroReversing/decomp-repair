@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_condition_flags_one_local",
+  "description": "A condition held as 1 or 0 for the next test, `if (c) { v_3 = 1; } else { v_3 = 0; } if (v_3 != 0)`, which m2c gives a new local each time it appears: all of them one `v`. IDO gives every declared scalar a word of the frame, and separate locals another register order: 460 to 491 apart from 0 in the hand-made C++ of the case. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 3637 -> 3587 (judged under ido-7.1).",
+  "families": [
+    "m2c_condition_flags_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\) \\{\\n(?P<i>[ \\t]*)(?P<w>(?P<v>var_\\w\\d)_\\d+) = 1;\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=w) = 0;\\n(?P<e>[ \\t]*)\\}\\n[ \\t]*if \\((?P=w) (?P<z>[!=]=) 0\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = 1;\\n[ \\t]*\\} else \\{\\n[ \\t]*{v} = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\({v} [!=]= 0\\)"
+          }
+        }
+      ],
+      "replace": ") {\n{i}{v} = 1;\n{e}} else {\n{i}{v} = 0;\n{e}}\n{e}if ({v} {z} 0)",
+      "drop_unused": [
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_condition_flags_one_local"
+  }
+}

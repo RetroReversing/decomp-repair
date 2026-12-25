@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_float_results_in_place",
+  "description": "The local unset_float_result_read_past_statements gives a float call result, `unset_f0 = f(x); sp118 = unset_f0;` or `unset_f0 = f(x); if (unset_f0 < y) {`, taken out: the call assigned or compared itself. IDO gives the local a word of the frame, so only stack rows are left; alone it may be level or worse. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 46 -> 36 together with m2c_later_for_counter_takes_earlier_name, then 0 with m2c_address_only_frame_matrix_slots and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_unset_float_results_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<u>unset_f\\w+) = (?P<e>@IDENT@@PARENS@);\\n[ \\t]*(?P<d>(?!unset_)@IDENT@) = (?P=u);\\n",
+      "replace": "{l}{d} = {e};\n",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<u>unset_f\\w+) = (?P<e>@IDENT@@PARENS@);\\n[ \\t]*if \\((?P=u) (?P<op>[<>]=?) (?P<x>[^;{}\\n]*)\\) \\{\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{u}"
+          }
+        }
+      ],
+      "replace": "{l}if ({e} {op} {x}) {\n",
+      "drop_unused": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_float_results_in_place"
+  }
+}

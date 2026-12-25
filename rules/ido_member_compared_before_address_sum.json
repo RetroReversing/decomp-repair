@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_member_compared_before_address_sum",
+  "description": "`(M2C_FIELD(p, u8 **, 0) + 0x365C) != M2C_FIELD(p, u8 **, 4)`, the address of an embedded object compared with a pointer member, written with the member first. m2c writes the sum first as the branch does (`beql $a0, $t2`); with the sum first IDO turns the branch's operands round. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 56 -> 46.",
+  "families": [
+    "ido_member_compared_before_address_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "(?P<x>\\(M2C_FIELD\\((?P<p>@IDENT@), \\w+ \\*\\*?, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ 0x(?P<n>[0-9A-F]+)\\)) (?P<op>[!=]=) (?P<y>M2C_FIELD\\((?P=p), \\w+ \\*\\*?, (?:0x)?[0-9A-F]+\\))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$t\\d), 0x[0-9A-F]+\\(\\$\\w+\\)\\naddiu (?P<a>\\$a\\d), (?P=a), 0x{n}\\nb(?:eq|ne)l? (?P=a), (?P=b), "
+        }
+      ],
+      "replace": "{y} {op} {x}"
+    }
+  ],
+  "children": {
+    "all": "ido_member_compared_before_address_sum"
+  }
+}

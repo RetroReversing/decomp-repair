@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cpp_vtable_slot_calls_as_virtual",
-  "description": "m2c's virtual calls through a table of `{s16 delta; s16 index; fn}` entries, `t = M2C_FIELD(o, M2C_UNK **, V); M2C_FIELD(t, fn **, N + 4)(M2C_FIELD(t, s16 *, N) + o, x);`, written as the C++ calls they were, `((__Virtual_V *) o)->vN(x);`, on a class whose table pointer stands at V and whose methods are named for their entry's offset (NCC keeps entry 0 for itself). An object embedded at K of its record, `.. + o + K, x)` with its pointer at V + K, is called through its address, since a method called on the member itself is bound at compile time. The temporaries and their frame words go, and the object and the table come out in the target's registers with the delta first in the sum (`lh $t7; lw $t9; addu $a0, $t7, $s0`). For NCC profiles only. No call that passes a float (the methods take `...`), and only calls whose result is dropped. Case: a 121-instruction N64 state handler (ido-7.1-ncc -O2 -mips2), 42 -> 0, the last step.",
+  "description": "m2c's virtual calls through a table of `{s16 delta; s16 index; fn}` entries, `t = M2C_FIELD(o, M2C_UNK **, V); M2C_FIELD(t, fn **, N + 4)(M2C_FIELD(t, s16 *, N) + o, x);`, written as the C++ calls they were, `((__Virtual_V *) o)->vN(x);`, on a class whose table pointer stands at V and whose methods are named for their entry's offset (NCC keeps entry 0 for itself). An object embedded at K of its record, `.. + o + K, x)` with its pointer at V + K, is called through its address, since a method called on the member itself is bound at compile time. The temporaries and their frame words go, and the object and the table come out in the target's registers with the delta first in the sum (`lh $t7; lw $t9; addu $a0, $t7, $s0`). For NCC profiles only. No call that passes a float (the methods take `...`), and only calls whose result is dropped. Case: a 121-instruction N64 state handler (ido-7.1-ncc -O2 -mips2), 42 -> 0, the last step. m2c passes the table pointer, and the object, once more as last arguments when their registers are argument registers (`.., &sp160, t, o)`): dropped with the table. An embedded object's table may stand anywhere in the file, before or after the others. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change.",
   "families": [
     "cpp_vtable_slot_calls_as_virtual"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?:M2C_FIELD\\(|\\(\\(\\(\\w+ \\*\\) )(?P<o>\\w+)(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^;\\n]*?\\bf(?:32|64)[,)])[^;\\n]*?\\), 0x(?P<f>[0-9A-F]+)\\)\\((?:M2C_FIELD\\((?P=t), s16 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<n>[0-9A-F]+)\\) \\+ (?P=o)(?:, (?P<args>[^;{}\\n]*))?\\);",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?:M2C_FIELD\\(|\\(\\(\\(\\w+ \\*\\) )(?P<o>\\w+)(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^;\\n]*?\\bf(?:32|64)[,)])[^;\\n]*?\\), 0x(?P<f>[0-9A-F]+)\\)\\((?:M2C_FIELD\\((?P=t), s16 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<n>[0-9A-F]+)\\) \\+ (?P=o)(?:, (?P<args>[^;{}\\n]*?))??(?:, (?P=t)(?:, (?P=o))?)?\\);",
       "where": [
         {
           "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
@@ -34,11 +34,8 @@
       "required": true
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?:M2C_FIELD\\(|\\(\\(\\(\\w+ \\*\\) )(?P<o>\\w+)(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<w>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^;\\n]*?\\bf(?:32|64)[,)])[^;\\n]*?\\), 0x(?P<f>[0-9A-F]+)\\)\\((?:M2C_FIELD\\((?P=t), s16 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+)(?:, (?P<args>[^;{}\\n]*))?\\);(?=[\\s\\S]*?(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<v>@SAME:v@)\\);)",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?:M2C_FIELD\\(|\\(\\(\\(\\w+ \\*\\) )(?P<o>\\w+)(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<w>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^;\\n]*?\\bf(?:32|64)[,)])[^;\\n]*?\\), 0x(?P<f>[0-9A-F]+)\\)\\((?:M2C_FIELD\\((?P=t), s16 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+)(?:, (?P<args>[^;{}\\n]*?))??(?:, (?P=t)(?:, (?P=o))?)?\\);",
       "where": [
-        {
-          "number_holds": "hex(w) - hex(k) == hex(v)"
-        },
         {
           "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
         },
@@ -46,7 +43,7 @@
           "asm_matches": "^lh \\$\\w+, 0x{n}\\((?P<r>\\$\\w+)\\)$"
         }
       ],
-      "replace": "{lead}((__Virtual_{v} *) ({o} + 0x{k}))->v{n}({args});",
+      "replace": "{lead}((__Virtual_{same:v} *) ({o} + {=hex(w) - 0x{same:v}:x}))->v{n}({args});",
       "drop_unused": [
         "t"
       ]

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_float_results_flag_and_saved_compare",
+  "description": "m2c's `f(a); g(b); v = 1; if (unset_f0 < X) { v = 0; } if (unset_f0 < Y)`, where both callees were prototyped `void` or M2C_UNK but leave a float in $f0 and the target keeps the first one in a saved register (`mov.s $fs0, $fv0`): the draft compares one unset local twice. Written `d = f(a); if (g(b) < X) { v = 0; } else { v = 1; } if (d < Y)`. A second site takes the pair with a second call of g between, `if (g(c) > g(b))`. unset_float_result_compared_after_call takes one call and one test. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 15232 -> 9009 (judged under ido-7.1).",
+  "families": [
+    "m2c_unset_float_results_flag_and_saved_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<a>@PARENS@);\\n[ \\t]*(?P<g>@IDENT@)(?P<b>@PARENS@);\\n[ \\t]*(?P<v>@IDENT@) = 1;\\n[ \\t]*if \\((?P<u>unset_f\\w*) < (?P<x>@IDENT@)\\) \\{\\n(?P<in>[ \\t]*)(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=u) <",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\n(?:[^\\n]*\\n)?mov\\.s \\$fs\\d+, \\$fv0\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jal "
+        }
+      ],
+      "declare": "f32 __saved_{u};",
+      "replace": "{lead}__saved_{u} = {f}{a};\n{lead}if ({g}{b} < {x}) {\n{in}{v} = 0;\n{lead}} else {\n{in}{v} = 1;\n{lead}}\n{lead}if (__saved_{u} <"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<a>@PARENS@);\\n[ \\t]*(?P<g>@IDENT@)(?P<b>@PARENS@);\\n[ \\t]*(?P<s>@IDENT@) = (?P<u>unset_f\\w*);\\n[ \\t]*(?P=g)(?P<c>@PARENS@);\\n[ \\t]*(?P<v>@IDENT@) = 1;\\n[ \\t]*if \\((?P=s) < (?P=u)\\) \\{\\n(?P<in>[ \\t]*)(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=u) <",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\n(?:[^\\n]*\\n)?mov\\.s \\$fs\\d+, \\$fv0\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jal "
+        }
+      ],
+      "declare": "f32 __saved_{u};",
+      "drop_unused": [
+        "s"
+      ],
+      "replace": "{lead}__saved_{u} = {f}{a};\n{lead}if ({g}{c} > {g}{b}) {\n{in}{v} = 0;\n{lead}} else {\n{in}{v} = 1;\n{lead}}\n{lead}if (__saved_{u} <"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<fx>(?:extern[ \\t]+)?)(?:void|M2C_UNK|s32)(?= @SAME:f@\\()",
+      "companion": true,
+      "replace": "{fx}f32"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<gx>(?:extern[ \\t]+)?)(?:void|M2C_UNK|s32)(?= @SAME:g@\\()",
+      "companion": true,
+      "replace": "{gx}f32"
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_float_results_flag_and_saved_compare"
+  }
+}
