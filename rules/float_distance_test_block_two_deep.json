@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "float_distance_test_block_two_deep",
+  "description": "The start of an early-out distance test, `d.x = a - b; ax = f(d.x); if (!(ax > 1.63)) { .. }`, with its whole block in a one-shot scope two deep. Each constant of the block (the limit read by three compares, the two factors by two products) then counts three references a use, and global.c gives the factors their saved float registers before the limit: at depth one the limit is always first. Innermost tests only, one child for each, since only some of a function's tests came from the nested macro (SN GCC 2.8.1 -O2 -mfp32: 500 -> 130 -> 55 for the two of four tests that have it; one deep 390, three deep each 390).",
+  "families": [
+    "float_distance_test_block_two_deep",
+    "float_distance_test_block_two_deep_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>[\\w.\\[\\]]+)[ \\t]*=[ \\t]*(?P<e>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=p)[ \\t]*\\);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*!\\((?P<t>[^;{}\\n]+)\\)[ \\t]*\\)[ \\t]*\\{(?=(?:(?!(?P=f)\\((?P=p)\\))[\\s\\S])*?\\n(?P=lead)\\})(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bdo[ \\t]*\\{\\s*\\Z"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:f64|f32|double|float)"
+          }
+        }
+      ],
+      "replace": "{lead}do { do {\n{lead}{p} = {e};\n{lead}{a} = {f}({p});\n{lead}if (!({t})) {{body}}\n{lead}} while (0); } while (0);"
+    }
+  ],
+  "children": {
+    "all": "float_distance_test_block_two_deep",
+    "each": {
+      "family": "float_distance_test_block_two_deep_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

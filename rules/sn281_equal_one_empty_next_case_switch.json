@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "sn281_equal_one_empty_next_case_switch",
+  "description": "`if (v == 1) { BODY } S` written as `switch (v) { case 1: BODY break; case 2: break; } S`, where BODY shifts the constant 1 (`1 << n`). SN GCC 2.8.1's second cse pass writes the constant's register for the tested value in BODY when the constant is read again after the `if`; the switch's compare keeps the value's own register there, as the target does (`lw $a2; bne $a2, $a3; ... sllv $v0, $a2, $v0`). The empty case leaves no instruction, and `case 1` alone changes nothing (25 -> 0, 884-instruction collision test, -O2 -mfp32; `case 0` for the empty one: 2935).",
+  "families": [
+    "sn281_equal_one_empty_next_case_switch",
+    "sn281_equal_one_empty_next_case_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>(?:->|[^;{}=<>!&|?\\n])+?)[ \\t]*==[ \\t]*1[ \\t]*\\)\\s*\\{(?P<body>(?=[^{}]*\\b1\\)? *<<)@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        },
+        {
+          "asm_matches": "^bnel? (?P<r>\\$[avt]\\d), \\$[avt]\\d, [\\s\\S]*?\\bsllv \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case 1:{body}    break;\n{lead}case 2:\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "sn281_equal_one_empty_next_case_switch",
+    "each": {
+      "family": "sn281_equal_one_empty_next_case_switch_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
