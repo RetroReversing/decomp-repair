@@ -112,6 +112,94 @@ fn merge(lines: &[&str], run: &[&Decl]) -> String {
     kept.join("\n")
 }
 
+/// `extern T D_XXXXXXXX;` or `extern T D_XXXXXXXX[];` of a word type: (line, type, name, address, is an array).
+fn word_declaration(line: &str) -> Option<(String, String, i64, bool)> {
+    let s = line.trim().strip_suffix(';')?.trim_end();
+    let (s, array) = match s.strip_suffix("[]") {
+        Some(t) => (t, true),
+        None => (s, false),
+    };
+    let (ty, name, at) = declaration(&format!("{s};"))?;
+    matches!(ty.as_str(), "s32" | "u32" | "int").then_some((ty, name, at, array))
+}
+
+/// The farthest a word may lie above the first of its table.
+const SPAN: i64 = 0x400;
+
+/// Word globals scattered through one table, scalars and arrays alike (`D_X[]`, then `D_X+0x90`, `D_X+0x98[]`),
+/// written as one array at the lowest of them: `D_X+0x98[i]` becomes `D_X[38 + i]`. One symbol lets the compiler
+/// form each address from the others, as the target does.
+///
+/// The case (KMC GCC 2.7.2 `-O2 -g`, an N64 results table filled in a loop, 4085 -> 0): digits, a dot, a colon and
+/// icons of one handle table, each under its own symbol.
+fn one_table(text: &str, body: &str) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut decls: Vec<(usize, String, String, i64, bool)> =
+        lines.iter().enumerate().filter_map(|(i, l)| word_declaration(l).map(|(t, n, at, a)| (i, t, n, at, a))).collect();
+    decls.sort_by_key(|d| d.3);
+    decls.retain(|d| !occurrences(body, &d.2).is_empty());
+    let (base_line, ty, base, start, base_array) = decls.first()?.clone();
+    decls.retain(|d| d.1 == ty && d.3 - start < SPAN && (d.3 - start) % 4 == 0);
+    // contiguous scalars alone are the run above
+    let scattered = decls.iter().any(|d| d.4) || decls.windows(2).any(|w| w[1].3 - w[0].3 != 4);
+    if decls.len() < 3 || !scattered || !decls.iter().any(|d| d.4) {
+        return None;
+    }
+    let mut kept = vec![];
+    for (i, l) in lines.iter().enumerate() {
+        if i == base_line {
+            kept.push(format!("extern {ty} {base}[];"));
+            continue;
+        }
+        if decls.iter().any(|d| d.0 == i) {
+            continue;
+        }
+        let mut line = l.to_string();
+        for d in &decls {
+            let k = (d.3 - start) / 4;
+            if d.2 == base && base_array {
+                continue;
+            }
+            for &at in occurrences(&line, &d.2).iter().rev() {
+                let end = at + d.2.len();
+                if !d.4 {
+                    line.replace_range(at..end, &format!("{base}[{k}]"));
+                    continue;
+                }
+                let rest = line[end..].trim_start();
+                if !rest.starts_with('[') {
+                    line.replace_range(at..end, &format!("({base} + {k})"));
+                    continue;
+                }
+                let open = line.len() - rest.len();
+                let mut depth = 0;
+                let close = line[open..].char_indices().find(|&(_, c)| {
+                    depth += match c {
+                        '[' => 1,
+                        ']' => -1,
+                        _ => 0,
+                    };
+                    depth == 0
+                });
+                let close = open + close?.0;
+                let index = line[open + 1..close].trim().to_string();
+                let number = match index.strip_prefix("0x") {
+                    Some(h) => i64::from_str_radix(h, 16).ok(),
+                    None => index.parse::<i64>().ok(),
+                };
+                let new = match number {
+                    Some(n) => format!("{}", k + n),
+                    None if index.chars().all(|c| is_ident(c) || " +*.->[]".contains(c)) => format!("{k} + {index}"),
+                    None => format!("{k} + ({index})"),
+                };
+                line.replace_range(at..=close, &format!("{base}[{new}]"));
+            }
+        }
+        kept.push(line);
+    }
+    Some(kept.join("\n"))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((fs, fe)) = find(source, name) else {
         return vec![];
@@ -142,6 +230,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     // only runs the function reads, beyond the first word (otherwise nothing is renamed)
     runs.retain(|r| r.len() > 1 && r[1..].iter().any(|d| !occurrences(&body, &d.name).is_empty()));
     let mut out = vec![];
+    if let Some(table) = one_table(&text, &body) {
+        out.push((cs(FAMILY), cs(&table)));
+    }
     for run in &runs {
         if out.len() >= MAX_CHILDREN {
             break;
@@ -209,6 +300,17 @@ mod tests {
         assert!(c.contains("d[1] = D_80123534[1] - a->y;"));
         assert!(c.contains("g(a, -(D_80123534[2] * 5.0f) / 4.0f);"));
         assert!(c.contains("D_80123541 = 0;"));
+    }
+
+    #[test]
+    fn scattered_words_and_arrays_become_one_table() {
+        let src = "extern s32 D_80000100[];\nextern s32 D_80000190;\nextern s32 D_80000198[];\nextern s32 D_80000300[][4];\nvoid f(s32 i) {\n    D_80000300[i][0] = D_80000100[i + 1];\n    D_80000300[i][1] = D_80000190;\n    D_80000300[i][2] = D_80000198[i & 3];\n    g(D_80000198[2], D_80000198);\n}\n";
+        let out = texts(src);
+        assert_eq!(out.len(), 1, "{out:?}");
+        let c = &out[0];
+        assert!(c.starts_with("extern s32 D_80000100[];\nextern s32 D_80000300[][4];\n"), "{c}");
+        assert!(c.contains("= D_80000100[i + 1];") && c.contains("= D_80000100[36];") && c.contains("= D_80000100[38 + (i & 3)];"), "{c}");
+        assert!(c.contains("g(D_80000100[40], (D_80000100 + 38));"), "{c}");
     }
 
     #[test]
