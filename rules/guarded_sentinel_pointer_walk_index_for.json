@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "guarded_sentinel_pointer_walk_index_for",
+  "description": "A walk over records of several elements up to a sentinel, guarded by the first record's test and ended by the next one's, `if (p != NULL && *p > 0.0f) { for (;;) { ..p[0]..((s32 *) p)[1]..break..; p += 2; if (!(*p > 0.0f)) { break; } } }`, written as the loop it came from, `if (p != NULL) { for (i = 0; p[i * 2] > 0.0f; i++) { ..p[i * 2]..((s32 *) p)[i * 2 + 1].. } }`, with a block-local counter. The `for` test is both the guard and the end test, so GCC rotates the loop and steps a cursor of its own. The pointer is not read after the loop; the body has no `continue` or `goto`. `guarded_param_walk_do_while_index_for` is the walk of a zero-terminated word list in m2c's `do`/`while` spelling through a byte cursor. Case: a 180-instruction N64 text drawer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g).",
+  "families": [
+    "guarded_sentinel_pointer_walk_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<pre>(?:[^()\\n&|]|@PARENS@)+?)\\s*&&\\s*\\*\\s*(?P<p>@IDENT@)\\s*(?P<cmp>(?:[<>]=?|[!=]=)\\s*[-\\w.]+)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{(?P<body>@BODY@)\\n[ \\t]*(?P=p)\\s*\\+=\\s*(?P<s>(?:0[xX][0-9A-Fa-f]+|[2-9]|[1-9]\\d+))\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\(\\s*\\*\\s*(?P=p)\\s*(?P=cmp)\\s*\\)\\s*\\)\\s*\\{\\s*break\\s*;\\s*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\s*{p}\\b(?!\\s*(?:\\[|\\+\\+|--))",
+          "replace": "{p}[{p}_i * {s}]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}(?P<c>\\s*\\)?)\\s*\\[\\s*0\\s*\\]",
+          "replace": "{p}{c}[{p}_i * {s}]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}(?P<d>\\s*\\)?)\\s*\\[\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[1-9]\\d*))\\s*\\]",
+          "replace": "{p}{d}[{p}_i * {s} + {k}]",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}if ({pre:strip}) {\n{lead}    { s32 {p}_i; for ({p}_i = 0; {p}[{p}_i * {s}] {cmp}; {p}_i++) {{body}\n{lead}    } }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\*\\s*(?P<p>@IDENT@)\\s*(?P<cmp>(?:[<>]=?|[!=]=)\\s*[-\\w.]+)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?:for\\s*\\(\\s*;\\s*;\\s*\\)|while\\s*\\(\\s*1\\s*\\))\\s*\\{(?P<body>@BODY@)\\n[ \\t]*(?P=p)\\s*\\+=\\s*(?P<s>(?:0[xX][0-9A-Fa-f]+|[2-9]|[1-9]\\d+))\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\(\\s*\\*\\s*(?P=p)\\s*(?P=cmp)\\s*\\)\\s*\\)\\s*\\{\\s*break\\s*;\\s*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\s*{p}\\b(?!\\s*(?:\\[|\\+\\+|--))",
+          "replace": "{p}[{p}_i * {s}]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}(?P<c>\\s*\\)?)\\s*\\[\\s*0\\s*\\]",
+          "replace": "{p}{c}[{p}_i * {s}]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}(?P<d>\\s*\\)?)\\s*\\[\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[1-9]\\d*))\\s*\\]",
+          "replace": "{p}{d}[{p}_i * {s} + {k}]",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{ s32 {p}_i; for ({p}_i = 0; {p}[{p}_i * {s}] {cmp}; {p}_i++) {{body}\n{lead}} }"
+    }
+  ],
+  "children": {
+    "all": "guarded_sentinel_pointer_walk_index_for"
+  }
+}
