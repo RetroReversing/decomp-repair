@@ -252,6 +252,13 @@ pub struct Guard {
     /// `symbol_at`, beside `asm_matches`: (the site group naming a `D_XXXXXXXX` symbol, the asm group naming the base
     /// symbol, the asm group holding the offset). Only a match whose base plus offset is the symbol's address counts.
     pub symbol_at: Option<(String, String, String)>,
+    /// `per_call`, beside `asm_matches`: the group naming the function a call of the body calls. The body's Nth call of
+    /// it is the listing's Nth `bl` to it, and the match taken is the one that ends there, else the last before it. So
+    /// two calls of one thunk each read their own load.
+    pub per_call: Option<String>,
+    /// `every_call`, beside `per_call`: each `bl` to that function must end a match of its own, so a function that is
+    /// also called plainly is left alone.
+    pub every_call: bool,
 }
 
 /// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
@@ -274,6 +281,37 @@ pub struct MemberOffset {
     pub offset: String,
     /// The group with the type the read is made at, which must be the member's own.
     pub kind: Option<String>,
+}
+
+/// `per_call`: the match of `pattern` in the listing `code` for the body's call of `callee` at `site` (a site outside
+/// the body, a prototype, reads the first call's). Where the body and the listing do not have as many calls (the
+/// compiler merged two tails) they cannot be paired, and the first match anywhere is taken, as without `per_call`.
+fn call_match(
+    pattern: &Regex,
+    code: &[char],
+    part: &View,
+    callee: &[char],
+    site: usize,
+    every: bool,
+    fits: &dyn Fn(&Vec<Option<usize>>) -> bool,
+) -> Option<Vec<Option<usize>>> {
+    if callee.is_empty() {
+        return None;
+    }
+    let name: String = escape(callee).iter().collect();
+    let calls = |text: &[char], from: usize, to: usize, what: String| finditer(&Regex::new(&cs(&what), MULTILINE).unwrap(), text, from, to);
+    let listed: Vec<usize> = calls(code, 0, code.len(), format!(r"^bl {name}$")).iter().filter_map(|m| m[1]).collect();
+    let written = calls(&part.clean, part.opening, part.end, format!(r"(?<![\w.>]){name}\s*\("));
+    // the last match that fits in the listing up to each `bl`
+    let upto = |end: usize| pattern.find_all(&code[..end]).into_iter().rfind(|m| fits(m));
+    if every && !listed.iter().all(|&end| upto(end).is_some_and(|m| m[1] == Some(end))) {
+        return None;
+    }
+    if written.len() != listed.len() {
+        return pattern.find_all(code).into_iter().find(fits);
+    }
+    let nth = written.iter().filter(|m| m[0].is_some_and(|at| at < site)).count();
+    upto(*listed.get(nth)?)
 }
 
 /// What an expression's `name` stands for: an `asm_matches` capture, else the site's group.
@@ -1544,7 +1582,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let body = slice(&code_text, part.opening, part.end);
-                    let found_match = p.find_all(&code).into_iter().find(|m| {
+                    let fits = |m: &Vec<Option<usize>>| {
                         g.holds.as_ref().is_none_or(|condition| {
                             crate::int_expr::holds(condition, &|n: &str| {
                                 group_text(&code, m, &p.names, n)
@@ -1563,7 +1601,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                                 !value.is_empty() && super::rx(&[&cs(&word)], 0).search(body, 0).is_none()
                             })
                         })
-                    });
+                    };
+                    let found_match = match &g.per_call {
+                        None => p.find_all(&code).into_iter().find(fits),
+                        Some(group) => {
+                            let callee = strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                            call_match(&p, &code, &part, callee, start, g.every_call, &fits)
+                        }
+                    };
                     let Some(m) = found_match else { return false };
                     for name in p.names.keys() {
                         if let Some(value) = group_text(&code, &m, &p.names, name) {
@@ -1796,17 +1841,35 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut proto: Vec<Edit> = vec![];
     if let Some((_, text)) = &prepend {
         first_captured.sort_by_key(|c| c.0);
-        let captured = first_captured.first().map(|c| c.1.as_slice()).unwrap_or_default();
         let (raw, _) = rule.prepend.as_ref().unwrap();
-        // `{same:name}`: what the sites captured, so the line can name the table and member they rewrote
-        let Some(raw) = fill_same(&fill_captures(raw, captured), SAME_TEXT, &bound, true) else { return Some(vec![]) };
-        let Some(text) = fill_same(&fill_captures(text, captured), SAME_TEXT, &bound, false) else { return Some(vec![]) };
-        let Ok(p) = Regex::new(&raw, MULTILINE) else { return Some(vec![]) };
-        let mut hay = source.to_vec();
-        hay.push('\n');
-        hay.extend_from_slice(header);
-        if p.search(&hay, 0).is_none() {
-            proto.push((top, top, text));
+        // a `per_call` rule reads another address at each call: a line for each, not only the first
+        let each = rule.sites.iter().any(|s| s.guards.iter().any(|g| g.per_call.is_some()));
+        let first = first_captured.first().map(|c| c.1.as_slice()).unwrap_or_default();
+        let rest = first_captured.iter().skip(1).map(|c| c.1.as_slice()).filter(|c| each && !c.is_empty());
+        let (mut lines, mut callees): (Vec<Text>, Vec<Text>) = (vec![], vec![]);
+        for captured in std::iter::once(first).chain(rest) {
+            // a callee an earlier line was for has its prototype rewritten for that address, so it declares nothing more
+            let mut wanted = captured.to_vec();
+            if let Some((_, value)) = wanted.iter_mut().find(|(n, _)| n == "callee") {
+                if callees.contains(value) {
+                    *value = cs("(?!)");
+                } else {
+                    callees.push(value.clone());
+                }
+            }
+            // `{same:name}`: what the sites captured, so the line can name the table and member they rewrote
+            let Some(raw) = fill_same(&fill_captures(raw, &wanted), SAME_TEXT, &bound, true) else { return Some(vec![]) };
+            let Some(text) = fill_same(&fill_captures(text, captured), SAME_TEXT, &bound, false) else { return Some(vec![]) };
+            let Ok(p) = Regex::new(&raw, MULTILINE) else { return Some(vec![]) };
+            let mut hay = source.to_vec();
+            hay.push('\n');
+            hay.extend_from_slice(header);
+            if p.search(&hay, 0).is_none() && !lines.contains(&text) {
+                lines.push(text);
+            }
+        }
+        if !lines.is_empty() {
+            proto.push((top, top, lines.concat()));
         }
     }
     declared.retain(|(start, _)| found.iter().any(|e| e.0 == *start));

@@ -534,6 +534,13 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return if group_known(group, compiled) && matches!(spec.get("kind").and_then(Json::as_str), Some("integer" | "int64" | "byte_array")) { Some(vec![]) } else { bad() };
     }
+    if matches!(guard, Json::Object(_)) && (k == BTreeSet::from(["asm_matches", "per_call"]) || k == BTreeSet::from(["asm_matches", "per_call", "every_call"])) {
+        let mut out = asm_matches_problems(guard.get("asm_matches").unwrap(), compiled);
+        if !guard.get("per_call").is_some_and(|g| group_known(g, compiled)) || guard.get("every_call").is_some_and(|v| !matches!(v, Json::Bool(true))) {
+            out.push("\"per_call\" names the group of \"match\" holding a called function, with \"every_call\": true when each of its calls must have a match".into());
+        }
+        return Some(out);
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["asm_matches"]) {
         return Some(asm_matches_problems(guard.get("asm_matches").unwrap(), compiled));
     }
@@ -906,7 +913,9 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                             (name("symbol"), name("base"), name("offset"))
                         });
                         let holds = g.get("holds").and_then(Json::as_str).map(str::to_string);
-                        return Guard { asm: Some(pattern.to_string()), unnamed, symbol_at, holds, ..Guard::default() };
+                        let per_call = g.get("per_call").and_then(Json::as_str).map(str::to_string);
+                        let every_call = g.get("every_call").is_some();
+                        return Guard { asm: Some(pattern.to_string()), unnamed, symbol_at, holds, per_call, every_call, ..Guard::default() };
                     }
                     if let Some(condition) = g.get("number_holds").and_then(Json::as_str) {
                         return Guard { number: Some(condition.to_string()), ..Guard::default() };
