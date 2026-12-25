@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "call_result_tested_through_its_stack_home",
+  "description": "`t = f(..); sp = t; .. if (t > 0)`: the call's result is assigned straight to its stack home and the home is what is tested, so the temporary goes. Case: a 200-instruction N64 announcer update (C++, ido-7.1-ncc -O2 -mips2), part of 33 -> 0.",
+  "families": [
+    "call_result_tested_through_its_stack_home"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>temp_\\w+) = (?P<call>[^;\\n]+\\));[ \\t]*\\n[ \\t]*(?P<d>sp\\w+) = (?P=t);[ \\t]*\\n(?P<mid>(?:[ \\t]*\\w+ = 0;[ \\t]*\\n)?)(?P<i2>[ \\t]*)if \\((?P=t) > 0\\)",
+      "replace": "{ind}{d} = {call};\n{mid}{i2}if ({d} > 0)",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "call_result_tested_through_its_stack_home"
+  }
+}

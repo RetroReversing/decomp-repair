@@ -11,7 +11,8 @@
   "gate": [
     {
       "asm_has": [
-        "trunc.w.s"
+        "lwc1",
+        "mtc1"
       ]
     }
   ],
