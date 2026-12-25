@@ -2072,3 +2072,87 @@ fn loop_record_uses_by_address_name_renames_the_loops_uses() {
     assert!(only_child(&rule, source, "lui $v0, %hi(state)\n").is_none());
     assert!(only_child(&rule, &child, listing).is_none());
 }
+
+/// A `sort_statements` site over member updates `r.m += e;`, a `do { } while (0)` round one of them taken off.
+fn member_update_sort(orders: &str, write: &str) -> rf::Rule {
+    with_sites(&format!(
+        r##"{{"match": "^(?P<lead>[ \\t]*)(?P<run>(?:do \\{{\\s*)?@IDENT@\\.@IDENT@ \\+= [^;{{}}=]+;)", "replace": "{{lead}}{{run}}",
+            "sort_statements": {{"group": "run", "statement": "(?:do \\{{\\s*)?(?P<r>@IDENT@)\\.(?P<m>@IDENT@) \\+= (?P<e>[^;{{}}=]+);(?:\\s*\\}} while \\(0\\);)?",
+                "by": [{orders}], "writes": "r"{write}}}}}"##
+    ))
+}
+
+#[test]
+fn sort_statements_groups_a_run_by_destination_and_member() {
+    // a scheduler's order of two vectors' updates, several to a line, put back record by record
+    let first = member_update_sort(r#"{"group": "r", "order": "first_seen"}, {"group": "m", "order": "text"}"#, r#", "write": "{r}.{m} += {e};""#);
+    let source = "void f(void) {\n    Vec3 p, q;\n\n    g();\n    q.x += t; p.x += ax; p.y += ay;\n    q.z += bz; do { p.z += az; } while (0); q.y += k * 2.0; /* last */\n    h(&p, &q);\n}\n";
+    let out = only_child(&first, source, "").expect("the run in the order of its destinations");
+    assert_eq!(out, "void f(void) {\n    Vec3 p, q;\n\n    g();\n    q.x += t; q.y += k * 2.0; q.z += bz;\n    p.x += ax; p.y += ay; p.z += az; /* last */\n    h(&p, &q);\n}\n");
+    // `declared`: the records as the function declares them; without `write` a statement is written as it stood
+    let declared = member_update_sort(r#"{"group": "r", "order": "declared"}, {"group": "m", "order": "text"}"#, "");
+    let out = only_child(&declared, source, "").expect("the run in the order of the declarations");
+    assert_eq!(out, "void f(void) {\n    Vec3 p, q;\n\n    g();\n    p.x += ax; p.y += ay; do { p.z += az; } while (0);\n    q.x += t; q.y += k * 2.0; q.z += bz; /* last */\n    h(&p, &q);\n}\n");
+    // statements that agree in every key keep their order, and a run already in order makes no child
+    let by_record = member_update_sort(r#"{"group": "r", "order": "first_seen"}"#, "");
+    let out = only_child(&by_record, "void f(void) {\n    q.z += a;\n    p.y += b;\n    q.x += c;\n}\n", "").unwrap();
+    assert_eq!(out, "void f(void) {\n    q.z += a;\n    q.x += c;\n    p.y += b;\n}\n");
+    assert!(only_child(&first, "void f(void) {\n    q.x += a;\n    q.y += b;\n    p.x += c;\n}\n", "").is_none());
+    // `member`: as the record declares its members, whatever their names; a record nobody declares has no order
+    let members = member_update_sort(r#"{"group": "r", "order": "declared"}, {"group": "m", "order": "member", "of": "r"}"#, "");
+    let colours = "typedef struct { u8 red, green; s16 blue; } Colour;\nvoid f(Colour *q) {\n    Colour p;\n\n    p.blue += a; q.green += b; q.red += c; p.red += d;\n}\n";
+    let out = only_child(&members, colours, "").expect("each record's members as declared");
+    assert!(out.contains("    q.red += c; q.green += b; p.red += d; p.blue += a;\n"), "{out}");
+    assert!(only_child(&members, &colours.replace("} Colour;", "} Other;"), "").is_none());
+    let in_header = members.apply(&colours["typedef struct { u8 red, green; s16 blue; } Colour;\n".len()..], "f", "", "typedef struct { u8 red, green; s16 blue; } Colour;\n");
+    assert!(in_header.len() == 1 && in_header[0].1.contains("    q.red += c; q.green += b; p.red += d; p.blue += a;\n"), "{in_header:?}");
+    // one statement is no run
+    assert!(only_child(&first, "void f(void) {\n    q.x += a;\n    g();\n    p.x += c;\n}\n", "").is_none());
+}
+
+#[test]
+fn sort_statements_leaves_statements_that_depend_on_each_other() {
+    let rule = member_update_sort(r#"{"group": "r", "order": "text"}, {"group": "m", "order": "text"}"#, "");
+    let run = |statements: &str| only_child(&rule, &format!("void f(void) {{\n    {statements}\n}}\n"), "");
+    assert_eq!(run("q.x += a; p.x += b;").unwrap(), "void f(void) {\n    p.x += b; q.x += a;\n}\n");
+    // one reads the record another writes
+    assert!(run("q.x += a; p.x += q.y;").is_none());
+    assert!(run("q.x += p.x; p.x += b;").is_none());
+    // a member of that name on another record is not the record
+    assert!(run("q.x += s.p; p.x += b;").is_some());
+    // a call or a step may read or write anything
+    assert!(run("q.x += g(a); p.x += b;").is_none());
+    assert!(run("q.x += a++; p.x += b;").is_none());
+    // a string a `write` template would drop: no edit
+    let written = member_update_sort(r#"{"group": "r", "order": "text"}"#, r#", "write": "{r}.{m} += 1;""#);
+    assert!(only_child(&written, "void f(void) {\n    q.x += a; p.x += b;\n}\n", "").is_some());
+    assert!(only_child(&written, "void f(void) {\n    q.x += 'a'; p.x += b;\n}\n", "").is_none());
+}
+
+#[test]
+fn sort_statements_that_cannot_work_is_refused_with_a_sentence() {
+    let has = |spec: &str, words: &str| {
+        let found = site_sentences(&format!(r##"{{"sort_statements": {spec}}}"##), "");
+        assert!(found.iter().any(|p| p.contains(words)), "{spec}: {found:?}");
+    };
+    let good = r##"{"group": "v", "statement": "(?P<r>\\w+)\\.(?P<m>\\w+) \\+= 1;", "by": [{"group": "r", "order": "first_seen"}, {"group": "m", "order": "declared"}], "writes": "r", "write": "{r}.{m} += 1;"}"##;
+    assert_eq!(site_sentences(&format!(r##"{{"sort_statements": {good}}}"##), ""), Vec::<String>::new());
+    has(r##"["v"]"##, "\"sort_statements\" is {");
+    has(r##"{"group": "nope", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "r", "order": "text"}], "writes": "r"}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [], "writes": "r"}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "r", "order": "size"}], "writes": "r"}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "r", "order": "text"}]}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "r", "order": "text"}], "writes": "r", "also": 1}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+)\\.(?P<m>\\w+) = 1;", "by": [{"group": "m", "order": "member"}], "writes": "r"}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+)\\.(?P<m>\\w+) = 1;", "by": [{"group": "m", "order": "text", "of": "r"}], "writes": "r"}"##, "\"sort_statements\" is {");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+)\\.(?P<m>\\w+) = 1;", "by": [{"group": "m", "order": "member", "of": "nope"}], "writes": "r"}"##, "names nope, which its \"statement\" has no group for");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+ = 1;", "by": [{"group": "r", "order": "text"}], "writes": "r"}"##, "not a valid regular expression");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w*)", "by": [{"group": "r", "order": "text"}], "writes": "r"}"##, "matches the empty text");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "m", "order": "text"}], "writes": "r"}"##, "names m, which its \"statement\" has no group for");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "r", "order": "text"}], "writes": "lead"}"##, "names lead, which its \"statement\" has no group for");
+    has(r##"{"group": "v", "statement": "(?P<r>\\w+) = 1;", "by": [{"group": "r", "order": "text"}], "writes": "r", "write": "{v} = 1;"}"##, "the \"write\" of \"sort_statements\" names {v}");
+    let found = site_sentences(&format!(r##"{{"in": "signature", "sort_statements": {good}}}"##), "");
+    assert!(found.iter().any(|p| p.contains("is for a site in the body")), "{found:?}");
+    let found = site_sentences(&format!(r##"{{"sort_statements": {good}, "substitute": [{{"group": "v", "match": "x", "replace": "y"}}]}}"##), "");
+    assert!(found.iter().any(|p| p.contains("cannot rewrite it too")), "{found:?}");
+}

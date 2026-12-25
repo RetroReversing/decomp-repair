@@ -65,6 +65,9 @@
 //! And `"children": {"nested": {"family", "passes"}}`: the `all` child with the rule run on it again, for sites that stand
 //! inside one another's text (`Rule::apply` in `rule_files.rs`); in such a rule a match that is not taken does not hide
 //! the matches that start inside it.
+//! Also: a site's `"sort_statements": {"group", "statement", "by", "writes", "write"}` (`sorted_run`): the group starts a run
+//! of statements of one shape that do not depend on each other, and the site writes the run in another order (each
+//! record's members together, the records as they were first written or as they are declared).
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -686,6 +689,154 @@ pub struct SiteSpec {
     /// site's `nearest` match starts (once for each text there, the sites' lines in the order of their edits): what the
     /// site reads computed before the statement that every path to it has passed.
     pub stage: Option<Text>,
+    /// `"sort_statements"`: the run of independent statements a group starts, written in another order (`sorted_run`).
+    pub sort: Option<SortStatements>,
+}
+
+/// How one key of `sort_statements` orders the statements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SortOrder {
+    /// As the run first has each text: the statements of one destination come together where its first one stood.
+    FirstSeen,
+    /// By the text itself (`x`, `y`, `z`).
+    Text,
+    /// As the function first names each text, which for a local is where it is declared.
+    Declared,
+    /// A member's name, as its record declares its members (`"of"`: the group naming the record's object).
+    Member,
+}
+
+impl SortOrder {
+    pub fn named(name: &str) -> Option<SortOrder> {
+        match name {
+            "first_seen" => Some(SortOrder::FirstSeen),
+            "text" => Some(SortOrder::Text),
+            "declared" => Some(SortOrder::Declared),
+            "member" => Some(SortOrder::Member),
+            _ => None,
+        }
+    }
+}
+
+/// `"sort_statements"`: `group` (the last thing the site's pattern matches) starts a run of statements that each read as
+/// `statement`, with only blanks between them; the site takes the whole run and writes it sorted by the groups of `by`,
+/// the first one first, statements that agree staying in their order. `writes` is the group of `statement` naming what a
+/// statement writes, and `write` (optional) how each is written again, from the groups of `statement`. A rule's site
+/// rewrote one shape of fixed length: a scheduler's order of any number of member updates put back record by record
+/// needed a module.
+#[derive(Clone, Debug)]
+pub struct SortStatements {
+    pub group: String,
+    pub statement: String,
+    /// (the group, its order, `"of"` for a member's)
+    pub by: Vec<(String, SortOrder, Option<String>)>,
+    pub writes: String,
+    pub template: Option<Text>,
+}
+
+/// Where `member` stands in the declaration of the record that `base` is or points at; `None` when the record's
+/// definition is in neither the file nor its header.
+fn member_rank(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char]) -> Option<usize> {
+    let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
+    let owner = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec())?;
+    let word = format!(r"(?<![\w.>]){}(?!\w)", escape(member).iter().collect::<String>());
+    [clean.to_vec(), blank(header)].iter().find_map(|text| super::rx(&[&cs(&word)], 0).search(&record_body(text, &owner)?, 0).and_then(|m| m[0]))
+}
+
+/// `sort_statements`: the run that starts at `from` (where it ends, and its text in the new order). None when fewer
+/// than two statements stand there, the run ends before `least` (what the site's own pattern took), the order would
+/// change what the program does, a member's record is in neither the file nor its header, or a `write` template would
+/// drop a literal.
+///
+/// The order is free only when no statement reads what another writes, which is asked of the names, not of memory: a
+/// statement that calls or steps (`++`, `--`) anything is refused, and so is one that names another's `writes` text
+/// anywhere but as its own destination. Two destinations that are pointers to one object are not seen: the library only
+/// proposes, and the judge compares the bytes.
+#[allow(clippy::too_many_arguments)]
+fn sorted_run(spec: &SortStatements, statement: &Regex, source: &[char], clean: &[char], header: &[char], marks: &[Hidden], from: usize, least: usize, (top, end): (usize, usize)) -> Option<(usize, Text)> {
+    let mut found: Vec<Vec<Option<usize>>> = vec![];
+    let mut at = from;
+    loop {
+        let next = at + clean[at..end].iter().take_while(|&&c| crate::scan::py_isspace(c)).count();
+        let Some(m) = statement.match_at(clean, next) else { break };
+        let stop = m[1]?;
+        if stop <= next || stop > end {
+            break;
+        }
+        found.push(m);
+        at = stop;
+    }
+    if found.len() < 2 || at < least {
+        return None;
+    }
+    let group = |m: &Vec<Option<usize>>, name: &str| statement.names.get(name).and_then(|&k| Some((m[2 * k]?, m[2 * k + 1]?)));
+    let text = |m: &Vec<Option<usize>>, name: &str| group(m, name).map(|(a, b)| strip(&clean[a..b]).to_vec());
+    // independent: nothing called or stepped, and no statement names another's destination
+    let acts = re(r"(?<!\w)(?!(?:while|sizeof)\b)[A-Za-z_]\w*\s*\(|\+\+|--");
+    let written: Vec<Text> = found.iter().map(|m| text(m, &spec.writes)).collect::<Option<_>>()?;
+    for m in &found {
+        let (a, b) = (m[0]?, m[1]?);
+        if acts.search(&clean[a..b], 0).is_some() {
+            return None;
+        }
+        let own = group(m, &spec.writes)?;
+        for name in &written {
+            if name.is_empty() {
+                return None;
+            }
+            let word = format!(r"(?<![\w.>]){}(?!\w)", escape(name).iter().collect::<String>());
+            if finditer(&super::rx(&[&cs(&word)], 0), clean, a, b).iter().any(|w| w[0].is_some_and(|w| w < own.0 || w >= own.1)) {
+                return None;
+            }
+        }
+    }
+    // each statement's place under each key
+    let mut ranks: Vec<Vec<usize>> = vec![vec![]; found.len()];
+    for (name, order, of) in &spec.by {
+        let texts: Vec<Text> = found.iter().map(|m| text(m, name)).collect::<Option<_>>()?;
+        for (k, value) in texts.iter().enumerate() {
+            ranks[k].push(match order {
+                SortOrder::Member => member_rank(clean, header, (top, end), &text(&found[k], of.as_deref()?)?, value)?,
+                SortOrder::FirstSeen => texts.iter().position(|t| t == value)?,
+                SortOrder::Text => texts.iter().filter(|t| *t < value).count(),
+                SortOrder::Declared => {
+                    let word = format!(r"(?<![\w.>]){}(?!\w)", escape(value).iter().collect::<String>());
+                    finditer(&super::rx(&[&cs(&word)], 0), clean, top, end).first().and_then(|w| w[0]).unwrap_or(usize::MAX)
+                }
+            });
+        }
+    }
+    let mut order: Vec<usize> = (0..found.len()).collect();
+    order.sort_by(|&a, &b| ranks[a].cmp(&ranks[b]));
+    let template_re = re(r"\{(\w+)(?::(strip))?\}");
+    let mut out: Text = vec![];
+    for (slot, &k) in order.iter().enumerate() {
+        let m = &found[k];
+        let (a, b) = (m[0]?, m[1]?);
+        match &spec.template {
+            None => out.extend(carried(source, clean, marks, a, b)),
+            Some(template) => {
+                if marks.iter().any(|h| !h.comment && h.start < b && a < h.end) {
+                    return None;
+                }
+                let mut done = 0;
+                for t in finditer(&template_re, template, 0, template.len()) {
+                    out.extend_from_slice(&template[done..t[0]?]);
+                    let name: String = template[t[2]?..t[3]?].iter().collect();
+                    let (ga, gb) = group(m, &name)?;
+                    let piece = carried(source, clean, marks, ga, gb);
+                    out.extend_from_slice(if t[4].is_some() { strip(&piece) } else { &piece });
+                    done = t[1]?;
+                }
+                out.extend_from_slice(&template[done..]);
+            }
+        }
+        // the blanks (and whole comments) between the statements stay where they were
+        if slot + 1 < found.len() {
+            out.extend(carried(source, clean, marks, found[slot][1]?, found[slot + 1][0]?));
+        }
+    }
+    Some((at, out))
 }
 
 /// Where a `substitute` entry looks.
@@ -2077,7 +2228,29 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             hits
         };
+        // `sort_statements`: the pattern of one statement of the run
+        let run_statement = match &site.sort {
+            None => None,
+            Some(sort) => match Regex::new(&cs(&expand(&sort.statement)), MULTILINE) {
+                Ok(p) => Some(p),
+                Err(_) => continue,
+            },
+        };
         for mut hit in spans.iter().flat_map(|&(from, to)| if gives_way { every_start(from, to) } else { finditer(pattern, read, from, to) }) {
+            // `sort_statements`: the site is the whole run its group starts, and the group is written sorted
+            let mut sorted: Option<Text> = None;
+            if let (Some(sort), Some(statement)) = (&site.sort, &run_statement) {
+                let Some(&k) = pattern.names.get(&sort.group) else { continue };
+                let (Some(from), Some(to)) = (hit[2 * k], hit[2 * k + 1]) else { continue };
+                // (the run is lengthened at the site's end: a group with pattern behind it cannot grow)
+                if hit[1] != Some(to) || site.place != Place::Body || site.literals {
+                    continue;
+                }
+                let Some((stop, text)) = sorted_run(sort, statement, source, &part.clean, header, &marks, from, to, (top, part.end)) else { continue };
+                hit[1] = Some(stop);
+                hit[2 * k + 1] = Some(stop);
+                sorted = Some(text);
+            }
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
             // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
             // span and ran into it put both edits into one child, which no compiler took.
@@ -2414,6 +2587,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 out.extend_from_slice(&template[at..t[0].unwrap()]);
                 let gname: String = template[t[2].unwrap()..t[3].unwrap()].iter().collect();
                 if let Some((mut a, mut b)) = names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
+                    // the run of a `sort_statements` site, in its new order
+                    if let Some(text) = sorted.as_ref().filter(|_| site.sort.as_ref().is_some_and(|sort| sort.group == gname)) {
+                        out.extend_from_slice(text);
+                        written.push((a, b));
+                        at = t[1].unwrap();
+                        continue;
+                    }
                     if t[4].is_some() {
                         let text = &code_text[a..b];
                         let left = text.iter().take_while(|&&c| crate::scan::py_isspace(c)).count();
@@ -2872,6 +3052,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     literals: false,
                     declare_above: None,
                     stage: None,
+                    sort: None,
                 }
             })
             .collect(),
