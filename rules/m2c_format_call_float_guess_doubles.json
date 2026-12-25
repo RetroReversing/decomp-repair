@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_format_call_float_guess_doubles",
-  "description": "m2c's guess at a call of an undeclared printf-like function whose format is a data symbol and whose arguments are doubles, when a float register happens to be live: the leftover $f12 value and a stray constant in front of the format (`f(x, 5.36e-315, &D_fmt, 0.0, (f64) a, (f64) b)`), or the format as a float's bits with the first double, which travels in $a2:$a3, left out (`f(M2C_BITS_F32(&D_fmt), (f64) b)`, `f(x, M2C_BITWISE(f64, &D_fmt))`). The format first, then every double; the lost one is the stack float the target converts and moves to $a3 (`lwc1 $ft2, 0x54($sp); cvt.d.s $ft0, $ft2; mfc1 $a3, $ft0`). m2c's draft of a 302-instruction N64 landing check compiled no way before it (IDO -O2 -mips2: no score -> 10116). m2c_address_argument_float_guess is the same guess where every argument is an address.",
+  "description": "m2c's guess at a call of an undeclared printf-like function whose format is a data symbol and whose arguments are doubles, when a float register happens to be live: the leftover $f12 value and a stray constant in front of the format (`f(x, 5.36e-315, &D_fmt, 0.0, (f64) a, (f64) b)`), or the format as a float's bits with the first double, which travels in $a2:$a3, left out (`f(M2C_BITS_F32(&D_fmt), (f64) b)`, `f(x, M2C_BITWISE(f64, &D_fmt))`). The format first, then every double; the lost one is the stack float the target converts and moves to $a3 (`lwc1 $ft2, 0x54($sp); cvt.d.s $ft0, $ft2; mfc1 $a3, $ft0`). m2c's draft of a 302-instruction N64 landing check compiled no way before it (IDO -O2 -mips2: no score -> 10116). m2c_address_argument_float_guess is the same guess where every argument is an address. The same loss where the first double was converted before another call and kept in a saved float register to the `mfc1 $a3` (`f(&D_fmt, (f64) b, (f64) c, (f64) (..))` while the target also stores a third double at 0x20($sp)), and an integer in $a1 read as half of a double (`f(&D_fmt, M2C_BITWISE(f64, var_s0), 0.0, (f64) a, ..)` as `f(&D_fmt, var_s0, (f64) a, ..)`): a 344-instruction N64 turn-performance table (IDO -O2 -mips2), m2c's draft 10562 -> 1421.",
   "families": [
     "m2c_format_call_float_guess_doubles"
   ],
@@ -34,6 +34,24 @@
         }
       ],
       "replace": "{callee}(&{d}, (f64) sp{asm:slot}{two}{sep}{three});"
+    },
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(&(?P<d>D_\\w+)(?P<three>, \\(f64\\) \\w+, \\(f64\\) \\w+, \\(f64\\) [^;{}\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$\\w+), 0x(?P<slot>[0-9A-F]+)\\(\\$sp\\)\\n(?:(?!lwc1 (?P=r),|(?<!c\\.lt)(?<!c\\.le)(?<!c\\.eq)\\.s (?P=r),)[\\s\\S])*?cvt\\.d\\.s (?P<v>\\$\\w+), (?P=r)\\n(?:(?! (?P=v),|lui \\$a0, %hi)[\\s\\S])*?lui \\$a0, %hi\\({d}\\)\\n(?:(?!jal )[\\s\\S])*?mfc1 \\$a3, (?P=v)\\n(?:(?!jal )[\\s\\S])*?jal \\w+\\nsdc1 \\$\\w+, 0x20\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{callee}(&{d}, (f64) sp{asm:slot}{three});"
+    },
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(&(?P<d>D_\\w+), M2C_BITWISE\\(f64, (?P<n>(?:var|temp)_(?P<reg>s[0-7])(?:_\\d+)?)\\), 0\\.0(?=, \\(f64\\) )",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\({d}\\)\\n(?:(?!jal )[\\s\\S])*?or \\$a1, \\${reg}, \\$zero\\n(?:(?!jal )[\\s\\S])*?jal \\w+$"
+        }
+      ],
+      "replace": "{callee}(&{d}, {n}"
     }
   ],
   "children": {

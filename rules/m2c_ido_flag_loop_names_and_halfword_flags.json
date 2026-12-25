@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_flag_loop_names_and_halfword_flags",
+  "description": "A counted loop with once-only flags from m2c's draft, every register right and only stack rows left: all the names the source did not have go in one child, and the flags become halfwords. The counter's float copy at the loop's top (`do { t = (f32) i; .. i += S; } while (i != L);`) is `for (i = K; i < L; i += S)` with `(f32) i` written at each read; a member compared all through an else-if chain and a value also kept in its frame slot lose their temporaries; m2c's float webs of one register, `temp_fv1`, `temp_fv1_2`, .., are one local; a flag only set to 0 or 1 and tested for 0 is `s16`. IDO -O2 emits the same instructions for each, but gives every declared scalar a frame home of its width, so any of them alone scores the same or worse. ido_spill_home_order then puts the locals in order. Runs after m2c_sibling_blocks_share_choice_local and statement_slide. Case: a 344-instruction N64 turn-performance table (IDO 5.3 and 7.1 -O2 -mips2 -G 0 agree), 26 -> 15, then ido_spill_home_order 0; with m2c_sibling_blocks_share_choice_local and statement_slide before it, 162 -> 86 -> 26 -> 15 -> 0.",
+  "families": [
+    "m2c_ido_flag_loop_names_and_halfword_flags"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*do \\{\\n(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = (?P<e>\\(f32\\) (?P<i>var_\\w+));\\n(?=@BODY@[ \\t]*(?P=i) \\+= (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\} while \\((?P=i) != (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\);)",
+      "nearest": "^(?P<h>[ \\t]*){i} = (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "group_compares": {
+            "group": "n",
+            "op": ">",
+            "than": "k"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{h}for ({i} = {k}; {i} < {n}; {i} += {s}) {\n"
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:t@\\b(?! = )",
+      "companion": true,
+      "replace": "{same:e}"
+    },
+    {
+      "match": "^[ \\t]*@SAME:i@ = (?:0x[0-9A-Fa-f]+|\\d+);\\n(?=(?:[ \\t]*sp[0-9A-F]+ = [^;{}\\n]+;\\n)?(?:[ \\t]*sp[0-9A-F]+ = [^;{}\\n]+;\\n)?(?:[ \\t]*sp[0-9A-F]+ = [^;{}\\n]+;\\n)?[ \\t]*do \\{)",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:i@ \\+= @SAME:s@;\\n(?P<l>[ \\t]*\\}) while \\(@SAME:i@ != @SAME:n@\\);",
+      "companion": true,
+      "replace": "{l}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<f>var_\\w+);(?=[\\s\\S]*\\((?P=f) == 0\\))(?=[\\s\\S]*\\b(?P=f) = 1;)(?![\\s\\S]*\\b(?P=f)\\b(?! = [01];| == 0\\)))",
+      "companion": true,
+      "replace": "{l}s16 {f};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = (?P<c>[^;{}\\n]+);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);",
+      "companion": true,
+      "inline_reads": {
+        "local": "t",
+        "value": "s"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{s} = {c};"
+    },
+    {
+      "match": "^[ \\t]*f32 (?P<v>temp_f[a-z][0-9])_[0-9]+;[ \\t]*\\n",
+      "companion": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*f32 {v};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<v>temp_f[a-z][0-9])_[0-9]+\\b",
+      "companion": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*f32 {v};"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "(?<=if \\()(?P<t>temp_\\w+)(?= == (?:0x[0-9A-Fa-f]+|\\d+)\\) \\{)",
+      "companion": true,
+      "nearest": "^[ \\t]*{t} = (?P<m>M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "replace": "{m}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\);\\n(?=[ \\t]*if \\((?P=t) == )(?![\\s\\S]*(?<!if \\()\\b(?P=t)\\b)",
+      "companion": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_flag_loop_names_and_halfword_flags"
+  }
+}
