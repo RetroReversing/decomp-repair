@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_record_grid_store_own_base",
+  "description": "The three component stores of a record grid in a counted loop, `G[i][j].x = a; G[i][j].y = b; G[i][j].z = c;`, with y and z stored through bases of their own: `((Rec (*)[n]) ((f32 *) G + (0, 1)))[i][j].x = b;` and `(0, 2)` for z. Written plainly IDO 5.3 -O2 folds the member offsets into the stores and all three share one stepped pointer; the comma keeps the +4 and +8 out of the store's offset, so each component gets its own pointer, as a target with three cursors a word apart has. All three in one child, x left plain: only y scored 10061 and only z 11346 where both reach 0, and a word index or a pointer held in a local separates them too but orders the block copy's registers differently (205). Case: a 570-instruction N64 shock-ring drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 14812 -> 468 in the chain from m2c's draft.",
+  "families": [
+    "ido_record_grid_store_own_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\[(?P<i>@IDENT@)\\]\\[(?P<j>@IDENT@)\\]\\.x = (?P<vx>[^;{}]+);(?P<g1>\\s*)(?P=g)\\[(?P=i)\\]\\[(?P=j)\\]\\.y = (?P<vy>[^;{}]+);(?P<g2>\\s*)(?P=g)\\[(?P=i)\\]\\[(?P=j)\\]\\.z = (?P<vz>[^;{}]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<rec>\\w+) \\[[^\\]]*\\]\\[(?P<n>[^\\]]*)\\]"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{g}[{i}][{j}].x = {vx};{g1}(({type_of:rec} (*)[{type_of:n}]) ((f32 *) {g} + (0, 1)))[{i}][{j}].x = {vy};{g2}(({type_of:rec} (*)[{type_of:n}]) ((f32 *) {g} + (0, 2)))[{i}][{j}].x = {vz};"
+    }
+  ],
+  "children": {
+    "all": "ido_record_grid_store_own_base"
+  }
+}

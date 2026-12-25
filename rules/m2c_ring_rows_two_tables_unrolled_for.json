@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_ring_rows_two_tables_unrolled_for",
+  "description": "m2c's outer do/while over the rows of a frame grid of {x, y, z} records whose inner loop IDO unrolled by four: three cursors a word apart (`var_ra = &spB8; var_s1 = &spBC; var_a3 = &spC0;`), a first element, a goto-less do/while of four, four more after it, and the block copy of element 0 to the end that closes the ring. Written as the two counted loops it was: `for (row) { r = A[row] * s; h = B[row] * s; for (col) { G[row][col].x = r * T1[col] * k; .y = r * T2[col] * k; .z = h * k; } G[row][last] = G[row][0]; }`, with the grid, its two per-row scale arrays and the two tables declared as what they are, in one child. The bounds are written from m2c's own frame names (`(0x228 - 0xC0) / 0x78`), so any grid size fits. Case: a 570-instruction N64 shock-ring drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft with its two word triples copied as records (split_word_triple_record_copy) did not compile; with this and m2c_address_only_frame_matrix_slots it scores 15071, and m2c_grid_rows_goto_cursor_nested_for, ido_record_grid_store_own_base, m2c_unread_scalars_drop_all, shared_float_extern_first_element_last_factor and spill_slot_copy_collapse take it to 0.",
+  "families": [
+    "m2c_ring_rows_two_tables_unrolled_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<px>@IDENT@) = &sp(?P<x>[0-9A-Fa-f]+);\\n\\s*(?P<py>@IDENT@) = &sp(?P<y>[0-9A-Fa-f]+);\\n\\s*(?P<pz>@IDENT@) = &sp(?P<z>[0-9A-Fa-f]+);\\n[^{}&*]*?\\s(?P<pa>@IDENT@) = &sp(?P<a>[0-9A-Fa-f]+);\\n\\s*(?P<pb>@IDENT@) = &sp(?P<b>[0-9A-Fa-f]+);\\n\\s*(?P<pd>@IDENT@) = &sp(?P<d>[0-9A-Fa-f]+);\\n\\s*do \\{\\n\\s*(?P<r>@IDENT@) = \\*(?P=pa) \\* (?P<s>@IDENT@);\\n[^{}]*?= @IDENT@ \\+ (?P<c>0x[0-9A-Fa-f]+);\\n[^{}]*?\\*(?P=px) = (?P<ta>@IDENT@) \\* (?P=r) \\* (?P<k>[0-9.]+f);\\n\\s*(?P<h>@IDENT@) = \\*(?P=pb) \\* (?P=s) \\* (?P=k);\\n\\s*\\*(?P=py) = (?P<tb>@IDENT@) \\* (?P=r) \\* (?P=k);\\n\\s*\\*(?P=pz) = (?P=h);\\n[^{}]*if \\([^{};]*\\) \\{\\s*do \\{[^{}]*\\} while \\([^{};]*\\);\\s*\\}[^{}]*?(?P=pz) \\+= (?P<row>0x[0-9A-Fa-f]+);\\n[^{}]*\\} while \\(\\(u32\\) (?P=pz) < \\(u32\\) &sp(?P<e>[0-9A-Fa-f]+)\\);",
+      "required": true,
+      "replace": "{lead}for (__row = 0; __row < (0x{e} - 0x{z}) / {row}; __row++) {\n{lead}    {r} = sp{a}[__row] * {s};\n{lead}    {h} = sp{b}[__row] * {s};\n{lead}    for (__col = 0; __col < (0x{d} - 0x{x}) / {c}; __col++) {\n{lead}        __rows[__row][__col].x = {r} * {ta}[__col] * {k};\n{lead}        __rows[__row][__col].y = {r} * {tb}[__col] * {k};\n{lead}        __rows[__row][__col].z = {h} * {k};\n{lead}    }\n{lead}    __rows[__row][(0x{d} - 0x{x}) / {c}] = __rows[__row][0];\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)f32 sp@SAME:z@;\\n[ \\t]*f32 sp@SAME:y@;\\n[ \\t]*f32 sp@SAME:x@;",
+      "required": true,
+      "replace": "{lead2}s32 __row;\n{lead2}s32 __col;\n{lead2}RuleWordTriple __rows[(0x{same:e} - 0x{same:z}) / {same:row}][{same:row} / {same:c}];"
+    },
+    {
+      "match": "^(?P<lead3>[ \\t]*)f32 sp@SAME:a@;",
+      "required": true,
+      "replace": "{lead3}f32 sp{same:a}[(0x{same:e} - 0x{same:z}) / {same:row}];"
+    },
+    {
+      "match": "^(?P<lead4>[ \\t]*)f32 sp@SAME:b@;",
+      "required": true,
+      "replace": "{lead4}f32 sp{same:b}[(0x{same:e} - 0x{same:z}) / {same:row}];"
+    },
+    {
+      "match": "&sp@SAME:x@\\b",
+      "replace": "&__rows[0][0].x"
+    },
+    {
+      "match": "(?<=!= )&sp(?P<end>[0-9A-Fa-f]+)(?=\\);)",
+      "replace": "&__rows[(0x{end} - 0x{same:x}) / {same:row}][0].x"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|M2C_UNK) sp@SAME:d@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:f32|M2C_UNK) sp@SAME:end@;\\n",
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^extern f32 @SAME:ta@;",
+      "replace": "extern f32 {same:ta}[];"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern f32 @SAME:tb@;",
+      "replace": "extern f32 {same:tb}[];"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^typedef struct \\{ f32 x; f32 y; f32 z; \\} RuleWordTriple;",
+    "text": "typedef struct { f32 x; f32 y; f32 z; } RuleWordTriple;\n"
+  },
+  "children": {
+    "all": "m2c_ring_rows_two_tables_unrolled_for",
+    "require_all_sites": false
+  }
+}
