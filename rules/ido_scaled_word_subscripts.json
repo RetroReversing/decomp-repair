@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_scaled_word_subscripts",
-  "description": "m2c's byte sums for word reads, `*(f32 *)(SYM + (i * 4))` on a symbol whose address the target builds, and `M2C_FIELD((P + (i * 4)), T **, K)` on a global that holds a pointer, written as subscripts: `((f32 *) SYM)[i]` and `((T **)((s8 *)(P) + K))[i]`. The bytes read are the same; IDO then loads the base before it scales the index, as the target does. Each alone was worse (370, 345) and both together exact, so they come as one child. One N64 sound routine (IDO 5.3 -g3 -O1 -mips1): 90 -> 0.",
+  "description": "m2c's byte sums for word reads, `*(f32 *)(SYM + (i * 4))` on a symbol whose address the target builds, and `M2C_FIELD((P + (i * 4)), T **, K)` on a global that holds a pointer, written as subscripts: `((f32 *) SYM)[i]` and `((T **)((s8 *)(P) + K))[i]`. The bytes read are the same; IDO then loads the base before it scales the index, as the target does. Each alone was worse (370, 345) and both together exact, so they come as one child. One N64 sound routine (IDO 5.3 -g3 -O1 -mips1): 90 -> 0. The same for a base the code loads first, `*(s32 *)(*(s32 *)((s8 *)G + 0x1C) + (*(u16 *)p * 4))`, in either order, as `((s32 *) *(s32 *)((s8 *)G + 0x1C))[*(u16 *)p]`: the loaded base takes the lower temporary. One N64 function (IDO 5.3 -O2): 25 -> 0.",
   "families": [
     "ido_scaled_word_subscripts",
     "ido_scaled_word_subscripts_one"
@@ -28,6 +28,24 @@
         }
       ],
       "replace": "(({tp})((s8 *)({s}) + {off}))[{i}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>s32|u32|f32|@IDENT@\\s*\\*+)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<b>\\*\\s*\\(\\s*(?:s32|u32)\\s*\\*+\\s*\\)\\s*(?:@PARENS@|@IDENT@))\\s*\\+\\s*(?P<i>\\*\\s*\\(\\s*(?:u8|s8|u16|s16|s32|u32)\\s*\\*\\s*\\)\\s*(?:@PARENS@|@IDENT@)|@IDENT@(?:->@IDENT@)?)\\s*\\*\\s*4\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 2$"
+        }
+      ],
+      "replace": "(({t} *) {b})[{i}]"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>s32|u32|f32|@IDENT@\\s*\\*+)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<i>\\*\\s*\\(\\s*(?:u8|s8|u16|s16|s32|u32)\\s*\\*\\s*\\)\\s*(?:@PARENS@|@IDENT@)|@IDENT@(?:->@IDENT@)?)\\s*\\*\\s*4\\s*\\+\\s*(?P<b>\\*\\s*\\(\\s*(?:s32|u32)\\s*\\*+\\s*\\)\\s*(?:@PARENS@|@IDENT@))\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 2$"
+        }
+      ],
+      "replace": "(({t} *) {b})[{i}]"
     }
   ],
   "children": {
