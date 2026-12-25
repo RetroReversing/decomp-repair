@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_exit_label_offset_for",
+  "description": "m2c's goto form of a counted loop IDO -O2 stepped a byte offset beside, left by a jump over the backward one: `i = 0; if (N != 0) { o = 0; loop_1: .. t = i + 1; o += K; i = t; if (t >= (u8) N) { goto block_2; } goto loop_1; } block_2:`, written as the loop it was, `for (i = 0; i < N; i++) { .. }`, with each `B + o` the address of an element, `&((struct { u8 b[K]; } *) B)[i]`, and the offset gone. The step may also have lost its temporary (`i = i + 1; o += K; if (i >= N)`). Taken only when that is the only jump to either label. m2c_goto_loop_last_pass_break_for and m2c_ido_record_walk_goto_break_continue_for take the form that tests `i < n` before the backward jump and resets the counter behind it. The element's reads usually have to become members for it to pay: m2c_element_halfword_byte_named_members right after it (the pair 73 -> 13; this one alone is worse). Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone.",
+  "families": [
+    "m2c_goto_loop_exit_label_offset_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P=l)if \\((?P<n>[^;{}\\n]+?) != 0\\) \\{\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n(?P<g>loop_\\d+):\\n(?=[^\\0]*?^[ \\t]*(?:(?P<t>@IDENT@) = (?P=i) \\+ 1;\\n[ \\t]*(?P<o1>@IDENT@) \\+= (?:0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P=i) = (?P=t)|(?P=i) (?:= (?P=i) \\+|\\+=) 1;\\n[ \\t]*(?P<o2>@IDENT@) \\+= (?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P<t2>@IDENT@) >= (?:\\(u8\\) )?(?P=n)\\) \\{\\n[ \\t]*goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=g);\\n(?P=l)\\}\\n(?P=x):\\n)(?=[^\\0]*?^[ \\t]*(?P=o) \\+= (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));)(?![^\\0]*goto (?P=g);[^\\0]*goto (?P=g);)(?![^\\0]*goto (?P=x);[^\\0]*goto (?P=x);)",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n",
+      "required": true,
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) (?:= @SAME:i@ \\+|\\+=) 1;\\n[ \\t]*@SAME:o@ \\+= [^;\\n]*;\\n(?:[ \\t]*@SAME:i@ = (?P=t);\\n)?[ \\t]*if \\([^;{}\\n]*\\) \\{\\n[ \\t]*goto @SAME:x@;\\n[ \\t]*\\}\\n[ \\t]*goto @SAME:g@;\\n(?P<e>[ \\t]*\\}\\n)@SAME:x@:\\n",
+      "replace": "{e}",
+      "required": true,
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?P<b>M2C_FIELD\\([^;{}=()]*\\)|@IDENT@) \\+ (?P<g2>@SAME:o@)\\b",
+      "replace": "&((struct { u8 b[{same:k}]; } *) {b})[{same:i}]",
+      "must_vanish": [
+        "g2"
+      ],
+      "drop_unused": [
+        "g2"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_exit_label_offset_for"
+  }
+}

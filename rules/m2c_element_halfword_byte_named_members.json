@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_element_halfword_byte_named_members",
+  "description": "The halfword and the byte m2c reads through a temporary for a four-byte element's address, `t = &((struct { u8 b[4]; } *) B)[i]; .. M2C_FIELD(t, u16 *, 0) .. M2C_FIELD(t, u8 *, 2)`, written as named members of the element, `((struct { u16 h; u8 b; } *) B)[i].h` and `.b`, and the temporary dropped. The names matter: read as bytes of a `u8 b[4]` element (`*(u16 *) &B[i].b[0]`, `B[i].b[2]`) IDO 5.3 -O2 gives the loop counter a saved register and spills a pointer in its place (3422 against 17). Follows m2c_goto_loop_exit_label_offset_for. Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone.",
+  "families": [
+    "m2c_element_halfword_byte_named_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\((?P<t>temp_\\w+), (?P<ty>[us]16) \\*, 0\\)",
+      "replace": "((struct { {ty} h; u8 b; } *) {base})[{i}].h",
+      "nearest": "^[ \\t]*{t} = &\\(\\(struct \\{ u8 b\\[(?:0x)?4\\]; \\} \\*\\) (?P<base>M2C_FIELD\\([^;{}=()]*\\)|@IDENT@)\\)\\[(?P<i>@IDENT@)\\];",
+      "required": true
+    },
+    {
+      "match": "\\bM2C_FIELD\\((?P<t>@SAME:t@), u8 \\*, 2\\)",
+      "replace": "((struct { {same:ty} h; u8 b; } *) {base})[{i}].b",
+      "nearest": "^[ \\t]*{t} = &\\(\\(struct \\{ u8 b\\[(?:0x)?4\\]; \\} \\*\\) (?P<base>M2C_FIELD\\([^;{}=()]*\\)|@IDENT@)\\)\\[(?P<i>@IDENT@)\\];",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<d>@SAME:t@) = &\\(\\(struct \\{ u8 b\\[(?:0x)?4\\]; \\} \\*\\) [^;{}\\n]*\\)\\[@IDENT@\\];\\n",
+      "replace": "",
+      "must_vanish": [
+        "d"
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_element_halfword_byte_named_members"
+  }
+}
