@@ -31,8 +31,7 @@ fn size_of(t: &str) -> Option<i128> {
 fn member_of(typ: &str, stars: usize) -> (String, Option<i128>) {
     match stars {
         1 => (typ.to_string(), size_of(typ)),
-        2 if typ != "void" => (format!("{typ} *"), Some(POINTER)),
-        _ => (ANY_POINTER.to_string(), Some(POINTER)),
+        _ => (format!("{typ} {}", "*".repeat(stars - 1)), Some(POINTER)),
     }
 }
 
@@ -599,7 +598,9 @@ mod tests {
     fn a_pointer_of_no_one_type_stays_untyped() {
         for (body, member) in [
             ("    g(M2C_FIELD(a, void **, 0x4));\n", "void *m4;"),
-            ("    g(M2C_FIELD(a, u8 ***, 0x4));\n", "void *m4;"),
+            ("    g(M2C_FIELD(a, u8 ***, 0x4));\n", "u8 **m4;"),
+            // a table of pointers keeps its second star, so its subscript is of a complete type
+            ("    M2C_FIELD(a, void ***, 0x4)[1] = 0;\n", "void **m4;"),
             ("    g(M2C_FIELD(a, u8 **, 0x4));\n    g(M2C_FIELD(a, s32 **, 0x4));\n", "void *m4;"),
             ("    g(M2C_FIELD(a, s32 **, 0x4));\n", "s32 *m4;"),
         ] {

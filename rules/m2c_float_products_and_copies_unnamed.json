@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_float_products_and_copies_unnamed",
+  "description": "m2c names each float negation, product and copy of a product that the target keeps in a register or spills (`n = -w; sp58 = n * c; sp38 = sp58; ft5 = a * s; .. (u16) (sp38 - ft5 + w)`), and the declared locals move the frame. Written out where they are read, a chain folded in one child (`(-w) * c`), each in brackets; IDO shares the products itself. Only `f32` locals set once, from a name, its negation or a product of two names. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose corner coordinates are sums of four such products. A copy of one that nothing reads goes with it.",
+  "families": [
+    "m2c_float_products_and_copies_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+|sp[0-9A-F]+) = (?P<e>-?\\w+(?: \\* \\w+)?);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<d>sp[0-9A-F]+) = (?:temp_f\\w+|sp[0-9A-F]+);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{d}\\b\\s*[^;=\\s][^;]*;|&\\s*{d}\\b"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "d"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_products_and_copies_unnamed"
+  }
+}

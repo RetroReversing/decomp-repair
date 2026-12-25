@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_array_pointer_homes_to_alloca",
+  "description": "A dynamic stack allocation m2c cannot name: the target keeps the frame in $fp and takes rounded sizes from $sp (`(n * K + 7) & -8`, `subu $sp`), and m2c writes each result as a pointer local set to one `char spNN[]`. Written as `__builtin_alloca(count * K)` calls into one record of the homes and the bytes and halfword after them, whose address is passed on; the sizes come from the listing (a shift, a multiply by a constant, or the count itself). Only the shape of four pointers, two bytes and the count halfword. Case: IDO 7.1 -O2, an N64 animation line applier, 4486 -> 0 with m2c_hoisted_multiplier_not_an_argument.",
+  "families": [
+    "m2c_array_pointer_homes_to_alloca"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    },
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)volatile unsigned short sp(?P<g>[0-9A-F]+);\\n[ \\t]*s8 sp(?P<f>[0-9A-F]+);\\n[ \\t]*s8 sp(?P<e>[0-9A-F]+);\\n[ \\t]*s32 \\*sp(?P<d>[0-9A-F]+);\\n[ \\t]*s32 \\*sp(?P<c>[0-9A-F]+);\\n[ \\t]*s32 \\*sp(?P<b>[0-9A-F]+);\\n[ \\t]*s32 \\*sp(?P<a>[0-9A-F]+);\\n[ \\t]*char sp(?P<buf>[0-9A-F]+)\\[\\w+\\];\\n",
+      "replace": "{lead}M2CAllocaHomes sp;\n",
+      "required": true,
+      "declare_above": "void *__builtin_alloca(int); typedef struct { void *a; void *b; void *c; void *d; s8 e; s8 f; u16 g; } M2CAllocaHomes;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)sp@SAME:a@ = sp@SAME:buf@;\\n[ \\t]*sp@SAME:b@ = sp@SAME:buf@;\\n[ \\t]*sp@SAME:c@ = sp@SAME:buf@;\\n[ \\t]*sp@SAME:d@ = sp@SAME:buf@;\\n[ \\t]*sp@SAME:e@ = (?P<ve>\\w+);\\n[ \\t]*sp@SAME:f@ = (?P<vf>\\w+);\\n[ \\t]*sp@SAME:g@ = (?:\\(s16\\) )?\\(\\*\\(\\(u8 \\*\\) \\(\\(\\(char \\*\\) (?P<obj>@IDENT@)\\) \\+ (?P<at>\\w+)\\)\\)\\);\\n",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?P<sa>[0-9]+)\\n(?:(?!subu|sll )[\\s\\S])*?subu \\$sp, \\$sp, \\$\\w+\\naddiu \\$\\w+, \\$sp, 0x10\\nsw \\$\\w+, 0x{same:a}\\(\\$fp\\)$"
+        },
+        {
+          "asm_matches": "^multu \\$\\w+, \\$(?P<rb>\\w+)\\n(?:(?!subu )[\\s\\S])*?subu \\$sp, \\$sp, \\$\\w+\\naddiu \\$\\w+, \\$sp, 0x10\\nsw \\$\\w+, 0x{same:b}\\(\\$fp\\)$"
+        },
+        {
+          "asm_matches": "^multu \\$\\w+, \\$(?P<rc>\\w+)\\n(?:(?!subu )[\\s\\S])*?subu \\$sp, \\$sp, \\$\\w+\\naddiu \\$\\w+, \\$sp, 0x10\\nsw \\$\\w+, 0x{same:c}\\(\\$fp\\)$"
+        },
+        {
+          "asm_matches": "^addiu \\$a3, \\$zero, (?P<k>0x[0-9A-F]+)$"
+        }
+      ],
+      "replace": "{lead}sp.a = __builtin_alloca(*((u8 *) (((char *) {obj}) + {at})) << {asm:sa});\n{lead}sp.b = __builtin_alloca(*((u8 *) (((char *) {obj}) + {at})) * {asm:k});\n{lead}sp.c = __builtin_alloca(*((u8 *) (((char *) {obj}) + {at})) * {asm:k});\n{lead}sp.d = __builtin_alloca(*((u8 *) (((char *) {obj}) + {at})));\n{lead}sp.g = *((u8 *) (((char *) {obj}) + {at}));\n{lead}sp.e = {ve};\n{lead}sp.f = {vf};\n"
+    },
+    {
+      "match": "&sp@SAME:a@\\b",
+      "replace": "&sp",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_array_pointer_homes_to_alloca"
+  }
+}

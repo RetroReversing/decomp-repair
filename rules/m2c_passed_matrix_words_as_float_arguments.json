@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_passed_matrix_words_as_float_arguments",
-  "description": "A callee's f32 parameters fed from a matrix in the frame: the target loads the matrix's translation row (0x30, 0x34 and 0x38 above it) straight into argument registers (`lw $a1, 0x108($sp)`), so m2c passes locals nothing sets (`s32 sp108; .. getHeight(m, sp108, sp10C)`) beside `&spD8`. Written as `f32 spD8[16];` and `getHeight(m, spD8[12], spD8[13])`, with the row allowed past a carry (`spD8` and `sp108`). The sibling of m2c_passed_matrix_translation_words, which takes only words the target loads with lwc1/swc1, and kept apart from it: a callee with no prototype wants those words left as they are (a float is promoted to double there: 817 with the sibling, 2091 with this on one function), so both children are worth judging. A word is taken only when its own address is never passed and every read of it comes before the matrix's last mention (a site cannot name the matrix after that), so no declaration goes while a use stays; the matrix must never be used as a scalar. One matrix a child. Case: a 366-instruction N64 sight test (ido-5.3 -O2 -mips2 -G 0 -non_shared) with three such matrices; from m2c's draft with the integer 2.0 products written, 11402 -> 3783 in three steps.",
+  "description": "A callee's f32 parameters fed from a matrix in the frame: the target loads the matrix's translation row (0x30, 0x34 and 0x38 above it) straight into argument registers (`lw $a1, 0x108($sp)`), so m2c passes locals nothing sets (`s32 sp108; .. getHeight(m, sp108, sp10C)`) beside `&spD8`. Written as `f32 spD8[16];` and `getHeight(m, spD8[12], spD8[13])`, with the row allowed past a carry (`spD8` and `sp108`). The sibling of m2c_passed_matrix_translation_words, which takes only words the target loads with lwc1/swc1, and kept apart from it: a callee with no prototype wants those words left as they are (a float is promoted to double there: 817 with the sibling, 2091 with this on one function), so both children are worth judging. A word is taken only when its own address is never passed, wherever it is read, after the matrix's last mention too (`{same:lo}`); the matrix must never be used as a scalar. One matrix a child. Case: a 366-instruction N64 sight test (ido-5.3 -O2 -mips2 -G 0 -non_shared) with three such matrices; from m2c's draft with the integer 2.0 products written, 11402 -> 3783 in three steps.",
   "families": [
     "m2c_passed_matrix_words_as_float_arguments"
   ],
@@ -42,10 +42,10 @@
       "required": true
     },
     {
-      "match": "(?<=\\n[ \\t])[ \\t]*(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<a>[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)(?![\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*&sp@SAME:lo@\\b(?![\\s\\S]*&sp@SAME:lo@\\b)[\\s\\S]*\\bsp(?P=a)\\b)",
+      "match": "(?<=\\n[ \\t])[ \\t]*(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<a>[0-9A-F]+);[ \\t]*\\n(?![\\s\\S]*&sp(?P=a)\\b)",
       "where": [
         {
-          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+          "number_holds": "hex(a) - hex({same:lo}) >= 48 && hex(a) - hex({same:lo}) <= 56 && (hex(a) - hex({same:lo})) % 4 == 0"
         },
         {
           "asm_matches": "^(?:lwc1 \\$\\w+|swc1 \\$\\w+|lw \\$a[1-3]), 0x{a}\\(\\$sp\\)$"
@@ -55,28 +55,28 @@
       "required": true
     },
     {
-      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+) = \\*\\(s32 \\*\\)(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)(?![\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*&sp@SAME:lo@\\b(?![\\s\\S]*&sp@SAME:lo@\\b)[\\s\\S]*\\bsp(?P=a)\\b)",
+      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+) = \\*\\(s32 \\*\\)(?![\\s\\S]*&sp(?P=a)\\b)",
       "where": [
         {
-          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+          "number_holds": "hex(a) - hex({same:lo}) >= 48 && hex(a) - hex({same:lo}) <= 56 && (hex(a) - hex({same:lo})) % 4 == 0"
         },
         {
           "asm_matches": "^swc1 \\$\\w+, 0x{a}\\(\\$sp\\)$"
         }
       ],
-      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}] = *(f32 *)"
+      "replace": "sp{same:lo}[{=(hex(a) - hex({same:lo})) / 4}] = *(f32 *)"
     },
     {
-      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+)\\b(?! = \\*\\(s32 \\*\\))(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)(?![\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*&sp@SAME:lo@\\b(?![\\s\\S]*&sp@SAME:lo@\\b)[\\s\\S]*\\bsp(?P=a)\\b)",
+      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+)\\b(?! = \\*\\(s32 \\*\\))(?![\\s\\S]*&sp(?P=a)\\b)",
       "where": [
         {
-          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+          "number_holds": "hex(a) - hex({same:lo}) >= 48 && hex(a) - hex({same:lo}) <= 56 && (hex(a) - hex({same:lo})) % 4 == 0"
         },
         {
           "asm_matches": "^(?:lwc1 \\$\\w+|swc1 \\$\\w+|lw \\$a[1-3]), 0x{a}\\(\\$sp\\)$"
         }
       ],
-      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}]"
+      "replace": "sp{same:lo}[{=(hex(a) - hex({same:lo})) / 4}]"
     },
     {
       "match": "&sp(?P<b>@SAME:lo@)\\b",

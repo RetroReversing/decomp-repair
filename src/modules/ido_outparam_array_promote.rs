@@ -34,7 +34,7 @@ const LIMIT: usize = 16;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 99,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -342,7 +342,8 @@ fn pure_ident_plus_const(rhs: &str, code: &str) -> Option<String> {
     }
 }
 
-/// Count how many times `ident` appears as the LHS of an assignment or `++`/`--` in `code`.
+/// Count how many times `ident` is written in `code`: the LHS of an assignment, a compound assignment or `++`/`--`.
+/// A pointer a loop steps (`p += 0x194;`) is not one value: inlined, it wrote `arg0 + 0x2CC += 0x194;`.
 fn count_writes(code: &str, ident: &str) -> usize {
     let mut count = 0;
     for line in code.lines() {
@@ -351,8 +352,42 @@ fn count_writes(code: &str, ident: &str) -> usize {
                 count += 1;
             }
         }
+        for at in find_ident_positions(line, ident) {
+            let after = line[at + ident.len()..].trim_start();
+            let before = line[..at].trim_end();
+            let compound = ["++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="];
+            if compound.iter().any(|op| after.starts_with(op)) || before.ends_with("++") || before.ends_with("--") {
+                count += 1;
+            }
+        }
     }
     count
+}
+
+/// The words from the highest slot at `off` to the top of the target's frame, when nothing the prologue saves lies
+/// above it: the size of the buffer no later local bounds (a matrix `spD0` in a `-0x110` frame is 16 words).
+fn words_to_the_frame_top(asm: &str, off: usize) -> Option<usize> {
+    let number = |text: &str| {
+        let text = text.trim();
+        match text.strip_prefix("0x") {
+            Some(hex) => usize::from_str_radix(hex, 16).ok(),
+            None => text.parse().ok(),
+        }
+    };
+    let words = |line: &str| line.rsplit("*/").next().unwrap_or(line).replace(',', " ").split_whitespace().map(str::to_string).collect::<Vec<_>>();
+    let frame = asm.lines().find_map(|line| match words(line).as_slice() {
+        [op, rd, rs, imm] if op == "addiu" && rd == "$sp" && rs == "$sp" => number(imm.strip_prefix('-')?),
+        _ => None,
+    })?;
+    let saved = asm.lines().any(|line| match words(line).as_slice() {
+        [op, reg, place] if matches!(op.as_str(), "sw" | "sdc1" | "swc1" | "sd") => {
+            let kept = reg.starts_with("$s") || reg == "$ra" || reg == "$fp" || reg.starts_with("$f2") || reg == "$f30";
+            kept && place.strip_suffix("($sp)").and_then(number).is_some_and(|at| at > off && at < frame)
+        }
+        _ => false,
+    });
+    let diff = frame.checked_sub(off)?;
+    (!saved && diff > 4 && diff % 4 == 0 && diff <= 256).then_some(diff / 4)
 }
 
 /// Extract parameter identifiers from the function header before `{`.
@@ -1104,7 +1139,8 @@ fn order_sp_decls_top_down(decl_lines: &[String], leading_non_sp: usize) -> Vec<
     out
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let asm: String = asm.iter().collect();
     let Some((s, e)) = find(source, name) else {
         return Vec::new();
     };
@@ -1146,6 +1182,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             .filter(|&o| o > off)
             .min();
         let mut sizes: Vec<usize> = Vec::new();
+        if next_off.is_none() {
+            sizes.extend(words_to_the_frame_top(&asm, off));
+        }
         if let Some(hi) = next_off {
             let diff = hi - off;
             if diff > 4 && diff % 4 == 0 && diff <= 256 {
@@ -1296,7 +1335,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "ido_outparam_array_promote.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -1358,7 +1397,7 @@ void func_803169EC(s32 arg0_in, u8 arg1) {
     }
 }
 ";
-        let res = variants(&cs(src), &cs("func_803169EC"));
+        let res = variants(&cs(src), &cs("func_803169EC"), &[]);
         assert!(!res.is_empty());
         assert!(res.iter().all(|(f, _)| f.iter().collect::<String>() == FAMILY));
 
@@ -1411,7 +1450,7 @@ void func_802BD30C(u8 *arg0) {
     func_802C578C(sp24, 120.0f);
 }
 ";
-        let res = variants(&cs(src), &cs("func_802BD30C"));
+        let res = variants(&cs(src), &cs("func_802BD30C"), &[]);
         assert!(!res.is_empty());
         let has_exact_shape = res.iter().any(|(_, cand)| {
             let s: String = cand.iter().collect();
@@ -1473,7 +1512,7 @@ void f(void *arg0, s32 arg1, void *arg2) {
     }
 }
 ";
-        let res = variants(&cs(src), &cs("f"));
+        let res = variants(&cs(src), &cs("f"), &[]);
         assert!(!res.is_empty());
         let has_exact_shape = res.iter().any(|(_, cand)| {
             let s: String = cand.iter().collect();
@@ -1512,7 +1551,34 @@ void f(void) {
     g(&sp30);
 }
 ";
-        let res = variants(&cs(src), &cs("f"));
+        let res = variants(&cs(src), &cs("f"), &[]);
         assert!(res.is_empty());
+    }
+
+    #[test]
+    fn a_stepped_pointer_stays_and_the_top_slot_reaches_the_frame_top() {
+        let src = "\
+void probe(u8 *arg0) {
+    f32 spD0;
+    u8 *var_s0;
+    s32 var_s1;
+
+    var_s0 = arg0 + 0x2CC;
+    var_s1 = 0;
+    do {
+        f(var_s0, &spD0);
+        var_s0 += 0x194;
+        var_s1++;
+    } while (var_s1 != 4);
+}
+";
+        let asm = "addiu $sp, $sp, -0x110\nsw $ra, 0x2C($sp)\nsw $s0, 0x18($sp)\n";
+        let out = variants(&cs(src), &cs("probe"), &cs(asm));
+        assert!(!out.is_empty());
+        for (_, child) in &out {
+            let child: String = child.iter().collect();
+            assert!(child.contains("f32 spD0[16];"), "{child}");
+            assert!(child.contains("var_s0 += 0x194;"), "{child}");
+        }
     }
 }

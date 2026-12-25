@@ -411,7 +411,9 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         })
     };
     let number = |name: &str| {
-        compiled.names.contains_key(name)
+        // `{same:name}` is checked against the earlier sites (`same_problems`)
+        name.starts_with("same:")
+            || compiled.names.contains_key(name)
             || guards.iter().any(|g| g.get("asm_matches").and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
     };
     for condition in guards.iter().filter_map(|g| g.get("number_holds").and_then(Json::as_str)) {
@@ -421,7 +423,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             }
         }
     }
-    let text = &template;
+    let text = &rules::same_as_ones(&template);
     for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), &text, 0, text.len()) {
         let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
         if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(|n| number(n) || typed(n))) {
@@ -438,6 +440,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         lines.push(("substitute", self::chars(text("replace")), text("match").to_string()));
     }
     for (key, text, own) in &lines {
+        let text = &rules::same_as_ones(text);
         for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), text, 0, text.len()) {
             let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
             let known = |n: &String| number(n) || typed(n) || own.contains(&format!("(?P<{n}>"));
@@ -530,6 +533,16 @@ fn same_names(site: &Json) -> Vec<String> {
         let text = chars(site.get(key).and_then(Json::as_str).unwrap_or(""));
         for m in crate::modules::pattern_repairs::re(slot).find_all(&text) {
             out.push(text[m[2].unwrap()..m[3].unwrap()].iter().collect());
+        }
+    }
+    // the guards that read it: a regex on the listing or the body, and arithmetic
+    for guard in site.get("where").and_then(Json::as_array).unwrap_or(&[]) {
+        let body = |key: &str| guard.get(key).and_then(|g| g.get("has").or_else(|| g.get("lacks")));
+        for value in [guard.get("asm_matches"), guard.get("number_holds"), guard.get("holds"), body("body_before"), body("body_through")] {
+            let text = chars(value.and_then(Json::as_str).unwrap_or(""));
+            for m in crate::modules::pattern_repairs::re(rules::SAME_TEXT).find_all(&text) {
+                out.push(text[m[2].unwrap()..m[3].unwrap()].iter().collect());
+            }
         }
     }
     out
@@ -807,7 +820,17 @@ fn asm_matches_problems(spec: &Json, compiled: &Regex) -> Vec<String> {
         .filter(|name| !compiled.names.contains_key(name))
         .map(|name| format!("\"asm_matches\" names {{{name}}}, which \"match\" has no group for"))
         .collect();
-    let filled = rules::fill_asm_slots(&text, |_| vec!['x']);
+    // `{same:name}` is an earlier site's text, taken literally when the rule runs
+    let same = crate::modules::pattern_repairs::re(rules::SAME_TEXT);
+    let mut unsame: Vec<char> = vec![];
+    let mut at = 0;
+    for m in same.find_all(&text) {
+        unsame.extend_from_slice(&text[at..m[0].unwrap()]);
+        unsame.push('x');
+        at = m[1].unwrap();
+    }
+    unsame.extend_from_slice(&text[at..]);
+    let filled = rules::fill_asm_slots(&unsame, |_| vec!['x']);
     match Regex::new(&filled, MULTILINE) {
         Err(error) => out.push(format!("\"asm_matches\" is not a valid regular expression: {error}")),
         Ok(_) if rules::fail_on_repeated_group(&filled) => {
