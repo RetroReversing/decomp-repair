@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_global_elements_as_array",
+  "description": "A byte table m2c declares as one byte, `extern u8 T;`, and reaches as `(&T)[i]`, `M2C_FIELD(&(&T)[n], u8 *, -1)` and, for its first element, `T = x`, declared as the array it is and subscripted: `T[i]`, `T[n - 1]`, `T[0] = x`. IDO -O2 keeps the address of an array in one register for the whole function; a scalar's address taken is a value of its own at each place, and a stored scalar goes through `$at`. The largest step of the chain, 4034 -> 482 by hand. Case: a 339-instruction N64 sound playlist insert (exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 9349 -> 0 with its companions of the same pull request.",
+  "families": [
+    "m2c_byte_global_elements_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(&\\(&(?P<t>@IDENT@)\\)\\[(?P<n>[^\\[\\];\\n]+)\\], u8 \\*, -1\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "{t}[{n} - 1]",
+      "required": true
+    },
+    {
+      "match": "\\(&@SAME:t@\\)(?=\\[)",
+      "replace": "{same:t}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:t@ = ",
+      "replace": "{l}{same:t}[0] = "
+    },
+    {
+      "match": "&@SAME:t@\\b(?!\\))",
+      "replace": "{same:t}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[ \\t]*extern u8 )@SAME:t@;",
+      "replace": "{e}{same:t}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_global_elements_as_array"
+  }
+}

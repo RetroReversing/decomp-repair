@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_flag_loop_over_global_count_for",
+  "description": "m2c's goto form of a counted loop over a byte table that also stops at a flag: the count global in a local read again at the bottom, a cursor beside the counter, `v = G; i = 0; if (v > 0) { p = &T; loop_N: .. *p ..; v = G; i += 1; p += 1; if ((i < v) && (f == 0)) { goto loop_N; } }`, written as `for (i = 0; (i < G) && (f == 0); i++) { .. (&T)[i] .. }`. The local then only ever holds G, so what reads it after the loop reads the global, m2c's bounded step (`t = v + 1; if (v < K) { G = t; v = t; }`) is `G += 1`, and a byte counter compared as a word is a word. The count m2c passes on to a message call because it still sat in `$a2` (nothing in the call's block writes `$a2`) goes with it: read as the global it would hide from m2c_format_call_stale_registers_dropped. IDO -O2 makes the cursor, the shared read and the loop's guard itself; the locals keep registers of their own. Case: a 339-instruction N64 sound playlist insert (exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 9349 -> 0 with its companions of the same pull request.",
+  "families": [
+    "m2c_goto_flag_loop_over_global_count_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<g>@IDENT@);\\n[ \\t]*(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P=v) > 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@);\\n(?P<lab>loop_\\d+):\\n(?=(?:(?!goto )[\\s\\S])*?^[ \\t]*(?P=v) = (?P=g);\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*if \\(\\((?:\\(s32\\) )?(?P=i) < (?P=v)\\) && \\((?P<f>@IDENT@) == 0\\)\\) \\{\\n[ \\t]*goto (?P=lab);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{l}for ({i} = 0; ({i} < {g}) && ({f} == 0); {i}++) {\n",
+      "required": true,
+      "must_vanish": [
+        "v",
+        "p"
+      ],
+      "drop_unused": [
+        "v",
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = @SAME:g@;\\n[ \\t]*@SAME:i@ \\+= 1;\\n[ \\t]*@SAME:p@ \\+= 1;\\n[ \\t]*if \\([^\\n]*\\) \\{\\n[ \\t]*goto @SAME:lab@;\\n[ \\t]*\\}\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w)] )\\*@SAME:p@\\b",
+      "replace": "(&{same:t})[{same:i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<n>temp_\\w+) = @SAME:v@ \\+ 1;\\n(?P<c>[ \\t]*if \\()@SAME:v@(?P<d> < [^;{}()\\n]+\\) \\{\\n)(?P<m>[ \\t]*)@SAME:g@ = (?P=n);\\n[ \\t]*@SAME:v@ = (?P=n);\\n",
+      "replace": "{c}{same:g}{d}{m}{same:g} += 1;\n",
+      "drop_unused": [
+        "n"
+      ]
+    },
+    {
+      "match": "^(?P<a2>[ \\t]*(?P<f2>@IDENT@)\\(&(?P<fmt>@IDENT@), [^,;{}\\n]+), \\(u8\\) @SAME:v@\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\({fmt}\\)\\n(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?jal {f2}\\n(?![^\\n]*\\$a[23])[^\\n]*$"
+        }
+      ],
+      "replace": "{a2});"
+    },
+    {
+      "match": "(?<![\\w*] )(?<![\\w*])(?:\\(u8\\) )?@SAME:v@\\b(?! =[^=])",
+      "replace": "{same:g}"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*)u8 @SAME:i@;",
+      "replace": "{x}s32 {same:i};"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_flag_loop_over_global_count_for"
+  }
+}
