@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "narrow_parameter_change_test_word_local",
+  "description": "A function that steps a copy of a narrow parameter and tests at its end whether it changed, `v = sel; .. if (sel != v) { .. }`, where the target sign-extends the parameter once near the entry (`sll $v1, $a1, 16; .. sra $a0, $v1, 16`) and compares extended words, and ours keeps the raw argument register and compares two `sll 16` at the end: the old value is a word local set first, `s32 old = sel;`, and the test reads it. SN GCC 2.8.1 (-G0 -mips3 -O2), a 49-instruction N64 menu cursor step: 715 -> 0.",
+  "families": ["narrow_parameter_change_test_word_local"],
+  "archs": ["mips"],
+  "order": 75,
+  "gate": [{ "asm_has": ["sra"] }],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@);(?P<mid>(?:(?!\\b(?P=a) (?:[-+*/%&|^]|<<|>>)?= )[\\s\\S])*?\\bif \\()(?P=a)(?P<op> [!=]= )(?P=v)\\)",
+      "replace": "{lead}entry_value = {a};\n{lead}{v} = {a};{mid}entry_value{op}{v})",
+      "declare": "s32 entry_value;",
+      "where": [
+        { "declared_type": { "group": "a", "kind": "integer" } },
+        { "declared_type": { "group": "v", "kind": "integer" } }
+      ]
+    }
+  ],
+  "children": { "all": "narrow_parameter_change_test_word_local" }
+}
