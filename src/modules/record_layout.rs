@@ -113,6 +113,8 @@ struct Acc {
 }
 
 pub struct Maker<'a> {
+    /// Symbols the target reads by their own address: not a member at a distance from another.
+    pub named: BTreeSet<String>,
     pub cx: &'a mut Cx,
     pub out: Layout,
     pub taken: BTreeSet<String>,
@@ -132,7 +134,7 @@ fn type_rank(t: &Ty) -> i32 {
 
 impl<'a> Maker<'a> {
     pub fn new(cx: &'a mut Cx, taken: BTreeSet<String>) -> Self {
-        Maker { cx, out: Layout::default(), taken, left: 4000, made: 0 }
+        Maker { named: BTreeSet::new(), cx, out: Layout::default(), taken, left: 4000, made: 0 }
     }
 
     fn acc(a: &Access, shift: i64) -> Acc {
@@ -376,6 +378,8 @@ impl<'a> Maker<'a> {
         let mut symbols: Vec<(String, Option<i64>, i64)> = vec![];
         let mut plain: Vec<String> = vec![];
         let mut locals: Vec<(String, i64)> = vec![];
+        // symbols without an index
+        let mut single: Vec<(String, i64)> = vec![];
         for (n, v) in &by {
             let accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
             let s = Self::stride(&accs);
@@ -389,7 +393,11 @@ impl<'a> Maker<'a> {
                 match s {
                     Some(s) => symbols.push((name.into(), addresses.get(name).copied(), s)),
                     None if accs.iter().any(|a| !a.k.is_empty()) => symbols.push((name.into(), addresses.get(name).copied(), 0)),
-                    None => {}
+                    None => {
+                        if let Some(at) = addresses.get(name).filter(|_| !self.named.contains(name)) {
+                            single.push((name.to_string(), *at));
+                        }
+                    }
                 }
             } else {
                 plain.push(n.clone());
@@ -415,6 +423,15 @@ impl<'a> Maker<'a> {
                 }
             }
             k = j;
+            // a symbol inside the rows the loops go over is a member of one of them
+            if let (Some(at), true) = (at, s > 0) {
+                let trip = group.iter().flat_map(|g| &by[&format!("&{}", g.0)]).map(|a| Self::acc(a, 0)).filter_map(|a| a.k.first().filter(|k| k.0 == s).and_then(|k| k.1)).max();
+                let start = at + lowest(&first).div_euclid(s) * s;
+                let members: BTreeSet<i64> = group.iter().flat_map(|g| by[&format!("&{}", g.0)].iter().map(|a| Self::acc(a, g.1))).filter(|a| a.ty.is_some()).map(|a| (at + a.low - start).rem_euclid(s)).collect();
+                if let Some(n) = trip {
+                    group.extend(single.iter().filter(|x| (start..start + n * s).contains(&x.1) && members.contains(&(x.1 - start).rem_euclid(s))).map(|x| (x.0.clone(), x.1 - at)));
+                }
+            }
             let mut accs = vec![];
             for (n, off) in &group {
                 for a in &by[&format!("&{n}")] {

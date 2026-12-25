@@ -83,6 +83,38 @@ fn is_one(e: &E) -> bool {
 }
 
 /// Every loop as `Loop`, blocks without declarations and `do { } while (0)` opened up, assignments taken out of commas.
+/// `if (c) { L: A } else { if (d) goto L; B }` as `if (c || d) { A } else { B }`, and with the arms the other way round.
+pub fn join_tests(body: &mut Vec<S>) {
+    let mut to: BTreeMap<String, usize> = BTreeMap::new();
+    each(body, &mut |s| {
+        if let S::Goto(l) = s {
+            *to.entry(l.clone()).or_default() += 1;
+        }
+    });
+    fn go(body: &mut Vec<S>, to: &BTreeMap<String, usize>) {
+        for s in body.iter_mut() {
+            for b in bodies_mut(s) {
+                go(b, to);
+            }
+            let S::If(c, a, b) = s else { continue };
+            let mut entry = |held: &Vec<S>, jumps: &Vec<S>| match (held.first(), jumps.first()) {
+                (Some(S::Label(l)), Some(S::If(d, g, e))) if e.is_empty() && *g == [S::Goto(l.clone())] && to.get(l) == Some(&1) => Some(d.clone()),
+                _ => None,
+            };
+            if let Some(d) = entry(a, b) {
+                *c = bin("||", c.clone(), d);
+                a.remove(0);
+                b.remove(0);
+            } else if let Some(d) = entry(b, a) {
+                *c = bin("&&", c.clone(), not(&d));
+                b.remove(0);
+                a.remove(0);
+            }
+        }
+    }
+    go(body, &to);
+}
+
 pub fn plain_loops(body: Vec<S>) -> Vec<S> {
     let mut out = vec![];
     for s in body {

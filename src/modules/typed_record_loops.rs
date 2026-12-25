@@ -754,6 +754,8 @@ fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<(String, i64)>) {
 }
 
 pub struct Prepared {
+    /// Symbols the target reads by their own address.
+    named: Names,
     pub cx: Cx,
     pub func: Func,
     /// The body in plain C, blocks opened, before any rewrite.
@@ -829,6 +831,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     let keep = addressed(&body);
     let places = addresses(&cx, asm);
     let mut bounds = BTreeSet::new();
+    let named = asm.split("%lo(").skip(1).filter_map(|x| x.split(')').next()).map(|x| x.to_string()).collect();
     for line in asm.lines() {
         if let Some(at) = line.find("slti") {
             if let Some(v) = line.rsplit(',').next().and_then(|t| number(t.trim())) {
@@ -836,7 +839,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
             }
         }
     }
-    Some(Prepared { cx, func, original, body, keep, taken, places, bounds })
+    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -1006,7 +1009,9 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool) -> Vec<S> {
         });
         held.extend(sets.into_iter().filter(|x| x.1 .0 == 1 && x.1 .1 && x.1 .2 > 2).map(|x| x.0));
     }
-    let mut body = structure(p.body.clone());
+    let mut body = p.body.clone();
+    join_tests(&mut body);
+    let mut body = structure(body);
     for _ in 0..3 {
         let keep = p.keep.clone();
         let cx = &p.cx;
@@ -1247,6 +1252,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         stepped.entry(n).and_modify(|x| *x = x.filter(|x| Some(*x) == by)).or_insert(by.filter(|_| o.cursors));
     });
     let mut m = Maker::new(&mut p.cx, p.taken.clone());
+    m.named = p.named.clone();
     m.solve(&acc, &places, o.flat, &stepped);
     let layout = std::mem::take(&mut m.out);
     if o.ordered && !order_stores(&mut body, &p.cx, &layout, &count) {
