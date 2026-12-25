@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_hoisted_bound_literal_step_for",
+  "description": "A do-while over a counter with a literal step whose first test reads a bound the compiler moved out of the loop, `b = n - 0xD5; i = 0; do { if ((i >= b) && ..) { .. } i += 0x64; } while (i != 0xBB8);`, written as the `for` it was with the bound back in the test. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 779 -> 734.",
+  "families": [
+    "m2c_ido_hoisted_bound_literal_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@) = (?P<e>@IDENT@ [-+] (?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<n>@IDENT@) = 0;\\n(?P=l)do \\{\\n(?P<h>[ \\t]*if \\(\\((?P=n) (?:<|>|<=|>=) )(?P=b)(?P<t>\\)[^;{}\\n]*\\{\\n)(?P<body>(?:(?!\\n(?P=l)\\}|\\b(?:continue|break|goto|(?P=b))\\b)[\\s\\S])*?\\n)[ \\t]*(?P=n) \\+= (?P<s>0x[0-9A-Fa-f]+|\\d+);\\n(?P=l)\\} while \\((?P=n) (?P<o>!=|<) (?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\);",
+      "replace": "{l}for ({n} = 0; {n} {o} {k}; {n} += {s}) {\n{h}({e}){t}{body}{l}}",
+      "drop_unused": [
+        "b"
+      ],
+      "must_vanish": [
+        "b"
+      ],
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<x>\\$\\w+), \\$\\w+, (?:0x)?{s}\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??bnel? (?P=x), "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_hoisted_bound_literal_step_for",
+    "require_all_sites": true
+  }
+}

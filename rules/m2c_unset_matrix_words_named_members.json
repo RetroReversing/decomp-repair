@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_matrix_words_named_members",
+  "description": "Three words m2c reads without a value just above a float whose address is passed (`s32 spB0; s32 spAC; s32 sp90; .. f32 sp7C; f(&sp7C, ..)`) are members of the 4x4 float matrix the call fills, and the matrix is a struct with one named member an element. All of them are renamed in one child from their offsets (`sp7C.m30`, `sp7C.m11`), with the struct's typedef. Named members rather than `[16]`, because IDO -O2 loads the operands of a sum in written order for a member and last-subscript first for an array element. m2c_unset_words_inside_float_matrix takes the translation row only and makes an array; here one word (0x14) lies in the rotation part. Case: the same gauge, 16015 -> 10880.",
+  "families": [
+    "m2c_unset_matrix_words_named_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+);[ \\t]*\\n[ \\t]*s32 sp(?P<y>[0-9A-F]+);[ \\t]*\\n[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)f32 sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(lo) >= 4 && hex(x) - hex(lo) <= 60 && (hex(x) - hex(lo)) % 4 == 0 && hex(y) - hex(lo) >= 4 && hex(y) - hex(lo) <= 60 && (hex(y) - hex(lo)) % 4 == 0 && hex(z) - hex(lo) >= 4 && hex(z) - hex(lo) <= 60 && (hex(z) - hex(lo)) % 4 == 0 && hex(x) - hex(lo) < 48"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{lo}$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{x}\\(\\$sp\\)$"
+        },
+        {
+          "body_through": {
+            "lacks": "\\bsp(?:{x}|{y}|{z}) ="
+          }
+        }
+      ],
+      "replace": "{mid}{lead}FloatMat4 sp{lo};",
+      "required": true
+    },
+    {
+      "match": "&sp(?P<at>@SAME:lo@)\\b",
+      "replace": "(void *) &sp{at}",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w.])(?<!f32 )sp(?P<w>@SAME:lo@)\\b(?! =)",
+      "replace": "sp{w}.m00"
+    },
+    {
+      "match": "(?<![&\\w.])(?<!s32 )sp(?P<w>@SAME:x@)\\b",
+      "replace": "sp{same:lo}.m{=((hex(w) - 0x{same:lo}) - (hex(w) - 0x{same:lo}) % 16) / 16}{=((hex(w) - 0x{same:lo}) % 16) / 4}"
+    },
+    {
+      "match": "(?<![&\\w.])(?<!s32 )sp(?P<w>@SAME:y@)\\b",
+      "replace": "sp{same:lo}.m{=((hex(w) - 0x{same:lo}) - (hex(w) - 0x{same:lo}) % 16) / 16}{=((hex(w) - 0x{same:lo}) % 16) / 4}"
+    },
+    {
+      "match": "(?<![&\\w.])(?<!s32 )sp(?P<w>@SAME:z@)\\b",
+      "replace": "sp{same:lo}.m{=((hex(w) - 0x{same:lo}) - (hex(w) - 0x{same:lo}) % 16) / 16}{=((hex(w) - 0x{same:lo}) % 16) / 4}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bFloatMat4;",
+    "text": "typedef struct { f32 m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23, m30, m31, m32, m33; } FloatMat4;\n"
+  },
+  "children": {
+    "all": "m2c_unset_matrix_words_named_members"
+  }
+}
