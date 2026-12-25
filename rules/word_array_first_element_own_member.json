@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "word_array_first_element_own_member",
+  "description": "A word array member of a record table whose element 0 is stored an address while the others are counted through (`T[r].m[0] = (s8 *) &U[i]; T[r].m[1] = U[i].base; for (k = 1; k < 8; k++) T[r].m[k + 1] = T[r].m[k] + 0x800;`), split into the pointer's own member and the array after it: `s32 m; s32 m_rest[N - 1];` with `T[r].m = (s32) &U[i]; T[r].m_rest[0] = ...; T[r].m_rest[k] = T[r].m_rest[k - 1] + 0x800;`. A record layout read from offsets alone (typed_record_loops, or neighbouring symbols 4 bytes apart) sees one run of words, so every subscript is one too high: loop.c then builds the element's address from `k + 1` instead of `k`, and the target's givs start one element earlier. The first site needs the address store into element 0 and refuses a body that subscripts the member in a way the other sites do not rewrite (they take `[e + 1]`, a literal, a plain name and other reads of `[0]`); the declaration site splits the member in the typedef of the table's own record and keeps the record's size. No child unless both made an edit. Case: a 117-instruction N64 slot allocator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), after typed_record_loops had written its search and fill loops over typed records: 1117 -> 0.",
+  "families": [
+    "word_array_first_element_own_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@)(?P<row>\\[[^\\]\\[;\\n]+\\])?(?P<dot>\\.|->)(?P<m>@IDENT@)\\[0\\] = (?:\\((?:[us]8|char|void|[us]32) ?\\*?\\) ?)?&(?![\\s\\S]*(?:\\.|->)(?P=m)\\[(?!0\\]|[1-9][0-9]?\\]|@IDENT@\\]|[^\\]\\[;\\n]+ \\+ 1\\]))",
+      "replace": "{t}{row}{dot}{m} = (s32) &",
+      "required": true
+    },
+    {
+      "match": "@SAME:t@(?P<row>\\[[^\\]\\[;\\n]+\\])?(?P<dot>\\.|->)@SAME:m@\\[(?P<e>[^\\]\\[;\\n]+?) \\+ 1\\]",
+      "replace": "{same:t}{row}{dot}{same:m}_rest[{e}]"
+    },
+    {
+      "match": "@SAME:t@(?P<row>\\[[^\\]\\[;\\n]+\\])?(?P<dot>\\.|->)@SAME:m@\\[(?P<k>[1-9][0-9]?)\\]",
+      "replace": "{same:t}{row}{dot}{same:m}_rest[{=k - 1}]"
+    },
+    {
+      "match": "@SAME:t@(?P<row>\\[[^\\]\\[;\\n]+\\])?(?P<dot>\\.|->)@SAME:m@\\[(?P<e>@IDENT@)\\]",
+      "replace": "{same:t}{row}{dot}{same:m}_rest[{e} - 1]"
+    },
+    {
+      "match": "@SAME:t@(?P<row>\\[[^\\]\\[;\\n]+\\])?(?P<dot>\\.|->)@SAME:m@\\[0\\]",
+      "replace": "{same:t}{row}{dot}{same:m}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<lead>^[ \\t]*|[{;][ \\t]*)(?P<ty>s32|u32|int) @SAME:m@\\[(?P<n>[2-9]|[1-9][0-9]+)\\];(?=[^{}]*\\} (?P<rec>@IDENT@);[\\s\\S]*?\\b(?P=rec)[ \\t]+\\*?@SAME:t@\\b)",
+      "replace": "{lead}{ty} {same:m}; {ty} {same:m}_rest[{=n - 1}];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "word_array_first_element_own_member"
+  }
+}

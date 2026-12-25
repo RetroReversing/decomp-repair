@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "staged_table_reads_inline_const",
+  "description": "Table reads a draft staged in locals above a store (`r = T[i].r; g = T[i].g; p->a = PACK(U[i]...); p->b = PACK(r, g, ...);`) written at their uses, with the table declared const: `extern const Rec T[];` and `p->b = PACK(T[i].r, T[i].g, ...)`. m2c makes the locals because the target loads T's entries before the first store; in the source they were read in the second store's expression, and GCC 2.7.2's first scheduler (sched.c true_dependence) may move a load above a store only when the object is read-only (RTX_UNCHANGING_P, set by the declaration's const), which is rule const_extern_read_table's reason. Neither half pays alone (inline only: the loads stay below the store; const only: nothing to move), so both are one child: a site takes a local set from `T[index]`, `T[index].member` or `T[index][k]` when a store through a pointer, member or subscript that does not mention it follows before its first use and the target reads T at its own symbol (`lbu $r, %lo(T)($r)`), every read of the local becomes the table read (`inline_reads`), and the table's `extern` in the file gets `const`; no child when the declaration is not in the file or is const already. Case: a 107-instruction N64 save-record colour initialiser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), three byte locals of a colour table read above the first of two packed stores: 460 -> 0 after m2c_gpack5551_macro_order (from typed_record_loops' child directly, 1270 -> 715; the inline alone 4035).",
+  "families": [
+    "staged_table_reads_inline_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<e>(?P<t>@IDENT@)\\[[^\\]\\[;\\n]+\\](?:\\.@IDENT@|\\[\\w+\\])?);[ \\t]*\\n(?=(?:(?!(?<![\\w.>])(?P=v)\\b)[^{}])*?(?:->|\\.|\\]|\\*)[^\\n=;]* = (?:(?!(?<![\\w.>])(?P=v)\\b)[^{};\\n])*;[ \\t]*\\n[^;{}]*(?<![\\w.>])(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^l(?:b|bu|h|hu|w) \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "v",
+        "value": "e"
+      },
+      "drop_unused": [
+        "v"
+      ],
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<rest>(?!const\\b)@IDENT@[ \\t]+@SAME:t@[ \\t]*\\[[0-9A-Fa-fxX]{0,10}\\](?:\\[[0-9A-Fa-fxX]{1,10}\\])?[ \\t]*;)",
+      "replace": "{lead}const {rest}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "staged_table_reads_inline_const"
+  }
+}
