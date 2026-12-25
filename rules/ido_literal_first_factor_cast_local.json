@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ido_literal_first_factor_cast_local",
+  "description": "A stored product that starts with a float literal, `M = (f32) (1.5707963f * p->m * 3.0f);`, with the literal in a local of its own read through a cast: `k = 1.5707963f; M = (f32) ((f32) k * p->m * 3.0f);`. IDO loads the literal first (`lwc1 $f10, %lo(D)($at); lwc1 $f4, 0xEC($s0); mul.s $f6, $f10, $f4`) only with both the local and the cast; the bare literal takes the later register. The local also fills one word of the frame. Case: a 493-instruction N64 bobbing-object update in a flight game (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same bytes), 21 -> 0 as the last step from m2c's draft.",
+  "families": [
+    "ido_literal_first_factor_cast_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>[^;{}=\\n]+ = (?:\\(f32\\) )?\\()(?P<k>\\d+\\.\\d+f)(?P<b> \\* (?:M2C_FIELD\\(|\\(*\\(\\w+ \\*\\) ?\\w+\\)->|\\w+->)[^;{}\\n]* \\* \\d+\\.\\d*f\\);)",
+      "declare": "f32 first_factor;",
+      "replace": "{l}first_factor = {k};\n{l}{a}(f32) first_factor{b}"
+    }
+  ],
+  "children": {
+    "all": "ido_literal_first_factor_cast_local"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_float_sum_stepped_after_next_store",
+  "description": "A float sum the source stepped in a statement of its own, `s = a * M; n = b * N; s += u;`, where m2c shows the sum folded into the product or staged through a register temporary (`t = a * M; s = t; s = t + u; n = ..;` and `t = (a * M) + u; n = ..; s = t; f(q, t, ..);`), and an angle stepped by a member with the member copy as1 moved above it back below (`A = B; s = (e * K) + M;` as `s = e * K; s += M; A = B;`). Written apart, IDO multiplies both products before it adds. Case: a 493-instruction N64 bobbing-object update in a flight game (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same bytes), 4831 -> 4176 on the way from m2c's draft.",
+  "families": [
+    "ido_float_sum_stepped_after_next_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = (?P<x>[^;{}\\n]+);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n[ \\t]*(?P=s) = (?P=t) \\+ (?P<u>@IDENT@);\\n(?P<n>[ \\t]*sp[0-9A-F]+ = [^;{}\\n]+;\\n)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{l}{s} = {x};\n{n}{l}{s} += {u};\n",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = \\((?P<x>[^;{}\\n]*)\\) \\+ (?P<u>@IDENT@);\\n(?P<n>[ \\t]*sp[0-9A-F]+ = [^;{}\\n]+;\\n)[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?P<c>[ \\t]*@IDENT@\\([^;\\n]*, )(?P=t)\\b(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{l}{s} = {x};\n{n}{l}{s} += {u};\n{c}{s}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<p>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\);\\n)(?P<q>[ \\t]*sp[0-9A-F]+ = \\w+ \\+ \\w+;\\n)?(?P<l>[ \\t]*)(?P<s>sp[0-9A-F]+) = \\((?P<x>[^;{}\\n]* \\* [^;{}\\n]*)\\) \\+ (?P<u>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n",
+      "replace": "{q}{l}{s} = {x};\n{l}{s} += {u};\n{p}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_sum_stepped_after_next_store"
+  }
+}

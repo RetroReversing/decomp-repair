@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_float_factor_named_before_arms",
+  "description": "A factor `t * t * K + C` that m2c folded into the expression after an `if`/`else` which only picks another multiple of `t` (`if (c) { v = t * 3.0f; } else { v = t * 0.5f; } M = (a + (b * ((t * t * K) + 1.0f))) - v;`), computed in a local before the `if` as the target does (its `mul.s`/`add.s` stand before the arms' branch). Folded, uopt works it out after the join and the arms' registers move. Case: a 493-instruction N64 bobbing-object update in a flight game (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same bytes), 14350 -> 12414 on m2c's untouched draft.",
+  "families": [
+    "m2c_float_factor_named_before_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>if \\([^{}\\n]*\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<t>@IDENT@) \\* [\\d.]+f;\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P=t) \\* [\\d.]+f;\\n[ \\t]*\\}\\n[^;{}\\n]* = [^;{}\\n]*)\\((?P<k>\\((?P=t) \\* (?P=t) \\* [\\w.]+\\) \\+ [\\d.]+f)\\)(?=[^;{}\\n]* - (?P=v)\\);)",
+      "declare": "f32 factor;",
+      "replace": "{l}factor = {k};\n{l}{i}factor"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_factor_named_before_arms"
+  }
+}

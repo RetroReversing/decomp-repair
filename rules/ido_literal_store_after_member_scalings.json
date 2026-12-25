@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_literal_store_after_member_scalings",
+  "description": "Members scaled by two and a member set to a literal, in the order the source had them: the literal store as the last statement of the arm (`p->bottom = -50.0f;` after `p->a = p->a / 2;` ..) and the halvings before the doublings. as1 fills the wait for each `mul.s`/`div.s` result with the literal's `lui`/`mtc1`/`swc1` and the next member's load, and m2c writes the stores in the order they came out. Case: a 493-instruction N64 bobbing-object update in a flight game (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same bytes), 7624 -> 5999 on the way from m2c's draft.",
+  "families": [
+    "ido_literal_store_after_member_scalings"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = -?\\d+\\.\\d*f;\\n)(?P<r>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) [*/] 2(?:\\.0f)?\\);\\n(?:[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) [*/] 2(?:\\.0f)?\\);\\n)?(?:[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) [*/] 2(?:\\.0f)?\\);\\n)?)(?=[ \\t]*\\})",
+      "replace": "{r}{c}"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) \\* 2(?:\\.0f)?\\);\\n)(?P<b>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) / 2(?:\\.0f)?\\);\\n)(?P<c>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) \\* 2(?:\\.0f)?\\);\\n)(?P<d>[ \\t]*M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\) / 2(?:\\.0f)?\\);\\n)",
+      "replace": "{b}{d}{a}{c}"
+    }
+  ],
+  "children": {
+    "all": "ido_literal_store_after_member_scalings"
+  }
+}
