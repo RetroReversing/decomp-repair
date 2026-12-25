@@ -2085,6 +2085,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         let first = first_captured.first().map(|c| c.1.as_slice()).unwrap_or_default();
         let rest = first_captured.iter().skip(1).map(|c| c.1.as_slice()).filter(|c| each && !c.is_empty());
         let (mut lines, mut callees): (Vec<Text>, Vec<Text>) = (vec![], vec![]);
+        // the lines already decided, added or not: a later site of the same address must not add what the first left out
+        let mut decided: Vec<Text> = vec![];
         for captured in std::iter::once(first).chain(rest) {
             // a callee an earlier line was for has its prototype rewritten for that address, so it declares nothing more
             let mut wanted = captured.to_vec();
@@ -2099,10 +2101,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let Some(raw) = fill_same(&fill_captures(raw, &wanted), SAME_TEXT, &bound, true) else { return Some(vec![]) };
             let Some(text) = fill_same(&fill_captures(text, captured), SAME_TEXT, &bound, false) else { return Some(vec![]) };
             let Ok(p) = Regex::new(&raw, MULTILINE) else { return Some(vec![]) };
+            if decided.contains(&text) {
+                continue;
+            }
+            decided.push(text.clone());
             let mut hay = source.to_vec();
             hay.push('\n');
             hay.extend_from_slice(header);
-            if p.search(&hay, 0).is_none() && !lines.contains(&text) {
+            if p.search(&hay, 0).is_none() {
                 lines.push(text);
             }
         }

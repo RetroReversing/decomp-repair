@@ -1643,7 +1643,7 @@ fn inside_loop_false_takes_only_a_site_outside_every_loop() {
 #[test]
 fn per_call_pairs_each_call_with_its_own_bl() {
     let rule = shipped("thumb_work_ram_thunk_call_long_call");
-    let asm = "ldr r4, =0x03000780\nbl sub_0800CCB0\nldr r4, =0x030006F4\nbl sub_0800CCB0\nbl sub_08000708\nldr r4, =0x03001C3C\nbl sub_08000708\n";
+    let asm = "ldr r4, .L1 @ =0x03000780\nbl sub_0800CCB0\nldr r4, .L1 @ =0x030006F4\nbl sub_0800CCB0\nbl sub_08000708\nldr r4, .L1 @ =0x03001C3C\nbl sub_08000708\n";
     let source = "void sub_0800CCB0(s32); /* extern */\nvoid f(void) {\n    sub_0800CCB0(1);\n    sub_0800CCB0(2);\n    sub_08000708();\n    sub_08000708();\n}\n";
     let got = rule.apply(source, "f", asm, "");
     assert_eq!(got.len(), 1);
@@ -1658,7 +1658,7 @@ fn per_call_pairs_each_call_with_its_own_bl() {
 fn per_call_takes_the_load_before_a_call_that_has_none_of_its_own() {
     // a pointer hoisted into a high register's thunk: one load, two calls
     let rule = shipped("thumb_work_ram_thunk_call_long_call");
-    let asm = "ldr r3, =0x03000394\nbl _call_via_r3\nbl _call_via_r3\n";
+    let asm = "ldr r3, .L1 @ =0x03000394\nbl _call_via_r3\nbl _call_via_r3\n";
     let source = "void f(void) {\n    _call_via_r3(1);\n    _call_via_r3(2);\n}\n";
     let got = rule.apply(source, "f", asm, "");
     assert!(got[0].1.contains("    D_03000394(1);\n    D_03000394(2);\n"), "{}", got[0].1);
