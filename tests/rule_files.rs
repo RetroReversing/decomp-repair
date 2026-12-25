@@ -1663,3 +1663,41 @@ fn per_call_takes_the_load_before_a_call_that_has_none_of_its_own() {
     let got = rule.apply(source, "f", asm, "");
     assert!(got[0].1.contains("    D_03000394(1);\n    D_03000394(2);\n"), "{}", got[0].1);
 }
+
+#[test]
+fn a_fold_is_written_into_a_later_fold_and_a_scalar_beside_arithmetic_keeps_its_precedence() {
+    let rule = with_sites(r#"{"match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>[^;\\n]+);[ \\t]*\\n", "replace": "", "inline_reads": {"local": "t", "value": "e"}, "drop_unused": ["t"]}"#);
+    let source = "void f(f32 w, f32 c, s32 *p) {\n    f32 temp_n;\n    f32 temp_a;\n    f32 temp_b;\n    temp_n = -w;\n    temp_a = temp_n * c;\n    temp_b = c * c;\n    g(temp_a + temp_b - w, temp_b, (s16) temp_n);\n    h(1 / temp_b);\n}\n";
+    let want = "void f(f32 w, f32 c, s32 *p) {\n    g(((-w) * c) + (c * c) - w, c * c, (s16) (-w));\n    h(1 / (c * c));\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), want);
+    // an address has a step: a word local holding one is not read beside `+`
+    let pointer = "void f(s32 *p) {\n    s32 temp_v;\n    temp_v = &D_80000000;\n    g(temp_v + 4);\n}\n";
+    assert!(only_child(&rule, pointer, "").is_none());
+    let pointer = "void f(s32 *p) {\n    s32 temp_v;\n    temp_v = p;\n    g(temp_v + 4);\n}\n";
+    assert!(only_child(&rule, pointer, "").is_none());
+}
+
+#[test]
+fn a_guard_and_arithmetic_read_what_an_earlier_site_bound() {
+    // a word of a frame matrix read after the last mention of the matrix, whose offset the first site bound
+    let rule = with_sites(
+        r#"{"match": "f32 sp(?P<lo>[0-9A-F]+);", "replace": "f32 sp{lo}[16];", "required": true},
+           {"match": "\\bsp(?P<a>[0-9A-F]+)\\b(?![\\[;])", "where": [{"number_holds": "hex(a) - hex({same:lo}) == 48"}, {"asm_matches": "^lwc1 \\$f0, 0x{a}\\(\\$sp\\)$"}, {"body_before": {"has": "&sp{same:lo}"}}], "replace": "sp{same:lo}[{=(hex(a) - hex({same:lo})) / 4}]"}"#,
+    );
+    let source = "void f(void) {\n    f32 sp38;\n    g(&sp38);\n    h(sp68);\n}\n";
+    let asm = "lwc1 $f0, 0x68($sp)\n";
+    assert_eq!(only_child(&rule, source, asm).unwrap(), "void f(void) {\n    f32 sp38[16];\n    g(&sp38);\n    h(sp38[12]);\n}\n");
+    let has = |site: &str| assert!(site_sentences(site, "").iter().any(|p| p.contains("asked of an earlier site")), "{site}");
+    has(r#"{"where": [{"number_holds": "hex({same:nope}) == 1"}]}"#);
+    has(r#"{"where": [{"asm_matches": "sp{same:nope}"}]}"#);
+}
+
+#[test]
+fn a_group_of_whitespace_alone_is_bound_for_later_sites() {
+    let rule = with_sites(
+        r#"{"match": "^(?P<lead>[ \\t]+)a\\(\\);", "replace": "{lead}b();"},
+           {"match": "^@SAME:lead@c\\(\\);", "replace": "{same:lead}d();", "required": true}"#,
+    );
+    let source = "void f(void) {\n    a();\n    c();\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), "void f(void) {\n    b();\n    d();\n}\n");
+}

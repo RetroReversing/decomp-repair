@@ -391,7 +391,14 @@ pub const SAME_TEXT: &str = r"\{same:([A-Za-z_]\w*)\}";
 /// when `literal` is off; `None` when no earlier edit captured the name, so the site has nothing to agree with.
 fn fill_same(text: &[char], slot: &str, bound: &[(String, Text)], pattern: bool) -> Option<Text> {
     let (mut out, mut at): (Text, usize) = (vec![], 0);
+    // `hex({same:name})` inside `{=...}` is left for the arithmetic to read (written out, `hex(3C)` is no name); elsewhere
+    // the text is written out, as `0x{same:v}` asks
+    let computed: Vec<(usize, usize)> = if pattern { vec![] } else { finditer(&re(COMPUTED), text, 0, text.len()).iter().filter_map(|m| m[0].zip(m[1])).collect() };
     for m in finditer(&re(slot), text, 0, text.len()) {
+        let argument = strip(&text[..m[0].unwrap()]).ends_with(&['h', 'e', 'x', '(']);
+        if argument && computed.iter().any(|&(a, b)| a <= m[0].unwrap() && m[1].unwrap() <= b) {
+            continue;
+        }
         let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
         let value = &bound.iter().find(|(n, _)| *n == name)?.1;
         out.extend_from_slice(&text[at..m[0].unwrap()]);
@@ -404,6 +411,19 @@ fn fill_same(text: &[char], slot: &str, bound: &[(String, Text)], pattern: bool)
     }
     out.extend_from_slice(&text[at..]);
     Some(out)
+}
+
+/// `text` with every written-out `{same:name}` as `1`, for checking a computed template before anything is bound.
+pub fn same_as_ones(text: &[char]) -> Text {
+    let names = finditer(&re(SAME_TEXT), text, 0, text.len());
+    let bound: Vec<(String, Text)> = names.iter().map(|m| (text[m[2].unwrap()..m[3].unwrap()].iter().collect(), vec!['1'])).collect();
+    fill_same(text, SAME_TEXT, &bound, false).unwrap_or_else(|| text.to_vec())
+}
+
+/// The text an earlier site bound to a name arithmetic asks for as `{same:name}` (`same:name` to the lookup).
+fn same_value(name: &str, bound: &[(String, Text)]) -> Option<Option<String>> {
+    let asked = name.strip_prefix("same:")?;
+    Some(bound.iter().find(|(n, _)| n == asked).map(|(_, v)| v.iter().collect()))
 }
 
 /// `{type_of:name}` in `replace` or `declare`: what the named group of a `declared_as` or `member_declared_as` type read.
@@ -425,7 +445,7 @@ fn fill_types(text: &[char], types: &[(String, Text)]) -> Option<Text> {
 /// `{=expression}` in a template: the value it works out to (`int_expr`), `{=expression:x}` as `0x` hexadecimal,
 /// `{=expression:X}` as bare upper-case hexadecimal digits and `{=expression:08X}` as those padded with zeros to that
 /// width (`D_{=hex(a) + k:08X}`, the symbol at an address worked out from another symbol's).
-pub const COMPUTED: &str = r"\{=([^{}:]+)(?::(x|X|0\d{1,2}X))?\}";
+pub const COMPUTED: &str = r"\{=((?:[^{}:]|\{same:\w+\})+)(?::(x|X|0\d{1,2}X))?\}";
 
 /// `text` with each `{=expression}` worked out; none when one has no value, so the site makes no edit.
 fn fill_computed(text: &[char], lookup: &crate::int_expr::Lookup) -> Option<Text> {
@@ -1388,6 +1408,39 @@ fn entered_from_the_top(body: &[char], from: usize, to: usize) -> bool {
     })
 }
 
+/// The types whose arithmetic has no step: a value of one reads the same beside `+` as its local did.
+const SCALARS: [&str; 17] = ["f32", "f64", "s8", "u8", "s16", "u16", "s32", "u32", "s64", "u64", "int", "char", "short", "long", "float", "double", "unsigned"];
+
+/// Whether `value` has an operator outside brackets that a neighbour could take an operand from.
+fn holds_operator(value: &[char]) -> bool {
+    let mut depth = 0i64;
+    for (at, &c) in value.iter().enumerate() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ if depth != 0 || !"+-*/%|&^<>?=!~".contains(c) => {}
+            '-' if value.get(at + 1) == Some(&'>') => {}
+            '>' if at > 0 && value[at - 1] == '-' => {}
+            // a leading `*`, `&` or cast operand is left to the postfix rule
+            '*' | '&' if value[..at].iter().rev().find(|c| !c.is_whitespace()).is_none_or(|&p| !(p.is_alphanumeric() || p == '_' || p == ')' || p == ']')) => {}
+            _ => return true,
+        }
+    }
+    false
+}
+
+/// Whether a value holds an address, so that arithmetic on it steps by what it points at.
+fn points(part: &View, value: &[char]) -> bool {
+    if value.first() == Some(&'&') || re(r"\*\s*\)|\*\s*\*\s*,").search(value, 0).is_some() {
+        return true;
+    }
+    re(r"(?<![\w.>])[A-Za-z_]\w*").find_all(value).iter().any(|m| {
+        let name: String = value[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        let declared = format!(r"(?:^[ \t]*|[(,]\s*)(?:(?:const|volatile|struct|unsigned|signed)\s+)*[A-Za-z_]\w*\s*\*+\s*{name}\s*[;,)=\[]");
+        super::rx(&[&cs(&declared)], MULTILINE).search(&part.clean, 0).is_some()
+    })
+}
+
 /// The reads `inline_reads` rewrites: `local` is assigned once (at `statement`, from `value`), every other mention is a
 /// read after it in the same block that nothing jumps in front of, the value writes nothing and calls only the file's
 /// function-like macros, and no name it reads is changed before the last read. `steady` asks too that the member it reads
@@ -1417,6 +1470,8 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
         let cast = format!(r"\b{}\s*{}", kind, r"\*".repeat(stars.len()));
         super::rx(&[&cs(&cast)], 0).search(value, 0).is_some()
     };
+    let scalar = stars.is_empty() && SCALARS.contains(&kind.as_str()) && !points(part, value);
+    let operator = holds_operator(value);
     let (from, to) = (statement.0 - part.opening, statement.1 - part.opening);
     // the end of the block the statement is in
     let mut depth = 0i64;
@@ -1447,11 +1502,20 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
         let stored = re(r"^(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%|&^])=)").match_at(&cs(&after), 0).is_some();
         let address = before.starts_with('&') && !before.starts_with("&&");
         let arithmetic = after.starts_with('+') || after.starts_with('-') && !after.starts_with("->") || after.starts_with('[') || before.starts_with('+') || before.starts_with('-');
-        if stored || address || before == "++" || before == "--" || arithmetic && !same_type {
+        if stored || address || before == "++" || before == "--" || arithmetic && !same_type && !(scalar && !after.starts_with('[')) {
             return None;
         }
         // a cast or dereference in the value binds looser than the postfix operator after the read
-        let wrap = (text.starts_with('*') || text.starts_with('(')) && (after.starts_with("->") || after.starts_with('[') || after.starts_with('.'));
+        let postfix = (text.starts_with('*') || text.starts_with('(')) && (after.starts_with("->") || after.starts_with('[') || after.starts_with('.'));
+        // and an operator in the value looser than what stands beside the read, unless brackets or an `=` end both sides
+        let mut left = body[..a].iter().rev().filter(|c| !c.is_whitespace());
+        let opens = match left.next() {
+            Some('=') => !matches!(left.next(), Some('=' | '!' | '<' | '>')),
+            Some(&c) => "(,{;[".contains(c),
+            None => true,
+        } || body[..a].iter().collect::<String>().trim_end().ends_with("return");
+        let closes = after.is_empty() || after.starts_with([')', ',', ';', ']']);
+        let wrap = postfix || operator && !(opens && closes);
         let mut put = written.to_vec();
         if wrap {
             put.insert(0, '(');
@@ -1617,6 +1681,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut folded: Vec<Text> = vec![];
     // (the edit's start, the reads an `inline_reads` edit rewrites with it)
     let mut followers: Vec<(usize, Vec<Edit>)> = vec![];
+    // the reads of earlier folds, and whether each value must stay steady: a later `inline_reads` statement that holds
+    // some of them folds with them written in its own value (`n = -w; a = n * c;`)
+    let mut absorbable: Vec<(usize, usize, bool)> = vec![];
     // (the edit's start, the declaration its site adds at the head of the body)
     let mut declared: Vec<(usize, Text)> = vec![];
     // (the edit's start, the line its site puts before the function)
@@ -1650,7 +1717,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
             // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
             // span and ran into it put both edits into one child, which no compiler took.
-            if taken.iter().any(|&(a, b)| if start == end { a <= start && start < b } else { start < b && a < end }) {
+            let overlapping: Vec<(usize, usize)> =
+                taken.iter().copied().filter(|&(a, b)| if start == end { a <= start && start < b } else { start < b && a < end }).collect();
+            let held = |&(a, b): &(usize, usize)| start <= a && b <= end && absorbable.iter().any(|r| (r.0, r.1) == (a, b));
+            // (a statement a site deletes takes the reads in it with it: a dead copy of a folded local)
+            if !overlapping.is_empty() && !((site.inline_reads.is_some() || site_template.is_empty()) && overlapping.iter().all(held)) {
                 continue;
             }
             // the groups the site can name: its own, and those of its `nearest` match
@@ -1673,7 +1744,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let mut types: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
                 if let Some(wanted) = &g.asm {
-                    let filled = fill_asm_slots(&cs(wanted), |n| {
+                    let Some(wanted) = fill_same(&cs(wanted), SAME_TEXT, &bound, true) else { return false };
+                    let filled = fill_asm_slots(&wanted, |n| {
                         strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
@@ -1681,6 +1753,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let fits = |m: &Vec<Option<usize>>| {
                         g.holds.as_ref().is_none_or(|condition| {
                             crate::int_expr::holds(condition, &|n: &str| {
+                                if let Some(value) = same_value(n, &bound) {
+                                    return value;
+                                }
                                 group_text(&code, m, &p.names, n)
                                     .or_else(|| group_text(&code_text, &hit, names, n))
                                     .map(|t| t.iter().collect())
@@ -1714,13 +1789,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 if let Some(condition) = &g.number {
-                    return crate::int_expr::holds(condition, &|n: &str| group_or_capture(&code_text, &hit, names, &captured, n));
+                    return crate::int_expr::holds(condition, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
                 }
                 if let Some(near) = &g.near {
-                    let filled = fill_asm_slots(&cs(&near.pattern), |n| {
+                    let Some(wanted) = fill_same(&cs(&near.pattern), SAME_TEXT, &bound, true) else { return false };
+                    let filled = fill_asm_slots(&wanted, |n| {
                         strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
@@ -1816,7 +1892,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             // (arithmetic on what a type read, as on a bit-field's mask, too)
             let numbers = |n: &str| match types.iter().find(|(name, _)| name == n) {
                 Some((_, read)) => Some(read.iter().collect()),
-                None => group_or_capture(&code_text, &hit, names, &captured, n),
+                None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
             };
             let Some(template) = fill_computed(&template, &numbers) else { continue };
             // a line the site adds (`declare`, `declare_above`): what the target or a type lent, and arithmetic on it
@@ -1984,8 +2060,24 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let group = |g: &str| names.get(g).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
                 let (Some((la, lb)), Some((va, vb))) = (group(local), group(value)) else { continue };
                 let local = strip(&part.clean[la..lb]).to_vec();
-                let text = carried(source, &part.clean, &marks, va, vb);
-                let Some(reads) = inlined_reads(&part, &local, strip(&part.clean[va..vb]), strip(&text), (start, hit[1].unwrap()), site.steady) else { continue };
+                // the reads of earlier folds this statement holds are written into its value; each has to be in it
+                let mut inner: Vec<&Edit> = followers.iter().flat_map(|f| &f.1).filter(|r| overlapping.contains(&(r.0, r.1))).collect();
+                if inner.len() != overlapping.len() || inner.iter().any(|r| r.0 < va || r.1 > vb) {
+                    continue;
+                }
+                inner.sort();
+                let (mut clean_value, mut text, mut from): (Text, Text, usize) = (vec![], vec![], va);
+                for r in &inner {
+                    clean_value.extend_from_slice(&part.clean[from..r.0]);
+                    clean_value.extend_from_slice(&r.2);
+                    text.extend(carried(source, &part.clean, &marks, from, r.0));
+                    text.extend_from_slice(&r.2);
+                    from = r.1;
+                }
+                clean_value.extend_from_slice(&part.clean[from..vb]);
+                text.extend(carried(source, &part.clean, &marks, from, vb));
+                let steady = site.steady || absorbable.iter().any(|r| r.2 && overlapping.contains(&(r.0, r.1)));
+                let Some(reads) = inlined_reads(&part, &local, strip(&clean_value), strip(&text), (start, hit[1].unwrap()), steady) else { continue };
                 if reads.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
                     continue;
                 }
@@ -1993,6 +2085,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     continue;
                 }
                 taken.extend(reads.iter().map(|r| (r.0, r.1)));
+                absorbable.extend(reads.iter().map(|r| (r.0, r.1, steady)));
                 followers.push((start, reads));
             }
             if !around.is_empty() {
@@ -2040,8 +2133,17 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             for (name, &k) in names {
                 if let Some((a, b)) = hit[2 * k].zip(hit[2 * k + 1]) {
                     let value = strip(&code_text[a..b]);
-                    if !value.is_empty() && !bound.iter().any(|(n, _)| n == name) {
-                        bound.push((name.clone(), value.to_vec()));
+                    // a group that took only whitespace (an indentation) is bound as it is, until one of that name
+                    // takes text: `@SAME:lead@` never matched what an earlier site had
+                    let value = if value.is_empty() { &code_text[a..b] } else { value };
+                    if value.is_empty() {
+                        continue;
+                    }
+                    let blank = |t: &[char]| t.iter().all(|c| c.is_whitespace());
+                    match bound.iter_mut().find(|(n, _)| n == name) {
+                        None => bound.push((name.clone(), value.to_vec())),
+                        Some((_, old)) if blank(old) && !blank(value) => *old = value.to_vec(),
+                        Some(_) => {}
                     }
                 }
             }
@@ -2177,7 +2279,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         edits.extend(aboves(&found));
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
-        edits.extend(followers.iter().filter(|f| found.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().cloned()));
+        // (a read inside another edit's statement went into that statement's value)
+        let held = |r: &Edit| found.iter().any(|e| e.0 < e.1 && e.0 <= r.0 && r.1 <= e.1);
+        edits.extend(followers.iter().filter(|f| found.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().filter(|r| !held(r)).cloned()));
         edits.sort();
         let child = edit(source, &edits);
         vanishing.retain(|(start, _)| found.iter().any(|e| e.0 == *start));

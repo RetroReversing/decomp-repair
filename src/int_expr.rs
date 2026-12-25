@@ -43,6 +43,18 @@ impl Parser<'_, '_> {
         String::from_utf8_lossy(&self.text[start..self.at]).into_owned()
     }
 
+    /// A name: a word, or `{same:name}`, the text an earlier site bound (`same:name` to the lookup).
+    fn name(&mut self) -> String {
+        if !self.eat("{same:") {
+            return self.word();
+        }
+        let word = self.word();
+        if word.is_empty() || !self.eat("}") {
+            return String::new();
+        }
+        format!("same:{word}")
+    }
+
     fn named(&mut self, name: String, hex: bool) -> Option<i64> {
         self.names.push(name.clone());
         if self.checking {
@@ -66,11 +78,11 @@ impl Parser<'_, '_> {
             let value = self.sum()?;
             return self.eat(")").then_some(value);
         }
-        let word = self.word();
+        let word = self.name();
         match word.chars().next()? {
             c if c.is_ascii_digit() => literal(&word),
             _ if word == "hex" && self.eat("(") => {
-                let name = self.word();
+                let name = self.name();
                 if name.is_empty() || !self.eat(")") {
                     return None;
                 }

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_multiplier_not_an_argument",
+  "description": "m2c passes the constant a loop-free multiply was given in $a3 as the last argument of the next call: `f(x, &rec, x, 0xC)` where the target loads `addiu $a3, $zero, 0xC`, multiplies by $a3 (`multu $t, $a3`), and the call gets `(&rec, second, float in $a2)` \u2014 uopt colours the constant $a3 only because the call does not use it. Written with the three arguments the registers hold, the second the caller's second parameter, its prototype and that parameter's `char` widened to `s32` (no `andi` in the target). Case: IDO 7.1 -O2, an N64 animation line applier, after m2c_array_pointer_homes_to_alloca, -> 0. The one-element table read m2c spells with byte masks on that `char` index is written as the subscript it is.",
+  "families": [
+    "m2c_hoisted_multiplier_not_an_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bchar (?P<p1>@IDENT@)(?P<rest>[ \\t]*,[ \\t]*f32 (?P<fl>@IDENT@))",
+      "in": "signature",
+      "replace": "s32 {p1}{rest}",
+      "required": true
+    },
+    {
+      "match": "\\b(?P<cal>@IDENT@)\\(@SAME:fl@, (?P<rec>&@IDENT@), @SAME:fl@, (?P<k>0x[0-9A-F]+)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a3, \\$zero, {k}$"
+        },
+        {
+          "asm_matches": "^multu \\$\\w+, \\$a3$"
+        },
+        {
+          "asm_matches": "^mfc1 \\$a2, \\$fa0$"
+        }
+      ],
+      "replace": "{cal}({rec}, {same:p1}, {same:fl});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\*\\(\\(s32 \\*\\) \\(\\(\\(\\(\\*\\(\\(s32 \\*\\) \\(\\(\\(char \\*\\) (?P<g>@IDENT@)\\) \\+ (?P<at>\\w+)\\)\\)\\) \\+ \\(@SAME:p1@ \\* 4\\)\\) & 0xFF\\) & 0x[Ff]+u\\)\\);",
+      "replace": "{lead}{t} = ((u8 **) *((s32 *) (((char *) {g}) + {at})))[{same:p1}];",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)void \\*@SAME:t@;",
+      "replace": "{lead}u8 *{same:t};",
+      "required": true
+    },
+    {
+      "match": "^(?P<r>(?:s32|void)) (?P<cal>@SAME:cal@)\\(f32, void \\*, f32, s32\\);",
+      "in": "declarations",
+      "replace": "{r} {cal}(void *, s32, f32);",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_multiplier_not_an_argument"
+  }
+}
