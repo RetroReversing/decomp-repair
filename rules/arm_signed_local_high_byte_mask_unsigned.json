@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "arm_signed_local_high_byte_mask_unsigned",
+  "description": "The high byte of a signed halfword local kept with a signed mask, `v = (v & 0xFF00) | c;`, written `(v & 0xFF00U) | c`. GCC 3.0 narrows the signed `&` to the local's 16 bits, where 0xFF00 is 0xFFFFFF00, and writes `bic r, r, #0xff`; an unsigned mask is widened first and stays `and r, r, #0xff00`, and the shift pair that sign-extends the result stays with it. The value is the same. gcc-3.0-gba -O2 -mthumb-interwork -mcpu=arm7tdmi, a 136-instruction ARM glyph blitter: 1860 -> 60 with all eight sites at once.",
+  "families": [
+    "arm_signed_local_high_byte_mask_unsigned"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "andne",
+        "andeq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<v>@IDENT@) & 0xFF00\\) (?P<op>[|+])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|short)"
+          }
+        },
+        {
+          "asm_matches": "^and(?:ne|eq)? r\\d+, r\\d+, #0xff00$"
+        }
+      ],
+      "replace": "({v} & 0xFF00U) {op}"
+    }
+  ],
+  "children": {
+    "all": "arm_signed_local_high_byte_mask_unsigned"
+  }
+}

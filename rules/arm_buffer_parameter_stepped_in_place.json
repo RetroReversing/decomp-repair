@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "arm_buffer_parameter_stepped_in_place",
+  "description": "A halfword cursor made from the first parameter and a byte offset, `s16 *p = (s16 *)(screen + (E & ~1));`, when nothing else reads the parameter: the parameter is the cursor, `screen = (s16 *)((u8 *)screen + (E & ~1));`, typed as what it points to. The parameter then does not die in the `add`, which stays behind the copies of the other parameters in GCC 3.0's first scheduler (`mov r1, r3; add r0, r0, r2` in the target, the other way round with the local). The address is the same. gcc-3.0-gba -O2 -mthumb-interwork -mcpu=arm7tdmi, a 136-instruction ARM glyph blitter: 60 -> 0 after arm_byte_pair_locals_in_each_arm_loop (225 without it).",
+  "families": [
+    "arm_buffer_parameter_stepped_in_place"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "add"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s16|u16) \\*(?P<p>@IDENT@) = \\((?P=t) \\*\\) ?\\((?P<b>@PARAM0@) \\+ (?P<e>@PARENS@)\\);[ \\t]*\\n(?P<decls>(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?(?:[ \\t]*(?:s8|u8|s16|u16|s32|u32|int) [^\\n]+;\\n)?)(?![\\s\\S]*\\b(?P=b)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{b}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "decls",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^add r0, r0, r\\d+$"
+        }
+      ],
+      "replace": "{decls}{lead}{b} = ({t} *)((u8 *){b} + {e});\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){p}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?:u8 \\*|s8 \\*|u32 |s32 )(?P<q>@SAME:b@)\\b",
+      "replace": "{same:t} *{q}"
+    }
+  ],
+  "children": {
+    "all": "arm_buffer_parameter_stepped_in_place",
+    "require_all_sites": true
+  }
+}
