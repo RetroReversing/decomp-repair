@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_passed_float_addend_after_product_subscript",
+  "description": "A frame float whose address was passed, added to a product, `x = v + (p->t * d);`, where the target takes the product's register before it loads the float (`mul.s $ft2, ..` beside `lwc1 $ft3, K($sp)`, then `add.s $ft1, $ft3, $ft2`) and ours has the two the other way round, with every float temporary after them: the product written first and the addend read through its address, `x = (p->t * d) + (&v)[0];`. Swapping the operands of the plain sum compiles to the same code, the front end puts the plain local first either way. Case: a 482-instruction N64 boss state update (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared).",
+  "families": [
+    "ido_passed_float_addend_after_product_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>= )(?P<v>@IDENT@) \\+ (?P<prod>\\((?=[^;+]* \\* )[^;+]*\\)|[^;+()]+ \\* [^;+()]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "has": "&{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "(?:^lwc1 \\$ft1, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^mul\\.s \\$ft0, (?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft1, \\$ft0$|^mul\\.s \\$ft0, (?:(?!^jal )[\\s\\S])*?^lwc1 \\$ft1, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft1, \\$ft0$|^lwc1 \\$ft2, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^mul\\.s \\$ft1, (?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft2, \\$ft1$|^mul\\.s \\$ft1, (?:(?!^jal )[\\s\\S])*?^lwc1 \\$ft2, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft2, \\$ft1$|^lwc1 \\$ft3, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^mul\\.s \\$ft2, (?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft3, \\$ft2$|^mul\\.s \\$ft2, (?:(?!^jal )[\\s\\S])*?^lwc1 \\$ft3, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft3, \\$ft2$|^lwc1 \\$ft4, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^mul\\.s \\$ft3, (?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft4, \\$ft3$|^mul\\.s \\$ft3, (?:(?!^jal )[\\s\\S])*?^lwc1 \\$ft4, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft4, \\$ft3$|^lwc1 \\$ft5, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^mul\\.s \\$ft4, (?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft5, \\$ft4$|^mul\\.s \\$ft4, (?:(?!^jal )[\\s\\S])*?^lwc1 \\$ft5, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft5, \\$ft4$|^lwc1 \\$ft0, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^mul\\.s \\$ft5, (?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft0, \\$ft5$|^mul\\.s \\$ft5, (?:(?!^jal )[\\s\\S])*?^lwc1 \\$ft0, 0x[0-9A-F]+\\(\\$sp\\)\\n(?:(?!^jal )[\\s\\S])*?^add\\.s \\$\\w+, \\$ft0, \\$ft5$)"
+        }
+      ],
+      "replace": "{head}{prod} + (&{v})[0];"
+    }
+  ],
+  "children": {
+    "all": "ido_passed_float_addend_after_product_subscript"
+  }
+}

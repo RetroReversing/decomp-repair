@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_quotient_argument_named_local",
+  "description": "A quotient written straight in a call's float argument, `f(id, 0x56, p->t / p->d);`, where the target divides into `$f0` and moves it on (`div.s $fv0, ..; mfc1 $a2, $fv0; jal`): the source held it in a float local, `v = p->t / p->d; f(id, 0x56, v);`. IDO -O2 gives a value written in the argument a temporary (`div.s $f16; mfc1 $a2, $f16`) and every float temporary after it moves on by one; m2c folds the local away because nothing else reads it. Case: a 482-instruction N64 boss state update (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared).",
+  "families": [
+    "ido_quotient_argument_named_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*, )(?P<k>(?:0x[0-9A-Fa-f]+|\\d+)), (?P<q>(?:M2C_FIELD\\([^;()\\n]*\\)|@IDENT@) / (?:M2C_FIELD\\([^;()\\n]*\\)|@IDENT@))\\);",
+      "declare": "f32 temp_quotient_{k};",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$zero, {k}\\ndiv\\.s \\$fv0, \\$\\w+, \\$\\w+\\nmfc1 \\$a2, \\$fv0\\njal \\w+$"
+        }
+      ],
+      "replace": "{l}temp_quotient_{k} = {q};\n{l}{f}({a}{k}, temp_quotient_{k});"
+    }
+  ],
+  "children": {
+    "all": "ido_quotient_argument_named_local"
+  }
+}

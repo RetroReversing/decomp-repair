@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_matrix_translation_stores_ascending",
+  "description": "The translation row of a 4x4 float matrix of the frame set in the order as1 scheduled it, `m[12] = a[12] + k * x; m[14] = a[14]; m[13] = a[13] + k * y;` (a plain copy finished before a sum), written in ascending order, as a source sets a vector. m2c gives the stores in the target's order; IDO -O2 then schedules them again and every float temporary of the row moves. Only for an array whose address the statements before it passed, and right sides that do not read the matrix written. Case: a 482-instruction N64 boss state update (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared).",
+  "families": [
+    "ido_matrix_translation_stores_ascending"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<x>[ \\t]*(?P<m>sp[0-9A-F]+)\\[12\\] = (?![^;\\n]*\\b(?P=m)\\b)[^;{}\\n]*;\\n)(?P<z>[ \\t]*(?P=m)\\[14\\] = (?![^;\\n]*\\b(?P=m)\\b)[^;{}\\n]*;\\n)(?P<y>[ \\t]*(?P=m)\\[13\\] = (?![^;\\n]*\\b(?P=m)\\b)[^;{}\\n]*;\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "f32 \\[16\\]"
+          }
+        }
+      ],
+      "replace": "{x}{y}{z}"
+    }
+  ],
+  "children": {
+    "all": "ido_matrix_translation_stores_ascending"
+  }
+}
