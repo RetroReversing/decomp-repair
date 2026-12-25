@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "global_record_compare_offset_from_target",
+  "description": "A word of a global record compared with a small constant at an offset the draft got wrong (a `__repair_viewN` cast or M2C_FIELD on `&G`), read at the offset the target loads, taken from its `addiu $a0, %lo(G); lw $v1, 0x30($a0); li $v0, 1; bne $v1, $v0`. Only for a global declared as an array of int. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 7225 -> 7075 on the draft.",
+  "families": [
+    "global_record_compare_offset_from_target"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(*\\(\\(?__repair_view\\w+ ?\\*\\) ?&(?P<g>@IDENT@)\\)->\\w+\\)* == (?P<k>\\d)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:int|s32) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\(\\w+\\)\\nlw (?P<r>\\$\\w+), (?P<o>0x\\w+)\\((?P=b)\\)\\naddiu (?P<c>\\$\\w+), \\$zero, (?:0x)?{k}\\nbne (?P=r), (?P=c), "
+        }
+      ],
+      "replace": "({g}[{asm:o} / 4] == {k}"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) == (?P<k>\\d)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:int|s32) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\(\\w+\\)\\nlw (?P<r>\\$\\w+), (?P<o>0x\\w+)\\((?P=b)\\)\\naddiu (?P<c>\\$\\w+), \\$zero, (?:0x)?{k}\\nbne (?P=r), (?P=c), "
+        }
+      ],
+      "replace": "{g}[{asm:o} / 4] == {k}"
+    }
+  ],
+  "children": {
+    "all": "global_record_compare_offset_from_target"
+  }
+}

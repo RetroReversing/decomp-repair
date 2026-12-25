@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "call_result_before_null_init",
+  "description": "A pointer cleared before a call whose result is tested in the condition, `s = NULL; if (f(3) == 2) {`, written with the call first, `r = f(3); s = NULL; if (r == 2) {`: the target clears the saved register in the branch's delay slot, after the `jal` (`jal; li $v1, 2; bne $v0, $v1; move $s0, $zero`). Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 3070 -> 0 with everything else exact.",
+  "families": [
+    "call_result_before_null_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<z>NULL|0);\\n[ \\t]*if \\((?P<call>@IDENT@\\([^(){};]*\\)) (?P<op>[=!]=) (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\naddiu (?P<c>\\$\\w+), \\$zero, (?:0x)?{k}\\n(?:bne|beq) \\$v0, (?P=c), [^\\n]*\\n(?:addu|move) \\$s\\d, \\$zero"
+        }
+      ],
+      "declare": "unsigned int __result_{s};",
+      "replace": "{lead}__result_{s} = {call};\n{lead}{s} = {z};\n{lead}if (__result_{s} {op} {k}) {"
+    }
+  ],
+  "children": {
+    "all": "call_result_before_null_init"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "bare_equality_ternary_argument_flip",
+  "description": "A call argument `x == K ? A : B` with no parentheses round the test, its test negated and arms swapped (`x != K ? B : A`); ternary_orientation_flip needs the parentheses. In a loop the arm order is also the order in which GCC hoists the two addresses' `lui`. One child for all of them and one for each. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2850 -> 0 with everything else exact.",
+  "families": [
+    "bare_equality_ternary_argument_flip",
+    "bare_equality_ternary_argument_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<pre>, ?)(?P<a>(?:\\*\\([\\w ]+\\*\\) ?\\([^()?:;]*\\)|(?:\\([\\w ]*[\\w*]\\) ?)?[A-Za-z_][^\\s()?:;,<>=!&|]*)) == (?P<b>[\\w.>\\-]+) \\? (?P<x>(?:\\([\\w ]*[\\w*]\\) ?)?[\\w\\\"][^\\s()?:;,]*) : (?P<y>(?:\\([\\w ]*[\\w*]\\) ?)?[\\w\\\"][^\\s()?:;,]*)(?=[,)])",
+      "replace": "{pre}{a} != {b} ? {y} : {x}"
+    },
+    {
+      "match": "(?P<pre>, ?)(?P<a>(?:\\*\\([\\w ]+\\*\\) ?\\([^()?:;]*\\)|(?:\\([\\w ]*[\\w*]\\) ?)?[A-Za-z_][^\\s()?:;,<>=!&|]*)) != (?P<b>[\\w.>\\-]+) \\? (?P<x>(?:\\([\\w ]*[\\w*]\\) ?)?[\\w\\\"][^\\s()?:;,]*) : (?P<y>(?:\\([\\w ]*[\\w*]\\) ?)?[\\w\\\"][^\\s()?:;,]*)(?=[,)])",
+      "replace": "{pre}{a} == {b} ? {y} : {x}"
+    }
+  ],
+  "children": {
+    "all": "bare_equality_ternary_argument_flip",
+    "each": {
+      "family": "bare_equality_ternary_argument_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
