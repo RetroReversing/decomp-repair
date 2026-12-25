@@ -1,6 +1,6 @@
 //! linear_subscript_view.py: byte tables walked by address arithmetic, written back as the arrays and records the game declared.
-//! Public Python-named functions: `variants`. Python errors that the module does not catch (a `KeyError` for a table of
-//! `unsigned char`, `int('010', 0)`, a zero division, a number beyond `i128`) hand the case back (`ni`); `_Unknown` is `Fail::Unknown`.
+//! Public Python-named functions: `variants`. Python errors that the module does not catch (`int('010', 0)`, a zero
+//! division, a number beyond `i128`) hand the case back (`ni`); `_Unknown` is `Fail::Unknown`.
 use super::csource::{blank, find};
 use super::integer_repair_support::IDENT;
 use super::pattern_repairs::{close, finditer, group, py_int, re, re_m, rstrip, slice};
@@ -27,6 +27,12 @@ fn ch(s: &str) -> Text {
 }
 
 fn size_of(kind: &str) -> Option<i128> {
+    // `BYTE` takes `signed char` and `unsigned char` (with any blanks between the words) as a table's type, so they
+    // have a size too: without it a table declared `extern signed char T[];` raised and the module answered nothing.
+    let words: Vec<&str> = kind.split_whitespace().collect();
+    if matches!(words.as_slice(), ["signed", "char"] | ["unsigned", "char"]) {
+        return Some(1);
+    }
     match kind {
         "u8" | "s8" | "char" => Some(1),
         "u16" | "s16" => Some(2),
@@ -969,6 +975,176 @@ fn apply(
     Ok(Some(out))
 }
 
+/// A byte offset stepped beside a counter: `o = 0; ... i += 1; o += K;`, each written nowhere else, so `o` is `i * K`.
+struct Stepped {
+    name: String,
+    index: String,
+    stride: i128,
+    spans: [(usize, usize); 3], // the declaration, `o = 0;` and `o += K;`, each a whole line
+}
+
+fn stepped_offsets(body: &[char]) -> R<Vec<Stepped>> {
+    let mut out: Vec<Stepped> = vec![];
+    let decl_re = re_m(&format!(r"^[ \t]*(?:s32|u32|int)\s+({IDENT})\s*;[ \t]*\n?"));
+    for decl in finditer(&decl_re, body, 0, usize::MAX) {
+        let name = st(group(body, &decl, 1));
+        if out.iter().any(|x| x.name == name) || finditer(&write_pattern(&name), body, 0, usize::MAX).len() != 2 {
+            continue;
+        }
+        let Some(init) = re_m(&format!(r"^[ \t]*{name}\s*=\s*0\s*;[ \t]*\n?")).search(body, 0) else { continue };
+        let Some(step) = re_m(&format!(r"^[ \t]*{name}\s*\+=\s*(0[xX][0-9a-fA-F]+|\d+)\s*;[ \t]*\n?")).search(body, 0) else { continue };
+        let Ok(stride) = int0(group(body, &step, 1)) else { continue };
+        if stride < 2 {
+            continue;
+        }
+        // the counter's step is the line before or the line after
+        let count = format!(r"[ \t]*({IDENT})\s*(?:\+=\s*1|\+\+)\s*;[ \t]*");
+        let before = re(&format!(r"(?:^|\n){count}\n$")).search(&body[..step[0].unwrap()], 0);
+        let after = re(&format!(r"^{count}(?:\n|$)")).match_at(&body[step[1].unwrap()..], 0);
+        let index = match (before, after) {
+            (Some(m), _) => st(group(&body[..step[0].unwrap()], &m, 1)),
+            (None, Some(m)) => st(group(&body[step[1].unwrap()..], &m, 1)),
+            _ => continue,
+        };
+        if index == name || finditer(&write_pattern(&index), body, 0, usize::MAX).len() != 2 {
+            continue;
+        }
+        let Some(zero) = re(&format!(r"(?<![\w.>]){index}\s*=\s*0\s*;")).search(body, 0) else { continue };
+        // both start at 0 together: no loop starts, and nothing jumps in, between the two
+        let (a, b) = (zero[0].unwrap().min(init[0].unwrap()), zero[0].unwrap().max(init[0].unwrap()));
+        if b > step[0].unwrap() || re(r"\b(?:for|while|do|goto|case|default)\b|^[ \t]*[A-Za-z_]\w*\s*:").search(slice(body, a, b), 0).is_some() {
+            continue;
+        }
+        out.push(Stepped { name, index, stride, spans: [span_of(&decl), span_of(&init), span_of(&step)] });
+    }
+    Ok(out)
+}
+
+fn symbol_address(name: &str) -> Option<i128> {
+    let digits = name.strip_prefix("D_")?;
+    if digits.len() != 8 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    i128::from_str_radix(digits, 16).ok()
+}
+
+/// Byte tables named by their addresses (`D_8014FD79`, `D_8014FD7A`) that are all read at one stride K, with every
+/// read inside the K bytes that start at the lowest: one array of K-byte records named after the lowest symbol, the
+/// tables its members. Separate objects let the compiler move a load of one table over a store to another; members of
+/// one array may alias, so the order the source wrote stays.
+fn merged_record(source: &[char], span: (usize, usize), roots: &[(String, String)], held: &[String], f: &Found, declarations: &[(String, Text)]) -> R<Option<Text>> {
+    let (start, end) = span;
+    let clean = blank(source);
+    let body = &clean[start..end];
+    let stepped = stepped_offsets(body)?;
+    // (address, table, its reads as (access, index, byte in the table))
+    let mut tables: Vec<(i128, &str, Vec<(usize, String, i128)>)> = vec![];
+    let mut stride: Option<i128> = None;
+    for (root, kind) in roots {
+        let Some(address) = symbol_address(root) else { continue };
+        if size_of(kind) != Some(1) || held.contains(root) || f.broken.contains(root) || f.pointers.iter().any(|p| &p.1.root == root) {
+            continue;
+        }
+        let mut reads = vec![];
+        for (i, a) in f.found.iter().enumerate().filter(|x| &x.1.root == root) {
+            if a.via.is_some() || a.terms.len() != 1 || size_of(&a.kind) != Some(1) || a.constant < 0 {
+                return Ok(None);
+            }
+            let (mut index, mut k) = a.terms[0].clone();
+            if k == 1 {
+                let Some(sp) = stepped.iter().find(|x| x.name == index) else { return Ok(None) };
+                if a.start < sp.spans[1].1 {
+                    return Ok(None);
+                }
+                index = sp.index.clone();
+                k = sp.stride;
+            }
+            if k < 2 || *stride.get_or_insert(k) != k {
+                return Ok(None);
+            }
+            reads.push((i, index, a.constant));
+        }
+        if !reads.is_empty() {
+            tables.push((address, root, reads));
+        }
+    }
+    let Some(stride) = stride else { return Ok(None) };
+    tables.sort_by_key(|t| t.0);
+    let Some(first) = tables.first() else { return Ok(None) };
+    let (base, low) = (first.0, first.1.to_string());
+    if tables.len() < 2 || tables.iter().any(|t| t.2.iter().any(|r| t.0 - base + r.2 >= stride)) {
+        return Ok(None);
+    }
+    let record = format!("Rec_{low}");
+    if re(&format!(r"\b{record}\b")).search(source, 0).is_some() {
+        return Ok(None);
+    }
+    let mut members: Vec<(i128, String)> = vec![];
+    let mut edits: Vec<(usize, usize, Text)> = vec![];
+    for (address, _, reads) in &tables {
+        for (i, index, constant) in reads {
+            let a = &f.found[*i];
+            let member = address - base + constant;
+            match members.iter().find(|m| m.0 == member) {
+                Some(m) if m.1 != a.kind => return Ok(None),
+                Some(_) => {}
+                None => members.push((member, a.kind.clone())),
+            }
+            edits.push((a.start, a.end, ch(&format!("{low}[{index}].m{}", hex(member)))));
+        }
+    }
+    members.sort();
+    let (mut lines, mut at) = (vec![], 0i128);
+    for (member, kind) in &members {
+        if *member > at {
+            lines.push(format!("    u8 pad{}[0x{}];", hex(at), hex(member - at)));
+        }
+        lines.push(format!("    {kind} m{};", hex(*member)));
+        at = member + 1;
+    }
+    if stride > at {
+        lines.push(format!("    u8 pad{}[0x{}];", hex(at), hex(stride - at)));
+    }
+    // a stepped offset every mention of which is now gone goes with them
+    for sp in &stepped {
+        let pat = re(&format!(r"(?<![\w.>]){}\b", sp.name));
+        let mentions: Vec<usize> = finditer(&pat, body, 0, usize::MAX).iter().map(|m| m[0].unwrap()).collect();
+        let gone = |at: usize| sp.spans.iter().any(|&(a, b)| a <= at && at < b) || edits.iter().any(|e| e.0 <= at && at < e.1);
+        if mentions.len() > 2 && mentions.iter().all(|&at| gone(at)) {
+            for &(a, b) in &sp.spans {
+                edits.push((a, b, vec![]));
+            }
+        }
+        // one still used elsewhere stays: the reads through it are written with the counter already
+    }
+    edits.sort();
+    if edits.windows(2).any(|w| w[1].0 < w[0].1) {
+        return Ok(None);
+    }
+    let mut new_body = source[start..end].to_vec();
+    for (a, b, text) in edits.iter().rev() {
+        let mut nb = new_body[..*a].to_vec();
+        nb.extend_from_slice(text);
+        nb.extend_from_slice(&new_body[*b..]);
+        new_body = nb;
+    }
+    let mut head = source[..start].to_vec();
+    for (_, name, _) in &tables {
+        let Some(old) = declarations.iter().find(|x| x.0 == *name).map(|x| &x.1) else { return Ok(None) };
+        if *name == low {
+            let new = format!("typedef struct\n{{\n{}\n}} {record};\nextern {record} {low}[];", lines.join("\n"));
+            head = replace_first(&head, old, &ch(&new));
+        } else {
+            let mut line = old.clone();
+            line.push('\n');
+            head = if super::pattern_repairs::find_text(&head, &line, 0).is_some() { replace_first(&head, &line, &[]) } else { replace_first(&head, old, &[]) };
+        }
+    }
+    head.extend_from_slice(&new_body);
+    head.extend_from_slice(&source[end..]);
+    Ok(Some(head))
+}
+
 fn short_casts(source: &[char]) -> Text {
     let pat = re(r"\(\(\(s32\) \(([^()]*(?:\[[^][]*\][^()]*)*)\)\) << 16\) >> (1[6-9]|2\d|3[01])\b");
     super::csource::sub_with(&pat, source, |t, m| {
@@ -1066,8 +1242,10 @@ fn variants_inner(source: &[char], name: &[char]) -> R<Vec<Text>> {
             Err(e) => return Err(e),
         }
     }
+    // the one record over neighbouring tables comes first, so the limit never cuts it
+    let merged = merged_record(source, (start, end), &roots, &held, &f, &declarations)?.filter(|t| t.as_slice() != source);
     if plans.is_empty() {
-        return Ok(vec![]);
+        return Ok(merged.into_iter().collect());
     }
     let all_names: Vec<String> = plans.iter().map(|x| x.0.clone()).collect();
     let mut choices: Vec<Vec<String>> = vec![all_names.clone()];
@@ -1080,7 +1258,7 @@ fn variants_inner(source: &[char], name: &[char]) -> R<Vec<Text>> {
             choices.push(vec![n.clone()]);
         }
     }
-    let mut out: Vec<Text> = vec![];
+    let mut out: Vec<Text> = merged.into_iter().collect();
     for (position, chosen) in choices.iter().enumerate() {
         let child = apply(source, (start, end), chosen, &plans, &f.found, &f.pointers, &f.bases, &declarations, &scaled)?;
         let Some(child) = child else { continue };
@@ -1116,5 +1294,52 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str, name: &str) -> Option<Vec<String>> {
+        variants(&ch(source), &ch(name)).map(|v| v.into_iter().map(|(_, t)| st(&t)).collect())
+    }
+
+    /// A table declared `signed char` or `unsigned char` has a size: the module answers (it used to hand the case back).
+    #[test]
+    fn two_word_char_tables_have_a_size() {
+        for kind in ["signed char", "unsigned char", "unsigned  char", "char"] {
+            let source = format!(
+                "extern {kind} T[];\n\nint f(int i, int j) {{\n    return T[i * 4 + j];\n}}\n"
+            );
+            let out = children(&source, "f").unwrap_or_else(|| panic!("no answer for {kind}"));
+            assert!(out.iter().any(|c| c.contains(&format!("extern {kind} T[][4];")) && c.contains("return T[i][j];")), "{kind}: {out:?}");
+        }
+        assert_eq!(size_of("signed char"), Some(1));
+        assert_eq!(size_of("unsigned char"), Some(1));
+        assert_eq!(size_of("signed int"), None);
+    }
+
+    const TABLES: &str = "extern u8 D_80100009[];\nextern u8 D_8010000A[];\nextern u8 D_8010000B[];\n\nvoid f(s32 n, s32 key) {\n    s32 i;\n    s32 o;\n\n    i = 0;\n    if (n > 0) {\n        o = 0;\n        do {\n            if (D_80100009[o] == key) {\n                D_8010000A[n * 7] = D_8010000A[o];\n                D_8010000B[n * 7] = D_8010000B[o];\n                return;\n            }\n            i += 1;\n            o += 7;\n        } while (i < n);\n    }\n}\n";
+
+    /// Three address-named byte tables one byte apart, read at a stride of 7 (through `n * 7` and through an offset
+    /// stepped by 7 beside the counter), are one array of 7-byte records, and the offset local goes.
+    #[test]
+    fn neighbouring_tables_at_one_stride_are_one_record_array() {
+        let out = children(TABLES, "f").unwrap();
+        let want = "typedef struct\n{\n    u8 m0;\n    u8 m1;\n    u8 m2;\n    u8 pad3[0x4];\n} Rec_D_80100009;\nextern Rec_D_80100009 D_80100009[];\n\nvoid f(s32 n, s32 key) {\n    s32 i;\n\n    i = 0;\n    if (n > 0) {\n        do {\n            if (D_80100009[i].m0 == key) {\n                D_80100009[n].m1 = D_80100009[i].m1;\n                D_80100009[n].m2 = D_80100009[i].m2;\n                return;\n            }\n            i += 1;\n        } while (i < n);\n    }\n}\n";
+        assert_eq!(out[0], want, "{out:?}");
+    }
+
+    /// No record when a table lies beyond the stride, when the strides differ, or when the offset is not the counter's.
+    #[test]
+    fn tables_that_are_not_one_record_stay_apart() {
+        let merged = |source: &str| children(source, "f").unwrap().iter().any(|c| c.contains("Rec_D_"));
+        assert!(merged(TABLES));
+        assert!(!merged(&TABLES.replace("D_8010000B", "D_80100010")));
+        assert!(!merged(&TABLES.replace("D_8010000B[n * 7]", "D_8010000B[n * 6]")));
+        assert!(!merged(&TABLES.replace("            i += 1;\n", "            i += 2;\n")));
+        assert!(!merged(&TABLES.replace("            o += 7;\n", "            o += 7;\n            o = n;\n")));
+        assert!(!merged(&TABLES.replace("D_8010000A", "gTableA").replace("D_8010000B", "gTableB")));
     }
 }
