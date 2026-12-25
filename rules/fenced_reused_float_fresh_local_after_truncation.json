@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "fenced_reused_float_fresh_local_after_truncation",
+  "description": "A fenced block of three assignments (`{ v = LOAD; n = (s32)(FLOATS); t = PRODUCT; }`, bare braces or `do { } while (0)`) whose last sets a float local the function already set for an unrelated value: the fence is dropped, the truncation is written first and the product last, into a fresh local of its own (`t_web`), every later mention renamed. GCC 2.7.2's sched1 schedules backwards and boosts an instruction whose destination is born there (set once in the function): the truncation's destination is, the reused float's is not, so the product is placed above the truncation and cannot fill the following branch's delay slot. With a local set once both are boosted and the tie goes by source order. Each part alone is no better (fence kept 605, fresh local in the draft's order 1385, order alone 620). Case: a 183-instruction N64 function (KMC GCC 2.7.2 -O2), 620 -> 270, then the library reaches 0.",
+  "families": [
+    "fenced_reused_float_fresh_local_after_truncation"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "sites": [
+    {
+      "match": "(?<=[;{}]\\n)(?P<lead>[ \\t]*)(?:do[ \\t]*)?\\{\\s*(?P<a>@IDENT@ = [^;{}=]+;)\\s*(?P<b>@IDENT@ = \\(s32\\)[ \\t]*\\([^;{}=]+;)\\s*(?P<t>@IDENT@) = (?P<e>[^;{}=]+);\\s*\\}(?:[ \\t]*while[ \\t]*\\(0\\);)?[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<ty>f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{t} = "
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{t}"
+          }
+        }
+      ],
+      "declare": "{type_of:ty} {t}_web;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{t}_web"
+        }
+      ],
+      "replace": "{lead}{b}\n{lead}{a}\n{lead}{t}_web = {e};\n"
+    }
+  ],
+  "children": {
+    "all": "fenced_reused_float_fresh_local_after_truncation"
+  }
+}
