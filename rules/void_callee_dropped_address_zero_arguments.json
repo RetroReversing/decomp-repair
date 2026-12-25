@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "void_callee_dropped_address_zero_arguments",
+  "description": "m2c's `f();` after a callee the header declares `(void)` (its matched C ignores its parameters), where the target hands it an address and a zero: `lui $t3, %hi(G); addiu $a0, $t3, %lo(G); jal f; addu $a1, $zero, $zero`. The call gets them back, `f(&G, 0)`, and the prototype its two parameters; without them the address's registers and the slot's instruction are missing at every call. Every call is given the same two, as one call in the target shows them (another may reach its zero through a register that holds one); a callee that ignores its parameters does the same with them. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: three calls, 10750 -> 1850.",
+  "families": [
+    "void_callee_dropped_address_zero_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\((?P<g>\\w+)\\)\\njal {f}\\naddu \\$a1, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{i}{f}(&{asm:g}, 0);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:extern )?void )(?P<n>@SAME:f@)\\((?:void)?\\);",
+      "replace": "{h}{n}(void *, s32);"
+    }
+  ],
+  "children": {
+    "all": "void_callee_dropped_address_zero_arguments",
+    "require_all_sites": true
+  }
+}

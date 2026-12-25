@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "frame_text_buffer_word_copy_union",
+  "description": "m2c types a frame buffer by its first store, so a text buffer (`u8 sp18;`, handed to a formatter as `&sp18`) whose bytes a five-word record is also copied into comes out as one byte and four words: `sp18 = M2C_FIELD(&G, s32 *, 0); sp1C = M2C_FIELD(&G, s32 *, 4); ..`. One union of the text and the record at the function's head, and the copy one record assignment: the frame gets its size back, and GCC moves the record as a block. Block locals of the two types do not share the slot under SN GCC 2.8.1. The text's size is the distance to the next local. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 11342 -> 1850.",
+  "families": [
+    "frame_text_buffer_word_copy_union"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words5\\b",
+    "text": "typedef struct { s32 w[5]; } __repair_words5;\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)u8 (?P<b>sp(?P<from>[0-9A-F]+));\\n[ \\t]*s32 (?P<l1>sp\\w+);\\n[ \\t]*s32 (?P<l2>sp\\w+);\\n[ \\t]*s32 (?P<l3>sp\\w+);\\n[ \\t]*s32 (?P<l4>sp\\w+);\\n(?=[ \\t]*\\w+ \\**sp(?P<to>[0-9A-F]+);\\n)",
+      "must_vanish": [
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "replace": "{i}union { u8 bytes[0x{to} - 0x{from}]; __repair_words5 words; } {b};\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@SAME:b@) = M2C_FIELD\\(&(?P<src>@IDENT@), s32 \\*, 0\\);\\n[ \\t]*@SAME:l1@ = M2C_FIELD\\(&(?P=src), s32 \\*, (?:0x)?4\\);\\n[ \\t]*@SAME:l2@ = M2C_FIELD\\(&(?P=src), s32 \\*, (?:0x)?8\\);\\n[ \\t]*@SAME:l3@ = M2C_FIELD\\(&(?P=src), s32 \\*, (?:0x)?C\\);\\n[ \\t]*@SAME:l4@ = M2C_FIELD\\(&(?P=src), s32 \\*, (?:0x)?10\\);\\n",
+      "replace": "{i}{v}.words = *(__repair_words5 *) &{src};\n"
+    },
+    {
+      "match": "(?P<v>&@SAME:b@)\\b",
+      "replace": "{same:b}.bytes"
+    }
+  ],
+  "children": {
+    "all": "frame_text_buffer_word_copy_union",
+    "require_all_sites": true
+  }
+}
