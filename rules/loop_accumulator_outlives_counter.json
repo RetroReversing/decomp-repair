@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "loop_accumulator_outlives_counter",
+  "description": "A loop's accumulator zeroed beside its counter (`acc = 0; do { } while (0); for (i = 0; i < n; i++) { .. acc += step; }`) given a local of its own that is assigned once more at the end of the function, with the counter's zero written where the accumulator's was and the accumulator's directly before the loop: `i = 0; do { } while (0); x = 0; for (; i < n; i++) { .. x += step; } ... x = 0; }`. Under GCC 2.7.2 cse gives the two zeroed registers one quantity and rewrites the loop's entry test with the class's canonical register, which make_regs_eqv makes the one whose last use in the function is latest; combine then merges that register's zero into the test, so it lands in the branch's delay slot and the other zero stays where it was written. A counter that later loops reuse always wins unless the accumulator's variable is used after it: the dead assignment at the end does that and adds no instruction. The mirror of post_loop_counter_stage (a module), which makes the counter outlive the accumulator. The accumulator is one the function does not read after the loop before setting it again; the trailing assignment goes before a final `return`. Case: the first of two alike vertex-colour loops of a 1412-instruction N64 display-list builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 215 -> 10 (the own local alone 70, without the later assignment 215), then pointer_member_chain_one_local 0.",
+  "families": [
+    "loop_accumulator_outlives_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 165,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<acc>@IDENT@) = 0;[ \\t]*\\n(?P<fence>(?:[ \\t]*do \\{\\s*\\} while \\(0\\);[ \\t]*\\n)?)(?P=lead)for \\((?P<i>@IDENT@) = 0; (?P<test>(?P=i) [^;{}\\n]*); (?P<step>[^;{}\\n]*)\\) \\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "acc",
+            "type": "(?P<ty>s32|u32|int|unsigned int|s16|u16|s8|u8)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "acc",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "never_read_after": "acc"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){acc}\\b",
+          "replace": "__later_{acc}"
+        }
+      ],
+      "declare": "{type_of:ty} __later_{acc};",
+      "replace": "{lead}{i} = 0;\n{fence}{lead}__later_{acc} = 0;\n{lead}for (; {test}; {step}) {{body}}"
+    },
+    {
+      "match": "\\n(?P<ret>(?:[ \\t]*return\\b[^;{}]*;[ \\t]*\\n)?)(?=\\}[ \\t]*(?:\\n|\\Z))",
+      "companion": true,
+      "replace": "\n    __later_{same:acc} = 0;\n{ret}"
+    }
+  ],
+  "children": {
+    "all": "loop_accumulator_outlives_counter"
+  }
+}
