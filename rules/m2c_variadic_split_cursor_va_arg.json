@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "m2c_variadic_split_cursor_va_arg",
+  "description": "m2c's draft of a variadic function whose argument cursor it split into a local a step, `var_s0`, `var_s0_2`, `temp_s0_3`, ... for one saved register: fixed parameters and `var_s0 = &arg1;`, words read as `t = (s32) (cur + 3) & ~3; x = *(s32 *)t; cur = t + 4;` (or the step before the read) and each IRIX `va_arg(ap, double)` as an `if (cur & 1) {..} else { if (cur & 2) {..} else {..} }` tree read at -8. Written back in one child: `...` after the last named parameter, one `char *` cursor for the whole register, every word in the comma form of `va_arg` (round, step, read below), every double as the header's three-way choice. ido_m2c_variadic_property_switch takes the draft that keeps one cursor and has a `switch` with a table; va_arg_cursor_unify the one without doubles. Rounds chained as `t2 = (t + 7) & ~3; x = *(s32 *)t;` are unchained, and there is no child while a step of the cursor is left in a local of its own. A cursor set inside a guard whose arm returns (`if (P || (cur = &arg1, ((E) != 0)))`, m2c's reading of a branch slot) is set after the guard and the statement that follows it. Case: an N64 flight game's light property setter (IDO 7.1 -O2 -mips2, 227 instructions; two words, six doubles): the untouched draft 17516 -> 9060, then m2c_tag_loop_ne_ladder_default_switch 120 and field_pointer_local_read_again 0. A billboard setter of the same game 36022 -> 20509 and its two printf-style formatters 16504 -> 6415 and 16394 -> 7617 by this step.",
+  "families": [
+    "m2c_variadic_split_cursor_va_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[ \\t]*\\w+ ?\\*(?P<cur>var_(?P<reg>[stva][0-9]));[\\s\\S]*?\\b(?P=cur) = &(?P<first>arg[0-9])[;,])",
+      "present": true,
+      "required": true,
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?:M2C_UNK|s32|s8|u8|char|void) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "first",
+            "type": "M2C_UNK|s32|u32"
+          }
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "(?P<head>\\b(?:(?:s32|u32|int|f32|M2C_UNK) |\\w+ \\*+)(?P<last>@IDENT@)),\\s*(?:M2C_UNK|s32|u32) @SAME:first@\\b[^.]*$",
+      "replace": "{head}, ...",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>[^;{}\\n]*) \\|\\| \\(@SAME:cur@ = &@SAME:first@, \\(\\((?P<e>[^;{}\\n]*)\\) != 0\\)\\)\\) \\{(?P<g>[^{}]*\\breturn\\b[^;{}]*;\\s*)\\}[ \\t]*\\n(?P<nx>[ \\t]*(?!return\\b|goto\\b)[^;:{}\\n]+;[ \\t]*\\n)",
+      "replace": "{lead}if ({p} || ({e})) {{g}}\n{nx}{lead}{same:cur} = (char *) (&{same:last} + 1);\n"
+    },
+    {
+      "match": "\\b@SAME:cur@ = &@SAME:first@(?=[;,])",
+      "replace": "{same:cur} = (char *) (&{same:last} + 1)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|s8|u8|void) ?\\*@SAME:cur@;",
+      "replace": "{lead}char *{same:cur};"
+    },
+    {
+      "match": "if \\((?:\\(s32\\) )?(?P<a>(?:var|temp)_@SAME:reg@(?:_[0-9]+)?) & 1\\) \\{\\s*(?P<b>(?:var|temp)_@SAME:reg@(?:_[0-9]+)?) \\+?= (?:(?P=a) \\+ )?7;\\s*(?P<v>@IDENT@) = (?P=b) - 0x16;\\s*\\} else \\{\\s*if \\((?:\\(s32\\) )?(?P=a) & 2\\) \\{\\s*(?P=b) \\+?= (?:(?P=a) \\+ )?0xA;\\s*(?P<w>@IDENT@) = (?P=b) - 0x28;\\s*\\} else \\{\\s*(?P=b) = \\((?:\\(s32\\) )?\\((?P=a) \\+ 7\\) & ~7\\) \\+ 8;\\s*(?P=w) = (?P=b);\\s*\\}\\s*(?P=v) = (?P=w);\\s*\\}\\s*(?P<mid>(?:(?![^;]*(?:\\b(?P=v)\\b|_@SAME:reg@\\b))[^;{}]*;\\s*)?)(?P<x>[^;{}]*?)M2C_FIELD\\((?P=v), f64 \\*, -8\\)",
+      "replace": "{mid}{x}(((s32) {same:cur} & 1) ? ({same:cur} += 7, (f64 *) ({same:cur} - 0x16)) : (((s32) {same:cur} & 2) ? ({same:cur} += 0xA, (f64 *) ({same:cur} - 0x28)) : ({same:cur} = (char *) ((((s32) {same:cur} + 7) & ~7) + 8), (f64 *) {same:cur})))[-1]",
+      "drop_unused": [
+        "v",
+        "w",
+        "a",
+        "b"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_@SAME:reg@(?:_[0-9]+)?) = (?:\\(s32\\) )?\\((?P<a>(?:var|temp)_@SAME:reg@(?:_[0-9]+)?) \\+ 3\\) & ~3;\\s*(?P<x>[^;{}]*)\\*\\((?P<ty>\\w+ \\*+)\\) ?(?P=t);\\s*(?P<b>(?:var|temp)_@SAME:reg@(?:_[0-9]+)?) = (?P=t) \\+ 4;",
+      "replace": "{lead}{x}*({ty}) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);",
+      "drop_unused": [
+        "t",
+        "a",
+        "b"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_@SAME:reg@(?:_[0-9]+)?) = (?:\\(s32\\) )?\\((?P<a>(?:var|temp)_@SAME:reg@(?:_[0-9]+)?) \\+ 3\\) & ~3;\\s*(?=(?:temp_@SAME:reg@(?:_[0-9]+)? = \\((?P=t) \\+ 7\\) & ~3|(?:var|temp)_@SAME:reg@(?:_[0-9]+)? = (?P=t) \\+ 4);\\s*[^;{}]*\\*\\(\\w+ \\*+\\) ?(?P=t);)",
+      "replace": "{lead}",
+      "drop_unused": [
+        "t",
+        "a"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?P<n>(?:var|temp)_@SAME:reg@(?:_[0-9]+)?) = \\(?(?P<t>temp_@SAME:reg@(?:_[0-9]+)?) \\+ (?:7\\) & ~3|4);\\s*(?P<x>[^;{}]*)\\*\\((?P<ty>\\w+ \\*+)\\) ?(?P=t);",
+      "replace": "{x}*({ty}) ({same:cur} = (char *) (((s32) {same:cur} + 3) & ~3), {same:cur} += 4, {same:cur} - 4);",
+      "drop_unused": [
+        "t",
+        "n"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<left>temp_@SAME:reg@(?:_[0-9]+)?)(?= = )",
+      "replace": "{left}",
+      "must_vanish": [
+        "left"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_variadic_split_cursor_va_arg"
+  }
+}
