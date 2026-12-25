@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "next_subscript_index_local",
+  "description": "A counted loop that reads elements at the counter plus one, `for (...; i++) { if (key[i + 1] == key[i]) ... list[i + 1] ... }`, where the target computes the next index once and scales it (`addiu $t2, $v0, 1; sll $v1, $t2, 2`): a local set at the head of the body, `nx = i + 1;`, takes each such read. Written in the subscript, GCC folds the one into the base's offset and no such register exists. A store to `a[i + 1]` and the read just before it (the swap `a[i] = a[i + 1]; a[i + 1] = t;`) keep their subscript, as the matched source has them. The loop steps its counter only in the `for`; the judge decides the rest. Case: a 700-instruction N64 placement sort (KMC GCC 2.7.2 -G0 -mips3 -O2): 5275 -> 3300 (4295 with the swap's subscripts taken too).",
+  "families": [
+    "next_subscript_index_local",
+    "next_subscript_index_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addiu",
+          "argc": 3,
+          "arg2": "0x1"
+        },
+        {
+          "op": "addiu",
+          "argc": 3,
+          "arg2": "1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<head>[^;{}]*;[^;{}]*;)[ \\t]*(?P<i>@IDENT@)\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), (?P<c>\\$\\w+), (?:0x)?1\\nsll \\$\\w+, (?P=n), [1-4]$"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 __next_{i};",
+      "replace": "{lead}for ({head} {i}++) {\n{lead}    __next_{i} = {i} + 1;{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\[[ \\t]*{i}[ \\t]*\\+[ \\t]*1[ \\t]*\\](?![ \\t]*=(?!=))(?![ \\t]*;\\s*\\w+\\[[ \\t]*{i}[ \\t]*\\+[ \\t]*1[ \\t]*\\][ \\t]*=(?!=))",
+          "replace": "[__next_{i}]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "next_subscript_index_local",
+    "each": {
+      "family": "next_subscript_index_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
