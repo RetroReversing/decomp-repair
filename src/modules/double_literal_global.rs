@@ -9,6 +9,10 @@
 //! A local that only holds the global (`f64 t; t = D_X;`) is also offered gone, the literal at each of its reads: the
 //! declared local keeps an 8-byte frame home at -O2 (a 116-instruction N64 rotation matrix builder: frame 0x58 against
 //! 0x50, 10 -> 8, then exact; the literal written to `t` alone ties).
+//! A double passed to a call in `$a2`/`$a3` (`lui $at; lw $a2, %lo(D)($at); lw $a3, %lo(D+4)($at)`) m2c writes as two
+//! words, `f(6, 3, D_8033FD48, D_8033FD4C, 0)`, both `extern s32`: the literal is put where the pair stood and both
+//! externs go, and the callee's prototype, when it lists parameters, takes `()` so the double is passed as one.
+//! A shared `lui $at` needs the literal; two externs have two.
 //! Complete. `words` values are taken as `i128` (the callers pass non-negative ints; anything outside 0..2**64 has no literal).
 use super::csource::{blank, splitlines, strip};
 use super::float_literal_global::{py_repr, reads};
@@ -166,7 +170,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     sorted.truncate(SCAN);
-    for (symbol, word) in sorted {
+    for &(ref symbol, ref word) in &sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name { continue; }
         let Some(text) = literal(*word) else { continue };
         if !double_loads(symbol, asm) || !declared_double(symbol, &[header, source]) { continue; }
@@ -181,6 +185,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         }
         edits.push((spans.iter().map(|&(s, e)| (s, e, text.clone())).collect::<Vec<Edit>>(), text, apart));
     }
+    let pairs = word_pairs(source, &part, &sorted, asm);
     let mut all: Vec<(Text, Vec<&[char]>)> = edits.iter().take(LIMIT).map(|(one, text, _)| (edit(source, one), vec![text.as_slice()])).collect();
     let together: Vec<_> = edits.iter().filter(|(_, _, apart)| !apart).collect();
     if together.len() > 1 {
@@ -197,6 +202,53 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let freed = freed_stores(&out, name, header, asm);
     for item in freed {
         if !out.contains(&item) { out.push(item); }
+    }
+    out.extend(pairs.into_iter().map(|t| (FAMILY.to_string(), t)));
+    out
+}
+
+/// The two words of a double passed as two arguments, `f(.., D, D4, ..)`, written as its literal.
+fn word_pairs(source: &[char], part: &View, sorted: &[&(Text, i128)], asm: &[char]) -> Vec<Text> {
+    let clean = blank(source);
+    let mut together: Vec<Edit> = vec![];
+    let mut out = vec![];
+    for (symbol, word) in sorted.iter().map(|p| (&p.0, p.1)) {
+        let Some(second) = second_word(symbol) else { continue };
+        let (Some(text), true) = (literal(word), double_loads(symbol, asm)) else { continue };
+        let pair = re(&format!(r"(?<![\w.>&]){}\s*,\s*{second}(?![\w\[.])", esc(symbol)));
+        let declaration = re_m(&format!(r"^[ \t]*(?:extern[ \t]+)?(?:s32|u32|int|M2C_UNK|M2C_UNK32)[ \t]+(?:{}|{second})[ \t]*;[ \t]*\n", esc(symbol)));
+        let declarations = declaration.find_all(&clean);
+        let hits: Vec<(usize, usize)> = pair
+            .find_all(slice(&clean, part.opening, part.end))
+            .into_iter()
+            .map(|m| (part.opening + m[0].unwrap(), part.opening + m[1].unwrap()))
+            .collect();
+        let uses = |name: &str| re(&format!(r"(?<![\w.]){name}\b")).find_all(&clean).len();
+        if declarations.len() != 2 || hits.is_empty() || uses(&esc(symbol)) != hits.len() + 1 || uses(&second) != hits.len() + 1 {
+            continue;
+        }
+        let mut edits: Vec<Edit> = declarations.iter().map(|m| (m[0].unwrap(), m[1].unwrap(), vec![])).collect();
+        edits.extend(hits.iter().map(|&(s, e)| (s, e, cs(&text))));
+        // A prototype listing words would convert the double: open it.
+        let call = re(&format!(r"([A-Za-z_]\w*)\s*\([^;{{}}]*(?<![\w.>&]){}\s*,\s*{second}(?![\w])", esc(symbol)));
+        if let Some(found) = call.search(slice(&clean, part.opening, part.end), 0) {
+            let callee = slice(&clean, part.opening + found[2].unwrap(), part.opening + found[3].unwrap());
+            let listed = re_m(&format!(r"^[^\n;{{}}=#]*?(?<![\w.>]){}[ \t]*\(([^(){{}};]+)\)[ \t]*;", esc(callee)));
+            if let Some(m) = listed.search(slice(&clean, 0, part.opening), 0) {
+                edits.push((m[2].unwrap(), m[3].unwrap(), vec![]));
+            }
+        }
+        edits.sort_by_key(|e| e.0);
+        together.extend(edits.iter().cloned());
+        out.push(edit(source, &edits));
+        if out.len() == LIMIT {
+            break;
+        }
+    }
+    if out.len() > 1 {
+        together.sort_by_key(|e| e.0);
+        together.dedup();
+        out.insert(0, edit(source, &together));
     }
     out
 }
@@ -287,4 +339,21 @@ mod tests {
         assert!(out.iter().any(|c| c.contains(both)), "{out:?}");
     }
 
+}
+
+#[cfg(test)]
+mod word_pair_tests {
+    use super::*;
+
+    #[test]
+    fn a_double_passed_as_two_words_is_its_literal() {
+        let source = cs("void g(s32, s32, s32, s32, s32);\nextern s32 D_8033FD48;\nextern s32 D_8033FD4C;\n\nvoid f(void) {\n    g(6, 3, D_8033FD48, D_8033FD4C, 0);\n}\n");
+        let asm = cs("lui $at, %hi(D_8033FD48)\nlw $a2, %lo(D_8033FD48)($at)\nlw $a3, %lo(D_8033FD4C)($at)\njal g\n");
+        let words = vec![(cs("D_8033FD48"), 0.995f64.to_bits() as i128)];
+        let out = variants(&source, &cs("f"), &[], &asm, &words);
+        let text: String = out.last().unwrap().1.iter().collect();
+        assert!(text.contains("g(6, 3, 0.995, 0);"), "{text}");
+        assert!(text.contains("void g();"), "{text}");
+        assert!(!text.contains("extern s32"), "{text}");
+    }
 }
