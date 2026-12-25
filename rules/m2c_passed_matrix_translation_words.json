@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_matrix_translation_words",
+  "description": "m2c's 4x4 float matrix in the frame, passed by address (`&sp78`) while its translation row, the words 0x30, 0x34 and 0x38 bytes above, are locals of their own: reads of words nothing sets (`s32 spA8; .. x - spA8`, a callee fills the matrix) or floats that nothing reads (`f32 spE8; spE8 = ..;` before the matrix is handed on). Written as `f32 sp78[16];` with `sp78[12..14]`, the address as `sp78`; a store of `*(s32 *)` that the target loads with `lwc1` is the float's own word, not a conversion. One matrix a child, so two take two steps. m2c_frame_matrix_loaded_copy needs the block copy that fills the matrix. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 9044 -> 6231 -> 4471 from m2c's draft.",
+  "families": [
+    "m2c_passed_matrix_translation_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "l.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<o>[ \\t]+)(?=[\\w ]+[^;\\n]*;)(?=[\\s\\S]*?^[ \\t]*(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<lo>(?P<p>[0-9A-F]?)(?:0(?P<l0>[048C])(?=[\\s\\S]*\\bsp(?P=p)3(?P=l0)\\b)|1(?P<l1>[048C])(?=[\\s\\S]*\\bsp(?P=p)4(?P=l1)\\b)|2(?P<l2>[048C])(?=[\\s\\S]*\\bsp(?P=p)5(?P=l2)\\b)|3(?P<l3>[048C])(?=[\\s\\S]*\\bsp(?P=p)6(?P=l3)\\b)|4(?P<l4>[048C])(?=[\\s\\S]*\\bsp(?P=p)7(?P=l4)\\b)|5(?P<l5>[048C])(?=[\\s\\S]*\\bsp(?P=p)8(?P=l5)\\b)|6(?P<l6>[048C])(?=[\\s\\S]*\\bsp(?P=p)9(?P=l6)\\b)|7(?P<l7>[048C])(?=[\\s\\S]*\\bsp(?P=p)A(?P=l7)\\b)|8(?P<l8>[048C])(?=[\\s\\S]*\\bsp(?P=p)B(?P=l8)\\b)|9(?P<l9>[048C])(?=[\\s\\S]*\\bsp(?P=p)C(?P=l9)\\b)|A(?P<lA>[048C])(?=[\\s\\S]*\\bsp(?P=p)D(?P=lA)\\b)|B(?P<lB>[048C])(?=[\\s\\S]*\\bsp(?P=p)E(?P=lB)\\b)|C(?P<lC>[048C])(?=[\\s\\S]*\\bsp(?P=p)F(?P=lC)\\b)));(?=[\\s\\S]*&sp(?P=lo)\\b))",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ],
+      "replace": "{o}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<lo>@SAME:lo@);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ],
+      "replace": "{lead}f32 sp{lo}[16];",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<a>[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1|swc1) \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+) = \\*\\(s32 \\*\\)(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}] = *(f32 *)"
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+)\\b(?! = \\*\\(s32 \\*\\))(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1|swc1) \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}]"
+    },
+    {
+      "match": "&sp(?P<b>@SAME:lo@)\\b",
+      "replace": "sp{b}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_matrix_translation_words"
+  }
+}

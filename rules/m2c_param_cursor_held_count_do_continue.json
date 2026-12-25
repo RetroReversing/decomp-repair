@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_param_cursor_held_count_do_continue",
+  "description": "m2c's guarded loop over a word array inside the record a parameter points to, with a byte cursor copied from the parameter beside the counter, `i = 0; p = arg0; if (N > 0) { do { if (F(p, s32 *, 0x304) != K) { .. if (..) { .. } } i += 1; p += 4; } while (i < N); }`, where the target keeps the count in one register and reads it again only on the path through the calls (`lw $v0; addiu $s2, 1; slt $at, $s2, $v0; bnez; addiu $s1, 4`). The element is read by the counter (uopt makes the cursor), and a trailing `continue;` with `++i` in the test keeps the join after the inner `if` as a block of its own, where uopt puts the load; the cursor's range is then a block shorter than the counter's, so it is coloured first. The index alone changes nothing and the `continue` alone leaves the registers wrong (1300 against 15); a `for` gives 135 in every spelling. ido_held_count_guarded_do_continue does the same from a typed `for` with a nested `if`. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 3054 -> 1815 from m2c's draft.",
+  "families": [
+    "m2c_param_cursor_held_count_do_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "blez"
+        }
+      ]
+    },
+    {
+      "asm_has": [
+        {
+          "op": "slt"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<base>@IDENT@);[ \\t]*\\n(?P<g>(?P<l2>[ \\t]*)if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{(?:[^{}]*;)?\\s*do \\{\\s*)(?!(?:(?!\\} while \\((?P=c) < )[\\s\\S])*?\\b(?:continue\\b|goto\\b|(?P=c) ?(?:=[^=]|[-*/|&^]=|\\+= [^1]|--|\\+\\+)))(?P<h>if \\([^;{}\\n]*?)M2C_FIELD\\((?P=p), (?P<ty>[\\w ]+ \\*+), (?P<o>0x[0-9A-Fa-f]+|\\d+)\\)(?P<t>[^;{}\\n]*\\) \\{)(?P<body>@BODY@(?<=\\}))(?P<e>\\s*)\\}\\s*(?P=c) \\+= 1;\\s*(?P=p) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*\\} while \\((?P=c) < (?P=n)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?P<m>0x[0-9A-Fa-f]+)\\(\\$\\w+\\)\\n(?:\\S+:\\n)?addiu (?P<i>\\$\\w+), (?P=i), 0x1\\n(?:\\S+:\\n)?slt \\$at, (?P=i), (?P=r)\\nbnez \\$at, .*\\naddiu (?P<q>\\$\\w+), (?P=q), 0x\\w+$"
+        }
+      ],
+      "replace": "{l}{c} = 0;\n{g}{h}M2C_FIELD({base}, {ty}, {o} + ({c} * {k})){t}{body}{e}    continue;{e}}\n{l2}    } while (++{c} < {n});",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_param_cursor_held_count_do_continue"
+  }
+}
