@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_message_word_argument_narrow_cast_dropped",
-  "description": "The narrow cast m2c puts on a message call's third argument when `$a2` held a halfword earlier, `f(&Fmt, x, (u16) temp_a2_3);` for a word loaded with `lw $a2`: the argument without it, when the target never masks `$a2` in place. With the cast IDO keeps the word in another register and masks a copy. Case: a 479-instruction N64 level loader (ido-7.1 -O2 -mips2 -G 0 -non_shared), left out of its finished chain it costs 320.",
+  "description": "The narrow cast m2c puts on a message call's third argument when `$a2` held a halfword earlier, `f(&Fmt, x, (u16) temp_a2_3);` for a word loaded with `lw $a2`: the argument without it, when the target never masks `$a2` in place. With the cast IDO keeps the word in another register and masks a copy. Case: a 479-instruction N64 level loader (ido-7.1 -O2 -mips2 -G 0 -non_shared), left out of its finished chain it costs 320. The same for the second argument when the target adds it up in `$a1` right before the call and masks nothing (`addu $a1, $t7, $t9; jal f`, m2c's `f(&Fmt, (u8) temp_a1, x)`): a 339-instruction N64 sound playlist insert (ido-7.1 -O2).",
   "families": [
     "m2c_message_word_argument_narrow_cast_dropped"
   ],
@@ -29,6 +29,21 @@
         }
       ],
       "replace": "{l}{f}(&{g}, {x}, {t});"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<g>@IDENT@), \\([us](?:16|8)\\) (?P<t>(?:temp_|sp)\\w+)(?P<r>(?:, [^;{}\\n]+)?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$a0, %lo\\({g}\\)\\n(?:(?!jal|andi)[^\\n]*\\n)?(?:(?!jal|andi)[^\\n]*\\n)?addu \\$a1, \\$\\w+, \\$\\w+\\njal {f}\\n(?!andi)"
+        }
+      ],
+      "replace": "{l}{f}(&{g}, {t}{r});"
     }
   ],
   "children": {

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_table_index_named_once",
+  "description": "A byte m2c names because the target keeps it in a register between a test and a subscript, `t = E; if (t != K) { T[t] = x; .. }`, written without the name, `if (E != K) { T[E] = x; .. }`, and the same for one read again at the end of the arm for the call after it, `v = E; .. if (..) { ..; v = E; } f(v);` as `f(E)`. IDO -O2 shares the read itself; the local takes a frame home and another register. Case: a 339-instruction N64 sound playlist insert (exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 9349 -> 0 with its companions of the same pull request.",
+  "families": [
+    "m2c_tested_table_index_named_once"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>(?!@IDENT@\\()[^;{}\\n=]+);\\n(?P<a>[ \\t]*if \\()(?P=t)(?P<b> != \\w+\\) \\{\\n[^;{}\\n]*\\[)(?P=t)(?P<c>\\] = )(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{a}{e}{b}{e}{c}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>var_\\w+) = (?P<e>[^;{}\\n=]+);\\n(?P<a>[ \\t]*if \\([^;{}\\n]*\\[)(?P=v)(?P<b>\\][^;{}\\n]*\\{\\n[^;{}\\n]*\\[)(?P=v)(?P<c>\\][^;{}\\n]*;\\n(?:[^;{}\\n]*;\\n)?)[ \\t]*(?P=v) = (?P=e);\\n(?P<d>[ \\t]*\\}\\n[ \\t]*@IDENT@\\()(?P=v)\\);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{a}{e}{b}{e}{c}{d}{e});",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_table_index_named_once"
+  }
+}

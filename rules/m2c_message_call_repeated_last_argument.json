@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_message_call_repeated_last_argument",
-  "description": "m2c's extra last argument to a message call that repeats the second one, `print(&Fmt, p, *p, p);`: the value itself lives in $a2 or $a3 (`or $a1, $a3, $zero` just before the `jal`), so m2c takes the register for an argument. The argument goes, and a prototype with the longer list becomes `(T, ...)`. Kept, it is moved to $a3 at the call and every register round it changes. m2c_zero_tested_value_trailing_argument and m2c_format_call_stale_registers_dropped take other left-over registers. Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; this step 558 -> 183. The value may be a halfword passed through a word cast, `print(&Fmt, (s32) n, n);`, or a member written out in both places, and the move may stand in the call's own delay slot (`jal print; or $a1, $a2, $zero`): in a 479-instruction N64 level loader (ido-7.1 -O2) its three such calls cost 2175 left in, and four other drafts of that game lose 63 to 668 each.",
+  "description": "m2c's extra last argument to a message call that repeats the second one, `print(&Fmt, p, *p, p);`: the value itself lives in $a2 or $a3 (`or $a1, $a3, $zero` just before the `jal`), so m2c takes the register for an argument. The argument goes, and a prototype with the longer list becomes `(T, ...)`. Kept, it is moved to $a3 at the call and every register round it changes. m2c_zero_tested_value_trailing_argument and m2c_format_call_stale_registers_dropped take other left-over registers. Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; this step 558 -> 183. The value may be a halfword passed through a word cast, `print(&Fmt, (s32) n, n);`, or a member written out in both places, and the move may stand in the call's own delay slot (`jal print; or $a1, $a2, $zero`): in a 479-instruction N64 level loader (ido-7.1 -O2) its three such calls cost 2175 left in, and four other drafts of that game lose 63 to 668 each. The value may also be a word m2c casts to a byte in both places, `print(&Fmt, (u8) n, (u8) n);`: a 339-instruction N64 sound playlist insert (ido-7.1 -O2).",
   "families": [
     "m2c_message_call_repeated_last_argument"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<g>@IDENT@), (?P<c>(?:\\((?:s32|u32)\\) )?)(?P<x>@IDENT@|M2C_FIELD@PARENS@)(?P<mid>(?:, [^;{}\\n]+?)?), (?P=x)\\);",
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<g>@IDENT@), (?P<c>(?:\\((?:s32|u32|u8|u16)\\) )?)(?P<x>@IDENT@|M2C_FIELD@PARENS@)(?P<mid>(?:, [^;{}\\n]+?)?), (?:\\((?:u8|u16)\\) )?(?P=x)\\);",
       "where": [
         {
           "asm_matches": "^or \\$a1, \\$a[23], \\$zero\\n(?:(?!jal|b|\\.L)[^\\n]*\\n)?(?:(?!jal|b|\\.L)[^\\n]*\\n)?(?:(?!jal|b|\\.L)[^\\n]*\\n)?jal {f}$|^jal {f}\\nor \\$a1, \\$a[23], \\$zero$"

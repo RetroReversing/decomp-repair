@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_frame_flag_set_after_message_call",
+  "description": "A flag kept in the frame and set to a constant just before a message call, `sp50 = 1; f(&Fmt);` (m2c reads the store in the call's delay slot as coming first), written after it: `f(&Fmt); sp50 = 1;`. IDO -O2 fills the delay slot with the store either way, but it builds what the first statement needs first: the target makes the message's address, then the constant (`addiu $a0, $a0, %lo(Fmt); ..; addiu $t8, $zero, 1; jal f; sw $t8, 0x50($sp)`). Taken only when the slot's name is the one the target stores to. 20 -> 0 as the last step. Case: a 339-instruction N64 sound playlist insert (exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 9349 -> 0 with its companions of the same pull request.",
+  "families": [
+    "ido_frame_flag_set_after_message_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 107,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*sp(?P<h>[0-9A-F]+) = (?:0x[0-9A-F]+|\\d+);\\n)(?P<b>[ \\t]*(?P<f>@IDENT@)\\(&(?P<g>@IDENT@)\\);\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$a0, %lo\\({g}\\)\\n(?:(?!jal)[^\\n]*\\n)?(?:(?!jal)[^\\n]*\\n)?(?:(?!jal)[^\\n]*\\n)?addiu (?P<r>\\$\\w+), \\$zero, 0x\\w+\\njal {f}\\nsw (?P=r), 0x{h}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{b}{a}"
+    }
+  ],
+  "children": {
+    "all": "ido_frame_flag_set_after_message_call"
+  }
+}
