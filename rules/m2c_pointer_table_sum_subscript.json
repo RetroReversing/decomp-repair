@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_pointer_table_sum_subscript",
-  "description": "An entry of a pointer table read from a field, m2c's word sum `t = *(s32 *)(M2C_FIELD(p, s32 *, K) + (i * 4));` with `t` a pointer, written as the table's element, `t = M2C_FIELD(p, void ***, K)[i];`. The code of the read is the same, but IDO -O2 colours another value (the bound of the loop round it) in `$a0` with the word sum and in `$v1` with the element. Case: an N64 sphere query (ido-5.3 -O2 -mips2), its last six rows, 30 -> 0. The index may be a narrow field (`(M2C_FIELD(q, u16 *, 0) * 4)`, a record's model number): the word sum loads the table before the index and renumbers the temporaries after it. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 136 -> 33.",
+  "description": "An entry of a pointer table read from a field, m2c's word sum `t = *(s32 *)(M2C_FIELD(p, s32 *, K) + (i * 4));` with `t` a pointer, written as the table's element, `t = M2C_FIELD(p, void ***, K)[i];`. The code of the read is the same, but IDO -O2 colours another value (the bound of the loop round it) in `$a0` with the word sum and in `$v1` with the element. Case: an N64 sphere query (ido-5.3 -O2 -mips2), its last six rows, 30 -> 0. The index may be a narrow field (`(M2C_FIELD(q, u16 *, 0) * 4)`, a record's model number): the word sum loads the table before the index and renumbers the temporaries after it. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 136 -> 33. The table may be held in an `s32` local (`t = *(s32 *)(sp + (i * 4));`, `t = ((s32 *) sp)[i];`). Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2057 -> 1993; on the stored drafts of 28 pool allocators of the same game 1837 -> 1460 or 1565 -> 1315.",
   "families": [
     "m2c_pointer_table_sum_subscript",
     "m2c_pointer_table_sum_subscript_one"
@@ -22,6 +22,24 @@
         }
       ],
       "replace": "{lead}M2C_FIELD({p}, void ***, {k})[{i}]"
+    },
+    {
+      "match": "(?P<lead>\\b(?P<t>@IDENT@) = )\\*\\((?:s32|void \\*) ?\\*\\)\\((?P<b>@IDENT@) \\+ \\((?P<i>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16) \\*, \\w+\\)) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{lead}((s32 *) {b})[{i}]"
     }
   ],
   "children": {

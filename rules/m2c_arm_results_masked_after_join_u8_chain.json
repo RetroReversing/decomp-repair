@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_arm_results_masked_after_join_u8_chain",
+  "description": "A byte result m2c masks after the join of two arms, `if (c) { v = f(a); } else { v = f(b); } t = v & 0xFF;`, where the target masks it in each arm (`andi $s2, $v0, 0xff` twice): `t = v = f(..);` in each arm with `t` a `u8`, and later `t & 0xFF` as `t`. `v` keeps the unmasked result, which the next test compares. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its untouched m2c draft 5415 -> 3485.",
+  "families": [
+    "m2c_arm_results_masked_after_join_u8_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<if>if @PARENS@ \\{[ \\t]*\\n)(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<f>@IDENT@@PARENS@);[ \\t]*\\n(?P<e>[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*)(?P=v) = (?P<g>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?P=v) & 0x(?:FF|ff);(?![\\s\\S]*^[ \\t]*(?P=t) [-+*/%&|^]?=[^=])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t}\\b ?="
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$v0, 0xFF$[\\s\\S]*^andi (?P=r), \\$v0, 0xFF$"
+        }
+      ],
+      "replace": "{l}{if}{i}{t} = {v} = {f};\n{e}{t} = {v} = {g};\n{l}}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)(?:s32|u32|int) @SAME:t@;",
+      "replace": "{d}u8 {same:t};"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:t@ & 0x(?:FF|ff)\\b",
+      "companion": true,
+      "replace": "{same:t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_arm_results_masked_after_join_u8_chain",
+    "require_all_sites": false
+  }
+}
