@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "else_constant_field_store_as_member",
+  "description": "m2c's `if (c) { M2C_FIELD(p, T *, K) = X; } else { M2C_FIELD(p, T *, K) = N; }`, both arms storing to one field, N a constant, written as a record's member in both arms, `((struct { char pad[K]; T v; } *) p)->v = N;`. The target keeps two stores, the then arm's in its `j`'s slot (`beqz $s1, L; sw ..; lhu $v0, 0x18($s3); j E; sh $v0, 0x1A($s3); L: addiu $v0, $zero, -0x1; sh $v0, 0x1A($s3)`), where the casts give one: the constant goes into the branch's slot and both arms share a store. The else arm's member store is what counts (the then arm's alone changes nothing), a file-level record does the same. Taken only where the target has the two stores that way. `else_store_volatile_out_of_slot` is the form for a zero store stolen into an annulled slot. Case: a 170-instruction N64 screen set-up (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64), 2618 -> 2158 from the draft, and 330 -> 0 with its loop already typed.",
+  "families": [
+    "else_constant_field_store_as_member",
+    "else_constant_field_store_as_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif \\([^\\n]*\\) \\{[ \\t]*\\n[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>s8|u8|s16|u16|s32|u32) \\*, (?P<k>0[xX][0-9A-Fa-f]+)\\) = (?P<x>[^;{}\\n]+);(?P<mid>[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*)M2C_FIELD\\((?P=p), (?P=ty) \\*, (?P=k)\\) = (?P<n>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?);(?=[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "^j [^\\n]+\\n(?P<op>s[bhw]) \\$\\w+, (?i:{k})\\((?P<b>\\$\\w+)\\)\\n(?:[.\\w]+:\\n)?addiu (?P<v>\\$\\w+), \\$zero, -?(?:0x)?[0-9A-Fa-f]+\\n(?P=op) (?P=v), (?i:{k})\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{head}((struct { char pad[{k}]; {ty} v; } *) {p})->v = {x};{mid}((struct { char pad[{k}]; {ty} v; } *) {p})->v = {n};"
+    }
+  ],
+  "children": {
+    "all": "else_constant_field_store_as_member",
+    "each": {
+      "family": "else_constant_field_store_as_member_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
