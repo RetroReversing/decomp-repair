@@ -152,6 +152,8 @@ struct Walk<'a> {
     passed: BTreeSet<String>,
     /// Something it can't follow.
     label: bool,
+    /// How many gotos the function has to each label.
+    jumped: &'a BTreeMap<String, usize>,
 }
 
 impl Walk<'_> {
@@ -228,7 +230,13 @@ impl Walk<'_> {
             S::Loop(b) | S::Do(b, _) => {
                 self.bad.extend(writes(b).0);
                 self.jumps(b, &st);
-                each(b, &mut |s| self.label |= matches!(s, S::Label(_)));
+                // a label only the inner loop jumps to is its own affair
+                each(b, &mut |s| {
+                    if let S::Label(l) = s {
+                        self.label |= jumps(b, l) != self.jumped.get(l).copied().unwrap_or(0);
+                        self.out.gone.retain(|g| g.0 != *l);
+                    }
+                });
                 if matches!(s, S::Loop(_)) && !breaks(b) {
                     return None;
                 }
@@ -506,7 +514,7 @@ impl Loops<'_> {
                 }
             }
         });
-        let mut w = Walk { cx: self.cx, vars: vars.difference(&other).cloned().collect(), bad: BTreeSet::new(), out: Exits::default(), passed: BTreeSet::new(), label: false };
+        let mut w = Walk { cx: self.cx, vars: vars.difference(&other).cloned().collect(), bad: BTreeSet::new(), out: Exits::default(), passed: BTreeSet::new(), label: false, jumped: &self.jumped };
         let end = w.list(body, Steps::new());
         // a label jumped to from outside
         let outside = w.passed.iter().any(|l| self.jumped.get(l).map_or(false, |n| *n > jumps(body, l)));
@@ -551,6 +559,7 @@ impl Loops<'_> {
                 let from = |a: &Lin, b: &Lin| a.clone().add(b, -1).constant();
                 from(&a, &b).or_else(|| from(&a, &Lin::atom(id(y)))).or_else(|| from(&Lin::atom(id(x)), &b))
             };
+            if std::env::var("DBG").is_ok() { eprintln!("WALKS {walks:?} {steps:?} {:?}", walks.iter().map(|x| known.get(x)).collect::<Vec<_>>()); }
             let mut groups: Vec<Vec<(String, i64)>> = vec![];
             for x in walks {
                 match groups.iter_mut().find_map(|g| if steps[&g[0].0] == steps[&x] { apart(&x, &g[0].0).map(|d| (g, d)) } else { None }) {
