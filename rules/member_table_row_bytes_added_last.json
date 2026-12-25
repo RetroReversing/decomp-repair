@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "member_table_row_bytes_added_last",
-  "description": "A two-dimensional table member of a record read `p->t[row][col]` into a return: the table's address as its own statement and the row in bytes, added last through a byte cast, so the member's offset keeps its own addiu and the column is added first (KMC GCC 2.7.2; reported 125 -> 0; judged here 635 -> 300 from the faithful two-subscript form, the score of the hand fix).",
+  "description": "A two-dimensional table member of a record read `p->t[row][col]` into a return: the table's address as its own statement and the row in bytes, added last through a byte cast, so the member's offset keeps its own addiu and the column is added first (KMC GCC 2.7.2; reported 125 -> 0; judged here 635 -> 300 from the faithful two-subscript form, the score of the hand fix). Second site: the machine draft's `t = &((s8 *)&SYM + K)[col] + row_bytes; return *t;` through a wider `T *t`, whose column is a byte count: the same three statements, the column scaled by the element (judged 425 -> 300, the hand fix's instructions).",
   "families": [
     "member_table_row_bytes"
   ],
@@ -22,6 +22,19 @@
         }
       ],
       "replace": "{lead}{\n{lead}    s32 row_bytes;\n{lead}    {type_of:elem} *table;\n{lead}    row_bytes = ({row:strip}) * ({type_of:width} * sizeof({type_of:elem}));\n{lead}    table = {rec}->{tab}[0];\n{lead}    return *({type_of:elem} *) ((u8 *) (table + {col:strip}) + row_bytes);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*&\\s*\\(\\s*\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*\\(?\\s*&\\s*(?P<sym>@IDENT@)\\s*\\)?\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*\\[(?P<col>[^\\]\\[;{}]+)\\]\\s*\\+\\s*(?P<row>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*return\\s+\\*\\s*(?P=t)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>[su](?:16|32)) \\*"
+          }
+        }
+      ],
+      "declare": "s32 __row_bytes_{t};",
+      "replace": "{lead}__row_bytes_{t} = {row:strip};\n{lead}{t} = ({type_of:elem} *) ((u8 *) &{sym} + {k});\n{lead}return *({type_of:elem} *) ((u8 *) ({t} + {col:strip}) + __row_bytes_{t});"
     }
   ],
   "children": {
