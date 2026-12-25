@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_float_operand_word_local",
+  "description": "A halfword m2c keeps in a `u16` local and converts to float, `u16 t; t = M2C_FIELD(p, u16 *, 0xA); .. (f32) t ..`, where the target converts it with no sign test (`lhu; mtc1; cvt.s.w`, no `bgez`): the local is an `s32`. IDO's C front end converts a `u16` as an unsigned word and adds 2^32 behind a `bgez`, so the width of the local decides whether that ladder is there. Asks the target for the load, the move and the conversion with no branch between them. All such locals in one child. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 7825 -> 6085.",
+  "families": [
+    "m2c_halfword_float_operand_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u16 (?P<t>@IDENT@);(?=[\\s\\S]*^[ \\t]*(?P=t) = (?:M2C_FIELD\\(@IDENT@, u16 \\*, (?P<k>0x[0-9A-F]+|[1-9])\\)|[^;\\n]*->m(?P<m>[0-9A-F]+)\\));[\\s\\S]*\\(f32\\) (?P=t)\\b)(?![\\s\\S]*\\b(?P=t) = [\\s\\S]*\\b(?P=t) = )",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), (?:0x)?(?:{k}|{m})\\(\\$\\w+\\)\\n(?:(?!^[bj.])[\\s\\S])*?^mtc1 (?P=r), (?P<f>\\$f\\w+)\\n(?:(?!^[bj.])[\\s\\S])*?^cvt\\.s\\.w \\$f\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "{l}s32 {t};"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_float_operand_word_local"
+  }
+}

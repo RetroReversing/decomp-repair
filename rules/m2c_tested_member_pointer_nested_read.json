@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_member_pointer_nested_read",
+  "description": "A record's pointer m2c reads into a local, tests and reads through in one condition, `t = p->k; if ((t != NULL) && (t->on != 0)) { .. }`, written as two tests with the pointer read again between them, `if (p->k != NULL) { t = p->k; if (t->on != 0) { .. } }`. The second read costs no load, but t is then a value of its own: IDO copies it (`or $a1, $a0, $zero`) or colours it apart from the tested one. Only when t is not read after the block. The inner test may be a call on t when the block starts by reading the pointer again, `if ((t != NULL) && (f(t) != 0)) { u = p->k; ..`. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 3925 -> 3485. Two pool walkers of the same game with the call form: 6300 -> 4545 and 3528 -> 2858.",
+  "families": [
+    "m2c_tested_member_pointer_nested_read",
+    "m2c_tested_member_pointer_nested_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beqzl",
+        "beq",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>M2C_FIELD\\(@IDENT@, (?:M2C_UNK|void|s32|u8) \\*\\*, \\w+\\)|@IDENT@->@IDENT@|\\(\\(\\(@IDENT@ \\*\\) @IDENT@\\)->@IDENT@\\));\\n[ \\t]*if \\(\\(?(?P=t) != (?:NULL|0)\\)? && (?P<c>\\((?:M2C_FIELD\\((?P=t), [su](?:8|16|32) \\*, \\w+\\)|(?P=t)->@IDENT@|\\(+@IDENT@ \\*\\) ?(?P=t)\\)->@IDENT@\\)?) [!=<>]=? \\w+\\))\\) \\{(?P<b>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{l}if ({e} != NULL) {\n{l}    {t} = {e};\n{l}    if {c} {{b}}\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>M2C_FIELD\\(@IDENT@, (?:M2C_UNK|void|s32|u8) \\*\\*, \\w+\\)|@IDENT@->@IDENT@|\\(\\(\\(@IDENT@ \\*\\) @IDENT@\\)->@IDENT@\\));\\n[ \\t]*if \\(\\(?(?P=t) != (?:NULL|0)\\)? && (?P<c>\\(@IDENT@\\((?P=t)\\) != 0\\))\\) \\{(?P<b>\\s*@IDENT@ = (?P=e);@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{l}if ({e} != NULL) {\n{l}    {t} = {e};\n{l}    if {c} {{b}}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_member_pointer_nested_read",
+    "each": {
+      "family": "m2c_tested_member_pointer_nested_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
