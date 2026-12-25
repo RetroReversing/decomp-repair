@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_float_temps_of_two_arms_one_local",
+  "description": "Two float temporaries m2c numbers apart for one register, `temp_fv0` set in an arm and `temp_fv0_2` set in the arm after its `else`, written as the one local the source had. Under NCC (and IDO -O2) each name is a frame word, so the slots below move. Only when each is used in its own arm alone; the two arms are neighbours at one indentation. m2c_suffixed_webs_one_local is the same for integers in saved registers. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change (and two hand-written tests): with cpp_virtual_call_object_read_in_place 1969 -> 1742.",
+  "families": [
+    "m2c_float_temps_of_two_arms_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 (?P<b>(?P<r>temp_f[tv]\\d)_\\d+);[ \\t]*\\n(?=[\\s\\S]*?^(?P<i>[ \\t]+)(?P<a>(?P=r)(?:_\\d+)?) = (?:(?!\\})[\\s\\S])*?\\} else (?:if \\([^\\n]*\\) )?\\{(?:(?!\\})[\\s\\S])*?^(?P=i)(?P=b) = (?![\\s\\S]*\\b(?P=a)\\b))",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b{b}\\b",
+          "replace": "{a}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_temps_of_two_arms_one_local"
+  }
+}

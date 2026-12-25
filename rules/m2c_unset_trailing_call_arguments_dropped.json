@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_trailing_call_arguments_dropped",
+  "description": "The third and fourth arguments of a call m2c writes with four because the callee's matched C has four, `f(0x384, 0, unset_a2, unset_a3)`, dropped with the prototype's last two parameters: the target sets neither register (a constant in the last place, `0x3F99999A`, is one another arm's call loads into $a3 above the branch). Passed, the unset locals are values IDO keeps and moves. The callee was written with a `...` or this file declared it with two. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change (and two hand-written tests): 4986 -> 2891.",
+  "families": [
+    "m2c_unset_trailing_call_arguments_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>(?:[^;{}\\n(),]|@PARENS@)+), (?P<b>(?:[^;{}\\n(),]|@PARENS@)+), (?P<u>unset_a2), (?:(?P<w>unset_a3)|0x[0-9A-Fa-f]{7,8})\\)",
+      "required": true,
+      "replace": "{f}({a}, {b})",
+      "drop_unused": [
+        "u",
+        "w"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b@SAME:f@\\([^,;()]+, [^,;()]+), [^,;()]+, [^,;()]+(?=\\);)",
+      "required": true,
+      "replace": "{h}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_trailing_call_arguments_dropped"
+  }
+}

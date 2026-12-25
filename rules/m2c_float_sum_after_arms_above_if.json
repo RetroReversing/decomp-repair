@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_float_sum_after_arms_above_if",
+  "description": "A float set right after an `if`/`else` from a parameter and a constant of the data section, `if (C) { A } else { B } v = K + (arg1 * D_X);`, moved above the `if` when the target loads that constant before the test's branch. m2c writes the value where the last instruction of it stands. Once the constants are literals this also puts them in the target's order in `.rodata`. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change (and two hand-written tests): 8950 -> 4986.",
+  "families": [
+    "m2c_float_sum_after_arms_above_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1f",
+        "bc1t",
+        "bc1fl",
+        "bc1tl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>if \\([^{};\\n]*\\) \\{\\n(?P<x>@BODY@)\\} else \\{\\n(?P<y>@BODY@)\\}[ \\t]*\\n)[ \\t]*(?P<v>@IDENT@) = (?P<e>-?\\d+\\.\\d+f [-+] \\((?P<p>arg\\d+) \\* (?P<d>D_\\w+)\\));[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({d}\\)\\(\\$at\\)\\n(?:(?!^\\.L|^b|^j)[\\s\\S])*?^bc1[tf]l? "
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{p} [-+*/]?= "
+          }
+        }
+      ],
+      "replace": "{l}{v} = {e};\n{l}{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_sum_after_arms_above_if"
+  }
+}
