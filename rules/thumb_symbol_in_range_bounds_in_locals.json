@@ -1,0 +1,57 @@
+{
+ "schema": 1,
+ "id": "thumb_symbol_in_range_bounds_in_locals",
+ "description": "One symbol's address tested against a range that starts at another symbol, a flag set from it: `if (A <= B || A >= B + 0x400) r = 0; else r = 1;`, the `&&` form with the arms swapped, or the flag set first and changed under a bare `if`. Written with the range's start, its end and the address each in a local before one if/else that sets the flag in both arms, the outside arm first. Same test. With the addresses written in the compares, GCC folds the sum into a pool literal and orders the loads by the compares; GCC 3.0 -O2 -mthumb keeps the two loads and `adds` of the original from the locals. thumb_literal_between_bounds_local does it for a literal address between two locals. A 105-instruction GBA text-editor panel (-mthumb-interwork -mcpu=arm7tdmi): 630 -> 0 from the if/else, 1125 -> 0 from the `&&` form, 2545 -> 0 from the flag set first.",
+ "families": [
+  "thumb_symbol_in_range_bounds_in_locals"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 122,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\((?P<a>D_[0-9A-F]{8}) <= (?P<b>D_[0-9A-F]{8}) \\|\\| (?P=a) >= (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P<r>@IDENT@) = (?P<out>-?\\w+);\\s*\\} else \\{\\s*(?P=r) = (?P<in>-?\\w+);\\s*\\}",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\((?P<a>D_[0-9A-F]{8}) <= (?P<b>D_[0-9A-F]{8}) \\|\\| (?P=a) >= (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\s+(?P<r>@IDENT@) = (?P<out>-?\\w+);\\s+else\\s+(?P=r) = (?P<in>-?\\w+);",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\((?P<a>D_[0-9A-F]{8}) > (?P<b>D_[0-9A-F]{8}) && (?P=a) < (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P<r>@IDENT@) = (?P<in>-?\\w+);\\s*\\} else \\{\\s*(?P=r) = (?P<out>-?\\w+);\\s*\\}",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\((?P<a>D_[0-9A-F]{8}) > (?P<b>D_[0-9A-F]{8}) && (?P=a) < (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\s+(?P<r>@IDENT@) = (?P<in>-?\\w+);\\s+else\\s+(?P=r) = (?P<out>-?\\w+);",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<in>-?\\w+);\\s+if \\((?P<a>D_[0-9A-F]{8}) <= (?P<b>D_[0-9A-F]{8}) \\|\\| (?P=a) >= (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P=r) = (?P<out>-?\\w+);\\s*\\}(?!\\s*else\\b)",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<in>-?\\w+);\\s+if \\((?P<a>D_[0-9A-F]{8}) <= (?P<b>D_[0-9A-F]{8}) \\|\\| (?P=a) >= (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\s+(?P=r) = (?P<out>-?\\w+);(?!\\s*else\\b)",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<out>-?\\w+);\\s+if \\((?P<a>D_[0-9A-F]{8}) > (?P<b>D_[0-9A-F]{8}) && (?P=a) < (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P=r) = (?P<in>-?\\w+);\\s*\\}(?!\\s*else\\b)",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<out>-?\\w+);\\s+if \\((?P<a>D_[0-9A-F]{8}) > (?P<b>D_[0-9A-F]{8}) && (?P=a) < (?P=b) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\s+(?P=r) = (?P<in>-?\\w+);(?!\\s*else\\b)",
+   "declare": "u8 *__lo_{b}, *__hi_{b}, *__at_{a};",
+   "replace": "{lead}__lo_{b} = (u8 *) {b};\n{lead}__hi_{b} = (u8 *) ({b} + {k});\n{lead}__at_{a} = (u8 *) {a};\n{lead}if (__at_{a} <= __lo_{b} || __at_{a} >= __hi_{b}) {\n{lead}    {r} = {out};\n{lead}} else {\n{lead}    {r} = {in};\n{lead}}"
+  }
+ ],
+ "children": {
+  "all": "thumb_symbol_in_range_bounds_in_locals"
+ }
+}
