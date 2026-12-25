@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_float_temps_written_out_at_every_use",
+  "description": "Every `temp_f.. = e;` of an f32 local set once and with no call in e, written out as `(e)` at each later use, so m2c's float temporaries and their frame words go (uopt rebuilds the shared value itself). `inline_reads` refuses a temporary read beside * or -, which is what a clip or interpolation formula does. Apply it again for temporaries made of temporaries. No score change alone on the case (658), but the frame and layout rules then close it. Case: a 405-instruction N64 rectangle clip (ido-7.1 -O2 -mips2).",
+  "families": [
+    "m2c_float_temps_written_out_at_every_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<e>(?:(?!\\w\\()[^;=\\n])+);[ \\t]*\\n(?![\\s\\S]*?\\b(?P=t)[ \\t]*(?:=[^=]|[-+*/]=))",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "({e})"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_temps_written_out_at_every_use"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "ido_leaf_shift_loop_colour_blockers",
+  "description": "A leaf IDO function whose loop shifts an array down (`a[i] = a[i - 1];`) and hands the element to an inlined static helper, where the draft's counter, offset and address sit one register early (`i` in $v1 for $v0, no `move $a1,$a3`). uopt colours leaf values in first-appearance order, and `if (x) {}` is a use that emits nothing. One child: the helper returns nothing (an inlined return keeps $v0 out of its block), the function takes one more pointer parameter that is set to the element before the call (the target's dead `move`), a loop local read at the head of the body takes the next register, and empty ifs on both sides of the copy keep both live through it. Scaffolding, not the original's C. Case: a 130-instruction N64 trail update (ido-5.3 -O3 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 185 -> 0.",
+  "families": [
+    "ido_leaf_shift_loop_colour_blockers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mflo",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^static (?:void |(?P<r>\\w+) \\*[ \\t]*)(?P<h>\\w+)\\((?P<t>\\w+) \\*[ \\t]*(?P<d>\\w+)(?P<params>[^()\\n]*)\\)[ \\t]*\\{(?P<body>[^{}]*?)(?:\\n[ \\t]*return (?P=d);)?[ \\t]*\\n\\}",
+      "replace": "static void {h}({t} *{d}{params}) {{body}\n}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)for \\((?P<i>\\w+) = (?P<p>\\w+)->(?P<f>\\w+) - 1; (?P=i) > 0; (?P=i)--\\)[ \\t]*\\{\\n(?P<in>[ \\t]*)(?P<a>(?P=p)->\\w+)\\[(?P=i)\\] = (?P=a)\\[(?P=i) - 1\\];\\n(?P<call>[ \\t]*@SAME:h@\\(&(?P=a)\\[(?P=i)\\])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?P<counter>\\w+)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "__colour_"
+          }
+        },
+        {
+          "asm_matches": "^(?:or \\$a1, \\$\\w+, \\$zero|move \\$a1, \\$\\w+)$"
+        }
+      ],
+      "declare": "{type_of:counter} __colour_blocker;",
+      "replace": "{ind}for ({i} = {p}->{f} - 1; {i} > 0; {i}--) {\n{in}__colour_blocker = {p}->{f};\n{in}if (__colour_copy) {}\n{in}{a}[{i}] = {a}[{i} - 1];\n{in}if (__colour_copy) {}\n{in}if (__colour_blocker) {}\n{in}__colour_copy = &{a}[{i}];\n{call}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<last>@IDENT@[ \\t*]+@IDENT@)\\s*$",
+      "replace": "{last}, {same:t} *__colour_copy"
+    }
+  ],
+  "children": {
+    "all": "ido_leaf_shift_loop_colour_blockers",
+    "require_all_sites": true
+  }
+}
