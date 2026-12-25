@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "thumb_member_ternary_store_as_if_else",
+  "description": "A member or bit-field stored from a conditional expression (`oam->pal = o->flash == 0 ? o->pal : o->flashPal;`), written as the if/else that stores it in each arm, braced: agbcc merges the two stores after the join but takes its registers in another order. A GBA sprite builder (agbcc -mthumb-interwork -O2): 130 -> 15, only register rows. (ternary_store_if_else_arms does this for a variable or an element on MIPS.)",
+  "families": [
+    "thumb_member_ternary_store_as_if_else"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "(?P<lead>[;{}][ \\t\\n]*)(?P<lhs>[A-Za-z_][\\w.\\[\\]>\\-]*(?:->|\\.)@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<cond>[^;{}?:=\\n]+?(?:(?:==|!=|<=|>=)[^;{}?:=\\n]+?)?)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:=\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:=\\n]+?)[ \\t]*;",
+      "replace": "{lead}if ({cond:strip}) { {lhs} = {a:strip}; } else { {lhs} = {b:strip}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_member_ternary_store_as_if_else",
+      "max": 6
+    }
+  }
+}

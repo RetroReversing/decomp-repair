@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_one_read_pointer_advanced_then_read",
+  "description": "The one read through a pointer local at an index (`g = t[i];`), written as the pointer stepped and then read (`t += i; g = *t;`): agbcc adds the index to the pointer, the other operand order of the `adds`, where a subscript adds the pointer to the index. The local is one of a block that ends with the read, or is not read again before it is assigned, so stepping it changes nothing. A GBA sprite builder (agbcc -mthumb-interwork -O2): 15 -> 0.",
+  "families": [
+    "thumb_one_read_pointer_advanced_then_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\{[ \\t\\n]*(?:const[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t*]*(?<![\\w])(?P<t>@IDENT@)[ \\t]*=[ \\t]*[^;{}]+;[ \\t\\n]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*\\[(?P<i>[^;=+\\n]+)\\][ \\t]*;(?=[ \\t\\n]*\\})",
+      "replace": "{head}{t} += {i:strip}; {g} = *{t};"
+    },
+    {
+      "match": "(?P<lead>[;{}][ \\t\\n]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*\\[(?P<i>[^;=+\\n]+)\\][ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t*]*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}{t} += {i:strip}; {g} = *{t};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_one_read_pointer_advanced_then_read",
+      "max": 6
+    }
+  }
+}
