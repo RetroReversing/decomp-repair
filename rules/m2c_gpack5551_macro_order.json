@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_gpack5551_macro_order",
+  "description": "m2c's spelling of GPACK_RGBA5551 with alpha 1, `((B >> 2) & 0x3E) | (((R << 8) & ~0x7FF) | ((G * 8) & 0x7C0)) | 1`, written in the macro's own order: `((R << 8) & ~0x7FF) | ((G * 8) & 0x7C0) | ((B >> 2) & 0x3E) | 1`. m2c prints the OR tree in the order the target's registers were combined, which puts the blue term first and groups red with green; GCC expands the operands in source order, so the draft's order loads and masks the channels in another sequence than the macro did. One child with every such expression rewritten and one per expression. Case: a 107-instruction N64 save-record colour initialiser (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with two packed stores, after typed_record_loops had written its four stepped locals as subscripts: 1270 -> 460 with both (850 and 880 with one), then staged_table_reads_inline_const 460 -> 0.",
+  "families": [
+    "m2c_gpack5551_macro_order",
+    "m2c_gpack5551_macro_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<b>\\(\\([^()|;\\n]+ >> 2\\) & 0x3E\\)) \\| \\((?P<r>\\(\\([^()|;\\n]+ << 8\\) & (?:~0x7FF|0xF800)\\)) \\| (?P<g>\\(\\([^()|;\\n]+ (?:\\* 8|<< 3)\\) & 0x7C0\\))\\) \\| 1\\b",
+      "replace": "{r} | {g} | {b} | 1"
+    }
+  ],
+  "children": {
+    "all": "m2c_gpack5551_macro_order",
+    "each": {
+      "family": "m2c_gpack5551_macro_order_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
