@@ -13,6 +13,8 @@
 //! words, `f(6, 3, D_8033FD48, D_8033FD4C, 0)`, both `extern s32`: the literal is put where the pair stood and both
 //! externs go, and the callee's prototype, when it lists parameters, takes `()` so the double is passed as one.
 //! A shared `lui $at` needs the literal; two externs have two.
+//! A constant a draft declared `extern f64 D[];` and reads only as `D[0]` is taken the same way, the literal for the
+//! whole read (SN GCC 2.8.1, a 219-instruction double-math leaf with six such pool constants).
 //! Complete. `words` values are taken as `i128` (the callers pass non-negative ints; anything outside 0..2**64 has no literal).
 use super::csource::{blank, splitlines, strip};
 use super::float_literal_global::{py_repr, reads};
@@ -78,6 +80,39 @@ pub fn literal(value: i128) -> Option<String> {
     if text.contains('e') || text.contains("inf") || text.contains("nan") { return None; }
     if !text.contains('.') { text.push_str(".0"); }
     Some(if text.starts_with('-') { format!("({text})") } else { text })
+}
+
+/// `extern f64 D[];`: a pool constant a draft declared as an array and reads as `D[0]`.
+fn declared_double_array(symbol: &[char], texts: &[&[char]]) -> bool {
+    let mut found = false;
+    let pattern = re_m(&format!(r"^[ \t]*((?:(?:extern|static|const|volatile)[ \t]+)*)({IDENT})[ \t]+{}[ \t]*\[[ \t]*\][ \t]*;", esc(symbol)));
+    for text in texts {
+        let clean = blank(text);
+        for m in finditer(&pattern, &clean, 0, clean.len()) {
+            let ty = txt(group(&clean, &m, 2));
+            let volatile = group(&clean, &m, 1).split(|c| crate::scan::py_isspace(*c)).any(|w| w == cs("volatile").as_slice());
+            found = (ty == "f64" || ty == "double") && !volatile;
+        }
+    }
+    found
+}
+
+/// Every mention of `symbol` in the body as the read `symbol[0]`, each span with its subscript; `None` when one is
+/// anything else (another element, a store, its address).
+fn first_element_reads(part: &View, symbol: &[char]) -> Option<Vec<(usize, usize)>> {
+    let body = &part.clean;
+    let region = slice(body, part.opening, part.end);
+    let mention = re(&format!(r"(?<![\w.>&]){}\b", esc(symbol)));
+    let element = re(r"\s*\[\s*0\s*\](?!\s*(?:\+\+|--|\[|\.|->|(?:[-+*/%&|^]|<<|>>)?=(?!=)))");
+    let every = re(&format!(r"\b{}\b", esc(symbol))).find_all(region).len();
+    let mut spans = vec![];
+    for m in mention.find_all(region) {
+        let (start, end) = (part.opening + m[0].unwrap(), part.opening + m[1].unwrap());
+        if strip(slice(body, 0, start)).last() == Some(&'&') { return None; }
+        let tail = element.match_at(slice_from(body, end), 0)?;
+        spans.push((start, end + tail[1].unwrap()));
+    }
+    if spans.is_empty() || spans.len() != every { None } else { Some(spans) }
 }
 
 fn declared_double(symbol: &[char], texts: &[&[char]]) -> bool {
@@ -173,10 +208,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     for &(ref symbol, ref word) in &sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name { continue; }
         let Some(text) = literal(*word) else { continue };
-        if !double_loads(symbol, asm) || !declared_double(symbol, &[header, source]) { continue; }
-        let Some(spans) = reads(&part, symbol) else { continue };
+        if !double_loads(symbol, asm) { continue; }
+        // a draft's `extern f64 D[];` read only as `D[0]` is the same constant: the literal stands for the whole read
+        let array = !declared_double(symbol, &[header, source]) && declared_double_array(symbol, &[header, source]);
+        if !array && !declared_double(symbol, &[header, source]) { continue; }
+        let Some(spans) = (if array { first_element_reads(&part, symbol) } else { reads(&part, symbol) }) else { continue };
         let uses = re(&format!(r"(?<![\w.]){}\b", esc(symbol))).find_all(&outside).len();
-        let declarations = re_m(&format!(r"^[ \t]*(?:(?:extern|static|const)[ \t]+)*{IDENT}[ \t]+{}[ \t]*;", esc(symbol))).find_all(&outside).len();
+        let declarations = re_m(&format!(r"^[ \t]*(?:(?:extern|static|const)[ \t]+)*{IDENT}[ \t]+{}[ \t]*(?:\[[ \t]*\][ \t]*)?;", esc(symbol))).find_all(&outside).len();
         if uses > declarations { continue; }
         let text = cs(&text);
         let apart = lui_names_second(symbol, asm);
@@ -308,6 +346,21 @@ mod tests {
         assert!(out[0].contains("temp = (f32) ((f64) a * 6.2831853); s = temp;"), "{}", out[0]);
         assert!(out[1].contains("r = (f32) (6.2831853 / (f64) s);"), "{}", out[1]);
         assert!(out[2].contains("s = (f32) ((f64) a * 6.2831853);"), "{}", out[2]);
+    }
+
+    #[test]
+    fn an_unsized_array_read_at_its_first_element_is_the_literal() {
+        let asm = "lui $at, %hi(D_80073360)\nlwc1 $ft2f, %lo(D_80073360)($at)\nlwc1 $ft2, %lo(D_80073360 + 0x4)($at)\n";
+        let words = vec![(cs("D_80073360"), 0x401921FB53C8D4F1i128)];
+        let src = "extern f64 D_80073360[];\nf64 f(f64 a) {\n    if (D_80073360[0] * a < 1.0) {\n        return D_80073360[0];\n    }\n    return a;\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(""), &cs(asm), &words).iter().map(|(_, c)| txt(c)).collect();
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("if (6.2831853 * a < 1.0) {") && out[0].contains("return 6.2831853;"), "{}", out[0]);
+        // another element, a store or the array's address: it is a real array, left alone
+        for other in ["D_80073360[1]", "D_80073360[0] = a", "g(D_80073360)", "g(&D_80073360[0])"] {
+            let kept = src.replace("return D_80073360[0];", &format!("{other}; return a;"));
+            assert!(variants(&cs(&kept), &cs("f"), &cs(""), &cs(asm), &words).is_empty(), "{other}");
+        }
     }
 
     #[test]
