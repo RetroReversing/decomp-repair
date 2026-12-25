@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_constant_led_sum_two_statements",
+  "description": "A field set to a constant plus a product, `F = (f32) (20.0f + (E * 200.0f));`, written `F = 20.0f; F += E * 200.0f;`. IDO's C front end puts the product first in the sum however the operands are written (`add.s $ft5, $ft3, $ft4`); a compound assignment keeps its left side first, and uopt drops the first store and folds the constant into the sum, `add.s $ft5, $ft4, $ft3` as the target has it. Only the operand order of one row changes, but every $ftN after it follows. The field is not read by E. The C++ front end keeps the written order by itself. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2): 235 -> 220 in its chain of library steps from m2c's draft.",
+  "families": [
+    "ido_constant_led_sum_two_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<F>(?:M2C_FIELD\\([^;{}(),\\n]+(?:\\([^;{}()\\n]*\\))?, f32 \\*, |\\(?\\*\\(f32 \\*\\)\\(\\(s8 \\*\\) ?@IDENT@ \\+ )(?P<o>0x[0-9A-Fa-f]+)\\)\\)?) = (?:\\(f32\\) )?\\((?P<K>\\d+\\.\\d*f) \\+ \\((?P<E>[^;{}\\n]+ \\* \\d+\\.\\d*f)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$at, (?P<c>\\$ft\\d)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??mul\\.s (?P<m>\\$ft\\d), [^\\n]*\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??add\\.s (?P<s>\\$ft\\d), (?P=c), (?P=m)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??swc1 (?P=s), {o}\\("
+        },
+        {
+          "group_lacks": {
+            "group": "E",
+            "word": "{o}"
+          }
+        }
+      ],
+      "replace": "{lead}{F} = {K};\n{lead}{F} += {E};"
+    }
+  ],
+  "children": {
+    "all": "ido_constant_led_sum_two_statements"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_matrix_output_argument_restored",
-  "description": "A callee whose own C only names its first parameter but hands $a1 on (a dispatcher that builds one of several matrices into it), which m2c therefore calls with one argument, `f(p);`. The next call shows the buffer: `if (c) { f(p); } else { f(p); g(&out, &m, &s); }` builds straight into `out` in one arm and into `s`, then multiplied, in the other: `f(p, &out)` and `f(p, &s)`; and `f(p); h(q, &t); g(&out, &s, &t);` builds `s`: `f(p, &s)`. The callee's one-pointer prototype becomes `f()`. Taken only where the target sets $a1 to a frame address or a saved register at a `jal f`. Every such call in one child. Case: a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules; this step 4268 -> 2155, five calls.",
+  "description": "A callee whose own C only names its first parameter but hands $a1 on (a dispatcher that builds one of several matrices into it), which m2c therefore calls with one argument, `f(p);`. The next call shows the buffer: `if (c) { f(p); } else { f(p); g(&out, &m, &s); }` builds straight into `out` in one arm and into `s`, then multiplied, in the other: `f(p, &out)` and `f(p, &s)`; and `f(p); h(q, &t); g(&out, &s, &t);` builds `s`: `f(p, &s)`. The callee's one-pointer prototype becomes `f()`. Taken only where the target sets $a1 to a frame address or a saved register at a `jal f`. Every such call in one child. Case: a 304-instruction N64 scene-graph model updater (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 14898 -> 0 by library steps alone with this pull request's rules; this step 4268 -> 2155, five calls. Also a lone `f(p);` whose `jal` has `or $a1, $sN, $zero` in its slot, $sN set to the address of the frame buffer that an earlier call of the same block takes first (`copy(&m, ..); .. f(p);` is `f(p, &m);`): a 270-instruction N64 smoke-line update (ido-7.1 -O2 -mips2).",
   "families": [
     "m2c_matrix_output_argument_restored"
   ],
@@ -38,8 +38,18 @@
       "replace": "{a}, {s});{m}"
     },
     {
+      "match": "^(?P<a>[ \\t]*(?P<f>@IDENT@)\\((?P<p>(?:\\((?:void|s8|u8) ?\\*\\) ?)?(?:@IDENT@|\\(?M2C_FIELD\\([^;{}\\n]*?\\)\\)?)))\\);",
+      "nearest": "^[ \\t]*@IDENT@\\((?P<r>&?sp(?P<h>[0-9A-F]{2,3})(?:\\.\\w+)?), ",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r1>\\$s\\d), \\$sp, 0x{h}\\n[\\s\\S]*?^jal {f}\\nor \\$a1, (?P=r1), \\$zero$"
+        }
+      ],
+      "replace": "{a}, {r});"
+    },
+    {
       "in": "declarations",
-      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?void[ \\t]+(?P<f>@IDENT@))\\([ \\t]*(?:void|s32|u8)[ \\t]*\\*[ \\t]*(?:@IDENT@)?[ \\t]*\\)[ \\t]*;",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?void[ \\t]+(?P<f>@IDENT@))\\([ \\t]*(?:void|s32|s8|u8)[ \\t]*\\*[ \\t]*(?:@IDENT@)?[ \\t]*\\)[ \\t]*;",
       "where": [
         {
           "asm_matches": "^(?:(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+)\\n(?:.*\\n)?jal {f}|jal {f}\\n(?:or \\$a1, \\$s\\d, \\$zero|addiu \\$a1, \\$sp, 0x[0-9A-F]+))$"
