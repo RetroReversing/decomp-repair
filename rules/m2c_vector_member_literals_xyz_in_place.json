@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_vector_member_literals_xyz_in_place",
+  "description": "A vector member's three float literals stored y, z, x (or x, z, y), the order as1 leaves them in, written x, y, z where they stand, each vector on its own. m2c_vector_member_stores_xyz_shared_literals holds the values two vectors share in locals of their own; IDO gives each local a frame word, so where the frame has no room for them (here 0xA0 against 0x98, 29 left at the end of the chain) the literals stay in the stores, and IDO still loads each once. Literals only: run float_literal_global first. Case: a 291-instruction N64 vehicle spawn-state reset with 13 virtual calls (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), from m2c's draft to 0 by library steps alone; this step 3197 -> 1687.",
+  "families": [
+    "m2c_vector_member_literals_xyz_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<y>[ \\t]*M2C_FIELD\\((?P<p>\\w+), f32 \\*, (?P<yk>0x\\w+)\\) = (?:\\(f32\\) )?\\(?-?[\\d.]+f\\)?;\\n)(?P<z>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<zk>0x\\w+)\\) = (?:\\(f32\\) )?\\(?-?[\\d.]+f\\)?;\\n)(?P<x>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<xk>0x\\w+)\\) = (?:\\(f32\\) )?\\(?-?[\\d.]+f\\)?;\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "yk",
+            "op": "==",
+            "than": "xk",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "zk",
+            "op": "==",
+            "than": "yk",
+            "plus": 4
+          }
+        }
+      ],
+      "replace": "{x}{y}{z}"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*M2C_FIELD\\((?P<p>\\w+), f32 \\*, (?P<xk>0x\\w+)\\) = (?:\\(f32\\) )?\\(?-?[\\d.]+f\\)?;\\n)(?P<z>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<zk>0x\\w+)\\) = (?:\\(f32\\) )?\\(?-?[\\d.]+f\\)?;\\n)(?P<y>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<yk>0x\\w+)\\) = (?:\\(f32\\) )?\\(?-?[\\d.]+f\\)?;\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "yk",
+            "op": "==",
+            "than": "xk",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "zk",
+            "op": "==",
+            "than": "yk",
+            "plus": 4
+          }
+        }
+      ],
+      "replace": "{x}{y}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vector_member_literals_xyz_in_place"
+  }
+}

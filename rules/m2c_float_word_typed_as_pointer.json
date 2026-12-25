@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_float_word_typed_as_pointer",
+  "description": "Float constants m2c types as pointers because a virtual call it guessed takes one: `extern void *D_X; .. M2C_FIELD(p, M2C_UNK **, 0x310) = (void *) D_X;`, or `= NULL` for a zero, where the target loads and stores the word in a float register (`lwc1 $fv1, %lo(D_X)`, `swc1 $fv1, 0x310($s0)`). Declared `extern f32` and stored as a float, all in one child; float_literal_global can then write the value. unknown_extern_float_load retypes `extern M2C_UNK`. Case: a 291-instruction N64 vehicle spawn-state reset with 13 virtual calls (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), from m2c's draft to 0 by library steps alone; this step 13467 -> 6427.",
+  "families": [
+    "m2c_float_word_typed_as_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 41,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern void \\*(?P<v>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}extern f32 {v};"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, (?P<k>\\w+)\\) = \\(void \\*\\) (?P<g>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, {k}\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, f32 *, {k}) = {g};"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, (?P<k>\\w+)\\) = NULL;",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^sw \\$zero, {k}\\(\\$\\w+\\)$)[\\s\\S]*?^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n[^j]*?^swc1 (?P=z), {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, f32 *, {k}) = 0.0f;"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_word_typed_as_pointer"
+  }
+}
