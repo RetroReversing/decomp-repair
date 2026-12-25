@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "thumb_rom_word_table_index_local",
+  "description": "A word of a ROM table read at a computed index, `v = *(s32 *)(D_0800DFE0 + ((a * 2 + b) * 4));` over m2c's `extern u8 D_0800DFE0[];`, or `v = D_0800DFE0[a * 2 + b];`, written as a word table read with the index in a local of its own: `extern s32 D_0800DFE0[]; index = a * 2 + b; v = D_0800DFE0[index];`. GCC 2.96 then loads the table's address once the index is summed and takes it as the load's first register (`adds r3, r3, r2; ldr r2, =T; lsls r3, r3, #2; ldr r4, [r2, r3]`); the byte sum gives `[r3, r2]`, and the subscript with the sum in it loads the address early into a third register. Case: a 180-instruction GBA panel drawer (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 5 -> 0 from the byte sum, 205 -> 0 from the subscript; from the byte sum either half alone is no better.",
+  "families": [
+    "thumb_rom_word_table_index_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\((?P<d>D_(?P<a>0[89][0-9A-F]{6})) \\+ \\((?P<e>@PARENS@) \\* 4\\)\\);(?![\\s\\S]*\\bD_(?P=a)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u8 \\[\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{d}\\b"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<b>r[0-7]), \\S+ @ =0x{a}$(?:[^\\n\\[]|\\n(?!bl |ldr (?P=b)\\b))*?, \\[(?P=b), r[0-7]\\]$"
+        }
+      ],
+      "declare": "s32 __index_{a};",
+      "replace": "{lead}__index_{a} = {e};\n{lead}{v} = {d}[__index_{a}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<d>D_(?P<a>0[89][0-9A-F]{6}))\\[(?P<e>[^\\[\\];\\n]*(?:\\*|<<) *[0-9][^\\[\\];\\n]*\\+[^\\[\\];\\n]*)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:s32|u32) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<b>r[0-7]), \\S+ @ =0x{a}$(?:[^\\n\\[]|\\n(?!bl |ldr (?P=b)\\b))*?, \\[(?P=b), r[0-7]\\]$"
+        }
+      ],
+      "declare": "s32 __index_{a};",
+      "replace": "{lead}__index_{a} = {e};\n{lead}{v} = {d}[__index_{a}];"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<x>extern[ \\t]+)u8(?P<gap>[ \\t]+)@SAME:d@\\[\\];",
+      "replace": "{x}s32{gap}{same:d}[];"
+    }
+  ],
+  "children": {
+    "all": "thumb_rom_word_table_index_local"
+  }
+}

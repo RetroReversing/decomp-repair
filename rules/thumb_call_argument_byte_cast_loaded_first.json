@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_call_argument_byte_cast_loaded_first",
+  "description": "One of several calls `f(X, Y, v, g(K))` whose third argument the target loads before the inner call's result is moved and before the second argument (`bl g; adds r2, r6, #0; adds r3, r0, #0; movs r1, #Y; movs r0, #X; bl f`) where ours has `movs r1` first: the argument converted to a byte, `(u8) v`. The conversion makes a value of its own that GCC expands ahead of the argument registers; the extension goes away because the values are known to fit, but the order stays, so only the calls the target orders this way take it. Case: a 180-instruction GBA panel drawer, whose switch loads two arms' colours first and the default's last (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 140 -> 0, both sites together.",
+  "families": [
+    "thumb_call_argument_byte_cast_loaded_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<head>[ \\t]*0x(?P<x>[0-9A-F]+),[ \\t]*0x(?P<y>[0-9A-F]+),[ \\t]*)(?P<v>@IDENT@)(?P<mid>,[ \\t]*(?P<g>@IDENT@)\\([ \\t]*0x(?P<k>[0-9A-F]+)[ \\t]*\\)[ \\t]*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^movs r0, #0x0*{k}$\\nbl {g}$\\nadds r2, r[4-7], #0x0+$\\nadds r3, r0, #0x0+$\\nmovs r1, #0x0*{y}$\\nmovs r0, #0x0*{x}$\\nbl {f}$"
+        }
+      ],
+      "replace": "{f}({head}(u8) {v}{mid}"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_argument_byte_cast_loaded_first"
+  }
+}
