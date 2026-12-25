@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "row_view_symbol_scaled_index_first",
+  "description": "A row view over a table whose address is held in an s32 global, `((struct __rows_G_48 *)G)->e[i].m0`, with the scaled index written before the base: `((struct __rows_G_48 *)((i) * 0x48 + G))->e[0].m0`. GCC then adds base to index (`addu $v0, $v0, $v1`) and the sum keeps the index's register. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 10 -> 0.",
+  "families": [
+    "row_view_symbol_scaled_index_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(\\(struct (?P<n>__rows_\\w+?_(?P<k>[0-9A-F]+)) \\*\\)(?P<g>@IDENT@)\\)->e\\[(?P<i>[^\\[\\]{};]+)\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "((struct {n} *)(({i}) * 0x{k} + {g}))->e[0]"
+    }
+  ],
+  "children": {
+    "all": "row_view_symbol_scaled_index_first"
+  }
+}

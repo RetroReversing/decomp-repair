@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "stepped_mask_temp_sign_test_top_exit",
+  "description": "m2c's loop over a bit mask that doubles the mask into a temporary before the exit test (`for (;;) { t = m * 2; if (i >= K) { break; } m = t; if (t & 0x8000) ..`, or the search's block form of that first line), written as the loop the game had: the counter tested at the top in a block of its own, so GCC 2.8 does not rotate the loop (stmt.c expand_end_loop stops at the block's note), then `m <<= 1; if (m < 0)` with m an s16 (`sll $v0, $v0, 16; bgezl $v0`). Both halves in one child. shifted_mask_local_s16 needs the shift and the test on one local, for_loop_test_at_top a `for` header. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 545 -> 0.",
+  "families": [
+    "stepped_mask_temp_sign_test_top_exit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\(;;\\)\\s*\\{\\s*(?:\\{\\s*s32\\s+(?P<q>@IDENT@);\\s*(?P=q)\\s*=\\s*(?P<m>@IDENT@)\\s*(?:\\*\\s*2|<<\\s*1)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=q)\\s*;\\s*\\})\\s*if\\s*\\(\\s*(?P<i>@IDENT@)\\s*>=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{\\s*break;\\s*\\}\\s*(?P=m)\\s*=\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*&\\s*0x8000\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 16\\nb(?:ltz|gez)l? (?P=r),"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "s32|u32|int|unsigned int|u16|s16"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}for (;;) {\n{lead}    { s32 more = {i} < {k}; if (!more) break; }\n{lead}    {m} <<= 1;\n{lead}    if ({m} < 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\(;;\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<m>@IDENT@)\\s*(?:\\*\\s*2|<<\\s*1)\\s*;\\s*if\\s*\\(\\s*(?P<i>@IDENT@)\\s*>=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{\\s*break;\\s*\\}\\s*(?P=m)\\s*=\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*&\\s*0x8000\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 16\\nb(?:ltz|gez)l? (?P=r),"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "s32|u32|int|unsigned int|u16|s16"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}for (;;) {\n{lead}    { s32 more = {i} < {k}; if (!more) break; }\n{lead}    {m} <<= 1;\n{lead}    if ({m} < 0)"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?:s32|u32|int|u16)[ \\t]+@SAME:m@[ \\t]*;",
+      "replace": "{l2}s16 {same:m};"
+    }
+  ],
+  "children": {
+    "all": "stepped_mask_temp_sign_test_top_exit"
+  }
+}

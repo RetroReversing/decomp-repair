@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "store_pair_call_staged",
-  "description": "Two halfword members stored into a record and the record passed straight to a call (`p->x = A; p->y = B; f(p);`, repeated for each thing drawn), with both values read into `s16` locals before the first store. That is what a `static inline` setter with `s16` parameters compiles to: both sources load as halfwords (`lhu`) before the first `sh`, and the second store sits in the call's delay slot. Plain member stores load the second value after the first store, and word-sized locals load it with `lw`. Every such run of the body in one child, or one at a time. Case: N64 HUD drawer (SN GCC 2.8.1 -G0 -mips3 -O2), 2195 -> 0.",
+  "description": "Two halfword members stored into a record and the record passed straight to a call (`p->x = A; p->y = B; f(p);`, repeated for each thing drawn), with both values read into `s16` locals before the first store. That is what a `static inline` setter with `s16` parameters compiles to: both sources load as halfwords (`lhu`) before the first `sh`, and the second store sits in the call's delay slot. Plain member stores load the second value after the first store, and word-sized locals load it with `lw`. Every such run of the body in one child, or one at a time. Case: N64 HUD drawer (SN GCC 2.8.1 -G0 -mips3 -O2), 2195 -> 0. Also taken: values with casts and a cast or longer argument list (`f((s32) &D);`, `f(&D, 1);`), the stores as m2c writes them in the target's order (`D.y = K; D.x = V; f(&D);`, the inline's stores exchanged by the scheduler), that pair with the second value already in a block local, and a value the target loads with `lh`, which m2c spells `(s16) ((s16) x + K)`: it goes through an s32 local. Members named by offset are only taken with the higher one stored first. Case: N64 score screen drawer (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32) with 22 such draws, 8720 -> 2105 in one child (1665 after the arms rule), on the way to 0.",
   "families": [
     "store_pair_call_staged",
     "store_pair_call_staged_one"
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)(?P<op>->|\\.)(?P<first>@IDENT@)\\s*=\\s*(?P<a>(?:[^;{}()=+\\-]|\\+(?!\\+)|-(?!-))+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?:[^;{}()=+\\-]|\\+(?!\\+)|-(?!-))+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>&?(?P=obj))\\s*\\)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)(?P<op>->|\\.)(?P<first>@IDENT@)\\s*=\\s*(?P<a>(?!\\s*staged_)(?:[^;{}()=+\\-]|\\+(?!\\+)|-(?!-))+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?!\\s*staged_)(?:[^;{}()=+\\-]|\\+(?!\\+)|-(?!-))+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>&?(?P=obj))\\s*\\)\\s*;",
       "where": [
         {
           "group_differs": {
@@ -51,6 +51,142 @@
         }
       ],
       "replace": "{lead}{\n{lead}    s16 staged_{first} = {a};\n{lead}    s16 staged_{second} = {b};\n{lead}    {obj}{op}{first} = staged_{first};\n{lead}    {obj}{op}{second} = staged_{second};\n{lead}    {callee}({arg});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)(?P<op>->|\\.)(?=m[0-9A-F]+\\s*=)(?!m[0-9A-F]*(?:0\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[2468ACE]|2\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[468ACE]|4\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[68ACE]|6\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[8ACE]|8\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[ACE]|A\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[CE]|C\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[E])\\s*=)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<first>@IDENT@)\\s*=\\s*(?![^;]*&\\s*(?P=obj)\\b)\\(s16\\)\\s*\\(\\s*(?P<a>\\(s16\\)\\s*(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>(?:\\([\\w \\t*]+\\)\\s*)?&?(?P=obj))(?P<rest>[\\w.,\\s]*)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "second",
+            "from": [
+              "first"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{second}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "first",
+            "type": "[su]16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "second",
+            "type": "[su]16"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 wide_{first} = {a};\n{lead}    s16 staged_{first} = wide_{first};\n{lead}    s16 staged_{second} = {b};\n{lead}    {obj}{op}{first} = staged_{first};\n{lead}    {obj}{op}{second} = staged_{second};\n{lead}    {callee}({arg}{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)(?P<op>->|\\.)(?=m[0-9A-F]+\\s*=)(?!m[0-9A-F]*(?:0\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[2468ACE]|2\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[468ACE]|4\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[68ACE]|6\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[8ACE]|8\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[ACE]|A\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[CE]|C\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[E])\\s*=)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<first>@IDENT@)\\s*=\\s*(?![^;]*&\\s*(?P=obj)\\b)(?P<a>(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>(?:\\([\\w \\t*]+\\)\\s*)?&?(?P=obj))(?P<rest>[\\w.,\\s]*)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "second",
+            "from": [
+              "first"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{second}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "first",
+            "type": "[su]16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "second",
+            "type": "[su]16"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s16 staged_{first} = {a};\n{lead}    s16 staged_{second} = {b};\n{lead}    {obj}{op}{first} = staged_{first};\n{lead}    {obj}{op}{second} = staged_{second};\n{lead}    {callee}({arg}{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*\\n[ \\t]*(?:__typeof__\\s*@PARENS@|s16|u16)[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<a>(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<obj>@IDENT@)(?P<op>->|\\.)(?=m[0-9A-F]+\\s*=)(?!m[0-9A-F]*(?:0\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[2468ACE]|2\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[468ACE]|4\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[68ACE]|6\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[8ACE]|8\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[ACE]|A\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[CE]|C\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[E])\\s*=)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<first>@IDENT@)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>(?:\\([\\w \\t*]+\\)\\s*)?&?(?P=obj))(?P<rest>[\\w.,\\s]*)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "second",
+            "from": [
+              "first"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{second}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "first",
+            "type": "[su]16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "second",
+            "type": "[su]16"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s16 staged_{first} = {a};\n{lead}    s16 staged_{second} = {b};\n{lead}    {obj}{op}{first} = staged_{first};\n{lead}    {obj}{op}{second} = staged_{second};\n{lead}    {callee}({arg}{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)(?P<op>->|\\.)(?!m[0-9A-F]*(?:2\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[0]|4\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[02]|6\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[024]|8\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[0246]|A\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[02468]|C\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[02468A]|E\\s*=[^;]*;\\s*(?P=obj)(?P=op)m[0-9A-F]*[02468AC])\\s*=)(?P<first>@IDENT@)\\s*=\\s*(?P<a>(?!\\s*@IDENT@\\s*;)(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=obj)(?P=op)(?P<second>@IDENT@)\\s*=\\s*(?P<b>(?!\\s*staged_)(?![^;]*(?:\\+\\+|--))(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\s*\\(\\s*(?P<arg>(?:\\([\\w \\t*]+\\)\\s*)?&?(?P=obj))(?P<rest>[\\w.,\\s]*)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "second",
+            "from": [
+              "first"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{obj}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "first",
+            "type": "[su]16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "second",
+            "type": "[su]16"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s16 staged_{first} = {a};\n{lead}    s16 staged_{second} = {b};\n{lead}    {obj}{op}{first} = staged_{first};\n{lead}    {obj}{op}{second} = staged_{second};\n{lead}    {callee}({arg}{rest});\n{lead}}"
     }
   ],
   "children": {
