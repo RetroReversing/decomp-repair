@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_extreme_pair_arms_line_join",
+  "description": "The larger and the smaller of two values set in both arms of a test, `if (b < a) { hi = a; lo = b; } else { hi = b; lo = a; }`, with each arm's two statements on one source line, every such pair at once. as1 breaks ties by source line: with the arms on one line each, the value loaded for both arms comes after the pointer the next statement reads. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "ido_extreme_pair_arms_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<x>\\w+) (?P<o>[<>]) (?P<y>\\w+)\\) \\{\\n(?P<i>[ \\t]*)(?P<a>\\w+) = (?P<y1>(?P=x)|(?P=y));\\n[ \\t]*(?P<b>\\w+) = (?P<x1>(?P=x)|(?P=y));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P<s1>(?P=a)|(?P=b)) = (?P<z1>\\w+);\\n[ \\t]*(?P<s2>(?P=a)|(?P=b)) = (?P<z2>\\w+);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y1",
+            "from": [
+              "x1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s1",
+            "from": [
+              "s2"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}if ({x} {o} {y}) {\n{i}{a} = {y1}; {b} = {x1};\n{l}} else {\n{i}{s1} = {z1}; {s2} = {z2};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_extreme_pair_arms_line_join"
+  }
+}

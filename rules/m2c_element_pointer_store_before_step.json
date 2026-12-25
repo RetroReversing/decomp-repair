@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_element_pointer_store_before_step",
+  "description": "m2c's store through a table entry it loaded before the index stepped, `t = (&sp54)[n]; n += 1; *t = K;` (or, for two tables, `t = (&sp5C)[n]; u = &(&sp54)[n]; n += 1; *t = v; **u = K;`), written as the source had it: `*(&sp54)[n] = K; n += 1;`. The order is the scheduler's. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "m2c_element_pointer_store_before_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;=\\n&]*(?:\\(&\\w+\\))?\\[(?P<n>\\w+)\\]);\\n[ \\t]*(?P<u>temp_\\w+) = &(?P<f>[^;=\\n]*\\[(?P=n)\\]);\\n[ \\t]*(?P=n) \\+= 1;\\n[ \\t]*\\*(?P=t) = (?P<v>[^;\\n]+);\\n[ \\t]*\\*\\*(?P=u) = (?P<k>[^;\\n]+);\\n",
+      "replace": "{l}*{e} = {v};\n{l}*{f} = {k};\n{l}{n} += 1;\n",
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;=\\n]*\\[(?P<n>\\w+)\\]);\\n[ \\t]*(?P=n) \\+= 1;\\n[ \\t]*\\*(?P=t) = (?P<v>[^;\\n]+);\\n",
+      "replace": "{l}*{e} = {v};\n{l}{n} += 1;\n",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_element_pointer_store_before_step"
+  }
+}

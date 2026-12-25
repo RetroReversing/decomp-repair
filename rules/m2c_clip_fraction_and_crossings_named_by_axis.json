@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_clip_fraction_and_crossings_named_by_axis",
+  "description": "m2c's names for a segment's crossing of each plane of a box, a fresh `var_fa0_3` and `temp_fv0_9` a plane, as the source has them: one local for the fraction, and one for the crossing's coordinate on each axis (`t = (p->z - z0) / dz; hit_x = t * dx + x0; if (hit_x >= p->x ..`). IDO -O2 gives every named local a frame word and one register to a value's whole web. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "m2c_clip_fraction_and_crossings_named_by_axis"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>temp_\\w+) = (?=\\(\\w+ \\* delta_(?P<a>\\w+)\\) \\+ (?P=a);\\n)",
+      "replace": "{l}hit_{a} = ",
+      "declare": "f32 hit_{a};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{h}\\b",
+          "replace": "hit_{a}"
+        }
+      ],
+      "drop_unused": [
+        "h"
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<k>[ \\t]*)(?P<v>var_\\w+) = 0\\.0f;\\n(?=[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = \\([^\\n;]* / delta_\\w+;\\n)",
+      "replace": "{k}clip_t = 0.0f;\n",
+      "declare": "f32 clip_t;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "clip_t"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_clip_fraction_and_crossings_named_by_axis"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_segment_differences_named_before_clips",
+  "description": "The differences of a segment's ends in tests against a box's planes, `if (lo <= p->z) { d = z1 - z0; if (d == 0.0f) { t = 0.0f; } else { t = (p->z - z0) / d; } x = (t * (x1 - x0)) + x0; ..`, one such block a plane, taken into three locals once before the first block, `dx = x1 - x0; ..`, and read in every block. uopt still subtracts where the value is needed. But a difference set in the block that tests it against zero is folded, `c.eq.s z1, z0`, whatever local holds it, spelling or operand order aside; set before the block's branch it is not, and the target's `sub.s; mtc1 $zero; c.eq.s` comes out. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "m2c_segment_differences_named_before_clips"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?=if \\([^\\n]*\\) \\{\\n[ \\t]*(?P<t>\\w+) = (?P<b>\\w+) - (?P<a>\\w+);\\n[ \\t]*if \\((?P=t) == 0\\.0f\\) \\{[^{}]*\\} else \\{[^{}]*\\}\\n[^\\n]* \\* \\((?P<c>\\w+) - (?P<d>\\w+)\\)\\) \\+ (?P=d);\\n[^\\n]*\\{\\n[^\\n]* \\* \\((?P<e>\\w+) - (?P<f>\\w+)\\)\\) \\+ (?P=f);\\n)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": " == 0\\.0f\\)"
+          }
+        },
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\nmtc1 \\$zero, (?P<z>\\$\\w+)\\n[^\\0]{0,140}?^c\\.eq\\.s (?P=r), (?P=z)$"
+        }
+      ],
+      "replace": "{l}delta_{a} = {b} - {a};\n{l}delta_{d} = {c} - {d};\n{l}delta_{f} = {e} - {f};\n{l}",
+      "declare": "f32 delta_{a}, delta_{d}, delta_{f};",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<u>\\w+) = (?P<b2>\\w+) - (?P<a2>\\w+);\\n(?P<m>[ \\t]*if \\()(?P=u)(?P<n> == 0\\.0f\\) \\{[^{}]*\\} else \\{\\n[^\\n{}]* - (?P=a2)\\) / )(?P=u);",
+      "replace": "{m}delta_{a2}{n}delta_{a2};",
+      "drop_unused": [
+        "u"
+      ],
+      "required": true
+    },
+    {
+      "match": " \\* \\(\\w+ - (?P<a3>\\w+)\\)(?=\\) \\+ (?P=a3);)",
+      "replace": " * delta_{a3}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_segment_differences_named_before_clips"
+  }
+}

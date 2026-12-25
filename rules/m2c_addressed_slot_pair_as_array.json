@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_addressed_slot_pair_as_array",
+  "description": "Two neighbouring frame words m2c names apart and still indexes from the lower one's address, `sp5C = arg7; sp60 = arg8; .. *(&sp5C)[n] = v;`, declared as the array of two they are, `f32 *sp5C[2]`, with `sp5C[0]` and `sp5C[1]` set and every store through the first word before the counter steps written `*sp5C[n]`: IDO -O2 knows n is 0 there but reads the entry from the frame again, where a store through `*sp5C[0]` keeps the parameter in a register. The first step, whose count m2c shows folded (`n = 1; .. if (1 == 2)`), is written as the others are. Case: a 507-instruction N64 test of a segment against an axis-aligned box (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft to 0 by library steps with its companions of the same pull request.",
+  "families": [
+    "m2c_addressed_slot_pair_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s32 sp(?P<h>[0-9A-F]+);\\n[ \\t]*(?P<t>\\w+ \\*)sp(?P<o>[0-9A-F]+);\\n(?=[^\\0]*\\(&sp(?P=o)\\)\\[(?P<n>\\w+)\\])(?=[^\\0]*^    (?P=n) = 0;\\n)",
+      "where": [
+        {
+          "number_holds": "hex(h) - hex(o) == 4"
+        }
+      ],
+      "replace": "{l}{t}sp{o}[2];\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(&sp{o}\\)(?=\\[)",
+          "replace": "sp{o}"
+        },
+        {
+          "region": "after",
+          "match": "^    sp{h} = (?P<z>\\w+);",
+          "replace": "    sp{o}[1] = ({t}) {z};"
+        },
+        {
+          "region": "after",
+          "match": "^    sp{o} = (?P<y>\\w+);",
+          "replace": "    sp{o}[0] = {y};"
+        },
+        {
+          "region": "after",
+          "match": "(?<=\\*)sp{o}(?= = )",
+          "replace": "sp{o}[{n}]"
+        }
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?P<c>\\w+) = 1;\\n",
+      "where": [
+        {
+          "body_through": {
+            "has": "^    {c} = 0;\\n"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(1 == (?P<k>\\d+)\\)",
+      "replace": "{i}{same:c} += 1;\n{i}if ({same:c} == {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_addressed_slot_pair_as_array"
+  }
+}
