@@ -843,6 +843,20 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let bad = "\"group_compares\" is {\"group\": g, \"op\": \">\" or \">=\", \"than\": g} with groups that capture integer literals, or \"op\": \"==\" with an optional whole \"plus\": the first is the second plus that";
         return Some(if fine { vec![] } else { vec![bad.to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["every_assignment"]) {
+        let spec = guard.get("every_assignment").unwrap();
+        let reads = spec.get("reads").and_then(Json::as_str).unwrap_or("");
+        let shape = matches!(spec, Json::Object(_)) && keys(spec) == BTreeSet::from(["group", "reads"]) && group_known(spec.get("group").unwrap(), compiled) && !reads.is_empty() && reads.chars().count() <= MAX_PATTERN;
+        if !shape {
+            return Some(vec!["\"every_assignment\" is {\"group\": g, \"reads\": regex} with a group the pattern has, naming a local or a declaration's list of them: the value of every assignment of each reads, all of it, as the regex".to_string()]);
+        }
+        let expanded = rules::expand(reads);
+        return Some(match compile(&expanded) {
+            Err(error) => vec![format!("the \"reads\" of \"every_assignment\" is not a valid regular expression: {error}")],
+            Ok(_) if rules::fail_on_repeated_group(&chars(&expanded)) => vec!["the \"reads\" of \"every_assignment\" repeats a group that itself repeats (like (a+)+), which can run for ever: write it without".to_string()],
+            Ok(_) => vec![],
+        });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_lacks"]) {
         let spec = guard.get("group_lacks").unwrap();
         let fine = matches!(spec, Json::Object(_))
@@ -944,7 +958,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop, float_product", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, number_holds, inside_loop, float_product", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -1230,6 +1244,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                             op => (Some(op == ">"), None),
                         };
                         return Guard { group: name("group"), others: vec![name("than")], compare, apart, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("every_assignment") {
+                        let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group: name("group"), assigned_like: Some(name("reads")), ..Guard::default() };
                     }
                     if let Some(spec) = g.get("group_lacks") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();

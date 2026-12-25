@@ -149,7 +149,8 @@ Write it as a JSON rule first: most repairs find one C shape and write another, 
    and sites read the signature, the declarations and the helpers. "It renames every use" and "the name is computed"
    are not reasons for a module.
    `sort_statements` writes a run of statements that do not depend on each other in another order (by destination,
-   by a record's members): "the run has any length" is not one either.
+   by a record's members): "the run has any length" is not one either. The guard `every_assignment` asks how the
+   value of each assignment of a local reads, for a rule that retypes a local by what it can hold.
 4. Only a real analysis (walking blocks or scopes across the function, liveness, computing what to write from the
    target's code) is a new module. Its pull request says which rule capability was considered and why it can't carry the
    rewrite.

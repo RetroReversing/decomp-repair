@@ -2156,3 +2156,57 @@ fn sort_statements_that_cannot_work_is_refused_with_a_sentence() {
     let found = site_sentences(&format!(r##"{{"sort_statements": {good}, "substitute": [{{"group": "v", "match": "x", "replace": "y"}}]}}"##), "");
     assert!(found.iter().any(|p| p.contains("cannot rewrite it too")), "{found:?}");
 }
+
+#[test]
+fn every_assignment_asks_how_each_value_of_a_local_reads() {
+    // a halfword local that only takes halfword members holds the same number as a word
+    let rule = with_sites(
+        r##"{"match": "^(?P<lead>[ \\t]*)u16 (?P<names>@IDENT@(?:, @IDENT@)?);", "replace": "{lead}s32 {names};",
+            "where": [{"every_assignment": {"group": "names", "reads": "@IDENT@(?:->|\\.)@IDENT@"}}]}"##,
+    );
+    let body = |lines: &str| format!("void f(T *t, s32 k) {{\n    u16 w, h;\n\n{lines}    g(w, h);\n}}\n");
+    let fits = body("    w = t->w;\n    if (k) {\n        h = t->h;\n    } else {\n        h = t->w;\n    }\n    if (w == h && (k & w)) g(0, 0);\n");
+    assert_eq!(only_child(&rule, &fits, "").expect("both locals take members only"), fits.replace("u16 w, h;", "s32 w, h;"));
+    for other in [
+        "    w = t->w;\n",                             // one of the two is never assigned
+        "    w = t->w;\n    h = k;\n",                 // a value that reads otherwise
+        "    w = t->w;\n    h = t->h + 1;\n",          // only part of the value is a member
+        "    w = t->w;\n    h = t->h;\n    h++;\n",    // stepped
+        "    w = t->w;\n    h = t->h;\n    --w;\n",
+        "    w = t->w;\n    h = t->h;\n    h += 2;\n", // assigned with an operator
+        "    w = t->w;\n    h = t->h;\n    h <<= 1;\n",
+        "    w = t->w;\n    h = t->h;\n    q(&w);\n",  // its address is taken
+        "    w = t->w;\n    h = t->h;\n    k = (int) &h;\n",
+        "    w = t->w;\n    while ((h = t->h) != 0) {\n    }\n", // assigned inside an expression
+    ] {
+        assert!(only_child(&rule, &body(other), "").is_none(), "{other}");
+    }
+    // a member of that name on another object is not the local, and `&` between two values is not an address
+    let member = body("    w = t->w;\n    h = t->h;\n    t->h++;\n    k = k & h;\n    k = t->m[0] & w;\n");
+    assert!(only_child(&rule, &member, "").is_some());
+    // a declaration with its value is an assignment too
+    let declared = "void f(T *t) {\n    u16 w = t->w;\n\n    g(w);\n}\n";
+    let rule = with_sites(
+        r##"{"match": "^(?P<lead>[ \\t]*)u16 (?P<v>@IDENT@)(?P<rest> = [^;]+;)", "replace": "{lead}s32 {v}{rest}",
+            "where": [{"every_assignment": {"group": "v", "reads": "@IDENT@->@IDENT@"}}]}"##,
+    );
+    assert_eq!(only_child(&rule, declared, "").unwrap(), declared.replace("u16 w", "s32 w"));
+    assert!(only_child(&rule, &declared.replace("t->w;", "t->w * 2;"), "").is_none());
+}
+
+#[test]
+fn every_assignment_that_cannot_work_is_refused_with_a_sentence() {
+    let has = |guard: &str, words: &str| {
+        let found = site_sentences(&format!(r##"{{"where": [{guard}]}}"##), "");
+        assert!(found.iter().any(|p| p.contains(words)), "{guard}: {found:?}");
+    };
+    assert_eq!(site_sentences(r##"{"where": [{"every_assignment": {"group": "v", "reads": "@IDENT@->\\w+"}}]}"##, ""), Vec::<String>::new());
+    has(r##"{"every_assignment": "v"}"##, "\"every_assignment\" is {");
+    has(r##"{"every_assignment": {"group": "nope", "reads": "x"}}"##, "\"every_assignment\" is {");
+    has(r##"{"every_assignment": {"group": "v"}}"##, "\"every_assignment\" is {");
+    has(r##"{"every_assignment": {"group": "v", "reads": ""}}"##, "\"every_assignment\" is {");
+    has(r##"{"every_assignment": {"group": "v", "reads": "x", "also": 1}}"##, "\"every_assignment\" is {");
+    has(r##"{"every_assignment": {"group": "v", "reads": "(x"}}"##, "not a valid regular expression");
+    has(r##"{"every_assignment": {"group": "v", "reads": "(x+)+"}}"##, "repeats a group that itself repeats");
+    has(r##"{"every_assignment": {"group": "v", "reads": "x"}, "also": 1}"##, "unknown guard");
+}

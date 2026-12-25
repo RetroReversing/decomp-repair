@@ -68,6 +68,8 @@
 //! Also: a site's `"sort_statements": {"group", "statement", "by", "writes", "write"}` (`sorted_run`): the group starts a run
 //! of statements of one shape that do not depend on each other, and the site writes the run in another order (each
 //! record's members together, the records as they were first written or as they are declared).
+//! Also: the guard `{"every_assignment": {"group", "reads"}}`: the locals the group names get their value only from plain
+//! assignments whose value reads as the pattern (`every_assignment`), so a rule can retype a local by what it can hold.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -286,6 +288,8 @@ pub struct Guard {
     pub unlooped: bool,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
+    /// `every_assignment`: how the value of each assignment of the locals `group` names must read (`every_assignment`).
+    pub assigned_like: Option<String>,
     /// `set_before_next_read`: `never_read_after`, and round every loop the site stands in (`set_before_next_read`).
     pub unread_round: bool,
     /// Not a guard a rule writes: every site of a rule with `children.nested` carries it. It always holds, and a match of
@@ -1822,6 +1826,49 @@ fn symbol_at(code: &[char], symbol: &[char], base: &[char], offset: &[char]) -> 
     at == from + if negative { -value } else { value } && word.search(code, 0).is_none()
 }
 
+/// `every_assignment`: each local of `names` (one name, or a declaration's `a, b`) gets its value in the body only from
+/// plain assignments whose value reads, all of it, as `wanted`, and from at least one. A local that is stepped, assigned
+/// with an operator, or has its address taken can hold something else, and so can one assigned inside an expression,
+/// whose value is read up to the statement's end and then does not read as `wanted`. So a rule can retype a local by
+/// what it can hold: a halfword local that only ever takes halfword members is the same number as a word.
+fn every_assignment(part: &View, names: &[char], wanted: &str) -> bool {
+    let body = slice(&part.clean, part.opening, part.end);
+    let Ok(wanted) = Regex::new(&cs(&expand(&format!(r"(?:{wanted})\Z"))), 0) else { return false };
+    let mut seen = 0;
+    for name in names.split(|&c| c == ',').map(strip) {
+        if name.is_empty() || !name.iter().all(|c| c.is_alphanumeric() || *c == '_') {
+            return false;
+        }
+        seen += 1;
+        let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){}(?!\w)", escape(name).iter().collect::<String>()))], 0);
+        let mut assigned = 0;
+        for m in finditer(&word, body, 0, body.len()) {
+            let (before, after) = (strip(&body[..m[0].unwrap()]), strip(&body[m[1].unwrap()..]));
+            let starts = |text: &str| after.starts_with(&cs(text)[..]);
+            let ends = |text: &str| before.ends_with(&cs(text)[..]);
+            // `&v`, but not `a & v` or `a && v` (after a `)` it may be a cast's operand: taken for an address)
+            let address = ends("&") && !ends("&&") && !before[..before.len() - 1].iter().rev().find(|c| !crate::scan::py_isspace(**c)).is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | ']'));
+            if address || starts("++") || starts("--") || ends("++") || ends("--") {
+                return false;
+            }
+            if ["+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="].iter().any(|op| starts(op)) {
+                return false;
+            }
+            if starts("=") && !starts("==") {
+                let value = strip(after[1..].split(|&c| c == ';').next().unwrap_or(&[]));
+                if wanted.match_at(value, 0).is_none() {
+                    return false;
+                }
+                assigned += 1;
+            }
+        }
+        if assigned == 0 {
+            return false;
+        }
+    }
+    seen > 0
+}
+
 /// `only_assigned`: the body declares the local `name` (not `volatile`, `static` or `extern`) and every other mention
 /// is the target of a plain assignment statement, so the value is never read.
 fn only_assigned(part: &View, name: &[char]) -> bool {
@@ -2444,6 +2491,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if let Some(plus) = g.apart {
                     let than = g.others.first().map_or(&[][..], |o| strip(group_text(&code_text, &hit, names, o).unwrap_or(&[])));
                     literal(value).zip(literal(than)).is_some_and(|(a, b)| b.checked_add(plus) == Some(a))
+                } else if let Some(wanted) = &g.assigned_like {
+                    every_assignment(&part, value, wanted)
                 } else if g.assigned_only {
                     only_assigned(&part, value)
                 } else if g.unread {
