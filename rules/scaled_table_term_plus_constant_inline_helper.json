@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "scaled_table_term_plus_constant_inline_helper",
+  "description": "A scaled table entry plus a constant, then added to a member, in a compare: `T[p->i] * K + C + p->f >= N`. The compiler folds C into the member; the target adds it to the product (`sll; addu; addiu 1; lh; addu`). A `static inline` helper returning `T[p->i] * K + C` keeps the constant on the product. Case: an N64 puzzle game (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 1785 -> about 430 with every compare wrapped, 0 with another family's reassociation after.",
+  "families": ["scaled_table_term_plus_constant_inline_helper", "scaled_table_term_plus_constant_inline_helper_one"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.\\]>)*/+-] )(?P<table>@IDENT@)\\[(?P<p>@IDENT@)->(?P<m>@IDENT@)\\][ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<c>0x[0-9A-Fa-f]+|\\d+)(?=[ \\t]*\\+[ \\t]*@IDENT@->@IDENT@[ \\t]*(?:>=|<=|==|!=|>(?!>)|<(?!<)))",
+      "where": [
+        {"declared_as": {"group": "p", "type": "(?P<type>[A-Za-z_]\\w* \\*)"}}
+      ],
+      "replace": "{table}_{m}_times_{k}_plus_{c}({p})",
+      "declare_above": "static inline s32 {table}_{m}_times_{k}_plus_{c}({type_of:type}p) { return {table}[p->{m}] * {k} + {c}; };"
+    }
+  ],
+  "children": {
+    "all": "scaled_table_term_plus_constant_inline_helper",
+    "each": {"family": "scaled_table_term_plus_constant_inline_helper_one", "when_sites_over": 1, "max": 8}
+  }
+}
