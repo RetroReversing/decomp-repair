@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "word_array_constant_elements_as_address_externs",
+  "description": "A global word array `extern s32 D_800E4444[9];` that the function reads at constant subscripts, and walks one run of in a counted loop (`for (i = 0; i < 3; i++) g(D_800E4444[i + 2]);`), split into what the linker sees: each constant element outside the run as a scalar extern named by its own address (`D_800E4444[5]` -> `D_800E4458`), and the run as an array at its own address (`extern s32 D_800E444C[3];`, `D_800E444C[i]` in the loop and `D_800E444C[0]`..`[2]` at the constant subscripts). As one array GCC's cse and loop passes share one base register between many elements; as separate symbols each use builds its own address, and only the run keeps a register. The array's own declaration goes. Word elements only (the address steps by 4). Case: a 740-instruction N64 function, KMC GCC 2.7.2 -O2: 4846 -> 0.",
+  "families": [
+    "word_array_constant_elements_as_address_externs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "(?P<head>\\bfor\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<cnt>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i))\\s*\\)\\s*\\{[^{}]*?)(?<![\\w.>])(?P<sym>D_(?P<a>[0-9A-F]{8}))\\[\\s*(?P=i)\\s*\\+\\s*(?P<f>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<ty>s32|u32|int|unsigned int|f32|float|\\w+ \\*) \\[\\w*\\]"
+          }
+        }
+      ],
+      "declare_above": "extern {type_of:ty} D_{=hex(a) + f * 4:08X}[{cnt}];",
+      "replace": "{head}D_{=hex(a) + f * 4:08X}[{i}]"
+    },
+    {
+      "match": "(?<![\\w.>])D_@SAME:a@\\[\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\]",
+      "where": [
+        {
+          "number_holds": "k >= {same:f} && k < {same:f} + {same:cnt}"
+        }
+      ],
+      "replace": "D_{=hex({same:a}) + {same:f} * 4:08X}[{=k - {same:f}}]"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_@SAME:a@)\\[\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\]",
+      "where": [
+        {
+          "number_holds": "k < {same:f}"
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<ty>s32|u32|int|unsigned int|f32|float|\\w+ \\*) \\[\\w*\\]"
+          }
+        }
+      ],
+      "declare_above": "extern {type_of:ty} D_{=hex({same:a}) + k * 4:08X};",
+      "replace": "D_{=hex({same:a}) + k * 4:08X}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_@SAME:a@)\\[\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\]",
+      "where": [
+        {
+          "number_holds": "k >= {same:f} + {same:cnt}"
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<ty>s32|u32|int|unsigned int|f32|float|\\w+ \\*) \\[\\w*\\]"
+          }
+        }
+      ],
+      "declare_above": "extern {type_of:ty} D_{=hex({same:a}) + k * 4:08X};",
+      "replace": "D_{=hex({same:a}) + k * 4:08X}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^[ \\t]*extern[ \\t]+[\\w \\t*]+?\\bD_@SAME:a@[ \\t]*\\[\\w*\\][ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "word_array_constant_elements_as_address_externs"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "constant_entries_before_counted_loop_share_its_counter",
+  "description": "A record table filled by hand-written entries at constant subscripts 0..N-1 and then by a counted loop that carries on from N, written through the loop's one counter as the source had it: `T[0].a = ..; T[0].b = ..; T[1].a = ..; for (i = 2; i < K; i++) { T[i].a = ..; }` becomes `i = 0; T[i].a = ..; T[i].b = ..; i++; T[i].a = ..; i++; for (; i < K; i++) { T[i].a = ..; }`. With constant subscripts GCC addresses the later entries by offsets from the first and shares constants between them; through the counter each entry is addressed as the loop's are. All entries go together (one alone is worse). Case: an N64 function, SN64 GCC 2.8.1 -O2: 3850 -> 380, and loop_else_break takes that to 0.",
+  "families": [
+    "constant_entries_before_counted_loop_share_its_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?P<rest>[^{}\\n]*\\{\\s*)(?P<t>@IDENT@)\\[[ \\t]*(?P=i)[ \\t]*\\]",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "number_holds": "n > 0"
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{t}\\[[ \\t]*0[xX]?0*[ \\t]*\\](?:\\.|->)[^;{}\\n]*;"
+          }
+        }
+      ],
+      "replace": "{lead}for (;{rest}{t}[{i}]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tt>@SAME:t@)\\[[ \\t]*(?P<k>0[xX]?0*)[ \\t]*\\](?P<rest>(?:\\.|->)[^;{}\\n]*;)(?=[ \\t]*\\n[ \\t]*@SAME:t@\\[[ \\t]*0[xX]?0*[ \\t]*\\])",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){tt}\\["
+          }
+        }
+      ],
+      "replace": "{lead}{same:i} = 0;\n{lead}{tt}[{same:i}]{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tt>@SAME:t@)\\[[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\](?P<rest>(?:\\.|->)[^;{}\\n]*;)(?=[ \\t]*\\n[ \\t]*@SAME:t@\\[[ \\t]*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\])",
+      "where": [
+        {
+          "number_holds": "k2 == k + 1 && k2 < {same:n}"
+        }
+      ],
+      "replace": "{lead}{tt}[{same:i}]{rest}\n{lead}{same:i}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tt>@SAME:t@)\\[[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\](?P<rest>(?:\\.|->)[^;{}\\n]*;)(?=[ \\t]*\\n[ \\t]*for[ \\t]*\\([ \\t]*@SAME:i@[ \\t]*=)",
+      "where": [
+        {
+          "number_holds": "k + 1 == {same:n}"
+        }
+      ],
+      "replace": "{lead}{tt}[{same:i}]{rest}\n{lead}{same:i}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tt>@SAME:t@)\\[[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\](?P<rest>(?:\\.|->)[^;{}\\n]*;)(?=[ \\t]*\\n[ \\t]*@SAME:t@\\[[ \\t]*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\])",
+      "where": [
+        {
+          "number_holds": "k2 == k && k < {same:n}"
+        }
+      ],
+      "replace": "{lead}{tt}[{same:i}]{rest}"
+    }
+  ],
+  "children": {
+    "all": "constant_entries_before_counted_loop_share_its_counter",
+    "require_all_sites": true
+  }
+}
