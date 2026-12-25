@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_nested_tests_do_while_break",
+  "description": "m2c's loop with two conditions to go on, left as a label and nested tests around the backward goto, `loop_1: BODY if (a) { if (b) { goto loop_1; } }`, written as the do/while it is with the first test as a break: `do { BODY if (!(a)) break; } while (b);`. Only a structured loop gets GCC's loop notes, so the loop's invariants are hoisted and its counter is strength-reduced as in the target. The body has no `break`, `continue` or other use of the label, and nothing before the label mentions it. Case: a 66-instruction N64 pin-animation catch-up loop (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), m2c's draft after frame_double_compared_as_word_array_element 1055 -> 605, which counter_temp_preincrement takes to 20.",
+  "families": [
+    "m2c_goto_loop_nested_tests_do_while_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>loop_\\w+):[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|(?P=l))\\b)[^{}])*?)^(?P<i>[ \\t]*)if \\((?P<c1>[^;{}\\n]+)\\) \\{\\n[ \\t]*if \\((?P<c2>[^;{}\\n]+)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*\\}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{l}\\b"
+          }
+        }
+      ],
+      "replace": "{i}do {\n{b}{i}    if (!({c1})) break;\n{i}} while ({c2});"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_nested_tests_do_while_break"
+  }
+}
