@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "strided_table_read_as_record_member",
+  "description": "In a loop, `D_X[i * N]` of a u16 array is a member of a record of that stride, declared four bytes before it. A bare symbol's address is hoisted out of the loop into a saved register; a member at an offset is not. KMC GCC 2.7.2 -O2, an N64 racing game's race setup: 763 -> 0.",
+  "families": [
+    "strided_table_read_as_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<s>D_(?P<a>[0-9A-F]{8}))\\[(?P<g>@IDENT@) \\* (?P<n>0x[0-9A-F]+)\\]",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "u16 \\[\\]"
+          }
+        }
+      ],
+      "declare_above": "extern struct { u8 pad0[4]; u16 value; u8 pad6[{n} * 2 - 6]; } D_{=hex(a) - 4:08X}[];",
+      "replace": "D_{=hex(a) - 4:08X}[{g}].value"
+    }
+  ],
+  "children": {
+    "all": "strided_table_read_as_record_member"
+  }
+}

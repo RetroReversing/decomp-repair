@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "flat_row_pointer_stepped_to_selected_row",
+  "description": "`row = T[0]; if (c) { row = T[k]; }` over a two-dimensional table steps the pointer it already has, `row += (k) * COLUMNS;`, so the table's address is not made twice. KMC GCC 2.7.2 -O2, an N64 racing game's slot setup: 3964 -> 3754.",
+  "families": [
+    "flat_row_pointer_stepped_to_selected_row",
+    "flat_row_pointer_stepped_to_selected_row_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<t>@IDENT@)\\[0\\];\\n(?P<if>[ \\t]*if \\([^{}\\n]*\\) \\{\\s*)(?P=r) = (?P=t)\\[(?P<k>[^\\[\\];{}]*)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\[\\w*\\]\\[(?P<n>\\w+)\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{r} = {t}[0];\n{if}{r} += ({k}) * {type_of:n};"
+    }
+  ],
+  "children": {
+    "all": "flat_row_pointer_stepped_to_selected_row",
+    "each": {
+      "family": "flat_row_pointer_stepped_to_selected_row_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
