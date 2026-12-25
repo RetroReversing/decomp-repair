@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "global_record_after_one_element",
+  "description": "A global record the target reaches from one record earlier: it builds `&D_X` for the calls (`addiu $s1, $v0, %lo(D_X)`), then `addiu $a2, $s1, -sizeof` and reads the members at size + offset from that base. The record is element 1 of an array that starts one record before the symbol: `extern R D_X;` `&D_X` `D_X.m` become `extern R D_<X - size>[];` `&D_<X - size>[1]` `D_<X - size>[1].m`. `(D_X - 1)[1].m` on an array folds back to D_X (SN GCC 2.8.1, 1220 -> 0).",
+  "families": [
+    "global_record_after_one_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^extern (?P<t>@IDENT@) (?P<sym>@IDENT@);",
+      "where": [
+        {
+          "size_of": {
+            "group": "sym",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "addiu (?P<base>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\n[\\s\\S]*?addiu \\$\\w+, (?P=base), -0x{=n:X}(?!\\w)"
+        }
+      ],
+      "replace": "extern {t} D_{=address(sym) - n:08X}[];",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])(?P<sym>@SAME:sym@)\\b",
+      "where": [
+        {
+          "size_of": {
+            "group": "sym",
+            "as": "n"
+          }
+        }
+      ],
+      "replace": "D_{=address(sym) - n:08X}[1]"
+    }
+  ],
+  "children": {
+    "all": "global_record_after_one_element"
+  }
+}
