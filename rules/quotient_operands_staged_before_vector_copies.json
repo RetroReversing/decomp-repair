@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "quotient_operands_staged_before_vector_copies",
+  "description": "`rate = p->hull->motion->length / (2.0f * p->body->speed);` standing before two stack vec2 copies (`a[0] = ..; a[1] = ..; c[0] = ..; c[1] = ..;`), written as the source the target's order shows: the pointer operand and the divisor loaded into locals of their own before the copies (`__operand_motion = p->hull->motion; __divisor_speed = p->body->speed;`) and the division sunk to between the last two stores. GCC then loads both operands above the stack stores and divides after the third, where the draft's one statement loads and divides at once. The locals take the members' own types, read through the chain of records (`member_declared_as` with a chain as its base), so a release before chains makes no child. All parts are needed together: only one local 415 or 510. Case: an N64 function, KMC GCC 2.7.2 -O2 -g: 595 -> 0.",
+  "families": [
+    "quotient_operands_staged_before_vector_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<pa>[A-Za-z_][\\w>-]*)->(?P<ma>@IDENT@)->(?P<fa>@IDENT@)[ \\t]*/[ \\t]*\\([ \\t]*(?P<k>[0-9.]+f?)[ \\t]*\\*[ \\t]*(?P<pb>[A-Za-z_][\\w>-]*)->(?P<mb>@IDENT@)[ \\t]*\\);[ \\t]*\\n(?P<mid>[ \\t]*@IDENT@\\[\\d+\\][ \\t]*=[ \\t]*[^;{}\\n=]+;[ \\t]*\\n[ \\t]*@IDENT@\\[\\d+\\][ \\t]*=[ \\t]*[^;{}\\n=]+;[ \\t]*\\n[ \\t]*@IDENT@\\[\\d+\\][ \\t]*=[ \\t]*[^;{}\\n=]+;[ \\t]*\\n)(?P<last>[ \\t]*@IDENT@\\[\\d+\\][ \\t]*=[ \\t]*[^;{}\\n=]+;[ \\t]*\\n)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "pa",
+            "member": "ma",
+            "type": "(?P<ta>\\w+ \\*)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "pb",
+            "member": "mb",
+            "type": "(?P<tb>f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b__(?:operand_{ma}|divisor_{mb})\\b"
+          }
+        }
+      ],
+      "declare": "{type_of:ta}__operand_{ma}; {type_of:tb} __divisor_{mb};",
+      "replace": "{lead}__operand_{ma} = {pa}->{ma};\n{lead}__divisor_{mb} = {pb}->{mb};\n{mid}{lead}{r} = __operand_{ma}->{fa} / ({k} * __divisor_{mb});\n{last}"
+    }
+  ],
+  "children": {
+    "all": "quotient_operands_staged_before_vector_copies"
+  }
+}

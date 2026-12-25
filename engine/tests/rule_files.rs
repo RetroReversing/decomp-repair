@@ -464,6 +464,38 @@ fn offset_of_member_lends_the_bytes_a_member_starts_at() {
     refused(&guard(r#"{"base": "v", "member": "v", "as": "k", "more": 1}"#), "\"offset_of_member\" is");
 }
 
+// `member_declared_as` with a chain of members as its base: the record the last of them is or points at
+#[test]
+fn member_declared_as_follows_a_chain_of_members() {
+    let rule = with_sites(r#"{"match": "\\bR\\((?P<b>[\\w.> -]+), (?P<m>\\w+)\\);", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "(?P<t>f32|\\w+ \\*)"}}], "replace": "ok({type_of:t});"}"#);
+    let run = |call: &str| {
+        let source = format!("typedef struct {{ u8 pad[0x3C]; f32 length; }} Motion;\ntypedef struct {{ Motion *motion; Motion own; s32 n; }} Hull;\ntypedef struct {{ Hull *hull; Hull **far; }} Craft;\nextern Craft *craft;\nvoid f(Craft one) {{\n    {call}\n}}\n");
+        only_child(&rule, &source, "").map(|c| c.rsplit_once("{\n    ").unwrap().1.strip_suffix("\n}\n").unwrap().to_string())
+    };
+    assert_eq!(run("R(craft, hull);").unwrap(), "ok(Hull *);");
+    assert_eq!(run("R(craft->hull, motion);").unwrap(), "ok(Motion *);");
+    assert_eq!(run("R(craft->hull->motion, length);").unwrap(), "ok(f32);");
+    assert_eq!(run("R(one.hull->own, length);").unwrap(), "ok(f32);");
+    assert_eq!(run("R(craft -> hull, motion);").unwrap(), "ok(Motion *);");
+    // a link that is no record (an integer, a pointer to a pointer), one the record lacks, a type that reads otherwise
+    assert!(run("R(craft->hull->n, length);").is_none() && run("R(craft->far, motion);").is_none() && run("R(craft->gone, motion);").is_none());
+    assert!(run("R(craft->hull, n);").is_none() && run("R(gone->hull, motion);").is_none());
+}
+
+#[test]
+fn a_quotients_operands_are_staged_before_the_vector_copies() {
+    let rule = shipped("quotient_operands_staged_before_vector_copies");
+    let asm = "glabel f\n/* 0 80001000 46020003 */  div.s      $f0, $f0, $f2\nendlabel f\n";
+    let source = "typedef struct { u8 pad0[0x3C]; f32 length; } Motion;\ntypedef struct { f32 x; f32 speed; f32 z; } Body;\ntypedef struct { Motion *motion; } Hull;\ntypedef struct { Hull *hull; Body *body; } Craft;\nextern Craft *D;\nf32 f(void) {\n    f32 a[2];\n    f32 c[2];\n    f32 rate;\n\n    rate = D->hull->motion->length / (2.0f * D->body->speed);\n    a[0] = D->body->x;\n    a[1] = D->body->z;\n    c[0] = D->body->x;\n    c[1] = D->body->z;\n    return rate + g(a, c);\n}\n";
+    let child = only_child(&rule, source, asm).unwrap();
+    assert!(child.ends_with("    f32 rate;\n\n    Motion *__operand_motion; f32 __divisor_speed;\n    __operand_motion = D->hull->motion;\n    __divisor_speed = D->body->speed;\n    a[0] = D->body->x;\n    a[1] = D->body->z;\n    c[0] = D->body->x;\n    rate = __operand_motion->length / (2.0f * __divisor_speed);\n    c[1] = D->body->z;\n    return rate + g(a, c);\n}\n"), "{child}");
+    // done already, three stores only, a divisor that is no float, a target that never divides: no child
+    assert!(only_child(&rule, &child, asm).is_none());
+    assert!(only_child(&rule, &source.replace("    c[1] = D->body->z;\n", ""), asm).is_none());
+    assert!(only_child(&rule, &source.replace("f32 speed", "s32 speed"), asm).is_none());
+    assert!(only_child(&rule, source, ASM).is_none());
+}
+
 // `{=expression}` in `asm_matches`: the target names a symbol whose address the site works out
 #[test]
 fn asm_matches_takes_a_number_worked_out_from_the_site() {

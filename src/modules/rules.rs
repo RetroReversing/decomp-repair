@@ -49,6 +49,7 @@
 //! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
 //! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
 //! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
+//! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -1240,14 +1241,25 @@ pub fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
 
 /// `member_declared_as`: whether the record that `base` points at (or is) declares `member` with a type that reads as
 /// `wanted`. `None` when the record's definition is in neither the file nor its header, or declares no such member itself.
+/// `base` is a variable, or a variable followed by members (`craft->hull`, `o.body`): the record the last of them is or
+/// points at, each one looked up in the record before it.
 fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], wanted: &str) -> Option<Vec<(String, Text)>> {
     if base.is_empty() || member.is_empty() {
         return None;
     }
+    // `v->a->b` or `v.a`: a chain of members, each a record or a pointer to one, is the record its last member is
+    let spaceless: Text = base.iter().copied().filter(|c| !c.is_whitespace()).collect();
+    let chain = re(r"^([A-Za-z_]\w*)((?:(?:->|\.)[A-Za-z_]\w*)*)\Z").search(&spaceless, 0)?;
+    let (base, links) = (&spaceless[chain[2]?..chain[3]?], &spaceless[chain[4]?..chain[5]?]);
     let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
     // `R *` or `struct R`: one record, not an array of them or a pointer to a pointer
-    let owner = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec())?;
-    reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member).or_else(|| bit_field(text, &owner, member)))?)
+    let record = |reads: &str| re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(reads), 0).map(|m| cs(reads)[m[2].unwrap()..m[3].unwrap()].to_vec());
+    let texts = [clean.to_vec(), blank(header)];
+    let mut owner = record(&owner)?;
+    for link in re(r"[A-Za-z_]\w*").find_all(links) {
+        owner = record(&texts.iter().find_map(|text| record_member(text, &owner, &links[link[0]?..link[1]?]))?)?;
+    }
+    reads_as(wanted, &texts.iter().find_map(|text| record_member(text, &owner, member).or_else(|| bit_field(text, &owner, member)))?)
 }
 
 /// How `member_declared_as` reads a bit-field: `u8 : 1 at 0x28 bit 5 mask 0x20`, its unit's type, its width, and (when the record's
