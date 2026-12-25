@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "halfword_row_cursor_one_element_rows",
+  "description": "KMC GCC 2.7.2: a halfword cursor set to a table's row (`{ s32 __add_a = ((s32) (a << 0x10) >> 0xF); s32 __add_b = &T; t = __add_b + __add_a; } p = t;`, the fence narrow_shift_table_index leaves) and stepped one element beside a counter that starts at 0 (`i += 1; *p = f(...); (s8 *)p += 2;`) written as the table itself, of one-element rows, indexed by the counter at the store, with the counter's step after it (`T[(s16) a][i] = f(...); i += 1;`, `extern s16 T[][1];`). The cursor form expands the row address before the loop's hoisted invariants (extension, scale, base, sum); the subscript at the store expands it among them as the target does. The declaration has to change: a cast to `s16 (*)[1]` scores worse and a block-scope extern conflicts. Case: a 46-instruction N64 name formatter, 360 -> 0. The stored value must not read the counter, and no other use of the cursor may be left.",
+  "families": [
+    "halfword_row_cursor_one_element_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<et>s16|u16)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n",
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*\\{[ \\t]*s32 __add_a = \\(\\(s32\\) \\((?P<a>@IDENT@) << 0x10\\) >> 0xF\\);[ \\t]*s32 __add_b = &(?P<t>@IDENT@);[ \\t]*(?P<tmp>@IDENT@) = __add_b \\+ __add_a;[ \\t]*\\}[ \\t]*\\n[ \\t]*@SAME:p@[ \\t]*=[ \\t]*(?P=tmp);[ \\t]*\\n",
+      "replace": "",
+      "drop_unused": [
+        "tmp"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*(?:\\+= 1|\\+\\+);[ \\t]*\\n[ \\t]*\\*@SAME:p@[ \\t]*=[ \\t]*(?P<e>[^;{}]+);[ \\t]*\\n[ \\t]*(?:\\(s8 \\*\\)[ \\t]*@SAME:p@ \\+= 2|@SAME:p@ \\+= 1|@SAME:p@\\+\\+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{i}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i}[ \\t]*=[ \\t]*0;"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{same:t}[(s16) {same:a}][{i}] = {e};\n{lead}{i} += 1;",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+@IDENT@[ \\t]+@SAME:t@(?:\\[\\])?[ \\t]*;",
+      "replace": "extern {same:et} {same:t}[][1];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "halfword_row_cursor_one_element_rows",
+    "require_all_sites": true
+  }
+}
