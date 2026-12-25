@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "guard_return_one_negated_value_nested",
+  "description": "`if (x != K) return 1; return (A || B) == 0;` (or `return !(A || B);`) written as the nested tests it was, `if (x == K) { if (A || B) { return 0; } } return 1;`. The instructions are the same either way (GCC still makes the negated value with `sltiu`), but with one shared `return 1` the result register is set to 1 before the compare, so `$v0` is taken and the block's own values (a zero-extended narrow parameter, the compared constant) move one register on: target `andi $a0, $a0, 0xffff; addiu $v1, $zero, K; bne $a0, $v1`, ours `andi $v1, $a0, 0xffff; addiu $v0, $zero, K; bnel $v1, $v0`; it also changes which delay slots reorg fills in the arms before it. SN GCC 2.7.2 -G0 -mips3 -O1, a 123-instruction id predicate: 1685 -> 0. The ternary form scored 1745, `x != K || !(..)` 3435, an inner switch and if/else returns 1685.",
+  "families": [
+    "guard_return_one_negated_value_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>[^;{}()\\n!=]+?)\\s*!=\\s*(?P<k>[^;{}()\\n!=]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+1\\s*;\\s*\\}|return\\s+1\\s*;)\\s*\\n[ \\t]*return\\s*\\(\\s*(?P<e>[^;{}()\\n]+?)\\s*\\)\\s*==\\s*0\\s*;",
+      "replace": "{lead}if ({x} == {k}) {\n{lead}    if ({e:strip}) {\n{lead}        return 0;\n{lead}    }\n{lead}}\n{lead}return 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>[^;{}()\\n!=]+?)\\s*!=\\s*(?P<k>[^;{}()\\n!=]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+1\\s*;\\s*\\}|return\\s+1\\s*;)\\s*\\n[ \\t]*return\\s*!\\s*\\(\\s*(?P<e>[^;{}()\\n]+?)\\s*\\)\\s*;",
+      "replace": "{lead}if ({x} == {k}) {\n{lead}    if ({e:strip}) {\n{lead}        return 0;\n{lead}    }\n{lead}}\n{lead}return 1;"
+    }
+  ],
+  "children": {
+    "all": "guard_return_one_negated_value_nested"
+  }
+}
