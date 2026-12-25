@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_work_ram_thunk_call_long_call",
-  "description": "A call m2c drafted to libgcc's `_call_via_rN` thunk (`sub_X(8, 0x15, 0xF, s)`) where the target loads a fixed work-RAM address into rN just before (`ldr r4, =0x03000394; bl sub_X`): a function the game runs from RAM, declared `extern s32 D_03000394() __attribute__((long_call));` and called by name. GCC 2.96 loads a long call's address after the arguments, where a cast of the literal address loads it before them, and a callee that returns a value makes the last call's r0 argument come last; a void one does not. A GBA cartridge's text drawers (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): with the globals as symbols too, functions of 98 and 130 instructions are exact. The app spells a thunk by its register (`_call_via_r8`), when the pointer was not loaded just before the call, as one hoisted out of a loop: then that register's own load is the address, however many calls lie between. For a bare `sub_X`, an address handed on as an argument first (`adds r0, r4, #0`) is data, not the callee. The draft's own prototype of the thunk becomes the function's, so two work-RAM functions in one body are both declared.",
+  "description": "A call m2c drafted to libgcc's `_call_via_rN` thunk (`sub_X(8, 0x15, 0xF, s)`) where the target loads a fixed work-RAM address into rN just before (`ldr r4, =0x03000394; bl sub_X`): a function the game runs from RAM, declared `extern s32 D_03000394() __attribute__((long_call));` and called by name. GCC 2.96 loads a long call's address after the arguments, where a cast of the literal address loads it before them, and a callee that returns a value makes the last call's r0 argument come last; a void one does not. A GBA cartridge's text drawers (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): with the globals as symbols too, functions of 98 and 130 instructions are exact. The app spells a thunk by its register (`_call_via_r8`), when the pointer was not loaded just before the call, as one hoisted out of a loop: then that register's own load is the address, however many calls lie between. For a bare `sub_X`, an address handed on as an argument first (`adds r0, r4, #0`) is data, not the callee. The draft's own prototype of the thunk becomes the function's, so two work-RAM functions in one body are both declared. Nor is the first plain call after the load the callee when the listing goes on to name a call through that register (`ldr r7, =0x03000394` above a loop, `bl sub_X`, .., `bl _call_via_r7`).",
   "families": [
     "thumb_work_ram_thunk_call_long_call"
   ],
@@ -51,7 +51,7 @@
       "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})(?P<args>@PARENS@)",
       "where": [
         {
-          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[,]|\\[(?!(?P=r)\\b)|,(?! (?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl (?P<callee>{call})$"
+          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[,]|\\[(?!(?P=r)\\b)|,(?! (?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl (?P<callee>{call})$(?![\\s\\S]*\\nbl _call_via_(?P=r))"
         }
       ],
       "replace": "D_{asm:fn}{args}"
@@ -93,7 +93,7 @@
       "match": "^(?P<ret>(?:extern[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)(?P<call>sub_[0-9A-F]{8})(?P<args>\\([^;{}()]*\\))[ \\t]*;",
       "where": [
         {
-          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[,]|\\[(?!(?P=r)\\b)|,(?! (?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl (?P<callee>{call})$"
+          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[,]|\\[(?!(?P=r)\\b)|,(?! (?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl (?P<callee>{call})$(?![\\s\\S]*\\nbl _call_via_(?P=r))"
         }
       ],
       "replace": "{ret}D_{asm:fn}{args} __attribute__((long_call));",
