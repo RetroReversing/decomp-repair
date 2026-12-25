@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_float_spill_copies_all_named_by_slot",
-  "description": "Every float local m2c keeps under two names, the register's (`var_ft4`, `temp_ft5`) and the frame slot the target saves it in (`spB0 = var_ft4;`), renamed to its slot in one child, as m2c_float_spill_copy_named_by_slot does one at a time. The copies can pay only together: on a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) the four of them, one after the other from 3118, scored 3127, 3118, 3127, then 127, so no search kept the first three. A local copied to one slot several times counts once; one copied to two slots, or a slot that holds anything else, is left.",
+  "description": "Every float local m2c keeps under two names, the register's (`var_ft4`, `temp_ft5`) and the frame slot the target saves it in (`spB0 = var_ft4;`), renamed to its slot in one child, as m2c_float_spill_copy_named_by_slot does one at a time. The copies can pay only together: on a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) the four of them, one after the other from 3118, scored 3127, 3118, 3127, then 127, so no search kept the first three. A local copied to one slot several times counts once; one copied to two slots, or a slot that holds anything else, is left. The slot read back into the register's name, before the save too (an arm that leaves the value alone, `else if (c) { var_fa1 = sp84; }`), goes with the copies: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without the widening the chain ends at 295.",
   "families": [
     "m2c_float_spill_copies_all_named_by_slot"
   ],
@@ -24,7 +24,7 @@
       "where": [
         {
           "body_before": {
-            "lacks": "(?<!f32 )\\b{s}\\b(?! = {v};)"
+            "lacks": "(?<!f32 )(?<!{v} = )\\b{s}\\b(?! = {v};)"
           }
         },
         {
@@ -42,6 +42,12 @@
         {
           "region": "body",
           "match": "^[ \\t]*{s} = {v};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "^[ \\t]*{v} = {s};[ \\t]*\\n",
           "replace": "",
           "optional": true
         },

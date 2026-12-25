@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_word_table_float_record_elements",
+  "description": "A table of records behind a word global, which m2c reaches by a byte offset it keeps in a local, `t = i * 0xB4; p = t + G; .. M2C_FIELD((G + t), f32 *, 0x74)`: the global points at records, `p = &G[i]` and `G[i].f[0x1D]`, and the offset has no name. IDO -O2 loads the global before the spilled offset for a subscript and after it for a sum of words, and a declared offset takes a frame home. The record is given as its floats, so it is taken only when every field read off the element is an `f32`; a dereferenced cast on the element's address does not give the target's order, a member does. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 128.",
+  "families": [
+    "m2c_word_table_float_record_elements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>(?:temp_|sp)\\w+) = \\(?(?P<i>@IDENT@)\\)? \\* (?P<k>0x[0-9A-F]*[048C]);\\n",
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?P<l>^[ \\t]*(?P<p>@IDENT@) = )@SAME:t@ \\+ (?P<g>@IDENT@);",
+      "replace": "{l}(u8 *) &{g}[{same:i}];",
+      "required": true
+    },
+    {
+      "match": "M2C_FIELD\\(\\(@SAME:g@ \\+ @SAME:t@\\), f32 \\*, (?P<o>0x[0-9A-F]*[048C])\\)",
+      "replace": "{same:g}[{same:i}].f[{=hex(o) / 4}]",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[ \\t]*)extern s32 @SAME:g@;",
+      "replace": "{e}typedef struct { f32 f[{same:k} / 4]; } __FloatRec_{same:g};\n{e}extern __FloatRec_{same:g} *{same:g};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_word_table_float_record_elements",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_table_row_address_every_use",
+  "description": "The address of a table's row that m2c names once, `t = (i * 0x50) + T;`, for member reads and a call's argument, written at every use, `M2C_FIELD(((i * 0x50) + T), f32 *, 0x40) .. f(x, ((i * 0x50) + T));`, and the local dropped. IDO -O2 shares the address itself; the local has a home in the frame although it is never stored. Only where the row is read and then passed to a call as its last use: not where m2c also gives it a spill slot (`sp24 = t;`) or writes through it. m2c_ido_unnamed_temps_frame_fold takes the sum with the base first and only member reads. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 88.",
+  "families": [
+    "m2c_table_row_address_every_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>\\((?P<i>@IDENT@) \\* 0x[0-9A-F]+\\) \\+ (?:\\(u8 \\*\\) )?&?(?P<g>[A-Za-z]\\w*));\\n(?=[\\s\\S]*M2C_FIELD\\((?P=t), )(?=[\\s\\S]*\\b\\w+\\([^;\\n]*\\b(?P=t)\\);\\n(?![\\s\\S]*\\b(?P=t)\\b))(?![\\s\\S]*\\bsp\\w+ = (?P=t);)(?![\\s\\S]*M2C_FIELD\\((?P=t), [^\\n;]*\\) = )(?![\\s\\S]*\\b(?:(?P=t)|(?P=i)) [-+]?= )",
+      "replace": "",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{t} = "
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t}\\b",
+          "replace": "({e})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_table_row_address_every_use"
+  }
+}

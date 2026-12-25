@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_float_limit_members_read_in_place",
+  "description": "Two float members of a record that a value is tested against and then interpolated between, `t = p->far; if (t < d) { ..; return; } u = p->near; if (d <= u) { v = A; } else { v = B * (t - d) / (t - u); }`: m2c names each because the target keeps it in a register; written as the member at every read, the locals dropped. IDO -O2 shares the reads itself, and a declared local has a frame home. Only where no call and no store to that member stands before the last read; m2c_member_read_temps_inlined leaves a float that is also added to or taken from. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 39; six other drafts of the game: 12071 -> 10924, 6543 -> 6313, 25913 -> 24462, two unchanged, one 5 worse.",
+  "families": [
+    "m2c_float_limit_members_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) @IDENT@ \\+ \\w+\\)\\)->v);\\n(?=[ \\t]*if \\([^\\n]*\\b(?P=t)\\b)(?=[\\s\\S]*(?:[-+] (?P=t)\\b|\\b(?P=t) [-+] ))(?![\\s\\S]*^[ \\t]*(?P=e) = )(?![\\s\\S]*\\bsp\\w+ = (?P=t);)(?![\\s\\S]*?\\b(?!(?:M2C_FIELD|if|return|sizeof)\\b)[A-Za-z_]\\w*\\([^\\n]*\\n[\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{t} = "
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t}\\b",
+          "replace": "{e}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_limit_members_read_in_place"
+  }
+}
