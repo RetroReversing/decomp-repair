@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "or_mask_pair_fenced_split_other_half",
+  "description": "or_mask_pair_fenced_split on the other half of a double's word view: `a = u.w.lo & M1; b = u.w.lo & M2; u.w.lo = a | b;` is offered as the same split written on `u.w.hi` (and one on `.hi` on `.lo`), for a target that masks the other of the two words it moved out of the float registers (`mfc1`). A draft that picked the wrong half scores the same with the half swapped alone, and or_mask_pair_fenced_split keeps the half it finds, so neither step is taken; this is both in one child (SN GCC 2.8.1 -O2 -mfp32, a 12-instruction leaf: 510 -> 0).",
+  "families": [
+    "or_mask_pair_fenced_split_other_half"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 174,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<base>[A-Za-z_][A-Za-z0-9_.>-]*(?:\\.|->))lo\\s*&\\s*(?P<m1>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*(?P=base)lo\\s*&\\s*(?P<m2>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*;\\s*(?P=base)lo\\s*=\\s*(?:(?P=a)\\s*\\|\\s*(?P=b)|(?P=b)\\s*\\|\\s*(?P=a))\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {base}hi & {m2};\n{lead}do { {a} = {base}hi & {m1}; } while (0);\n{lead}{base}hi &= {m2};\n{lead}{base}hi |= {a};"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<base>[A-Za-z_][A-Za-z0-9_.>-]*(?:\\.|->))hi\\s*&\\s*(?P<m1>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*(?P=base)hi\\s*&\\s*(?P<m2>(?:0[xX][0-9a-fA-F]+|\\d+)[uUlL]*)\\s*;\\s*(?P=base)hi\\s*=\\s*(?:(?P=a)\\s*\\|\\s*(?P=b)|(?P=b)\\s*\\|\\s*(?P=a))\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {base}lo & {m2};\n{lead}do { {a} = {base}lo & {m1}; } while (0);\n{lead}{base}lo &= {m2};\n{lead}{base}lo |= {a};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "or_mask_pair_fenced_split_other_half",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
