@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_call_halves_low_mask_constant_first",
+  "description": "A call's word result stored as two halves, the low one kept in the same local for later: `r = f(..); p->hi = r >> 16; r &= 0xFFFF; p->lo = r;`, written with the raw result in a local of its own and the mask loaded first, `raw = f(..); p->hi = raw >> 16; r = 0xFFFF; p->lo = r &= raw;`. The kept half then lives in the constant's register and the second member's address is worked out between the constant's load and the `ands` (`ldr r4, =0xFFFF; movs r3, #0x96; lsls r3, #1; adds r2, r3; ands r4, r0; str r4, [r2]`), where `r &= 0xFFFF` keeps it in the result's register and sorts the address first. `lo = r & 0xFFFF; p->lo = lo;` and `p->lo = lo = r & 0xFFFF;` are both worse than the start (595 -> 880, 755); this order is exact. GCC 2.96 -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi: a 76-instruction menu item drawer of a GBA cheat cartridge and its twin 595 -> 0.",
+  "families": [
+    "thumb_call_halves_low_mask_constant_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    },
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\((?:(?!\\b(?P=r)\\b)[^;{}=])*\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<hi>(?:(?!\\b(?P=r)\\b)[^;{}=\\n])+?)[ \\t]*=[ \\t]*(?P=r)[ \\t]*>>[ \\t]*(?P<n>16|0x10)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=r)[ \\t]*(?:&=|=[ \\t]*(?P=r)[ \\t]*&)[ \\t]*(?P<k>0x[Ff]{4}[Uu]?|65535[Uu]?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>(?:(?!\\b(?P=r)\\b)[^;{}=\\n])+?)[ \\t]*=[ \\t]*(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?P<word>u32|s32|unsigned int|int|unsigned long|long)"
+          }
+        }
+      ],
+      "declare": "{type_of:word} __raw_{r};",
+      "replace": "{lead}__raw_{r} = {call};\n{lead}{hi} = __raw_{r} >> {n};\n{lead}{r} = {k};\n{lead}{lo} = {r} &= __raw_{r};"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_halves_low_mask_constant_first"
+  }
+}
