@@ -44,7 +44,7 @@
 //! WRAPPERS build the real `Rule` from the same fields. A pattern pyre cannot compile hands the call back (`None`).
 use super::csource::{blank, find, hidden, Hidden};
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{finditer, re, re_m, slice, Edit};
+use super::pattern_repairs::{close, finditer, re, re_m, slice, Edit};
 use super::wave3_m_util::strip;
 use super::{cs, escape};
 use crate::pyre::{Regex, MULTILINE};
@@ -511,7 +511,8 @@ struct RowRead {
 }
 
 /// `nearest`: the last match of `pattern` in `clean[opening..site]` that every path to the site has passed: no block it
-/// stands in closes before the site, and no label lies between. None when something it captured is assigned in between.
+/// stands in closes before the site, no case label lies between, and no label a `goto` can reach without passing the match.
+/// None when something it captured is assigned in between (or before a later `goto` back to such a label).
 pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Regex) -> Option<Vec<Option<usize>>> {
     let hit = finditer(pattern, clean, opening, site).pop()?;
     let (start, end) = (hit[0]?, hit[1]?);
@@ -523,8 +524,33 @@ pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Reg
             return None;
         }
     }
-    if re_m(r"\b(?:case|default)\b|^[ \t]*[A-Za-z_]\w*[ \t]*:(?!:)").search(between, 0).is_some() {
+    if re(r"\b(?:case|default)\b").search(between, 0).is_some() {
         return None;
+    }
+    // A label is passed when every `goto` to it comes after the capture, in the capture's own block: each path to the
+    // label has then been through the capture too (the label a call moved into both arms leaves above a loop's steps).
+    let mut reach = site;
+    let close_of = close(clean, opening, '{', '}').filter(|&e| e != 0).unwrap_or(clean.len());
+    for label in finditer(&re_m(r"^[ \t]*([A-Za-z_]\w*)[ \t]*:(?!:)"), between, 0, between.len()) {
+        let name: String = between[label[2]?..label[3]?].iter().collect();
+        let jumps = finditer(&re(&format!(r"\bgoto\s+{name}\s*;")), clean, opening, close_of);
+        if jumps.is_empty() {
+            return None;
+        }
+        for jump in jumps {
+            let at = jump[0]?;
+            if at < end {
+                return None;
+            }
+            let mut depth = 0i64;
+            for &c in &clean[end..at] {
+                depth += i64::from(c == '{') - i64::from(c == '}');
+                if depth < 0 {
+                    return None;
+                }
+            }
+            reach = reach.max(at);
+        }
     }
     let word = re(r"(?<![\w.>])[A-Za-z_]\w*");
     let captured = (1..hit.len() / 2).filter_map(|k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
@@ -540,7 +566,7 @@ pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Reg
     let assigned = |name: &[char]| {
         let n: String = escape(name).iter().collect();
         let write = format!(r"(?<![\w.>]){n}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}(?!\w)");
-        super::rx(&[&cs(&write)], 0).search(between, 0).is_some()
+        super::rx(&[&cs(&write)], 0).search(slice(clean, end, reach), 0).is_some()
     };
     (!names.into_iter().any(assigned)).then_some(hit)
 }

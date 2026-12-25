@@ -297,6 +297,41 @@ fn groups(found: &[Access]) -> Vec<(Key, Group)> {
     out
 }
 
+/// A `__rows_` record longer than the step a byte cursor takes through the same table in this function, its trailing
+/// pad cut to that step: the draft read the stride from a cursor's step in words (a saved search walked 0x40 bytes a pass
+/// where the target steps 0x10, and the loop beside it, `var_s4 += 0x10` on a `char *`, still said so).
+fn narrowed(source: &[char], clean: &[char], opening: usize, end: usize) -> Option<Text> {
+    let record = re(&format!(
+        r"struct\s+__rows_({IDENT})_[0-9a-f]+\s*\{{[^\n]*?(char\s+p([0-9a-f]+)\[(0x[0-9a-f]+)\];\s*)\}}\s*e\[1\];\s*\}};"
+    ));
+    let body = slice(clean, opening, end);
+    for m in record.find_all(clean) {
+        let base = string(group(clean, &m, 1));
+        let (from, size) = (py_int(group(clean, &m, 3), 16)?, int0(group(clean, &m, 4)).ok()?);
+        let set = re(&format!(r"\b({IDENT})\s*=\s*(?:\(\s*(?:char|s8|u8)\s*\*\s*\)\s*)?{base}\s*;"));
+        for cursor in set.find_all(body) {
+            let name = string(group(body, &cursor, 1));
+            if re(&format!(r"\b(?:char|s8|u8)\s*\*\s*{name}\s*;")).search(body, 0).is_none() {
+                continue;
+            }
+            let step = re(&format!(r"\b{name}\s*\+=\s*({NUMBER})\s*;"));
+            let steps: Vec<i128> = step.find_all(body).iter().filter_map(|s| int0(group(body, s, 1)).ok()).collect();
+            let Some(&stride) = steps.first() else { continue };
+            // the members must still fit, and be aligned in every element
+            if stride < from || stride >= from + size || stride % 4 != 0 || steps.iter().any(|&s| s != stride) {
+                continue;
+            }
+            let (start, stop) = span(&m, 2);
+            let pad = if stride > from { format!("char p{from:x}[{:#x}]; ", stride - from) } else { String::new() };
+            let mut out = source[..start].to_vec();
+            out.extend(chars(&pad));
+            out.extend_from_slice(&source[stop..]);
+            return Some(out);
+        }
+    }
+    None
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
     let Some(sp) = find(source, name) else { return Ok(vec![]) };
@@ -319,7 +354,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, (
         names.push((key.clone(), label));
     }
     if names.is_empty() {
-        return Ok(vec![]);
+        return Ok(narrowed(source, &clean, opening, end).into_iter().map(|c| (FAMILY.to_string(), c)).collect());
     }
     let build = |chosen: &[Key]| -> Text {
         let mut edits: Vec<(usize, usize, Text)> = vec![];
@@ -360,6 +395,7 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, (
         }
     }
     let _ = rstrip;
+    result.extend(narrowed(source, &clean, opening, end).into_iter().map(|c| (FAMILY.to_string(), c)));
     Ok(result)
 }
 
@@ -371,5 +407,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_longer_than_its_byte_cursors_step_loses_the_pad() {
+        let source = "struct __rows_D_40 { struct { char p0[0x8]; s32 m8; char pc[0x34]; } e[1]; };\nvoid f(void) {\n    char *c;\n    c = D;\n    for (i = 0; i < n; i++) {\n        g(((struct __rows_D_40 *)D)->e[i].m8);\n        c += 0x10;\n    }\n}\n";
+        let run = |s: &str| variants(&chars(s), &chars("f")).unwrap().iter().map(|(_, t)| string(t)).collect::<Vec<_>>();
+        assert_eq!(run(source), vec![source.replace("pc[0x34]", "pc[0x4]")]);
+        assert_eq!(run(&source.replace("0x10;", "0xC;")), vec![source.replace("0x10;", "0xC;").replace("char pc[0x34]; ", "")]);
+        assert!(run(&source.replace("0x10;", "0x8;")).is_empty());
+        assert!(run(&source.replace("char *c;", "s32 *c;")).is_empty());
     }
 }
