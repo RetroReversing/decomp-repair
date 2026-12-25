@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "ncc_narrow_unsigned_to_float_signed",
+  "description": "C++ (ido-7.1-ncc): a `u8` or `u16` value converted to float, `(f32) G`, written `(f32) (s32) G`. IDO's C++ front end converts a narrow unsigned value as an unsigned word (`mtc1; bgez; cvt.s.w`, then 2^32 added: `lui $at, 0x4F80`), its C front end as the int it promotes to (`mtc1; cvt.s.w`), so a C draft judged as C++ grows the ladder where the target has none. The value is the same. Asks for a C++ file and for the target's own load, `mtc1` and `cvt.s.w` with no branch between them. Case: a 104-instruction N64 tuning set-up (-O2 -mips2 -G 0 -non_shared), m2c's draft as C++ 4750 -> 4490, and the store order found after it ends at 0 instead of 990.",
+  "families": [
+    "ncc_narrow_unsigned_to_float_signed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<t>f32|float)\\) (?P<v>@IDENT@)\\b(?![ \\t]*(?:[.(\\[]|->))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:u8|u16|unsigned char|unsigned short)"
+          }
+        },
+        {
+          "asm_matches": "^l[bh]u (?P<r>\\$\\w+), %lo\\((?:{v}|D_[0-9A-F]+)\\)\\(\\$\\w+\\)\\n(?:(?!^[bj.])[\\s\\S])*?^mtc1 (?P=r), (?P<f>\\$f\\w+)\\n(?:(?!^[bj.])[\\s\\S])*?^cvt\\.s\\.w \\$f\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "({t}) (s32) {v}"
+    },
+    {
+      "match": "\\((?P<t>f32|float)\\) (?P<m>M2C_FIELD\\(@IDENT@, u(?:8|16) \\*, (?P<k>0x[0-9A-F]+|[1-9])\\))",
+      "where": [
+        {
+          "asm_matches": "^l[bh]u (?P<r>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)\\n(?:(?!^[bj.])[\\s\\S])*?^mtc1 (?P=r), (?P<f>\\$f\\w+)\\n(?:(?!^[bj.])[\\s\\S])*?^cvt\\.s\\.w \\$f\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "({t}) (s32) {m}"
+    },
+    {
+      "match": "\\((?P<t>f32|float)\\) (?P<m>(?P<b>@IDENT@)->(?P<e>@IDENT@))(?![ \\t]*(?:[.(\\[]|->))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "e",
+            "type": "(?:u8|u16|unsigned char|unsigned short)"
+          }
+        },
+        {
+          "asm_matches": "^l[bh]u (?P<r>\\$\\w+), (?:0x)?[0-9A-F]+\\(\\$\\w+\\)\\n(?:(?!^[bj.])[\\s\\S])*?^mtc1 (?P=r), (?P<f>\\$f\\w+)\\n(?:(?!^[bj.])[\\s\\S])*?^cvt\\.s\\.w \\$f\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "({t}) (s32) {m}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<cpp>\\bvirtual\\b|\\bextern[ \\t]{4,})",
+      "present": true,
+      "required": true,
+      "replace": "{cpp}"
+    }
+  ],
+  "children": {
+    "all": "ncc_narrow_unsigned_to_float_signed"
+  }
+}

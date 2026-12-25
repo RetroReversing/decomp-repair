@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "field_store_triple_outer_swap",
+  "description": "Three neighbouring stores to different fields of one pointer, each value made of parameters, locals and literals only (no call, no memory read) and the outer two computed (`a + x * k`): the first and the third exchanged, the middle one left in place. A swap of two statements that are not neighbours: moving either one past the middle first is worse, so the slides, which move one statement, stop beside it. Case: a 104-instruction N64 tuning set-up (ido-7.1-ncc -O2), `[0x98] = 110 + x * 5; [0x9C] = 100; [0xC] = 210 + x * 30;`, 60 -> 0.",
+  "families": [
+    "field_store_triple_outer_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 642,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<one>M2C_FIELD\\((?P<p>@IDENT@), (?P<t>f32|s32) \\*, (?P<a>(?:0x[0-9A-F]+|\\d+))\\) = (?![^;\\n]*(?:->|\\[|\\w\\(|\\bD_|\\*\\(|[-+*/(] ?\\*\\w))(?!\\*)(?=[^;\\n]* [-+*/] )[^;{}=\\n]+;)\\n(?P<mid>[ \\t]*M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<b>(?:0x[0-9A-F]+|\\d+))\\) = (?![^;\\n]*(?:->|\\[|\\w\\(|\\bD_|\\*\\(|[-+*/(] ?\\*\\w))(?!\\*)[^;{}=\\n]+;)\\n[ \\t]*(?P<three>M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<c>(?:0x[0-9A-F]+|\\d+))\\) = (?![^;\\n]*(?:->|\\[|\\w\\(|\\bD_|\\*\\(|[-+*/(] ?\\*\\w))(?!\\*)(?=[^;\\n]* [-+*/] )[^;{}=\\n]+;)$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "c"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sw(?:c1)? \\$\\w+, (?:0x)?{c}\\((?P<r>\\$\\w+)\\)\\n(?:(?!^[bj.])[\\s\\S])*?^sw(?:c1)? \\$\\w+, (?:0x)?{a}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}{three}\n{mid}\n{i}{one}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<one>(?P<p>@IDENT@)->(?P<a>@IDENT@) = (?![^;\\n]*(?:->|\\[|\\w\\(|\\bD_|\\*\\(|[-+*/(] ?\\*\\w))(?!\\*)(?=[^;\\n]* [-+*/] )[^;{}=\\n]+;)\\n(?P<mid>[ \\t]*(?P=p)->(?P<b>@IDENT@) = (?![^;\\n]*(?:->|\\[|\\w\\(|\\bD_|\\*\\(|[-+*/(] ?\\*\\w))(?!\\*)[^;{}=\\n]+;)\\n[ \\t]*(?P<three>(?P=p)->(?P<c>@IDENT@) = (?![^;\\n]*(?:->|\\[|\\w\\(|\\bD_|\\*\\(|[-+*/(] ?\\*\\w))(?!\\*)(?=[^;\\n]* [-+*/] )[^;{}=\\n]+;)$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{three}\n{mid}\n{i}{one}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "field_store_triple_outer_swap",
+      "max": 8
+    }
+  }
+}
