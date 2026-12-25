@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_parameter_signed_copy",
+  "description": "A `u16` parameter compared under one register and added to an index under a copy of it (`lsrs r0, r0, #0x10; adds r3, r0, #0`), the copy made before the second parameter is narrowed: the source copied it into an `s16` local and read that back as `(u16) copy` (agbcc drops a `u16` copy, which has the parameter's own mode and signedness, but keeps the `s16` one), and took the second parameter as a word narrowed into a `u16` local. `(u16)` of the `s16` copy is the parameter's own value, so the program is the same. Both edits are one child: without the second the copy comes after the second parameter's shifts. Case: a GBA map-tile lookup, `tiles[x + y * width] & 0x7F` (agbcc -O2, 32 instructions), typed and over the extern record: 405 -> 0, where no other repair made a child; a matched sibling in the same file holds the same `s16` copy.",
+  "families": [
+    "thumb_halfword_parameter_signed_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "\\b(?P<x>@PARAM0@)(?P<mid>[ \\t]*\\+[ \\t]*(?P<y>@PARAM1@)[ \\t]*\\*)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "u16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{x}\\b[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\b{x}[ \\t]*(?:\\+\\+|--)|(?:\\+\\+|--|&)[ \\t]*{x}\\b"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lsls r0, r0, #0x10\\nlsrs r0, r0, #0x10\\nadds r[2-7], r0, #0x0\\nlsls r1, r1, #0x10\\nlsrs r1, r1, #0x10$"
+        }
+      ],
+      "declare": "s16 {x}__copy = {x}; u16 {y} = {y}__word;",
+      "replace": "(u16) {x}__copy{mid}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16[ \\t]+@SAME:y@\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "required": true,
+      "replace": "s32 {same:y}__word"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_parameter_signed_copy"
+  }
+}
