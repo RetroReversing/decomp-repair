@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_loop_base_statements_sink",
+  "description": "Two table bases set by statements (`arr = (u8 *)0x...; tbl = arr + 0x18;`) above a guarded do-while, moved inside the guard before the `do`: the target loads the first base's literal right after the guard's branch. Only when the lines between, the condition and the code after the loop never name them. The declaration form is thumb_loop_bases_into_guard. agbcc -O2, Army Men Advance sub_0801F148: with s32_word_member_from_u16_pad, 1845 -> 20, then older families to 0.",
+  "families": [
+    "thumb_guarded_loop_base_statements_sink"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<va>\\([A-Za-z_]\\w* \\*\\)0x(?P<hex>[0-9A-Fa-f]+));[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<vb>(?P=a) \\+ (?:0x[0-9A-Fa-f]+|[0-9]+));[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=a)|(?P=b)|goto)\\b)[^{}])*?)(?P<gi>[ \\t]*)if \\((?P<cond>[^{};\\n]*)\\) \\{[ \\t]*\\n(?P<di>[ \\t]*)do \\{(?=(?P<rest>@BODY@)\\}[ \\t]*while[^;\\n]*;\\s*\\}(?![\\s\\S]*?\\b(?:(?P=a)|(?P=b))\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^b(?:eq|ne|ge|le|gt|lt|hs|ls|hi|lo|cs|cc) [^\\n]*\\nldr r\\d, [^\\n]*=0x{hex}$"
+        }
+      ],
+      "replace": "{mid}{gi}if ({cond}) {\n{di}{a} = {va};\n{di}{b} = {vb};\n{di}do {"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_loop_base_statements_sink"
+  }
+}
