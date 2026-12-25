@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "frame_cursor_goto_walk_iterator_record_for",
+  "description": "m2c's goto loop of a circular list walk whose cursor lives in the frame and whose end value is stored to a second frame slot on every pass, `sp10 = M2C_FIELD(arg0, T **, 8); loop: sp18 = end; if (sp10 != end) { ..sp10..; sp10 = M2C_FIELD(sp10, T **, 0); goto loop; }`, written as the for-each over a one-pointer iterator record it came from: `for (list_walk.node = first; list_walk.node != listWalkEnd(end).node; ) { ..list_walk.node..; list_walk.node = ..; }`, the record's zero-length second member keeping it in memory and the end taken from a static inline that returns such a record (its temporary is the second slot). As scalars both slots stay in registers and the stores vanish. Only where the target reloads the cursor's slot and stores the end's slot within the next three instructions, the loop's `if` has no `else`, its body ends in the back jump and has no other `goto` or `continue`, and neither slot is used outside the loop. (`m2c_list_search_iterator_contains` is the search over the same iterator.) Case: an 85-instruction N64 panel slide step (SN GCC 2.8.1 -G0 -mips3 -O2): its saved best 960 -> 12, m2c's own draft 1457 -> 435.",
+  "families": [
+    "frame_cursor_goto_walk_iterator_record_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>sp(?P<co>[0-9A-F]+))\\s*=\\s*(?P<first>[^;{}]+?)\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@\\s*=\\s*(?P<end>[^;{}]+?)\\s*;[ \\t]*\\n)?)\\s*(?P<label>@IDENT@)\\s*:\\s*\\n\\s*(?P<slot>sp(?P<so>[0-9A-F]+))\\s*=\\s*(?P<e>@IDENT@)\\s*;[ \\t]*\\n\\s*if\\s*\\(\\s*(?P=cur)\\s*!=\\s*\\(?\\s*(?P<end2>[^;{}()]+?)\\s*\\)?\\s*\\)\\s*\\{(?P<body>(?:[^{}]|\\{@BODY@\\})*?)[ \\t]*goto\\s+(?P=label)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "end2",
+            "of": [
+              "e",
+              "end"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, 0x{co}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$\\w+, 0x{so}\\(\\$sp\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){cur}\\b",
+          "replace": "list_walk.node"
+        }
+      ],
+      "declare": "ListWalkIter list_walk;",
+      "drop_unused": [
+        "cur",
+        "slot"
+      ],
+      "must_vanish": [
+        "cur",
+        "slot"
+      ],
+      "replace": "{mid}{lead}for (list_walk.node = {first}; list_walk.node != listWalkEnd({e}).node; ) {{body}{lead}}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\blistWalkEnd[ \\t]*\\(",
+    "text": "typedef struct { void *node; char dummy[0]; } ListWalkIter;\nstatic __inline__ ListWalkIter listWalkEnd(void *list) { return (ListWalkIter){ list }; }\n\n"
+  },
+  "children": {
+    "all": "frame_cursor_goto_walk_iterator_record_for"
+  }
+}
