@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_table_row_copied_to_two_fixed_places",
+  "description": "A row of a ROM table copied halfword by halfword to two fixed addresses, by a loop that counts up and steps one byte offset: `*(u16 *)(off + b) = *(u16 *)(off + a) = *src++;`, the two addresses in word locals so that the offset is the first operand (`strh r3, [r1, r5]`), the table a symbol, the second address and the counter set before the first, and the index returned. The sign that the index is returned: `pop {r1}` in a function that calls nothing, r0 never reused though the loop's counter takes r4. All of it is one child: a halfword local for the value, pointers for the addresses or the other order each leave rows. It needs -fno-strength-reduce, without which GCC 2.96 turns the loop round and steps both addresses (1285 at best); under GCC 3.0 -O2, the game's compiler family, a plain `for` over `dst[i]` keeps count and offset by itself. Case: a 32-instruction palette loader (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strength-reduce): 1015 -> 0.",
+  "families": [
+    "thumb_table_row_copied_to_two_fixed_places"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t>[us]16)[ \\t]*\\*\\)[ \\t]*\\((?P<row>@PARAM0@[ \\t]*\\*[ \\t]*\\w+)[ \\t]*\\+[ \\t]*0x(?P<sym>0[89][0-9A-F]{6})\\)[ \\t]*;\\s*\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\(u8[ \\t]*\\*\\)[ \\t]*(?P<av>0x\\w+)[ \\t]*;\\s*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\(u8[ \\t]*\\*\\)[ \\t]*(?P<bv>0x\\w+)[ \\t]*;\\s*\\n[ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\n[ \\t]*(?P<o>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\n[ \\t]*do[ \\t]*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*(?P=s)[ \\t]*;\\s*\\n[ \\t]*\\*\\((?P=t)[ \\t]*\\*\\)[ \\t]*\\((?P=a)[ \\t]*\\+[ \\t]*(?P=o)\\)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;\\s*\\n[ \\t]*(?P=s)\\+\\+[ \\t]*;\\s*\\n[ \\t]*(?P=i)\\+\\+[ \\t]*;\\s*\\n[ \\t]*\\*\\((?P=t)[ \\t]*\\*\\)[ \\t]*\\((?P=b)[ \\t]*\\+[ \\t]*(?P=o)\\)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;\\s*\\n[ \\t]*(?P<step>(?P=o)[ \\t]*\\+=[ \\t]*2)[ \\t]*;\\s*\\}(?P<w>[ \\t]*while[ \\t]*\\([^;{}]*\\);)(?=\\s*\\Z|\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^strh (?P<r>r\\d), \\[(?P<o>r\\d), r\\d\\]\\n(?:adds [^\\n]+\\n)?strh (?P=r), \\[(?P=o), r\\d\\]$[\\s\\S]*^pop \\{r1\\}\\nbx r1$"
+        }
+      ],
+      "declare": "extern u8 D_{sym}[]; s32 __to_{a}, __to_{b}, __row_{s};",
+      "replace": "{lead}__to_{b} = {bv};\n{lead}{i} = 0;\n{lead}__to_{a} = {av};\n{lead}__row_{s} = {row};\n{lead}{s} = ({t} *)(__row_{s} + (s32)D_{sym});\n{lead}{o} = 0;\n{lead}do {\n{lead}    *({t} *)({o} + __to_{b}) = *({t} *)({o} + __to_{a}) = *{s}++;\n{lead}    {i}++;\n{lead}    {step};\n{lead}}{w}\n{lead}return @PARAM0@;"
+    },
+    {
+      "in": "return_type",
+      "match": "\\b(?:void|s32)\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "s32 "
+    }
+  ],
+  "children": {
+    "all": "thumb_table_row_copied_to_two_fixed_places",
+    "require_all_sites": true
+  }
+}
