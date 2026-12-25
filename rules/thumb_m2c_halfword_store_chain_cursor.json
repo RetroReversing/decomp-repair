@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_m2c_halfword_store_chain_cursor",
+  "description": "A run of halfword literal stores m2c gives one stepped temporary each (`temp_2 = temp_1 + 2; M2C_FIELD(temp_1, s16 *, 2) = K;`), written as one `volatile u16 *` cursor stored and stepped, which keeps 2.96 from deriving each address from another and moving the repeated values' stores. A GBA palette set-up (camelot-gcc): 2585 -> 1075, not a match by itself.",
+  "families": [
+    "thumb_m2c_halfword_store_chain_cursor"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 136,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)(?P<addr>0x[0-9A-F]{8}), s16 \\*, 0\\) = (?P<k0>\\w+);\\n[ \\t]*(?P<t>temp_@IDENT@) = \\(void \\*\\)(?P=addr) \\+ 2;\\n(?P<lead>[ \\t]*)M2C_FIELD\\(\\(void \\*\\)(?P=addr), s16 \\*, 2\\) = (?P<k1>\\w+);",
+      "replace": "cursor_ = (volatile u16 *){addr};\n{lead}*cursor_ = {k0};\n{lead}cursor_++;\n{lead}*cursor_ = {k1};",
+      "declare": "volatile u16 *cursor_;",
+      "required": true
+    },
+    {
+      "match": "(?P<n>temp_@IDENT@) = (?P<p>temp_@IDENT@) \\+ 2;\\n(?P<lead>[ \\t]*)M2C_FIELD\\((?P=p), s16 \\*, 2\\) = (?P<k>\\w+);",
+      "replace": "cursor_++;\n{lead}*cursor_ = {k};",
+      "required": true
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>temp_@IDENT@), s16 \\*, 2\\) = (?P<k>\\w+);\\n(?P<lead>[ \\t]*)M2C_FIELD\\(\\((?P=p) \\+ 2\\), s16 \\*, 2\\) = (?P<k2>\\w+);",
+      "replace": "cursor_++;\n{lead}*cursor_ = {k};\n{lead}cursor_++;\n{lead}*cursor_ = {k2};"
+    }
+  ],
+  "children": {
+    "all": "thumb_m2c_halfword_store_chain_cursor"
+  }
+}
