@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "symbol_minus_offset_record_member",
+  "description": "m2c's base local `p = &G - K;` whose fields are read as `M2C_FIELD(p, T *, OFF)`: the target built G's address and took K off it (`addiu $s1, $s5, -K`), which GCC's cse does when one record is used through two members, the first being the one at K. The local is another allocation (set once at the top, ranked below the loop's constants), and `&G - K` on m2c's word type is four times too far. Each use is written as a member of a record K bytes before G, `((struct { u8 pad[OFF]; T v; } *) ((s8 *) &G - K))->v`, and the local goes. The compiler shares the address itself, as it does for the record's own symbol. Case: an N64 scheduler thread of 103 instructions (SN GCC 2.8.1, -G0 -mips3 -O2), its message queue and its state in one record: 13205 -> 12241 alone, 4310 -> 1330 after goto_message_loop_switch and elapsed_u64_halves_scaled_quotient, the same score as naming the record's symbol.",
+  "families": [
+    "symbol_minus_offset_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?:\\((?:s8|u8|char) \\*\\) ?)?&(?P<g>@IDENT@) - (?P<k>0x[0-9A-Fa-f]+);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, (?P<r>\\$\\w+), -{k}$"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, (?P<t>[A-Za-z_]\\w*) \\*, (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+      "replace": "((struct { u8 pad[{o}]; {t} v; } *) ((s8 *) &{same:g} - {same:k}))->v",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "symbol_minus_offset_record_member"
+  }
+}
