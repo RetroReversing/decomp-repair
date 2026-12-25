@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "m2c_register_pointer_webs_matrix_below_counter",
+  "description": "The last step of an IDO -O2 draft with only `$sp` offsets left, in one child: m2c's numbered pointers for one register's separate values (`void *temp_v0; void *temp_v0_2; ..`, `u8 *var_s1; u8 *var_s1_2;`) written as one local each (they share a register in the target, so they are never live together), an address temporary copied to a spill name nothing reads (`t = arg0 + 0x2E5C; sp50 = t;`) taken out, and the 4x4 matrix m2c knows only by address (`f32 sp64;`) written `f32 sp64[16];` right below the loop counter, taken only when its slot is 0x44 bytes under the frame's top, which leaves the counter's word above it. IDO gives every declared scalar a frame word in declaration order, in a register or not, so each edit alone scores the same. m2c_address_only_frame_matrix_slots sizes the matrix only at the top of the frame or under four words. Case: a 654-instruction N64 boss stage set-up with 15 virtual calls (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same), 5 -> 0 after m2c_offset_beside_cursor_do_while_for's chain, from m2c's draft at 6743.",
+  "families": [
+    "m2c_register_pointer_webs_matrix_below_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1602,
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 (?P<n>@IDENT@);\\n(?=[\\s\\S]*^[ \\t]*for \\((?P=n) = 0; )",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*s32 "
+          }
+        }
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:M2C_UNK|s32|u32|f32) (?P<m>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=m)\\b)(?![\\s\\S]*(?<![&\\w])(?P=m)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(lo) == 68"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ],
+      "replace": "{l}s32 {same:n};\n{l}f32 {m}[16];",
+      "required": true
+    },
+    {
+      "match": "&(?P<u>@SAME:m@)\\b(?![.\\[])",
+      "replace": "{u}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t2>temp_\\w+) = @PARAM0@ \\+ 0x[0-9A-F]+;\\n[ \\t]*(?P<s2>sp[0-9A-F]+) = (?P=t2);\\n(?![\\s\\S]*\\b(?:(?P=t2)|(?P=s2))\\b)",
+      "replace": "",
+      "drop_unused": [
+        "t2",
+        "s2"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>@PARAM0@ \\+ 0x[0-9A-F]+);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?![\\s\\S]*\\b(?P=s)\\b)",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "replace": "",
+      "drop_unused": [
+        "t",
+        "s"
+      ]
+    },
+    {
+      "match": "\\b(?P<w>(?P<v>(?:temp|var)_(?:v[01]|s[0-7]))_\\d+)\\b(?!;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "void \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*{v};"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "\\b(?P<w>(?P<v>(?:temp|var)_(?:v[01]|s[0-7]))_\\d+)\\b(?!;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*u8 \\*{v};"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "^[ \\t]*(?P<ty>void|u8) \\*(?P<v>(?:temp|var)_(?:v[01]|s[0-7]))_\\d+;\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{ty} \\*{v};"
+          }
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_register_pointer_webs_matrix_below_counter"
+  }
+}
