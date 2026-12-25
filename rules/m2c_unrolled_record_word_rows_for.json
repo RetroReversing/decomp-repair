@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "m2c_unrolled_record_word_rows_for",
+  "description": "A counted loop whose pass rewrites one word of a record (`t = rows[i].w; rows[i].w = E(t);`, a file's index turned into the pointer it stands for), as IDO -O2 unrolls it by four and m2c drafts it: `if (n > 0) { r = n & 3; if (r != 0) { o = 0 * S; do { i += 1; q = BASE + o; ... } while (r != i); if (i != n) { goto L; } } else { L: o2 = i * S; do { four passes } while (o2 != (n * S)); } }`. Written as the loop it was, `for (i = 0; i < n; i++) { ((s32 (*)[S / 4]) BASE)[i][k] = E(...); }`, which IDO unrolls again; the row subscript keeps the base first in the sums. BASE is read again each pass, as the draft does. Case: an N64 flight game's font loader (IDO 7.1 -O2 -mips2, 155 instructions), m2c's draft: 18214 -> 2153.",
+  "families": [
+    "m2c_unrolled_record_word_rows_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<r>@IDENT@) = (?P=n) & 3;\\n[ \\t]*if \\((?P=r) != 0\\) \\{\\n[ \\t]*(?P<o>@IDENT@) = 0 \\* (?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*do \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P<q>@IDENT@) = (?P<base>[^;{}\\n]+?) \\+ (?P=o);\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P=q), (?P<ty>[fsu]32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*(?P=o) \\+= (?P=s);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=ty) \\*, (?P=k)\\) = (?P<pre>[^;{}\\n]*?)\\b(?P=t)\\b(?P<post>[^;{}\\n]*);\\n[ \\t]*\\} while \\((?P=r) != (?P=i)\\);\\n[ \\t]*if \\((?P=i) != (?P=n)\\) \\{\\n[ \\t]*goto (?P<lab>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=lab):\\n[ \\t]*(?P<o2>@IDENT@) = (?P=i) \\* (?P=s);\\n[ \\t]*do \\{\\n[ \\t]*(?P<q1>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*?^[ \\t]*(?P<q2>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*?^[ \\t]*(?P<q3>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*?^[ \\t]*(?P<q4>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[ \\t]*(?P<t4>@IDENT@) = M2C_FIELD\\([^;{}\\n]+;\\n[^{}]*;\\n[ \\t]*\\} while \\((?P=o2) != \\((?P=n) \\* (?P=s)\\)\\);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x3$"
+        }
+      ],
+      "drop_unused": [
+        "r",
+        "o",
+        "o2",
+        "q",
+        "t",
+        "q1",
+        "q2",
+        "q3",
+        "q4",
+        "t4"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    (({ty} (*)[{=s / 4}]) {base:strip})[{i}][{=k / 4}] = {pre}(({ty} (*)[{=s / 4}]) {base:strip})[{i}][{=k / 4}]{post};\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<r>@IDENT@) = (?P=n) & 3;\\n[ \\t]*if \\((?P=r) != 0\\) \\{\\n[ \\t]*(?P<o>@IDENT@) = 0 \\* (?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*do \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P<q>@IDENT@) = (?P<base>[^;{}\\n]+?) \\+ (?P=o);\\n[ \\t]*(?:(?P=o) \\+= (?P=s);\\n[ \\t]*)?M2C_FIELD\\((?P=q), (?P<ty>[fsu]32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?P<rhs>[^;{}\\n]+);\\n(?:[ \\t]*(?P=o) \\+= (?P=s);\\n)?[ \\t]*\\} while \\((?P=r) != (?P=i)\\);\\n[ \\t]*if \\((?P=i) != (?P=n)\\) \\{\\n[ \\t]*goto (?P<lab>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=lab):\\n[ \\t]*(?P<o2>@IDENT@) = (?P=i) \\* (?P=s);\\n[ \\t]*do \\{\\n[ \\t]*(?P<q1>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*?^[ \\t]*(?P<q2>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*?^[ \\t]*(?P<q3>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*?^[ \\t]*(?P<q4>@IDENT@) = (?P=base) \\+ (?P=o2);\\n[^{}]*;\\n[ \\t]*\\} while \\((?P=o2) != \\((?P=n) \\* (?P=s)\\)\\);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x3$"
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{o}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{i}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "r",
+        "o",
+        "o2",
+        "q",
+        "q1",
+        "q2",
+        "q3",
+        "q4"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    (({ty} (*)[{=s / 4}]) {base:strip})[{i}][{=k / 4}] = {rhs};\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_unrolled_record_word_rows_for"
+  }
+}

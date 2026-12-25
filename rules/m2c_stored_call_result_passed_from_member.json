@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_stored_call_result_passed_from_member",
+  "description": "m2c's local for a call's result that is stored in a record's member and handed to the very next call as its first argument, `t = alloc(n, 8); p->m = t; copy(t, from, n);`, written without it: `p->m = alloc(n, 8); copy(p->m, from, n);`. IDO -O2 forwards $v0 to the argument by itself, and each such local costs a frame word. Every one in the function is taken in one child, since the frame grows in steps of eight bytes. m2c_stored_call_result_member_reread takes a result read again by tests and later arms. Case: an N64 flight game's font loader (IDO 7.1 -O2 -mips2, 155 instructions), three buffers: 2 -> 0 with ido_sp_declaration_order, the last step of the route from m2c's draft at 18214.",
+  "families": [
+    "m2c_stored_call_result_passed_from_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>@IDENT@@PARENS@);\\n(?P<l2>[ \\t]*)(?P<m>M2C_FIELD@PARENS@|@PARENS@(?:->@IDENT@)?\\[[^;{}=\\n\\]]+\\]|@IDENT@->@IDENT@(?:\\[@IDENT@\\])?) = (?P=t);\\n(?P<l3>[ \\t]*)(?P<g>@IDENT@\\((?:\\([us]?\\w+ ?\\**\\) ?)?)(?P=t)(?P<rest>[,)][^;{}\\n]*;\\n)(?![\\s\\S]*(?<![\\w.>])(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$v0, [^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?jal [^\\n]+\\n(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?$"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{t}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t}\\b(?!;)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{m} = {f};\n{l3}{g}{m}{rest}"
+    }
+  ],
+  "children": {
+    "all": "m2c_stored_call_result_passed_from_member"
+  }
+}

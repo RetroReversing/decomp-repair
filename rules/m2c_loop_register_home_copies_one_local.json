@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_loop_register_home_copies_one_local",
+  "description": "A local IDO -O2 keeps in a register through a loop, loaded from its frame home before it and stored back after it, which m2c writes as a second local with two copies: `x = sp54; while (..) { .. x = E; .. } sp54 = x;`. Written as the one local it is, named after its home. The target loads and stores that slot with one register. The copy back must follow the loop's end: with one inside the loop and none after it (a value saved round a call), a matched function's draft went 462 -> 3670; copies inside the loop beside the last one go too (10093 -> 10020 on another). m2c_saved_webs_named_by_home and m2c_saved_local_takes_home_type take the copies around calls. Case: an N64 flight game's font loader (IDO 7.1 -O2 -mips2, 155 instructions), a count set in one arm of a chunk loop: 677 -> 60.",
+  "families": [
+    "m2c_loop_register_home_copies_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<x>@IDENT@) = (?P<h>sp(?P<off>[0-9A-F]+));\\n(?=(?:(?!\\b(?P=h)\\b(?! = (?P=x);))[\\s\\S])*?\\b(?:while|for|do)\\b(?:(?!\\b(?P=h)\\b(?! = (?P=x);))[\\s\\S])*^[ \\t]*\\}(?: while \\([^;{}\\n]*\\);\\n[ \\t]*(?P=h) = (?P=x);\\n|\\n[ \\t]*(?P=h) = (?P=x);\\n(?!\\s*\\})))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x{off}\\(\\$sp\\)$[\\s\\S]*^sw (?P=r), 0x{off}\\(\\$sp\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{x}\\b(?!;)"
+          }
+        }
+      ],
+      "must_vanish": [
+        "x"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:h@ = @SAME:x@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:[su](?:8|16|32)) @SAME:x@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:x@\\b",
+      "replace": "{same:h}"
+    }
+  ],
+  "children": {
+    "all": "m2c_loop_register_home_copies_one_local"
+  }
+}
