@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "for_two_element_bases_walked",
+  "families": [
+    "for_two_element_bases_walked"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A counted `for (i = K; ..; i++)` whose body reads the elements of two record arrays that are members, `m->arm[i].x .. b->push[i].y`, with a pointer walked over each: `pa = &m->arm[K]; pb = &b->push[K]; for (i = K; ..; i++, pa++, pb++) { .. pa->x .. pb->y .. }`. The counter stays, for its test and for whatever else it subscripts (`b->gain[i]`), which is where the module element_member_walk gives nothing (it wants one base and a counter nothing else reads). GCC 2.7.2's loop.c combines givs only when one can be written as a constant added to the other: with `base[i].member` each address holds the base register and cse shares one `base + 12 * i` register for the three members, while a walked pointer is a biv, its first member is read through it and the later members' addresses combine into one more register (the target's `addiu $a3, $v0, 0x74; addiu $a2, $v0, 0x7c`, x through one and y/z through the other). Both bases in one child, every such loop of the function together; loops whose two arrays have the same element types share the two pointers, as a source with one `p` and one `f` has. The starts stay before the loop; stepped_start_into_for_header moves them into the header where the target wants that. Case: a 227-instruction N64 torque sum, three loops over a model's four `Vec3f` positions and three force arrays (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 10293 -> 4821; see for_two_element_bases_walked_base_inlined for the form that reaches 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = (?P<k>\\w+); (?P<cond>[^;{}\\n]+); (?P=i)\\+\\+\\) (?P<open>\\{)(?=(?:(?!\\bfor\\b)[\\s\\S])*?(?<![\\w>.])(?P<a>(?P<pa>@IDENT@)->(?P<ma>@IDENT@))\\[(?P=i)\\]\\.)(?=(?:(?!\\bfor\\b)[\\s\\S])*?(?<![\\w>.])(?!(?P=a)\\[)(?P<pb>@IDENT@)->(?P<mb>@IDENT@)\\[(?P=i)\\]\\.)(?P<body>@BODY@)(?P<close>\\})",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "pa",
+            "member": "ma",
+            "type": "(?P<ta>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "pb",
+            "member": "mb",
+            "type": "(?P<tb>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "declare": "{type_of:ta} *__walk_{type_of:ta}_{type_of:tb}_a; {type_of:tb} *__walk_{type_of:ta}_{type_of:tb}_b;",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w>.]){pa}->{ma}\\[{i}\\]\\.",
+          "replace": "__walk_{type_of:ta}_{type_of:tb}_a->"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w>.]){pb}->{mb}\\[{i}\\]\\.",
+          "replace": "__walk_{type_of:ta}_{type_of:tb}_b->"
+        }
+      ],
+      "replace": "{lead}__walk_{type_of:ta}_{type_of:tb}_a = &{pa}->{ma}[{k}];\n{lead}__walk_{type_of:ta}_{type_of:tb}_b = &{pb}->{mb}[{k}];\n{lead}for ({i} = {k}; {cond}; {i}++, __walk_{type_of:ta}_{type_of:tb}_a++, __walk_{type_of:ta}_{type_of:tb}_b++) {open}{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "for_two_element_bases_walked"
+  }
+}
