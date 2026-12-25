@@ -82,7 +82,11 @@ fn arms(clean: &[char], body_start: usize, body_end: usize) -> Vec<(usize, usize
             }
         }
     }
-    (0..labels.len()).map(|k| (labels[k].1, if k + 1 < labels.len() { labels[k + 1].0 } else { body_end })).collect()
+    // stacked labels (`case 1: case 2:`) share one arm: a label with nothing before the next one has none of its own
+    (0..labels.len())
+        .map(|k| (labels[k].1, if k + 1 < labels.len() { labels[k + 1].0 } else { body_end }))
+        .filter(|&(start, stop)| stop == body_end || !blank(&clean[start..stop]))
+        .collect()
 }
 
 fn starts(t: &[char], at: usize, p: &str) -> bool {
@@ -174,7 +178,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 break;
             }
             let tail = re(r"\bbreak\s*;\s*\Z").search(text, 0).map(|m| m[0].unwrap());
-            if count(r"\bbreak\b", text) == 1 && tail.is_none() {
+            // an arm that runs on into the next would make the call there too
+            if (count(r"\bbreak\b", text) == 1 && tail.is_none()) || (tail.is_none() && stop != end - 1) {
                 usable = false;
                 break;
             }
@@ -299,5 +304,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stacked_labels_get_the_call_once() {
+        let source = t_of("void f(int k) {\n    int a;\n    switch (k) {\n    case 1:\n    case 2:\n        a = 3;\n        break;\n    default:\n        a = 4;\n        break;\n    }\n    g(a);\n}\n");
+        let got = st(&variants(&source, &t_of("f"))[0].1);
+        assert_eq!(got.matches("g(").count(), 2, "{got}");
+        assert!(got.contains("g(3);") && got.contains("g(4);"), "{got}");
+    }
+
+    #[test]
+    fn an_arm_that_runs_on_gets_no_child() {
+        let source = t_of("void f(int k) {\n    int a;\n    switch (k) {\n    case 1:\n        a = 3;\n    default:\n        a = 4;\n        break;\n    }\n    g(a);\n}\n");
+        assert!(variants(&source, &t_of("f")).is_empty());
     }
 }
