@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_halfword_id_word_local_reread",
+  "description": "A record's halfword id that m2c holds in a `u16` for its 0xFFFF test, a table index and one or two calls, `t = p->id; if (t == 0xFFFF) ..; e = T[t]; .. f(&S, t); g(t, ..);`, where the target loads it once and copies it to a saved register for the calls (`lhu $v1; ..; or $s0, $v1, $zero`): the local is a word, the index reads the member, and the callees' `u16` parameter, taken from the draft's own guess, is `s32`. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 1602 -> 1217, 460 to 485 when half of it is left out at the end.",
+  "families": [
+    "m2c_tested_halfword_id_word_local_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u16 (?P<t>@IDENT@);(?=[\\s\\S]*^[ \\t]*(?P=t) = (?P<e>M2C_FIELD\\(@IDENT@, u16 \\*, \\w+\\));\\n[ \\t]*if \\((?P=t) == 0xFFFF\\))(?![\\s\\S]*\\b(?P=t) = [\\s\\S]*\\b(?P=t) = )",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$[av]\\d), [^\\n]*\\n(?:[^\\n]*\\n)?(?:or (?P<s>\\$s\\d), (?P=r), \\$zero|move (?P<s2>\\$s\\d), (?P=r))$"
+        }
+      ],
+      "replace": "{l}s32 {t};"
+    },
+    {
+      "match": "\\(@SAME:t@ \\* 4\\)",
+      "replace": "({same:e} * 4)"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)(?=\\((?:&@IDENT@, )?@SAME:t@[,)][\\s\\S]*\\((?:&@IDENT@, )?@SAME:t@[,)])",
+      "present": true,
+      "replace": "{f}"
+    },
+    {
+      "match": "\\b(?P<g>@IDENT@)(?=\\((?:&@IDENT@, )?@SAME:t@[,)](?![\\s\\S]*\\((?:&@IDENT@, )?@SAME:t@[,)]))",
+      "present": true,
+      "replace": "{g}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<a>(?:[^(),;\\n]+, )?)u16(?=[,)])",
+      "replace": "{h}{same:f}({a}s32"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:g@\\((?P<a>(?:[^(),;\\n]+, )?)u16(?=[,)])",
+      "replace": "{h}{same:g}({a}s32"
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_halfword_id_word_local_reread"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "m2c_chosen_literal_argument_ternary",
+  "description": "A literal m2c chooses into a local just before the one call that reads it, `v = -2; if (c) { v = 2; } f(v, x);` or `if (c) { v = 3; } else { v = -3; } f(v, x);`, written as the choice in the argument, `f((c) ? 2 : -2, x);`, at every such call in one child. The local must be gone afterwards. default_override_call_argument_ternary takes the first form for a call's last argument only, and not in a loop. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 1217 -> 847.",
+  "families": [
+    "m2c_chosen_literal_argument_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<k0>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\}\\n[ \\t]*(?P<f>(?:@IDENT@ = )?@IDENT@\\((?:[^;{}()\\n]*, )?)(?P=v)(?P<r>[,)])",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{v}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{l}{f}({c}) ? {k1} : {k0}{r}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P<k0>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\}\\n[ \\t]*(?P<f>(?:@IDENT@ = )?@IDENT@\\((?:[^;{}()\\n]*, )?)(?P=v)(?P<r>[,)])",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{v}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{l}{f}({c}) ? {k1} : {k0}{r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_chosen_literal_argument_ternary"
+  }
+}

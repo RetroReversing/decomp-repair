@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_float_fields_named_and_read_again",
+  "description": "Two float members named and then used in differences, `a = p->x; b = p->y; d = a - u; e = b - v;`, where the names are read again after a call: the differences read the members themselves, `d = p->x - u; e = p->y - v;`. The target copies a loaded float to a saved register (`lwc1 $fv0; ..; mov.s $fs4, $fv0`), which the named read does not give. The two go together: either one alone scores 72 or 73 on the otherwise exact source. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 657 -> 525.",
+  "families": [
+    "m2c_float_fields_named_and_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<ea>M2C_FIELD\\([^;\\n]*\\));\\n(?P<m>[ \\t]*(?P<b>@IDENT@) = (?P<eb>M2C_FIELD\\([^;\\n]*\\));\\n[ \\t]*(?P<d>@IDENT@) = )(?P=a)(?P<p> - @IDENT@;\\n[ \\t]*(?P<e>@IDENT@) = )(?P=b)(?P<q> - @IDENT@;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^mov\\.s \\$fs\\d, \\$f[vat]\\d$"
+        },
+        {
+          "group_lacks": {
+            "group": "eb",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{l}{a} = {ea};\n{m}{ea}{p}{eb}{q}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_fields_named_and_read_again"
+  }
+}

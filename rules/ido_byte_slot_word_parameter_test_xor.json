@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_byte_slot_word_parameter_test_xor",
+  "description": "A byte the function's own frame holds (an out-argument) compared with a word parameter, `if (sp47 != arg1)`, written `if (sp47 ^ arg1)`. IDO 5.3 -O2 writes `beql $sN, $tN` for the comparison whichever way round it is written and numbers the next temporary straight after; for the exclusive or it writes `beql $tN, $sN` and skips one temporary, which moves every `$tN` after it. `sp47 - arg1` gives the same code. Taken only where the target loads the byte from the frame and branches on it first and a saved register second. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 140 -> 80, 125 when left out at the end.",
+  "families": [
+    "ido_byte_slot_word_parameter_test_xor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\bif \\((?P<a>sp[0-9A-F]+) != (?P<b>@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<t>\\$t\\d), [^\\n]*\\(\\$sp\\)\\n(?:(?!lbu|jal)[^\\n]*\\n)?(?:beql?|bnel?) (?P=t), \\$s\\d,"
+        }
+      ],
+      "replace": "if ({a} ^ {b})"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_slot_word_parameter_test_xor"
+  }
+}
