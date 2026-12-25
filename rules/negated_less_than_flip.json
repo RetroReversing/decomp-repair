@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "negated_less_than_flip",
-  "description": "m2c's negated comparison, `((s32) x < K) == 0`, written as the comparison it negates, `(s32) x >= K`. IDO makes a value of a comparison that is itself compared (`slti $t6, $v0, 0x80; bnez $t6`), one expression temporary more than the target's branch on it (`slti $at, $v0, 0x80; bnez $at`), so every later temporary moves too. Taken only for integers (an `(s32)`/`(u32)` cast on the left, or names declared integer), where the two tests are the same. The mirror of `redundant_compare_zero_drop`, which drops `(a < b) != 0`. Case: the last step from m2c's own draft of a 53-instruction N64 controller-pak function (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 10 -> 0.",
+  "description": "m2c's negated comparison, `((s32) x < K) == 0`, written as the comparison it negates, `(s32) x >= K`. IDO makes a value of a comparison that is itself compared (`slti $t6, $v0, 0x80; bnez $t6`), one expression temporary more than the target's branch on it (`slti $at, $v0, 0x80; bnez $at`), so every later temporary moves too. Taken only for integers (an `(s32)`/`(u32)` cast on the left, or names declared integer), where the two tests are the same. The mirror of `redundant_compare_zero_drop`, which drops `(a < b) != 0`. Case: the last step from m2c's own draft of a 53-instruction N64 controller-pak function (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 10 -> 0. The fifth site takes a member read on the left, `((p->a < n) == 0)`, `((gRows[1].b < 4) == 0)`, `((((View *) D)->m < n) == 0)`, whose type the rule does not read: it is taken only when the target's listing has no floating-point compare at all (`c.lt.s` and its kin), so every `<` of the function is an integer's (an N64 two-racer zone test, IDO 5.3 -O1, 160 instructions: 350 -> 155).",
   "families": [
     "negated_less_than_flip",
     "negated_less_than_flip_one"
@@ -55,6 +55,15 @@
             "group": "k",
             "kind": "integer"
           }
+        }
+      ],
+      "replace": "({v} >= {k})"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<v>(?:\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)|@IDENT@(?:\\[\\w+\\])?)(?:->|\\.)@IDENT@(?:\\[\\w+\\])?)\\s*<\\s*(?P<k>0[xX][0-9a-fA-F]+|\\d+|@IDENT@)\\s*\\)\\s*==\\s*0\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^c\\.)[^\\n]+"
         }
       ],
       "replace": "({v} >= {k})"
