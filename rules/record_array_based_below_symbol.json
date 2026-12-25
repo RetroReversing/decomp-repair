@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "record_array_based_below_symbol",
+  "description": "A record array declared at the first symbol its code names, `extern Ring D_80012014[];`, where the target steps the register holding that address down by a constant before it reaches a member (`addiu $a0, $a0, %lo(D_80012014)` .. `addiu $a0, $a0, -0x14; addu $a0, $a1, $a0; sb $v0, 0xD4($a0)`): the array begins that many bytes below the symbol, so the record gets a leading pad of that size, its trailing pad shrinks by it and the array is declared at the lower address, `extern Ring D_80012000[];`. The constant and the address are read from the target's listing; the gap between the two `addiu` is at most 16 instructions, none of them a call or a write of that register. Only for a record `typedef` of the file that ends in a `u8` pad, and only when every mention of the array in the function is subscripted. GCC forms `&array[i].member` for a store from the array's own address, and from an earlier use at `symbol` it gets there by the difference (an N64 sound-record spawner, KMC GCC 2.7.2 -O2, 245 instructions: the store came out `sb $v0, 0xC0($v1)`; 3005 -> 2615 alone, 1905 -> 1515 after `unsized_extern_array`).",
+  "families": [
+    "record_array_based_below_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^typedef struct(?: @IDENT@)? \\{\\n(?P<members>[^{}]*?)(?P<ind>[ \\t]*)u8 (?P<pn>@IDENT@)\\[(?P<dim>[^\\[\\];]+)\\];\\n\\} (?P<T>@IDENT@);(?=[\\s\\S]*?^extern (?P=T) (?P<sym>D_[0-9A-Fa-f]{8})\\[\\];)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)$"
+        }
+      ],
+      "replace": "typedef struct {\n{ind}u8 pad_below[{asm:k}];\n{members}{ind}u8 {pn}[{dim} - {asm:k}];\n} {T};"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?P<T>@IDENT@) (?P<sym>D_(?P<a>[0-9A-Fa-f]{8}))\\[\\];",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)$"
+        }
+      ],
+      "replace": "extern {T} D_{=hex(a) - k:08X}[];"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_(?P<a>[0-9A-Fa-f]{8}))(?=\\[)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({sym}\\)\\n(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?(?:(?!jal|(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b|mtc1 )\\w* (?P=r),)[^\\n]*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){sym}(?![\\w\\[])"
+          }
+        }
+      ],
+      "replace": "D_{=hex(a) - k:08X}"
+    }
+  ],
+  "children": {
+    "all": "record_array_based_below_symbol",
+    "require_all_sites": true
+  }
+}
