@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_store_after_members_record",
+  "description": "A constant stored to a scalar global (`G = 1;`) just after stores through a pointer (`p->a = 0;`, `*(s32 *)((s8 *)p + K) = 0;`) and before a call, whose store the target keeps last, in the call's delay slot: the global is a record's member. `extern s32 G;` becomes a one-member record of the same size and the store `G.m0 = 1;`, so the address, the width and the value are unchanged. GCC 2.x (sched.c, true_dependence/output_dependence through MEM_IN_STRUCT_P): a store to a fixed-address scalar cannot conflict with a member store at a varying address, so the scheduler moves it above them; a member store may conflict with them and stays behind them, which leaves it for the delay slot. Taken only when the target has the store right after a `jal`, and when the function names the global once. Case: an N64 bowling game's screen start of 168 instructions (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 734 -> 354 on the saved best, 245 -> 0 as the last step.",
+  "families": [
+    "scalar_extern_store_after_members_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<before>^[ \\t]*(?:@IDENT@->@IDENT@|\\(?\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[^;\\n=]*)[ \\t]*=[ \\t]*[^;\\n=]+;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^jal \\S+\\nsw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b"
+          }
+        }
+      ],
+      "replace": "{before}{lead}{g}.m0 = {k};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>extern )s32 (?P<gd>@SAME:g@);",
+      "replace": "typedef struct { s32 m0; } {gd}_Record;\n{x}{gd}_Record {gd};"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_store_after_members_record"
+  }
+}
