@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "assign_test_return_and_goto_back_loops_as_whiles",
+  "description": "m2c's `for (;;) { x = f(); if (x == NULL) { return r; } .. }` and `if (c) { label: .. if (c) { goto label; } }` written as `while ((x = f()) != NULL)` and `while (c)`, in one child: either alone can score far worse than both. Case: an N64 racing game's heap walk (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 125 -> 85.",
+  "families": [
+    "assign_test_return_and_goto_back_loops_as_whiles",
+    "assign_test_return_and_goto_back_loops_as_whiles_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\(;;\\)\\s*\\{\\s*(?P<x>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}]*)\\);\\s*if \\((?P=x) == (?P<null>NULL|0)\\)\\s*\\{\\s*return (?P<r>[^;{}]+);\\s*\\}(?P<body>@BODY@)\\}",
+      "replace": "{lead}while (({x} = {f}({args})) != {null}) {{body}}\n{lead}return {r};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "if \\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P<label>@IDENT@):(?P<body2>@BODY@)\\bif \\((?P=cond)\\)\\s*\\{\\s*goto (?P=label);\\s*\\}\\s*\\}",
+          "replace": "while ({cond}) {{body2}}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P<label>@IDENT@):(?P<body>@BODY@)\\bif \\((?P=c)\\)\\s*\\{\\s*goto (?P=label);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{label}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}while ({c}) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "assign_test_return_and_goto_back_loops_as_whiles",
+    "each": {
+      "family": "assign_test_return_and_goto_back_loops_as_whiles_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
