@@ -37,6 +37,8 @@
 //! Also: the guard `{"member_at": {"base", "offset", "as"}}`: the record `base` is (or points at, or is an array of) has
 //! a member exactly `offset` bytes in, an `int_expr` over the site's groups and what its earlier `asm_matches` captured;
 //! `{type_of:as}` writes that member's name, so a load of `SYM + 7` the target makes can be written `T[i].m7`.
+//! Also: `{"never_read_after": {"group": g, "until": "return"}}` looks only as far as the `return` that ends the site's
+//! block (`unread_until_return`): a local the other paths still read is dead on an early-return branch.
 //! Also: a site's `"unset_local": {"as": name, "type": regex}` lends the site a local the function reads and nothing sets
 //! (`unset_local`), so a rule can say which local that read was in the source.
 //! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
@@ -231,6 +233,8 @@ pub struct Guard {
     pub kept: bool,
     /// `never_read_after`: the local `group` names is not read after the site before it is assigned again.
     pub unread: bool,
+    /// `never_read_after` with `"until": "return"`: reads past the `return` that ends the site's block do not count.
+    pub until_return: bool,
     /// `group_compares`: the integer literal `group` captured is above (`true`) or at least (`false`) the one `others`
     /// names. A rewrite can be equivalent only for some constants: a `while (j != K)` leaving at `j >= N` is a `for`
     /// skipping `K` only when `K >= N`.
@@ -1041,6 +1045,36 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
         return false;
     }
     set_before_read(clean, opening, end, from, name)
+}
+
+/// `never_read_after` with `"until": "return"`: whether the block that `from` stands in ends this path by a `return`
+/// statement of its own, and nothing from `from` through that `return` reads the local `name` before setting it. What
+/// follows the block is another path's, so a function's index that is dead on an early-return branch can count that
+/// branch's loop. The `return` must be a statement of the block itself (after `;`, `{` or `}`, not under an `if` or `else`
+/// without braces, and not in a block inside); a `goto` or a label on the way refuses, as it does without `until`. A
+/// loop around the site does not matter: the `return` leaves it.
+pub fn unread_until_return(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    if name.is_empty() || from > end || opening > from {
+        return false;
+    }
+    let mut depth = 0i64;
+    for m in finditer(&re(r"[{}]|\breturn\b"), clean, from, end) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        match clean[a] {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ if depth == 0 && matches!(strip(&clean[opening..a]).last(), Some(';' | '{' | '}')) => {
+                let Some(stop) = clean[b..end].iter().position(|&c| c == ';') else { return false };
+                return set_before_read(clean, opening, b + stop + 1, from, name);
+            }
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+    }
+    false
 }
 
 /// `spare_local` in a loop that has not set the local yet: whether no loop around `from` mentions `word` before it, in
@@ -2014,7 +2048,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if g.assigned_only {
                     only_assigned(&part, value)
                 } else if g.unread {
-                    never_read_after(&part.clean, part.opening, part.end, end, value)
+                    never_read_after(&part.clean, part.opening, part.end, end, value) || g.until_return && unread_until_return(&part.clean, part.opening, part.end, end, value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
                 } else if g.equals_any {

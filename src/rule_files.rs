@@ -721,6 +721,11 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["never_read_after"]) {
         let group = guard.get("never_read_after").unwrap();
+        if matches!(group, Json::Object(_)) {
+            // {"group": g, "until": "return"}: only the path to the `return` that ends the site's block is looked at
+            let good = keys(group) == BTreeSet::from(["group", "until"]) && group.get("group").is_some_and(|g| group_known(g, compiled)) && group.get("until").and_then(Json::as_str) == Some("return");
+            return Some(if good { vec![] } else { vec!["\"never_read_after\" is a group of the pattern, or {\"group\": g, \"until\": \"return\"}: a local not read again before the `return` that ends the site's block".to_string()] });
+        }
         if !hashable(group) {
             return None;
         }
@@ -1058,6 +1063,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     }
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), kept: true, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("never_read_after").filter(|spec| matches!(spec, Json::Object(_))) {
+                        let group = spec.get("group").and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group, unread: true, until_return: true, ..Guard::default() };
                     }
                     if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), unread: true, ..Guard::default() };

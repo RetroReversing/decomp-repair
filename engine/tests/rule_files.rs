@@ -1081,6 +1081,41 @@ fn member_offset_reads_the_records_layout() {
 }
 
 #[test]
+fn never_read_after_until_return_stops_at_the_return_that_ends_the_block() {
+    use decomprepair_engine::modules::rules::unread_until_return;
+    let chars = |s: &str| s.chars().collect::<Vec<_>>();
+    // `|` marks where the site ends
+    let dead = |body: &str| {
+        let from = body.find('|').unwrap();
+        unread_until_return(&chars(&body.replace('|', "")), 0, body.len() - 1, from, &chars("i"))
+    };
+    assert!(dead("{ if (c) { g();| return; } use(i); }"));
+    assert!(dead("{ if (c) { g();| h(); return 0; } use(i); }"));
+    assert!(dead("{ while (n) { if (c) { g();| return; } use(i); } }"));
+    // set on the way, then read: still nothing reads what the site left in it
+    assert!(dead("{ if (c) { g();| i = 0; return i; } use(i); }"));
+    // read on the way, in the `return` itself, or no `return` of the block's own
+    assert!(!dead("{ if (c) { g();| use(i); return; } }"));
+    assert!(!dead("{ if (c) { g();| return i; } }"));
+    assert!(!dead("{ if (c) { g();| } use(i); return; }"));
+    assert!(!dead("{ if (c) { g();| if (d) return; } use(i); }"));
+    assert!(!dead("{ if (c) { g();| if (d) { return; } } use(i); }"));
+    assert!(!dead("{ if (c) { g();| if (d) { h(); } else return; } use(i); }"));
+    assert!(!dead("{ if (c) { g();| goto out; return; } out: use(i); }"));
+    // as a guard: the outer index counts the early-return branch's loop
+    let rule = |guard: &str| with_sites(&format!(r#"{{"match": "for \\((?P<i>\\w+) = 0;[^)]*\\) \\{{\\s*\\}}(?P<mid>[\\s\\S]*?)\\bfor \\((?P<j>\\w+) = 0; (?P=j) < 9; (?P=j)\\+\\+\\) \\{{\\s*\\}}", "where": [{guard}], "replace": "for ({{i}} = 0;;) {{}}{{mid}}for ({{i}} = 0; {{i}} < 9; {{i}}++) {{}}"}}"#));
+    let source = "void f(s32 n) {\n    s32 i;\n    s32 j;\n    for (i = 0; i < n; i++) {\n    }\n    if (n) {\n        for (j = 0; j < 9; j++) {\n        }\n        return;\n    }\n    use(i);\n}\n";
+    assert!(only_child(&rule(r#"{"never_read_after": {"group": "i", "until": "return"}}"#), source, "").is_some());
+    assert!(only_child(&rule(r#"{"never_read_after": "i"}"#), source, "").is_none());
+    assert!(only_child(&rule(r#"{"never_read_after": {"group": "i", "until": "return"}}"#), &source.replace("        return;\n", ""), "").is_none());
+    let guarded = |guard: &str| with_site(&format!(r#"{{"where": [{guard}]}}"#));
+    assert!(rf::problems(&guarded(r#"{"never_read_after": {"group": "v", "until": "return"}}"#)).is_empty());
+    refused(&guarded(r#"{"never_read_after": {"group": "v", "until": "break"}}"#), "\"never_read_after\" is");
+    refused(&guarded(r#"{"never_read_after": {"group": "nope", "until": "return"}}"#), "\"never_read_after\" is");
+    refused(&guarded(r#"{"never_read_after": {"group": "v"}}"#), "\"never_read_after\" is");
+}
+
+#[test]
 fn member_at_names_the_member_an_offset_lands_on() {
     // the offset is arithmetic over the site's groups and what its `asm_matches` captured; the name is `{type_of:as}`
     let rule = |more: &str| with_sites(&format!(r#"{{"match": "\\bget\\((?P<t>D_(?P<ta>[0-9A-F]{{8}}))\\[(?P<i>\\w+)\\]\\);", "where": [{{"asm_matches": "^lbu \\$v0, %lo\\(D_(?P<sa>[0-9A-F]{{8}})\\)\\(\\$v0\\)$"}}, {{"member_at": {{"base": "t", "offset": "hex(sa) - hex(ta)", "as": "m"{more}}}}}], "replace": "use({{t}}[{{i}}].{{type_of:m}});"}}"#));

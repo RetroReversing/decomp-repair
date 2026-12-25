@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "return_branch_loop_counts_with_dead_outer_index",
+  "description": "A `for` loop in a branch that ends by `return`, counted with a local of its own, in a function whose earlier search loop left its index dead on that path (`for (i = 0; i <= last; i++) { .. } .. k = &keys[i]; .. if (c) { for (j = 0; j < 9; j++) { out[j] = a[j]; } return; } .. i ..`): the branch's loop counted with that index (`for (i = 0; i < 9; i++) { out[i] = a[i]; }`). The counter then lives in the register the index had all along, and the pointers around it keep theirs, where a fresh counter takes another. The index may still be read on the other paths: `never_read_after` with `\"until\": \"return\"` looks only as far as the branch's `return`. KMC GCC 2.7.2 -O2, a 251-instruction N64 keyframe evaluator: 165 -> 135 alone (integer register rows), kept by the match.",
+  "families": [
+    "return_branch_loop_counts_with_dead_outer_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*for \\((?P<i>@IDENT@) = [^;{}]*; [^;{}]*; (?P=i)\\+\\+\\) \\{)(?P<mid>[\\s\\S]*?\\n)(?P<lead>[ \\t]*)for \\((?P<j>@IDENT@) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+)); (?P=j) (?P<op><=?) (?P<n>(?:0x[0-9A-Fa-f]+|\\d+)); (?P=j)\\+\\+\\) \\{(?P<body>@BODY@)\\}(?=\\s*return\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        },
+        {
+          "never_read_after": {
+            "group": "i",
+            "until": "return"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){j}\\b",
+          "replace": "{i}"
+        }
+      ],
+      "drop_unused": [
+        "j"
+      ],
+      "replace": "{h}{mid}{lead}for ({i} = {a}; {i} {op} {n}; {i}++) {{body}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "return_branch_loop_counts_with_dead_outer_index"
+    }
+  }
+}
