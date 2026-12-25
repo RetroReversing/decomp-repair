@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "vtable_unprototyped_float_zero_arg",
-  "description": "Rewrite an unprototyped virtual-table call passing integer `0` as its second argument (`(*(void (**)())(vt))(this_expr, 0);`) into a typed `f32` call passing `0.0f` (`(*(void (**)(void *, f32))(vt))(this_expr, 0.0f);`). Under MIPS O32 IDO, calling `(void (*)())` with `0` emits `move $a1, $zero` (`or $a1, $zero, $zero`), whereas calling `(void (*)(void *, f32))` with `0.0f` emits `addiu $a1, $zero, 0`. Gated on `jalr` and `addiu $a1, $zero, 0` in the target assembly. Found on `aero-fighters-assaul/initLaunchFx` (229 insns, `ido-5.3 -O2`), where two unprototyped `s1 + 0x1C` calls emitted `move $a1, $zero` instead of `addiu $a1, $zero, 0` (1440 -> 0 with compiler switch and store layout).",
+  "description": "Rewrite an unprototyped virtual-table call passing integer `0` as its second argument (`(*(void (**)())(vt))(this_expr, 0);`) into a typed `f32` call passing `0.0f` (`(*(void (**)(void *, f32))(vt))(this_expr, 0.0f);`). Under MIPS O32 IDO, calling `(void (*)())` with `0` emits `move $a1, $zero` (`or $a1, $zero, $zero`), whereas calling `(void (*)(void *, f32))` with `0.0f` emits `addiu $a1, $zero, 0`. Gated on `jalr` and `addiu $a1, $zero, 0` in the target assembly. Found on `aero-fighters-assaul/initLaunchFx` (229 insns, `ido-5.3 -O2`), where two unprototyped `s1 + 0x1C` calls emitted `move $a1, $zero` instead of `addiu $a1, $zero, 0` (1440 -> 0 with compiler switch and store layout). m2c's own spelling of the call, `M2C_FIELD(vt, M2C_UNK (**)(void *, M2C_UNK, ..), K)(this, 0, ..);`, is taken too, where the target makes the argument from a float zero: `addiu $a1, $zero, 0` beside the slot's `lw $t9, K(..)`, or a float register set to zero and copied with `mfc1 $a1`. Case: a 264-instruction N64 boss-approach update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), three calls: 3344 -> 2197 on the way from m2c's draft.",
   "families": [
     "vtable_unprototyped_float_zero_arg",
     "vtable_unprototyped_float_zero_arg_one"
@@ -27,6 +27,24 @@
           "asm_matches": "addiu\\s+\\$a1,\\s*\\$zero,\\s*0(?:x0)?\\b"
         }
       ]
+    },
+    {
+      "match": "\\(\\*\\*\\)\\(void \\*, M2C_UNK(?P<more>[^();{}\\n]*)\\), (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\((?P<self>[^;{}\\n]*?), 0(?P<rest>(?:, @IDENT@)?(?:, @IDENT@)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$zero, 0x0\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?lw \\$t9, {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(**)(void *, f32{more}), {k})({self}, 0.0f{rest});"
+    },
+    {
+      "match": "\\(\\*\\*\\)\\(void \\*, M2C_UNK(?P<more>[^();{}\\n]*)\\), (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\((?P<self>[^;{}\\n]*?), 0(?P<rest>(?:, @IDENT@)?(?:, @IDENT@)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<zr>\\$f\\w+)\\n[^j]*?^lw \\$t9, {k}\\(\\$\\w+\\)\\n(?:[^j\\n][^\\n]*\\n)?mfc1 \\$a1, (?P=zr)$|^mtc1 \\$zero, (?P<zs>\\$f\\w+)\\n[^j]*?^mfc1 \\$a1, (?P=zs)\\n(?:[^j\\n][^\\n]*\\n)?lw \\$t9, {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(**)(void *, f32{more}), {k})({self}, 0.0f{rest});"
     }
   ],
   "children": {
