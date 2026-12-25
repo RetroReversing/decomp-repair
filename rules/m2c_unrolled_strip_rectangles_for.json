@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_unrolled_strip_rectangles_for",
+  "description": "A picture drawn in strips, `for (i = 0; i < 240; i += 3) { y = 240 - i; load the strip at END - i * 640; texture rectangle from y - 3 to y; }`, as IDO -O2 unrolls it four times and m2c drafts it once global_packet_typed_postincrement and global_packet_split_stores_postincrement have written its packets as blocks: a `do` loop with four image addresses stepped side by side (three of them spilled), four copies of the image, load, rectangle and two half-word packets, and each strip's lower edge kept for the next one. Written back as the one loop, the image address computed from the counter (the compiler makes the four pointers again), the edges as `(u32) (y << 2) & 0xFFF`: a shift, since IDO reduces `* 4` to more stepped values, and unsigned after the shift, or the masked edge is shared too (2997 against 50). The repeated packets must be the same text, and the steps, edges and start addresses must agree. The spilled pointers and edge locals go. Case: a 357-instruction N64 frame-buffer strip drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 15278 -> 38 in its chain from m2c's untouched draft (18463) to 0.",
+  "families": [
+    "m2c_unrolled_strip_rectangles_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<qa>@IDENT@) = (?P<va>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*(?P<qb>@IDENT@) = (?P<vb>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*(?P<qc>@IDENT@) = (?P<vc>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*(?P<p1>@IDENT@) = (?P<c>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*(?P<i>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<in>[ \\t]*)(?P<y>@IDENT@) = (?P<n>(?:0x[0-9A-F]+|\\d+)) - (?P=i);\\n[ \\t]*(?P<o>\\{ u32 [^\\n;]*; __pkt\\[0\\] = )(?P<w>0xFD\\w+)(?P<m>; __pkt\\[1\\] = )(?P=p1); \\}\\n(?P<k1>[ \\t]*(?P=o)0x\\w+(?P=m)\\w+; \\}\\n)[ \\t]*(?P<h1>@IDENT@) = \\((?P=y) - (?P<s1>\\d+)\\) \\* 4;\\n[ \\t]*(?P=o)\\(s32\\) \\(\\(\\((?P=y) \\* 4\\) & 0xFFF\\) \\| (?P<e>0xE4\\w+)\\)(?P=m)\\(s32\\) \\(\\((?P=h1) & 0xFFF\\) \\| (?P<tl>0x\\w+)\\); \\}\\n(?P<k2>[ \\t]*(?P=o)0x\\w+(?P=m)\\w+; \\}\\n)[ \\t]*(?P=i) \\+= (?P<st>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*(?P=p1) -= (?P<ps>(?:0x[0-9A-F]+|\\d+));\\n(?P<k3>[ \\t]*(?P=o)0x\\w+(?P=m)\\w+; \\}\\n)[ \\t]*(?P=o)(?P=w)(?P=m)(?P<p2>@IDENT@); \\}\\n(?P=k1)[ \\t]*(?P<h2>@IDENT@) = \\((?P=y) - \\d+\\) \\* 4;\\n[ \\t]*(?P=o)\\(s32\\) \\(\\((?P=h1) & 0xFFF\\) \\| (?P=e)\\)(?P=m)\\(s32\\) \\(\\((?P=h2) & 0xFFF\\) \\| (?P=tl)\\); \\}\\n(?P=k2)(?P=k3)[ \\t]*(?P=o)(?P=w)(?P=m)(?P<p3>@IDENT@); \\}\\n(?P=k1)[ \\t]*(?P<h3>@IDENT@) = \\((?P=y) - \\d+\\) \\* 4;\\n[ \\t]*(?P=o)\\(s32\\) \\(\\((?P=h2) & 0xFFF\\) \\| (?P=e)\\)(?P=m)\\(s32\\) \\(\\((?P=h3) & 0xFFF\\) \\| (?P=tl)\\); \\}\\n(?P=k2)(?P=k3)[ \\t]*(?P=o)(?P=w)(?P=m)(?P<p4>@IDENT@); \\}\\n(?P=k1)[ \\t]*(?P=o)\\(s32\\) \\(\\((?P=h3) & 0xFFF\\) \\| (?P=e)\\)(?P=m)\\(s32\\) \\(\\(\\(\\((?P=y) - (?P<s4>(?:0x[0-9A-F]+|\\d+))\\) \\* 4\\) & 0xFFF\\) \\| (?P=tl)\\); \\}\\n(?P=k2)(?P=k3)[ \\t]*(?:(?P=p2)|(?P=p3)|(?P=p4)) -= (?P=ps);\\n[ \\t]*(?:(?P=p2)|(?P=p3)|(?P=p4)) -= (?P=ps);\\n[ \\t]*(?:(?P=p2)|(?P=p3)|(?P=p4)) -= (?P=ps);\\n[ \\t]*\\} while \\((?P=i) != (?P=n)\\);",
+      "where": [
+        {
+          "number_holds": "st == 4 * s1 && s4 == st && ps % st == 0 && va + vb + vc == 3 * c - 6 * (ps / 4)"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i} += {=st / 4}) {\n{in}{y} = {n} - {i};\n{in}{o}{w}{m}{c} - {i} * {=ps / st}; }\n{k1}{in}{o}{e} | ((u32) ({y} << 2) & 0xFFF){m}{tl} | ((u32) (({y} - {s1}) << 2) & 0xFFF); }\n{k2}{k3}{lead}}",
+      "drop_unused": [
+        "qa",
+        "qb",
+        "qc",
+        "p1",
+        "h1",
+        "h2",
+        "h3"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unrolled_strip_rectangles_for"
+  }
+}
