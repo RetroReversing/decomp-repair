@@ -524,11 +524,143 @@ fn reverse(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
     Ok(out)
 }
 
+/// A `do` loop with no counter, bounded by the cursor itself (`while ((s32) p < (s32) (&G + N))`), with byte offsets
+/// stepped beside it that reach other globals: a counted loop, `(&G)[i]` and `((T *) &B)[i]`.
+fn bounded_walk(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
+    let Some(part) = view(source, name) else { return Ok(vec![]) };
+    let clean = &part.clean;
+    let mut out = vec![];
+    let cast = r"(?:\(\s*(?:s32|u32|int)\s*\)\s*)?";
+    let tail = re(&format!(r"\A\s*while\s*\(\s*{cast}({IDENT})\s*<\s*{cast}\(\s*&\s*({IDENT})\s*\+\s*([1-9]\d*|0[xX][0-9a-fA-F]+)\s*\)\s*\)\s*;"));
+    for lp in finditer(&re(r"(?<![\w.])do\s*\{"), clean, part.opening, part.end) {
+        let opening = lp[1].unwrap() - 1;
+        let ending = close_at(clean, opening, '{', '}')?;
+        if ending < 0 {
+            continue;
+        }
+        let ending = ending as usize;
+        let after = &clean[ending + 1..part.end];
+        let Some(t) = tail.match_at(after, 0) else { continue };
+        let (p, g, n) = (grp(after, &t, 1).unwrap().to_vec(), grp(after, &t, 2).unwrap().to_vec(), grp(after, &t, 3).unwrap().to_vec());
+        let loop_end = ending + 1 + t[1].unwrap();
+        let body = &clean[opening + 1..ending];
+        if re(r"(?<![\w.])(?:continue|break|goto)\b").search(body, 0).is_some() {
+            continue;
+        }
+        let Some(kind) = pointer_type(&part, &p) else { continue };
+        let Some(bytes) = stride(&kind, source) else { continue };
+        let pe = esc(&p);
+        let before = &clean[part.opening..lp[0].unwrap()];
+        let sets = re(&format!(r"(?<![\w.>]){pe}\s*=(?!=)\s*&\s*{}\s*;", esc(&g))).find_all(before);
+        let Some(set) = sets.last() else { continue };
+        let named = re(&format!(r"(?<![\w.>]){pe}\b"));
+        if named.search(&before[set[1].unwrap()..], 0).is_some() || named.search(&clean[loop_end..part.end], 0).is_some() {
+            continue;
+        }
+        let step = re(&format!(r"(?<![\w.>])(?:{pe}\s*\+=\s*1|\(\s*s8\s*\*\s*\)\s*{pe}\s*\+=\s*{bytes})\s*;"));
+        let steps = step.find_all(body);
+        let [walk] = steps.as_slice() else { continue };
+        if !depth_one(clean, opening + 1, opening + 1 + walk[0].unwrap()) {
+            continue;
+        }
+        let mut cuts = vec![walk.clone()];
+        // byte offsets that move an element at a time beside the cursor
+        let mut offsets: Vec<(Text, (usize, usize))> = vec![];
+        for m in re(&format!(r"(?<![\w.>])({IDENT})\s*\+=\s*{bytes}\s*;")).find_all(body) {
+            let q = grp(body, &m, 1).unwrap().to_vec();
+            if q == p || !depth_one(clean, opening + 1, opening + 1 + m[0].unwrap()) || !starts_statement(body, m[0].unwrap()) {
+                continue;
+            }
+            let zero = re(&format!(r"(?<![\w.>]){}\s*=\s*0\s*;", esc(&q))).find_all(before);
+            let Some(z) = zero.last() else { continue };
+            offsets.push((q, (part.opening + z[0].unwrap(), part.opening + z[1].unwrap())));
+            cuts.push(m.clone());
+        }
+        let taken: BTreeSet<Text> = re(IDENT).find_all(source).iter().map(|m| source[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();
+        let taken: Vec<Text> = taken.into_iter().collect();
+        let i = sx(&fresh(&cs("i"), &taken, &[]));
+        let element = format!("(&{})[{i}]", sx(&g));
+        let inside = |at: usize| cuts.iter().any(|c| c[0].unwrap() <= at && at < c[1].unwrap());
+        let mut inner: Vec<Edit> = cuts.iter().map(|c| { let (a, b) = line_of(source, opening + 1 + c[0].unwrap(), opening + 1 + c[1].unwrap()); (a, b, vec![]) }).collect();
+        let mut lost = false;
+        for m in named.find_all(body) {
+            let (a, b) = (m[0].unwrap(), m[1].unwrap());
+            if inside(a) {
+                continue;
+            }
+            let at = opening + 1 + a;
+            let prefix = rstrip(&clean[..at]);
+            let rest = &body[b..];
+            if prefix.last() == Some(&'*') && dereference(&prefix[..prefix.len() - 1]) {
+                inner.push((prefix.len() - 1, opening + 1 + b, cs(&element)));
+            } else if let Some(arrow) = re(r"\s*->").match_at(rest, 0) {
+                inner.push((at, opening + 1 + b + arrow[1].unwrap(), cs(&format!("{element}."))));
+            } else if re(r"\s*(?:=(?!=)|\[|\+\+|--|[-+]=)").match_at(rest, 0).is_some() || prefix.last() == Some(&'&') {
+                lost = true;
+            } else {
+                inner.push((at, opening + 1 + b, cs(&format!("(&{} + {i})", sx(&g)))));
+            }
+        }
+        for (q, _) in &offsets {
+            let qe = esc(q);
+            let through = re(&format!(r"\*\s*\(\s*({IDENT})\s*\*\s*\)\s*\(\s*\(\s*s8\s*\*\s*\)\s*&\s*({IDENT})\s*\+\s*{qe}\s*\)"));
+            let hits = through.find_all(body);
+            let uses = re(&format!(r"(?<![\w.>]){qe}\b")).find_all(body).iter().filter(|m| !inside(m[0].unwrap())).count();
+            if uses != hits.len() || re(&format!(r"(?<![\w.>]){qe}\b")).search(&clean[loop_end..part.end], 0).is_some() {
+                lost = true;
+                break;
+            }
+            for h in hits {
+                let (ty, sym) = (sx(grp(body, &h, 1).unwrap()), sx(grp(body, &h, 2).unwrap()));
+                if size_of(&ty) != Some(bytes) {
+                    lost = true;
+                }
+                inner.push((opening + 1 + h[0].unwrap(), opening + 1 + h[1].unwrap(), cs(&format!("(({ty} *)&{sym})[{i}]"))));
+            }
+        }
+        if lost {
+            continue;
+        }
+        inner.sort_by_key(|e| (e.0, e.1));
+        let relative: Vec<Edit> = inner.into_iter().map(|(a, b, r)| (a - opening - 1, b - opening - 1, r)).collect();
+        let body_text = sx(&edit(&source[opening + 1..ending], &relative));
+        let n = sx(&n);
+        // the settings of the cursor and its offsets go, and so do their declarations once nothing names them
+        let mut gone = vec![(part.opening + set[0].unwrap(), part.opening + set[1].unwrap())];
+        gone.extend(offsets.iter().map(|o| o.1));
+        let Some(declaration) = declare(source, &part, &[declaring(&cs("s32"), &cs(&i))]) else { continue };
+        for whole in [true, false] {
+            let text = if whole {
+                format!("for ({i} = 0; {i} < {n}; {i}++) {{{body_text}}}")
+            } else {
+                format!("{i} = 0;\n    do {{{body_text}    {i}++;\n    }} while ({i} < {n});")
+            };
+            let mut edits: Vec<Edit> = gone.iter().map(|&(a, b)| { let (a, b) = line_of(source, a, b); (a, b, vec![]) }).collect();
+            edits.push((lp[0].unwrap(), loop_end, cs(&text)));
+            edits.push(declaration.clone());
+            edits.sort_by_key(|e| (e.0, e.1));
+            let mut child = edit(source, &edits);
+            for name_ in std::iter::once(&p).chain(offsets.iter().map(|o| &o.0)) {
+                let ne = esc(name_);
+                if re(&format!(r"(?<![\w.>]){ne}\b")).find_all(&child).len() == 1 {
+                    let line = re_m(&format!(r"^[ \t]*{IDENT}[ \t]*\**[ \t]*{ne}[ \t]*;[ \t]*\n"));
+                    if let Some(m) = line.search(&child, 0) {
+                        child = edit(&child, &[(m[0].unwrap(), m[1].unwrap(), vec![])]);
+                    }
+                }
+            }
+            out.push((FAMILY.to_string(), child));
+        }
+    }
+    Ok(out)
+}
+
 /// `variants(source, name, header='')`: `[(family, new_source)]`.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
     let one = forward(source, name, header)?;
     let mut all = every_walk(source, name, header, !one.is_empty())?;
     all.extend(one);
+    all.extend(bounded_walk(source, name)?);
     all.extend(reverse(source, name)?);
     let mut out: Vec<(String, Text)> = vec![];
     for x in all {
@@ -551,6 +683,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_walk_bounded_by_its_own_cursor_is_counted() {
+        let src = "void f(void) {\n    s32 *p;\n    s32 off;\n\n    p = &gA;\n    off = 0;\n    do {\n        if (*p != 0) {\n            g(*p);\n            *p = 0;\n            *(s32 *)((s8 *)&gB + off) = 0;\n        }\n        p += 1;\n        off += 4;\n    } while ((s32) p < (s32) (&gA + 2));\n}\n";
+        let got: Vec<String> = variants(&cs(src), &cs("f"), &[]).unwrap().iter().map(|x| sx(&x.1)).collect();
+        assert!(got[0].contains("for (i_ = 0; i_ < 2; i_++) {") && got[0].contains("((s32 *)&gB)[i_] = 0;") && got[0].contains("g((&gA)[i_]);"), "{}", got[0]);
+        assert!(!got[0].contains("p += 1") && !got[0].contains("off") && !got[0].contains("*p"), "{}", got[0]);
+        assert!(got[1].contains("} while (i_ < 2);"), "{}", got[1]);
+        let used_later = src.replace("2));\n}", "2));\n    g(off);\n}");
+        assert!(variants(&cs(&used_later), &cs("f"), &[]).unwrap().is_empty());
+    }
 
     #[test]
     fn suffixed_integer_step_is_read() {
