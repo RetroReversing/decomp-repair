@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_symbol_byte_offset_halfword",
+  "description": "A halfword read through a symbol m2c could not type and a byte offset, `*(&D_80012340 + off)` with `extern M2C_UNK D_80012340;`, written with the width the target reads it with, `*(s16 *) ((u8 *) &D_80012340 + off)` (`u16` for `lhu`, `s16` for a `sh` store). m2c's form reads a word and scales the offset by four; `unknown_symbol_offsets` undoes the scaling but keeps the word (`*((M2C_UNK *)((s8 *)&D + off))`, which this rule takes too), and on a big-endian target the word's low half is not the halfword at that address. Only when the target accesses the symbol as `lh`/`lhu`/`sh $r, %lo(D)($r)`. `m2c_unknown_symbol_byte_subscript` is the same for bytes, and `unknown_symbol_indexed_width` for a scaled index `(i * K)`. Case: an N64 menu-slot animation loop over 0x74-byte records whose fields splat named as symbols (KMC GCC 2.7.2 -O2, 174 instructions): with `unknown_symbol_offsets`' two children 9238 -> 6143 -> 5708, where those alone leave the object ids as words.",
+  "families": [
+    "m2c_unknown_symbol_byte_offset_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{g} + {i})"
+    },
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u16 *) ((u8 *) &{g} + {i})"
+    },
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{g} + {i})"
+    },
+    {
+      "match": "\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{g} + {i})"
+    },
+    {
+      "match": "\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u16 *) ((u8 *) &{g} + {i})"
+    },
+    {
+      "match": "\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *) ((u8 *) &{g} + {i})"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_symbol_byte_offset_halfword"
+  }
+}
