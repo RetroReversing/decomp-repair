@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "restart_loop_counter_init_into_for",
+  "description": "A pass repeated until a flag stays clear, with the pass's counter started before the outer loop and again in the arm that repeats it, written as the nested loop it came from: `do { flag = 0; for (i = K; ...) { ... } } while (flag != 0);`. Four spellings of the input: `i = K; while (1) { flag = 0; for (; ...) { ... } if (flag == 0) { break; } i = K; }`, `i = K; do { flag = 0; for (; ...) { ... } if (flag != 0) { i = K; } } while (flag != 0);`, `i = K; do { flag = 0; for (; ...) { ... } i = K; } while (..);` (only when the test does not name the counter and it is not read after the loop before it is set again, or, where a later `goto` or label hides that, is never named again with no label before the loop's end and no loop open around it: there the counter leaves as K, here as its end value), and m2c's `i = K; loop: flag = 0; if (C) { do { ...; i++; } while (C); } if (flag != 0) { i = K; goto loop; }` (only when nothing else names the label, the body has no `continue`, and C has no call or assignment). K is a literal, and the statement between the start and the loop does not name the counter, so every pass still starts at K. GCC 2.7.2 puts the header's start in the delay slot of both the branch that enters the pass and the branch-likely that repeats it (`bnel flag, $zero, top; addiu i, $zero, K`); with the start kept outside, the repeat is a plain `bnez` and, without the reset, the counter moves to another register. Case: a 1222-instruction N64 polygon clipper with two bubble sorts (SN GCC 2.7.2 -O1 -mips3 -G0): 2 differing rows per sort -> 0, both sorts in one child.",
+  "families": [
+    "restart_loop_counter_init_into_for",
+    "restart_loop_counter_init_into_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?:while[ \\t]*\\([ \\t]*1[ \\t]*\\)|for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\))[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<set>(?!(?P=i)\\b)@IDENT@[ \\t]*=(?!=)(?:(?!\\b(?P=i)\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*for[ \\t]*\\([ \\t]*;(?P<hdr>[^;{}\\n]*;[^;{}\\n]*)\\)[ \\t]*(?P<loop>\\{@BODY@\\})[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<f>@IDENT@)[ \\t]*==[ \\t]*(?P<z>(?:0|NULL))[ \\t]*\\)[ \\t]*\\{\\s*break[ \\t]*;\\s*\\}[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{in}{set}\n{in}for ({i} = {k};{hdr}) {loop}\n{lead}} while ({f} != {z});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<set>(?!(?P=i)\\b)@IDENT@[ \\t]*=(?!=)(?:(?!\\b(?P=i)\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*for[ \\t]*\\([ \\t]*;(?P<hdr>[^;{}\\n]*;[^;{}\\n]*)\\)[ \\t]*(?P<loop>\\{@BODY@\\})[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<f>(?!(?P=i)\\b)@IDENT@)[ \\t]*!=[ \\t]*(?P<z>(?:0|NULL))[ \\t]*\\)[ \\t]*(?:\\{\\s*(?P=i)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;\\s*\\}|(?P=i)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;)[ \\t]*\\n(?P=lead)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=f)[ \\t]*!=[ \\t]*(?P=z)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{in}{set}\n{in}for ({i} = {k};{hdr}) {loop}\n{lead}} while ({f} != {z});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<set>(?!(?P=i)\\b)@IDENT@[ \\t]*=(?!=)(?:(?!\\b(?P=i)\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*for[ \\t]*\\([ \\t]*;(?P<hdr>[^;{}\\n]*;[^;{}\\n]*)\\)[ \\t]*(?P<loop>\\{@BODY@\\})[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*while[ \\t]*\\((?P<c>(?:(?!\\b(?P=i)\\b)[^;{}\\n])*)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "i"
+        }
+      ],
+      "replace": "{lead}do {\n{in}{set}\n{in}for ({i} = {k};{hdr}) {loop}\n{lead}} while ({c:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<set>(?!(?P=i)\\b)@IDENT@[ \\t]*=(?!=)(?:(?!\\b(?P=i)\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*for[ \\t]*\\([ \\t]*;(?P<hdr>[^;{}\\n]*;[^;{}\\n]*)\\)[ \\t]*(?P<loop>\\{@BODY@\\})[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*while[ \\t]*\\((?P<c>(?:(?!\\b(?P=i)\\b)[^;{}\\n])*)\\)[ \\t]*;(?![\\s\\S]*\\b(?P=i)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "^[ \\t]*(?!default\\b)[A-Za-z_]\\w*[ \\t]*:(?!:)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^(?P<x>[ \\t]*)(?:for|while|do)\\b[^\\n]*\\{(?=[ \\t]*\\n)(?:(?!\\n(?P=x)\\})[\\s\\S])*(?![\\s\\S])"
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{in}{set}\n{in}for ({i} = {k};{hdr}) {loop}\n{lead}} while ({c:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<label>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<in>[ \\t]*)(?P<set>(?!(?P=i)\\b)@IDENT@[ \\t]*=(?!=)(?:(?!\\b(?P=i)\\b)[^;{}\\n])*;)[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<c>(?:[<>=!]=|(?!\\+\\+|--)[^;{}()=\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<din>[ \\t]*)do[ \\t]*\\{(?P<body>@BODY@?)(?:(?P=i)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=i)|(?P=i)[ \\t]*\\+=[ \\t]*1|(?P=i)[ \\t]*=[ \\t]*(?P=i)[ \\t]*\\+[ \\t]*1)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<f>(?!(?P=i)\\b)@IDENT@)[ \\t]*!=[ \\t]*(?P<z>(?:0|NULL))[ \\t]*\\)[ \\t]*\\{\\s*(?P=i)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;\\s*goto[ \\t]+(?P=label)[ \\t]*;\\s*\\}(?![\\s\\S]*\\b(?P=label)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{label}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{label}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{in}{set}\n{in}for ({i} = {k}; {c:strip}; {i}++) {\n{din}{body:strip}\n{in}}\n{lead}} while ({f} != {z});"
+    }
+  ],
+  "children": {
+    "all": "restart_loop_counter_init_into_for",
+    "each": {
+      "family": "restart_loop_counter_init_into_for_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
