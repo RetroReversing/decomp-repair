@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unrolled_pair_odd_pass_for",
-  "description": "m2c's draft of a counted loop over the records of an array parameter that IDO -O2 unrolled by two, the odd pass first with a `goto` into the else arm's do-while: `i = 0; if (n > 0) { if (n & 1) { FIRST i = 1; if (n != 1) goto block; } else { block: do { p = (i * K) + b; .. q = ((i + 1) * K) + b; .. i += 2; } while (i != n); } }`. Written as the one loop: `for (i = 0; i < n; i++) { p = &b[i]; FIRST }`, with FIRST's fields read through p, and b a pointer to a K-byte record, because the subscript of a record array is what makes IDO 5.3 add the scaled index before the base (`addu $a2, $t6, $a0`) and share the pointer; `(i * K) + b` on a byte pointer is another loop (21505 against 0). The body is the odd pass, the copy the compiler specialised for i = 0, so a body that reads the counter or a value the loop carries is wrong here: m2c_packet_pair_loop_goto_else_for takes the packet shape with such a flag, and unrolled_pair_loop_for the one that ends in `return`. Case: an N64 routine that scales vertex colours in place, 496 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 32590 -> 19960 by this rule, then 5050 (m2c_unsigned_to_float_ladder_fold), 865 (field_pointer_local_read_again), 265 and 0 (float_local_merge twice).",
+  "description": "m2c's draft of a counted loop over the records of an array parameter that IDO -O2 unrolled by two, the odd pass first with a `goto` into the else arm's do-while: `i = 0; if (n > 0) { if (n & 1) { FIRST i = 1; if (n != 1) goto block; } else { block: do { p = (i * K) + b; .. q = ((i + 1) * K) + b; .. i += 2; } while (i != n); } }`. Written as the one loop: `for (i = 0; i < n; i++) { p = &b[i]; FIRST }`, with FIRST's fields read through p, and b a pointer to a K-byte record, because the subscript of a record array is what makes IDO 5.3 add the scaled index before the base (`addu $a2, $t6, $a0`) and share the pointer; `(i * K) + b` on a byte pointer is another loop (21505 against 0). The body is the odd pass, the copy the compiler specialised for i = 0, so a body that reads the counter or a value the loop carries is wrong here: m2c_packet_pair_loop_goto_else_for takes the packet shape with such a flag, and unrolled_pair_loop_for the one that ends in `return`. The counter may be cleared some statements before the test, as as1 scheduled it, when nothing between names it (they stay before the loop), and the label may stand inside the do-while and be a `loop_` one. Case: an N64 routine that scales vertex colours in place, 496 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 32590 -> 19960 by this rule, then 5050 (m2c_unsigned_to_float_ladder_fold), 865 (field_pointer_local_read_again), 265 and 0 (float_local_merge twice). A second, 576 instructions, blends them (the counter cleared early): 71207 -> 53787.",
   "families": [
     "m2c_unrolled_pair_odd_pass_for"
   ],
@@ -11,7 +11,7 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\s*if \\((?P=n) & 1\\) \\{(?P<body>@BODY@)\\n[ \\t]*if \\((?P=n) != 1\\) \\{\\s*goto (?P<l>block_\\d+);\\s*\\}\\s*\\} else \\{\\s*(?P=l):\\s*do \\{\\s*(?P<p>@IDENT@) = \\((?P=i) \\* (?P<k>\\w+)\\) \\+ (?P<b>@IDENT@);@BODY@\\b(?P<q>@IDENT@) = \\((?:\\((?P=i) \\+ 1\\)|temp_\\w+) \\* (?P=k)\\) \\+ (?P=b);@BODY@\\} while \\((?P=i) != (?P=n)\\);\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?P=b)\\b)",
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?P=i)\\b)[^{}])*?)[ \\t]*if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\s*if \\((?P=n) & 1\\) \\{(?P<body>@BODY@)\\n[ \\t]*if \\((?P=n) != 1\\) \\{\\s*goto (?P<l>(?:block|loop)_\\d+);\\s*\\}\\s*\\} else \\{\\s*(?:(?P=l):\\s*do \\{|do \\{\\s*(?P=l):)\\s*(?P<p>@IDENT@) = \\((?P=i) \\* (?P<k>\\w+)\\) \\+ (?P<b>@IDENT@);@BODY@\\b(?P<q>@IDENT@) = \\((?:\\((?P=i) \\+ 1\\)|temp_\\w+) \\* (?P=k)\\) \\+ (?P=b);@BODY@\\} while \\((?P=i) != (?P=n)\\);\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?P=b)\\b)",
       "substitute": [
         {
           "group": "body",
@@ -30,7 +30,7 @@
           "optional": true
         }
       ],
-      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {p} = &{b}[{i}];{body}\n{ind}}",
+      "replace": "{mid}{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {p} = &{b}[{i}];{body}\n{ind}}",
       "drop_unused": [
         "q"
       ],
