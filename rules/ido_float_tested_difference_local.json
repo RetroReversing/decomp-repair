@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_float_tested_difference_local",
+  "description": "A float field less a local, tested against a sum in one expression, `if ((M2C_FIELD(p, f32 *, 0xB8) - v) <= (K + ..)) {`, with the difference in a local set in the test: `if ((gap = M2C_FIELD(p, f32 *, 0xB8) - v) <= (K + ..)) {`. IDO -O2 gives a difference that only the test reads a temporary ($ft1); the target has it in a variable's register (`sub.s $fv1, $ft3, $fv0; .. c.le.s $fv1, $ft0`), which also moves every later $ftN back. Set on the line above instead, IDO 7.1's C front end turns the sum's operands round. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2): 220 -> 142 in its chain of library steps from m2c's draft.",
+  "families": [
+    "ido_float_tested_difference_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<e>(?:M2C_FIELD\\([^;{}(),\\n]+(?:\\([^;{}()\\n]*\\))?, f32 \\*, |\\(?\\*\\(f32 \\*\\)\\(\\(s8 \\*\\) ?@IDENT@ \\+ )(?P<o>0x[0-9A-Fa-f]+)\\)\\)?) - (?P<v>@IDENT@)\\) (?P<op><=?) (?P<rest>\\([^;{}\\n]+\\))\\) \\{[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<l>\\$f\\w+), {o}\\(\\$\\w+\\)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??sub\\.s (?P<d>\\$fv1|\\$fa[01]), (?P=l), \\$f\\w+\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??c\\.l[te]\\.s (?P=d), "
+        }
+      ],
+      "declare": "f32 gap_{o};",
+      "replace": "{lead}if ((gap_{o} = {e} - {v}) {op} {rest}) {"
+    }
+  ],
+  "children": {
+    "all": "ido_float_tested_difference_local"
+  }
+}

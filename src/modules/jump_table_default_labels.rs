@@ -10,6 +10,8 @@
 //! a 100-instruction GBA function with cases 2 to 15 of a table from 0 (old_agbcc -mthumb-interwork -O2), 5875 -> 0.
 //! A Thumb switch with no `default:` gets them as an empty arm at its end (`case 1: break;`): with four of the five values
 //! of a table from 0 to 4 named, agbcc writes compares (a 930-line GBA text page, 18145 -> 0).
+//! A draft that keeps the subtraction in the `switch` (`switch (t - 0x3C)` with cases from 0) has its labels from zero:
+//! a 102-instruction tile lookup (agbcc -mthumb-interwork -O2), 7795 -> 3085.
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
@@ -115,7 +117,11 @@ fn thumb(source: &[char], clean: &[char], from: usize, to: usize, asm: &[char]) 
         let default = re(r"(?<![\w])default\s*:").search(&inside, 0).map(|m| brace + m[0].unwrap());
         let line_of = |at: usize| clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
         let indent_of = |at: usize| clean[line_of(at)..at].iter().take_while(|c| c.is_whitespace()).collect::<String>();
+        let head = &clean[brace.saturating_sub(200)..brace];
+        let counted_from = re(r"-\s*(\w+)\s*\)\s*\Z").search(head, 0).and_then(|m| address(&head[m[2]?..m[3]?].iter().collect::<String>()));
         for (low, entries) in &tables {
+            // m2c writes the subtraction before the table's test into the `switch`, whose cases then count from zero
+            let low = if counted_from == Some(*low) { &0 } else { low };
             let held = |v: i64| (*low..low + entries.len() as i64).contains(&v);
             // the switch is this table's when every case is one of its values that does not go to the default
             if named.iter().any(|&v| !held(v)) || named.iter().all(|&v| entries[(v - low) as usize]) {
@@ -279,5 +285,17 @@ mod tests {
         );
         // a value the table sends to an arm of its own is not an empty case
         assert!(run(&src.replace("    case 3:\n        i();\n        break;\n", ""), THUMB).iter().all(|s| !s.contains("case 3:")));
+    }
+
+    #[test]
+    fn a_switch_that_subtracts_the_tables_first_value_counts_from_zero() {
+        let src = "void f(s32 x) {\n    switch (x - 0x1) {\n    case 1:\n    case 4:\n        g();\n        break;\n    case 2:\n        i();\n        break;\n    default:\n        h();\n    }\n}\n";
+        let want = src.replace("    default:", "    case 0:\n    case 3:\n    case 5:\n    default:");
+        assert_eq!(run(src, THUMB), vec![want]);
+        // another number, or a name, taken off is not the table's: the cases count from its first value
+        for other in ["x - 2", "x - y"] {
+            let source = src.replace("x - 0x1", other);
+            assert_eq!(run(&source, THUMB), vec![source.replace("    default:", "    case 6:\n    default:")]);
+        }
     }
 }

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_two_call_results_nested_in_third",
+  "description": "m2c's three statements for a call inside a call inside a call, `s = f(a); u = g(s, h(b)); d = k(c, u);`, written as the one the source had, `d = k(c, g(f(a), h(b)));`, at every place that uses the locals this way. The target runs h with the first result in a compiler temporary, stored in the delay slot of h's call (`jal h; sw $v0, 0x64($sp)`), where a named local is stored ahead of it and has its home among the declared ones. u is often m2c's `unset_f0`, a float result. saved_call_result_argument_inline folds one such local, and not one behind a cast or in an argument that is itself a call's neighbour. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): three such statements, 2166 -> 1383.",
+  "families": [
+    "m2c_two_call_results_nested_in_third"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<s>\\w+) = (?P<f>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*(?P<u>\\w+) = (?P<g>@IDENT@)\\((?P<c>\\(\\w+ \\*?\\) )?(?P=s), (?P<b>[^;\\n]*)\\);[ \\t]*\\n[ \\t]*(?P<k>(?:\\w+ = )?@IDENT@\\((?:[^;{}()\\n]|@PARENS@)*?)\\b(?P=u)\\b(?P<z>[^;\\n]*\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "u"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{u}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "{u}"
+          }
+        },
+        {
+          "asm_matches": "^jal \\w+\\nsw \\$v0, 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}{k}{g}({c}{f}, {b}){z}",
+      "must_vanish": [
+        "s"
+      ],
+      "drop_unused": [
+        "s",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_call_results_nested_in_third"
+  }
+}

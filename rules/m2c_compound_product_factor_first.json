@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_compound_product_factor_first",
+  "description": "m2c writes a product whose result goes back to its second operand's register as a compound, `x *= 1.0f - a;`, which IDO multiplies the other way round (`mul.s $fs0, $fs0, $ft5`). The source had the factor first, `x = (1.0f - a) * x;` (`mul.s $fs0, $ft5, $fs0`). Same value. Taken only where the target has such a product, its result in the second operand's register and not in the first's, and only on a float; one child for all and one each. Case: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions): the last row, 5 -> 0.",
+  "families": [
+    "m2c_compound_product_factor_first",
+    "m2c_compound_product_factor_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) \\*= (?P<e>[^;{}\\n=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.s (?P<r>\\$\\w+), (?!(?P=r),)\\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}{v} = ({e:strip}) * {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_compound_product_factor_first",
+    "each": {
+      "family": "m2c_compound_product_factor_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

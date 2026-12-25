@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_last_pass_break_for",
+  "description": "m2c's goto loop for a counted loop over records that leaves by a `break` on its last pass and has a `continue`: `v = 0; if (N > 0) { off = 0; loop_2: .. goto block_25; .. if ((v + 1) == N) { } else { TAIL block_25: v += 1; off += K; if (v < N) { goto loop_2; } } v = 0; } if (d > 0) { do { f(); v += 1; } while (v != d); }`. Written as `for (v = 0; v < N; v++) { .. continue; .. if (v == N - 1) { break; } TAIL } for (v = 0; v < d; v++) { f(); }`, the byte offset as `v * K` at its uses (IDO makes the stepped register again). The test is the last-pass test on purpose: `v + 1 == N` shares its sum with the step, which then stands in the `continue`'s branch slot (`addiu $s4, $s5, 1`) and moves every saved register (1998 against 8 at the end of the chain). The second loop needs the counter's zero, so the two are rewritten together. Case: a 217-instruction N64 model drawer (a display-list walk over a part table, ido-5.3 -O2 -mips2 -G 0 -non_shared): 5411 -> 3691; it makes a child on three more drafts of the same game.",
+  "families": [
+    "m2c_goto_loop_last_pass_break_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=if \\([^;{}\\n]+ > 0\\) \\{\\s*(?:@IDENT@ = 0;\\s*)?loop_\\d+:)(?=[\\s\\S]*?\\n[ \\t]*(?P<b>block_\\d+):\\s*(?P<v>@IDENT@) \\+= 1;\\s*(?P<off>@IDENT@) \\+= (?P<k>0x[0-9A-F]+|\\d+);\\s*if \\((?P=v) < (?:\\(s32\\) )?(?P<n>[^;{}\\n]+)\\) \\{\\s*goto (?P<l>loop_\\d+);\\s*\\}\\s*\\}\\s*(?P=v) = 0;\\s*\\}\\s*if \\()if \\((?:\\(s32\\) )?(?P=n) > 0\\) \\{\\s*(?:(?P=off) = 0;\\s*)?(?P=l):",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "off"
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {n}; {v}++) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(@SAME:v@ \\+ 1\\) == (?P<m>[^;{}\\n]+)\\) \\{\\s*\\} else \\{",
+      "required": true,
+      "replace": "{lead}if ({same:v} == {m} - 1) {\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:b@:\\s*@SAME:v@ \\+= 1;\\s*@SAME:off@ \\+= [^;{}]+;\\s*if \\([^;{}\\n]+\\) \\{\\s*goto @SAME:l@;\\s*\\}\\s*\\}\\s*@SAME:v@ = 0;\\s*\\}",
+      "required": true,
+      "replace": "    }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<d>@IDENT@) > 0\\) \\{\\s*do \\{(?P<body>[^{}]*?)[ \\t]*@SAME:v@ \\+= 1;\\s*\\} while \\(@SAME:v@ != (?P=d)\\);\\s*\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*block_\\d+:"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{lead}for ({same:v} = 0; {same:v} < {d}; {same:v}++) {{body}{lead}}"
+    },
+    {
+      "match": "\\bgoto @SAME:b@;",
+      "replace": "continue;"
+    },
+    {
+      "match": "^[ \\t]*(?:@SAME:v@|@SAME:off@) = 0;[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*loop_\\d+:"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<=[-+(] )@SAME:off@\\b|(?<=\\()@SAME:off@\\b(?! [-+]?=)",
+      "replace": "({same:v} * {same:k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_last_pass_break_for"
+  }
+}

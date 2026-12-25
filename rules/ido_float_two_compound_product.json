@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_float_two_compound_product",
+  "description": "`v = 2.0f * (E);` (or the integer `2 * (E)`) on a float local written `v = 2; v *= E;`. IDO's cfe turns `2.0f * x` into `x + x`; `2 * x` keeps the mul.s (ido_float_mul_two_int) but evaluates the operand before it loads the constant. The two statements keep the mul.s and load 2.0 first (`lui $at, 0x4000; mtc1 $at, $f10; sub.s $f4`). `v = 2.0f; v *= E;` is folded to the sum again. Case: a 165-instruction N64 fading-sprite update (ido-5.3 -O2 -mips2 -G 0 -r4300_mul), 1316 -> 727 from m2c's draft after two earlier steps; 15 -> 0 against `2 * (E)` in the otherwise exact source.",
+  "families": [
+    "ido_float_two_compound_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 2(?:\\.0f)? \\* (?P<e>@PARENS@);",
+      "replace": "{i}{v} = 2;\n{i}{v} *= {e};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$at, \\(0x40000000 >> 16\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_two_compound_product"
+  }
+}

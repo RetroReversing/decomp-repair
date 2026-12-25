@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_clamp_limit_in_later_pointer_local",
+  "description": "A length clamped to a constant at the top of a loop (`n = left; if (n > 0x2000) { n = 0x2000; }`), where only the register of the limit differs: the target builds it in r2 (`movs r2, #0x80; lsls r2, r2, #6; cmp r7, r2; ..; adds r4, r2, #0`), ours in r3. GCC 3.0 leaves the constant to reload, which hands out r2; GCC 2.96 gives it a value of its own, which takes r3 first. Kept in a pointer local the loop sets anew further down for a call's third argument (`start = p; .. f(a, b, start + 8, c)`), it takes that local's preference for r2. A lever for judging 3.0 code under 2.96, not the original's C. A GBA save compressor (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-cse-skip-blocks): 20 -> 0, where a limit local of its own and one shared with the call's length stay at 20.",
+  "families": [
+    "thumb_loop_clamp_limit_in_later_pointer_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<from>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=n)[ \\t]*>[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{\\s*(?P=n)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;\\s*\\}(?=(?P<mid>[^{}]*?)[;{}]\\s*(?P<s>@IDENT@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*;[^{}]*?\\([^;{}(),\\n]*,[^;{}(),\\n]*,[ \\t]*(?P=s)[ \\t]*\\+)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "from",
+            "word": "{s}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?P<cursor>\\w+ \\*)"
+          }
+        },
+        {
+          "asm_matches": "^movs? r2, #0x[0-9A-F]+\\nlsls? r2, r2, #0x[0-9A-F]+\\n(?:adds? r\\d, r\\d, #0x0\\n)?cmp r\\d, r2\\nble \\S+\\nadds? r\\d, r2, #0x0$"
+        }
+      ],
+      "replace": "{lead}{s} = ({type_of:cursor}){k};\n{lead}{n} = {from};\n{lead}if ({n} > (s32){s}) {\n{lead}    {n} = (s32){s};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_clamp_limit_in_later_pointer_local"
+  }
+}

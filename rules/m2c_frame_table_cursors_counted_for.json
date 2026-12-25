@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_table_cursors_counted_for",
+  "description": "The word cursors of an m2c loop over float tables of the frame (`p = (s32 *) &sp78[0]; .. do { f(q, *r, *s, *p); if (p == (s32 *) &sp78[1]) .. p += 4; r += 4; q += 0x448; } while (p != (s32 *) &spA8[0]);`, as m2c_frame_scalars_walked_as_float_tables leaves them; m2c steps them by bytes) written as the counted loop they were: `for (i = 0; i < 12; i++)`, a read through a cursor is the element's word, a compare with an element's address is a compare of the counter, and the byte cursors set from the first parameter beside them are its rows (`arg0 + 0xE10 + (i * 0x448)`). IDO -O2 replaces the counter by the cursors and the compares by the addresses itself. Case: a 182-instruction N64 routine that places twelve parts of a craft (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 5629 -> 2690 once the constants are literals.",
+  "families": [
+    "m2c_frame_table_cursors_counted_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)do \\{(?=(?P<b>@BODY@)\\} while \\((?P<c>@IDENT@) != \\(s32 \\*\\) &sp(?P<hi>[0-9A-F]+)\\[0\\]\\);)",
+      "nearest": "^[ \\t]*{c} = \\(s32 \\*\\) &sp(?P<a>[0-9A-F]+)\\[0\\];",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{l}for (__i = 0; __i < {=(hex(hi) - hex(a)) / 4}; __i++) {",
+      "declare": "s32 __i;",
+      "required": true
+    },
+    {
+      "match": "\\} while \\((?P<c>@IDENT@) != \\(s32 \\*\\) &sp[0-9A-F]+\\[0\\]\\);",
+      "replace": "}",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = \\(s32 \\*\\) &sp[0-9A-F]+\\[0\\];\\n(?=[\\s\\S]*?^[ \\t]*(?P=c) \\+= 4;)",
+      "replace": "",
+      "required": true,
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) \\+= 4;\\n",
+      "nearest": "^[ \\t]*{c} = \\(s32 \\*\\) &sp(?P<a>[0-9A-F]+)\\[0\\];",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w)\\]] )\\*(?P<c>@IDENT@)\\b",
+      "nearest": "^[ \\t]*{c} = \\(s32 \\*\\) &sp(?P<a>[0-9A-F]+)\\[0\\];",
+      "replace": "*(s32 *) &sp{a}[__i]"
+    },
+    {
+      "match": "\\b(?P<c>@IDENT@) (?P<o>[!=]=) \\(s32 \\*\\) &sp(?P<a2>[0-9A-F]+)\\[(?P<k>\\d+)\\]",
+      "nearest": "^[ \\t]*{c} = \\(s32 \\*\\) &sp(?P<a>{a2})\\[0\\];",
+      "replace": "__i {o} {k}"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = @PARAM0@(?: \\+ 0x[0-9A-F]+)?;\\n(?=[\\s\\S]*?^[ \\t]*(?P=v) \\+= 0x[0-9A-F]+;[^{}]*\\} while \\(@IDENT@ != \\(s32 \\*\\) &sp)",
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) \\+= 0x[0-9A-F]+;\\n(?=[^{}]*\\} while \\(@IDENT@ != \\(s32 \\*\\) &sp)",
+      "nearest": "^[ \\t]*{v} = (?P<e>@IDENT@(?: \\+ 0x[0-9A-F]+)?);",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w>.])(?P<v>@IDENT@)\\b(?=[^;]*;[\\s\\S]*?^[ \\t]*(?P=v) \\+= (?P<k>0x[0-9A-F]+);[^{}]*\\} while \\(@IDENT@ != \\(s32 \\*\\) &sp)",
+      "nearest": "^[ \\t]*{v} = (?P<e>@IDENT@(?: \\+ 0x[0-9A-F]+)?);",
+      "replace": "({e} + (__i * {k}))"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_table_cursors_counted_for"
+  }
+}

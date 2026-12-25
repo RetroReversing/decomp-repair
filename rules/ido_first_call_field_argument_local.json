@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_first_call_field_argument_local",
+  "description": "IDO -O2: the function's first call takes its own first parameter and a field read from it, `x = f(arg0, M2C_FIELD(arg0, s32 *, K));`, and the target saves `$ra` before `$s0`, copies the parameter late (`or $s0, $a0, $zero` right above the `jal`) and reads the field through `$a0` in the delay slot (`lw $a1, K($a0)`), where ours copies the parameter first and reads through `$s0`. The field is read into a local on a line of its own, `t = M2C_FIELD(arg0, s32 *, K); x = f(arg0, t);`: the extra reference in the entry block makes uopt keep the parameter in `$a0` there. The local takes a frame word, which a frame one word short wants anyway. Five rows; case: a 264-instruction N64 boss-approach update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 1802 -> 1717 from the draft and 1085 -> 1000 from typed C.",
+  "families": [
+    "ido_first_call_field_argument_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "or",
+          "argc": 3,
+          "arg0": "$s0",
+          "arg1": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<x>(?:@IDENT@ = )?)(?P<f>@IDENT@)\\((?P<p>@PARAM0@), (?P<e>M2C_FIELD\\((?P=p), (?P<t>[su]32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)|(?P=p)->@IDENT@|\\*\\((?P<t2>[su]32) \\*\\) ?\\((?P=p) \\+ (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\))\\);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bif \\(|\\bfor \\(|\\bwhile \\(|\\bdo \\{|\\w\\([^;{}]*\\);"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$ra, [^\\n]*\\n[^j]*?^or \\$s0, \\$a0, \\$zero\\njal {f}\\nlw \\$a1, 0x[0-9A-Fa-f]+\\(\\$a0\\)$"
+        }
+      ],
+      "declare": "s32 __arg_{f};",
+      "replace": "{i}__arg_{f} = {e};\n{i}{x}{f}({p}, __arg_{f});"
+    }
+  ],
+  "children": {
+    "all": "ido_first_call_field_argument_local"
+  }
+}

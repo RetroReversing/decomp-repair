@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "arm_only_call_byte_index_local",
+  "description": "An `else` that is one call whose argument indexes a table by a global byte array's element, `else { f(.., &T[O[i]]); }`: the byte read into a local of the arm first, `s32 n = O[i]; f(.., &T[n]);`. The value is the same (nothing in the arguments calls or assigns); the load's place among the other arguments' loads, and so the reload registers, change. Case: a 537-instruction N64 score board (brunswickbowling/func_80027C44, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 140 -> 0.",
+  "families": [
+    "arm_only_call_byte_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<open>\\belse\\s*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?![^;{}]*(?:\\w\\s*\\(|\\+\\+|--|[^=!<>]=[^=]))(?P<args>[^;{}]*)\\[\\s*(?P<o>@IDENT@)\\[(?P<i>@IDENT@)\\]\\s*\\](?P<end>[^;{}\\[\\]]*\\);)(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "(?:u8|unsigned char) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{open}{lead}s32 __index = {o}[{i}];\n{lead}{f}({args}[__index]{end}"
+    }
+  ],
+  "children": {
+    "all": "arm_only_call_byte_index_local"
+  }
+}

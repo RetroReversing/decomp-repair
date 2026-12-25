@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "unset_float_result_of_two_call_arms",
+  "description": "m2c's `if (c) { f(a); } else { f(b); }` and then a statement that reads `unset_f0`, after a callee declared `void` whose result the target keeps from either arm: both calls set the local, `unset_f0 = f(a);`, and the prototype returns `f32`. callee_unset_float_return and unset_float_result_compared_after_call take a call right before its read, which a call in each arm is not. As drafted the read is of a float nothing set. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 1383 -> 833.",
+  "families": [
+    "unset_float_result_of_two_call_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>if \\([^\\n{}]*\\) \\{[ \\t]*\\n[ \\t]*)(?P<f>@IDENT@)(?P<a>\\([^;{}\\n]*\\);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*)(?P=f)(?P<b>\\([^;{}\\n]*\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?=[^;{}\\n]*(?<![\\w.>])(?P<u>unset_fv?0(?:_\\d+)?)\\b)",
+      "replace": "{i}{c}{u} = {f}{a}{u} = {f}{b}",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<f>@SAME:f@)(?=[ \\t]*\\()",
+      "replace": "f32{gap}{f}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "unset_float_result_of_two_call_arms"
+  }
+}

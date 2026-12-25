@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_two_calls_record_pointer_advanced",
+  "description": "Two calls that each take the address of the same array member of a global's record, with constant stores before each and the second result stored in two members (`g->n = 0; f(g->text, e); g->x = 15; g->y = 1; g->a = g->b = h(g->text);`): one record pointer local, set from the global before each run and advanced to the member for the call (`rec_ = g; ..; rec_ = (Work *) rec_->text; h((void *) rec_);`), and the two members' addresses formed before the second call (`a_ = &g->a; b_ = &g->b; ..; *a_ = *b_ = h(..);`). In the target the global is loaded into r0, every store address comes from r0 and `adds r0, #K` makes the argument in place. A local that dies twice in a block goes to GCC 2.96's global allocator, which honours its copy to r0; the plain form's base is allocated block-locally, where four sums with constants a stack pointer could take make its class STACK_REG, the wish for r0 is not tried and it gets r1. The addresses alone give 1460, a fresh local per call 1155 at best with everything else right. The same program. Case: a 138-instruction menu page of a GBA cartridge (camelot-gcc, GCC 2.96, -O1 with -O2's passes and -freorder-blocks): 3250 -> 305, then 0 with thumb_record_table_index_before_base.",
+  "families": [
+    "thumb_two_calls_record_pointer_advanced",
+    "thumb_two_calls_record_pointer_advanced_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>(?P<g>@IDENT@)->@IDENT@[ \\t]*=[ \\t]*-?\\w+;)[ \\t]*\\n[ \\t]*(?P<f0>@IDENT@)\\((?P=g)->(?P<m>@IDENT@)(?P<rest>(?:,[^;{}\\n]*)?)\\);[ \\t]*\\n(?P<s2>(?![^{}()]*\\n[ \\t]*(?P=g)[ \\t]*=)[ \\t]*(?P=g)->[^{}()]+?;[ \\t]*\\n)[ \\t]*(?P=g)->(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P=g)->(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>@IDENT@)\\((?P=g)->(?P=m)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "g",
+            "member": "m",
+            "type": "\\w+ \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<b>r[4-7]), r0, r\\d+\\nadds (?P<c>r[4-7]), r0, r\\d+\\nadds r0, #0x\\w+\\nbl {f1}\\n(?:movs r1, #0x\\w+\\n)?str r0, \\[(?P=c)(?:, #0x0+)?\\]\\nstr r0, \\[(?P=b)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}{type_of:rec} *rec_;\n{lead}__typeof__({g}->{x}) *a_;\n{lead}__typeof__({g}->{y}) *b_;\n{lead}rec_ = {g};\n{lead}{s1}\n{lead}rec_ = ({type_of:rec} *) rec_->{m};\n{lead}{f0}((void *) rec_{rest});\n{lead}rec_ = {g};\n{s2}{lead}a_ = &{g}->{x};\n{lead}b_ = &{g}->{y};\n{lead}rec_ = ({type_of:rec} *) rec_->{m};\n{lead}*a_ = *b_ = {f1}((void *) rec_);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_calls_record_pointer_advanced",
+    "each": {
+      "family": "thumb_two_calls_record_pointer_advanced_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

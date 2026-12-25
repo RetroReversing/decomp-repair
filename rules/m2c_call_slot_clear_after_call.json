@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_call_slot_clear_after_call",
+  "description": "A saved-register local cleared in a call's delay slot, `t = E; flag = 0; f(t, ..);` in m2c's draft because the slot runs first: written after the call, `t = E; f(t, ..); flag = 0;`. Only where the target has `jal f` with that register's clear in the slot and the call does not read the flag; the argument's numbered locals (`temp_a0`, `temp_a0_2`, `temp_a0_3`), one an arm, become one, since each would take a word of the frame (IDO -O2 gives every declared scalar a home). Case: an N64 flight game's on-screen printf, three conversions (ido-5.3 -O2 -mips2 -G 0 -non_shared), 3230 -> 2615, and its sibling that formats into a buffer, 817 -> 171.",
+  "families": [
+    "m2c_call_slot_clear_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>(?P<base>temp_[a-z][0-9])(?:_[0-9]+)?) = (?P<e>[^;{}\\n]*);[ \\t]*\\n[ \\t]*(?P<z>var_(?P<r>s[0-7])) = 0;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P=a),(?P<args>(?![^;\\n]*\\bvar_(?P=r)\\b)[^;{}\\n]*)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\nor \\${r}, \\$zero, \\$zero$"
+        },
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!\\()\\b{base}\\b(?! = |;)|\\({base}\\b(?!,)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": "{lead}{base} = {e};\n{lead}{f}({base},{args});\n{lead}{z} = 0;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_slot_clear_after_call"
+  }
+}

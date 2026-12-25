@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_member_limit_temp_clamp_inline",
+  "description": "m2c's upper clamp against a byte member less one through a temporary, `t = M2C_FIELD(p, u8 *, K) - 1; if (t < x) { x = t; }`, written as the clamp it was, `if (x > M - 1) { x = M - 1; }`: IDO -O2 shares the subtraction itself, and the temporary takes a frame word. Every such clamp in one child. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 13061 -> 13061, one frame word a clamp.",
+  "families": [
+    "m2c_member_limit_temp_clamp_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<m>M2C_FIELD\\([^;{}()\\n]+\\)) - 1;\\n[ \\t]*if \\((?P=t) < (?P<x>@IDENT@)\\) \\{\\n(?P<j>[ \\t]*)(?P=x) = (?P=t);\\n",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}if ({x} > {m} - 1) {\n{j}{x} = {m} - 1;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_limit_temp_clamp_inline"
+  }
+}

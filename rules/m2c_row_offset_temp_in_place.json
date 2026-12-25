@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_row_offset_temp_in_place",
+  "description": "m2c's temporary for a row's byte offset, `t = i * 0x24; e = BASE + t; ..`, read again further down the loop, written where it is read: `e = BASE + (i * 0x24);`. With it the element's address made again only for two bytes of it, `u = BASE + t; w = F(u, u8 *, 6) - F(u, u8 *, 0x2A);`, is written in both reads. IDO shares the product and the address itself; as locals each also takes a frame home and the frame is too large. Left alone when the index is assigned before the last read. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 27 -> 13, then ido_spill_home_order 0; with only one of the two temporaries written out the frame stays 8 bytes too large. The offset's last read may also be a call's argument that is not the last one, `f(.., BASE + t, m);` (a 189-instruction N64 model-part hit test whose hit handler takes the part and the model, same profile).",
+  "families": [
+    "m2c_row_offset_temp_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<u>@IDENT@) = (?P<b>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)|\\*@IDENT@) \\+ (?P<t>temp_\\w+);\\n(?P<h>[ \\t]*@IDENT@ = )(?P<f>M2C_FIELD\\()(?P=u)(?P<x>, [us]\\d+ \\*, \\w+\\)) (?P<o>[-+]) M2C_FIELD\\((?P=u)(?P<y>, [us]\\d+ \\*, \\w+\\);)(?![^\\0]*\\b(?P=u)\\b)",
+      "nearest": "^[ \\t]*{t} = (?P<e>[A-Za-z_]\\w* \\* (?:0x[0-9A-Fa-f]+|\\d+));",
+      "drop_unused": [
+        "u"
+      ],
+      "replace": "{h}{f}({b} + ({e})){x} {o} {f}({b} + ({e})){y}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>(?P<v>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|\\d+));\\n(?=[ \\t]*@IDENT@ = [^;\\n]* \\+ (?P=t);)(?![^\\0]*\\b(?P=v) [-+*/]?= [^\\0]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<= \\+ )@SAME:t@(?=[;,)])",
+      "replace": "({same:e})"
+    }
+  ],
+  "children": {
+    "all": "m2c_row_offset_temp_in_place"
+  }
+}

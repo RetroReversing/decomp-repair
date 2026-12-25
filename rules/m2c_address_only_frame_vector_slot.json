@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_address_only_frame_vector_slot",
+  "description": "A slot of the frame m2c only sees by address (`M2C_UNK sp6C;`, nothing but `&sp6C` in the body) with exactly 12 bytes up to the float vector or float declared above it, written as the `f32 sp6C[3];` it is and passed by name. The score does not improve by itself, or gets worse until the temporaries that filled the gap are gone; m2c_address_only_frame_matrix_slots does the same for 64-byte slots. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, one of its last frame steps.",
+  "families": [
+    "m2c_address_only_frame_vector_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "nearest": "^[ \\t]*f32 sp(?P<hi>[0-9A-F]{2,3})(?:\\[3\\])?;",
+      "replace": "{l}f32 {v}[3];",
+      "where": [
+        {
+          "number_holds": "hex(hi) - hex(lo) == 12"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{lo}$"
+        }
+      ]
+    },
+    {
+      "match": "&(?P<u>@SAME:v@)\\b",
+      "replace": "{u}"
+    }
+  ],
+  "children": {
+    "all": "m2c_address_only_frame_vector_slot"
+  }
+}

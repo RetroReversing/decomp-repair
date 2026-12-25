@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "out_position_read_at_entry_compound",
+  "description": "A position read through an out pointer in the middle of a function and written back at its end, `k = (*a + n) - 1; .. *a = k + n + 1;` (m2c folds the load into its first use), with the load where the target has it, at the function's entry, and each sum made in the local: `k = *a; .. k = k + n - 1; .. k = k + n + 1; *a = k;`. The rule asks that nothing before the first sum calls or stores through a pointer, and leaves a leading copy of a parameter in front. IDO -O2 keeps the position in its own saved register from the entry on and steps it in place before the last store (`addu $s3, $s3, $fp; addiu $s3, $s3, 1; sw $s3, 0($t6)`). Case: a 207-instruction N64 number formatter (ido-5.3 -O2 -mips2), 2844 -> 1302; the last sum alone is 25.",
+  "families": [
+    "out_position_read_at_entry_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*[\\w *]+;[ \\t]*\\n[ \\t]*\\n(?:[ \\t]*@IDENT@ = arg\\d;\\n)?)(?P<i>[ \\t]*)(?=(?:(?!\\w\\(|->|\\bgoto\\b|\\s\\*[A-Za-z(])[\\s\\S])*?^[ \\t]*(?P<k>@IDENT@) = \\(\\*(?P<a>@IDENT@) \\+ (?P<n>@IDENT@)\\) - 1;)",
+      "replace": "{l}{i}{k} = *{a};\n{i}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<k>@SAME:k@) = \\(\\*@SAME:a@ \\+ (?P<n>@IDENT@)\\) - 1;",
+      "replace": "{i}{k} = {k} + {n} - 1;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)\\*(?P<a>@SAME:a@) = (?P<k>@SAME:k@) \\+ (?P<n>@IDENT@) \\+ 1;(?=\\s*\\})",
+      "replace": "{i}{k} = {k} + {n} + 1;\n{i}*{a} = {k};"
+    }
+  ],
+  "children": {
+    "all": "out_position_read_at_entry_compound"
+  }
+}

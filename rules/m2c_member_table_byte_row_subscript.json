@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_member_table_byte_row_subscript",
+  "description": "A byte of a record in a table whose address is a member, reached by a sum of words, `M2C_FIELD((M2C_FIELD(p, s32 *, 0x28) + (*pi * 0x4C)), u8 *, 0x48)`, written as the subscript of rows of that size: `((u8 (*)[0x4C]) M2C_FIELD(p, s32 *, 0x28))[*pi][0x48]`, the same address. IDO -O2 loads the subscript before the base and adds the base first (`lhu $t2; lw $t9; .. addu $t3, $t9, $t1`), where the written sum adds the product first. ido_stride_product_typed_record_table takes tables behind a global. Case: the cell lookup of an N64 terrain grid (ido-5.3 -O2 -mips2), 60 -> 10. The size may be a small decimal and the index a byte local (`(var_v0 * 8)`): a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), 753 -> 628; left out of the finished chain it costs 125, a copy of the index in `$v1` among it.",
+  "families": [
+    "m2c_member_table_byte_row_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<o>\\w+)\\) \\+ \\((?P<i>\\*?@IDENT@) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\), u8 \\*, (?P<f>\\w+)\\)",
+      "replace": "((u8 (*)[{k}]) M2C_FIELD({p}, s32 *, {o}))[{i}][{f}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_table_byte_row_subscript"
+  }
+}

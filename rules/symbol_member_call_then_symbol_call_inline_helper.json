@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "symbol_member_call_then_symbol_call_inline_helper",
+  "description": "Two calls on one global, the first with the address of a block inside it, `copy(G + K, E, N); fix(G);` (or `(u8 *) &G + K`), where the target takes the global's address once, after E's own call, and adds K apart (`lui $s0; addiu $s0, $s0, %lo(G); addiu $a0, $s0, K; ..; jal; ..; addu $a0, $s0, $zero`): the source had an inline method of the record, `static inline void load(u8 *base, T x) { copy(base + K, x, N); fix(base); }`. Written straight, GCC folds K into the symbol (`%lo(G + K)`) and reaches G by subtracting it. E is read inside the helper when it is `*call(..)`, so the load stays behind the address. Case: the same pair in five arms of an N64 screen loader (SN GCC 2.8.1 -O2).",
+  "families": [
+    "symbol_member_call_then_symbol_call_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "__repair_{same:f}_{same:k}_{same:h}\\(unsigned char",
+    "text": "static __inline__ void __repair_{same:f}_{same:k}_{same:h}(unsigned char *base, void *from) { {same:f}((void *) (base + {same:k}), *(void **) from, {same:n}); {same:h}((void *) base); }\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?:\\((?:s8|u8|char) \\*\\) ?)?&?(?P<g>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+), \\*(?P<e>@IDENT@@PARENS@), (?P<n>0x[0-9A-Fa-f]+|\\d+)\\);\\s*(?P<h>@IDENT@)\\((?:\\((?:s8|u8|char) \\*\\) ?)?&?(?P=g)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), %lo\\({g}\\)\\naddiu \\$a0, (?P=r), (?i:{k})$"
+        }
+      ],
+      "replace": "{lead}__repair_{f}_{k}_{h}((unsigned char *) &{g}, (void *) {e});"
+    }
+  ],
+  "children": {
+    "all": "symbol_member_call_then_symbol_call_inline_helper"
+  }
+}

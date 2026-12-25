@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "entry_global_copy_before_constants",
+  "description": "A function's first statements, constants set to locals and then a global copied to one that lives across the function (`a = 0; b = 5; c = 1; s = G;`), with the copy first: the target loads the address (`lui $v0, %hi(G)`) before the first constant in its prologue. Nothing between reads or writes G. The constant set last goes right behind it: m2c writes the one kept in the frame last, where the target makes it first. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 2120 -> 1850; in typed C 210 -> 5.",
+  "families": [
+    "entry_global_copy_before_constants"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<run>\\w+ = [\\w =;\\s]*?;\\s*)(?P<w>@IDENT@) = (?P<k>\\w+);\\n[ \\t]*(?P<s>(?!(?P=w)\\b)@IDENT@) = (?P<g>(?!(?P=w)\\b)[A-Za-z_]\\w*);\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(]"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!\\bjal\\b)[\\s\\S])*?^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\n(?:(?!\\bjal\\b)[\\s\\S])*?^lw \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{s}"
+          }
+        }
+      ],
+      "replace": "{i}{s} = {g};\n{i}{w} = {k};\n{i}{run:strip}\n"
+    }
+  ],
+  "children": {
+    "all": "entry_global_copy_before_constants"
+  }
+}

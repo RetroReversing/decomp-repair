@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_global_halfword_fill_cursor_and_offset",
+  "description": "A loop that stores four constants in the halfword members of a record array behind a global pointer, then clears two words after the array: `for (i = 0; i < N; i++) { G->a[i].p = K1; G->a[i].q = K2; G->a[i].r = K3; G->a[i].s = K4; } G->x = 0; G->y = 0;`. The target (GCC 3.0) keeps a cursor for the first pair (`strh r3, [r2]; strh r7, [r2, #2]`) and a byte offset added to the base for the second (`adds r3, r0, r1; strh r6, [r1, r0]; strh r4, [r3, #2]`). GCC 2.96 reduces both to pointers, or with -fno-strength-reduce to neither, so both are written out, the first constant in a local set after the base is read (it lands in ip), and the offset local is reused for the zero, set after the first word's address. For the profile -fno-strength-reduce -freorder-blocks. A GBA cartridge's 126-instruction sprite reset (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strength-reduce): 7860 -> 60, then 0 with thumb_symbol_argument_literal_head_local.",
+  "families": [
+    "thumb_global_halfword_fill_cursor_and_offset"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>\\w+); (?P=i)\\+\\+\\) \\{\\s*(?P<g>@IDENT@)->(?P<arr>@IDENT@)\\[(?P=i)\\]\\.(?P<a>@IDENT@) = (?P<ka>\\w+);\\s*(?P=g)->(?P=arr)\\[(?P=i)\\]\\.(?P<b>@IDENT@) = (?P<kb>\\w+);\\s*(?P=g)->(?P=arr)\\[(?P=i)\\]\\.(?P<c>@IDENT@) = (?P<kc>\\w+);\\s*(?P=g)->(?P=arr)\\[(?P=i)\\]\\.(?P<d>@IDENT@) = (?P<kd>\\w+);\\s*\\}\\s*(?P=g)->(?P<w1>@IDENT@) = 0;\\s*(?P=g)->(?P<w2>@IDENT@) = 0;\\s*",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<at>r\\d), (?P<base>r\\d), (?P<off>r\\d)\\n[^:]{0,60}?strh r\\d, \\[(?P=off), (?P=base)\\]\\n[^:]{0,60}?strh r\\d, \\[(?P=at), #0x02\\]$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({g}) *fill_slot;\n{lead}    __typeof__({g}) fill_record;\n{lead}    u8 *fill_base;\n{lead}    u8 *fill_cursor;\n{lead}    s32 fill_offset;\n{lead}    s32 fill_first;\n{lead}    __typeof__({g}->{w1}) *fill_word;\n{lead}    fill_slot = &{g};\n{lead}    fill_base = (u8 *)*fill_slot;\n{lead}    fill_first = {ka};\n{lead}    fill_cursor = fill_base + (s32)&((__typeof__({g}))0)->{arr}[0].{a};\n{lead}    fill_offset = (s32)&((__typeof__({g}))0)->{arr}[0].{c};\n{lead}    for ({i} = 0; {i} < {n}; {i}++) {\n{lead}        *(__typeof__({g}->{arr}[0].{a}) *)fill_cursor = fill_first;\n{lead}        *(__typeof__({g}->{arr}[0].{b}) *)(fill_cursor + ((s32)&((__typeof__({g}))0)->{arr}[0].{b} - (s32)&((__typeof__({g}))0)->{arr}[0].{a})) = {kb};\n{lead}        *(__typeof__({g}->{arr}[0].{c}) *)(fill_offset + (s32)fill_base) = {kc};\n{lead}        *(__typeof__({g}->{arr}[0].{d}) *)(fill_base + fill_offset + ((s32)&((__typeof__({g}))0)->{arr}[0].{d} - (s32)&((__typeof__({g}))0)->{arr}[0].{c})) = {kd};\n{lead}        fill_cursor += (s32)sizeof({g}->{arr}[0]);\n{lead}        fill_offset += (s32)sizeof({g}->{arr}[0]);\n{lead}    }\n{lead}    fill_record = {g};\n{lead}    fill_word = &fill_record->{w1};\n{lead}    fill_offset = 0;\n{lead}    *fill_word = fill_offset;\n{lead}    fill_record->{w2} = fill_offset;\n{lead}}\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_halfword_fill_cursor_and_offset"
+  }
+}

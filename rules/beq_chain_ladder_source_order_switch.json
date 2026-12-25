@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "id": "beq_chain_ladder_source_order_switch",
+  "description": "m2c's ladder for a switch of 4 to 13 cases with no default that the target tests one after another, `if (v != A) { if (v != B) { .. if (v != K) { } else { k } .. } else { b } } else { a }`, every test a `beq` to its arm and an unconditional `b` past the last one, written as `switch (v) { case A: a break; case B: b break; .. }` with the cases in the order of the tests. IDO's C front end sorts a switch's labels (thirteen sparse ones become a compare tree); its C++ front end (NCC, edgcpfe: ido-7.1-ncc) tests them in source order, so an unsorted chain like this is C++ and no C profile gives it. embedded_if_tree_switch writes the same ladder with sorted labels. Case: an N64 flight game's button-name label (ido-7.1-ncc -O2, 83 instructions, 13 cases, 3690 -> 0) and its craft model lookup (77 instructions, 10 cases, 3485 -> 0), each from m2c's draft in this one step.",
+  "families": [
+    "beq_chain_ladder_source_order_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k8>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k9>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k10>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k11>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k12>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k13>\\w+)\\) \\{\\s*\\} else \\{(?P<b13>@BODY@)\\}\\s*\\} else \\{(?P<b12>@BODY@)\\}\\s*\\} else \\{(?P<b11>@BODY@)\\}\\s*\\} else \\{(?P<b10>@BODY@)\\}\\s*\\} else \\{(?P<b9>@BODY@)\\}\\s*\\} else \\{(?P<b8>@BODY@)\\}\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k12}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k13}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}case {k8}:\n{lead}    {b8:strip}\n{lead}    break;\n{lead}case {k9}:\n{lead}    {b9:strip}\n{lead}    break;\n{lead}case {k10}:\n{lead}    {b10:strip}\n{lead}    break;\n{lead}case {k11}:\n{lead}    {b11:strip}\n{lead}    break;\n{lead}case {k12}:\n{lead}    {b12:strip}\n{lead}    break;\n{lead}case {k13}:\n{lead}    {b13:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k8>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k9>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k10>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k11>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k12>\\w+)\\) \\{\\s*\\} else \\{(?P<b12>@BODY@)\\}\\s*\\} else \\{(?P<b11>@BODY@)\\}\\s*\\} else \\{(?P<b10>@BODY@)\\}\\s*\\} else \\{(?P<b9>@BODY@)\\}\\s*\\} else \\{(?P<b8>@BODY@)\\}\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k11}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k12}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}case {k8}:\n{lead}    {b8:strip}\n{lead}    break;\n{lead}case {k9}:\n{lead}    {b9:strip}\n{lead}    break;\n{lead}case {k10}:\n{lead}    {b10:strip}\n{lead}    break;\n{lead}case {k11}:\n{lead}    {b11:strip}\n{lead}    break;\n{lead}case {k12}:\n{lead}    {b12:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k8>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k9>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k10>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k11>\\w+)\\) \\{\\s*\\} else \\{(?P<b11>@BODY@)\\}\\s*\\} else \\{(?P<b10>@BODY@)\\}\\s*\\} else \\{(?P<b9>@BODY@)\\}\\s*\\} else \\{(?P<b8>@BODY@)\\}\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k10}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k11}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}case {k8}:\n{lead}    {b8:strip}\n{lead}    break;\n{lead}case {k9}:\n{lead}    {b9:strip}\n{lead}    break;\n{lead}case {k10}:\n{lead}    {b10:strip}\n{lead}    break;\n{lead}case {k11}:\n{lead}    {b11:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k8>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k9>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k10>\\w+)\\) \\{\\s*\\} else \\{(?P<b10>@BODY@)\\}\\s*\\} else \\{(?P<b9>@BODY@)\\}\\s*\\} else \\{(?P<b8>@BODY@)\\}\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k9}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k10}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}case {k8}:\n{lead}    {b8:strip}\n{lead}    break;\n{lead}case {k9}:\n{lead}    {b9:strip}\n{lead}    break;\n{lead}case {k10}:\n{lead}    {b10:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k8>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k9>\\w+)\\) \\{\\s*\\} else \\{(?P<b9>@BODY@)\\}\\s*\\} else \\{(?P<b8>@BODY@)\\}\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k8}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k9}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}case {k8}:\n{lead}    {b8:strip}\n{lead}    break;\n{lead}case {k9}:\n{lead}    {b9:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k8>\\w+)\\) \\{\\s*\\} else \\{(?P<b8>@BODY@)\\}\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k7}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k8}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}case {k8}:\n{lead}    {b8:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k7>\\w+)\\) \\{\\s*\\} else \\{(?P<b7>@BODY@)\\}\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k6}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k7}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}case {k7}:\n{lead}    {b7:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k6>\\w+)\\) \\{\\s*\\} else \\{(?P<b6>@BODY@)\\}\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k5}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k6}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}case {k6}:\n{lead}    {b6:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k5>\\w+)\\) \\{\\s*\\} else \\{(?P<b5>@BODY@)\\}\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k4}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k5}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}case {k5}:\n{lead}    {b5:strip}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>[^;{}=!&|()]+) != (?P<k1>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k2>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k3>\\w+)\\) \\{\\s*if \\((?P=v) != (?P<k4>\\w+)\\) \\{\\s*\\} else \\{(?P<b4>@BODY@)\\}\\s*\\} else \\{(?P<b3>@BODY@)\\}\\s*\\} else \\{(?P<b2>@BODY@)\\}\\s*\\} else \\{(?P<b1>@BODY@)\\})",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k3}\\n(?:[^\\n]*\\n)?beq (?P<r>\\$\\w+), \\$at, \\S+\\n(?:[^\\n]*\\n)?(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k4}\\n(?:[^\\n]*\\n)?beq (?P=r), \\$at, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}case {k4}:\n{lead}    {b4:strip}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "beq_chain_ladder_source_order_switch"
+  }
+}

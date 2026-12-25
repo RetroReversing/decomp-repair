@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_frame_address_before_loop",
+  "description": "A local array passed to the calls of a guarded `do { } while` loop, `if (n != 0) { do { f(buf, s, k); g(buf, ..); f(d, buf, k); ... } while (n != 0); }`, where the target keeps its address in a later register than the loop's other values (`mov r8, sp` before the loop, the counter and cursors in r4-r7) and ours in an earlier one. The loop reads it through a pointer set just before `do`, stepped up and down again so that cse leaves a REG_EQUAL note on the set and no code: GCC 3.0 halves the priority of every register set to a frame address, GCC 2.96 only of one with that note. `thumb_frame_address_known_to_registers` does it at the first call, which gives nothing inside a loop: the loop optimizer moves the unmarked address out by itself. Like that rule it is a lever for judging 3.0 code under 2.96, not the original's C. A GBA glyph-line copier of 41 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 790 -> 200 on m2c's draft by it alone, then `parameter_copy_drop` 70 and `discarded_result_void` 0.",
+  "families": [
+    "thumb_loop_frame_address_before_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "mov"
+          ],
+          "arg1": "sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*\\w+[ \\t]+(?P<v>@IDENT@)\\[[^\\];]*\\];)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^(?:mov|add) r(?:7|8|9|10), sp\\b"
+        }
+      ],
+      "replace": "{decl}"
+    },
+    {
+      "match": "(?P<pre>[(,][ \\t]*)(?P<b>@SAME:v@)(?=[ \\t]*[,)])",
+      "nearest": "^(?P<w>[ \\t]*do \\{)",
+      "replace": "{pre}__loop_{b}",
+      "declare": "{type_of:element} *__loop_{b};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?P<element>\\w+) \\[\\w+\\]"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{(?=[\\s\\S]*?[(,][ \\t]*@SAME:v@[ \\t]*[,)])",
+      "replace": "{lead}__loop_{same:v} = {same:v};\n{lead}__loop_{same:v}++;\n{lead}__loop_{same:v}--;\n{lead}do {"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_frame_address_before_loop",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_flag_test_both_sides_byte",
+  "description": "A test that a byte holds every bit of a parameter's low byte, `(p->flags & mask) == (u8) mask` with a word `mask`: write the masked value as a byte too, `(u8) (p->flags & mask) == (u8) mask`. Without the cast GCC 2.96 loads the byte into the register it masks (`ldrb r3; ands r3, r6`); with it the parameter is copied first and masked with the byte (`ldrb r2; adds r3, r6, #0; ands r3, r2; cmp r3, r7`). The member must be a u8, which bounds the result, so the value is the same. Case: an 82-instruction GBA save-file search and its copy (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 1170 -> 0.",
+  "families": [
+    "thumb_flag_test_both_sides_byte"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?<!\\(u8\\))(?<!\\(u8\\) )(?P<test>\\([ \\t]*(?P<b>@IDENT@)(?:->|\\.)(?P<f>@IDENT@)[ \\t]*&[ \\t]*(?P<m>@IDENT@)[ \\t]*\\))[ \\t]*(?P<op>[!=]=)[ \\t]*\\([ \\t]*u8[ \\t]*\\)[ \\t]*(?P=m)\\b",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "f",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^\\S*\\s*ldrb (?P<byte>r\\d), \\[.*\\]\\n\\S*\\s*(?:adds (?P<c>r\\d), r\\d+, #0x0|mov (?P<d>r\\d), r\\d+)\\n\\S*\\s*ands r\\d, (?P=byte)$"
+        }
+      ],
+      "replace": "(u8) {test} {op} (u8) {m}"
+    },
+    {
+      "match": "(?<!\\(u8\\))(?<!\\(u8\\) )(?P<test>\\([ \\t]*(?P<m>@IDENT@)[ \\t]*&[ \\t]*(?P<b>@IDENT@)(?:->|\\.)(?P<f>@IDENT@)[ \\t]*\\))[ \\t]*(?P<op>[!=]=)[ \\t]*\\([ \\t]*u8[ \\t]*\\)[ \\t]*(?P=m)\\b",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "f",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^\\S*\\s*ldrb (?P<byte>r\\d), \\[.*\\]\\n\\S*\\s*(?:adds (?P<c>r\\d), r\\d+, #0x0|mov (?P<d>r\\d), r\\d+)\\n\\S*\\s*ands r\\d, (?P=byte)$"
+        }
+      ],
+      "replace": "(u8) {test} {op} (u8) {m}"
+    }
+  ],
+  "children": {
+    "all": "thumb_flag_test_both_sides_byte"
+  }
+}

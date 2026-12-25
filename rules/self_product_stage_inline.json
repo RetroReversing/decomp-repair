@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "self_product_stage_inline",
+  "description": "A double local set and scaled in the next statement, `k = X; k = k * C;` (or `k *= C;`), as one product, `k = (X) * C;`. Same value: the local is an f64 and X never names it. As two statements the unscaled value is a use of the long-lived local, so GCC puts it in that local's saved register; as one expression it is a temporary in a caller-saved register. X must hold a sum, a call or a macro (a lone name is left alone). Case: a dot product scaled by a constant in a 437-instruction N64 f64 collision response (SN GCC 2.8.1 -O2 -mfp32), the last two rows, 10 -> 0.",
+  "families": [
+    "self_product_stage_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<x>(?:(?!\\b(?P=v)\\b)[^;{}=])*[(+](?:(?!\\b(?P=v)\\b)[^;{}=])*);[ \\t]*\\n[ \\t]*(?:(?P=v)[ \\t]*=[ \\t]*(?P=v)[ \\t]*\\*|(?P=v)[ \\t]*\\*=)[ \\t]*(?P<c>@IDENT@|\\d+\\.\\d*(?:[eE][-+]?\\d+)?)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({x:strip}) * {c};"
+    }
+  ],
+  "children": {
+    "all": "self_product_stage_inline",
+    "each": {
+      "family": "self_product_stage_inline",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

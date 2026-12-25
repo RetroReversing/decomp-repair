@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_copy_and_header_slots_sized",
+  "description": "Two frame aggregates m2c declares as scalars, given their sizes at once. The destination of a block copy, `M2C_UNK sp58;` with `M2C_MEMCPY_ALIGNED(&sp58, &G, 0x108);` (or that copy as m2c_aligned_memcpy_record_copy writes it), is an array of that many bytes, `s32 sp58[66];`: as one word the draft writes over its frame. An 8-byte buffer filled by a call, `f(&sp48, x, 8U);`, with one of its halfwords as a local of its own, `sp4A`, that nothing sets, is a record of halfwords, `FrameHalves8 sp48;`, and the local its member `sp48.h2`; a halfword array instead stores in another order (2 against 0). ido_sp_frame_gaps then pads the holes. Case: a 228-instruction N64 audio initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 2284 -> 2084 alone.",
+  "families": [
+    "m2c_frame_copy_and_header_slots_sized"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_UNK (?P<d>sp[0-9A-F]+);(?=[\\s\\S]*?M2C_MEMCPY_ALIGNED\\(&(?P=d), [^;\\n]*?, (?P<n>0x[0-9A-F]+)\\);)",
+      "replace": "{l}s32 {d}[{=n / 4}];"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_UNK (?P<d>sp[0-9A-F]+);(?=[\\s\\S]*?struct m2c_copy \\{ s32 w\\[(?P<n>0x[0-9A-F]+) / 4\\]; \\}; \\*\\(struct m2c_copy \\*\\) \\(&(?P=d)\\) =)",
+      "replace": "{l}s32 {d}[{=n / 4}];"
+    },
+    {
+      "match": "^[ \\t]*[su](?:16|32) sp(?P<o>[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*[su]8 sp(?P<b>[0-9A-F]+);)(?=[\\s\\S]*?\\(&sp(?P=b), [^;\\n]*\\b(?:8|0x8)U?\\);)(?![\\s\\S]*(?:&sp(?P=o)\\b|\\bsp(?P=o) = ))",
+      "where": [
+        {
+          "number_holds": "hex(o) > hex(b) && hex(o) < hex(b) + 8 && (hex(o) - hex(b)) % 2 == 0"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)[su]8 sp@SAME:b@;",
+      "replace": "{l3}FrameHalves8 sp{same:b};"
+    },
+    {
+      "match": "&sp@SAME:b@\\b",
+      "replace": "(u8 *) &sp{same:b}"
+    },
+    {
+      "match": "\\bsp(?P<r>@SAME:o@)\\b",
+      "replace": "sp{same:b}.h{=hex(r) - 0x{same:b}}"
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bFrameHalves8;",
+    "text": "typedef struct { s16 h0; s16 h2; s16 h4; s16 h6; } FrameHalves8;\n"
+  },
+  "children": {
+    "all": "m2c_frame_copy_and_header_slots_sized"
+  }
+}

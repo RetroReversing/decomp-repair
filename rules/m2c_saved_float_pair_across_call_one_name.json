@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_float_pair_across_call_one_name",
+  "description": "Two floats m2c shows saved round a call and read back, `sp8 = v; spC = w; f(.., w, v); v = sp8; w = spC;`: the slots are the variables' own frame homes, so the copies go and the variables take the slots' names, which say where they are declared. m2c_call_spill_slots is a value passed to two calls. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 12953 -> 13491 alone, needed by the next, m2c_centre_edges_temps_inline.",
+  "families": [
+    "m2c_saved_float_pair_across_call_one_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>sp[0-9A-F]+) = (?P<v>var_f\\w+);\\n[ \\t]*(?P<b>sp[0-9A-F]+) = (?P<w>var_f\\w+);\\n(?=[ \\t]*@IDENT@\\([^;{}]*\\);\\n[ \\t]*(?P=v) = (?P=a);\\n[ \\t]*(?P=w) = (?P=b);\\n)",
+      "replace": "",
+      "required": true,
+      "drop_unused": [
+        "v",
+        "w"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = @SAME:a@;\\n[ \\t]*@SAME:w@ = @SAME:b@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:v@\\b",
+      "replace": "{same:a}"
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:w@\\b",
+      "replace": "{same:b}"
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_float_pair_across_call_one_name"
+  }
+}

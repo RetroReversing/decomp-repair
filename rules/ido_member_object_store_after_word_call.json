@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_member_object_store_after_word_call",
+  "description": "A constant stored through an object read from a member right after a call, `f(..); M2C_FIELD(M2C_FIELD(p, M2C_UNK **, K), s8 *, N) = 0;`, where the target holds the object in $v1 with nothing in $v0 (`jal f; ..; lw $v1, K($s0); sb $zero, N($v1)`). The object is a local, and the callee returns a word nobody reads: IDO keeps $v0 for that result, so the local takes $v1. With the callee `void` the local takes $v0; without the local the object is a $tN temporary. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 46 -> 36.",
+  "families": [
+    "ido_member_object_store_after_word_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<args>[^;{}\\n]*)\\);[ \\t]*\\n(?P<lead>[ \\t]*)M2C_FIELD\\(M2C_FIELD\\((?P<p>\\w+), (?P<ty>M2C_UNK \\*\\*|void \\*\\*), (?P<k>0x[0-9A-F]+)\\), (?P<w>[su](?:8|16|32) \\*), (?P<n>0x[0-9A-F]+)\\) = 0;",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]+\\nlw \\$v1, {k}\\(\\$s\\d\\)\\ns[bhw] \\$zero, {n}\\(\\$v1\\)$"
+        }
+      ],
+      "replace": "{l0}{f}({args});\n{lead}__object = M2C_FIELD({p}, {ty}, {k});\n{lead}M2C_FIELD(__object, {w}, {n}) = 0;"
+    },
+    {
+      "match": "(?P<last>^[ \\t]*\\w+ \\**\\w+;[^\\n]*\\n)(?=[ \\t]*\\n)(?![\\s\\S]*\\b__object\\b)",
+      "replace": "{last}    void *__object;\n"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:f@)(?=[ \\t]*\\()",
+      "replace": "s32{gap}{decl}"
+    }
+  ],
+  "children": {
+    "all": "ido_member_object_store_after_word_call",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_matrix_words_as_float_arguments",
+  "description": "A callee's f32 parameters fed from a matrix in the frame: the target loads the matrix's translation row (0x30, 0x34 and 0x38 above it) straight into argument registers (`lw $a1, 0x108($sp)`), so m2c passes locals nothing sets (`s32 sp108; .. getHeight(m, sp108, sp10C)`) beside `&spD8`. Written as `f32 spD8[16];` and `getHeight(m, spD8[12], spD8[13])`, with the row allowed past a carry (`spD8` and `sp108`). The sibling of m2c_passed_matrix_translation_words, which takes only words the target loads with lwc1/swc1, and kept apart from it: a callee with no prototype wants those words left as they are (a float is promoted to double there: 817 with the sibling, 2091 with this on one function), so both children are worth judging. A word is taken only when its own address is never passed and every read of it comes before the matrix's last mention (a site cannot name the matrix after that), so no declaration goes while a use stays; the matrix must never be used as a scalar. One matrix a child. Case: a 366-instruction N64 sight test (ido-5.3 -O2 -mips2 -G 0 -non_shared) with three such matrices; from m2c's draft with the integer 2.0 products written, 11402 -> 3783 in three steps.",
+  "families": [
+    "m2c_passed_matrix_words_as_float_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "l.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<o>[ \\t])(?=[\\w ]+[^;\\n]*;)(?=[\\s\\S]*?^[ \\t]*(?:f32|s32|u8|M2C_UNK)[ \\t]+sp(?P<lo>(?P<p>[0-9A-F]?)(?:0(?P<l0>[048C])(?=[\\s\\S]*\\bsp(?P=p)3(?P=l0)\\b)|1(?P<l1>[048C])(?=[\\s\\S]*\\bsp(?P=p)4(?P=l1)\\b)|2(?P<l2>[048C])(?=[\\s\\S]*\\bsp(?P=p)5(?P=l2)\\b)|3(?P<l3>[048C])(?=[\\s\\S]*\\bsp(?P=p)6(?P=l3)\\b)|4(?P<l4>[048C])(?=[\\s\\S]*\\bsp(?P=p)7(?P=l4)\\b)|5(?P<l5>[048C])(?=[\\s\\S]*\\bsp(?P=p)8(?P=l5)\\b)|6(?P<l6>[048C])(?=[\\s\\S]*\\bsp(?P=p)9(?P=l6)\\b)|7(?P<l7>[048C])(?=[\\s\\S]*\\bsp(?P=p)A(?P=l7)\\b)|8(?P<l8>[048C])(?=[\\s\\S]*\\bsp(?P=p)B(?P=l8)\\b)|9(?P<l9>[048C])(?=[\\s\\S]*\\bsp(?P=p)C(?P=l9)\\b)|A(?P<lA>[048C])(?=[\\s\\S]*\\bsp(?P=p)D(?P=lA)\\b)|B(?P<lB>[048C])(?=[\\s\\S]*\\bsp(?P=p)E(?P=lB)\\b)|C(?P<lC>[048C])(?=[\\s\\S]*\\bsp(?P=p)F(?P=lC)\\b)|D(?P<lD>[048C])(?=[\\s\\S]*\\bsp10(?P=lD)\\b)|E(?P<lE>[048C])(?=[\\s\\S]*\\bsp11(?P=lE)\\b)|F(?P<lF>[048C])(?=[\\s\\S]*\\bsp12(?P=lF)\\b)));(?=[\\s\\S]*&sp(?P=lo)\\b))",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ],
+      "replace": "{o}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:f32|s32|u8|M2C_UNK)[ \\t]+sp(?P<lo>@SAME:lo@);(?![\\s\\S]*(?<![&\\w])sp(?P=lo)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ],
+      "replace": "{lead}f32 sp{lo}[16];",
+      "required": true
+    },
+    {
+      "match": "(?<=\\n[ \\t])[ \\t]*(?:f32|s32|M2C_UNK)[ \\t]+sp(?P<a>[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)(?![\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*&sp@SAME:lo@\\b(?![\\s\\S]*&sp@SAME:lo@\\b)[\\s\\S]*\\bsp(?P=a)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1 \\$\\w+|swc1 \\$\\w+|lw \\$a[1-3]), 0x{a}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+) = \\*\\(s32 \\*\\)(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)(?![\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*&sp@SAME:lo@\\b(?![\\s\\S]*&sp@SAME:lo@\\b)[\\s\\S]*\\bsp(?P=a)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{a}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}] = *(f32 *)"
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<a>[0-9A-F]+)\\b(?! = \\*\\(s32 \\*\\))(?=[\\s\\S]*&sp(?P<b>@SAME:lo@)\\b)(?![\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*&sp@SAME:lo@\\b(?![\\s\\S]*&sp@SAME:lo@\\b)[\\s\\S]*\\bsp(?P=a)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 48 && hex(a) - hex(b) <= 56 && (hex(a) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^(?:lwc1 \\$\\w+|swc1 \\$\\w+|lw \\$a[1-3]), 0x{a}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "sp{b}[{=(hex(a) - hex(b)) / 4}]"
+    },
+    {
+      "match": "&sp(?P<b>@SAME:lo@)\\b",
+      "replace": "sp{b}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_matrix_words_as_float_arguments"
+  }
+}

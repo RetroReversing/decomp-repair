@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "stack_argument_ternary_converted",
+  "description": "A `?:` between two arrays passed as a stack argument (the 5th or later) of a call, `f(a, b, c, d, e, i == 0 ? A : B);`, written with a conversion, `(void *) (i == 0 ? A : B)`. Without one GCC expands the ?: straight into the argument's stack word, a store in each arm; a conversion (what a prototype's pointer parameter does too) makes the value in a register first, so the arms join and one `sw` stands in the call's delay slot. Case: a 537-instruction N64 score board (brunswickbowling/func_80027C44, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), two sites: 2858 -> 0.",
+  "families": [
+    "stack_argument_ternary_converted"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<head>\\b@IDENT@\\([^;,{}]+,[^;,{}]+,[^;,{}]+,[^;,{}]+,(?:[^;{}?]*,)?)(?P<s>\\s*)(?P<c>[^;,{}?:]+?)\\s*\\?\\s*(?P<a>@IDENT@)\\s*:\\s*(?P<b>@IDENT@)(?P<end>\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "type": "[\\w ]+ \\[[^\\]]*\\]",
+            "group": "a"
+          }
+        },
+        {
+          "declared_as": {
+            "type": "[\\w ]+ \\[[^\\]]*\\]",
+            "group": "b"
+          }
+        }
+      ],
+      "replace": "{head}{s}(void *) ({c} ? {a} : {b}){end}"
+    }
+  ],
+  "children": {
+    "all": "stack_argument_ternary_converted"
+  }
+}

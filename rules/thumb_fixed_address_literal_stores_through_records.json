@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "thumb_fixed_address_literal_stores_through_records",
+  "description": "A literal stored at a fixed address, `*(vu16 *)0x04000004 = 0;` or `*(vu32 *)0x04000000 = 0x1444;`, written as a one-member record assigned whole, `{ Half h; h.value = 0; *(Half *)0x04000004 = h; }`, where the target keeps the constant in r2 and the address in r3 (`ldr r3, =0x04000004; ldr r2, =0; strh r2, [r3]`). GCC 3.0 gives those registers to the plain store; GCC 2.96 -mthumb gives the address r2 and the constant r3. With it, a halfword cursor started at a fixed address and stored through at once (`q = (vu16 *)0x05000002; *q = 0x7BDE;`: the constant first, then the cursor), and one global pointer stored as another plus an offset, `*(u8 **)A = *(u8 **)B + K;`, through a local that is stepped (`p = *(u8 **)B; p += K; *(u8 **)A = p;`), which puts the offset in r2 (`movs r2; lsls r2; adds r3, r3, r2; ldr r2, =A; str r3, [r2]`). Same values and widths. thumb_halfword_literal_store_through_record does the store to a named halfword global. All sites at once: each order row also moves the literal pool, so the rest scores high until the last one fits. GBA, camelot-gcc (GCC 2.96) -O2 -fno-strength-reduce -freorder-blocks -mthumb -mthumb-interwork -mcpu=arm7tdmi, a 188-instruction screen and palette set-up: 6180 -> 0 in one step.",
+  "families": [
+    "thumb_fixed_address_literal_stores_through_records",
+    "thumb_fixed_address_literal_stores_through_records_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>v?[us]16)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<addr>0[2-7][0-9A-Fa-f]{6})[ \\t]*;[ \\t]*\\n[ \\t]*\\*[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P<lit>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r3, [^\\n]*{addr}[^\\n]*\\n(?:(?!b|ldr r3)[^\\n]*\\n)?(?:(?!b|ldr r3)[^\\n]*\\n)?(?:(?!b|ldr r3)[^\\n]*\\n)?(?:(?!b|ldr r3)[^\\n]*\\n)?strh r2, \\[r3"
+        }
+      ],
+      "replace": "{lead}{ typedef struct { u16 value; } HalfStore; HalfStore stored_half; stored_half.value = {lit}; {p} = ({t} *)0x{addr}; *(HalfStore *){p} = stored_half; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:v?[us]16|volatile[ \\t]+[us]16)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<addr>0[2-7][0-9A-Fa-f]{6})[ \\t]*=[ \\t]*(?P<lit>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r3, [^\\n]*{addr}[^\\n]*\\n(?:(?!b|str)[^\\n]*\\n)?(?:(?!b|str)[^\\n]*\\n)?(?:(?!b|str)[^\\n]*\\n)?(?:(?!b|str)[^\\n]*\\n)?strh r2, \\[r3"
+        }
+      ],
+      "replace": "{lead}{ typedef struct { u16 value; } HalfStore; HalfStore stored_half; stored_half.value = {lit}; *(HalfStore *)0x{addr} = stored_half; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:v?[us]32|volatile[ \\t]+[us]32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<addr>0[2-7]000000)[ \\t]*=[ \\t]*0x(?P<lit>[0-9A-Fa-f]+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r2, [^\\n]*0x0*{lit}\\b"
+        },
+        {
+          "asm_matches": "^str r2, \\[r3"
+        }
+      ],
+      "replace": "{lead}{ typedef struct { u32 value; } WordStore; WordStore stored_word; stored_word.value = 0x{lit}; *(WordStore *)0x{addr} = stored_word; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?P<t>[us](?:8|16|32))[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<b>0[23][0-9A-Fa-f]{6})[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^adds r3, r3, r2\\s*\\n(?:(?!b|str)[^\\n]*\\n)?(?:(?!b|str)[^\\n]*\\n)?str r3, \\[r2"
+        }
+      ],
+      "replace": "{lead}{ {t} *stepped = *({t} **)0x{b}; stepped += {k}; *({t} **)0x{a} = stepped; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_fixed_address_literal_stores_through_records",
+    "each": {
+      "family": "thumb_fixed_address_literal_stores_through_records_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "null_member_default_global_reread",
+  "description": "A pointer member read into a temporary, tested, and defaulted from a global (`v = p->f; .. if (v == NULL) { v = G; p->f = v; } F(v, s32 *, K) = x;`), written without the temporary: `if (p->f == NULL) { p->f = G; } F(p->f, s32 *, K) = x;`. IDO -O2 keeps the member in the register by itself, and loads the global through a register of its own (`lui $t4, %hi(G); lw $v1, %lo(G)($t4)`) where the named local reuses its own (`lui $v1; lw $v1, %lo(G)($v1)`); that is the guard. Case: a 229-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 140 -> 23.",
+  "families": [
+    "null_member_default_global_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<e>(?:M2C_FIELD\\(@IDENT@, @IDENT@ \\*\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|\\(\\(@IDENT@ \\*\\) @IDENT@\\)->@IDENT@));\\n(?P<mid>(?:(?!\\b(?P=v)\\b|(?P=e)|\\w\\((?<!M2C_FIELD\\())[^{}])*?)(?P<lead>^[ \\t]*)if \\((?P=v) == NULL\\) \\{\\n[ \\t]*(?P=v) = (?P<g>@IDENT@);\\n[ \\t]*(?P=e) = (?P=v);\\n[ \\t]*\\}\\n(?P<l2>[ \\t]*)M2C_FIELD\\((?P=v), (?P<rest>[^\\n]+;)\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^bnezl? (?P<x>\\$\\w+), [^\\n]+\\n[^\\n]+\\nlui (?P<h>\\$t\\d), %hi\\({g}\\)\\nlw (?P=x), %lo\\({g}\\)\\((?P=h)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{mid}{lead}if ({e} == NULL) {\n{lead}    {e} = {g};\n{lead}}\n{l2}M2C_FIELD({e}, {rest}\n"
+    }
+  ],
+  "children": {
+    "all": "null_member_default_global_reread"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ido_comparison_flag_stored_direct",
+  "description": "m2c's flag local for a comparison stored to a global, `v = 0; if (f() > 0.5f) { v = 1; } G = v;`, written `G = f() > 0.5f;`. m2c sets the zero above the call, so the local lives across it in a saved register; the target makes the flag after the comparison in a temporary (`or $t0, $zero, $zero; c.lt.s ..; bc1f; ..; addiu $t0, $zero, 1; sb $t0, %lo(G)($at)`). Taken only for a single comparison and a local nothing reads afterwards. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 552 -> 237.",
+  "families": [
+    "ido_comparison_flag_stored_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<c>[^;{}\\n&|?=]* (?:<|>|<=|>=|==|!=) [^;{}\\n&|?=]*)\\) \\{\\s*(?P=v) = 1;\\s*\\}[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P=v);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x1\\n[^j]*?^s[bhw] (?P=r), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{g} = {c};"
+    }
+  ],
+  "children": {
+    "all": "ido_comparison_flag_stored_direct"
+  }
+}

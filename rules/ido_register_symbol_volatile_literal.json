@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_register_symbol_volatile_literal",
-  "description": "Reads of memory-mapped registers through address-named symbols, `x = (s8) D_A4600014[0];` or `x = D_A4600018;`, written as the SDK's IO_READ does, volatile reads of the literal address, `x = (s8) (*(volatile u32 *) 0xA4600014);`, every register at once. Through a plain extern, IDO -O1 moves the loads ahead of the stores between them and an array spelling builds the address in a register (`lui; addiu; lw 0()`); the volatile literal keeps each load at its own statement and folds the low half into it (`lui $t7; lw $t8, %lo($t7)`). The guard asks the target for that pair with the address and the value in two registers, which is IDO's shape; hardware_register_literal_read is the SN GCC case, one register and no volatile. Case: an N64 SDK routine that records the cartridge bus timings, 39 instructions (ido-5.3 -O1): 2010 -> 60 under -mips1, 1420 -> 0 under -mips2. Stores too, `D_A4500008 = 1;` as `*(volatile u32 *) 0xA4500008 = 1;` (the next word through `(&D_A4500010)[1]` included): IDO stores to an extern through `$at`, and to the literal through a temporary of its own (`lui $t9; sw $t0, %lo($t9)`), in written order with the epilogue after it. Case: the N64 SDK's initialisation routine, 176 instructions (ido-5.3 -O1 -mips2): its last step 1225 -> 0. The store guard asks only for a store through a register other than $at: under -O2 the scheduler puts up to ten instructions between the `lui` and its `sw`, and a store through the plain symbol always goes through $at. Case: an N64 SDK video register writer (ido-5.3 -O2 -mips2, 190 instructions, 13 stores), 4262 -> 846, where the old guard reached only the stores two lines from their `lui` (4000).",
+  "description": "Reads of memory-mapped registers through address-named symbols, `x = (s8) D_A4600014[0];` or `x = D_A4600018;`, written as the SDK's IO_READ does, volatile reads of the literal address, `x = (s8) (*(volatile u32 *) 0xA4600014);`, every register at once. Through a plain extern, IDO -O1 moves the loads ahead of the stores between them and an array spelling builds the address in a register (`lui; addiu; lw 0()`); the volatile literal keeps each load at its own statement and folds the low half into it (`lui $t7; lw $t8, %lo($t7)`). The guard asks the target for that pair with the address and the value in two registers, which is IDO's shape; hardware_register_literal_read is the SN GCC case, one register and no volatile. Case: an N64 SDK routine that records the cartridge bus timings, 39 instructions (ido-5.3 -O1): 2010 -> 60 under -mips1, 1420 -> 0 under -mips2. Stores too, `D_A4500008 = 1;` as `*(volatile u32 *) 0xA4500008 = 1;` (the next word through `(&D_A4500010)[1]` included): IDO stores to an extern through `$at`, and to the literal through a temporary of its own (`lui $t9; sw $t0, %lo($t9)`), in written order with the epilogue after it. Case: the N64 SDK's initialisation routine, 176 instructions (ido-5.3 -O1 -mips2): its last step 1225 -> 0. The store guard asks only for a store through a register other than $at: under -O2 the scheduler puts up to ten instructions between the `lui` and its `sw`, and a store through the plain symbol always goes through $at. Case: an N64 SDK video register writer (ido-5.3 -O2 -mips2, 190 instructions, 13 stores), 4262 -> 846, where the old guard reached only the stores two lines from their `lui` (4000). m2c reads the register again in the test after the load, `x = D_A4600010; if (D_A4600010 & 3)`, where the target tests the register it loaded (`lw $t4; andi $t7, $t4, 0x3`): the test then names the local, `if (x & 3)`, since a second volatile read would load twice. The cartridge's second address range (`D_A5000508`, the 64DD's registers) counts too. Case: the same initialisation routine in a second N64 game, 168 instructions (ido-5.3 -O1 -mips2), its last step 85 -> 0, where the rule as it was made one register's test a second load and scored worse.",
   "families": [
     "ido_register_symbol_volatile_literal"
   ],
@@ -11,7 +11,22 @@
   "order": 103,
   "sites": [
     {
-      "match": "(?<![\\w.>&])D_(?P<addr>A4[0-9A-F]{6})\\b(?:\\s*\\[\\s*0\\s*\\])?(?!\\s*(?:\\[|\\.|->|\\+\\+|--|\\(|(?:[-+*/%&|^]|<<|>>)?=(?!=)))",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*D_(?P<addr>A[45][0-9A-F]{6})[ \\t]*;(?P<m>\\s*if[ \\t]*\\([ \\t]*(?:![ \\t]*\\([ \\t]*)?)D_(?P=addr)(?P<k>[ \\t]*&[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?[ \\t]*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\(D_{addr}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw (?P<x>(?!(?P=r),)\\$\\w+), %lo\\(D_{addr}\\)\\((?P=r)\\)\\n(?:[^\\n]*\\n)?andi \\$\\w+, (?P=x), 0x[0-9A-F]+$"
+        }
+      ],
+      "replace": "{lead}{v} = (*(volatile u32 *) 0x{addr});{m}{v}{k}"
+    },
+    {
+      "match": "(?<![\\w.>&])D_(?P<addr>A[45][0-9A-F]{6})\\b(?:\\s*\\[\\s*0\\s*\\])?(?!\\s*(?:\\[|\\.|->|\\+\\+|--|\\(|(?:[-+*/%&|^]|<<|>>)?=(?!=)))",
       "where": [
         {
           "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\(D_{addr}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw (?!(?P=r),)\\$\\w+, %lo\\(D_{addr}\\)\\((?P=r)\\)$"
@@ -20,7 +35,7 @@
       "replace": "(*(volatile u32 *) 0x{addr})"
     },
     {
-      "match": "(?<![\\w.>&])D_(?P<addr>A4[0-9A-F]{6})\\b(?:\\s*\\[\\s*0\\s*\\])?(?=\\s*=(?!=))",
+      "match": "(?<![\\w.>&])D_(?P<addr>A[45][0-9A-F]{6})\\b(?:\\s*\\[\\s*0\\s*\\])?(?=\\s*=(?!=))",
       "where": [
         {
           "asm_matches": "^sw \\$\\w+, %lo\\(D_{addr}\\)\\((?!\\$at\\))\\$\\w+\\)$"

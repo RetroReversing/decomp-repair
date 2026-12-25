@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "m2c_walk_count_byte_reread_loops_for",
+  "description": "The count of a record walk that m2c keeps in a byte local and reads again wherever a call may have changed it, `sp74 = t; v = M2C_FIELD(t, u8 *, 4); for (i = 0; i < v; i++) { .. n = D; j = 0; if (n > 0) { do { f(); j += 1; } while (j != n); v = M2C_FIELD(sp74, u8 *, 4); } .. }`, written as the member at every read, `i < M2C_FIELD(sp74, u8 *, 4)`, and the inner loops whose guard held the second read as `for (j = 0; j < n; j++)` (`n >= 0` and `n + 1 != j`: `j <= n`). uopt makes the shared read itself. The three go together: without the loops the count alone is worse (3728 -> 4194), and so is it with the walked record's pointer left in two names (574 -> 1587 against 85), so a temporary copied to the frame name becomes that name. guarded_do_mid_step_for takes the loops when nothing follows them in the guard. Follows m2c_ido_record_walk_goto_break_continue_for. Case: a 261-instruction N64 entity model drawer that walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 6819 -> 0 by library steps alone; this step 574 -> 85.",
+  "families": [
+    "m2c_walk_count_byte_reread_loops_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "required": true,
+      "must_vanish": [
+        "v",
+        "w"
+      ],
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        }
+      ],
+      "match": "^(?P<q>[ \\t]*)(?=(?:(?P<w>temp_\\w+) = [^;\\n]+;\\n[ \\t]*(?=sp\\w+ = (?P=w);))?(?P<s>sp\\w+) = )(?:temp_\\w+|(?P=s)) = (?P<e>[^;\\n]+);\\n(?:[ \\t]*(?P=s) = temp_\\w+;\\n)?[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\((?:temp_\\w+|(?P=s)), u8 \\*, (?P<k>\\w+)\\);\\n(?=[\\s\\S]*^[ \\t]*for \\((?P<i>@IDENT@) = 0; (?P=i) < (?:\\(s32\\) )?(?P=v); )(?![\\s\\S]*\\b(?P=s) ?=(?!=))(?![\\s\\S]*\\b(?P=v) = (?!M2C_FIELD\\((?P=s), u8 \\*, (?P=k)\\);))",
+      "replace": "{q}{s} = {e};\n"
+    },
+    {
+      "match": "^(?P<q>[ \\t]*)(?P<j>@IDENT@) = 0;\\n(?P<p>[ \\t]*(?P<n>@IDENT@) = [^\\n]*;\\n)[ \\t]*if \\((?P=n) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:break|continue|return|goto|(?P=j)|(?P=n)|@SAME:v@)\\b)[^{}])*?)[ \\t]*(?P=j) \\+= 1;\\n(?P<c>(?:(?!\\b(?:break|continue|return|goto|(?P=j)|(?P=n)|@SAME:v@)\\b)[^{}])*?)[ \\t]*\\} while \\((?P=j) != (?P=n)\\);\\n[ \\t]*@SAME:v@ = M2C_FIELD\\(@SAME:s@, u8 \\*, @SAME:k@\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{q}for ({j} = 0; {j} < {n}; {j}++) {\n{b}{c}{q}}\n"
+    },
+    {
+      "match": "^(?P<q>[ \\t]*)(?P<j>@IDENT@) = 0;\\n(?P<p>[ \\t]*(?P<n>@IDENT@) = [^\\n]*;\\n)[ \\t]*if \\((?P=n) >= 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:break|continue|return|goto|(?P=j)|(?P=n)|@SAME:v@)\\b)[^{}])*?)[ \\t]*(?P=j) \\+= 1;\\n(?P<c>(?:(?!\\b(?:break|continue|return|goto|(?P=j)|(?P=n)|@SAME:v@)\\b)[^{}])*?)[ \\t]*\\} while \\(\\((?P=n) \\+ 1\\) != (?P=j)\\);\\n[ \\t]*@SAME:v@ = M2C_FIELD\\(@SAME:s@, u8 \\*, @SAME:k@\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{p}{q}for ({j} = 0; {j} <= {n}; {j}++) {\n{b}{c}{q}}\n"
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = M2C_FIELD\\(@SAME:s@, u8 \\*, @SAME:k@\\);\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?:\\(s32\\) )?(?<!u8 )\\b@SAME:v@\\b(?! = )",
+      "replace": "M2C_FIELD({same:s}, u8 *, {same:k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_walk_count_byte_reread_loops_for"
+  }
+}

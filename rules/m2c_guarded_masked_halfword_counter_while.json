@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_masked_halfword_counter_while",
+  "description": "A count m2c keeps in a word and masks, in a loop behind its own first test, `m = 1; r = t; if (t > 0) { do { n = (n + 1) & 0xFFFF; m *= 10; } while (r >= m); }`, written as the loop it is, `while (r >= m) { n++; m *= 10; }`, with `u16 n`. The first test is the loop's own with m still 1. Only when the target masks the count into a temporary and moves it back (`andi $t9, $v0, 0xFFFF; move $v0, $t9`), which IDO 5.3 does for a u16 local. Case: the digit count of a 140-instruction N64 float formatter (ido-5.3 -O2 -mips2).",
+  "families": [
+    "m2c_guarded_masked_halfword_counter_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<t>@IDENT@) > 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<n>@IDENT@) = \\((?P=n) \\+ 1\\) & 0xFFFF;\\n(?P<b>(?:(?![{}]|\\b(?:do|while|goto|continue|break)\\b)[\\s\\S])*?\\n)[ \\t]*\\}\\s*while \\((?P<r>@IDENT@) >= (?P<m>@IDENT@)\\);\\n[ \\t]*\\}",
+      "nearest": "^[ \\t]*{m} = 1;[^{}]*?^[ \\t]*(?P<same_r>{r}) = {t};",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<x>\\$t\\d), (?P<y>\\$\\w+), 0xFFFF\\n(?:[\\s\\S]{0,80}?\\n)?or (?P=y), (?P=x), \\$zero$"
+        }
+      ],
+      "replace": "{l}while ({r} >= {m}) {\n{l}    {n}++;\n{b}{l}}",
+      "required": true
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l2>[ \\t]*)s32 @SAME:n@;",
+      "replace": "{l2}u16 {same:n};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_masked_halfword_counter_while"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_row_address_in_record_pointer",
+  "description": "A call in a loop given a row of an array member of a global's record, `f(G->rows[i], 0, 0x20);`, the row's address built in a pointer to that record the function already set and used, and does not mention from the loop on: `p = G; p = (T *) ((u8 *) p + i * sizeof(p->rows[0])); f(p->rows, 0, 0x20);`. The pointer then belongs to two blocks and dies twice, so GCC 2.96's global allocator places it, after the block-local constants stored through it at the top of the function, and it takes the r0 the target has. Case: a 182-instruction save loader of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -freorder-blocks -fno-strict-aliasing), after thumb_constant_store_run_inline_setter: 115 -> 0 (550 -> 305 alone).",
+  "families": [
+    "thumb_loop_row_address_in_record_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<T>@IDENT@) \\*(?P<p>@IDENT@);[ \\t]*\\n[\\s\\S]*?\\b(?P=p) = [\\s\\S]*?)(?P<loop>\\bfor \\([^\\n]*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<g>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\](?P<rest>(?:, [^;{}()\\n]*)?)\\);(?P<tail>[\\s\\S]*)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "\\w+ \\[[^\\]]*\\] ?\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "loop",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^ldr r0, \\[r[4-7](?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{head}{loop}{lead}{p} = {g};\n{lead}{p} = ({T} *) ((u8 *) {p} + {i} * sizeof({p}->{m}[0]));\n{lead}{f}({p}->{m}{rest});{tail}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_row_address_in_record_pointer"
+  }
+}

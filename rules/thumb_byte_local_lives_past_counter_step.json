@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_local_lives_past_counter_step",
+  "description": "A loop's first byte, merged in one statement (`v |= *p << 8;`), and an inner countdown that reads two bytes and joins them (`do { a = *p++; b = *p++ << 8; b |= a; *d = b; d++; } while (--n != 0);`), where the target keeps every such byte in one low register the pointers and the count leave free (`ldrb r0, [r4]; ..; lsls r3, r0, #8` and `ldrb r0, [r4]; ..; orrs r3, r0`) and ours shifts the first in place. The first byte is read into the inner loop's local at the top of the block, and the count steps while that local is live (`b = ..; n--; b |= a;`): its life is longer, its priority lower, and the pointers and the count are allocated before it. Together only: the staged read alone is 85, the step alone 10. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce, an 80-instruction row copier whose typed C is exact under a scratch GCC 3.0 -O2: 10 -> 0, after thumb_loop_row_pointer_own_local, thumb_countdown_in_spare_value_local, loop_step_slide and pure_value_chain_inline. A lever for judging 3.0 code under 2.96, not the original's C.",
+  "families": [
+    "thumb_byte_local_lives_past_counter_step"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "\\{(?P<nl>\\s*)(?P<run>[^{}]*?)\\b(?P<v>@IDENT@)[ \\t]*\\|=[ \\t]*\\(?\\*(?P<p>@IDENT@)\\)?[ \\t]*<<[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?=(?P<mid>[\\s\\S]*?)\\bdo[ \\t]*\\{\\s*(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\*(?P=p)\\+\\+[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32|int|u32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^ldrb (?P<rb>r[0-7]), \\[r[0-7][^\\n]*\\n(?:[^\\n]*\\n)?lsls r[0-7], (?P=rb), #"
+        }
+      ],
+      "replace": "{{nl}{a} = *{p};{nl}{run}{v} |= {a} << {k};"
+    },
+    {
+      "match": "\\bdo[ \\t]*\\{(?P<h>\\s*@SAME:a@[ \\t]*=[ \\t]*\\*@SAME:p@\\+\\+[ \\t]*;\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\(?\\*@SAME:p@\\+\\+\\)?[ \\t]*<<[^;{}]*;\\s*)(?P<j>(?P=b)[ \\t]*\\|=[ \\t]*@SAME:a@[ \\t]*;)(?P<rest>[^{}]*)\\}[ \\t]*while[ \\t]*\\([ \\t]*--(?P<n>@IDENT@)(?P<t>[ \\t]*(?:!=|>)[ \\t]*0)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "h",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "do {{h}{n}--; {j}{rest}} while ({n}{t});"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_local_lives_past_counter_step",
+    "require_all_sites": true
+  }
+}

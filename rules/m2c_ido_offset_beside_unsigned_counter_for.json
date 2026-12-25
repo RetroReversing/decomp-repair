@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_offset_beside_unsigned_counter_for",
+  "description": "m2c's draft of an IDO -O2 loop over the elements of a member table, its byte offset stepped beside an unsigned counter and its bound read again each pass: `c = 0; .. o = 0; if (N != 0) { do { .. B + o ..; c += 1; ..; o += K; } while (c < (u8) N); }`, written `for (c = 0; c < N; c++) { .. B + (c * K) .. }`, the offset gone. IDO makes the stepped offset itself. The counter's start may stand well above the loop, in a delay slot of the target. m2c_ido_guarded_row_offset_counter_for takes a `> 0` guard and a read by the counter after the loop. Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone; this step 4202 -> 2248.",
+  "families": [
+    "m2c_ido_offset_beside_unsigned_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = 0;\\n(?P=l)if \\((?P<n>[^;{}\\n]+?) != 0\\) \\{\\n[ \\t]*do \\{\\n(?=(?P<body>@BODY@)\\} while \\((?P<c>@IDENT@) < (?:\\(u8\\) )?(?P=n)\\);\\n)(?=[^\\0]*?^[ \\t]*(?P=o) \\+= (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} while \\((?P=c) < )",
+      "replace": "{l}for ({c} = 0; {c} < {n}; {c}++) {\n",
+      "required": true,
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{c} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ \\+= 1;\\n(?=[^{}]*\\n[ \\t]*@SAME:o@ \\+= )",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:o@ \\+= @SAME:k@;\\n[ \\t]*\\} while \\([^;{}\\n]*\\);\\n(?P<e>[ \\t]*\\}\\n)",
+      "replace": "{e}",
+      "required": true
+    },
+    {
+      "match": "\\+ (?P<g2>@SAME:o@)\\b(?=[;)])",
+      "replace": "+ ({same:c} * {same:k})",
+      "must_vanish": [
+        "g2"
+      ],
+      "drop_unused": [
+        "g2"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = 0;\\n(?=(?:(?!\\b@SAME:c@\\b)[^\\0])*^[ \\t]*@SAME:o@ = 0;\\n)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_offset_beside_unsigned_counter_for"
+  }
+}

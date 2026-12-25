@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "thumb_frame_pair_grid_cursor_stores",
+  "families": ["thumb_frame_pair_grid_cursor_stores"],
+  "archs": ["arm"],
+  "gate": [{"asm_has": ["str"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)\\[0\\] = (?P<a>\\w+);\\s*(?P=s)\\[1\\] = (?P<b>\\w+);\\s*(?P=s)\\[2\\] = (?P<c>\\w+);\\s*(?P=s)\\[3\\] = (?P=b);\\s*(?P=s)\\[4\\] = (?P=a);\\s*(?P=s)\\[5\\] = (?P<d>\\w+);\\s*(?P=s)\\[6\\] = (?P=c);\\s*(?P=s)\\[7\\] = (?P=d);",
+      "where": [{"declared_as": {"group": "s", "type": "(?P<word>s32|u32|int) \\[8\\]"}}],
+      "replace": "{lead}{\n{lead}    {type_of:word} *__cell = {s};\n\n{lead}    *__cell = *({s} + 4) = {a};\n{lead}    __cell += 2;\n{lead}    *__cell = *({s} + 6) = {c};\n{lead}    *({s} + 1) = *({s} + 3) = {b};\n{lead}    *({s} + 5) = *({s} + 7) = {d};\n{lead}}"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = @SAME:s@;\\s*for \\((?P<i>@IDENT@) = 0;",
+      "replace": "{lead}for ({i} = 0, {p} = {same:s};"
+    }
+  ],
+  "children": {"all": "thumb_frame_pair_grid_cursor_stores"}
+}

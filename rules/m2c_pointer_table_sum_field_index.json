@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_table_sum_field_index",
+  "description": "m2c_pointer_table_sum_subscript's shape with a field as the index: `t = *(s32 *)(M2C_FIELD(p, s32 *, K) + (M2C_FIELD(q, u16 *, 0) * 4));` with `t` a pointer, written as the table's element, `t = M2C_FIELD(p, void ***, K)[M2C_FIELD(q, u16 *, 0)];`. IDO loads the index before the table's base and every `$tN` of the read is another one. A rule of its own because a draft with both shapes scored 10 more with both written (4769 -> 4779, IDO 5.3). Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 146 -> 47.",
+  "families": [
+    "m2c_pointer_table_sum_field_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<lead>\\b(?P<t>@IDENT@) = )\\*\\((?:s32|void \\*) ?\\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\) \\+ \\((?P<i>M2C_FIELD\\(@IDENT@, [us]\\d+ \\*, \\w+\\)) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, void ***, {k})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_table_sum_field_index"
+  }
+}

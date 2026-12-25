@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_sp_scaled_index_word_arrays",
-  "description": "Word arrays of the frame indexed by a variable, which m2c writes through a stand-in for the stack pointer and a scaled index, `t = i * 4; .. M2C_FIELD((sp + t), s32 *, 0x100)` with `u8 sp[256];` and `M2C_UNK sp100;` declared: written as `sp100[i]`, each such scalar declared as the array that reaches the next named slot (the first one reaches the frame's top), `&sp100` as `sp100`, the stand-in and the scaled index dropped. All in one child. m2c_sp_indexed_frame_byte rewrites the access alone and keeps the scalar, which leaves the frame short of the arrays. Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, three arrays of four words filled by a target search: 4462 -> 4297, and the steps after it (sp_offset_scalar_to_array, ido_passed_word_array_matrix_size) then give the frame, 485 -> 21.",
+  "description": "Word arrays of the frame indexed by a variable, which m2c writes through a stand-in for the stack pointer and a scaled index, `t = i * 4; .. M2C_FIELD((sp + t), s32 *, 0x100)` with `u8 sp[256];` and `M2C_UNK sp100;` declared: written as `sp100[i]`, each such scalar declared as the array that reaches the next named slot (the first one reaches the frame's top), `&sp100` as `sp100`, the stand-in and the scaled index dropped. All in one child. m2c_sp_indexed_frame_byte rewrites the access alone and keeps the scalar, which leaves the frame short of the arrays. Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, three arrays of four words filled by a target search: 4462 -> 4297, and the steps after it (sp_offset_scalar_to_array, ido_passed_word_array_matrix_size) then give the frame, 485 -> 21. The index may also be scaled in place (`M2C_FIELD((sp + (i * 4)), s32 *, 0xF8)`, no temporary), and m2c's own `s32 sp108[16];` beside it, declared for `(&sp108[0])[i]` with a guessed length that runs over the next slot, is sized the same way. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft to 0 with its companions, three arrays of two words.",
   "families": [
     "m2c_sp_scaled_index_word_arrays"
   ],
@@ -18,13 +18,11 @@
       ],
       "must_vanish": [
         "t"
-      ],
-      "required": true
+      ]
     },
     {
       "match": "M2C_FIELD\\(\\(sp \\+ @SAME:t@\\), (?P<ty>s32|u32|f32) \\*, 0x(?P<h>[0-9A-F]+)\\)",
       "replace": "sp{h}[{same:i}]",
-      "required": true,
       "where": [
         {
           "body_before": {
@@ -34,12 +32,27 @@
       ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|u32|f32) sp(?P<h>[0-9A-F]+);(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ \\w+\\), (?P<ty>s32|u32|f32) \\*, 0x(?P=h)\\))",
-      "nearest": "^[ \\t]*[\\w ]+ sp(?P<up>[0-9A-F]+)(?:\\[\\w+\\])?;",
-      "replace": "{lead}{ty} sp{h}[{=(hex(up) - hex(h)) / 4}];"
+      "match": "M2C_FIELD\\(\\((?P<sp>sp) \\+ \\((?P<i>@IDENT@) (?:\\* 4|<< 2)\\)\\), (?P<ty>s32|u32|f32) \\*, 0x(?P<h>[0-9A-F]+)\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:M2C_UNK|s32|u32|f32) sp{h};"
+          }
+        }
+      ],
+      "replace": "sp{h}[{i}]",
+      "must_vanish": [
+        "sp"
+      ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|u32|f32) sp(?P<h>[0-9A-F]+);(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ \\w+\\), (?P<ty>s32|u32|f32) \\*, 0x(?P=h)\\))",
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s32|u32|f32) sp(?P<h>[0-9A-F]+)\\[16\\];(?=[\\s\\S]*?\\(&sp(?P=h)\\[0\\]\\)\\[\\w+\\])",
+      "nearest": "^[ \\t]*[\\w ]+ sp(?P<up>[0-9A-F]+)(?:\\[\\w+\\])?;",
+      "replace": "{lead}{ty} sp{h}[{=(hex(up) - hex(h)) / 4}];",
+      "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s32|u32|f32) sp(?P<h>[0-9A-F]+)\\[16\\];(?=[\\s\\S]*?\\(&sp(?P=h)\\[0\\]\\)\\[\\w+\\])",
       "where": [
         {
           "body_before": {
@@ -50,15 +63,39 @@
           "asm_matches": "^addiu \\$sp, \\$sp, -(?P<frame>0x[0-9A-F]+)$"
         }
       ],
-      "replace": "{lead}{ty} sp{h}[({asm:frame} - 0x{h}) / 4];"
+      "replace": "{lead}{ty} sp{h}[({asm:frame} - 0x{h}) / 4];",
+      "companion": true
     },
     {
-      "match": "&sp(?P<h>[0-9A-F]+)\\b(?!\\[)(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ \\w+\\), (?P<ty>s32|u32|f32) \\*, 0x(?P=h)\\))",
-      "replace": "sp{h}"
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|u32|f32) sp(?P<h>[0-9A-F]+);(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ (?:\\w+|\\(\\w+ (?:\\* 4|<< 2)\\))\\), (?P<ty>s32|u32|f32) \\*, 0x(?P=h)\\))",
+      "nearest": "^[ \\t]*[\\w ]+ sp(?P<up>[0-9A-F]+)(?:\\[\\w+\\])?;",
+      "replace": "{lead}{ty} sp{h}[{=(hex(up) - hex(h)) / 4}];",
+      "companion": true
     },
     {
-      "match": "^[ \\t]*u8 sp\\[\\w+\\];[ \\t]*\\n(?![\\s\\S]*\\bsp \\+ (?!@SAME:t@\\)))",
-      "replace": ""
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|u32|f32) sp(?P<h>[0-9A-F]+);(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ (?:\\w+|\\(\\w+ (?:\\* 4|<< 2)\\))\\), (?P<ty>s32|u32|f32) \\*, 0x(?P=h)\\))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*[\\w ]+ sp[0-9A-F]+\\b[^;]*;"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<frame>0x[0-9A-F]+)$"
+        }
+      ],
+      "replace": "{lead}{ty} sp{h}[({asm:frame} - 0x{h}) / 4];",
+      "companion": true
+    },
+    {
+      "match": "&sp(?P<h>[0-9A-F]+)\\b(?!\\[)(?=[\\s\\S]*?M2C_FIELD\\(\\(sp \\+ (?:\\w+|\\(\\w+ (?:\\* 4|<< 2)\\))\\), (?P<ty>s32|u32|f32) \\*, 0x(?P=h)\\))",
+      "replace": "sp{h}",
+      "companion": true
+    },
+    {
+      "match": "^[ \\t]*u8 sp\\[\\w+\\];[ \\t]*\\n(?![\\s\\S]*\\bsp \\+ (?!\\w+\\)|\\(\\w+ (?:\\* 4|<< 2)\\)\\)))",
+      "replace": "",
+      "companion": true
     }
   ],
   "children": {

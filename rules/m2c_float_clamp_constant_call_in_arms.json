@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_float_clamp_constant_call_in_arms",
+  "description": "A float clamped between two constants and kept in its stack slot across a call, `z = E; if (z < LO) { z = LO; } else if (z > HI) { z = HI; } r = f(..);`. The compiler stores the value in the call's delay slot, so m2c gives it a temporary, a copy and an `s32` slot, and copies the call into both arms (`t = E; v = t; if (t < 350.0f) { sp48 = 0x43AF0000; r = f(..); } else { if (t > 1000.0f) { v = 1000.0f; } sp48 = v; r = f(..); }`). One f32 local for all three, set where it is tested, and one call. The slot's `/* compiler-managed */` note goes with its old type, so `ido_sp_frame_gaps` can read the declaration. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 6044 -> 769.",
+  "families": [
+    "m2c_float_clamp_constant_call_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P=t);[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=t)|(?P=v))\\b)[^\\n{}])*\\n)?[ \\t]*if \\((?P=t) < (?P<lo>[\\d.]+f)\\) \\{\\s*(?P<s>@IDENT@) = (?P<k>0x[0-9A-F]+);\\s*(?P<call>[^;{}]+;)\\s*\\} else \\{\\s*if \\((?P=t) > (?P<hi>[\\d.]+f)\\) \\{\\s*(?P=v) = (?P<top>[\\d.]+f);\\s*\\}\\s*(?P=s) = (?P=v);\\s*(?P=call)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\((?P<w>{k}) >> 16\\)$"
+        }
+      ],
+      "replace": "{mid}{lead}{s} = {e};\n{lead}if ({s} < {lo}) {\n{lead}    {s} = {asm:w:f32};\n{lead}} else if ({s} > {hi}) {\n{lead}    {s} = {top};\n{lead}}\n{lead}{call}",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)s32 (?P<slot>@SAME:s@);[ \\t]*(?:/\\*[^\\n]*\\*/)?[ \\t]*$",
+      "replace": "{l2}f32 {slot};"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_clamp_constant_call_in_arms",
+    "require_all_sites": true
+  }
+}

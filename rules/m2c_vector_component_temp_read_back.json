@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "id": "m2c_vector_component_temp_read_back",
+  "description": "m2c's temporary for a component of a stack vector, `t = E; [up to three member updates;] v.x = t; .. p->a.x -= f * t;` (with updates in between, E reads only members of the record they write, none of them a written one), written as the component stored and read back, `v.x = E; .. p->a.x -= f * v.x;`, the local dropped. m2c names every value the compiler kept in a register over its store, so a run of cross products comes out half in temporaries, computed above the updates the scheduler moved them over. Taken only when the vector is a local record whose address was not taken before, the member has the temporary's own type (a narrower one would round), and the component is not set again before the last read. A 356-instruction N64 f64 contact step (SN GCC 2.8.1 -O2 -mfp32), ten temporaries: 10485 -> 3800 -> 3365 in two steps.",
+  "families": [
+    "m2c_vector_component_temp_read_back",
+    "m2c_vector_component_temp_read_back_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sdc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;\\n=]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<r>(?P<rec>@IDENT@)\\.(?P<m>\\w+))[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![\\s\\S]*?^[ \\t]*(?P=r)[ \\t]*=[\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(f64|double)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "rec",
+            "member": "m",
+            "type": "(f64|double)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]+(?!return\\b|extern\\b|static\\b)[A-Za-z_]\\w*[ \\t]+{rec}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{rec}\\b"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "r"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{r} = {e};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;\\n=]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<r>(?P<rec>@IDENT@)\\.(?P<m>\\w+))[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![\\s\\S]*?^[ \\t]*(?P=r)[ \\t]*=[\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(f32|float)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "rec",
+            "member": "m",
+            "type": "(f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]+(?!return\\b|extern\\b|static\\b)[A-Za-z_]\\w*[ \\t]+{rec}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{rec}\\b"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "r"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{r} = {e};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?![^;\\n]*?(?P<w>\\b@IDENT@->\\w+)\\b[^;\\n]*;[ \\t]*\\n(?:(?![^\\n]*=[ \\t]*(?P=t)[ \\t]*;)[^\\n]*\\n)?(?:(?![^\\n]*=[ \\t]*(?P=t)[ \\t]*;)[^\\n]*\\n)?[ \\t]*(?P=w)(?:\\.[\\w.]*)?[ \\t]*[-+*/]?=)(?![ \\t]*[*&]|[^;\\n]*(?:\\w\\(|\\*[ \\t]*\\)|[(=,+/-][ \\t]*[*&]))(?P<e>[^;\\n>\\[]*?(?P<p>@IDENT@)->(?:[^;\\n>\\[-]|-(?!>)|\\b(?P=p)->)*);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?P=p)->[\\w.]+[ \\t]*[-+*/]?=(?!=)(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->[\\w.]+[ \\t]*[-+*/]?=(?!=)(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->[\\w.]+[ \\t]*[-+*/]?=(?!=)(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*(?P<r>(?P<rec>@IDENT@)\\.(?P<m>\\w+))[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![\\s\\S]*?^[ \\t]*(?P=r)[ \\t]*=[\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(f64|double)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "rec",
+            "member": "m",
+            "type": "(f64|double)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]+(?!return\\b|extern\\b|static\\b)[A-Za-z_]\\w*[ \\t]+{rec}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{rec}\\b"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "r"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid}{i}{r} = {e};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?![^;\\n]*?(?P<w>\\b@IDENT@->\\w+)\\b[^;\\n]*;[ \\t]*\\n(?:(?![^\\n]*=[ \\t]*(?P=t)[ \\t]*;)[^\\n]*\\n)?(?:(?![^\\n]*=[ \\t]*(?P=t)[ \\t]*;)[^\\n]*\\n)?[ \\t]*(?P=w)(?:\\.[\\w.]*)?[ \\t]*[-+*/]?=)(?![ \\t]*[*&]|[^;\\n]*(?:\\w\\(|\\*[ \\t]*\\)|[(=,+/-][ \\t]*[*&]))(?P<e>[^;\\n>\\[]*?(?P<p>@IDENT@)->(?:[^;\\n>\\[-]|-(?!>)|\\b(?P=p)->)*);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?P=p)->[\\w.]+[ \\t]*[-+*/]?=(?!=)(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->[\\w.]+[ \\t]*[-+*/]?=(?!=)(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=p)->[\\w.]+[ \\t]*[-+*/]?=(?!=)(?![^;\\n]*\\b(?P=t)\\b)[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*(?P<r>(?P<rec>@IDENT@)\\.(?P<m>\\w+))[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![\\s\\S]*?^[ \\t]*(?P=r)[ \\t]*=[\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(f32|float)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "rec",
+            "member": "m",
+            "type": "(f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]+(?!return\\b|extern\\b|static\\b)[A-Za-z_]\\w*[ \\t]+{rec}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{rec}\\b"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "r"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid}{i}{r} = {e};"
+    }
+  ],
+  "children": {
+    "all": "m2c_vector_component_temp_read_back",
+    "each": {
+      "family": "m2c_vector_component_temp_read_back_one",
+      "when_sites_over": 1,
+      "max": 10
+    }
+  }
+}

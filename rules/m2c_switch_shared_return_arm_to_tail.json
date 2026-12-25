@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_shared_return_arm_to_tail",
+  "description": "m2c writes the `return K;` that every arm of a large `switch` ends in as the arm of the first labels that share it, in the middle of the switch, and sends the others there: `case 4: ..; case 0: case 1: block_N: return 1; case 5: f(); goto block_N; .. default: g(); goto block_N; }` with nothing after the switch. Written as it was: every arm ends in `break;`, the labels that do nothing stand last with a `break;` of their own, and `return K;` follows the switch. IDO -O2 lays the shared return at the function's end, where the target has it, and the jump table's idle entries go straight there. Only a `goto` directly in an arm of the function's outermost switch (m2c's eight spaces) becomes a `break;`, so one inside a nested loop or switch is not touched; when the label is still used elsewhere there is no child. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 7163 -> 5928.",
+  "families": [
+    "m2c_switch_shared_return_arm_to_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<cases> {4}case \\w+:[ \\t]*\\n(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?(?: {4}case \\w+:[ \\t]*\\n)?)(?P<L>@IDENT@):[ \\t]*\\n {8}return (?P<k>-?\\w+);[ \\t]*\\n(?= {4}case )",
+      "must_vanish": [
+        "L"
+      ],
+      "replace": "        break;\n"
+    },
+    {
+      "match": "^ {8}goto @SAME:L@;",
+      "replace": "        break;"
+    },
+    {
+      "match": "^ {4}\\}(?P<z>\\s*\\}?\\s*)\\Z",
+      "replace": "    {same:cases}\n        break;\n    }\n    return {same:k};{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_shared_return_arm_to_tail",
+    "require_all_sites": true
+  }
+}

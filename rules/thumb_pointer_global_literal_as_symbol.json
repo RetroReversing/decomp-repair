@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_pointer_global_literal_as_symbol",
+  "description": "A pointer global m2c reads at its literal work-RAM address, `*(void **)0x03001C3C`, written as the global itself, `extern void *D_03001C3C;`, at every read. With the literal, GCC 2.96 moves the address load up to the function's head, above the calls before its first use; with the symbol it stays after them, where the target has it. A 130-instruction text drawer of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): 510 -> 0 after thumb_work_ram_thunk_call_long_call. Integer globals are thumb_constant_address_casts_as_externs'. One address per child: the first the body reads. A read of the same address as an integer (`*(s32 *)0x03001C3C + 0x130`, an address m2c forms from the pointer) is written through the symbol too: left as the literal beside it, GCC 2.96 loads the address twice (88 instructions, a page drawer: 2505 with the literal left, 0 with both).",
+  "families": [
+    "thumb_pointer_global_literal_as_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 22,
+  "sites": [
+    {
+      "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[23][0-9A-F]{6}(?![0-9A-Fa-f])"
+          }
+        },
+        {
+          "asm_matches": "^ldr r\\d+, \\S+ @ =0x(?P<sym>{a})$"
+        }
+      ],
+      "replace": "D_{a}"
+    },
+    {
+      "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x@SAME:a@(?![0-9A-Fa-f])",
+      "companion": true,
+      "replace": "D_{same:a}"
+    },
+    {
+      "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*0x@SAME:a@(?![0-9A-Fa-f])(?![ \\t]*(?:=(?!=)|\\+\\+|--|\\[|\\.|->|(?:[-+*/%&|^]|<<|>>)=))",
+      "companion": true,
+      "replace": "(s32) D_{same:a}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:sym}\\b",
+    "text": "extern void *D_{asm:sym};\n"
+  },
+  "children": {
+    "all": "thumb_pointer_global_literal_as_symbol"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ]
+}

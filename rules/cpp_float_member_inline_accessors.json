@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "cpp_float_member_inline_accessors",
+  "description": "C++ (ido-7.1-ncc): a float member of a part set from the owner's own, `o->part.w = o->r - e;`, with the same member read again as a call's argument, `f(p, o->r + k);`, written through inline accessors of the two classes, `o->part.__set_w(o->__get_r() - e);` and `o->__get_r() + k`. The setter's `this` is a value of its own, so the part's address is made (`addiu $v0, $a0, S; .. swc1 $f, D($v0)`) where the plain store folds it into the owner's offset, and each getter's result is a new local, so the load after a test is made again instead of shared with the test's. A free inline function, or the setter alone, gives neither. Only together: setter alone 145, getters alone 555, all three 0. Case: a 411-instruction N64 stage update (-O2 -mips2 -G 0 -non_shared): 445 -> 0 in one child.",
+  "families": [
+    "cpp_float_member_inline_accessors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<o>\\(\\(@IDENT@ \\*\\) ?[\\w>-]+\\)|\\b[a-zA-Z_][\\w>-]*)->(?P<s>@IDENT@)\\.(?P<w>@IDENT@) = (?P=o)->(?P<r>@IDENT@) (?P<x>[-+] [^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$v\\d), (?P<p>\\$\\w+), 0x[0-9A-F]+\\n[^j]*?^swc1 \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{o}->{s}.__set_{w}({o}->__get_{r}() {x});"
+    },
+    {
+      "match": "(?P<p2>[(,] ?(?:\\(\\(@IDENT@ \\*\\) ?[\\w>-]+\\)|[a-zA-Z_][\\w>-]*)->)@SAME:r@(?P<t> [-+] [^;{}\\n]+\\);)",
+      "replace": "{p2}__get_{same:r}(){t}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bf32 @SAME:w@;",
+      "replace": "f32 {same:w}; void __set_{same:w}(f32 __v) { {same:w} = __v; }"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bf32 @SAME:r@;",
+      "replace": "f32 {same:r}; f32 __get_{same:r}() { return {same:r}; }"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<cpp>virtual|class) ",
+      "present": true,
+      "required": true,
+      "replace": "{cpp} "
+    }
+  ],
+  "children": {
+    "all": "cpp_float_member_inline_accessors",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_helper_resolve_base_pointer_hoisted",
+  "description": "A static inline handle resolve whose base global is read through an address-pointer local after a fenced copy of the handle (`s32 *bp = &gRelocBase; T *p; do { p = h; } while (0); base = *bp;`): the address lives long enough for loop.c to hoist it out of a loop and share it with the prologue's. A GBA timed menu (old_agbcc): 6460 -> 5954, not a match by itself.",
+  "families": [
+    "thumb_helper_resolve_base_pointer_hoisted"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 135,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "\\bs32 (?P<b>@IDENT@) = gRelocBase;(?P<s1>\\s*)if \\((?P<h>@IDENT@) != NULL\\)\\s*(?P=h) = \\((?P<t>@IDENT@) \\*\\)\\(\\*\\(u16 \\*\\)(?P=h) \\+ (?P=b)\\);\\s*return (?P=h);",
+      "replace": "s32 *bp_ = (s32 *)&gRelocBase;{s1}{t} *p_;{s1}s32 {b};{s1}do { p_ = {h}; } while (0);{s1}{b} = *bp_;{s1}if (p_ != NULL){s1}    p_ = ({t} *)(*(u16 *)p_ + {b});{s1}return p_;"
+    }
+  ],
+  "children": {
+    "all": "thumb_helper_resolve_base_pointer_hoisted"
+  }
+}

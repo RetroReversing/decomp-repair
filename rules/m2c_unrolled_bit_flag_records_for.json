@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_unrolled_bit_flag_records_for",
+  "description": "Six flag tests that IDO -O2 unrolled in full, as m2c drafts them: the first two against globals (`if (t & 1) { A = 1; G = 1; M = t; } else { A = 0; }`), the other four against one record pointer (`if ((1 * 4) & t) { p = (2 * K) + &G; F(p, 0x18) = 1; F(p, 0) = 1; M = t; } else { p = ..; F(p, 0x18) = 0; } if ((1 * 8) & t) ..`, up to `(1 << 5)`). Written as the one loop they were, `for (i = 0; i < 6; i++) { if (t & (1 << i)) { .. } else { .. } }`, with the record at `&G + (i * K)`. Case: a 111-instruction N64 controller set-up (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared give the same), first of the steps that take m2c's untouched draft from 11025 to 0; this one 11025 -> 1713.",
+  "families": [
+    "m2c_unrolled_bit_flag_records_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<t>@IDENT@) & 1\\) \\{\\n[ \\t]*(?P<d0>@IDENT@) = 1;\\n[ \\t]*(?P<g>@IDENT@) = 1;\\n[ \\t]*(?P<m>@IDENT@) = (?:\\(s32\\) )?(?P=t);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=d0) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=t) & 2\\) \\{\\n[ \\t]*(?P<d1>@IDENT@) = 1;\\n[ \\t]*@IDENT@ = 1;\\n[ \\t]*(?P=m) = (?:\\(s32\\) )?(?P=t);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=d1) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\((?:1 \\* 4|1 << 2)\\) & (?P=t)\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = \\(2 \\* (?P<k>0x[0-9A-F]+)\\) \\+ &(?P=g);\\n[ \\t]*M2C_FIELD\\((?P=p), (?P<y>[us]8 \\*), (?P<o>(?:0x)?[0-9A-F]+)\\) = 1;\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?P<z>(?:0x)?[0-9A-F]+)\\) = 1;\\n[ \\t]*(?P=m) = (?:\\(s32\\) )?(?P=t);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=p) = \\(2 \\* (?P=k)\\) \\+ &(?P=g);\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?P=o)\\) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\((?:1 \\* 8|1 << 3)\\) & (?P=t)\\) \\{\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 1;\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 1;\\n[ \\t]*(?P=m) = (?:\\(s32\\) )?(?P=t);\\n[ \\t]*\\} else \\{\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\((?:1 \\* 0x10|1 << 4)\\) & (?P=t)\\) \\{\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 1;\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 1;\\n[ \\t]*(?P=m) = (?:\\(s32\\) )?(?P=t);\\n[ \\t]*\\} else \\{\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(1 << 5\\) & (?P=t)\\) \\{\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 1;\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 1;\\n[ \\t]*(?P=m) = (?:\\(s32\\) )?(?P=t);\\n(?:[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 0;\\n|[ \\t]*\\} else \\{\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=y), (?:0x)?[0-9A-F]+\\) = 0;\\n[ \\t]*\\}\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]8"
+          }
+        }
+      ],
+      "declare": "s32 __bit;",
+      "replace": "{l}for (__bit = 0; __bit < 6; __bit++) {\n{l}    if ({t} & (1 << __bit)) {\n{l}        M2C_FIELD(&{g} + (__bit * {k}), {y}, {o}) = 1;\n{l}        M2C_FIELD(&{g} + (__bit * {k}), {y}, {z}) = 1;\n{l}        {m} = {t};\n{l}    } else {\n{l}        M2C_FIELD(&{g} + (__bit * {k}), {y}, {o}) = 0;\n{l}    }\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_unrolled_bit_flag_records_for"
+  }
+}

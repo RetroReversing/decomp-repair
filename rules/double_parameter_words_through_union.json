@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "double_parameter_words_through_union",
+  "description": "A function on a `double` whose argument m2c drafts as its two words: newlib's `isinf` and `isnan`, `0x7FF00000 - ((0x7FFFFFFF & arg0) | ((u32) ((0 - arg1) | arg1) >> 0x1F))` of `(s32 arg0, s32 arg1)`. The parameter becomes the `double`, a union gives its two words to locals of the old names (so every other use keeps its meaning), and the expression becomes the published source's steps on one local: `hx = msw; hx &= 0x7FFFFFFF; hx |= (u32) (lx | (-lx)) >> 31; hx = 0x7FF00000 - hx;`. With word parameters the arithmetic is done in the argument registers; words read back from a doubleword are new values. The union alone leaves half the rows, and the steps with word parameters are worse than the draft (60 -> 550). Only that expression of the first two parameters, high word first as old_agbcc and agbcc pass a `double`: 0x7FF00000 less a word without its sign bit, with the other word folded to one bit, is the exponent test of a double. Case: a 13-instruction library routine of a GBA game, agbcc -O2: 60 -> 0; the routine beside it (`return (u32) (...) >> 0x1F;`) reaches 0 too.",
+  "families": [
+    "double_parameter_words_through_union"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?=[^;]*?\\b(?P<a>@PARAM0@)\\b)(?=[^;]*?\\b(?P<b>@PARAM1@)\\b)(?:0x7FF00000|0x7ff00000)[ \\t]*-[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:0x7FFFFFFF|0x7fffffff|2147483647)[uU]?[ \\t]*&[ \\t]*@PARAM0@|@PARAM0@[ \\t]*&[ \\t]*(?:0x7FFFFFFF|0x7fffffff|2147483647)[uU]?)[ \\t]*\\)[ \\t]*\\|[ \\t]*\\([ \\t]*\\([ \\t]*(?:u32|unsigned int|unsigned)[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\(?[ \\t]*(?:0[ \\t]*)?-[ \\t]*@PARAM1@[ \\t]*\\)?[ \\t]*\\|[ \\t]*@PARAM1@|@PARAM1@[ \\t]*\\|[ \\t]*\\(?[ \\t]*(?:0[ \\t]*)?-[ \\t]*@PARAM1@[ \\t]*\\)?)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x1F|0x1f|31)[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<ta>s32|u32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?P<tb>s32|u32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "declare": "union { double value; struct { u32 msw, lsw; } parts; } __double_words = { __double }; {type_of:ta} {a} = __double_words.parts.msw; {type_of:tb} {b} = __double_words.parts.lsw;",
+      "replace": "{lead}{v} = {a};\n{lead}{v} &= 0x7FFFFFFF;\n{lead}{v} |= (u32) ({b} | (-{b})) >> 31;\n{lead}{v} = 0x7FF00000 - {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]*(?=[^;]*?\\b(?P<a>@PARAM0@)\\b)(?=[^;]*?\\b(?P<b>@PARAM1@)\\b)\\([ \\t]*(?:u32|unsigned int|unsigned)[ \\t]*\\)[ \\t]*\\([ \\t]*(?:0x7FF00000|0x7ff00000)[ \\t]*-[ \\t]*\\([ \\t]*\\([ \\t]*(?:(?:0x7FFFFFFF|0x7fffffff|2147483647)[uU]?[ \\t]*&[ \\t]*@PARAM0@|@PARAM0@[ \\t]*&[ \\t]*(?:0x7FFFFFFF|0x7fffffff|2147483647)[uU]?)[ \\t]*\\)[ \\t]*\\|[ \\t]*\\([ \\t]*\\([ \\t]*(?:u32|unsigned int|unsigned)[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\(?[ \\t]*(?:0[ \\t]*)?-[ \\t]*@PARAM1@[ \\t]*\\)?[ \\t]*\\|[ \\t]*@PARAM1@|@PARAM1@[ \\t]*\\|[ \\t]*\\(?[ \\t]*(?:0[ \\t]*)?-[ \\t]*@PARAM1@[ \\t]*\\)?)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x1F|0x1f|31)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0x1F|0x1f|31)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<ta>s32|u32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?P<tb>s32|u32|int)"
+          }
+        }
+      ],
+      "declare": "union { double value; struct { u32 msw, lsw; } parts; } __double_words = { __double }; {type_of:ta} {a} = __double_words.parts.msw; {type_of:tb} {b} = __double_words.parts.lsw; s32 __double_high;",
+      "replace": "{lead}__double_high = {a};\n{lead}__double_high &= 0x7FFFFFFF;\n{lead}__double_high |= (u32) ({b} | (-{b})) >> 31;\n{lead}__double_high = 0x7FF00000 - __double_high;\n{lead}return (u32) __double_high >> 31;"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "required": true,
+      "match": "\\b(?:s32|u32|int)\\s+@PARAM0@\\s*,\\s*(?:s32|u32|int)\\s+@PARAM1@(?=\\s*(?:,|$))",
+      "replace": "double __double"
+    }
+  ],
+  "children": {
+    "all": "double_parameter_words_through_union"
+  }
+}

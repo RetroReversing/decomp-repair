@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_word_two_locals_compound",
+  "description": "A flag word m2c carries in two locals, `a = E; if (c) { a |= K; } b = (a | F) & M;`, updated in the one it was: `b = E; if (c) { b |= K; } b |= F; b &= M;`. IDO -O2 gives the two webs of one local one register and works the updates out in it (`or $t1, $t1, $t8; and $t1, $t1, $t9`), where the single expression takes a temporary. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): in the exact source the joined statement costs 1090.",
+  "families": [
+    "m2c_flag_word_two_locals_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>var_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<if>[ \\t]*if \\([^;{}\\n]+\\) \\{[ \\t]*\\n[ \\t]*)(?P=a) \\|= (?P<k>[^;{}\\n]+);[ \\t]*\\n(?P<end>[ \\t]*\\}[ \\t]*\\n)[ \\t]*(?P<b>@IDENT@) = \\((?P=a) \\| (?P<f>[^;{}()\\n]+)\\) & (?P<m>[^;{}()\\n]+);",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {e};\n{if}{b} |= {k};\n{end}{lead}{b} |= {f};\n{lead}{b} &= {m};",
+      "drop_unused": [
+        "a"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = \\((?P=b) \\| (?P<f>[^;{}()\\n]+)\\) & (?P<m>[^;{}()\\n]+);",
+      "replace": "{lead}{b} |= {f};\n{lead}{b} &= {m};"
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_word_two_locals_compound"
+  }
+}

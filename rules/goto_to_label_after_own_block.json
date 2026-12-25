@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "goto_to_label_after_own_block",
+  "description": "m2c's `goto L;` at the end of an `if` or `else` arm whose blocks all close just before `L:`, `if (A) { if (B) { ..; goto block_21; } } block_21: ..`, dropped, and the label with it when nothing else jumps there. Control reaches L anyway. The label starts a new block, and IDO -O2 no longer keeps a value in its register across it. Only blank space and closing braces may stand between the goto and its label, and nothing is done in a function that has a `for` or `while` head before the goto, whose closing brace would lead back to the loop. Case: a 401-instruction N64 target marker (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 2736 -> 1170 alone.",
+  "families": [
+    "goto_to_label_after_own_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t}]*(?:\\n[ \\t}]*)?(?:\\n[ \\t}]*)?(?:\\n[ \\t}]*)?)\\n(?P<l>[ \\t]*(?P=lab)[ \\t]*:[ \\t]*;?)[ \\t]*\\n(?![\\s\\S]*\\bgoto[ \\t]+(?P=lab)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:for|while)\\b[^;\\n]*\\{|^[ \\t]*for\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{lab}\\b"
+          }
+        }
+      ],
+      "replace": "{close}\n"
+    },
+    {
+      "match": "^[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<close>[ \\t}]*(?:\\n[ \\t}]*)?(?:\\n[ \\t}]*)?(?:\\n[ \\t}]*)?)\\n(?P<l>[ \\t]*(?P=lab)[ \\t]*:[ \\t]*;?)[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:for|while)\\b[^;\\n]*\\{|^[ \\t]*for\\b"
+          }
+        }
+      ],
+      "replace": "{close}\n{l}\n"
+    }
+  ],
+  "children": {
+    "all": "goto_to_label_after_own_block"
+  }
+}

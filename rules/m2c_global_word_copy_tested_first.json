@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "m2c_global_word_copy_tested_first",
+  "description": "m2c's copy of a byte or halfword global into a word it keeps in the frame, `m = (s32) G;`, whose first test still reads the global, `if ((G == 3) || ((G == 0xD) && ..))`: the test reads the copy, like the later ones. The target loads the global once into a caller-saved temporary and stores that in the frame (`lbu $t7, %lo(G)($t7); sw $t7, 0x70($sp); beq $t7, $at`); two names for the value make uopt give it $v0. Up to two plain statements between the two stay. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 684 -> 240.",
+  "families": [
+    "m2c_global_word_copy_tested_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<m>\\w+) = (?P<c>\\(s32\\) )?(?P<g>[A-Z]_[0-9A-F]+|[gs][A-Z]\\w*);[ \\t]*\\n(?P<mid>(?:[ \\t]*\\w+ = [^;{}()\\n]*(?:\\([^;{}()\\n]*\\)[^;{}()\\n]*)?;[ \\t]*\\n)?(?:[ \\t]*\\w+ = [^;{}()\\n]*(?:\\([^;{}()\\n]*\\)[^;{}()\\n]*)?;[ \\t]*\\n)?)(?P<h>[ \\t]*if \\(+)(?P=g)(?P<t> [!=<>]=? \\w+\\))(?P<x>[^\\n{}]*?\\()(?P=g)(?P<y> [!=<>]=? \\w+\\))(?P<z>[^\\n{}]*\\{)",
+      "where": [
+        {
+          "asm_matches": "^lbu? (?P<r>\\$\\w+), %lo\\((?:D_\\w+|{g})\\)\\(\\$\\w+\\)\\n[\\s\\S]{0,160}?^sw (?P=r), 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "{g}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}{m} = {c}{g};\n{mid}{h}{m}{t}{x}{m}{y}{z}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<m>\\w+) = (?P<c>\\(s32\\) )?(?P<g>[A-Z]_[0-9A-F]+|[gs][A-Z]\\w*);[ \\t]*\\n(?P<mid>(?:[ \\t]*\\w+ = [^;{}()\\n]*(?:\\([^;{}()\\n]*\\)[^;{}()\\n]*)?;[ \\t]*\\n)?(?:[ \\t]*\\w+ = [^;{}()\\n]*(?:\\([^;{}()\\n]*\\)[^;{}()\\n]*)?;[ \\t]*\\n)?)(?P<h>[ \\t]*if \\(+)(?P=g)(?P<t> [!=<>]=? \\w+\\))(?P<z>[^\\n{}]*\\{)",
+      "where": [
+        {
+          "asm_matches": "^lbu? (?P<r>\\$\\w+), %lo\\((?:D_\\w+|{g})\\)\\(\\$\\w+\\)\\n[\\s\\S]{0,160}?^sw (?P=r), 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "{g}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}{m} = {c}{g};\n{mid}{h}{m}{t}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_word_copy_tested_first"
+  }
+}

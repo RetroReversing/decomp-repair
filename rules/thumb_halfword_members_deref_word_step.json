@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_members_deref_word_step",
+  "description": "Every access to a scalar halfword member of a record, `g->f |= m;`, written through the member's address, `(*(&g->f)) |= m;`, and with it a halfword array member's step by a constant, `g->n[i] -= 5;`, done in a word local, `{ s32 v = g->n[i]; v -= 5; g->n[i] = v; }`. GCC 2.96's Thumb expands a halfword member access as a bit-field one, so a stored constant is a word (`movs r2, #0`) and the accesses don't share addresses as the target's do; and a halfword subtraction becomes an add of 0xFFFB from the literal pool where the target has `subs r3, #5`. GCC 3.0 does neither, so this is a lever for judging its code under 2.96 (camelot-gcc), not the original's C. A 106-instruction key-repeat routine of a GBA cartridge, plain typed C, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks: 5075 to 1915.",
+  "families": [
+    "thumb_halfword_members_deref_word_step"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\][ \\t]*-=[ \\t]*(?P<k>\\d+)[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u16|unsigned short) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^ldrh (?P<r>r[0-7]), [^\\n]*\\nsubs (?P=r), #0x0?{k}\\nstrh (?P=r), "
+        }
+      ],
+      "replace": "{lead}{ s32 step_ = {p}->{m}[{i}]; step_ -= {k}; {p}->{m}[{i}] = step_; }"
+    },
+    {
+      "match": "(?<![&\\w>.])(?P<p>@IDENT@)->(?P<m>@IDENT@)(?![\\w\\[]|->|\\.)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u16|unsigned short)"
+          }
+        }
+      ],
+      "replace": "(*(&{p}->{m}))"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_members_deref_word_step",
+    "require_all_sites": true
+  }
+}

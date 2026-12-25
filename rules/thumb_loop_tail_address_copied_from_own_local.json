@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_tail_address_copied_from_own_local",
+  "description": "A guarded `do`/`while` whose bound reads a member behind a global pointer again, the global's address held in a local that is set before the loop and at its end (`g = &G; do { ..(*g)..; g = &G; i++; } while (i < (*g)->num);`), where the target loads the address into one register and copies it to another before the read (`ldr r3, =G; adds r2, r3, #0; ldr r3, [r2]`) and ours loads it straight into the second: both sets go through a second local that the bound then reads (`u = &G; g = u; .. (*u)->num`). Both sets are needed: with the second local set only at the loop's end the score is 1640, with the bound left on `g` it stays 365 (hypothesis: GCC 2.96's combine pass merges a load into its copy only when the register is set once). A lever for judging GCC 3.0 code under 2.96, not the original's C: there `for (i = 0; i < G->num; i++)` is exact at -O2. Not offered when the body has a `continue`. Case: an 80-instruction list printer (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strength-reduce -fno-gcse): 365 -> 0.",
+  "families": [
+    "thumb_loop_tail_address_copied_from_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<s>@IDENT@)[ \\t]*;(?P<mid>[^{}]*\\bdo\\s*\\{)(?P<body>@BODY@)\\b(?P=g)[ \\t]*=[ \\t]*&[ \\t]*(?P=s)[ \\t]*;(?P<step>[^{}]*)\\}(?P<w>\\s*while[ \\t]*\\([^;{}]*?)\\([ \\t]*\\*[ \\t]*(?P=g)[ \\t]*\\)(?P<rest>[^;{}]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<cursor>[\\w ]+ \\*+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<p>r\\d), [^\\n]*\\nadds (?P<q>r\\d), (?P=p), #(?:0x)?0+\\nldr r\\d, \\[(?P=q)(?:, #(?:0x)?0+)?\\]"
+        }
+      ],
+      "declare": "{type_of:cursor}__word_{g};",
+      "replace": "{lead}__word_{g} = &{s}; {g} = __word_{g};{mid}{body}__word_{g} = &{s}; {g} = __word_{g};{step}}{w}(*__word_{g}){rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_tail_address_copied_from_own_local"
+  }
+}

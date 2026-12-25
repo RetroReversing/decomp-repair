@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_group_own_block_local",
+  "description": "Independent `resolve(obj, a); if (obj) obj->m ...;` groups that share one local, each in a block with its own (`{ __typeof__(obj) obj; .. }`), all at once: agbcc gives each group's local its own pseudo, which moves registers in the code after them. Sharing only some of them scored worse. A GBA digit HUD (old_agbcc): 2065 -> 1980, not a match by itself.",
+  "families": [
+    "thumb_guarded_group_own_block_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 130,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<group>[A-Za-z_]\\w*\\((?P<v>@IDENT@), [^;{}\\n]*\\);\\n[ \\t]*if \\((?P=v)\\) (?P=v)->[^;{}\\n]*;)",
+      "replace": "{lead}{ __typeof__({v}) {v};\n{lead}{group} }"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_group_own_block_local"
+  }
+}

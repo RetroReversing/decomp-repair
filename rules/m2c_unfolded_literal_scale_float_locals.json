@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_unfolded_literal_scale_float_locals",
+  "description": "m2c's `t = (s32) (1.0f * 255.0f);`, a colour channel set to a constant, whose product the target works out at run time (`lui $at, 0x437F; .. lui $at, 0x3F80; mul.s; trunc.w.s`). IDO's C front end folds a product of two literals and drops a factor of 1.0, so the channel's value was a variable: the float parameter stored last before it, read no more, set to 1.0 (a new local would be a word of the frame too many), and for the arms' `t2 = (s32) (0.5f * 255.0f);` a float local the function no longer needs. Each store converts it again, which IDO shares (`F = (s32) (arg7 * 255.0f);`), so m2c's converted temporaries go. Case: a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2 -G 0 -non_shared) that sets a four-channel tint and one of two trail colours by a switch: 5746 -> 2899 from m2c's draft.",
+  "families": [
+    "m2c_unfolded_literal_scale_float_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<w>[ \\t]*M2C_FIELD\\(\\w+, f32 \\*, \\w+\\) = (?P<q>arg\\d+);\\n(?:(?!f32 \\*, 0x\\w\\w?\\w?\\) = arg\\d)[^{}])*?)^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = \\(s32\\) \\((?P<k>1\\.0f) \\* (?:255\\.0f|\\(0, 255\\.0f\\))\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "q"
+        }
+      ],
+      "replace": "{w}{l}{q} = {k};",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\(s16\\) @SAME:t@;",
+      "replace": "(s32) ({same:q} * 255.0f);"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<u>temp_\\w+) = \\(s32\\) \\((?P<k>0\\.\\d+f) \\* (?:255\\.0f|\\(0, 255\\.0f\\))\\);\\n(?P<a>[ \\t]*M2C_FIELD\\([^;{}\\n]*\\) = )\\(s16\\) (?P=u);\\n(?P<b>[ \\t]*M2C_FIELD\\([^;{}\\n]*\\) = )\\(s16\\) (?P=u);",
+      "spare_local": {
+        "as": "h",
+        "type": "f32"
+      },
+      "replace": "{l}{h} = {k};\n{a}(s32) ({h} * 255.0f);\n{b}(s32) ({h} * 255.0f);",
+      "drop_unused": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unfolded_literal_scale_float_locals"
+  }
+}

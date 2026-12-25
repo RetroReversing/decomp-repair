@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_countdown_bound_param_count_up",
+  "description": "m2c's guarded countdown over a parameter less one, `n = a - 1; ..; if (n > 0) { do { n--; ..; } while (n != 0); }`, with neither name used in the body or after the loop, written as the loop it was, the parameter stepped in place: `a--; ..; for (n = 0; n < a; n++) { .. }`. GCC's loop pass turns a loop that only counts round and copies the bound to a register of its own at the loop's head (`subs r1, #1; cmp r1, #0; ble; adds r4, r1, #0`), which the countdown never does. `n < a - 1` in the header is not enough (80). GBA box filler (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork), 48 instructions: 1655 -> 60 with the other steps in place, then the library's run_weight_scope, 0.",
+  "families": [
+    "thumb_guarded_countdown_bound_param_count_up"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "subs",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=v)|(?P=a))\\b)[^{}])*?)^(?P<in>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*do[ \\t]*\\{[ \\t]*\\n[ \\t]*(?:(?P=v)[ \\t]*-=[ \\t]*1|(?P=v)[ \\t]*--|--[ \\t]*(?P=v)|(?P=v)[ \\t]*=[ \\t]*(?P=v)[ \\t]*-[ \\t]*1)[ \\t]*;[ \\t]*\\n(?P<body>(?:(?!\\b(?:(?P=v)|(?P=a))\\b)[^{}])*?)^[ \\t]*\\}\\s*while[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*;\\s*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|long"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32|int|long"
+          }
+        }
+      ],
+      "replace": "{lead}{a}--;\n{mid}{in}for ({v} = 0; {v} < {a}; {v}++) {\n{body}{in}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_countdown_bound_param_count_up"
+  }
+}

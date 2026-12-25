@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_byte_store_constant_own_register",
+  "description": "m2c's constant byte stores through a signed pointer, `M2C_FIELD(p, s8 *, 8) = 0x10;`, stored through an unsigned one, `M2C_FIELD(p, u8 *, 8) = 0x10;`, where the target loads the constant twice, once for word stores and once for the byte (`addiu $v0, $zero, 0x10; ..; addiu $t9, $zero, 0x10; sw $v0, 0(..); sb $t9, 8(..)`). IDO -O2 keeps constants apart by type: the signed store shares the word's register, and every register after it is another. The stored byte is the same. ido_byte_flag_one_store_unsigned is the same fact for flags of 1 and a call's argument. Case: a 228-instruction N64 audio initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 2284 -> 1849 alone.",
+  "families": [
+    "ido_byte_store_constant_own_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\((?P<a>[^;=\\n]+), s8 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v>0x[0-9A-F]+|\\d);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<w>\\$\\w+), \\$zero, (?:0x)?{v}\\n(?:(?!jal)[^\\0]){0,100}?^addiu (?!(?P=w),)(?P<b>\\$\\w+), \\$zero, (?:0x)?{v}\\n(?:(?!jal)[^\\0]){0,100}?^sb (?P=b), (?:0x)?{k}\\("
+        }
+      ],
+      "replace": "M2C_FIELD({a}, u8 *, {k}) = {v};"
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_byte_store_constant_own_register"
+  }
+}

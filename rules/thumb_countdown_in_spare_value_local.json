@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "thumb_countdown_in_spare_value_local",
+  "description": "A countdown of its own, `i = 6; do { ... } while (--i != 0);`, in a function that has another integer local set before each of its reads: the count goes into that local, so one value holds the counts and the word built between the loops, as the target shows by one low register for all of them (`movs r2, #6; ..; subs r2, #1; ..; ldrsh r2, [r1, r3]`). The shared value has more references and is allocated first, which leaves the loop's byte the register the target uses. The local is one assigned right after such a loop; a later loop takes it too when nothing reads it any more. A lever for judging GCC 3.0 code under 2.96, not the original's C. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce, an 80-instruction row copier with an odd and an even arm whose typed C is exact under a scratch GCC 3.0 -O2: 1730 -> 350 after thumb_loop_row_pointer_own_local (no better alone).",
+  "families": [
+    "thumb_countdown_in_spare_value_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "\\b(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?P<sp>\\s*)do[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*while[ \\t]*\\([ \\t]*--(?P=i)(?P<t>[ \\t]*(?:!=|>)[ \\t]*0)[ \\t]*\\)[ \\t]*;(?=\\s*(?P<v>@IDENT@)[ \\t]*=[^=])",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^subs? r[0-7], #(?:0x0?)?1$"
+        }
+      ],
+      "replace": "{v} = {k};{sp}do {{b}} while (--{v}{t});"
+    },
+    {
+      "match": "\\b(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?P<sp>\\s*)do[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*while[ \\t]*\\([ \\t]*--(?P=i)(?P<t>[ \\t]*(?:!=|>)[ \\t]*0)[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b@SAME:v@\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{i}"
+          }
+        },
+        {
+          "asm_matches": "^subs? r[0-7], #(?:0x0?)?1$"
+        }
+      ],
+      "replace": "{same:v} = {k};{sp}do {{b}} while (--{same:v}{t});"
+    }
+  ],
+  "children": {
+    "all": "thumb_countdown_in_spare_value_local"
+  }
+}

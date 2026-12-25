@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "copied_member_reread_in_else",
+  "description": "A record member copied to a double local just before the test, `v = r.y; if (v > K) { .. } else if (r.y > M && ..) { .. r.y .. }`, and read again after the if's first arm: the later reads take the local. Same value, as neither the member nor the local is written after the copy and the record's address is never taken. The later use of the local keeps GCC's first cse from replacing it with the value's own register in the arm (make_regs_eqv prefers the register that lives longest), so the target's copy (`mov.d $f14, $f8`, the arm on $f14 and the else on $f8) survives; it shows only when the second cse is off. Case: a 437-instruction N64 f64 collision response (SN GCC 2.8.1 -O2 -mfp32 -fno-rerun-cse-after-loop), 55 -> 0.",
+  "families": [
+    "copied_member_reread_in_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<k>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<m>(?P<r>@IDENT@)\\.(?P<f>@IDENT@));(?P<gap>\\s*)(?=if[ \\t]*\\([ \\t]*(?P=v)\\b[^\\n{;]*\\{[ \\t]*\\n)(?=(?:(?!\\b(?:(?P=v)|(?P=m))[ \\t]?(?:[-+*/]?=(?!=)|\\+\\+|--)|&[ \\t(]?(?P=r)\\b|\\b(?P=r)[ \\t]?[,)=;])[\\s\\S])*\\Z)(?=[\\s\\S]*^(?P=k)\\}\\s*else\\b[\\s\\S]*\\b(?P=m)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "r",
+            "member": "f",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t(]*{r}\\b"
+          }
+        }
+      ],
+      "present": true,
+      "replace": "{k}{v} = {m};{gap}"
+    },
+    {
+      "match": "\\b(?P<n>@SAME:m@)\\b",
+      "where": [
+        {
+          "body_before": {
+            "has": "^(?P<ind>[ \\t]*)\\w+[ \\t]*=[ \\t]*{n};\\s*if[ \\t]*\\([^\\n]*\\{[ \\t]*\\n[\\s\\S]*^(?P=ind)\\}\\s*else\\b"
+          }
+        }
+      ],
+      "replace": "{same:v}"
+    }
+  ],
+  "children": {
+    "all": "copied_member_reread_in_else"
+  }
+}

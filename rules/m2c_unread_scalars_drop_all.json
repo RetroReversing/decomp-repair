@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unread_scalars_drop_all",
-  "description": "Every m2c scalar that nothing names any more (`s32 unset_t9;`, `u32 sp8C;`, `u64 temp_ret_3;`), its declaration dropped, all in one child. IDO gives each declared local a frame home, read or not, so once other repairs fold the halves and temporaries away the frame is too large by all of them; unused_scalar_local drops one at a time, and each alone scores the same, so a greedy chain never gets there. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), 14 declarations: 24 alone, and 24 -> 6 with frame_copy_local_fold, which alone cannot reach the target's frame.",
+  "description": "Every m2c scalar that nothing names any more (`s32 unset_t9;`, `u32 sp8C;`, `u64 temp_ret_3;`), its declaration dropped, all in one child. IDO gives each declared local a frame home, read or not, so once other repairs fold the halves and temporaries away the frame is too large by all of them; unused_scalar_local drops one at a time, and each alone scores the same, so a greedy chain never gets there. Case: a 281-instruction N64 profiler bar drawer (ido-5.3 -O2 -mips2), 14 declarations: 24 alone, and 24 -> 6 with frame_copy_local_fold, which alone cannot reach the target's frame. m2c's typed pointers (`f32 *temp_a0;`, `M2C_UNK *var_t5;`) count too, since a loop rewritten over subscripts leaves its cursors behind: some twenty pointers and scalars of a 570-instruction N64 shock-ring drawer (ido-5.3 -O2 -mips2), whose frame was 0x78 too large, and 0x8 after it.",
   "families": [
     "m2c_unread_scalars_drop_all"
   ],
@@ -11,7 +11,7 @@
   "order": 98,
   "sites": [
     {
-      "match": "^[ \\t]*(?:register[ \\t]+)?(?:(?:[us](?:8|16|32|64)|f32|f64)[ \\t]+|void[ \\t]*\\*[ \\t]*)(?P<v>sp[0-9A-F]+|(?:unset|temp|var)_\\w+)[ \\t]*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^[ \\t]*(?:register[ \\t]+)?(?:(?:[us](?:8|16|32|64)|f32|f64|M2C_UNK(?:8|16|32)?)(?:[ \\t]+|[ \\t]*\\*+[ \\t]*)|void[ \\t]*\\*+[ \\t]*)(?P<v>sp[0-9A-F]+|(?:unset|temp|var)_\\w+)[ \\t]*;(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": ""
     }
   ],

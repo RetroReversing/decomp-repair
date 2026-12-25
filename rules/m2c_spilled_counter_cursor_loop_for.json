@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_counter_cursor_loop_for",
+  "description": "m2c's draft of a short loop round a call whose counter and cursor IDO -O2 keeps in $v0 and $v1 and saves to the frame over the call: both copied to their slots' names, both stepped, and the store made through the stepped cursor, `c = 0; p = base; if (T) { do { spA = c; spB = p; c += 1; p += 4; M2C_FIELD(p, f32 *, 0x17C) = f() ..; } while (c != 0x18); ..`. Written as the loop it was, on the slot's own local: `if (T) { for (spA = 0; spA < 0x18; spA++) { M2C_FIELD(base + (spA * 4), f32 *, 0x180) = f() ..; } ..`. uopt makes the cursor and both saves itself; as m2c has it the two live in saved registers and the whole function's $sN shift. Same program: the count starts at 0 and runs to the literal. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2), 3304 -> 2638 in its chain of library steps from m2c's draft; each half of the edit alone is worse. The second site takes the draft after another rule has dropped the two slot copies.",
+  "families": [
+    "m2c_spilled_counter_cursor_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P<t>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<do>[ \\t]*)do \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<sc>@IDENT@) = (?P=c);[ \\t]*\\n[ \\t]*(?P<sp>@IDENT@) = (?P=p);[ \\t]*\\n[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<k>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?:M2C_FIELD\\((?P=p), |\\(?\\*\\()(?P<ty>\\w+ \\*)(?:, |\\)\\(\\(s8 \\*\\) ?(?P=p) \\+ )(?P<o>0[xX][0-9A-Fa-f]+|\\d+)\\)\\)? = (?P<val>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) != (?P<n>0[xX][0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{c}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "drop_unused": [
+        "c",
+        "p",
+        "sp"
+      ],
+      "must_vanish": [
+        "sp"
+      ],
+      "replace": "{lead}if ({t}) {\n{do}for ({sc} = 0; {sc} < {n}; {sc}++) {\n{in}M2C_FIELD({b} + ({sc} * {k}), {ty}, {=o + k:x}) = {val};\n{do}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P<t>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<do>[ \\t]*)do \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<k>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?:M2C_FIELD\\((?P=p), |\\(?\\*\\()(?P<ty>\\w+ \\*)(?:, |\\)\\(\\(s8 \\*\\) ?(?P=p) \\+ )(?P<o>0[xX][0-9A-Fa-f]+|\\d+)\\)\\)? = (?P<val>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) != (?P<n>0[xX][0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{c}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{lead}if ({t}) {\n{do}for ({c} = 0; {c} < {n}; {c}++) {\n{in}M2C_FIELD({b} + ({c} * {k}), {ty}, {=o + k:x}) = {val};\n{do}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_counter_cursor_loop_for"
+  }
+}

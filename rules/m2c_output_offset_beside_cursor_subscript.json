@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "id": "m2c_output_offset_beside_cursor_subscript",
+  "description": "m2c's draft of a function that writes text into a buffer at an offset it takes from and gives back through a pointer: the offset and a pointer to the same place are stepped together (`t = *a + n + s; *(T *)(b + t) = c; v = t + 1; p = b + v; .. *p = x; v += 1; p += 1; .. v2 = v - 4; p2 = p - 4; .. *p2 = y; v2 -= 1; p2 -= 1; .. *a = v2 + n + s2 + 4;`). The pointer is uopt's strength reduction: written with one offset read at entry and a subscript, `b[o] = x; o++;`, `b` a byte pointer, the step back following the store, and the sums as `o += n + s;`, which IDO 5.3 adds from the left (`o = o + n + s` gives the first addu's operands the other way round). Case: a 140-instruction N64 float formatter (ido-5.3 -O2 -mips2).",
+  "families": [
+    "m2c_output_offset_beside_cursor_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\*(?P<a>@IDENT@) \\+ (?P<n>@IDENT@) \\+ (?P<s>@IDENT@);\\n[ \\t]*\\*\\((?:s8|s32) \\*\\)\\s?\\((?P<b>@IDENT@) \\+ (?P=t)\\) = (?P<c>[^;\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=t) \\+ 1;",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<x>\\$\\w+), \\$a\\d, \\$s\\d\\n(?:[\\s\\S]{0,120}?\\n)?sb \\$\\w+, 0x0\\((?P=x)\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?!if\\b)\\w+\\(|\\*{a} = "
+          }
+        }
+      ],
+      "replace": "{l}{v} += {n} + {s};\n{l}{b}[{v}] = {c};\n{l}{v}++;",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = @SAME:b@ \\+ @SAME:v@;\\n",
+      "replace": "",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)\\*@SAME:p@ = (?P<x3>[^;\\n]+);\\n[ \\t]*@SAME:v@ \\+= 1;\\n[ \\t]*@SAME:p@ \\+= 1;",
+      "replace": "{l3}{same:b}[{same:v}] = {x3};\n{l3}{same:v}++;",
+      "required": true
+    },
+    {
+      "match": "^(?P<l4>[ \\t]*)(?P<v2>@IDENT@) = @SAME:v@ - (?P<k>\\w+);\\n[ \\t]*(?P<p2>@IDENT@) = @SAME:p@ - (?P=k);",
+      "replace": "{l4}{same:v} -= {k};",
+      "drop_unused": [
+        "v2",
+        "p2"
+      ],
+      "must_vanish": [
+        "v2",
+        "p2"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l5>[ \\t]*)\\*@SAME:p2@ = (?P<y>[^;\\n]+);(?P<mid>(?:(?![{}:]|\\b@SAME:v2@\\b|\\b@SAME:p2@\\b)[\\s\\S])*?)\\n[ \\t]*@SAME:v2@ -= 1;(?:\\n[ \\t]*@SAME:p2@ -= 1;)?",
+      "replace": "{l5}{same:b}[{same:v}] = {y};\n{l5}{same:v}--;{mid}",
+      "required": true
+    },
+    {
+      "match": "^(?P<l6>[ \\t]*)\\*@SAME:a@ = @SAME:v2@ \\+ @SAME:n@ \\+ (?P<s2>@IDENT@) \\+ (?P<k6>\\w+);",
+      "replace": "{l6}{same:v} += {same:n} + {same:s};\n{l6}{same:v} += {k6};\n{l6}*{same:a} = {same:v};",
+      "drop_unused": [
+        "s2"
+      ],
+      "must_vanish": [
+        "s2"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:s2@ = \\(s32\\) @SAME:s@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l9>[ \\t]*)s32 @SAME:v@;",
+      "replace": "{l9}s32 {same:v} = *{same:a};",
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "\\bs32 @SAME:b@\\b",
+      "replace": "s8 *{same:b}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_output_offset_beside_cursor_subscript"
+  }
+}

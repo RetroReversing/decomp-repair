@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_float_member_scaled_in_arms_shared_store",
+  "description": "m2c's one shared store for a float element that both arms of an `if` scale, `if (c) { t = M / x; R } else { t = M * y; S } M = t;`, where the target stores it in each arm: `if (c) { R M /= x; } else { S M *= y; }`, the temporary gone. The element is written after the arm's other statements, where its store was; it is left alone when they mention it or call anything. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 343 -> 146.",
+  "families": [
+    "m2c_float_member_scaled_in_arms_shared_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<m>@IDENT@(?:\\[\\w+\\])?) (?P<o>[*/]) (?P<x>@IDENT@);\\n(?P<q>|[^{}()]*\\n)(?P<e>[ \\t]*\\} else \\{\\n)(?P<p>[^{}]*?)[ \\t]*(?P=t) = (?P=m) (?P<u>[*/]) (?P<y>@IDENT@);\\n(?P<r>|[^{}()]*\\n)(?P<z>[ \\t]*\\}\\n)[ \\t]*(?P=m) = (?P=t);\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "q",
+            "word": "{m}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{m}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{q}{i}{m} {o}= {x};\n{e}{p}{r}{i}{m} {u}= {y};\n{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_member_scaled_in_arms_shared_store"
+  }
+}

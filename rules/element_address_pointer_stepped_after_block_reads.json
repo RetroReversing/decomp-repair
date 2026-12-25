@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "element_address_pointer_stepped_after_block_reads",
+  "description": "`element_address_pointer_loaded_then_stepped` with the two independent assignments that follow the pair moved up between the pointer's load and the index's, last one first: `i = q->tab[k]; p = &m->arr[i]; a = X; b = Y;` becomes `p = m->arr; b = Y; a = X; i = q->tab[k]; p += i;`. A pointer that lives across blocks can't be tied to the block-local register the array's address is loaded into, so the one-statement form loads it in a scratch register (`lw $v1, 0x20($s4); addu $s1, $v1, $v0`) where the target loads and steps the pointer's own (`lw $t6, 0x20($s4); addu $t6, $t6, $v0`). The split and the order only pay off together: SN GCC 2.8.1 -O2 -mfp32, the triangle loop's set-up of a 1301-instruction N64 display-list builder, 1165 -> 0 (the split alone 1151).",
+  "families": [
+    "element_address_pointer_stepped_after_block_reads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<load>(?P<lm>@IDENT@)->@IDENT@\\[(?P<lk>@IDENT@)\\]);[ \\t]*\\n[ \\t]*(?!(?:(?P=i)|(?P=lm)|(?P=lk))\\b)(?P<p>@IDENT@)\\s*=\\s*&(?!(?:(?P=i)|(?P=p))\\b)(?P<m>@IDENT@)->(?P<arr>@IDENT@)\\[(?P=i)\\];[ \\t]*\\n[ \\t]*(?!(?:(?P=i)|(?P=p)|(?P=m)|(?P=lm)|(?P=lk))\\b)(?P<a>@IDENT@)\\s*=\\s*(?P<ax>(?:(?!\\b(?:(?P=i)|(?P=p)|(?P=a))\\b)[^;{}=\\n])+);[ \\t]*\\n[ \\t]*(?!(?:(?P=i)|(?P=p)|(?P=m)|(?P=lm)|(?P=lk)|(?P=a))\\b)(?P<b>@IDENT@)\\s*=\\s*(?P<bx>(?:(?!\\b(?:(?P=i)|(?P=p)|(?P=a)|(?P=b))\\b)[^;{}=\\n])+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?!(?:void|char|s8|u8) )\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]*?^addu (?P=r), (?P=r), \\$\\w+$"
+        },
+        {
+          "group_lacks": {
+            "group": "ax",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {m}->{arr};\n{lead}{b} = {bx};\n{lead}{a} = {ax};\n{lead}{i} = {load};\n{lead}{p} += {i};"
+    }
+  ],
+  "children": {
+    "all": "element_address_pointer_stepped_after_block_reads"
+  }
+}

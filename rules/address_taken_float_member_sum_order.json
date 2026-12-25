@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "address_taken_float_member_sum_order",
+  "description": "A float whose address was passed to a call, moved by a member (`f(&x, &y); .. x += M2C_FIELD(p, f32 *, 0x30);`), with the member first: `x = M2C_FIELD(p, f32 *, 0x30) + x;`. The operands of `add.s` follow the source, and IDO -O2 loads the member before the frame word. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 6387 -> 5095.",
+  "families": [
+    "address_taken_float_member_sum_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) \\+= (?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));$",
+      "replace": "{l}{x} = {e} + {x};",
+      "where": [
+        {
+          "body_before": {
+            "has": "&{x}\\b"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "address_taken_float_member_sum_order"
+  }
+}

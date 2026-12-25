@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "loop_buffer_address_pointer_before_loop",
+  "description": "A local character buffer that a `while (1)` loop fills and passes on as a stack argument: from its first use as one (the 5th argument or later) on, its address read from a pointer set just before the loop, `text = buf; while (1) { ... f(a, b, c, d, e, text); ... }`. The target keeps the address in a word of its own (`addiu $t1, $sp, 0x30; sw $t1, 0x88($sp)` before the loop, `lw $t1, 0x88($sp)` at each later use) where ours forms it in a saved register in the block that uses it, which pushes the loop's counter out to the stack. Case: a 537-instruction N64 score board (brunswickbowling/func_80027C44, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 5508 -> 1159 on the first typed source, and 4088 -> 0 as the last step.",
+  "families": [
+    "loop_buffer_address_pointer_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu"
+          ],
+          "argc": 3,
+          "arg1": "$sp"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*(?:char|s8|u8) (?P<v>@IDENT@)\\[[^\\];]*\\];)",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "match": "(?P<pre>[(,]\\s*)(?P<b>@SAME:v@)(?=\\s*[,)])",
+      "nearest": "^(?P<w>[ \\t]*while \\(1\\) \\{)",
+      "where": [
+        {
+          "body_through": {
+            "has": "\\b\\w+\\([^;,{}]+,[^;,{}]+,[^;,{}]+,[^;,{}]+,(?:[^;{}]*,)?\\s*{b}\\b"
+          }
+        }
+      ],
+      "replace": "{pre}__text_{b}",
+      "declare": "char *__text_{b};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\(1\\) \\{",
+      "replace": "{lead}__text_{same:v} = {same:v};\n{lead}while (1) {"
+    }
+  ],
+  "children": {
+    "all": "loop_buffer_address_pointer_before_loop",
+    "require_all_sites": true
+  }
+}

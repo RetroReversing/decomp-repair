@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "memory_equality_operand_swap",
-  "description": "An equality test of two memory reads with its operands exchanged, `*p != *q` for `*q != *p`. IDO -O1 forms the address of the right operand first, so the written order decides which pointer is loaded into the first temporary; m2c writes the operands in the order the target loads them, which is the other way round. Only stack-offset and register rows are left. Case: a 28-instruction N64 byte compare (ido-7.1 and ido-5.3 -g3 -O1 -mips1), 7 -> 0 after guarded_goto_count_for and the reads inlined. Two more sites exchange a memory read with a plain name, `(arg1 == rec.code)` for `(rec.code == arg1)`: IDO -O2 then writes the branch's registers the other way round (`bnel $s7, $t1` for `bnel $t1, $s7`). Case: libultra's controller pak file search (ido-5.3 -O2 -mips2), 5 -> 0 as the last step after m2c_directory_entry_name_scans, guarded_goto_block_step_for, m2c_masked_halfword_parameters_u16, disjoint_local_merge and allocation_lever.",
+  "description": "An equality test of two memory reads with its operands exchanged, `*p != *q` for `*q != *p`. IDO -O1 forms the address of the right operand first, so the written order decides which pointer is loaded into the first temporary; m2c writes the operands in the order the target loads them, which is the other way round. Only stack-offset and register rows are left. Case: a 28-instruction N64 byte compare (ido-7.1 and ido-5.3 -g3 -O1 -mips1), 7 -> 0 after guarded_goto_count_for and the reads inlined. Two more sites exchange a memory read with a plain name, `(arg1 == rec.code)` for `(rec.code == arg1)`: IDO -O2 then writes the branch's registers the other way round (`bnel $s7, $t1` for `bnel $t1, $s7`). Case: libultra's controller pak file search (ido-5.3 -O2 -mips2), 5 -> 0 as the last step after m2c_directory_entry_name_scans, guarded_goto_block_step_for, m2c_masked_halfword_parameters_u16, disjoint_local_merge and allocation_lever. A fourth site exchanges two names cut by one mask, `(v & K) != (G & K)` for `(G & K) != (v & K)`: IDO -O2 works out the left one first and every temporary after it follows. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2), 505 -> 0.",
   "families": [
     "memory_equality_operand_swap"
   ],
@@ -40,6 +40,20 @@
     },
     {
       "match": "(?P<open>(?:\\bif|\\bwhile|&&|\\|\\|)\\s*\\(\\s*(?:\\(\\s*)?)(?P<a>\\(?\\*[ \\t]*@IDENT@\\)?|M2C_FIELD\\([^()=;{}]*\\)|@IDENT@(?:->|\\.)@IDENT@|@IDENT@\\[[^\\[\\]()=;{}]*\\])(?P<op>\\s*[!=]=\\s*)(?P<b>@IDENT@)(?P<close>\\s*\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{open}{b}{op}{a}{close}"
+    },
+    {
+      "match": "(?P<open>(?:\\bif|\\bwhile|&&|\\|\\|)\\s*\\(\\s*)(?P<a>\\(@IDENT@ & (?P<k>\\w+)\\))(?P<op>\\s*[!=]=\\s*)(?P<b>\\(@IDENT@ & (?P=k)\\))(?P<close>\\s*\\))",
       "where": [
         {
           "group_differs": {

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_signed_cast_of_byte_argument_dropped",
+  "description": "m2c's signed cast on an unsigned byte field passed to a callee, `f(a, (s8) M2C_FIELD(p, u8 *, 7));` where the prototype says `char`: under IDO `char` is unsigned, so the cast loads the byte signed or extends it, where the target has one `lbu` in the call's delay slot. The field is passed as it is. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 3185 -> 2695.",
+  "families": [
+    "m2c_signed_cast_of_byte_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*(?P<f>@IDENT@)\\((?:[^;{}\\n]*, )?)\\(s8\\) (?P<r>M2C_FIELD\\(@IDENT@, u8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)(?:, [^;{}\\n]*)?\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:lbu \\$a\\d, (?:0x)?{k}\\(\\$\\w+\\)\\n[^j]*?^jal {f}|jal {f}\\nlbu \\$a\\d, (?:0x)?{k}\\(\\$\\w+\\))$"
+        }
+      ],
+      "replace": "{h}{r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_signed_cast_of_byte_argument_dropped"
+  }
+}

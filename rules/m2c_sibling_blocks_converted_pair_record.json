@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_sibling_blocks_converted_pair_record",
+  "description": "The companion of m2c_sibling_blocks_converted_pair_locals: the record pointer the pair is read through, `a = (s32) (M2C_FIELD(r, f32 *, 0x10) * .. * 4.0f); b = (s32) (M2C_FIELD(r, f32 *, 0x14) * ..);`, is one `void *` local in two or three sibling blocks where m2c names one a block. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 105 -> 25.",
+  "families": [
+    "m2c_sibling_blocks_converted_pair_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 77,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*)(?=@IDENT@ = \\(s32\\) \\((?:M2C_FIELD\\(|\\(+@IDENT@ \\*\\) ?)(?P<p1>temp_\\w+)[,)][^;\\n]* \\* (?P<k1>\\d+\\.\\d+f)\\);\\n[ \\t]*@IDENT@ = \\(s32\\) \\([^;\\n]*\\b(?P=p1)\\b[^;\\n]* \\* (?P=k1)\\);\\n[\\s\\S]*?\\}[\\s\\S]*?^[ \\t]*@IDENT@ = \\(s32\\) \\((?:M2C_FIELD\\(|\\(+@IDENT@ \\*\\) ?)(?P<p2>temp_\\w+)[,)][^;\\n]* \\* (?P<k2>\\d+\\.\\d+f)\\);\\n[ \\t]*@IDENT@ = \\(s32\\) \\([^;\\n]*\\b(?P=p2)\\b[^;\\n]* \\* (?P=k2)\\);\\n(?:[\\s\\S]*?\\}[\\s\\S]*?^[ \\t]*@IDENT@ = \\(s32\\) \\((?:M2C_FIELD\\(|\\(+@IDENT@ \\*\\) ?)(?P<p3>temp_\\w+)[,)][^;\\n]* \\* (?P<k3>\\d+\\.\\d+f)\\);\\n[ \\t]*@IDENT@ = \\(s32\\) \\([^;\\n]*\\b(?P=p3)\\b[^;\\n]* \\* (?P=k3)\\);\\n)?)",
+      "present": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "p2",
+            "from": [
+              "p1"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "{h}"
+    },
+    {
+      "match": "^[ \\t]*void \\*@SAME:p2@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:p2@\\b",
+      "replace": "{same:p1}"
+    },
+    {
+      "match": "^[ \\t]*void \\*@SAME:p3@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:p3@\\b",
+      "replace": "{same:p1}"
+    }
+  ],
+  "children": {
+    "all": "m2c_sibling_blocks_converted_pair_record"
+  }
+}

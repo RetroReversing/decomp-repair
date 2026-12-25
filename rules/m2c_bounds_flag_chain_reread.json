@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "m2c_bounds_flag_chain_reread",
+ "description": "A flag set by testing two outputs against both ends of a range, as m2c drafts it: each output read once into a temporary (`t = *px; if (t < -a) { f = 1; } else if (a <= t) { f = 1; } else { u = *py; if (u < -b) { f = 1; } else { f = 0; if (b <= u) { f = 1; } } }`), written as the one chain it was, `if (*px < -a) { f = 1; } else if (a <= *px) .. else if (*py < -b) .. else if (b <= *py) { f = 1; } else { f = 0; }`. IDO -O2 shares the reads itself and gives every named temporary a frame home; the flag set to 0 before the last test takes the branch's slot from the last arm (`move $v0, $zero; bc1f; nop; b; li $v0, 1` in the target). Case: the cell lookup of an N64 terrain grid (ido-5.3 -O2 -mips2).",
+ "families": [
+  "m2c_bounds_flag_chain_reread"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "gate": [
+  {
+   "asm_has": [
+    "c.lt.s"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<p>\\*@IDENT@);\\n[ \\t]*if \\((?P=t) < (?P<a>-?@IDENT@)\\) \\{\\n(?P<in>[ \\t]*)(?P<f>@IDENT@) = (?P<y>\\d+);\\n[ \\t]*\\} else if \\((?P<b>@IDENT@) <= (?P=t)\\) \\{\\n[ \\t]*(?P=f) = (?P=y);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P<u>@IDENT@) = (?P<q>\\*@IDENT@);\\n[ \\t]*if \\((?P=u) < (?P<c>-?@IDENT@)\\) \\{\\n[ \\t]*(?P=f) = (?P=y);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=f) = (?P<n>\\d+);\\n[ \\t]*if \\((?P<d>@IDENT@) <= (?P=u)\\) \\{\\n[ \\t]*(?P=f) = (?P=y);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}",
+   "replace": "{l}if ({p} < {a}) {\n{in}{f} = {y};\n{l}} else if ({b} <= {p}) {\n{in}{f} = {y};\n{l}} else if ({q} < {c}) {\n{in}{f} = {y};\n{l}} else if ({d} <= {q}) {\n{in}{f} = {y};\n{l}} else {\n{in}{f} = {n};\n{l}}",
+   "drop_unused": [
+    "t",
+    "u"
+   ],
+   "must_vanish": [
+    "t",
+    "u"
+   ]
+  }
+ ],
+ "children": {
+  "all": "m2c_bounds_flag_chain_reread"
+ }
+}

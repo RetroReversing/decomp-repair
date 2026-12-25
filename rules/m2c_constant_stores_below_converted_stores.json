@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_constant_stores_below_converted_stores",
+  "description": "An arm m2c opens with its constant stores, `p->mode = 3; p->k = 0.5f;`, before the halfword stores of a converted float, with the constants moved to the end of the arm. IDO's as1 moves the constants up between the conversions, so m2c shows them first. Case: a 165-instruction N64 fading-sprite update (ido-5.3 -O2 -mips2 -G 0 -r4300_mul), 1356 -> 1316 with both arms, after ido_float_fields_read_before_scaled_halfword_stores.",
+  "families": [
+    "m2c_constant_stores_below_converted_stores",
+    "m2c_constant_stores_below_converted_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)(?P<c>[ \\t]*M2C_FIELD\\([^;{},\\n]+, \\w+ \\*, \\w+\\) = -?[\\d.]+f?;\\n(?:[ \\t]*M2C_FIELD\\([^;{},\\n]+, \\w+ \\*, \\w+\\) = -?[\\d.]+f?;\\n)?)(?![^{}]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\()(?P<s>[^{}]*?M2C_FIELD\\([^;{},\\n]+, s16 \\*, \\w+\\) = \\(s16\\) [^;{}\\n]*;\\n)(?=[ \\t]*\\})",
+      "replace": "{s}{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_constant_stores_below_converted_stores",
+    "each": {
+      "family": "m2c_constant_stores_below_converted_stores_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

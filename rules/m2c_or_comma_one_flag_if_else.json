@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_or_comma_one_flag_if_else",
+  "description": "m2c's flag set by an `||` test, `if (A || (v = 1, (B))) { v = 0; }`, where the target loads the 1 in the slot of the second test's load and clears it in an arm of its own (`addiu $s0, $zero, 1; andi; beqz; nop; b; or $s0, $zero, $zero`): written as the source's two arms, `if (A || B) { v = 0; } else { v = 1; }`. With the comma there is no branch over the clearing arm and the values kept in registers round the loop change. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 1726 -> 343. Makes a child on 8 drafts of that game.",
+  "families": [
+    "m2c_or_comma_one_flag_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bnezl",
+        "bne",
+        "bnel",
+        "beqz",
+        "beql",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>@PARENS@) \\|\\| \\((?P<v>@IDENT@) = 1, (?P<b>@PARENS@)\\)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}if ({a} || {b}) {\n{i}    {v} = 0;\n{i}} else {\n{i}    {v} = 1;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_or_comma_one_flag_if_else"
+  }
+}

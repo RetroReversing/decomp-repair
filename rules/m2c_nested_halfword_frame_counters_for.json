@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_halfword_frame_counters_for",
+  "description": "m2c's draft of two nested `for` loops over `u16` counters that live in the frame, inclusive bounds: the outer guard and do-while on the masked step, the inner counter kept twice (the frame slot and its masked copy) and the outer counter's copy the inner loop reads: `I = (u16) A; if (N >= (A & 0xFFFF)) { s = B & 0xFFFF; do { J = (u16) B; if (M >= s) { v = B & 0xFFFF; k = (s32) I; do { BODY t = J + 1; v = t & 0xFFFF; J = t; } while (M >= v); } u = I + 1; I = u; } while (N >= (u & 0xFFFF)); }`. Written `for (I = A; I <= N; I++) { for (J = B; J <= M; J++) { BODY } }`, the copies read as the counters. The copies are IDO -O2's own spills; `s` is often drafted as `(s32) unksp12A`, the low half of B's frame word. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 12399 -> 11796.",
+  "families": [
+    "m2c_nested_halfword_frame_counters_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<o>@IDENT@) = \\(u16\\) (?P<a>@IDENT@);\\n[ \\t]*if \\((?P<n>@IDENT@) >= \\((?P=a) & 0xFFFF\\)\\) \\{\\n[ \\t]*(?P<s>@IDENT@) = (?:\\(s32\\) (?P<x>unksp\\w+)|(?P<y>@IDENT@) & 0xFFFF);\\n[ \\t]*do \\{\\n(?P<k>[ \\t]*)(?P<c>@IDENT@) = \\(u16\\) (?P<b>@IDENT@);\\n[ \\t]*if \\((?P<m>@IDENT@) >= (?P=s)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P=b) & 0xFFFF;\\n[ \\t]*(?P<w>@IDENT@) = \\(s32\\) (?P=o);\\n[ \\t]*do \\{\\n",
+      "replace": "{i}for ({o} = {a}; {o} <= {n}; {o}++) {\n{k}for ({c} = {b}; {c} <= {m}; {c}++) {\n",
+      "required": true,
+      "drop_unused": [
+        "s",
+        "v",
+        "w",
+        "x"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = @SAME:c@ \\+ 1;\\n[ \\t]*@SAME:v@ = (?P=t) & 0xFFFF;\\n[ \\t]*@SAME:c@ = (?P=t);\\n[ \\t]*\\} while \\(@SAME:m@ >= @SAME:v@\\);\\n(?P<e>[ \\t]*\\}\\n)[ \\t]*(?P<u>@IDENT@) = @SAME:o@ \\+ 1;\\n[ \\t]*@SAME:o@ = (?P=u);\\n(?P<f>[ \\t]*)\\} while \\(@SAME:n@ >= \\((?P=u) & 0xFFFF\\)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{e}{f}}\n",
+      "required": true,
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "\\b@SAME:v@\\b(?! =|;)",
+      "replace": "{same:c}"
+    },
+    {
+      "match": "\\b@SAME:w@\\b(?! =|;)",
+      "replace": "{same:o}"
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_halfword_frame_counters_for"
+  }
+}

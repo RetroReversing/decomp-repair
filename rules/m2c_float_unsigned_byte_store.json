@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_float_unsigned_byte_store",
+  "description": "m2c writes every float to integer conversion as `(s32)`, also where a byte store's is the unsigned one: `M2C_FIELD(p, s8 *, 0x24) = (s8) (s32) (f * 255.0f);`. The source stored the float in an unsigned byte, `M2C_FIELD(p, u8 *, 0x24) = (u8) (f * 255.0f);`, which IDO expands to its inline ladder (`cfc1; ctc1; cvt.w.s; cfc1; andi 0x78`, 2^31 taken off and put back), where the signed cast is one `trunc.w.s`. Taken only for a store whose offset the target writes with the ladder's own result (`bltz $r; nop; ctc1; sb $r, K`, or the `sb` before the `ctc1`, as IDO 5.3 puts it for all but the last of a run), every such store in one child. Either spelling of the field is read. float_argument_unsigned_conversion does call arguments, m2c_float_expression_unsigned_conversion halfword values. Case: an N64 flight game's billboard property setter (IDO -O2 -mips2, 621 instructions; five colour bytes): 20509 -> 4154, after m2c_variadic_split_cursor_va_arg. Case with the store first: a pass that blends vertex colours in HSV (ido-5.3 -O2 -mips2, 250 instructions, three colour bytes): its draft 18124 -> 8289, 15119 with only the last store taken.",
+  "families": [
+    "m2c_float_unsigned_byte_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\((?P<p>[^;{}\\n]*?), [su]8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = \\([su]8\\) \\(s32\\) (?=\\(|@IDENT@;)",
+      "where": [
+        {
+          "asm_matches": "^bltz (?P<r>\\$\\w+), [^\\n]+\\nnop\\n(?:[^\\n]+:\\n)?(?:ctc1 \\$\\w+, \\$31\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?)?sb (?P=r), (?:0x)?{k}\\("
+        }
+      ],
+      "replace": "M2C_FIELD({p}, u8 *, {k}) = (u8) "
+    },
+    {
+      "match": "\\(\\*\\([su]8 \\*\\) ?\\((?P<p>\\(s8 \\*\\) ?[^;{}\\n]*?) \\+ \\(?(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)?\\)\\) = \\([su]8\\) \\(s32\\) (?=\\(|@IDENT@;)",
+      "where": [
+        {
+          "asm_matches": "^bltz (?P<r>\\$\\w+), [^\\n]+\\nnop\\n(?:[^\\n]+:\\n)?(?:ctc1 \\$\\w+, \\$31\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?)?sb (?P=r), (?:0x)?{k}\\("
+        }
+      ],
+      "replace": "(*(u8 *)({p} + {k})) = (u8) "
+    }
+  ],
+  "children": {
+    "all": "m2c_float_unsigned_byte_store"
+  }
+}

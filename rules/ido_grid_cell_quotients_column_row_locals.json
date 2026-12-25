@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_grid_cell_quotients_column_row_locals",
+  "description": "IDO -O2: a grid cell's index stored in one statement, `p->cell = (w * ((s32) (y - y0) / (s32) h)) + ((s32) (x - x0) / (s32) w1);`, where the target divides for the column first and keeps both quotients in named locals' registers (`div; mflo $v1; ..; div; mflo $a0; ..; multu; mflo; addu`): written with a local for the column and then one for the row. m2c folds the two into one expression, row first, and ours keeps them in `$t` registers. Taken only when the target moves two quotients to `$v` or `$a` registers before a `multu`. Case: the pending-draw queue insert of an N64 flight game (302 instructions, ido-5.3 -O2 -mips2), 410 -> 25 on the way from m2c's draft to 0; with every other difference gone, 385 -> 0. No other stored draft of the game has the shape.",
+  "families": [
+    "ido_grid_cell_quotients_column_row_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>[^;{}\\n=]*? = (?:\\([us]\\d+\\) )?)\\(\\((?P<w>M2C_FIELD\\([^;{}()]*\\)|[\\w.>-]+) \\* \\(\\(s32\\) (?P<ya>\\([^;{}()]*\\)) / \\(s32\\) (?P<yb>M2C_FIELD\\([^;{}()]*\\)|[\\w.>-]+)\\)\\) \\+ \\(\\(s32\\) (?P<xa>\\([^;{}()]*\\)) / \\(s32\\) (?P<xb>M2C_FIELD\\([^;{}()]*\\)|[\\w.>-]+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^div \\$zero, \\$\\w+, \\$\\w+\\nmflo \\$[av]\\d\\n(?:(?!^mflo )[\\s\\S])*?^div \\$zero, \\$\\w+, \\$\\w+\\nmflo \\$[av]\\d\\n[\\s\\S]*?^multu "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __column = (s32) {xa} / (s32) {xb};\n{lead}    s32 __row = (s32) {ya} / (s32) {yb};\n\n{lead}    {d:strip} (({w} * __row) + __column);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_grid_cell_quotients_column_row_locals"
+  }
+}

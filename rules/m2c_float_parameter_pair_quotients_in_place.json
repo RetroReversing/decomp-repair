@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_float_parameter_pair_quotients_in_place",
+  "description": "Two float parameters divided by one length, as m2c names the results, `temp_fa1 = arg3 / v; temp_fv0 = -(arg4 / v) / s;`, written on the parameters themselves, `arg3 /= v; arg4 /= v;`, and the later reads as `arg3` and `-arg4 / s` (IDO shares the quotient stored twice). With new locals IDO reloads both parameters into other registers and the whole float half of the function differs. Only at the body's top level, before any label, when neither parameter is read again. m2c_float_parameter_copies_in_place has the plain copies. Case: a 237-instruction N64 entity model drawer that rotates a matrix by a direction, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 10177 -> 6680.",
+  "families": [
+    "m2c_float_parameter_pair_quotients_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<x>temp_f\\w+) = (?P<a>arg\\d+) / (?P<v>@IDENT@);\\n    (?P<y>temp_f\\w+) = -\\((?P<b>arg\\d+) / (?P=v)\\) / (?P<s>@IDENT@);\\n(?![\\s\\S]*\\b(?:(?P=a)|(?P=b))\\b)(?![\\s\\S]*\\b(?P=s) [-+*/]?= )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "v",
+              "s"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*\\w+:$|\\b{x}\\b(?!;)"
+          }
+        }
+      ],
+      "must_vanish": [
+        "x",
+        "y"
+      ],
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "replace": "    {a} /= {v};\n    {b} /= {v};\n"
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:x@\\b",
+      "replace": "{same:a}"
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:y@\\b",
+      "replace": "-{same:b} / {same:s}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_parameter_pair_quotients_in_place"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_call_result_stored_field_tested",
+  "description": "A call's result that m2c names, stores and tests, `t = f(..); FIELD = t; if (t != 0) { g(t, ..);`, written straight into the field, with the test and that first argument reading the field: `FIELD = f(..); if (FIELD != 0) { g(FIELD, ..);`. IDO -O2 forwards the stored value, so no load appears either way, but with the named local it emits the store before the branch and the argument's move in the delay slot (`sw $v0; beqz $v0; or $a0, $v0, $zero`), where the target has the store in the delay slot (`beqz $v0, L; sw $v0, 0xC0($s0); or $a0, $v0, $zero`). The local also takes a frame word. Only where the local has no other use. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2), 302 -> 235 in its chain of library steps from m2c's draft.",
+  "families": [
+    "ido_call_result_stored_field_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\);[ \\t]*\\n[ \\t]*(?P<F>(?:M2C_FIELD\\([^;{}(),\\n]+(?:\\([^;{}()\\n]*\\))?, \\w+ \\*+, |\\(?\\*\\(\\w+ \\*+\\)\\(\\(s8 \\*\\) ?@IDENT@ \\+ )(?P<o>0x[0-9A-Fa-f]+)\\)\\)?) = (?:\\(\\w+ \\*?\\) ?)?(?P=t);[ \\t]*\\n(?P<l2>[ \\t]*)if \\((?P=t) != (?P<z>0|NULL)\\) \\{[ \\t]*\\n(?P<l3>[ \\t]*)(?P<g>@IDENT@)\\((?P<cast>(?:\\(\\w+ \\*?\\) ?)?)(?P=t)(?P<rest>[,)])",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\nbeqz \\$v0, [^\\n]+\\nsw \\$v0, {o}\\("
+        },
+        {
+          "group_lacks": {
+            "group": "args",
+            "word": "{t}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{F} = {f}({args});\n{l2}if ({F} != {z}) {\n{l3}{g}({cast}{F}{rest}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_result_stored_field_tested"
+  }
+}

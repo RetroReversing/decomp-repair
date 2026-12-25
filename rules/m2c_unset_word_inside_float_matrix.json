@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_word_inside_float_matrix",
+  "description": "m2c_unset_words_inside_float_matrix with one word: a 4x4 float matrix a callee fills through its address, split by m2c into the slot it passes (`M2C_UNK spBC; .. f(.., &spBC);`) and a single stack word 0x30 to 0x38 bytes above that nothing sets (`s32 spF0; .. if (spF0 > -360.0f)`), which the target reads as a float: one component of the matrix's position. One `f32 spBC[16];`, passed by name, the read its element. That rule needs all three words of the row; as drafted the read converts an unset int. Case: a 302-instruction N64 landing check of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 9944 -> 8004.",
+  "families": [
+    "m2c_unset_word_inside_float_matrix"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+);[ \\t]*\\n(?P<mid>(?:(?!M2C_UNK sp)[^{}])*?)^(?P<lead>[ \\t]*)M2C_UNK sp(?P<lo>[0-9A-F]+);",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(lo) >= 48 && hex(x) - hex(lo) <= 56"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{lo}$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{x}\\(\\$sp\\)$"
+        },
+        {
+          "body_through": {
+            "lacks": "\\bsp{x} ="
+          }
+        }
+      ],
+      "replace": "{mid}{lead}f32 sp{lo}[16];",
+      "required": true
+    },
+    {
+      "match": "(?P<fn>M2C_FIELD\\(\\w+, M2C_UNK \\(\\*\\*\\)\\([^;\\n]*?)M2C_UNK \\*(?P<mid>\\), \\w+\\)\\([^;\\n]*, )&sp(?P<at>@SAME:lo@)(?=\\))",
+      "replace": "{fn}f32 *{mid}sp{at}"
+    },
+    {
+      "match": "&sp(?P<at>@SAME:lo@)\\b",
+      "replace": "sp{at}"
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<rx>@SAME:x@)\\b",
+      "replace": "sp{same:lo}[(0x{rx} - 0x{same:lo}) / 4]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_word_inside_float_matrix"
+  }
+}

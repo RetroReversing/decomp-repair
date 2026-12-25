@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_difference_sign_test_sum",
+  "description": "The sign of a float difference tested against zero, `if ((a - b) > 0.0f)` or `d = a - b; .. if (d > 0.0f)`, written `a + -b`. IDO -O2 (5.3, 7.1 and ncc alike) folds the comparison of a difference with zero to `c.lt.s b, a` whatever local holds it, so a target that keeps `sub.s $f10, ..; c.lt.s $f18, $f10` had another form of the sum: with the negated operand the compiler still emits the one `sub.s` and compares it with zero. Tried without effect: the zero as 0 or 0.0, the operands turned round, a local, a cast, a product by 1.0f. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 11323 -> 10323 for the two tests of its edge loop.",
+  "families": [
+    "float_difference_sign_test_sum",
+    "float_difference_sign_test_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<a>@IDENT@) - (?P<b>@IDENT@)\\) (?P<op>[<>]=?) (?P<z>0\\.0f|0)(?![\\w.])",
+      "replace": "({a} + -{b}) {op} {z}",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<d>\\$\\w+), \\$\\w+, \\$\\w+(?:(?!(?P=d)\\b)[\\s\\S])*?\\nc\\.l[te]\\.s (?:\\$\\w+, (?P=d)|(?P=d), \\$\\w+)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@) = (?P<a>@IDENT@) - (?P<b>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=d) = )[^{}])*?)^(?P<t>[ \\t]*if \\((?P=d) [<>]=? 0(?:\\.0f)?\\))",
+      "replace": "{l}{d} = {a} + -{b};\n{mid}{t}",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<d>\\$\\w+), \\$\\w+, \\$\\w+(?:(?!(?P=d)\\b)[\\s\\S])*?\\nc\\.l[te]\\.s (?:\\$\\w+, (?P=d)|(?P=d), \\$\\w+)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_difference_sign_test_sum",
+    "each": {
+      "family": "float_difference_sign_test_sum_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

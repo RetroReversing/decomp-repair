@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "thumb_result_low_half_mask_after_high_store",
+  "description": "A packed word's halves stored in two members, `p->x = r >> 16; p->y = r & 0xFFFF;`, where the target loads the mask after the first store and before it makes the second member's address in the base's own register (`str r3, [r1]; ldr r4, =0xFFFF; movs r3, #0x96; lsls r3, #1; adds r2, r3; ands r4, r0; str r4, [r2]`) and ours starts the second offset above the first store in a register of its own. The mask is a local set between the two stores: `m = 0xFFFF; p->y = m & r;`. thumb_call_halves_low_mask_constant_first is the same order where the low half stays in the result's local. A GBA menu cursor drawer, 136 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 3885 -> 3445 alone, 755 -> 0 beside thumb_call_coordinates_in_shared_locals.",
+  "families": [
+    "thumb_result_low_half_mask_after_high_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    },
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<hi>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P<r>@IDENT@)[ \\t]*>>[ \\t]*(?P<n>16|0x10)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<lo>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=r)[ \\t]*&[ \\t]*(?P<k>0x[Ff]{4}[Uu]?|65535[Uu]?)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "u32|s32|unsigned int|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "hi",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lo",
+            "word": "{r}"
+          }
+        }
+      ],
+      "declare": "u32 __mask_{r};",
+      "replace": "{lead}{hi} = {r} >> {n};\n{lead}__mask_{r} = {k};\n{lead}{lo} = __mask_{r} & {r};"
+    }
+  ],
+  "children": {
+    "all": "thumb_result_low_half_mask_after_high_store"
+  }
+}

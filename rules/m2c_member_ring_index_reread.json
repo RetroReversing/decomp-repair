@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_member_ring_index_reread",
+  "description": "A byte cursor kept in a member that walks parallel arrays of the same object and wraps at an empty entry, as m2c drafts it: `n = M2C_FIELD(o, u8 *, X); k = M2C_FIELD((o + (n * 4)), s32 *, A); if (k == 0) { n = 0 & 0xFF; M2C_FIELD(o, u8 *, X) = 0; k = ..; } if (k == 1) { t = n & 0xFF; M2C_FIELD(o, u8 *, X) = (u8) (t + 1); f(p, M2C_FIELD((o + (t * 4)), s32 *, B)); } else { t = n & 0xFF; if (k == 2) { .. } }`. Written with the member read where it is used and stepped in the subscript: `if (o->a[o->x] == 0) { o->x = 0; } if (o->a[o->x] == 1) { f(p, o->b[o->x++]); } else if (o->a[o->x] == 2) { g(p, o->c[o->x++]); }`, the four locals dropped. IDO -O2 shares the reads by itself, keeps the cleared cursor's `andi $v1, $zero, 0xFF; sll`, and computes the subscript before the stepped store. Case: a 176-instruction N64 missile burst shot (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft, 2494 -> 1604.",
+  "families": [
+    "m2c_member_ring_index_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@) = M2C_FIELD\\((?P<o>@IDENT@), u8 \\*, (?P<x>\\w+)\\);\\n[ \\t]*(?P<k>@IDENT@) = M2C_FIELD\\(\\((?P=o) \\+ \\((?P=n) \\* (?P<z>\\w+)\\)\\), (?P<ty>[us](?:8|16|32)) \\*, (?P<a>\\w+)\\);\\n[ \\t]*if \\((?P=k) == 0\\) \\{\\n[ \\t]*(?P=n) = 0(?: & 0xFF)?;\\n[ \\t]*M2C_FIELD\\((?P=o), u8 \\*, (?P=x)\\) = 0U?;\\n[ \\t]*(?P=k) = M2C_FIELD\\(\\((?P=o) \\+ \\((?P=n) \\* (?P=z)\\)\\), (?P=ty) \\*, (?P=a)\\);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=k) == (?P<c1>\\w+)\\) \\{\\n[ \\t]*(?P<t1>@IDENT@) = (?P=n) & 0xFF;\\n[ \\t]*M2C_FIELD\\((?P=o), u8 \\*, (?P=x)\\) = \\(u8\\) \\((?P=t1) \\+ 1\\);\\n[ \\t]*(?P<f1>@IDENT@)\\((?P<w1>@IDENT@), M2C_FIELD\\(\\((?P=o) \\+ \\((?P=t1) \\* (?P<zt1>\\w+)\\)\\), (?P<yt1>[\\w ]+?\\**) \\*, (?P<b1>\\w+)\\)\\);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P<t2>@IDENT@) = (?P=n) & 0xFF;\\n[ \\t]*if \\((?P=k) == (?P<c2>\\w+)\\) \\{\\n[ \\t]*M2C_FIELD\\((?P=o), u8 \\*, (?P=x)\\) = \\(u8\\) \\((?P=t2) \\+ 1\\);\\n[ \\t]*(?P<f2>@IDENT@)\\((?P<w2>@IDENT@), M2C_FIELD\\(\\((?P=o) \\+ \\((?P=t2) \\* (?P<zt2>\\w+)\\)\\), (?P<yt2>[\\w ]+?\\**) \\*, (?P<b2>\\w+)\\)\\);\\n[ \\t]*\\}\\n[ \\t]*\\}",
+      "replace": "{l}if (M2C_FIELD(({o} + (M2C_FIELD({o}, u8 *, {x}) * {z})), {ty} *, {a}) == 0) {\n{l}    M2C_FIELD({o}, u8 *, {x}) = 0;\n{l}}\n{l}if (M2C_FIELD(({o} + (M2C_FIELD({o}, u8 *, {x}) * {z})), {ty} *, {a}) == {c1}) {\n{l}    {f1}({w1}, M2C_FIELD(({o} + (M2C_FIELD({o}, u8 *, {x})++ * {zt1})), {yt1} *, {b1}));\n{l}} else if (M2C_FIELD(({o} + (M2C_FIELD({o}, u8 *, {x}) * {z})), {ty} *, {a}) == {c2}) {\n{l}    {f2}({w2}, M2C_FIELD(({o} + (M2C_FIELD({o}, u8 *, {x})++ * {zt2})), {yt2} *, {b2}));\n{l}}",
+      "drop_unused": [
+        "n",
+        "k",
+        "t1",
+        "t2"
+      ],
+      "must_vanish": [
+        "n",
+        "k",
+        "t1",
+        "t2"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_ring_index_reread"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_record_cursors_goto_column_nested_for",
+  "description": "m2c's draft of a table of records cleared by a nested loop at IDO -O2: two cursors set to the table, `c = &G; r = &G; do { j = 0; p = r; loop: j += 1; F(p, f32 *, 4) = 0.0f; p += 4; if (j != 3) { goto loop; } c += K; r += K; F(c, s32 *, -0xC) = 0; } while ((u32) c < (u32) &END);`. Written as `for (i ..) for (j ..)` with the counter and record count of a later `for` over the same table (END's own name does not say how many). Two spellings matter: the inner loop stands on one line, as as1 orders by line (270 when its store has a line of its own), and its offset is one sum, `&G + ((i * K) + (j * 4))`, which gives the second cursor back (700 as `&G + (i * K) + (j * 4)`). Case: a 111-instruction N64 controller set-up (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), after m2c_unrolled_bit_flag_records_for.",
+  "families": [
+    "m2c_record_cursors_goto_column_nested_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = &(?P<g>@IDENT@);\\n[ \\t]*(?P<r>@IDENT@) = &(?P=g);\\n[ \\t]*do \\{\\n[ \\t]*(?P<j>@IDENT@) = 0;\\n[ \\t]*(?P<p>@IDENT@) = (?P=r);\\n[ \\t]*(?P<lab>@IDENT@):\\n[ \\t]*(?P=j) \\+= 1;\\n[ \\t]*M2C_FIELD\\((?P=p), (?P<ty>[fsu]32 \\*), (?P<o>(?:0x)?[0-9A-F]+)\\) = (?P<v>[^;{}\\n]+);\\n[ \\t]*(?P=p) \\+= 4;\\n[ \\t]*if \\((?P=j) != (?P<cols>(?:0x)?[0-9A-F]+)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*(?P=c) \\+= (?P<k>0x[0-9A-F]+);\\n[ \\t]*(?P=r) \\+= (?P=k);\\n(?=[^{}]*\\} while \\(\\(u32\\) (?P=c) < \\(u32\\) &@IDENT@\\);[\\s\\S]*?\\bfor \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>(?:0x)?[0-9A-F]+); (?P=i)\\+\\+\\) \\{[\\s\\S]*?&(?P=g) \\+ \\((?P=i) \\* (?P=k)\\))",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{l}    for ({j} = 0; {j} < {cols}; {j}++) { M2C_FIELD(&{g} + (({i} * {k}) + ({j} * 4)), {ty}, {o}) = {v}; }\n"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:c@, (?P<ty2>[^,;\\n]+), -(?P<back>(?:0x)?[0-9A-F]+)\\)",
+      "replace": "M2C_FIELD(&{same:g} + ({same:i} * {same:k}), {ty2}, {same:k} - {back})"
+    },
+    {
+      "match": "^(?P<e>[ \\t]*)\\} while \\(\\(u32\\) @SAME:c@ < \\(u32\\) &@IDENT@\\);",
+      "required": true,
+      "replace": "{e}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_record_cursors_goto_column_nested_for"
+  }
+}

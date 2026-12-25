@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "thumb_countdown_step_above_calls_count_up",
+  "description": "m2c's countdown whose step stands above the last calls of the body, `v = 1; do { ..; v -= 1; f(a, b); g(); } while (v >= 0);`, the counter used for nothing else, written as the loop it was, `for (v = 0; v < 2; v++) { ..; f(a, b); g(); }`. GCC's loop pass turns a loop that only counts round, and its second scheduler then lifts the `subs` in among the arguments of a call at the body's end, so m2c reads the step there. countdown_loop_count_up wants the step as the body's last statement. Only plain call statements may follow the step, and nothing else in the function names the counter, whose type is signed. Case: a GBA screen drawer run once for each of two frame buffers (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks), 146 instructions, from its m2c draft: 2695 with the countdown, 0 with this, the other steps being the same. As a countdown the counter also takes the register of a hoisted address. The second site is the same loop already written as a `for`, `for (v = 1; v >= 0; v--) { .. }`, its body free of the counter: 230 -> 0 on a 54-instruction sibling drawer (GCC 2.96, -O2's passes at -O1 with -freorder-blocks), where no other family improved on 230.",
+  "families": [
+    "thumb_countdown_step_above_calls_count_up"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "subs",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*do\\s*\\{(?P<head>@BODY@)^[ \\t]*(?:(?P=v)[ \\t]*-=[ \\t]*1|(?P=v)[ \\t]*--|--[ \\t]*(?P=v)|(?P=v)[ \\t]*=[ \\t]*(?P=v)[ \\t]*-[ \\t]*1)[ \\t]*;[ \\t]*\\n(?P<tail>[ \\t]*@IDENT@@PARENS@[ \\t]*;[ \\t]*\\n(?:[ \\t]*@IDENT@@PARENS@[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@@PARENS@[ \\t]*;[ \\t]*\\n)?)[ \\t]*\\}\\s*while\\s*\\([ \\t]*(?P=v)[ \\t]*>=[ \\t]*0[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|long|s16|short|s8|signed[ \\w]*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^(?![ \\t]*(?:s32|int|long|s16|short|s8|signed)\\b)[^\\n]*\\b{v}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {=k + 1}; {v}++) {{head}{tail}{lead}}"
+    },
+    {
+      "match": "\\bfor[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*(?P=v)[ \\t]*>=[ \\t]*0[ \\t]*;[ \\t]*(?:(?P=v)[ \\t]*--|--[ \\t]*(?P=v)|(?P=v)[ \\t]*-=[ \\t]*1)[ \\t]*\\)(?P<gap>\\s*)\\{(?P<body>@BODY@)\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|long|s16|short|s8|signed[ \\w]*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^subs? (?P<count>r\\d+), (?:(?P=count), )?#(?:0x)?0*1$"
+        }
+      ],
+      "replace": "for ({v} = 0; {v} < {=k + 1}; {v}++){gap}{{body}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_countdown_step_above_calls_count_up"
+  }
+}

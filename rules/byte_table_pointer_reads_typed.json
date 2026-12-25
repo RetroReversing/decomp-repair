@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_table_pointer_reads_typed",
-  "description": "A global pointer table declared as bytes and read `*(u8 **)(T + i * 4)`, written as the table it is, `extern u8 *T[];` and `T[i]`, at every read in one child: GCC then loads the index and the table's address in the other order. Only for a table declared `char`/`u8 T[]` and an index that is a plain name; byte_pair_test_copied_record_kept_alive needs it. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "description": "A global pointer table declared as bytes and read `*(u8 **)(T + i * 4)`, written as the table it is, `extern u8 *T[];` and `T[i]`, at every read in one child: GCC then loads the index and the table's address in the other order. Only for a table declared `char`/`u8 T[]` and an index that is a plain name. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
   "families": [
     "byte_table_pointer_reads_typed"
   ],

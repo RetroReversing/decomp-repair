@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_float_byte_arguments_unsigned_words",
+  "description": "m2c's word copy of a float passed twice as a byte, `t = (s32) (f32) c; f((u8) t, A, (u8) t, B);`, where the target converts through the unsigned sequence (`cfc1; ctc1; cvt.w.s; .. andi 0x78`, `lui $at, 0x4F00`) and masks neither argument: the float is passed itself to word parameters, `f((f32) c, A, (f32) c, B)` with `void f(u32, u32, u32, u8)`. The callee's own `u8` prototype puts an `andi` on each. Every such call in one child. Case: a 259-instruction N64 title-line drawer (ido-5.3 -O2 -mips2), two calls: 16291 -> 7281 from m2c's draft.",
+  "families": [
+    "m2c_float_byte_arguments_unsigned_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "cfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = \\(s32\\) (?P<c>\\(f32\\) @IDENT@);\\n(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\(u8\\) (?P=t), (?P<a>[^;{},]+), \\(u8\\) (?P=t), (?P<b>[^;{}\\n]+?)(?: & 0xFF)?\\);",
+      "where": [
+        {
+          "asm_matches": "(?i)^ctc1 [\\s\\S]*?^cvt\\.w\\.s [\\s\\S]*?^andi (?P<r>\\$\\w+), (?P=r), 0x78$"
+        }
+      ],
+      "replace": "{lead}{f}({c}, {a}, {c}, {b});",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern )?(?:void|s32) )@SAME:f@\\(u8, u8, u8, u8\\);",
+      "replace": "{h}{same:f}(u32, u32, u32, u8);"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_byte_arguments_unsigned_words"
+  }
+}

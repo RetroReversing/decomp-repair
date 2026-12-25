@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_offset_beside_cursor_do_while_for",
+  "description": "m2c's draft of an IDO -O2 loop over a record's array of parts whose counter strength reduction turned into a byte offset beside a pointer: `o = 0; p = arg0 + 0x2634; do { f(p); g(.., p); o += 0x414; p += 0x414; } while (o < 0x1878);` (or `!= 0x1050`), written `for (o = 0; o < 6; o++) { p = (arg0 + 0x2634) + (o * 0x414); f(p); g(.., p); }`. uopt makes the offset and the pointer itself; a source that steps them is unrolled to other end tests (`bnel` on a kept limit) and the whole function's saved registers shift. The body neither names the offset nor sets the pointer, and neither is read after the loop. m2c_ido_cursor_loop_offset_bound_indexed takes only the `!=` test and rows of up to three cursors. Two such loops shared one counter: run m2c_register_counter_suffix_merge first (a counter each: 5442 on the otherwise exact source). Case: a 654-instruction N64 boss stage set-up (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same), m2c's draft 6743 -> 4553 (suffix merge) -> 1871, then float_argument_prototype 661, m2c_ido_unnamed_temps_frame_fold 645, independent_statement_swap 5, m2c_register_pointer_webs_matrix_below_counter 0.",
+  "families": [
+    "m2c_offset_beside_cursor_do_while_for",
+    "m2c_offset_beside_cursor_do_while_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = 0;\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>(?P<r>@IDENT@) \\+ 0x[0-9A-F]+);\\n[ \\t]*do \\{\\n(?P<body>(?:(?!\\b(?P=o)\\b|\\b(?:break|continue|goto)\\b|\\b(?:(?P=p)|(?P=r)) ?(?:[-+*/%|&^]|<<|>>)?=[^=]|&(?:(?P=p)|(?P=r))\\b)[^{}])+)^[ \\t]*(?P=o) \\+= (?P<s>0x[0-9A-F]+);\\n[ \\t]*(?P=p) \\+= (?P=s);\\n[ \\t]*\\} while \\((?P=o) (?:<|!=) (?P<e>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "never_read_after": "o"
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{l}for ({o} = 0; {o} < {=e / s}; {o}++) {\n{l}    {p} = ({b}) + ({o} * {s});\n{body}{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_offset_beside_cursor_do_while_for",
+    "each": {
+      "family": "m2c_offset_beside_cursor_do_while_for_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_float_local_home_copies",
+  "description": "A float local that lives in a callee-saved register for a whole loop and that nothing sets before it: the target loads its frame home before the loop and stores it back after the last pass, so m2c's draft has two names for it, `f32 sp84; f32 var_fs1; .. var_fs1 = sp84; loop: .. if (i >= n) { sp84 = var_fs1; } else { goto loop; }`. Written as the one local, under the slot's name (`f32 sp84;`, every `var_fs1` in between `sp84`, both copies and the second declaration gone, the loop's end `if (i < n) { goto loop; }` as m2c writes it without such a local), for every such local at once; the slot's name lets ido_sp_declaration_order place it and the loop rules read the loop. Only when the slot's other mentions are its declaration and those two copies, and the register's name is not read after the second. Case: a 257-instruction N64 segment test over a model's parts (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), three such scales, 2652 -> 2410 and the loop rule after it 391; by itself on an earlier draft of it the score rises (7470 -> 8161), so a search needs the loop's flag test written first.",
+  "families": [
+    "m2c_float_local_home_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "l.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>var_f\\w+) = (?P<s>sp[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=s) = (?P=v);)(?![\\s\\S]*\\b(?P=s)\\b[\\s\\S]*\\b(?P=s)\\b)(?![\\s\\S]*^[ \\t]*(?P=s) = (?P=v);[\\s\\S]*\\b(?P=v)\\b)",
+      "required": true,
+      "must_vanish": [
+        "v"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{s}\\b(?!;[ \\t]*\\n)|^[ \\t]*{v} "
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*f32 {s};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>@IDENT@) >= (?P<b>@IDENT@)\\) \\{[ \\t]*\\n(?=[ \\t]*sp[0-9A-F]+ = var_f\\w+;)(?![^{}]*\\n[ \\t]*(?!sp[0-9A-F]+ = var_f\\w+;)[^ \\t\\n}])[^{}]*\\} else \\{[ \\t]*\\n(?P<g>[ \\t]*goto @IDENT@;[ \\t]*\\n)[ \\t]*\\}",
+      "replace": "{i}if ({a} < {b}) {\n{g}{i}}"
+    },
+    {
+      "match": "^[ \\t]*f32 (?P<v>var_f\\w+);[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=v) = (?P<s>sp[0-9A-F]+);[\\s\\S]*^[ \\t]*(?P=s) = (?P=v);)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<v>var_f\\w+);[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = {s};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<v>var_f\\w+)\\b(?=[\\s\\S]*^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=v);)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = {s};"
+          }
+        }
+      ],
+      "replace": "{s}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_local_home_copies"
+  }
+}

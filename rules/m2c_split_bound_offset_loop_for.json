@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_split_bound_offset_loop_for",
+  "description": "m2c's draft of an IDO -O2 loop over the records of a global table with `continue` paths, whose counter strength reduction turned into a byte offset and whose bound uopt split in two: `t = N; if ((s32) t > 0) { o = 0; do { b = t * 0xF; p = o + G; if (..) { } else { ..; b = N * 0xF; } o += 0x78; } while (o < (b * 8)); }`. The count times the record size is computed on every path to the test (`sll 4; subu` in each arm, the last `sll 3` in the branches' slots), so m2c keeps the half product in a local set in every arm. Written as the loop it was: `for (o = 0; o < N; o++) { p = (o * 0x78) + G; .. }`, the count's copy and the half product gone, each of its assignments an empty statement. Nothing else may read either local. Case: a 150-instruction N64 billboard pass (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 6307 -> 160, then `m2c_unknown_return_callees_void` 50, `statement_slide` 20, `single_use_inline` 15, `condition_read_reread` 0; a 64-instruction sprite pool drawer goes 4767 -> 0 with this step alone.",
+  "families": [
+    "m2c_split_bound_offset_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<off>@IDENT@) \\+= (?P<step>(?:0x[0-9A-Fa-f]+|[0-9]+));\\n(?P<end>[ \\t]*)\\}[ \\t]*while[ \\t]*\\((?P=off) < \\((?P<bound>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|[0-9]+)\\)\\);\\n[ \\t]*\\}",
+      "drop_unused": [
+        "bound"
+      ],
+      "must_vanish": [
+        "bound"
+      ],
+      "replace": "{end}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<n>@IDENT@);\\n(?=[^{}]*?^[ \\t]*if[ \\t]*\\((?:\\(s32\\)[ \\t]*)?(?P=t) > 0\\)[ \\t]*\\{\\n(?:[ \\t]*@SAME:off@ = 0;\\n)?[ \\t]*do[ \\t]*\\{\\n(?:[^\\n]*\\n)?[ \\t]*@IDENT@ = @SAME:off@ \\+ @IDENT@;)",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?:\\(s32\\)[ \\t]*)?@SAME:t@ > 0\\)[ \\t]*\\{\\n(?:[ \\t]*@SAME:off@ = 0;\\n)?[ \\t]*do[ \\t]*\\{",
+      "replace": "{ind}for ({same:off} = 0; {same:off} < {same:n}; {same:off}++) {"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@) = @SAME:off@ \\+ (?P<g>@IDENT@);",
+      "replace": "{p} = ({same:off} * {same:step}) + {g};"
+    },
+    {
+      "match": "\\b@SAME:bound@ = (?:@SAME:t@|@SAME:n@) \\* (?:0x[0-9A-Fa-f]+|[0-9]+);",
+      "replace": ";"
+    }
+  ],
+  "children": {
+    "all": "m2c_split_bound_offset_loop_for",
+    "require_all_sites": true
+  }
+}

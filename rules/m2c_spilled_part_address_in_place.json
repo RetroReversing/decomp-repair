@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_part_address_in_place",
+  "description": "The address of a part of the first parameter that m2c names twice, once for its register and once for its spill slot (`t = arg0 + 0x88; .. sp40 = t; f(.., t); g(sp40, ..);`), written in place at every use, `(arg0 + 0x88)`, and both names dropped. IDO -O2 shares the address and spills it to a compiler temporary below the declared locals; a declared local puts it among them, and both names take a word of the frame. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, one of its last frame steps.",
+  "families": [
+    "m2c_spilled_part_address_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<at>temp_\\w+) = (?P<ae>@PARAM0@ \\+ 0x[0-9A-F]+);\\n(?=[\\s\\S]*?^[ \\t]*(?P<as>sp[0-9A-F]+) = (?P=at);\\n)",
+      "must_vanish": [
+        "at",
+        "as"
+      ],
+      "drop_unused": [
+        "at",
+        "as"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:as@ = @SAME:at@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<![&\\w])(?P<ar>@SAME:as@|@SAME:at@)\\b(?! = |;)",
+      "replace": "({same:ae})"
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_part_address_in_place"
+  }
+}

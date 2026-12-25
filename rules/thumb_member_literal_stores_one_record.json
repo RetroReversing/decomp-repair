@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_member_literal_stores_one_record",
+  "description": "One literal stored to the same halfword member twice in a block (`o->c = 0x208; ...; o++; ...; o->c = 0x208;`), where the target loads it once from the literal pool (`ldr r1, =0x00000208`) and ours builds it (`movs r1, #0x82; lsls r1, r1, #2`). GCC 2.96 splits a constant that a shifted byte makes; a one-member record holding it, set once and assigned whole at both stores, is loaded as a halfword from the pool, as GCC 3.0 does for the plain stores. Same value and width. thumb_halfword_literal_store_through_record and thumb_fixed_address_literal_stores_through_records do named globals and fixed addresses. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse, a 115-instruction row of sprites whose typed C is exact under a scratch GCC 3.0 with the same flags: 840 -> 120, after thumb_loop_limit_step_constant_local; the first of the two stores alone is worse than neither.",
+  "families": [
+    "thumb_member_literal_stores_one_record"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<lit>0x[1-9A-Fa-f][0-9A-Fa-f]{2,3}|[3-9]\\d\\d|\\d{4,5})[ \\t]*;(?P<mid>[^{}]*?[;\\n][ \\t]*)(?P=p)->(?P=m)[ \\t]*=[ \\t]*(?P=lit)[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u16|s16|short|unsigned short)"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<r>r[0-7]), [^\\n]*0x0000[0-9A-Fa-f]{4}\\b[^\\n]*\\n(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?strh (?P=r), [^\\n]*\\n(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?(?:(?!b|ldrh? (?P=r),)[^\\n]*\\n)?strh (?P=r), "
+        }
+      ],
+      "declare": "struct { u16 value; } __half_{m};",
+      "replace": "{lead}__half_{m}.value = {lit};\n{lead}*(__typeof__(__half_{m}) *)&{p}->{m} = __half_{m};{mid}*(__typeof__(__half_{m}) *)&{p}->{m} = __half_{m};"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_literal_stores_one_record",
+    "each": {
+      "family": "thumb_member_literal_stores_one_record",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

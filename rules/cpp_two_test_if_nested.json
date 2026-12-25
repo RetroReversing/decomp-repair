@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "cpp_two_test_if_nested",
+  "description": "C++ (ido-7.1-ncc): `if (A && B) { WORK }` with no else, two plain tests, written as nested ifs, `if (A) { if (B) { WORK } }`. The C++ front end ends the inner if and the outer one with a label each, so as1 fills the first test's branch from the code after them (`bc1fl L+4; lbu`) and leaves the second a plain one with an empty slot (`bnez $t6, L; nop; jal`); with one label both become branch-likely. The C front end gives one label either way, so the rule asks for a C++ file. andif_chain_split splits only chains of three tests or more. Case: a 411-instruction N64 stage update (-O2 -mips2 -G 0 -non_shared): 400 -> 0, the last step.",
+  "families": [
+    "cpp_two_test_if_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>[^;{}&|\\n]+) && (?P<b>[^;{}&|\\n]+)\\) \\{(?P<body>@BODY@)\\n(?P=i)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^b(?:ne|eq)z \\$\\w+, \\.L\\w+\\nnop\\njal "
+        }
+      ],
+      "replace": "{i}if ({a}) {\n{i}if ({b}) {{body}\n{i}}\n{i}}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<cpp>\\bvirtual\\b|\\bextern[ \\t]{4,})",
+      "present": true,
+      "required": true,
+      "replace": "{cpp}"
+    }
+  ],
+  "children": {
+    "all": "cpp_two_test_if_nested",
+    "require_all_sites": true
+  }
+}

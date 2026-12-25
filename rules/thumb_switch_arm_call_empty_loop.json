@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_arm_call_empty_loop",
+  "description": "An empty `do { } while (0);` between the last call of a switch arm and its `break;`. GCC 2.96's second scheduler makes the jump that follows a loop note depend on every register set or read before it in the block, so an insn that copies a saved register (`adds r2, r5, #0`), loads one (`ldr r4, =D`) or sets r1 to r3 for the last call has one dependent more and is scheduled first: `adds r2, r5, #0; ldr r0, =A; ldr r1, =B; bl f`, and r0 last before the arm's last call. Without the note the arguments go in register order, and the equal ends of two arms are merged in another place. The target has those rows in the arms laid out behind the epilogue (`bl f; b EPILOGUE`), so the rule asks for such a jump. Behaviour is unchanged; it is a lever for this compiler, not proof of the source. A 144-instruction panel drawer of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 2470 -> 360, then 0 with thumb_switch_global_address_local. A second drawer of the game, its two arms' colour argument written plainly: 140 -> 0, where a byte cast had stood in for it (thumb_call_argument_byte_cast_loaded_first).",
+  "families": [
+    "thumb_switch_arm_call_empty_loop",
+    "thumb_switch_arm_call_empty_loop_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?:[^;{}\\n=]*[^;{}\\n=!<> \\t][ \\t]*=[ \\t]*)?@IDENT@[ \\t]*@PARENS@)[ \\t]*;[ \\t]*\\n(?P<gap>[ \\t]*)break[ \\t]*;(?=\\s*(?:case\\b|default\\b|\\}))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        },
+        {
+          "asm_matches": "^bl \\S+\\nb \\S+$"
+        }
+      ],
+      "replace": "{lead}{call};\n{lead}do { } while (0);\n{gap}break;"
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_arm_call_empty_loop",
+    "each": {
+      "family": "thumb_switch_arm_call_empty_loop_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

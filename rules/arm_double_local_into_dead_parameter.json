@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "arm_double_local_into_dead_parameter",
+  "description": "A double set in both arms of an if/else, `if (c) { m = A; } else { m = B; }`, and read only after it in the same arm, kept in the function's first double parameter, which nothing reads after an earlier statement of that arm: every `m` becomes the parameter and `m` goes. The game reused its parameter; the longer life moves both in GCC's allocation order, so the target holds the parameter and the later value in one float register while ours has them in two and swaps the next parameter's. An else branch of the enclosing if may still read the parameter (it never runs with this arm); any other later read, a loop or a goto leaves the site alone. Case: a 437-instruction N64 f64 collision response (SN GCC 2.8.1 -O2 -mfp32), 50 -> 0.",
+  "families": [
+    "arm_double_local_into_dead_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?P<t>f64|double)[ \\t]+(?P<p>@IDENT@)\\b",
+      "present": true,
+      "replace": "{t} {p}"
+    },
+    {
+      "match": "^(?P<o>[ \\t]*)(?P<k>[ \\t]+)(?P<s>[^\\n;{}]*\\b(?P<q>@SAME:p@)\\b[^\\n;{}]*;)(?P<mid>(?:(?!\\b@SAME:p@\\b)[\\s\\S])*?)\\n(?P<i>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{\\s*(?P<m>@IDENT@)[ \\t]*=(?!=)(?P<a>[^;{}]*);\\s*\\}\\s*else\\s*\\{\\s*(?P=m)[ \\t]*=(?!=)(?P<b>[^;{}]*);\\s*\\}(?=(?:(?!\\b@SAME:p@\\b|^(?!(?P=o)[ \\t]|\\n))[\\s\\S])*^(?P=o)\\}(?:(?!\\b(?P=m)\\b|^(?!(?P=o)[ \\t}]|\\n))[\\s\\S])*(?:(?!\\b(?:(?P=m)|@SAME:p@)\\b)[\\s\\S])*\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{m}\\b(?!;)"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:for|while|do|goto|return)\\b|&[ \\t(]*{q}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{m}"
+          }
+        }
+      ],
+      "replace": "{o}{k}{s}{mid}\n{i}if {c} {\n{i}    {q} ={a};\n{i}} else {\n{i}    {q} ={b};\n{i}}"
+    },
+    {
+      "match": "^[ \\t]*(?:f64|double)[ \\t]+@SAME:m@;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:m@\\b",
+      "companion": true,
+      "replace": "{same:q}"
+    }
+  ],
+  "children": {
+    "all": "arm_double_local_into_dead_parameter"
+  }
+}

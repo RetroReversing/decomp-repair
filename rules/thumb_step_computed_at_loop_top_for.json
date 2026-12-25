@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_step_computed_at_loop_top_for",
+  "description": "m2c's guarded loop over a `u16` counter whose next value the compiler worked out at the top of the body, `i = 0; if (n != 0) { do { .. t = i + 1; .. i = (u16) t; } while (i != n); }`, written as the `for (i = 0; i != n; i++)` it came from. The temporary goes. The same program: nothing else reads the temporary (the rule leaves the loop alone when the body names it again, or has a `continue`), and the guard is the loop's own first test. Case: the outer loop of a 146-instruction tile-map copy of a GBA game, agbcc -mthumb-interwork -O2: 5092 -> 4942.",
+  "families": [
+    "thumb_step_computed_at_loop_top_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*do[ \\t]*\\{(?P<a>[^{};]*;(?:[^{};]*;)?)?(?P<nl>\\n[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=c)[ \\t]*\\+[ \\t]*1[ \\t]*;(?P<b>@BODY@)\\n[ \\t]*(?P=c)[ \\t]*=[ \\t]*\\([ \\t]*u16[ \\t]*\\)[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=c)[ \\t]*!=[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "u16"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{t}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{t} = {c} \\+ 1;[\\s\\S]*(?:\\b{c}(?: ?(?:[-+*/|&^]|<<|>>)?= (?!\\(u16\\) {t};)|\\+\\+|--)|(?:\\+\\+|--|[^&]&){c}\\b)"
+          }
+        }
+      ],
+      "replace": "{lead}for ({c} = 0; {c} != {n}; {c}++) {{a}{b}\n{lead}}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_step_computed_at_loop_top_for"
+  }
+}

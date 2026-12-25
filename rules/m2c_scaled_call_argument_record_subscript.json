@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_call_argument_record_subscript",
+  "description": "A table element's address passed as a call's first argument, which m2c writes as a byte sum, `f(M2C_FIELD(p, s32 *, 0) + (j * 0x10));`, written as the subscript, `f((s32) &((struct { u8 b[0x10]; } *) M2C_FIELD(p, s32 *, 0))[j]);`. The guard asks for the `addu $a0` in the call's delay slot. IDO strength-reduces the two differently. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 630 -> 30.",
+  "families": [
+    "m2c_scaled_call_argument_record_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "(?P<f>\\b(?!M2C_)@IDENT@)\\((?P<b>M2C_FIELD\\([^;{}=()]*\\)) \\+ \\((?P<j>@IDENT@) \\* (?P<k>(?:0x)?[0-9A-Fa-f]+)\\)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\naddu \\$a0, \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{f}((s32) &((struct { u8 b[{k}]; } *) {b})[{j}])"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_call_argument_record_subscript"
+  }
+}

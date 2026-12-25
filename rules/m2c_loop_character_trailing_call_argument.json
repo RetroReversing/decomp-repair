@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_loop_character_trailing_call_argument",
+  "description": "The last call of a function that scans text in `while (c != 0) { .. }`, given the character as one argument too many (`draw(x, y, buf, var_a3);`): m2c passes it because `$a3` still holds it. Dropped, with the prototype's parameter, when the target writes no such register between the label before the call and the call's delay slot. Case: an N64 flight game's on-screen printf (ido-5.3 -O2 -mips2 -G 0 -non_shared), 658 -> 190: the extra use gave the character another register all through the loop.",
+  "families": [
+    "m2c_loop_character_trailing_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]+), (?P<c>var_(?P<r>a[1-3]))\\);(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}{f}({args});",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "while \\({c} != 0\\) \\{"
+          }
+        },
+        {
+          "asm_matches": "^\\.L\\w+:\\n(?:(?!\\${r}\\b|\\bjal\\b|:)[\\s\\S])*\\bjal {f}\\n(?![^\\n]*\\${r}\\b)"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b@SAME:f@\\([^;(){}]*), (?:u8|s32|s8|M2C_UNK)\\);",
+      "replace": "{h});"
+    }
+  ],
+  "children": {
+    "all": "m2c_loop_character_trailing_call_argument"
+  }
+}

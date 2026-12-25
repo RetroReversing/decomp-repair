@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_record_walk_goto_break_continue_for",
+  "description": "m2c's goto form of a walk over fixed-size records whose byte offset uopt stepped beside the counter: `i = 0; o = 0; if (n > 0) { loop_A: t = BASE; e = t + o; .. goto block_B; .. if ((i + 1) == n) { } else { .. block_B: i += 1; o += K; if (i < n) { goto loop_A; } } i = 0; }`, written as the indexed loop: `for (i = 0; i < n; i++) { e = &((struct { u8 b[K]; } *) BASE)[i]; .. continue; .. if (i == (n - 1)) { break; } .. }`, the offset gone. IDO makes the stepped offset itself from the subscript; as a local the saved registers are coloured differently. The exit is tested as `i == n - 1`: `(i + 1) == n` shares the sum with the step (1705 against 0). A jump inside an inner loop or switch is left alone. m2c_goto_counter_last_pass_break_skip_continue_for has the form without an offset. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 7403 -> 4998. The offset may start inside the guard, `if (n > 0) { o = 0; loop_A: ..` (a 261-instruction N64 entity model drawer, 3107 -> 2974).",
+  "families": [
+    "m2c_ido_record_walk_goto_break_continue_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{o} = 0;"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>(?:\\(s32\\) )?[^;{}\\n]+?) > 0\\) \\{\\n(?:[ \\t]*@IDENT@ = 0;\\n)?(?P<l>loop_\\w+):\\n(?=[\\s\\S]*?^(?P<s>block_\\w+):\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;\\n[ \\t]*(?P<o>@IDENT@) \\+= (?P<k>(?:0x)?[0-9A-Fa-f]+);\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=i) = 0;\\n(?P=lead)\\}\\n)(?![\\s\\S]*goto (?P=l);[\\s\\S]*goto (?P=l);)",
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n"
+    },
+    {
+      "required": true,
+      "match": "^(?P<q>[ \\t]*)if \\(\\(@SAME:i@ \\+ 1\\) == (?P<m>[^;{}\\n]+)\\) \\{\\n\\s*\\} else \\{\\n(?![\\s\\S]*\\bcontinue;)",
+      "replace": "{q}if ({same:i} == ({m} - 1)) {\n{q}    break;\n{q}}\n"
+    },
+    {
+      "required": true,
+      "match": "^[ \\t]*@SAME:s@:\\n[ \\t]*@SAME:i@ \\+= 1;\\n[ \\t]*@SAME:o@ \\+= [^;\\n]*;\\n[ \\t]*if \\([^;{}\\n]*\\) \\{\\n[ \\t]*goto @SAME:l@;\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*@SAME:i@ = 0;\\n(?P<e>[ \\t]*)\\}\\n",
+      "replace": "{e}}\n{e}{same:i} = 0;\n"
+    },
+    {
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^(?P<z>[ \\t]*)(?:do|for \\([^{}\\n]*\\)|while \\([^{}\\n]*\\)|switch \\([^{}\\n]*\\)) \\{\\n(?![\\s\\S]*^(?P=z)\\})"
+          }
+        }
+      ],
+      "match": "^(?P<q>[ \\t]*)goto @SAME:s@;\\n",
+      "replace": "{q}continue;\n"
+    },
+    {
+      "match": "^[ \\t]*@SAME:o@ = 0;\\n",
+      "replace": ""
+    },
+    {
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32"
+          }
+        }
+      ],
+      "nearest": "^[ \\t]*{b} = (?P<val>M2C_FIELD\\([^;{}=()]*\\));",
+      "match": "\\b(?P<b>temp_[av][01]\\w*) \\+ @SAME:o@\\b",
+      "replace": "&((struct { u8 b[{same:k}]; } *) {val})[{same:i}]"
+    },
+    {
+      "must_vanish": [
+        "d"
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "match": "^[ \\t]*(?P<d>temp_[av][01]\\w*) = M2C_FIELD\\([^;{}=()]*\\);\\n(?=[\\s\\S]*\\b(?P=d) \\+ @SAME:o@\\b)",
+      "replace": ""
+    },
+    {
+      "must_vanish": [
+        "g"
+      ],
+      "drop_unused": [
+        "g"
+      ],
+      "match": "(?P<b>M2C_FIELD\\([^;{}=()]*\\)|@IDENT@) \\+ (?P<g>@SAME:o@)\\b",
+      "replace": "&((struct { u8 b[{same:k}]; } *) {b})[{same:i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_record_walk_goto_break_continue_for"
+  }
+}

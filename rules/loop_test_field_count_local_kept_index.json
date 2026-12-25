@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "loop_test_field_count_local_kept_index",
+  "description": "A counted loop whose test reads a record's count and whose body reads the same field twice for one index (`for (i = 0; i < p->n; i++) { .. v = (t * p->n + i); .. (v + p->n) ..; switch ..`): the count held in a local that the loop's test assigns, `i < (c = p->n)`, with both reads through it, and an empty test of the index (`if (v) {}`, what a compiled-out check leaves) in front of the switch. Hypothesis from about 400 measured variants: uopt reserves a frame word for every expression shared between blocks, register or not, so the field read again in the body moves each later spill by one word; a local set by both the loop's entry and its end is a variable and reserves none. The empty test keeps the index a variable too, once nothing in its expression is a load. The local alone 25, the empty test alone 3, together 0: stack-slot rows of one spilled value are the only difference to look for. The new local takes a word of the frame's pad. Case: a 1222-instruction N64 ribbon-trail drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm), 3 -> 0, exact judge.",
+  "families": [
+    "loop_test_field_count_local_kept_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<pad>@IDENT@)\\[(?P<n>\\d+)\\];(?P<m0>(?:(?!\\b(?:for|while|do)\\b)[\\s\\S])*?)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<f>@IDENT@->@IDENT@); (?P=i)\\+\\+\\) \\{(?P<m1>(?:(?!\\b(?:for|while|do)\\b)[\\s\\S])*?)^(?P<l2>[ \\t]*)(?P<v>@IDENT@) = (?P<e1>[^;{}\\n]*?)(?<![\\w.>])(?P=f)(?!\\w)(?P<e2>[^;{}\\n]*);(?P<m2>(?:(?!\\b(?:for|while|do)\\b)[\\s\\S])*?\\b(?P=v)\\b[^;{}\\n]*?)(?<![\\w.>])(?P=f)(?!\\w)(?P<m3>[^{}]*?)^(?P<l3>[ \\t]*)switch \\(",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {pad}_n;\n{lead}s32 {pad}[{n} - 1];{m0}for ({i} = 0; {i} < ({pad}_n = {f}); {i}++) {{m1}{l2}{v} = {e1}{pad}_n{e2};{m2}{pad}_n{m3}{l3}if ({v}) {}\n{l3}switch ("
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_test_field_count_local_kept_index"
+    }
+  }
+}

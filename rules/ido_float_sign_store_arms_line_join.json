@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_float_sign_store_arms_line_join",
+  "description": "A float stored where it is negative and zero where it is not, `if (v < 0.0f) { A[i] = v; } else { A[i] = 0.0f; }`, with both arms on the test's own line. The array's address takes a `lui` in each arm, both moved above the test; which comes first follows the source lines (a guess at the reason: as1 orders by line), and the target has them the way one line gives. Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 6463 -> 0 with its companions, this step 74 -> 64; 85 -> 75 on hand-written C of the same function.",
+  "families": [
+    "ido_float_sign_store_arms_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@) < 0\\.0f\\) \\{\\n\\s*(?P<a>[^;{}\\n]+ = )(?P=v);\\n\\s*\\}\\s*else \\{\\n\\s*(?P=a)0\\.0f;\\n\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^lui (\\$\\w+), %hi\\((\\w+)\\)\\n(?:[^\\n]*\\n)?\\s*lui (\\$\\w+), %hi\\(\\2\\)$"
+        }
+      ],
+      "replace": "{l}if ({v} < 0.0f) {a}{v}; else {a}0.0f;"
+    }
+  ],
+  "children": {
+    "all": "ido_float_sign_store_arms_line_join"
+  }
+}

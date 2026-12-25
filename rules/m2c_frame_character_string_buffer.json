@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_character_string_buffer",
+  "description": "One character made a string in the frame, which m2c splits in two scalars at adjacent addresses, `s8 spBD; u8 spBC; .. spBD = 0; spBC = E; f(.., &spBC); n = g((s32) &spBC);`: they are one buffer, `u8 spBC[2]`, filled `spBC[0] = E; spBC[1] = 0;` and passed as `spBC` everywhere. As scalars nothing reads the terminator, m2c's order swaps the two stores, and `(s32) &spBC` beside `&spBC` gives the address a second saved register: a callee declared with a word parameter takes `u8 *` instead. Only two bytes that lie next to each other, the lower one on a word boundary. Case: a 259-instruction N64 title-line drawer that draws a string letter by letter (ido-5.3 -O2 -mips2), 6706 -> 6692 from m2c's draft.",
+  "families": [
+    "m2c_frame_character_string_buffer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)[su]8 (?=sp(?P<p>[0-9A-F]*)(?:1;\\s*[su]8 sp(?P=p)0|5;\\s*[su]8 sp(?P=p)4|9;\\s*[su]8 sp(?P=p)8|D;\\s*[su]8 sp(?P=p)C);)(?P<d>sp[0-9A-F]+);[ \\t]*\\n[ \\t]*[su]8 (?P<c>sp[0-9A-F]+);(?=[\\s\\S]*^[ \\t]*(?P=d) = 0;\\n[ \\t]*(?P=c) = )(?=[\\s\\S]*&(?P=c)\\b)",
+      "replace": "{lead}u8 {c}[2];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:d@ = 0;\\n[ \\t]*@SAME:c@ = (?P<e>[^;{}\\n]+);",
+      "replace": "{lead}{same:c}[0] = {e};\n{lead}{same:c}[1] = 0;"
+    },
+    {
+      "match": "\\b(?P<g>@IDENT@)\\(\\(s32\\) &@SAME:c@\\)",
+      "replace": "{g}({same:c})"
+    },
+    {
+      "match": "&@SAME:c@\\b",
+      "replace": "{same:c}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern )?(?:void|s32) )@SAME:g@\\(s32\\);",
+      "replace": "{h}{same:g}(u8 *);"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_character_string_buffer"
+  }
+}

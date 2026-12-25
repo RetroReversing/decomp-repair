@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_call_result_equals_field_field_first",
+  "description": "A call's result compared for equality with a field m2c reads by offset, `if (f(a, 1) == M2C_FIELD(p, s32 *, 4))`, written with the field first, `if (M2C_FIELD(p, s32 *, 4) == f(a, 1))`. With the call first IDO -O2 makes the raw address sum `p + 4` a value of its own and keeps a spill word for it below the declared locals, though the instructions are the same: only stack rows differ, the frame 8 bytes too large. A record's member (`p->id`) has no such sum and matches either way round. The guard asks for the call's result compared as it stands with a word loaded after the call. memory_equality_operand_swap takes two memory reads, call_first_compare puts a call first. Case: a 385-instruction N64 radar blip drawer (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 1437 -> 1370 on the way; without it the same draft ends at 81, all stack rows, the frame 8 bytes too large.",
+  "families": [
+    "ido_call_result_equals_field_field_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<i>\\bif \\()(?P<f>@IDENT@)(?P<a>@PARENS@) (?P<o>==|!=) (?P<e>M2C_FIELD\\(@IDENT@, (?:s32 \\*|M2C_UNK \\*\\*), (?:0x)?[0-9A-Fa-f]+\\)|\\(?\\*\\(s32 \\*\\) ?\\(\\([su]8 \\*\\) ?\\(?@IDENT@\\)? \\+ (?:0x)?[0-9A-Fa-f]+\\)\\)?)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:lw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)\\n)?lw (?P<r>\\$\\w+), 0x[0-9A-F]+\\(\\$\\w+\\)\\nb(?:eq|ne)l? \\$v0, (?P=r), "
+        }
+      ],
+      "replace": "{i}{e} {o} {f}{a}) {"
+    }
+  ],
+  "children": {
+    "all": "ido_call_result_equals_field_field_first"
+  }
+}

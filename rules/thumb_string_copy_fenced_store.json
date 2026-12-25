@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_string_copy_fenced_store",
+  "description": "A byte copy that stops at a zero, as m2c's draft with the byte in a local (`c = *s; if (c != 0) { do { *d = c; s += 1; c = *s; d += 1; } while (c != 0); }`) or as `while (*s != 0) { *d++ = *s++; }`, written as one `while` that reads the byte twice, its store in a one-shot loop: `while (*s != 0) { do { *d = *s; } while (0); s += 1; d += 1; }`. The second read is a copy of the first (`ldrb r2; adds r3, r2, #0; cmp r3, #0`) and the fence keeps the `strb` above the source's step. Neither half is exact alone. Case: camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi, a GBA string copy (16 instructions): the draft 285, the plain `while` 60, fenced 0 (exact judge).",
+  "families": [
+    "thumb_string_copy_fenced_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 105,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@) = \\*(?P<s>@IDENT@);[ \\t]*\\n(?P=i)if \\((?P=c) != 0\\) \\{[ \\t]*\\n(?P<k>[ \\t]*)do \\{[ \\t]*\\n(?P<j>[ \\t]*)\\*(?P<d>@IDENT@) = (?P=c);[ \\t]*\\n[ \\t]*(?P=s)(?: \\+= 1|\\+\\+);[ \\t]*\\n[ \\t]*(?P=c) = \\*(?P=s);[ \\t]*\\n[ \\t]*(?P=d)(?: \\+= 1|\\+\\+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) != 0\\);[ \\t]*\\n(?P=i)\\}",
+      "replace": "{i}while (*{s} != 0) {\n{k}do {\n{j}*{d} = *{s};\n{k}} while (0);\n{k}{s} += 1;\n{k}{d} += 1;\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)while \\(\\*(?P<s>@IDENT@)(?: != 0)?\\) \\{\\s*\\*(?P<d>@IDENT@)\\+\\+ = \\*(?P=s)\\+\\+;\\s*\\}",
+      "replace": "{i}while (*{s} != 0) {\n{i}    do {\n{i}        *{d} = *{s};\n{i}    } while (0);\n{i}    {s} += 1;\n{i}    {d} += 1;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_string_copy_fenced_store"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_word_halves_arguments_halfword_locals",
+  "description": "A word whose two halves go to one call as halfwords, which m2c reads into a temporary and splits in the arguments, `t = M2C_FIELD(p, f32 *, 8); f(a, M2C_FIELD(p, s16 *, 4), (s16) (M2C_BITWISE(s32, t) >> 0x10), M2C_BITWISE(s16, t));` or `t = (s32) M2C_FIELD(p, s16 *, 4); f(a, (s16) (t >> 0x10), t & 0xFF);`: each half (and the halfword before them) is an `s16` local of its own, read from the field, `s16 h = M2C_FIELD(p, s32 *, 8) >> 0x10; s16 l = M2C_FIELD(p, s32 *, 8) & 0xFFFF;`. IDO 5.3 then keeps the word in a temporary or the last argument's register and narrows through temporaries (`sra $a2, $a3, 16; sll $t5, $a2, 16; sra $a2, $t5, 16`) as the target does, with the locals' frame words. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 8528 -> 7163.",
+  "families": [
+    "m2c_word_halves_arguments_halfword_locals",
+    "m2c_word_halves_arguments_halfword_locals_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), (?:f32|s32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;{},\\n]+), (?P<h>M2C_FIELD\\(@IDENT@, s16 \\*, \\w+\\)), \\(s16\\) \\((?:M2C_BITWISE\\(s32, (?P=t)\\)|(?P=t)) >> (?:0x10|16)\\), (?:M2C_BITWISE\\(s16, (?P=t)\\)|\\(s16\\) (?P=t)|(?P=t) & 0xFFFF)\\);",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$a\\d), \\$\\w+, 16\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sll \\$t\\d, (?P=r), 16$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{\n{lead}    s16 __first = {h};\n{lead}    s16 __high = M2C_FIELD({p}, s32 *, {k}) >> 0x10;\n{lead}    s16 __low = M2C_FIELD({p}, s32 *, {k}) & 0xFFFF;\n{lead}    {f}({a}, __first, __high, __low);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(s32\\) )?M2C_FIELD\\((?P<p>@IDENT@), (?:s16|s32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;{},\\n]+), \\(s16\\) \\((?P=t) >> (?:0x10|16)\\), (?:\\(\\w+\\) )?\\(?(?P=t) & (?P<m>0xFF|0xFFFF)\\)?\\);",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<r>\\$a\\d), \\$\\w+, 16\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sll \\$t\\d, (?P=r), 16$"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{\n{lead}    s16 __high = M2C_FIELD({p}, s32 *, {k}) >> 0x10;\n{lead}    s16 __low = M2C_FIELD({p}, s32 *, {k}) & {m};\n{lead}    {f}({a}, __high, __low);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_halves_arguments_halfword_locals",
+    "each": {
+      "family": "m2c_word_halves_arguments_halfword_locals_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_origin_field_quotient_pair_inline",
+  "description": "m2c's temporaries for a record's origin fields, each read by two converted quotients of a range's ends, `t = M2C_FIELD(p, f32 *, 0); lo = (s32) ((a - t) / w); hi = (s32) ((b - t) / w);`: the field written in both. IDO -O2 shares the load itself, and each temporary has a frame word of its own. Every such pair in one child. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 5665 -> 4998. Also both origins read first and then the four quotients, of members as well as locals (`t = M; u = N; a = (s32) ((A - t) / w); b = ..; c = (s32) ((C - u) / v); d = ..;`; a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, two homes of its frame).",
+  "families": [
+    "m2c_origin_field_quotient_pair_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_f\\w+) = (?P<m>M2C_FIELD\\([^;{}()\\n]+\\));\\n(?P<a>[ \\t]*@IDENT@ = \\(s32\\) \\(\\(@IDENT@ - )(?P=t)(?P<b>\\) / @IDENT@\\);\\n[ \\t]*@IDENT@ = \\(s32\\) \\(\\(@IDENT@ - )(?P=t)(?P<c>\\) / @IDENT@\\);\\n)",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{a}{m}{b}{m}{c}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<x>(?:M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n[ \\t]*(?P<u>temp_f\\w+) = (?P<y>(?:M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n(?P<a>[^;\\n]* = \\(s32\\) \\(\\([^;\\n]+ - )(?P=t)(?P<b>\\) / \\w+\\);\\n[^;\\n]* = \\(s32\\) \\(\\([^;\\n]+ - )(?P=t)(?P<c>\\) / \\w+\\);\\n[^;\\n]* = \\(s32\\) \\(\\([^;\\n]+ - )(?P=u)(?P<d>\\) / \\w+\\);\\n[^;\\n]* = \\(s32\\) \\(\\([^;\\n]+ - )(?P=u)(?P<z>\\) / \\w+\\);)(?![\\s\\S]*\\b(?:(?P=t)|(?P=u))\\b)",
+      "replace": "{a}{x}{b}{x}{c}{y}{d}{y}{z}",
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_origin_field_quotient_pair_inline"
+  }
+}

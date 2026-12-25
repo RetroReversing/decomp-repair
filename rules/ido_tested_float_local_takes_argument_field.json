@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_tested_float_local_takes_argument_field",
+  "description": "A field read inside a call's last argument, `f((f32) c, A, (f32) c, (s32) (255.0f - p->fade))`, where the target loads it before the float-to-unsigned conversions of the first ones (their branches make separate blocks) into the register of the float local tested just above: the field is read into that local first, `d = p->fade; f(.., (s32) (255.0f - d));`. A new local for it leaves the colouring of the loop's float locals turned round (55 against 10 on typed C). Case: a 259-instruction N64 title-line drawer (ido-5.3 -O2 -mips2), 6692 -> 6567 from m2c's draft, then 0 with shipped families.",
+  "families": [
+    "ido_tested_float_local_takes_argument_field"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "cfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif \\((?P<v>@IDENT@) <=? [^;{}\\n]+\\) \\{(?:(?!\\b(?P=v) = |\\bif \\([a-z])[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>\\((?:f32|u32)\\)[^;{}\\n]*, )\\(s32\\) \\((?P<k>\\d+\\.\\d+f) - (?P<r>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\)|@IDENT@->@IDENT@)\\)(?P<m> & 0xFF)?\\);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{head}{lead}{v} = {r};\n{lead}{f}({a}(s32) ({k} - {v}){m});"
+    }
+  ],
+  "children": {
+    "all": "ido_tested_float_local_takes_argument_field"
+  }
+}

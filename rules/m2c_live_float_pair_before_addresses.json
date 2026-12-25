@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_live_float_pair_before_addresses",
+  "description": "m2c's guess at a call to an undeclared function while $f12 and $f14 still hold two float temporaries the caller computed with: they are written in front of the real arguments, which start with addresses (`f(temp_fa0, temp_fa1, &a, &b, ..)`, prototype `M2C_UNK f(f32, f32, f32 *, ..);`). The target sets $a0 to an address for the call, so neither float is an argument: both dropped from the call and the prototype. m2c_float_register_constant_arguments is the same guess with two constants, m2c_address_argument_float_guess with one temporary and a NULL. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 13782 -> 12399.",
+  "families": [
+    "m2c_live_float_pair_before_addresses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(temp_f[av]\\d\\w*, temp_f[av]\\d\\w*, (?=&sp(?P<k>[0-9A-F]+)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, 0x{k}$"
+        }
+      ],
+      "replace": "{f}(",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?<=[ \\t*])@SAME:f@\\(f32, f32, (?=\\w+ \\*)",
+      "replace": "{same:f}(",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_live_float_pair_before_addresses"
+  }
+}

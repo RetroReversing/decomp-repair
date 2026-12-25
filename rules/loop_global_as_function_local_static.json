@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "loop_global_as_function_local_static",
+  "description": "A word, halfword or byte global whose first use is inside a loop, declared again in the function as a static (`static s32 gFlag;`), where the target loads and stores it by %lo and never makes its address (`lw $t, %lo(G)`, `sw $t, %lo(G)($at)`, no `addiu $r, $r, %lo(G)`). IDO -O2 hoists the address of an extern used twice in a loop into a saved register, and a file-scope static, an array, a record member and a definition in the file do the same. The static has no initial value here: give it the global's when the source is kept. global_as_function_local_static takes only halfwords and bytes named by address, anywhere; its child is left as it was, since taking these globals in it too made it worse on another function (0 -> 210). Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its draft's last large step, 1956 -> 122.",
+  "families": [
+    "loop_global_as_function_local_static",
+    "loop_global_as_function_local_static_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?<!s32 )(?<!u32 )(?<!s16 )(?<!u16 )(?<!s8 )(?<!u8 )(?P<w>[gs][A-Z]\\w*)\\b(?![ \\t]*[\\[.(]|[ \\t]*->)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{w}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?P<wty>[su](?:8|16|32))"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^addiu \\$\\w+, \\$\\w+, %lo\\({w}\\)$)(?=[\\s\\S]*^l[bhw]u? \\$\\w+, %lo\\({w}\\))[\\s\\S]*^s[bhw] \\$\\w+, %lo\\({w}\\)\\(\\$at\\)$"
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "declare": "static {type_of:wty} {w};",
+      "replace": "{w}/* static */"
+    },
+    {
+      "match": "(?<![\\w.>&])(?<!s32 )(?<!u32 )(?<!s16 )(?<!u16 )(?<!s8 )(?<!u8 )(?P<w>D_[0-9A-Fa-f]{8})\\b(?![ \\t]*[\\[.(]|[ \\t]*->)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{w}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?P<wty>[su](?:32))"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^addiu \\$\\w+, \\$\\w+, %lo\\({w}\\)$)(?=[\\s\\S]*^l[bhw]u? \\$\\w+, %lo\\({w}\\))[\\s\\S]*^s[bhw] \\$\\w+, %lo\\({w}\\)\\(\\$at\\)$"
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "declare": "static {type_of:wty} {w};",
+      "replace": "{w}/* static */"
+    }
+  ],
+  "children": {
+    "all": "loop_global_as_function_local_static",
+    "each": {
+      "family": "loop_global_as_function_local_static_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

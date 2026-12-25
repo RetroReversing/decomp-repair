@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_global_rounded_in_place",
+  "description": "m2c's two copies of a global that is set, stepped up and rounded, `t = E; v = t; G = t; if (v < x) { v = t + 1; G = v; } if (v & 0xF) { v = (v & ~0xF) + 0x10; G = v; } A = v - 0x10;`, written on the global itself, `G = E; if (G < x) { G = G + 1; } ..`. IDO -O2 keeps the value in a register anyway, but the source's reads give it the target's register and the stores one base register. Taken only where the target forms the global's address once and stores through it twice or more, no call stands before the last read of the copy, and the first copy is read only by the first step. Case: a 233-instruction N64 set-up of the SDK's audio manager (IDO -O2 -mips2 -G 0 -non_shared; 7.1 and 5.3 agree), 7111 -> 5506 on m2c's draft.",
+  "families": [
+    "m2c_global_rounded_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=t);\\n[ \\t]*(?P<g>@IDENT@) = (?P=t);\\n(?=(?:(?!\\w\\()[\\s\\S])*(?![\\s\\S]*\\b(?P=v)\\b))(?=(?:(?!\\b(?P=v) = )[\\s\\S])*\\b(?P=v) = [^;\\n]*\\b(?P=t)\\b[^;\\n]*;(?![\\s\\S]*\\b(?P=t)\\b))",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), (?P=b), %lo\\({g}\\)$[\\s\\S]*?^sw \\$\\w+, 0x0\\((?P=b)\\)$[\\s\\S]*?^sw \\$\\w+, 0x0\\((?P=b)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "v"
+      ],
+      "must_vanish": [
+        "t",
+        "v"
+      ],
+      "replace": "{l}{g} = {e};\n"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)@SAME:v@ = (?=[^;\\n]+;\\n[ \\t]*@SAME:g@ = @SAME:v@;)",
+      "replace": "{l2}{same:g} = "
+    },
+    {
+      "match": "^[ \\t]*@SAME:g@ = @SAME:v@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b(?:@SAME:v@|@SAME:t@)\\b(?!;\\n)",
+      "replace": "{same:g}"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_rounded_in_place"
+  }
+}

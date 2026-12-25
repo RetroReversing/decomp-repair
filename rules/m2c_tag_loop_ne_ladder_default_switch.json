@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_tag_loop_ne_ladder_default_switch",
+  "description": "m2c's goto loop over a list of tags ended by 0, `L: v = E; if (v != 0) { if (v != A) { if (v != B) { if (v != C) { d } else { c } } else { b } } else { a } goto L; }` as the last thing of a void function, written as the loop and switch it came from: `while (1) { v = E; switch (v) { case 0: return; case A: a break; case B: b break; case C: c break; default: d break; } }`. IDO tests a small switch's cases with a `beq` each in the order they are written, a `b` to the default after the last, and lays the arms out in that order; the ladder puts the default first. Two, three or four cases beside 0; the target's tests and labels must agree. nested_ne_nonzero_three_case_switch takes the ladder with no 0 test, no default and no loop. Case: an N64 flight game's variadic light property setter (IDO 7.1 -O2 -mips2, 227 instructions), 9060 -> 120.",
+  "families": [
+    "m2c_tag_loop_ne_ladder_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq"
+          ],
+          "argc": 3,
+          "arg1": "$at"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid[ \\t]+$",
+      "present": true,
+      "required": true,
+      "replace": "void "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lab>@IDENT@):[ \\t]*\\n(?P<head>[^{}:]*;[ \\t]*\\n)[ \\t]*if \\((?P<v>@IDENT@) != 0\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P<zz>@BODY@)\\} else \\{\\s*(?P<cc>@BODY@)\\}\\s*\\} else \\{\\s*(?P<bb>@BODY@)\\}\\s*\\} else \\{\\s*(?P<aa>@BODY@)\\}\\s*goto (?P=lab);\\s*\\}\\s*\\}?\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), \\S+\\n(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<la>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<lc>\\S+)\\n(?:[^\\n]+\\n)?b [^\\n]+\\n(?:[^\\n]+\\n)?^(?P=la):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=lc):"
+        }
+      ],
+      "replace": "{lead}    while (1) {\n{head}{lead}        switch ({v}) {\n{lead}        case 0:\n{lead}            return;\n{lead}        case {a}:\n{lead}            {aa:strip}\n{lead}            break;\n{lead}        case {b}:\n{lead}            {bb:strip}\n{lead}            break;\n{lead}        case {c}:\n{lead}            {cc:strip}\n{lead}            break;\n{lead}        default:\n{lead}            {zz:strip}\n{lead}            break;\n{lead}        }\n{lead}    }\n}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lab>@IDENT@):[ \\t]*\\n(?P<head>[^{}:]*;[ \\t]*\\n)[ \\t]*if \\((?P<v>@IDENT@) != 0\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P<zz>@BODY@)\\} else \\{\\s*(?P<bb>@BODY@)\\}\\s*\\} else \\{\\s*(?P<aa>@BODY@)\\}\\s*goto (?P=lab);\\s*\\}\\s*\\}?\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), \\S+\\n(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<la>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:[^\\n]+\\n)?b [^\\n]+\\n(?:[^\\n]+\\n)?^(?P=la):[\\s\\S]*^(?P=lb):"
+        }
+      ],
+      "replace": "{lead}    while (1) {\n{head}{lead}        switch ({v}) {\n{lead}        case 0:\n{lead}            return;\n{lead}        case {a}:\n{lead}            {aa:strip}\n{lead}            break;\n{lead}        case {b}:\n{lead}            {bb:strip}\n{lead}            break;\n{lead}        default:\n{lead}            {zz:strip}\n{lead}            break;\n{lead}        }\n{lead}    }\n}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lab>@IDENT@):[ \\t]*\\n(?P<head>[^{}:]*;[ \\t]*\\n)[ \\t]*if \\((?P<v>@IDENT@) != 0\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P<zz>@BODY@)\\} else \\{\\s*(?P<dd>@BODY@)\\}\\s*\\} else \\{\\s*(?P<cc>@BODY@)\\}\\s*\\} else \\{\\s*(?P<bb>@BODY@)\\}\\s*\\} else \\{\\s*(?P<aa>@BODY@)\\}\\s*goto (?P=lab);\\s*\\}\\s*\\}?\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), \\S+\\n(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<la>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<lc>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?beq (?P=s), \\$at, (?P<ld>\\S+)\\n(?:[^\\n]+\\n)?b [^\\n]+\\n(?:[^\\n]+\\n)?^(?P=la):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=lc):[\\s\\S]*^(?P=ld):"
+        }
+      ],
+      "replace": "{lead}    while (1) {\n{head}{lead}        switch ({v}) {\n{lead}        case 0:\n{lead}            return;\n{lead}        case {a}:\n{lead}            {aa:strip}\n{lead}            break;\n{lead}        case {b}:\n{lead}            {bb:strip}\n{lead}            break;\n{lead}        case {c}:\n{lead}            {cc:strip}\n{lead}            break;\n{lead}        case {d}:\n{lead}            {dd:strip}\n{lead}            break;\n{lead}        default:\n{lead}            {zz:strip}\n{lead}            break;\n{lead}        }\n{lead}    }\n}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_tag_loop_ne_ladder_default_switch"
+  }
+}

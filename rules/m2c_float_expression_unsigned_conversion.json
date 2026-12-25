@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_float_expression_unsigned_conversion",
-  "description": "m2c writes `(s32) (float expression)` also where the target converts to an unsigned integer (`cfc1; ctc1; cvt.w.s; cfc1; andi 0x78` with 2^31 taken off, one ladder a conversion): every parenthesised product or quotient that holds a float literal, an `(f32)` cast or one of m2c's float locals, converted with `(u16)`. The bits the target keeps are the low halfword's: taken only where the target copies the ladder's result (`or $t8, $t6, $zero` after the join), which a halfword conversion leaves and `(u32)` does not. float_argument_unsigned_conversion does the bare locals. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), with m2c_unsigned_to_float_ladder_fold: 68513 -> 50293 (`(u32)`: 54121).",
+  "description": "m2c writes `(s32) (float expression)` also where the target converts to an unsigned integer (`cfc1; ctc1; cvt.w.s; cfc1; andi 0x78` with 2^31 taken off, one ladder a conversion): every parenthesised product or quotient that holds a float literal, an `(f32)` cast or one of m2c's float locals, converted with `(u16)`. The bits the target keeps are the low halfword's: taken only where the target copies the ladder's result (`or $t8, $t6, $zero` after the join), which a halfword conversion leaves and `(u32)` does not. float_argument_unsigned_conversion does the bare locals. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), with m2c_unsigned_to_float_ladder_fold: 68513 -> 50293 (`(u32)`: 54121). The last site takes a sum converted for a halfword store, `sp = (u16) (s32) (a + b + w);`, as `(u16) (a + b + w)`: no copy of the result there, the ladder alone tells. A 556-instruction N64 billboard drawer with eight of them (ido-5.3 -O2 -mips2): 33719 -> 10757.",
   "families": [
     "m2c_float_expression_unsigned_conversion"
   ],
@@ -21,6 +21,15 @@
         }
       ],
       "replace": "(u16) {x}"
+    },
+    {
+      "match": "\\(u16\\) \\(s32\\) (?=\\([^;\\n]*\\b(?:temp|var)_f[a-z]\\w* ?[-+*/)])",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P=r), 0x78$"
+        }
+      ],
+      "replace": "(u16) "
     }
   ],
   "children": {

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "halfword_stored_word_global_unsigned",
+  "description": "A word global m2c declares `extern s32 G;` that holds a halfword local, `G = (s32) v;` with `u16 v` (and is compared with it, `G != v`), declared `extern u32 G;`: a halfword converted to `s32` is a value of its own to IDO's uopt, with a frame slot and a register, while the conversion to `u32` is none, so the halfword's own register is stored and compared. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): 8788 -> 7113 in the typed source, 8146 -> 5727 on m2c's.",
+  "families": [
+    "halfword_stored_word_global_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "\\b(?P<g>@IDENT@) = \\(s32\\) (?P<v>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16|u8"
+          }
+        }
+      ],
+      "replace": "{g} = {v};",
+      "required": true
+    },
+    {
+      "match": "^(?P<e>extern[ \\t]+)s32(?P<t>[ \\t]+@SAME:g@;)",
+      "replace": "{e}u32{t}",
+      "required": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "halfword_stored_word_global_unsigned"
+  }
+}

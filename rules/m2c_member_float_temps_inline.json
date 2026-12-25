@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_member_float_temps_inline",
+  "description": "Two of m2c's float temporaries for a member, each written where it is read, in one child: a radius taken from and added to a distance (`t = M2C_FIELD(e, f32 *, 0xC); lo = q - t; hi = t + q;`), and a scale tested against a literal and used in the `else` arm (`t = M; if (t == 1.0f) { v = f(x, q); } else { v = f(x, t * q); }`). IDO -O2 shares the loads itself; the named temporary takes a frame word, and a local compared with a literal is the compare's first operand (`c.eq.s $fv0, $ft5`) where the member read is its second. Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same): 188 -> 183, and the frame word that lets m2c_address_only_frame_matrix_slots reach the target's frame.",
+  "families": [
+    "m2c_member_float_temps_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.s",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<m>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n(?P<a>[ \\t]*@IDENT@ = (?P<q>@IDENT@) - )(?P=t)(?P<b>;\\n[ \\t]*@IDENT@ = )(?P=t)(?P<c> \\+ (?P=q);)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{a}{m}{b}{m}{c}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_f\\w+) = (?P<m>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n(?P<a>[ \\t]*if \\()(?P=t)(?P<b> == [\\d.]+f\\) \\{\\n[^;{}\\n]*;\\n[ \\t]*\\} else \\{\\n[^;{}\\n]*[(, ])(?P=t)(?P<c> \\* )(?![\\s\\S]*\\b(?P=t)\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{a}{m}{b}{m}{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_float_temps_inline"
+  }
+}

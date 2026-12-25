@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_index_table_offset_loop_for",
+  "description": "m2c's guarded loop over a table of halfword indices by a byte offset, `o = 0; if ((s32) N > 0) { k = K0; do { e = (*(s32 *)(T + o) * 0x24) + B; ..; o += 2; } while (o < (N * 2)); }`, written `k = K0; for (o = 0; o < N; o++) { e = (((u16 *) T)[o] * 0x24) + B; .. }`. m2c has no type for T and reads a word; the target reads the halfword (`addu $t8, $t7, $s3; lhu $t9, 0x0($t8)`), and the offset is IDO -O2's strength reduction of the counter. What m2c lifted out between the guard and the `do` (a hoisted constant) stays above the loop. Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), from m2c's draft, 1883 -> 1903 where it stands in the chain; left out of the finished chain it costs 255.",
+  "families": [
+    "m2c_halfword_index_table_offset_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = 0;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\n(?P<p>(?:[ \\t]*temp_\\w+ = @IDENT@;\\n)?)[ \\t]*do \\{\\n(?P<i>[ \\t]*)(?P<e>@IDENT@) = \\(\\*\\(s32 \\*\\)\\((?P<t>@IDENT@) \\+ (?P=o)\\)(?P<r> \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)[^;{}\\n]*;\\n)(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P=o) \\+= 2;\\n[ \\t]*\\} while \\((?P=o) < \\((?P=n) \\* 2\\)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "o",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{o}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlhu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{p}{l}for ({o} = 0; {o} < {n}; {o}++) {\n{i}{e} = (((u16 *) {t})[{o}]{r}{b}{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_index_table_offset_loop_for"
+  }
+}

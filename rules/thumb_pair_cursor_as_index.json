@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_pair_cursor_as_index",
+  "description": "A loop that reads two words through a stepped pointer (`a = p[0]; b = p[1]; p += 2;`, stepped again in an arm) where the target copies the pointer into its register in the middle of the constants hoisted before the loop (`mov r10, r1; adds r4, r0, #0`): the copy is a strength-reduced address, made by the loop pass between its two rounds of hoisting, so the source indexed the list (`a = p[i]; b = p[i + 1]; i += 2;`). A stepped pointer is copied before every hoisted constant. Every mention of the pointer after the reads must be the same step. old_agbcc -mthumb-interwork -O2, an 88-instruction scan of a list of word pairs: 920 -> 0.",
+  "families": [
+    "thumb_pair_cursor_as_index"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<a>@IDENT@) = (?P<p>@IDENT@)\\[0\\];[ \\t]*\\n(?P<l2>[ \\t]*)(?P<b>@IDENT@) = (?P=p)\\[1\\];[ \\t]*\\n(?P<l3>[ \\t]*)(?P=p) \\+= 2;(?![\\s\\S]*\\b(?P=p)\\b(?! \\+= 2;))",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b(?!;| = \\w+;)"
+          }
+        },
+        {
+          "asm_matches": "^mov r(?:8|9|10|11|12), r[0-7]\\nadds (?P<q>r[4-7]), r[0-3], #(?:0x)?0\\n[\\s\\S]*?\\nldr r\\d, \\[(?P=q), #(?:0x)?0+\\]"
+        }
+      ],
+      "declare": "s32 __i_{p} = 0;",
+      "replace": "{l1}{a} = {p}[__i_{p}];\n{l2}{b} = {p}[__i_{p} + 1];\n{l3}__i_{p} += 2;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@SAME:p@) \\+= 2;",
+      "companion": true,
+      "replace": "{lead}__i_{q} += 2;"
+    }
+  ],
+  "children": {
+    "all": "thumb_pair_cursor_as_index"
+  }
+}

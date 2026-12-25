@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "goto_flag_polling_loop_do_while",
+  "description": "m2c's polling loop closed by two gotos, `loop_N: BODY if (v != 0) { goto block_M; } goto loop_N;`, as `do { BODY } while (v == 0); goto block_M;`. Only a structured loop gets GCC's loop notes. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 6320 -> 1850 (goto_backward_loop's `for (;;)` with breaks: 2200).",
+  "families": [
+    "goto_flag_polling_loop_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>loop_\\w+):[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|(?P=l))\\b)[\\s\\S])*?)^(?P<i>[ \\t]*)if \\((?P<v>@IDENT@) != 0\\) \\{\\n[ \\t]*goto (?P<m>block_\\w+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{l}\\b"
+          }
+        }
+      ],
+      "replace": "{i}do {\n{b}{i}} while ({v} == 0);\n{i}goto {m};"
+    }
+  ],
+  "children": {
+    "all": "goto_flag_polling_loop_do_while"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_sum_constant_reused_argument_signed",
+  "description": "A call that passes a sum with a constant past 0x7FFFFFFF and then the constant itself, `f(a, b, g() + 0x80000400, 0x80000400);`: the constant alone written signed, `(s32) 0x80000400`. IDO -O2 keeps constants apart by type: with one unsigned constant for both it builds the upper half in `$at` (`lui $at, 0x8000; ori $a3, $at, 0x400`), where the target builds it in the argument register (`lui $a3; ori $a3, $a3, 0x400; addu $a2, $v0, $a3`). The value is the same. Case: a 228-instruction N64 audio initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 2284 -> 2274 alone, 10 -> 0 as the last step.",
+  "families": [
+    "ido_sum_constant_reused_argument_signed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<h>\\b@IDENT@\\([^;{}\\n]* \\+ (?P<k>0x[89A-F][0-9A-F]{7}), )(?P=k)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$a[0-3]), \\({k} >> 16\\)\\nori (?P=r), (?P=r), \\({k} & 0xFFFF\\)$"
+        }
+      ],
+      "replace": "{h}(s32) {k});"
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_sum_constant_reused_argument_signed"
+  }
+}

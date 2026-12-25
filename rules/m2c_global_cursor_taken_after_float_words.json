@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_global_cursor_taken_after_float_words",
+  "description": "m2c's display-list packet whose two words are converted from floats, `p = G; G = G + 8; a = (s32) (..); b = (s32) (..); M2C_FIELD(p, s32 *, 0) = ..`: the packet is taken after its values, `a = ..; b = ..; p = G; G = ..;`, as the SDK's packet macros do (`{ Gfx *g = G++; .. }` with a and b computed above). The scheduler had moved the cursor's load up between the float instructions. Every packet in one child, and one at a time. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 6085 -> 3925.",
+  "families": [
+    "m2c_global_cursor_taken_after_float_words",
+    "m2c_global_cursor_taken_after_float_words_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<take>[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);\\n[ \\t]*(?P=g) = (?:\\(u8 \\*\\) )?(?:(?P=g)|(?P=p)) \\+ (?:8|1|0x8);\\n|[ \\t]*(?P<p2>@IDENT@) = (?P<g2>@IDENT@)\\+\\+;\\n)(?P<v>[ \\t]*@IDENT@ = \\(s32\\) \\([^;\\n]*\\);\\n(?:[ \\t]*@IDENT@ = \\(s32\\) \\([^;\\n]*\\);\\n)?)(?=[ \\t]*(?:M2C_FIELD\\(|\\(*@IDENT@|\\())",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{v}{take}"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_cursor_taken_after_float_words",
+    "each": {
+      "family": "m2c_global_cursor_taken_after_float_words_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

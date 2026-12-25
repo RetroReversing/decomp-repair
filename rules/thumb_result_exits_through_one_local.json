@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "thumb_result_exits_through_one_local",
+  "description": "A function that ends `one: r = K; out: return r;` and leaves early with `return K2;` or `goto one;`, written with every exit setting the result local itself: `{ r = K2; goto out; }` and `{ r = K; goto out; }`. Where the target has a shared `movs r0, #1; b END` as its last block, reached by a lone `b` from an earlier arm, both arms had an assignment of their own and GCC's second jump pass merged them after -freorder-blocks had placed the blocks: jumped to from the start, the shared block is laid out behind the first arm instead. A GBA string compare, 35 instructions (camelot-gcc -O1 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fschedule-insns2): 80 -> 0 with its `return`s already in the local, 180 as first drafted; its copy at another address matches with the same C.",
+  "families": [
+    "thumb_result_exits_through_one_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "\\breturn[ \\t]+(?P<k>-?\\w+)[ \\t]*;(?=[\\s\\S]*\\b(?P<l>@IDENT@)[ \\t]*:\\s*return[ \\t]+(?P<r>@IDENT@)[ \\t]*;\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^movs r0, #[^\\n]*\\nb \\S+"
+        }
+      ],
+      "replace": "{ {r} = {k}; goto {l}; }"
+    },
+    {
+      "match": "\\bgoto[ \\t]+(?P<t>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\b(?P=t)[ \\t]*:\\s*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?\\w+)[ \\t]*;\\s*(?P<l>@IDENT@)[ \\t]*:\\s*return[ \\t]+(?P=r)[ \\t]*;\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^movs r0, #[^\\n]*\\nb \\S+"
+        }
+      ],
+      "replace": "{ {r} = {k}; goto {l}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_result_exits_through_one_local"
+  }
+}

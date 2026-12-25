@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "m2c_block_argument_by_value",
+  "description": "A 64-byte record passed by value behind another argument, or with arguments after it. The caller copies it into the outgoing argument area (IDO's three-word loop with `$at` to `$sp` or `$sp + 8`) and loads the first words into the argument registers, which m2c writes as `M2C_MEMCPY_ALIGNED(sp + 8, SRC, 0x40); f(&m, subroutine_arg2, subroutine_arg3);` (or the copy to `sp` with `subroutine_arg0`..`3`, or 0x3C bytes and the last word stored by itself), with locals nothing sets and a macro nothing defines, so the draft does not compile. Written as the call it was, `f(&m, ((BlockArg *) SRC_BASE)[i]);` or `f(*(BlockArg *) SRC);`, the unset locals and `u8 sp[256]` gone and the callee's word prototype opened to `f()`. The record is a union with a 64-bit member, as the SDK's fixed-point matrix is: its 8-byte alignment is why it starts at `$sp + 8` after one pointer. record_argument_by_value is the call of four words alone on a symbol. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step makes it compile (5895). Makes a child on 11 drafts of that game.",
+  "families": [
+    "m2c_block_argument_by_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\((?P<b>sp) \\+ 8, (?P<s>M2C_FIELD\\((?P<p>@IDENT@), [\\w ]+\\*+, (?P<k>\\w+)\\) \\+ \\((?P<i>@IDENT@) << 6\\)), 0x40\\);\\s*(?P<call>(?:[^;{}=]+ = )?(?P<f>@IDENT@)\\((?P<a>[^;{}(),]+), )\\s*(?P<x>subroutine_arg2),\\s*(?P<y>subroutine_arg3)\\);",
+      "drop_unused": [
+        "b",
+        "x",
+        "y"
+      ],
+      "replace": "{lead}{call}((BlockArg *) M2C_FIELD({p}, s32 *, {k}))[{i}]);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\((?P<b>sp) \\+ 8, (?P<s>&?@IDENT@), (?:0x40\\);\\s*|0x3C\\);\\s*M2C_FIELD\\(\\(?sp(?: \\+ 0x3C\\))?, s32 \\*, (?:8|0x3C)\\) = \\(s32\\) M2C_FIELD\\((?P=s), s32 \\*, 0x3C\\);\\s*)(?P<call>(?:[^;{}=]+ = )?(?P<f>@IDENT@)\\((?P<a>[^;{}(),]+), )\\s*(?P<x>subroutine_arg2),\\s*(?P<y>subroutine_arg3)\\);",
+      "drop_unused": [
+        "b",
+        "x",
+        "y"
+      ],
+      "replace": "{lead}{call}*(BlockArg *) {s});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\((?P<b>sp), (?P<s>M2C_FIELD\\((?P<p>@IDENT@), [\\w ]+\\*+, (?P<k>\\w+)\\) \\+ \\((?P<i>@IDENT@) << 6\\)), 0x40\\);\\s*(?P<call>(?:[^;{}=]+ = )?(?P<g>@IDENT@)\\()(?P<w>subroutine_arg0), (?P<z>subroutine_arg1), (?P<x>subroutine_arg2), (?P<y>subroutine_arg3)(?P<rest>(?:, [^;{}]+)?\\));",
+      "drop_unused": [
+        "b",
+        "w",
+        "z",
+        "x",
+        "y"
+      ],
+      "replace": "{lead}{call}((BlockArg *) M2C_FIELD({p}, s32 *, {k}))[{i}]{rest};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\((?P<b>sp), (?P<s>&?@IDENT@), (?:0x40\\);\\s*|0x3C\\);\\s*M2C_FIELD\\(\\(?sp(?: \\+ 0x3C\\))?, s32 \\*, (?:8|0x3C)\\) = \\(s32\\) M2C_FIELD\\((?P=s), s32 \\*, 0x3C\\);\\s*)(?P<call>(?:[^;{}=]+ = )?(?P<g>@IDENT@)\\()(?P<w>subroutine_arg0), (?P<z>subroutine_arg1), (?P<x>subroutine_arg2), (?P<y>subroutine_arg3)(?P<rest>(?:, [^;{}]+)?\\));",
+      "drop_unused": [
+        "b",
+        "w",
+        "z",
+        "x",
+        "y"
+      ],
+      "replace": "{lead}{call}*(BlockArg *) {s}{rest};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+@SAME:f@)\\((?P<a>[^,();]+), s64\\);",
+      "replace": "{head}();"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+@SAME:g@)\\([^,();]+, [^,();]+, [^,();]+, [^();]+\\);",
+      "replace": "{head}();"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*u8 sp\\[256\\];[ \\t]*\\n(?![\\s\\S]*M2C_MEMCPY_ALIGNED\\(sp\\b[^;]*;(?:\\s*M2C_FIELD\\(\\(?sp\\b[^;]*;|(?!\\s*M2C_FIELD\\(\\(?sp\\b))(?![^;]*\\bsubroutine_arg))",
+      "replace": ""
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bBlockArg\\s*;",
+    "text": "typedef union { s32 w[16]; long long align; } BlockArg;\n"
+  },
+  "children": {
+    "all": "m2c_block_argument_by_value"
+  }
+}

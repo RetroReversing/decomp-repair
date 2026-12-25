@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_parameter_overwritten_in_place",
+  "description": "m2c's copy of a parameter that lives in a saved register and is overwritten on the way (`var_s0 = arg2; .. if (.. && (var_s0 == 0x5C)) { var_s0 = 0x5E; } f(.., var_s0);`, the parameter itself read nowhere else), written on the parameter. IDO -O2 gives the copy a register of its own and stores the parameter in its home first (`sw $a2, 0xA8($sp)`), where the target only moves it (`or $s0, $a2, $zero`), and the copy takes a word of the frame. m2c_defaulted_parameter_in_place does one that stays in its argument register. Case: a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 2159 -> 1130 on the way from m2c's draft.",
+  "families": [
+    "m2c_saved_parameter_overwritten_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>var_(?P<r>s\\d)(?:_\\d+)?) = (?P<p>arg(?P<n>[0-3]));[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=v) = (?P<k>0x[0-9A-F]+|\\d+);)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "^or \\${r}, \\$a{n}, \\$zero$[\\s\\S]*?^addiu \\${r}, \\$zero, {k}$"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<!s32 )(?<!u32 )(?<!int )\\b@SAME:v@\\b(?=[^\\n]*(?:;|\\{)[ \\t]*$)",
+      "replace": "{same:p}"
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_parameter_overwritten_in_place"
+  }
+}

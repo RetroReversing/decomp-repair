@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_global_address_local",
+  "description": "A `switch` on a member of a pointer global whose arms read that global again (`switch (G->kind) { case 0: .. G->text ..`), with the global's address in a local set just before the switch and every later read through it: `at = &G; switch ((*at)->kind) { .. (*at)->text ..`. The target loads the address once into a saved register (`ldr r6, =G; ldr r3, [r6]`) and every arm reads through it, where ours loads it again in one arm: with an empty loop at the arms' ends (thumb_switch_arm_call_empty_loop) GCC 2.96 no longer carries the address there. Set at the declaration instead of before the switch it is loaded above the first call (215). A 144-instruction panel drawer of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 360 -> 0.",
+  "families": [
+    "thumb_switch_global_address_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch[ \\t]*\\([ \\t]*(?P<g>D_(?P<a>0[23][0-9A-F]{6}))->(?P<m>[^;{}()\\n]+)\\)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x{a}\\nldr r[0-7], \\[(?P=r)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "declare": "{type_of:rec} **__at_{g};",
+      "replace": "{lead}__at_{g} = &{g};\n{lead}switch ((*__at_{g})->{m})"
+    },
+    {
+      "match": "\\b@SAME:g@->",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        }
+      ],
+      "replace": "(*__at_{same:g})->"
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_global_address_local",
+    "require_all_sites": true
+  }
+}

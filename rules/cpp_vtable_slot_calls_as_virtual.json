@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "cpp_vtable_slot_calls_as_virtual",
+  "description": "m2c's virtual calls through a table of `{s16 delta; s16 index; fn}` entries, `t = M2C_FIELD(o, M2C_UNK **, V); M2C_FIELD(t, fn **, N + 4)(M2C_FIELD(t, s16 *, N) + o, x);`, written as the C++ calls they were, `((__Virtual_V *) o)->vN(x);`, on a class whose table pointer stands at V and whose methods are named for their entry's offset (NCC keeps entry 0 for itself). An object embedded at K of its record, `.. + o + K, x)` with its pointer at V + K, is called through its address, since a method called on the member itself is bound at compile time. The temporaries and their frame words go, and the object and the table come out in the target's registers with the delta first in the sum (`lh $t7; lw $t9; addu $a0, $t7, $s0`). For NCC profiles only. No call that passes a float (the methods take `...`), and only calls whose result is dropped. Case: a 121-instruction N64 state handler (ido-7.1-ncc -O2 -mips2), 42 -> 0, the last step.",
+  "families": [
+    "cpp_vtable_slot_calls_as_virtual"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?:M2C_FIELD\\(|\\(\\(\\(\\w+ \\*\\) )(?P<o>\\w+)(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^;\\n]*?\\bf(?:32|64)[,)])[^;\\n]*?\\), 0x(?P<f>[0-9A-F]+)\\)\\((?:M2C_FIELD\\((?P=t), s16 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<n>[0-9A-F]+)\\) \\+ (?P=o)(?:, (?P<args>[^;{}\\n]*))?\\);",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\((?P<r>\\$\\w+)\\)$"
+        }
+      ],
+      "replace": "{lead}((__Virtual_{v} *) {o})->v{n}({args});",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?:M2C_FIELD\\(|\\(\\(\\(\\w+ \\*\\) )(?P<o>\\w+)(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<w>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^;\\n]*?\\bf(?:32|64)[,)])[^;\\n]*?\\), 0x(?P<f>[0-9A-F]+)\\)\\((?:M2C_FIELD\\((?P=t), s16 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+)(?:, (?P<args>[^;{}\\n]*))?\\);(?=[\\s\\S]*?(?:, M2C_UNK \\*\\*, 0x|\\)->m)(?P<v>@SAME:v@)\\);)",
+      "where": [
+        {
+          "number_holds": "hex(w) - hex(k) == hex(v)"
+        },
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\((?P<r>\\$\\w+)\\)$"
+        }
+      ],
+      "replace": "{lead}((__Virtual_{v} *) ({o} + 0x{k}))->v{n}({args});",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __Virtual_{same:v} {\n    u8 pad[0x{same:v}];\n    virtual void v8(...); virtual void v10(...); virtual void v18(...); virtual void v20(...); virtual void v28(...);\n    virtual void v30(...); virtual void v38(...); virtual void v40(...); virtual void v48(...); virtual void v50(...);\n    virtual void v58(...); virtual void v60(...); virtual void v68(...); virtual void v70(...); virtual void v78(...);\n    virtual void v80(...); virtual void v88(...); virtual void v90(...); virtual void v98(...); virtual void vA0(...);\n    virtual void vA8(...); virtual void vB0(...); virtual void vB8(...); virtual void vC0(...); virtual void vC8(...);\n    virtual void vD0(...); virtual void vD8(...); virtual void vE0(...); virtual void vE8(...); virtual void vF0(...);\n    virtual void vF8(...); virtual void v100(...); virtual void v108(...); virtual void v110(...); virtual void v118(...);\n    virtual void v120(...); virtual void v128(...); virtual void v130(...); virtual void v138(...); virtual void v140(...);\n};\n\n{type}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_vtable_slot_calls_as_virtual"
+  }
+}

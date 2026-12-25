@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "id": "thumb_work_ram_thunk_call_long_call",
+  "description": "A call m2c drafted to libgcc's `_call_via_rN` thunk (`sub_X(8, 0x15, 0xF, s)`) where the target loads a fixed work-RAM address into rN just before (`ldr r4, =0x03000394; bl sub_X`): a function the game runs from RAM, declared `extern s32 D_03000394() __attribute__((long_call));` and called by name. GCC 2.96 loads a long call's address after the arguments, where a cast of the literal address loads it before them, and a callee that returns a value makes the last call's r0 argument come last; a void one does not. A GBA cartridge's text drawers (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): with the globals as symbols too, functions of 98 and 130 instructions are exact. The app spells a thunk by its register (`_call_via_r8`), when the pointer was not loaded just before the call, as one hoisted out of a loop: then that register's own load is the address, however many calls lie between. For a bare `sub_X`, an address handed on as an argument first (`adds r0, r4, #0`) is data, not the callee. The draft's own prototype of the thunk becomes the function's, so two work-RAM functions in one body are both declared. Nor is the first plain call after the load the callee when the listing goes on to name a call through that register (`ldr r7, =0x03000394` above a loop, `bl sub_X`, .., `bl _call_via_r7`). An address copied to a high register and then read through (`ldr r2, =0x03001C3C; mov r8, r2; ldr r2, [r2]`) is a pointer global's, not the callee's: the call after it is through the register loaded next (`ldr r6, =0x030006F4; adds r7, r0, #0; bl sub_X`). A thunk through r3 drafted with the address as its last argument (`sub_X(0, y, 0xF0, 0x0300064C)`, `ldr r3, =0x0300064C; bl sub_X`) loses that argument, when the target also calls the same address through r4-r7: a 48-instruction box filler of the same game, 1510 -> 60 with the other steps in place.",
+  "families": [
+    "thumb_work_ram_thunk_call_long_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 21,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<call>_call_via_(?P<reg>r8|r9|sb|sl|fp)(?:_[0-9A-F]{8})?)(?P<args>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<s>r[0-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n]|\\n(?!bl )(?!ldr (?P=s)\\b|ldrh (?P=s)\\b|ldrb (?P=s)\\b|movs (?P=s)\\b|mov (?P=s)\\b|adds (?P=s)\\b|subs (?P=s)\\b|lsls (?P=s)\\b|lsrs (?P=s)\\b))*?\\nmov {reg}, (?P=s)$(?:[^\\n]|\\n(?!mov {reg}, |ldr {reg}, ))*?\\nbl (?P<callee>{call})$"
+        }
+      ],
+      "replace": "D_{asm:fn}{args}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>_call_via_(?P<reg>r[0-7])(?:_[0-9A-F]{8})?)(?P<args>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^ldr {reg}, \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n]|\\n(?!ldr {reg}\\b|ldrh {reg}\\b|ldrb {reg}\\b|movs {reg}\\b|mov {reg}\\b|adds {reg}\\b|subs {reg}\\b|lsls {reg}\\b|lsrs {reg}\\b))*?\\nbl (?P<callee>{call})$"
+        }
+      ],
+      "replace": "D_{asm:fn}{args}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})(?P<args>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<s>r[0-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[]|\\[(?!(?P=s)\\b)|\\n(?!bl |ldr (?P=s)\\b|ldrh (?P=s)\\b|ldrb (?P=s)\\b|movs (?P=s)\\b|mov (?P=s)\\b|adds (?P=s)\\b|subs (?P=s)\\b|lsls (?P=s)\\b|lsrs (?P=s)\\b))*?\\nmov (?P<h>r8|r9|sb|r10|sl|r11|fp), (?P=s)$(?:[^\\n,\\[]|\\[(?!(?P=s)\\b)|,(?! (?P=h)\\b)|\\n(?!bl ))*?\\nbl (?P<callee>{call})$"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bbl _call_via_)[\\s\\S]"
+        }
+      ],
+      "replace": "D_{asm:fn}{args}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})(?P<args>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[,]|\\[(?!(?P=r)\\b)|,(?! (?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl (?P<callee>{call})$(?![\\s\\S]*\\nbl _call_via_(?P=r))"
+        }
+      ],
+      "replace": "D_{asm:fn}{args}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})\\((?P<args>[^;{}]*[^;{},\\s])[ \\t]*,[ \\t]*0x(?P<k>0[23][0-9A-F]{6})[ \\t]*\\)(?=[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^ldr r3, \\S+ @ =0x(?P<fn>{k})\\nbl (?P<callee>{call})$"
+        },
+        {
+          "asm_matches": "^ldr r[4-7], \\S+ @ =0x{k}$(?:[^\\n]|\\n(?!bl ))*?\\nbl sub_[0-9A-F]{8}$"
+        }
+      ],
+      "replace": "D_{k}({args})"
+    },
+    {
+      "match": "^(?P<ret>(?:extern[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)(?P<call>_call_via_(?P<reg>r8|r9|sb|sl|fp)(?:_[0-9A-F]{8})?)(?P<args>\\([^;{}()]*\\))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<s>r[0-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n]|\\n(?!bl )(?!ldr (?P=s)\\b|ldrh (?P=s)\\b|ldrb (?P=s)\\b|movs (?P=s)\\b|mov (?P=s)\\b|adds (?P=s)\\b|subs (?P=s)\\b|lsls (?P=s)\\b|lsrs (?P=s)\\b))*?\\nmov {reg}, (?P=s)$(?:[^\\n]|\\n(?!mov {reg}, |ldr {reg}, ))*?\\nbl (?P<callee>{call})$"
+        }
+      ],
+      "replace": "{ret}D_{asm:fn}{args} __attribute__((long_call));",
+      "in": "declarations"
+    },
+    {
+      "match": "^(?P<ret>(?:extern[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)(?P<call>_call_via_(?P<reg>r[0-7])(?:_[0-9A-F]{8})?)(?P<args>\\([^;{}()]*\\))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr {reg}, \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n]|\\n(?!ldr {reg}\\b|ldrh {reg}\\b|ldrb {reg}\\b|movs {reg}\\b|mov {reg}\\b|adds {reg}\\b|subs {reg}\\b|lsls {reg}\\b|lsrs {reg}\\b))*?\\nbl (?P<callee>{call})$"
+        }
+      ],
+      "replace": "{ret}D_{asm:fn}{args} __attribute__((long_call));",
+      "in": "declarations"
+    },
+    {
+      "match": "^(?P<ret>(?:extern[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)(?P<call>sub_[0-9A-F]{8})(?P<args>\\([^;{}()]*\\))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<s>r[0-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[]|\\[(?!(?P=s)\\b)|\\n(?!bl |ldr (?P=s)\\b|ldrh (?P=s)\\b|ldrb (?P=s)\\b|movs (?P=s)\\b|mov (?P=s)\\b|adds (?P=s)\\b|subs (?P=s)\\b|lsls (?P=s)\\b|lsrs (?P=s)\\b))*?\\nmov (?P<h>r8|r9|sb|r10|sl|r11|fp), (?P=s)$(?:[^\\n,\\[]|\\[(?!(?P=s)\\b)|,(?! (?P=h)\\b)|\\n(?!bl ))*?\\nbl (?P<callee>{call})$"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bbl _call_via_)[\\s\\S]"
+        }
+      ],
+      "replace": "{ret}D_{asm:fn}{args} __attribute__((long_call));",
+      "in": "declarations"
+    },
+    {
+      "match": "^(?P<ret>(?:extern[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)(?P<call>sub_[0-9A-F]{8})(?P<args>\\([^;{}()]*\\))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r[4-7]), \\S+ @ =0x(?P<fn>0[23][0-9A-F]{6})$(?:[^\\n\\[,]|\\[(?!(?P=r)\\b)|,(?! (?P=r)\\b)|\\n(?!bl |ldr (?P=r)\\b|ldrh (?P=r)\\b|ldrb (?P=r)\\b|movs (?P=r)\\b|mov (?P=r)\\b|adds (?P=r)\\b|subs (?P=r)\\b|lsls (?P=r)\\b|lsrs (?P=r)\\b))*?\\nbl (?P<callee>{call})$(?![\\s\\S]*\\nbl _call_via_(?P=r))"
+        }
+      ],
+      "replace": "{ret}D_{asm:fn}{args} __attribute__((long_call));",
+      "in": "declarations"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:fn}\\s*\\(|^(?:extern[ \\t]+)?[A-Za-z_]\\w*[ \\t]+{asm:callee}[ \\t]*\\(",
+    "text": "extern s32 D_{asm:fn}() __attribute__((long_call));\n"
+  },
+  "children": {
+    "all": "thumb_work_ram_thunk_call_long_call"
+  }
+}

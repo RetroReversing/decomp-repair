@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "thumb_range_checked_table_lookup_element_local",
+  "description": "m2c's draft of a range-checked table lookup (`rec = g->range; i = arg0 - rec->first; if (i >= 0 && i <= rec->count) v = g->table[i].b; else v = 0; return v;`) for GCC 2.96, when the target adds the scaled index to the table's base (`ldr r3, [r3]; lsls r2, r0, #2; adds r3, r3, r2`) and not the base to the index. Four edits that only pay together: the element's address in a local of the arm, a return in each arm, the range record read through the global's pointer at both uses instead of a local of its own, and the byte parameter taken as a word and cast at its use (a u8 one gives the lookup's base pointer to ip). Case: a GBA cartridge's font lookup (camelot-gcc -O2 -mthumb -mthumb-interwork -freorder-blocks), 30 instructions, and its copy in the cartridge's second program: draft to 0 in one child.",
+  "families": [
+    "thumb_range_checked_table_lookup_element_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<rec>M2C_FIELD\\((?P<g>@IDENT@), [\\w ]+ \\*\\*, (?:0x[0-9A-Fa-f]+|[0-9]+)\\));[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) = (?P<x>@IDENT@) - M2C_FIELD\\((?P=p), (?P<lo>u8 \\*, (?:0x[0-9A-Fa-f]+|[0-9]+))\\);[ \\t]*\\n[ \\t]*if \\(\\((?P=i) >= 0\\) && \\((?P=i) <= \\(s32\\) M2C_FIELD\\((?P=p), (?P<hi>u8 \\*, (?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\(\\((?P<sum>M2C_FIELD\\((?P=g), [\\w ]+ \\*, (?:0x[0-9A-Fa-f]+|[0-9]+)\\) \\+ \\((?P=i) \\* (?:0x[0-9A-Fa-f]+|[0-9]+)\\))\\), (?P<mem>[us](?:8|16|32) \\*, (?:0x[0-9A-Fa-f]+|[0-9]+))\\);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<z>-?(?:0x[0-9A-Fa-f]+|[0-9]+));[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return (?P=v);",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u8"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{x}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "g",
+              "i",
+              "v",
+              "x"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^lsls (?P<s>r[0-7]), r[0-7], #\\w+\\nadds (?P<d>r[0-7]), (?P=d), (?P=s)\\nldrs?[bh]? r0, \\[(?P=d), #\\w+\\]$"
+        }
+      ],
+      "replace": "{lead}{i} = (u8) {x} - M2C_FIELD({rec}, {lo});\n{lead}if (({i} >= 0) && ({i} <= (s32) M2C_FIELD({rec}, {hi}))) {\n{lead}    s32 __element = {sum};\n{lead}    return M2C_FIELD(__element, {mem});\n{lead}}\n{lead}return {z};",
+      "drop_unused": [
+        "p",
+        "v"
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "\\bu8[ \\t]+@SAME:x@\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "required": true,
+      "replace": "u32 {same:x}"
+    }
+  ],
+  "children": {
+    "all": "thumb_range_checked_table_lookup_element_local"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "ido_zero_conversion_counter_local",
+  "description": "An integer zero the target converts to float at run time (`mtc1 $zero, $f8; cvt.s.w $f10, $f8`), which m2c writes as `(f32) 0` and the compiler folds to 0.0f: a counter that is zero there. `(f32) 0` becomes `(f32) count` with `s32 count;` declared first and `count = 0;` as the first statement. Set right before its use, IDO's uopt still carries the zero into the conversion in place, but the products made from it are placed differently (1145 against 965 on typed C++), so the assignment goes above the function's branches. Declared first the counter takes the frame's top word, as IDO gives register locals homes in declaration order. Case: a 176-instruction N64 missile burst shot (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) that kept its volley sibling's `2.0f * i`, from m2c's draft, 1604 -> 1129.",
+  "families": [
+    "ido_zero_conversion_counter_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<c>\\(f32\\) )0(?![\\w.])",
+      "replace": "{c}__count",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n[\\s\\S]{0,160}?^cvt\\.s\\.w \\$f\\w+, (?P=z)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>\\w[^{}()=;\\n]*;)",
+      "replace": "{l}s32 __count;\n{l}{d}",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>[^\\n;]*[=(])",
+      "replace": "{l}__count = 0;\n{l}{s}",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(]"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_zero_conversion_counter_local"
+  }
+}

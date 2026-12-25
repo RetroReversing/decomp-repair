@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_scaled_index_added_into_base_pointer",
+  "description": "A byte pointer local set to a table and used once, as a call's first argument with a scaled index added to it, `f(p + n * 0x40, x);`, written with the index added into the pointer first, `p += n * 0x40; f(p, x);`, where the target scales the index in a scratch register and adds the base held in r0 to it (`lsls r3, r4, #6; adds r0, r3, r0; bl f`). As one expression the product goes to r0, the argument's own register, and the base to r3. A GBA cartridge's 26-instruction log-line writer (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 15 -> 0; five other spellings of the sum compiled to the same instructions as the draft.",
+  "families": [
+    "thumb_scaled_index_added_into_base_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@[ \\t]*(?:\\*|<<)[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+))(?P<rest>[ \\t]*(?:,[^;{}]*)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "asm_matches": "^lsls (?P<t>r[1-7]), r\\d+, [^\\n]+\\nadds r0, (?P=t), r0\\n[^:]{0,60}?bl {f}$"
+        }
+      ],
+      "replace": "{lead}{p} += {i};\n{lead}{f}({p}{rest});"
+    }
+  ],
+  "children": {
+    "all": "thumb_scaled_index_added_into_base_pointer"
+  }
+}

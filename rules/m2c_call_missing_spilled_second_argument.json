@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_call_missing_spilled_second_argument",
+  "description": "A one-argument call at the head of an `if` or `case` arm whose second argument m2c lost: the target loads $a1 from a spilled value's slot before it branches to the arm (`lw $a1, 0x40($sp); beq v, $at, L; .. L: jal f; lw $a0, 0xF0($s0)`) and the arm itself sets only $a0. The slot's local is passed, `f(p->child, sp40)`, and the callee's prototype takes a second `void *`. The callee may only hand $a1 on to a call of its own, so its matched C shows one parameter. Taken where the same slot's local is an argument of a later call. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 647 -> 349 in this step.",
+  "families": [
+    "m2c_call_missing_spilled_second_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "(?<=[:{]\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<x>(?:[^;{}(),\\n]|@PARENS@)+)\\);(?=[\\s\\S]*?[(, ]sp(?P<k>[0-9A-F]{2,3})[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a1, 0x{k}\\(\\$sp\\)\\n(?:addiu \\$at, [^\\n]*\\n)?beql? \\$\\w+, \\$\\w+, "
+        },
+        {
+          "asm_matches": ":\\njal \\w+\\nlw \\$a0, 0x\\w+\\(\\$s\\d\\)$"
+        }
+      ],
+      "replace": "{lead}{f}({x}, sp{k});",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<n>\\b@SAME:f@\\([^;(),]+)(?=\\);)",
+      "replace": "{n}, void *",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_call_missing_spilled_second_argument"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ido_virtual_calls_vtable_saved_local",
+  "description": "m2c's virtual calls, `t1 = M2C_FIELD(a, M2C_UNK **, K); M2C_FIELD(t1, fn, N + 4)(M2C_FIELD(t1, s16 *, N) + a, ..); t2 = ..`, each vtable pointer in a temporary of its own, written on one `void *` local set again for each call, where the target loads them into a saved register (`lw $s0, K($s1); lh $t8, N($s0); lw $t9, N+4($s0); jalr $t9`) though none outlives its call. One local's web crosses the calls between, so IDO -O2's uopt gives it a saved register; a local each takes $v0 or $v1. A statement m2c printed between the load and the call goes in front of the load, which the target makes after it. m2c_virtual_calls_one_vtable_local does two calls in a row for a table in $v1. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), six calls: 2854 -> 1922 from m2c's draft. The statements in front may also be up to eight plain field stores of names and constants (as1 loads the table in the middle of them): a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2), nine calls, 2899 -> 2159 on the way from m2c's draft.",
+  "families": [
+    "ido_virtual_calls_vtable_saved_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<ld>M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, (?P<vt>0x[0-9A-F]+)\\));[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n|(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\) = [\\w.]+;[ \\t]*\\n)?))[ \\t]*M2C_FIELD\\((?P=t), (?P<fn>M2C_UNK \\(\\*\\*\\)\\([^;{}\\n]*?\\)), (?P<k>\\w+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, (?P<j>\\w+)\\)(?P<rest>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$s\\d), {vt}\\(\\$\\w+\\)\\n[^j]*?^lh \\$\\w+, {j}\\((?P=r)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "declare": "void *__vtable;",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid}{lead}__vtable = {ld};\n{lead}M2C_FIELD(__vtable, {fn}, {k})(M2C_FIELD(__vtable, s16 *, {j}){rest}"
+    }
+  ],
+  "children": {
+    "all": "ido_virtual_calls_vtable_saved_local"
+  }
+}

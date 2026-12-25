@@ -1,0 +1,74 @@
+{
+ "schema": 1,
+ "id": "m2c_spill_copies_three_locals_declared_last",
+ "description": "Three locals m2c copies to the frame slots the target saves their registers in, on the lines before a call (`sp1C = a; sp20 = b; sp27 = c; f(..)`, the slots never read), declared after every other local, the highest slot first, and the copies and slot scalars dropped. Under IDO -O2 a value's save slot is its declared home, and homes go down the frame in declaration order, so with nothing below them these three were the last declared. unread_spill_assignments_drop takes the copies away but leaves the locals where m2c lists them, by type; spilled_scalars_declared_last moves only locals named by a slot. Case: the cell lookup of an N64 terrain grid (ido-5.3 -O2 -mips2), 38 -> 0.",
+ "families": [
+  "m2c_spill_copies_three_locals_declared_last"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "gate": [
+  {
+   "asm_has": [
+    "jal"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<s1>sp[0-9A-F]+) = (?P<v1>@IDENT@);\\n[ \\t]*(?P<s2>sp[0-9A-F]+) = (?P<v2>@IDENT@);\\n[ \\t]*(?P<s3>sp[0-9A-F]+) = (?P<v3>@IDENT@);\\n(?=[ \\t]*(?:[^;\\n=]+ = )?@IDENT@\\()",
+   "where": [
+    {
+     "declared_as": {
+      "group": "v1",
+      "type": "(?P<t1>[fsu](?:8|16|32))"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "v2",
+      "type": "(?P<t2>[fsu](?:8|16|32))"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "v3",
+      "type": "(?P<t3>[fsu](?:8|16|32))"
+     }
+    }
+   ],
+   "replace": "",
+   "declare": "{type_of:t3} {v3}; {type_of:t2} {v2}; {type_of:t1} {v1};",
+   "drop_unused": [
+    "s1",
+    "s2",
+    "s3"
+   ],
+   "must_vanish": [
+    "s1",
+    "s2",
+    "s3"
+   ]
+  },
+  {
+   "match": "^[ \\t]*(?:[fsu](?:8|16|32)) @SAME:v1@;\\n",
+   "replace": "",
+   "required": true
+  },
+  {
+   "match": "^[ \\t]*(?:[fsu](?:8|16|32)) @SAME:v2@;\\n",
+   "replace": "",
+   "required": true
+  },
+  {
+   "match": "^[ \\t]*(?:[fsu](?:8|16|32)) @SAME:v3@;\\n",
+   "replace": "",
+   "required": true
+  }
+ ],
+ "children": {
+  "all": "m2c_spill_copies_three_locals_declared_last"
+ }
+}

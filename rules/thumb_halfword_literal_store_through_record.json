@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_literal_store_through_record",
+  "description": "A literal stored to a named halfword global, `D_03002044 = 4;`, written as a one-member record assigned whole, `{ Half h; h.value = 4; *(Half *)&D_03002044 = h; }`, where the target loads the constant from the literal pool as a halfword and keeps it in r2 with the global's address in r3 (`ldr r2, =4; ldr r3, =D; strh r2, [r3]`). Written directly, or through an integer local, GCC 2.96 -mthumb gives the two registers the other way round (address r2, constant r3) or builds the constant with `movs`. Same value and store width. Offered at every such store at once: one of two alone is 15 or 305. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork, a 66-instruction box filler: 320 -> 0 with both stores.",
+  "families": [
+    "thumb_halfword_literal_store_through_record"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_(?P<addr>[0-9A-Fa-f]{8}))[ \\t]*=[ \\t]*(?P<lit>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u16|s16|short|unsigned short)"
+          }
+        },
+        {
+          "asm_matches": "^ldr r3, [^\\n]*{addr}[^\\n]*\\n(?:(?!b|strh)[^\\n]*\\n)?(?:(?!b|strh)[^\\n]*\\n)?(?:(?!b|strh)[^\\n]*\\n)?strh r2, \\[r3"
+        },
+        {
+          "asm_matches": "^ldr r2, [^\\n]*0x0000[0-9A-Fa-f]{4}\\b[^\\n]*\\n(?:(?!b|strh)[^\\n]*\\n)?(?:(?!b|strh)[^\\n]*\\n)?(?:(?!b|strh)[^\\n]*\\n)?(?:(?!b|strh)[^\\n]*\\n)?strh r2, \\[r3"
+        }
+      ],
+      "replace": "{lead}{ typedef struct { __typeof__({g}) value; } HalfStore; HalfStore stored_half; stored_half.value = {lit}; *(HalfStore *)&{g} = stored_half; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_literal_store_through_record",
+    "each": {
+      "family": "thumb_halfword_literal_store_through_record",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

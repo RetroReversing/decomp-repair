@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_literal_operands_float_local",
+  "description": "m2c prints an expression between two float literals, `(s32) (25.0f - 1.0f)`, beside the plain literal, `(s32) 25.0f`: IDO folds arithmetic between literals, so the target computes it (`sub.s`, `trunc.w.s`) because one operand was a local, `f32 y = 25.0f;`. Both uses read the local. Case: a 259-instruction N64 title-line drawer that draws each letter and its shadow one line up (ido-5.3 -O2 -mips2), 16588 -> 16291 from m2c's draft.",
+  "families": [
+    "m2c_literal_operands_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(s32\\) \\((?P<a>\\d+\\.\\d+f) (?P<op>[-+]) (?P<b>\\d+\\.\\d+f)\\)(?=[\\s\\S]*\\(s32\\) (?P=a)[,)])",
+      "replace": "(s32) (__held {op} {b})",
+      "declare": "f32 __held = {a};"
+    },
+    {
+      "match": "\\(s32\\) (?P<a>\\d+\\.\\d+f)(?=[,)])",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\(s32\\) \\({a} [-+] \\d"
+          }
+        }
+      ],
+      "replace": "(s32) __held",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_literal_operands_float_local"
+  }
+}

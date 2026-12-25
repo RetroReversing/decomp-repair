@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_float_arguments_variadic_callee_prototype",
+  "description": "A callee m2c leaves unprototyped (`M2C_UNK f();`) that one call gives floats, `f(k, x, p, n, y, z, (s32) v, (f64) a, (f64) b);`: without a prototype C passes every `f32` as a double, where the target has `mfc1 $a1` and `swc1` for the named ones and `cvt.d.s; sdc1` only for the last. It is a variadic function: `void f(s32, f32, void *, s32, f32, f32, s32, ...);`. Taken only for this list of arguments, by the declared types of the locals passed. Case: a 242-instruction N64 pass over an entity table (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps that take m2c's untouched draft from 15972 to 0; 5748 -> 3205.",
+  "families": [
+    "m2c_float_arguments_variadic_callee_prototype"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)(?=\\(@IDENT@, (?P<x>@IDENT@), (?P<p>@IDENT@), @IDENT@, (?P<y>@IDENT@), (?P<z>@IDENT@), \\(s32\\) @IDENT@, \\(f64\\) @IDENT@(?:, \\(f64\\) @IDENT@)?\\);)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|u8|s8) \\*"
+          }
+        }
+      ],
+      "replace": "{f}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:extern[ \\t]+)?)(?:M2C_UNK|void|s32)[ \\t]+@SAME:f@\\(\\);",
+      "replace": "{h}void {same:f}(s32, f32, void *, s32, f32, f32, s32, ...);"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_arguments_variadic_callee_prototype",
+    "require_all_sites": true
+  }
+}

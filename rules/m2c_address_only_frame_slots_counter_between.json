@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "m2c_address_only_frame_slots_counter_between",
+  "description": "The word scalars m2c declares for frame buffers it only sees by address (`f32 spD0; s32 spC0; M2C_UNK sp9C; M2C_UNK sp60;` with nothing but `&spD0` in the body), each written as the array that fills its slot, up to the slot above, whose offset is in its name, and for the highest one up to the frame's top, which the target's prologue gives; the loop counter declared between the first buffer and the second, whose slot has a word to spare; and m2c's temporaries for call results stored to a member and passed on (`t = f(); M = t; g(t, ..);`) read back from the member. IDO lays locals out from the top in declaration order and gives every one a word, so nothing moves into place until all of it is right: one child. ido_outparam_array_promote sizes the same slots but takes an untouched matrix for four words. The sizes are written as differences of the names. Case: a 327-instruction N64 boss initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared) with a matrix and three block copied tables, only `$sp` offsets left: 10 -> 0.",
+  "families": [
+    "m2c_address_only_frame_slots_counter_between"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 (?P<n>@IDENT@);\\n(?=[\\s\\S]*^[ \\t]*(?P=n) = 0;\\n[ \\t]*do \\{)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bdo \\{"
+          }
+        }
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{l}{t} {v}[({asm:fr} - 0x{lo}) / 4];",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        }
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{l}s32 {same:n};\n{l}{t} {v}[(0x{hi} - 0x{lo}) / 4 - 1];",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b[^;\\n]*;"
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{l}{t} {v}[(0x{hi} - 0x{lo}) / 4];",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;"
+    },
+    {
+      "match": "&(?P<u>sp[0-9A-F]{2,3})\\b(?![.\\[]|->)(?![\\s\\S]*(?<![&\\w])(?P=u)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "(?:M2C_UNK|s32|u32|f32)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[=(,+*/<>|\\[-] ?{u}\\b"
+          }
+        }
+      ],
+      "replace": "{u}",
+      "companion": true
+    },
+    {
+      "match": "^(?P<w>[ \\t]*)(?P<tv>@IDENT@) = (?P<call>@IDENT@\\([^;{}\\n]*\\));\\n[ \\t]*(?P<mem>M2C_FIELD\\([^;=\\n]*\\)) = (?P=tv);\\n(?P<c>[ \\t]*@IDENT@\\()(?P=tv)(?P<r>[,)])(?![\\s\\S]*\\b(?P=tv)\\b)",
+      "replace": "{w}{mem} = {call};\n{c}{mem}{r}",
+      "companion": true,
+      "drop_unused": [
+        "tv"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_address_only_frame_slots_counter_between"
+  }
+}

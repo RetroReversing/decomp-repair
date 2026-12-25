@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_subject_member_in_place",
+  "description": "The member a `switch` tests, which m2c reads into a local of its own just before it or above the stores in front of it (`t = M2C_FIELD(p, s32 *, 0x4C); .. up to eight field stores ..; switch (t) {`), written in the switch, `switch (M2C_FIELD(p, s32 *, 0x4C)) {`. as1 moved the load up among the stores; the named local takes a word of IDO -O2's frame and another temporary register. Not where a store in between has the same offset. Case: a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 108 -> 50. On the drafts of 27 other matched functions of the game: 20 closer, 3 the same, 4 further (30 to 135).",
+  "families": [
+    "m2c_switch_subject_member_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, [su]\\d+ \\*, (?P<k>\\w+)\\));\\n(?P<mid>(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?(?:[ \\t]*(?:@IDENT@|M2C_FIELD\\([^;{}\\n]*?\\)) = (?:\\(s\\d+\\) )?(?:-?[\\w.]+|\\(\\w+ \\* [\\d.]+f\\));\\n)?)(?P<s>[ \\t]*switch \\()(?P=t)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{k}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t}\\b(?!;)"
+          }
+        }
+      ],
+      "replace": "{mid}{s}{e})",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_subject_member_in_place"
+  }
+}

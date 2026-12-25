@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "preset_flag_nested_guard_else_arm",
+  "description": "A flag m2c presets above a guard round the `if` that decides it, `v = 1; p = ..; if (i < 32) { if (A || B) { v = 0; } else { v = 1; } }`, written as the outer guard's own arm, `p = ..; if (i < 32) { .. } else { v = 1; }`. The preset is the outer `else`, moved by as1 into the slots before the branch: the target still has both arms of the inner `if` with a branch each (`b L; or $s5, $zero, $zero` and `b L; addiu $s5, $zero, 1`, the second to the next instruction), where the preset leaves one arm and a `bnel`. Plain statements between the preset and the guard stay in front. default_into_else takes a guard that follows the preset at once; m2c_flag_comma_preset_if_else a preset inside the test. Case: a 261-instruction N64 entity model drawer that walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 6819 -> 0 by library steps alone; this step 6819 -> 5964.",
+  "families": [
+    "preset_flag_nested_guard_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?\\w+);\\n(?P<mid>(?:(?!\\b(?:if|do|for|while|switch|goto|case|default|else|return|(?P=v))\\b|[?:])[\\s\\S])*?)(?P<t>(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<n>[ \\t]+)if \\((?P<d>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<z>-?\\w+);\\n(?P=n)\\} else \\{\\n[ \\t]*(?P=v) = (?P=k);\\n(?P=n)\\}\\n)(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{mid}{t}{l}} else {\n{l}    {v} = {k};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "preset_flag_nested_guard_else_arm"
+  }
+}

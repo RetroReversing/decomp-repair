@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_frame_address_known_to_registers",
+  "description": "thumb_frame_address_known_to_registers for an address first taken inside a counted loop, `for (i = 0; i < n; i++) { if (f(i, &e) != 0 && ..) .. }`, where the target sets the register between the loop's guard and its head (`bge END; mov r6, sp; LOOP:`) and gives it a later register than the counter. Stepping the pointer inside the loop does not do: it is then set more than once and is not hoisted. So the loop is written as its guard and a do-while, with the pointer set, stepped up and stepped down between the two: cse leaves the REG_EQUAL note GCC 3.0 gives every such register, 2.96 halves its priority, and no code comes of it. It is a lever for judging 3.0 code under 2.96, not the original's C. A GBA record counter, 42 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 50 -> 0, where 12,096 generated spellings of the loop, the test and the record gave no match.",
+  "families": [
+    "thumb_loop_frame_address_known_to_registers"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<init>[^;{}]+?)[ \\t]*;[ \\t]*(?P<test>[^;{}]+?)[ \\t]*;[ \\t]*(?P<step>[^;{}]+?)[ \\t]*\\)[ \\t]*\\{(?P<pre>[^;{}]*\\([^;{}]*)&(?P<v>@IDENT@)(?=[ \\t]*[,)])(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<record>\\w+)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&{v}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^b(?:ge|gt|le|lt|eq|ne|cs|cc|hi|ls) \\S+\\n(?:mov|add) r\\d+, sp\\b"
+        }
+      ],
+      "declare": "{type_of:record} *__frame_{v};",
+      "replace": "{lead}{init};\n{lead}if ({test}) {\n{lead}    __frame_{v} = &{v};\n{lead}    __frame_{v}++;\n{lead}    __frame_{v}--;\n{lead}    do {{pre}__frame_{v}{body}\n{lead}        {step};\n{lead}    } while ({test});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_frame_address_known_to_registers"
+  }
+}

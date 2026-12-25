@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_else_goto_outer_else_tail_copy",
+  "description": "m2c's `if (A) { X; if (B) { Y } else { goto L; } } else { P; L: Z }`, an inner else arm that only jumps to the last store of the outer else arm (IDO merged the two equal arms): the store written in both, `if (A) { X; if (B) { Y } else { Z } } else { P; Z }`. An `else if (C) { Q }` may stand between the two, and P may be missing. The label goes with its only `goto`. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 14754 -> 14565. With the `else if` between: a 562-instruction N64 vehicle update (ido-7.1-ncc), 3750 -> 3341.",
+  "families": [
+    "m2c_else_goto_outer_else_tail_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*)goto (?P<l>block_\\w+);\\n(?P<m>[ \\t]*\\}\\n[ \\t]*\\} else (?:if \\([^{}\\n]*\\) \\{\\n[^{}:]+;\\n[ \\t]*\\} else )?\\{\\n(?:[^{}:]+;\\n)?)[ \\t]*(?P=l):\\n(?P<z>[ \\t]*(?P<s>[^{}\\n:]+;)\\n)(?=[ \\t]*\\}\\n)(?![\\s\\S]*\\bgoto (?P=l);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {l};"
+          }
+        }
+      ],
+      "replace": "{h}{s}\n{m}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_else_goto_outer_else_tail_copy"
+  }
+}

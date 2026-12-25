@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "thumb_frame_address_known_to_registers",
+  "description": "A local record's (or array's) address kept in a call-saved register across calls (`mov r7, sp`), where the target gives it a later register than a loop counter or another value and ours the earlier one: GCC 3.0's local-alloc.c marks every register set to a frame address as equivalent to it and halves its priority, GCC 2.96 only when cse left a REG_EQUAL note on the set. A pointer to the record stepped up and down again before the first use (`p = &buf; p++; p--;`) leaves that note and no code: cse folds the last step to the frame address. It is a lever for judging 3.0 code under 2.96, not the original's C. One child with every such local, and one for each. A GBA save-file eraser (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 90 -> 0, where 48 fence placements and 108 type spellings of the loop were no better; another of that game went 4085 -> 2675 by it alone.",
+  "families": [
+    "thumb_frame_address_known_to_registers",
+    "thumb_frame_address_known_to_registers_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>[^;{}()\\n]*\\((?:[^;{}()\\n]*,[ \\t]*)?&(?P<v>@IDENT@)[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<record>\\w+)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "^(?:mov|add) r\\d+, sp\\b"
+        }
+      ],
+      "declare": "{type_of:record} *__frame_{v};",
+      "replace": "{lead}__frame_{v} = &{v};\n{lead}__frame_{v}++;\n{lead}__frame_{v}--;\n{lead}{call}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>[^;{}()\\n]*\\((?:[^;{}()\\n]*,[ \\t]*)?(?P<v>@IDENT@)[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<element>\\w+) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[=(,][^;\\n]*\\b{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "^(?:mov|add) r\\d+, sp\\b"
+        }
+      ],
+      "declare": "{type_of:element} *__frame_{v};",
+      "replace": "{lead}__frame_{v} = {v};\n{lead}__frame_{v}++;\n{lead}__frame_{v}--;\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "thumb_frame_address_known_to_registers",
+    "each": {
+      "family": "thumb_frame_address_known_to_registers_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "unset_result_tested_after_flag_store",
+  "description": "m2c's `f(a); v = 1; if (unset_v0 == 0) { ..; goto L; } goto L;`, a callee it declared `void` whose result the target tests with the flag set in the branch's delay slot, as `if (f(a) == 0) { ..; v = 1; goto L; } v = 1; goto L;`, the prototype given a value. unset_result_tested_after_call takes the call only when nothing stands between it and the test. The flag moves to the end of both ways out, which lead to the same label; taken only when the flag is a local that the arm never reads. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: the call's result 25889 -> 25789 on the raw draft, the flag in both arms 2395 -> 1850 at the end.",
+  "families": [
+    "unset_result_tested_after_flag_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)(?P<args>@PARENS@);\\n[ \\t]*(?P<v>@IDENT@) = (?P<k>\\w+);\\n[ \\t]*if \\(unset_v0 (?P<op>==|!=) (?P<z>\\w+)\\) \\{\\n(?P<b>(?:(?!\\b(?:goto|(?P=v))\\b(?! = (?P=k);))[\\s\\S])*?)^(?P<j>[ \\t]*)goto (?P<l>block_\\w+);\\n(?P=i)\\}\\n(?P=i)goto (?P=l);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[su](?:8|16|32) {v};$"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\n(?:beqz|bnez|beqzl|bnezl) \\$v0\\b"
+        }
+      ],
+      "replace": "{i}if ({f}{args} {op} {z}) {\n{b}{j}{v} = {k};\n{j}goto {l};\n{i}}\n{i}{v} = {k};\n{i}goto {l};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)void (?P<g>@SAME:f@)\\(",
+      "replace": "{ext}s32 {g}("
+    }
+  ],
+  "children": {
+    "all": "unset_result_tested_after_flag_store",
+    "require_all_sites": true
+  }
+}

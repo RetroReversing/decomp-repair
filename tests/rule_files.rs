@@ -1395,7 +1395,7 @@ fn the_new_keys_say_what_is_wrong_with_them() {
     has(site_sentences(r#"{"spare_local": {"as": "n", "type": "(s32"}}"#, ""), "\"spare_local\" is");
     has(site_sentences(r#"{"spare_local": {"as": "n", "type": "s32"}, "in": "signature"}"#, ""), "in the body");
     has(site_sentences(r#"{"replace": "{lead}{n};"}"#, ""), "has no group for");
-    has(site_sentences(r#"{"where": [{"inside_loop": false}]}"#, ""), "\"inside_loop\" is true");
+    has(site_sentences(r#"{"where": [{"inside_loop": 1}]}"#, ""), "\"inside_loop\" is true");
     has(site_sentences("", cross), "needs two sites");
     has(site_sentences("{}", r#"{"cross": {"family": "plus_one"}}"#), "\"children.cross\" is");
     has(site_sentences("{}", r#"{"cross": {"family": "plus_one", "max": 25}}"#), "\"children.cross\" is");
@@ -1499,4 +1499,142 @@ fn a_prepended_helper_names_what_the_sites_captured() {
     let out = only_child(&rule, &format!("static s32 ARR_type_is_2(s32 i);\n{source}"), "").expect("both comparisons");
     assert!(!out.contains("__inline__"), "{out}");
     refused(&json::parse(&text("{same:nope}")).unwrap(), "same:nope");
+}
+
+#[test]
+fn a_substitute_rewrites_every_match_inside_a_captured_block() {
+    // loop_global_copy's rewrite: the global a loop reads is copied to a local before it, and only that loop reads the copy
+    let rule = with_sites(
+        r##"{"match": "^(?P<lead>[ \\t]*)(?P<head>while\\s*\\(\\s*(?P<g>D_\\w+) != 0\\s*\\)\\s*)\\{(?P<body>@BODY@)\\}",
+            "replace": "{lead}{g}_value = {g};\n{lead}while ({g}_value != 0) {{body}}",
+            "declare": "__typeof__({g}) {g}_value;",
+            "substitute": [{"group": "body", "match": "(?<![\\w.>&]){g}\\b", "replace": "{g}_value"}]}"##,
+    );
+    let source = "extern s16 D_80001000;\nvoid f(s32 *kp) {\n    s32 i;\n\n    while (D_80001000 != 0) {\n        if (D_80001000 == 3) {\n            *kp = D_80001000 + g(\"D_80001000\"); /* D_80001000 */\n        }\n    }\n    a[i] = D_80001000;\n}\n";
+    let out = only_child(&rule, source, "").expect("the loop reads the copy");
+    assert_eq!(out, "extern s16 D_80001000;\nvoid f(s32 *kp) {\n    s32 i;\n\n    __typeof__(D_80001000) D_80001000_value;\n    D_80001000_value = D_80001000;\n    while (D_80001000_value != 0) {\n        if (D_80001000_value == 3) {\n            *kp = D_80001000_value + g(\"D_80001000\"); /* D_80001000 */\n        }\n    }\n    a[i] = D_80001000;\n}\n");
+    // a body that never names it is another loop: an entry with no match leaves the site alone, unless it is optional
+    let unread = "void f(void) {\n    while (D_80001000 != 0) {\n        g();\n    }\n}\n";
+    assert!(only_child(&rule, unread, "").is_none());
+    let optional = with_sites(
+        r##"{"match": "^(?P<lead>[ \\t]*)while\\s*\\(\\s*(?P<g>D_\\w+) != 0\\s*\\)\\s*\\{(?P<body>@BODY@)\\}", "replace": "{lead}while ({g}) {{body}}",
+            "substitute": [{"group": "body", "match": "(?<![\\w.>&]){g}\\b", "replace": "{g}_value", "optional": true}]}"##,
+    );
+    assert_eq!(only_child(&optional, unread, "").unwrap(), "void f(void) {\n    while (D_80001000) {\n        g();\n    }\n}\n");
+}
+
+#[test]
+fn a_substitute_follows_a_local_through_the_rest_of_the_body_with_arithmetic_on_each_use() {
+    // follower_cursor_fold's rewrite: a cursor set a fixed distance from another is written as that one plus the
+    // distance, which is added to each use's own offset
+    let rule = with_sites(
+        r##"{"match": "^[ \\t]*(?P<q>\\w+) = (?P<p>\\w+) \\+ (?P<d>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n", "replace": "",
+            "substitute": [{"region": "after", "match": "M2C_FIELD\\(\\s*{q}\\s*,(?P<t>[^,()]*),\\s*(?P<o>0x[0-9A-Fa-f]+|\\d+)\\s*\\)", "replace": "M2C_FIELD({p},{t}, {=o + d:x})"}],
+            "must_vanish": ["q"], "drop_unused": ["q"]}"##,
+    );
+    let whole = "void f(u8 *p) {\n    u8 *q;\n\n    q = p + 0x24;\n    while (g()) {\n        M2C_FIELD(q, s32 *, 8) = M2C_FIELD(q, s16 *, 0x10) + 1;\n    }\n}\n";
+    let out = only_child(&rule, whole, "").expect("every use after the statement is the leader's");
+    assert_eq!(out, "void f(u8 *p) {\n\n    while (g()) {\n        M2C_FIELD(p, s32 *, 0x2C) = M2C_FIELD(p, s16 *, 0x34) + 1;\n    }\n}\n");
+    // a use the entry cannot rewrite keeps the follower alive: no child (`must_vanish`)
+    let passed = "void f(u8 *p) {\n    u8 *q;\n\n    q = p + 0x24;\n    M2C_FIELD(q, s32 *, 8) = 1;\n    h(q);\n}\n";
+    assert!(only_child(&rule, passed, "").is_none());
+    // and so does one before the statement, which "after" never reaches
+    let earlier = "void f(u8 *p) {\n    u8 *q;\n\n    M2C_FIELD(q, s32 *, 4) = 9;\n    q = p + 0x24;\n    M2C_FIELD(q, s32 *, 8) = 1;\n}\n";
+    assert!(only_child(&rule, earlier, "").is_none());
+}
+
+#[test]
+fn a_substitute_region_is_the_block_the_body_before_or_all_of_it() {
+    let rule = |region: &str| {
+        with_sites(&format!(
+            r##"{{"match": "^[ \\t]*(?P<v>\\w+) = (?P<e>\\w+\\[\\d+\\]);[ \\t]*\\n", "replace": "",
+                "substitute": [{{"region": "{region}", "match": "(?<![\\w.>]){{v}}(?!\\w)(?!\\s*=[^=])", "replace": "{{e}}"}}]}}"##
+        ))
+    };
+    let source = "void f(void) {\n    g(v);\n    if (a) {\n        v = t[2];\n        h(v);\n    }\n    k(v);\n}\n";
+    let got = |region: &str| only_child(&rule(region), source, "").unwrap();
+    assert_eq!(got("block"), "void f(void) {\n    g(v);\n    if (a) {\n        h(t[2]);\n    }\n    k(v);\n}\n");
+    assert_eq!(got("after"), "void f(void) {\n    g(v);\n    if (a) {\n        h(t[2]);\n    }\n    k(t[2]);\n}\n");
+    assert_eq!(got("before"), "void f(void) {\n    g(t[2]);\n    if (a) {\n        h(v);\n    }\n    k(v);\n}\n");
+    assert_eq!(got("body"), "void f(void) {\n    g(t[2]);\n    if (a) {\n        h(t[2]);\n    }\n    k(t[2]);\n}\n");
+    // a match that would drop a literal no group of it carries makes no edit at all
+    let literal = with_sites(r##"{"match": "^[ \\t]*(?P<v>\\w+) = 0;[ \\t]*\\n", "replace": "", "substitute": [{"region": "after", "match": "h\\([^()]*{v}\\)", "replace": "h(0)"}]}"##);
+    assert!(only_child(&literal, "void f(void) {\n    v = 0;\n    h(\"s\", v);\n}\n", "").is_none());
+    assert!(only_child(&literal, "void f(void) {\n    v = 0;\n    h(1, v);\n}\n", "").is_some());
+}
+
+#[test]
+fn a_substitute_that_cannot_work_is_refused_with_a_sentence() {
+    let has = |site: &str, words: &str| {
+        let found = site_sentences(site, "");
+        assert!(found.iter().any(|p| p.contains(words)), "{site}: {found:?}");
+    };
+    assert_eq!(site_sentences(r##"{"substitute": [{"group": "v", "match": "{lead}(?P<n>\\d+)", "replace": "{n}{v}{=n + 1}"}]}"##, ""), Vec::<String>::new());
+    assert_eq!(site_sentences(r##"{"substitute": [{"region": "block", "match": "x", "replace": "", "optional": true}]}"##, ""), Vec::<String>::new());
+    has(r##"{"substitute": {"group": "v", "match": "x", "replace": "y"}}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": []}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": [{"group": "nope", "match": "x", "replace": "y"}]}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": [{"group": "v", "region": "after", "match": "x", "replace": "y"}]}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": [{"region": "elsewhere", "match": "x", "replace": "y"}]}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": [{"group": "v", "match": "x"}]}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": [{"group": "v", "match": "x", "replace": "y", "optional": false}]}"##, "\"substitute\" is a list");
+    has(r##"{"substitute": [{"group": "v", "match": "(x", "replace": "y"}]}"##, "not a valid regular expression");
+    has(r##"{"substitute": [{"group": "v", "match": "x*", "replace": "y"}]}"##, "matches the empty text");
+    has(r##"{"substitute": [{"group": "v", "match": "{nope}", "replace": "y"}]}"##, "has no group for");
+    has(r##"{"substitute": [{"group": "v", "match": "x", "replace": "{nope}"}]}"##, "neither its \"match\" nor the site's");
+    has(r##"{"substitute": [{"group": "v", "match": "(?P<lead>x)", "replace": "y"}]}"##, "give it another name");
+    has(r##"{"substitute": [{"group": "v", "match": "x", "replace": "{=nope + 1}"}]}"##, "not arithmetic on groups");
+    has(r##"{"substitute": [{"region": "after", "match": "x", "replace": "y"}], "in": "signature"}"##, "for a site in the body");
+    let five = r##"{"substitute": [{"group": "v", "match": "a", "replace": "y"}, {"group": "v", "match": "b", "replace": "y"}, {"group": "v", "match": "c", "replace": "y"}, {"group": "v", "match": "d", "replace": "y"}, {"group": "v", "match": "e", "replace": "y"}]}"##;
+    has(five, "\"substitute\" is a list of at most 4");
+}
+
+#[test]
+fn a_literals_site_reads_the_strings_it_cuts() {
+    // string_literal_first_nul's rewrite: a literal that runs past its terminator is cut at its first `\0`
+    let site = |literals: &str| {
+        with_sites(&format!(
+            r##"{{"match": "(?P<head>\"(?:[^\"\\\\\\n]|\\\\(?!0(?![0-7]))[^\\n])*)\\\\0(?![0-7])(?:[^\"\\\\\\n]|\\\\[^\\n])+\"", "replace": "{{head}}\""{literals}}}"##
+        ))
+    };
+    let source = "void f(void) {\n    g(\"A\\0B\\0\", \"ok\\0\", \"\\012\"); /* \"C\\0D\" */\n}\n";
+    assert_eq!(only_child(&site(r#", "literals": true"#), source, "").unwrap(), "void f(void) {\n    g(\"A\", \"ok\\0\", \"\\012\"); /* \"C\\0D\" */\n}\n");
+    // without it a pattern sees blanks where the literal stands
+    assert!(only_child(&site(""), source, "").is_none());
+    assert!(only_child(&site(r#", "literals": false"#), source, "").is_none());
+    assert!(site_sentences(r#"{"literals": 1}"#, "").iter().any(|p| p.contains("\"literals\" is true or false")));
+}
+
+#[test]
+fn a_name_worked_out_from_an_address_is_written_and_declared_above_the_function() {
+    // symbol_sum_own_symbol's rewrite: a byte symbol plus a constant is the symbol at that address
+    let rule = with_sites(
+        r##"{"match": "(?<![\\w.>&])D_(?P<a>[0-9A-F]{8})\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\b(?=\\s*[,)])", "replace": "D_{=hex(a) + k:08X}",
+            "declare_above": "extern u8 D_{=hex(a) + k:08X}[];"}"##,
+    );
+    assert_eq!(rule.needs, ["source", "name", "header"]);
+    let source = "extern u8 D_80094700[];\nvoid f(void) {\n    g(D_80094700 + 4);\n    g(D_80094700 + 0x4);\n    h(D_00094700 + 0x1C, 1);\n}\n";
+    let want = "extern u8 D_80094700[];\nextern u8 D_80094704[];\nextern u8 D_0009471C[];\nvoid f(void) {\n    g(D_80094704);\n    g(D_80094704);\n    h(D_0009471C, 1);\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), want);
+    // a line the file or its header already has is not written again
+    let declared = format!("extern u8 D_80094704[];\n{source}");
+    assert_eq!(only_child(&rule, &declared, "").unwrap().matches("extern u8 D_80094704[];").count(), 1);
+    let out = rule.apply(source, "f", "", "extern u8 D_0009471C[];\n");
+    assert!(!out[0].1.contains("extern u8 D_0009471C[];") && out[0].1.contains("extern u8 D_80094704[];\nvoid f"), "{}", out[0].1);
+    // bare digits, and a value that is no name
+    let bare = with_sites(r##"{"match": "\\bK\\((?P<n>-?\\d+)\\)", "replace": "K_{=n:X}"}"##);
+    assert_eq!(only_child(&bare, "void f(void) {\n    g(K(255));\n}\n", "").unwrap(), "void f(void) {\n    g(K_FF);\n}\n");
+    assert!(only_child(&bare, "void f(void) {\n    g(K(-1));\n}\n", "").is_none());
+    let has = |site: &str, words: &str| assert!(site_sentences(site, "").iter().any(|p| p.contains(words)), "{site}");
+    has(r##"{"declare_above": "extern u8 x[]"}"##, "\"declare_above\" is one line");
+    has(r##"{"declare_above": "extern u8 {nope}[];"}"##, "has no group for");
+    has(r##"{"declare_above": "extern u8 D_{=nope:08X}[];"}"##, "not arithmetic on groups");
+}
+
+#[test]
+fn inside_loop_false_takes_only_a_site_outside_every_loop() {
+    let rule = |inside: &str| with_sites(&format!(r##"{{"match": "\\bg\\(1\\)", "where": [{{"inside_loop": {inside}}}], "replace": "g(2)"}}"##));
+    let source = "void f(void) {\n    g(1);\n    while (a) {\n        g(1);\n    }\n}\n";
+    assert_eq!(only_child(&rule("false"), source, "").unwrap(), source.replacen("g(1)", "g(2)", 1));
+    assert_eq!(only_child(&rule("true"), source, "").unwrap(), source.replace("    while (a) {\n        g(1)", "    while (a) {\n        g(2)"));
 }

@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "m2c_sibling_blocks_converted_pair_locals",
+  "description": "Two or three sibling blocks that each convert a pair of floats at one scale, `a = (s32) (.. * 4.0f); b = (s32) (.. * 4.0f);` (a tile's corner in quarter texels), with a pair of m2c's temporaries in each block: one pair of locals for all of them, the first block's, in one child, since one merge alone rarely pays. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 145 -> 105.",
+  "families": [
+    "m2c_sibling_blocks_converted_pair_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 76,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*)(?=(?P<a1>temp_\\w+) = \\(s32\\) \\([^;\\n]* \\* (?P<k1>\\d+\\.\\d+f)\\);\\n[ \\t]*(?P<b1>temp_\\w+) = \\(s32\\) \\([^;\\n]* \\* (?P=k1)\\);\\n[\\s\\S]*?\\}[\\s\\S]*?^[ \\t]*(?P<a2>temp_\\w+) = \\(s32\\) \\([^;\\n]* \\* (?P<k2>\\d+\\.\\d+f)\\);\\n[ \\t]*(?P<b2>temp_\\w+) = \\(s32\\) \\([^;\\n]* \\* (?P=k2)\\);\\n(?:[\\s\\S]*?\\}[\\s\\S]*?^[ \\t]*(?P<a3>temp_\\w+) = \\(s32\\) \\([^;\\n]* \\* (?P<k3>\\d+\\.\\d+f)\\);\\n[ \\t]*(?P<b3>temp_\\w+) = \\(s32\\) \\([^;\\n]* \\* (?P=k3)\\);\\n)?)",
+      "present": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "a1",
+            "from": [
+              "b1",
+              "a2",
+              "b2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b2",
+            "from": [
+              "b1",
+              "a2"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a1",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b1",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{h}"
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:a2@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:a2@\\b",
+      "replace": "{same:a1}"
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:b2@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:b2@\\b",
+      "replace": "{same:b1}"
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:a3@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:a3@\\b",
+      "replace": "{same:a1}"
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:b3@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:b3@\\b",
+      "replace": "{same:b1}"
+    }
+  ],
+  "children": {
+    "all": "m2c_sibling_blocks_converted_pair_locals"
+  }
+}

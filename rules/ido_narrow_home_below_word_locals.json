@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_narrow_home_below_word_locals",
+  "description": "m2c lists a function's locals by type, so a halfword or byte with a frame home the target names (`u16 sp5E;` stored by `sh $t7, 0x5E($sp)`) stands above the word locals. IDO gives every local a home in declaration order from the frame's top, register locals included, so the narrow one is declared below the run of word locals that follows it. ido_sp_frame_gaps reaches the slot with a pad instead, which pushes the spill slots down. Case: a 140-instruction N64 float formatter (ido-5.3 -O2 -mips2), 4 -> 0.",
+  "families": [
+    "ido_narrow_home_below_word_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<ty>[us](?:16|8)) (?P<n>sp(?P<h>[0-9A-F]+));\\n(?P<w>(?:(?![(){}]|\\b[us](?:8|16)\\b)[\\s\\S])*^[ \\t]*(?:s32|u32|f32)\\b[^;\\n(){}]*;\\n)",
+      "where": [
+        {
+          "asm_matches": "^s[hb] \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{w}{l}{ty} {n};\n"
+    }
+  ],
+  "children": {
+    "all": "ido_narrow_home_below_word_locals"
+  }
+}

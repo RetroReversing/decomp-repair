@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "cpp_float_virtual_calls_on_member_object",
+  "description": "m2c's virtual calls whose float result is used, on an object read from a member: `o = M2C_FIELD(p, M2C_UNK **, K); t = M2C_FIELD(o, M2C_UNK **, V); .. M2C_FIELD(t, f32 (**)(void *), N + 4)(M2C_FIELD(t, s16 *, N) + o)`, written as the C++ calls they were, `((__VirtualF_V *) M2C_FIELD(p, M2C_UNK **, K))->vN()`, every one of them in one child, on a class whose table pointer stands at V and whose methods are named for their entry's offset. Both temporaries go: the member is read at each call, after the store before it, where m2c reads the next object ahead of that store and keeps it in the frame. For NCC profiles only. cpp_vtable_slot_calls_as_virtual takes the calls whose result is dropped, in a statement of their own right after the table's load. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): six calls, 7061 -> 5956.",
+  "families": [
+    "cpp_float_virtual_calls_on_member_object"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<v>[0-9A-F]+)\\);[ \\t]*\\n(?=[\\s\\S]*?M2C_FIELD\\((?P=t), f32 \\(\\*\\*\\)\\(void \\*\\), 0x[0-9A-F]+\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x[0-9A-F]+\\) \\+ (?P=o)\\))",
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "t",
+        "o"
+      ],
+      "drop_unused": [
+        "t",
+        "o"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<o1>\\w+) = (?:\\(u8 \\*\\) )?M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, 0x[0-9A-F]+\\);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<t1>\\w+) = M2C_FIELD\\((?P=o1), M2C_UNK \\*\\*, 0x@SAME:v@\\);[\\s\\S]*?M2C_FIELD\\((?P=t1), f32 \\(\\*\\*\\)\\(void \\*\\), 0x[0-9A-F]+\\)\\(M2C_FIELD\\((?P=t1), s16 \\*, 0x[0-9A-F]+\\) \\+ (?P=o1)\\))",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "M2C_FIELD\\((?P<tt>\\w+), f32 \\(\\*\\*\\)\\(void \\*\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=tt), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P<oo>\\w+)\\)",
+      "nearest": "^[ \\t]*{oo} = (?:\\(u8 \\*\\) )?(?P<load>M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, 0x[0-9A-F]+\\));",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 256"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((__VirtualF_{same:v} *) {load})->v{n}()",
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __VirtualF_{same:v} {\n    u8 pad[0x{same:v}];\n    virtual f32 v8(); virtual f32 v10(); virtual f32 v18(); virtual f32 v20(); virtual f32 v28(); virtual f32 v30(); virtual f32 v38(); virtual f32 v40();\n    virtual f32 v48(); virtual f32 v50(); virtual f32 v58(); virtual f32 v60(); virtual f32 v68(); virtual f32 v70(); virtual f32 v78(); virtual f32 v80();\n    virtual f32 v88(); virtual f32 v90(); virtual f32 v98(); virtual f32 vA0(); virtual f32 vA8(); virtual f32 vB0(); virtual f32 vB8(); virtual f32 vC0();\n    virtual f32 vC8(); virtual f32 vD0(); virtual f32 vD8(); virtual f32 vE0(); virtual f32 vE8(); virtual f32 vF0(); virtual f32 vF8(); virtual f32 v100();\n};\n\n{type}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_float_virtual_calls_on_member_object"
+  }
+}

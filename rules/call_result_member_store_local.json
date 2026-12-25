@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "call_result_member_store_local",
+  "description": "A constant stored through a call's result (`M2C_FIELD(f(p, 1), s8 *, 0x968) = 0;`) where the target stores through $v0 right after the call: the result was kept in a local. The code is the same, but IDO -O2 gives an unnamed result a temporary word at the bottom of the frame and a local a home among the others, so without it no pad brings the table and the frame's size right together (1 with none, 25 with one). The local is declared in front of the function's array. Case: a 229-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 1 -> 0.",
+  "families": [
+    "call_result_member_store_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<ws>[ \\t]*)M2C_FIELD\\((?P<c>(?!M2C_FIELD\\b)(?P<f>@IDENT@)@PARENS@), (?P<t>@IDENT@ \\*), (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v>-?(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\ns[bhw] \\$\\w+, {k}\\(\\$v0\\)$"
+        }
+      ],
+      "replace": "{ws}__object = (void *) {c};\n{ws}M2C_FIELD(__object, {t}, {k}) = {v};"
+    },
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<d>(?:[suf]\\d+|@IDENT@) @IDENT@\\[\\w+\\];)(?=\\n)",
+      "replace": "{ws}void *__object;\n{ws}{d}"
+    }
+  ],
+  "children": {
+    "all": "call_result_member_store_local",
+    "require_all_sites": true
+  }
+}

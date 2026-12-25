@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_global_cursor_step_from_itself",
+  "description": "The step of a global display-list cursor, which m2c writes from the packet's copy (`p = G; G = p + 8;`), written from the global itself, `p = G; G = (u8 *) G + 8;`, as `p = G++;` in the SDK's packet macros expands, every packet in one child. The value is the same and the target loads the cursor once either way (`lw $a0, 0x0($a3); addiu $t7, $a0, 0x8; sw $t7, 0x0($a3)`), but under IDO -O2 the step no longer reads the packet's local: the loads of one global in many blocks then share one register ($a0 for every packet, not $v0, $v1 and $a1 by turns), which moves every register coloured after them. Up to two sets of m2c temporaries between the copy and the step stay where they are, but not one that names the copy or the cursor. The cast keeps the step in bytes whatever G is declared as. global_packet_typed_postincrement writes `G++` with typed members, one more change at once. Case: a 179-instruction N64 polygon writer that splits a vertex list into fans (IDO 5.3 -O2 -mips2), seven packets: 806 -> 15 as the step before last.",
+  "families": [
+    "m2c_global_cursor_step_from_itself"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>temp_\\w+) = (?P<g>(?!(?:temp|var|arg|sp)_?\\w*;)[A-Za-z_]\\w*);[ \\t]*\\n(?P<m1>(?:[ \\t]*(?:temp|var)_\\w+ = (?:(?!\\b(?:(?P=p)|(?P=g))\\b)[^;{}\\n])+;[ \\t]*\\n)?)(?P<m2>(?:[ \\t]*(?:temp|var)_\\w+ = (?:(?!\\b(?:(?P=p)|(?P=g))\\b)[^;{}\\n])+;[ \\t]*\\n)?)[ \\t]*(?P=g) = (?P=p) \\+ (?:8|0x8);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:void|[us]8) \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?P<m>[^\\n]+)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu (?P<s>\\$\\w+), (?P=r), 0x8\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=s), (?P=m)$"
+        }
+      ],
+      "replace": "{lead}{p} = {g};\n{m1}{m2}{lead}{g} = (u8 *) {g} + 8;"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_cursor_step_from_itself"
+  }
+}

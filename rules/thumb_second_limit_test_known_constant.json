@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_second_limit_test_known_constant",
+  "description": "Two halfword locals tested against 0xFFFF one after the other behind a loop, with a call between the tests (`if (a == 0xFFFF) a = 0; f(x, a); if (b == 0xFFFF) b = 0; f(y, b);`), where the target loads the second test's literal right before its own compare (`lsls r1, r6, #16; ldr r2, =0xFFFF; lsrs r3, r1, #16; cmp r3, r2`) and ours loads it before the first test and keeps it in a saved register across the call. The second test reads a local set to the literal before the loop (`limit = 0xFFFF;`): set in an earlier block, its set gets a REG_EQUAL note, and local-alloc.c then puts a constant with a single use at that use. Set between the loop and the first test it does nothing (515). A GBA cartridge's 70-instruction checksum (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 515 -> 0.",
+  "families": ["thumb_second_limit_test_known_constant"],
+  "archs": ["arm"],
+  "order": 121,
+  "gate": [{"asm_has": ["bl"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>(?:for|while|do)\\b[^@]+?==[ \\t]*0x0*FFFF\\)[^@=]+=[^@=]+?\\bif \\((?P<v>@IDENT@)[ \\t]*==[ \\t]*)0x0*FFFF\\)",
+      "where": [
+        {"declared_as": {"group": "v", "type": "u16"}},
+        {"asm_matches": "=0x0000FFFF"}
+      ],
+      "declare": "s32 __limit;",
+      "replace": "{lead}__limit = 0xFFFF;\n{lead}{loop}__limit)"
+    }
+  ],
+  "children": {"all": "thumb_second_limit_test_known_constant"}
+}

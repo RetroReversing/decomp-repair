@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_argument_local_on_call_line",
-  "description": "A byte field read as a call's last argument, `f(buf, fmt, *(u8 *) (p + K));`, read into an `s32` local on the call's own source line: `n = *(u8 *) (p + K); f(buf, fmt, n);`. IDO -O2 then loads the byte before the `jal` and puts the buffer's address in the delay slot (`lbu $a2; jal f; addiu $a0, $sp, K`); with the read in the argument it is the byte that lands in the slot, and on a line of its own the load moves up over the format's `lui`. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1318 -> 1059.",
+  "description": "A byte field read as a call's last argument, `f(buf, fmt, *(u8 *) (p + K));`, read into an `s32` local on the call's own source line: `n = *(u8 *) (p + K); f(buf, fmt, n);`. IDO -O2 then loads the byte before the `jal` and puts the buffer's address in the delay slot (`lbu $a2; jal f; addiu $a0, $sp, K`); with the read in the argument it is the byte that lands in the slot, and on a line of its own the load moves up over the format's `lui`. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1318 -> 1059. The first argument may be an object's part (`addiu $a0, $s2, 0x20`) and the field m2c's `M2C_FIELD(p, u8 *, 7)`: a 276-instruction N64 stage command interpreter (same compiler), 2085 -> 1965.",
   "families": [
     "byte_argument_local_on_call_line"
   ],
@@ -18,10 +18,10 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*, )(?P<e>\\*\\(u8 \\*\\) ?\\([^;{},\\n]*\\)|@IDENT@->@IDENT@)\\);",
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*, )(?P<e>M2C_FIELD\\(@IDENT@, u8 \\*, \\w+\\)|\\*\\(u8 \\*\\) ?\\([^;{},\\n]*\\)|@IDENT@->@IDENT@)\\);",
       "where": [
         {
-          "asm_matches": "^lbu \\$a[1-3], 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\njal {f}\\naddiu \\$a0, \\$sp, 0x[0-9A-Fa-f]+$"
+          "asm_matches": "^lbu \\$a[1-3], 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\njal {f}\\naddiu \\$a0, \\$\\w+, 0x[0-9A-Fa-f]+$"
         }
       ],
       "declare": "s32 __{f}_byte;",

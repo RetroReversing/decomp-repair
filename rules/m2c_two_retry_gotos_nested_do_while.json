@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "m2c_two_retry_gotos_nested_do_while",
+  "description": "m2c's two backward gotos at one tail, `loop_A: .. loop_B: .. block_C: f(); if (v != 1) { g(); if (w != 1) { return; } goto loop_A; } goto loop_B;`, as the `do { .. do { .. f(); } while (v == 1); g(); } while (w == 1);` it came from. m2c leaves the tail inside the last arm, before code that returns; it moves to the function's end, the arm keeping a `goto block_C;`. GCC marks only a structured loop for its loop pass, so without the two loops no address is held in a saved register across the retries. Taken only when each loop label is the target of that one goto and the code after the tail ends in a return. Case: a 582-instruction N64 save-screen loop (SN GCC 2.8.1 -O2), m2c's draft with its other steps made: 18930 -> 1850.",
+  "families": [
+    "m2c_two_retry_gotos_nested_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>loop_\\w+):[ \\t]*\\n(?P<b1>[\\s\\S]*?)^[ \\t]*(?P<b>loop_\\w+):[ \\t]*\\n(?P<b2>[\\s\\S]*?)^(?P<c>block_\\w+):[ \\t]*\\n(?P<i>[ \\t]*)(?P<f>[^;{}\\n]+;)\\n[ \\t]*if \\((?P<v>@IDENT@) != (?P<kv>\\w+)\\) \\{\\n[ \\t]*(?P<g>[^;{}\\n]+;)\\n[ \\t]*if \\((?P<w>@IDENT@) != (?P<kw>\\w+)\\) \\{\\n[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*goto (?P=a);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=b);\\n(?P<rest>[\\s\\S]*?^    return(?: [^;\\n]+)?;)\\n\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "    do {\n{b1}    do {\n{b2}{i}goto {c};\n{rest}\n{c}:\n    {f}\n    } while ({v} == {kv});\n    {g}\n    } while ({w} == {kw});\n}"
+    },
+    {
+      "match": "^[ \\t]*(?P<a>loop_\\w+):[ \\t]*\\n(?P<b1>[\\s\\S]*?)^[ \\t]*(?P<b>loop_\\w+):[ \\t]*\\n(?P<b2>[\\s\\S]*?)^(?P<c>block_\\w+):[ \\t]*\\n(?P<i>[ \\t]*)(?P<f>[^;{}\\n]+;)\\n[ \\t]*if \\((?P<v>@IDENT@) != (?P<kv>\\w+)\\) \\{\\n[ \\t]*(?P<g>[^;{}\\n]+;)\\n[ \\t]*if \\((?P<w>@IDENT@) != (?P<kw>\\w+)\\) \\{\\n[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*goto (?P=a);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=b);\\n(?P<rest>[\\s\\S]*?^    (?!return\\b)[^\\n]*)\\n\\}(?![\\s\\S])",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "    do {\n{b1}    do {\n{b2}{i}goto {c};\n{rest}\n    return;\n{c}:\n    {f}\n    } while ({v} == {kv});\n    {g}\n    } while ({w} == {kw});\n}"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_retry_gotos_nested_do_while"
+  }
+}

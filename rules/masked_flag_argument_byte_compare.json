@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "masked_flag_argument_byte_compare",
+  "description": "A flag that m2c sets in two steps and masks where it is passed, `f = 0; if (a < b) { f = 1; } g(.., f & 0xFF);`, in a target that masks it into a temporary and moves it back (`andi $t2, $s3, 0xff; ..; move $s3, $t2`): a byte local holding the comparison, `u8 f; f = a < b; g(.., f);`. ido-5.3 writes the mask and the move for it; `flag = 1` in an `if` gives neither (877 against 152 in typed C). Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 4471 -> 3054 from m2c's draft.",
+  "families": [
+    "masked_flag_argument_byte_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<v>@IDENT@) = 0;\\s*if \\((?P<a>[^;{}&|?]+ (?:<|<=|>|>=|==|!=) [^;{}&|?]+)\\) \\{\\s*(?P=v) = 1;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<t>\\$\\w+), (?P<s>\\$\\w+), 0xFF\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?or (?P=s), (?P=t), \\$zero$"
+        }
+      ],
+      "replace": "{v} = {a};",
+      "required": true
+    },
+    {
+      "match": "(?<=[(,] )(?P<v>@SAME:v@) & 0xFF(?=[,)])",
+      "replace": "{v}",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int) (?P<v>@SAME:v@);",
+      "replace": "{lead}u8 {v};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "masked_flag_argument_byte_compare"
+  }
+}

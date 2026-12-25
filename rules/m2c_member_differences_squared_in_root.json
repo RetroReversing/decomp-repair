@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_member_differences_squared_in_root",
+  "description": "The distance between two records' members as m2c drafts it: three differences named, then the root of their squares with the last difference passed again as a second argument (`z = ..; x = ..; y = ..; r->f = f32Sqrt((z * z) + ((x * x) + (y * y)), y);`, the register it was left in), written out inside the call, which takes one argument. IDO -O2 shares the differences without homes. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, with m2c_member_read_temps_inlined.",
+  "families": [
+    "m2c_member_differences_squared_in_root"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@) = (?P<x1>(?:M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v)) - (?P<x2>(?:M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n[ \\t]*(?P<b>@IDENT@) = (?P<y1>(?:M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v)) - (?P<y2>(?:M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n[ \\t]*(?P<c>@IDENT@) = (?P<z1>(?:M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v)) - (?P<z2>(?:M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) \\w+ \\+ \\w+\\)\\)->v));\\n(?P<s>[^;=\\n]+ = )(?P<f>@IDENT@)\\(\\((?P=a) \\* (?P=a)\\) \\+ \\(\\((?P=b) \\* (?P=b)\\) \\+ \\((?P=c) \\* (?P=c)\\)\\)(?:, (?P=c))?\\);\\n",
+      "replace": "{s}{f}((({x1} - {x2}) * ({x1} - {x2})) + ((({y1} - {y2}) * ({y1} - {y2})) + (({z1} - {z2}) * ({z1} - {z2}))));\n",
+      "drop_unused": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<l>f32 @SAME:f@)\\(f32, f32\\);",
+      "replace": "{l}(f32);",
+      "companion": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_differences_squared_in_root"
+  }
+}

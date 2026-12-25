@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_buffer_byte_store_after_its_neighbour",
+  "description": "Byte stores to a buffer at fixed places written in as1's order, `B[0x1C] = a; w = G; B[0x1E] = w >> 24; B[0x1F] = w >> 16; B[0x1D] = M2C_FIELD(&S, u8 *, k);`: the copy of a field to the byte right after the first one, moved back to its place behind it. The statements it passes write only the buffer or plain variables; the judge settles whether the move is right. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 715 -> 0.",
+  "families": [
+    "m2c_buffer_byte_store_after_its_neighbour"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<p>(?P<l>[ \\t]*)(?P<x>@IDENT@)\\[(?P<a>0x[0-9A-F]+)(?P<o> - 0x[0-9A-F]+)?\\] = [^;{}\\n]+;\\n)(?P<m>(?P=l)(?:(?P=x)\\[[^\\]\\n]+\\]|@IDENT@) = (?!M2C_FIELD)[^;{}\\n]+;\\n(?:(?P=l)(?:(?P=x)\\[[^\\]\\n]+\\]|@IDENT@) = (?!M2C_FIELD)[^;{}\\n]+;\\n)?(?:(?P=l)(?:(?P=x)\\[[^\\]\\n]+\\]|@IDENT@) = (?!M2C_FIELD)[^;{}\\n]+;\\n)?)(?P<s>(?P=l)(?P=x)\\[(?P<c>0x[0-9A-F]+)(?P=o)\\] = M2C_FIELD\\(&@IDENT@, \\w+ \\*, (?:0x)?[0-9A-F]+\\);\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "c",
+            "op": "==",
+            "than": "a",
+            "plus": 1
+          }
+        }
+      ],
+      "replace": "{p}{s}{m}"
+    }
+  ],
+  "children": {
+    "all": "m2c_buffer_byte_store_after_its_neighbour"
+  }
+}
