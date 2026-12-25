@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "flag_raised_around_call_from_target_stores",
+  "description": "A call the target brackets with two stores to one global the draft never names: a word stored before the call's arguments are worked out and zero stored right after its `jal` (`lui $at, %hi(D); sw $v0, %lo(D)($at); .. jal f; ..; lui $at, %hi(D); sw $zero, %lo(D)($at)`), a busy flag raised around the call. A draft adapted from a matched twin, or one whose flag m2c never saw, lacks both stores: `extern s32 D;` is declared and the call written `D = 1; f(..); D = 0;`. The global's name comes from the target; the value before the call is taken to be 1 (the listing sets the register far from the store), which the judge refuses when it is not. The listing names callees by address, so the rule cannot tell which call the stores stand around: one child per call statement of the function, at most 8. Case: an 82-instruction N64 sound line stepper with two like arms, only one of them flagged (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g).",
+  "families": [
+    "flag_raised_around_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?:@IDENT@\\s*=\\s*)?@IDENT@\\([^;{}]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?P<sym>\\w+)\\)\\nsw \\$\\w+, %lo\\((?P=sym)\\)\\(\\$at\\)\\n(?:(?!\\bjal)[^\\0])*^jal [^\\n]+\\n[^\\n]+\\nlui \\$at, %hi\\((?P=sym)\\)\\nsw \\$zero, %lo\\((?P=sym)\\)\\(\\$at\\)$",
+          "unnamed_in_body": "sym"
+        }
+      ],
+      "declare_above": "extern s32 {asm:sym};",
+      "replace": "{lead}{asm:sym} = 1;\n{lead}{call}\n{lead}{asm:sym} = 0;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "flag_raised_around_call",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
