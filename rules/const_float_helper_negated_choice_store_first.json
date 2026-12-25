@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "const_float_helper_negated_choice_store_first",
+  "description": "`y[0] = (c == 0) ? v : neg(v);`, where `neg` is a soft-float negation a stripped game calls by its address (`float neg(float) __attribute__((const))`), as the store of `v` and then the negated one over it: `y[0] = v; if (c != 0) y[0] = neg(v);`. That is what the compiler makes of `(c == 0) ? v : -v` when the negation is its own library call; with a call the source writes, both arms are kept and one store follows them. `c` and `v` are plain locals or parameters, so the first store cannot change them, and `y` is a pointer parameter to plain, not volatile, floats, so nobody sees the value in between. Case: the last three stores of an 810-instruction float routine of a GBA game's C library, agbcc -O2: 3206 -> 0.",
+  "families": [
+    "const_float_helper_negated_choice_store_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\b(?P<t>float|f32)[ \\t]+(?P<f>@IDENT@)[ \\t]*(?P<a>\\([ \\t]*(?:float|f32)\\b[^(),;]*\\))[ \\t]*(?P<c>__attribute__\\s*\\(\\(\\s*(?:__)?const(?:__)?\\s*\\)\\))",
+      "replace": "{t} {f}{a} {c}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@)(?P<k>[ \\t]*\\[[ \\t]*\\w+[ \\t]*\\])[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<c>@IDENT@)[ \\t]*==[ \\t]*0[ \\t]*\\)?[ \\t]*\\?[ \\t]*(?P<v>@IDENT@)[ \\t]*:[ \\t]*@SAME:f@[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32|u32|int|unsigned|s16|u16|s8|u8|__int32_t|long"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "float|f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:float|f32) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{y}{k} = {v};\n{lead}if ({c} != 0) {y}{k} = {same:f}({v});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@)(?P<k>[ \\t]*\\[[ \\t]*\\w+[ \\t]*\\])[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<c>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)?[ \\t]*\\?[ \\t]*@SAME:f@[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\)[ \\t]*:[ \\t]*(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32|u32|int|unsigned|s16|u16|s8|u8|__int32_t|long"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "float|f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:float|f32) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{y}{k} = {v};\n{lead}if ({c} != 0) {y}{k} = {same:f}({v});"
+    },
+    {
+      "in": "signature",
+      "present": true,
+      "required": true,
+      "match": "(?P<q>^|,|\\bconst\\b)(?P<sp>\\s*)(?P<ty>float|f32)(?P<st>\\s*\\*\\s*)@SAME:y@\\b",
+      "replace": "{q}{sp}{ty}{st}{same:y}"
+    }
+  ],
+  "children": {
+    "all": "const_float_helper_negated_choice_store_first"
+  }
+}
