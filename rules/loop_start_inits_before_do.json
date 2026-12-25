@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "loop_start_inits_before_do",
-  "description": "One or two loop-state initialisations (`i = 0; found = 0;`) written above a run of straight-line statements that never mention them (`sec = (s32) t % 60; cs = ..; min = ..; G = (min << 26) + (sec << 14) + cs;`), sunk to just before the `do {` or `while (` they feed. GCC 2.7.2 schedules the `move $sN, $zero` after the run's float conversions, not before them, so the target clears the counter late; statement_slide moves one line a step and stalls where each single move is worse. KMC GCC 2.7.2 -O2, a 623-instruction N64 record-table insert run twice: 780 -> 0 (two sites, each with its loop).",
+  "description": "One or two loop-state initialisations (`i = 0; found = 0;`) written above a run of straight-line statements that never mention them (`sec = (s32) t % 60; cs = ..; min = ..; G = (min << 26) + (sec << 14) + cs;`), sunk to just before the `do {` or `while (` they feed. GCC 2.7.2 schedules the `move $sN, $zero` after the run's float conversions, not before them, so the target clears the counter late; statement_slide moves one line a step and stalls where each single move is worse. KMC GCC 2.7.2 -O2, a 623-instruction N64 record-table insert run twice: 780 -> 0 (two sites, each with its loop). A single initialisation is a site of its own (the integer guard on the second name never held without one): a 170-instruction N64 screen set-up with a `while (1)` loop (SN GCC 2.8.1 -G0 -mips3 -O2), whose counter m2c clears before two calls and a dozen stores: 270 -> 210, and 60 -> 0 after zero_test_constant_store_arms_flipped.",
   "families": [
     "loop_start_inits_before_do"
   ],
@@ -11,7 +11,7 @@
   "order": 120,
   "sites": [
     {
-      "match": "^(?P<ind>[ \\t]*)(?P<inits>(?P<a>@IDENT@) = -?(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?:(?P=ind)(?P<b>@IDENT@) = -?(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)?)(?![^{}]*?\\b(?:(?P=a)|(?P=b))\\b[^{}]*?^(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())(?![^{}]*?\\b(?:return|goto|break|continue|case|default|if|for|while|switch)\\b[^{}]*?^(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())(?P<mid>(?P=ind)[^\\s{}#/][^{}]*?\\n)(?P<loop>(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())",
+      "match": "^(?P<ind>[ \\t]*)(?P<inits>(?P<a>@IDENT@) = -?(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?:(?P=ind)(?P<b>@IDENT@) = -?(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n))(?![^{}]*?\\b(?:(?P=a)|(?P=b))\\b[^{}]*?^(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())(?![^{}]*?\\b(?:return|goto|break|continue|case|default|if|for|while|switch)\\b[^{}]*?^(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())(?P<mid>(?P=ind)[^\\s{}#/][^{}]*?\\n)(?P<loop>(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())",
       "where": [
         {
           "declared_type": {
@@ -22,6 +22,18 @@
         {
           "declared_type": {
             "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{ind}{inits}{loop}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<inits>(?P<a>@IDENT@) = -?(?:0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)(?![^{}]*?\\b(?P=a)\\b[^{}]*?^(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())(?![^{}]*?\\b(?:return|goto|break|continue|case|default|if|for|while|switch)\\b[^{}]*?^(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())(?P<mid>(?P=ind)[^\\s{}#/][^{}]*?\\n)(?P<loop>(?P=ind)(?:do[ \\t]*\\{|while[ \\t]*\\())",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
             "kind": "integer"
           }
         }
