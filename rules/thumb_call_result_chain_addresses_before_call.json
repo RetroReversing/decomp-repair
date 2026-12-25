@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_chain_addresses_before_call",
+  "description": "A call's result stored to two far members of the record its argument belongs to, `p->a = p->b = f(p->c);`, where the target makes both addresses before the call and keeps them in saved registers (`add r5, r0, r3; add r4, r0, r2; bl; str r0, [r4]; str r0, [r5]`): GCC 3.0 does that from the plain chain, GCC 2.96 keeps the record in a saved register and adds after the call. Both addresses go in block locals. The reload of the record before it (`p = G;`) goes in a `do { } while (0)`: a halfword member stored from a comparison leaves an unused word zero at its place, cse reuses it for a later `q->z = 0;`, and the zero then waits in a saved register through every call between; cse stops at the loop's end note. A GBA record loader (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strict-aliasing): 1595 -> 0 with both, 1615 with the fence alone and 1900 with the addresses alone. A lever for judging 3.0 code under 2.96, not the original's C.",
+  "families": [
+    "thumb_call_result_chain_addresses_before_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<load>[^;=\\n]+);\\n(?P<stores>(?:[ \\t]*(?P=p)->\\w+[ \\t]*=[ \\t]*-?\\w+;\\n)?(?:[ \\t]*(?P=p)->\\w+[ \\t]*=[ \\t]*-?\\w+;\\n)?(?:[ \\t]*(?P=p)->\\w+[ \\t]*=[ \\t]*-?\\w+;\\n)?(?:[ \\t]*(?P=p)->\\w+[ \\t]*=[ \\t]*-?\\w+;\\n)?)[ \\t]*(?P=p)->(?P<a>\\w+)[ \\t]*=[ \\t]*(?P=p)->(?P<b>\\w+)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;{}=]*\\));",
+      "where": [
+        {
+          "asm_matches": "^str r0, \\[(?P<x>r[4-7]), #0x0+\\]\\nstr r0, \\[r[4-7], #0x0+\\]"
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    {p} = {load};\n{lead}} while (0);\n{stores}{lead}{\n{lead}    __typeof__({p}->{a}) *__first = &{p}->{a};\n{lead}    __typeof__({p}->{b}) *__second = &{p}->{b};\n{lead}    *__first = *__second = {call};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_result_chain_addresses_before_call"
+  }
+}
