@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "masked_operand_u16_temp_burn",
+  "description": "A masked word as an operand of a shift or a sum, `(x & 0x3FF) << 0xC`, `a + (y & 0xFFF)`, with a `(u16)` cast that changes no value. IDO 5.3's ugen hands temporaries out of a ring and the cast takes one number of it with no instruction, so every later temporary moves by one. One operand a child. Case: an N64 IDO 5.3 -O2 hit routine, 95 -> 40.",
+  "families": [
+    "masked_operand_u16_temp_burn",
+    "masked_operand_u16_temp_burn_all"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "(?<![\\w)\\]])(?<!\\) )\\((?P<v>@IDENT@) & (?P<m>0[xX][0-9A-Fa-f]+|\\d+)\\)(?=[ \\t]*<<)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "number_holds": "m <= 65535"
+        }
+      ],
+      "replace": "((u16) ({v} & {m}))"
+    },
+    {
+      "match": "(?P<lead>\\+[ \\t]*)\\((?P<v>@IDENT@) & (?P<m>0[xX][0-9A-Fa-f]+|\\d+)\\)(?![ \\t]*(?:<<|>>|\\*))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "number_holds": "m <= 65535"
+        }
+      ],
+      "replace": "{lead}((u16) ({v} & {m}))"
+    }
+  ],
+  "children": {
+    "all": "masked_operand_u16_temp_burn_all",
+    "each": {
+      "family": "masked_operand_u16_temp_burn",
+      "max": 8
+    }
+  }
+}

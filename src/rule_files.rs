@@ -130,10 +130,11 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
         Some(_) => out.extend(gate_problems(None)),
     }
     let mut site_count = 0;
+    // the groups of every site's "match"
+    let mut earlier: BTreeSet<String> = BTreeSet::new();
     match rule.get("sites") {
         Some(Json::Array(sites)) if (1..=MAX_SITES).contains(&sites.len()) => {
             site_count = sites.len();
-            let mut earlier: BTreeSet<String> = BTreeSet::new();
             for (number, site) in sites.iter().enumerate() {
                 for text in site_problems(site)?.into_iter().chain(same_problems(site, &earlier)) {
                     out.push(format!("site {}: {text}", number + 1));
@@ -149,7 +150,18 @@ pub fn problems_checked(rule: &Json) -> Option<Vec<String>> {
     let _ = site_count;
     match rule.get("prepend_unless_declared") {
         None | Some(Json::Null) => {}
-        Some(p) => out.extend(prepend_problems(p)),
+        Some(p) => {
+            out.extend(prepend_problems(p));
+            for key in ["pattern", "text"] {
+                let text = chars(p.get(key).and_then(Json::as_str).unwrap_or(""));
+                for m in crate::modules::pattern_repairs::re(rules::SAME_TEXT).find_all(&text) {
+                    let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+                    if !earlier.contains(&name) {
+                        out.push(format!("\"prepend_unless_declared\" names {{same:{name}}}, which no \"match\" has a group for"));
+                    }
+                }
+            }
+        }
     }
     out.extend(children_problems(rule.get("children"), &families));
     let has_required = rule.get("sites").and_then(Json::as_array).is_some_and(|s| s.iter().any(|s| s.get("required") == Some(&Json::Bool(true))));
@@ -579,6 +591,14 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let fine = guard.get("number_holds").and_then(Json::as_str).and_then(|c| crate::int_expr::names(c, true)).is_some();
         return Some(if fine { vec![] } else { vec!["\"number_holds\" is a condition such as \"k0 - j0 == step / 2 && end > k0\" over groups that capture numbers".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["float_product"]) {
+        let spec = guard.get("float_product").unwrap();
+        let fine = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["group", "of"])
+            && spec.get("group").is_some_and(|g| group_known(g, compiled))
+            && spec.get("of").and_then(Json::as_array).is_some_and(|of| of.len() == 2 && of.iter().all(|g| group_known(g, compiled)));
+        return Some(if fine { vec![] } else { vec!["\"float_product\" is {\"group\": g, \"of\": [a, b]} with groups of the pattern: the integer literal of g is the f32 product of the float literals of a and b".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["never_written_through"]) {
         let group = guard.get("never_written_through").unwrap();
         if !hashable(group) {
@@ -678,7 +698,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, number_holds, inside_loop, float_product", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -890,6 +910,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     }
                     if let Some(condition) = g.get("number_holds").and_then(Json::as_str) {
                         return Guard { number: Some(condition.to_string()), ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("float_product") {
+                        let group = spec.get("group").and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group, others: texts(spec.get("of").unwrap_or(&Json::Null)), product: true, ..Guard::default() };
                     }
                     if let Some(group) = g.get("never_written_through").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), kept: true, ..Guard::default() };

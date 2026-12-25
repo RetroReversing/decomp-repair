@@ -25,6 +25,8 @@
 //! read of memory: every later use of the local in its block becomes the read itself (`inlined_reads` says when it may).
 //! Also: the guard `{"only_assigned": group}`, a local nothing reads, and `"symbol_at"` beside `asm_matches`, a `D_`
 //! symbol that lies at the captured base symbol plus offset.
+//! Also: the guard `{"float_product": {"group", "of": [a, b]}}`, an integer literal that is the f32 product of two float
+//! literals, and `{same:name}` in `prepend_unless_declared`, the text the sites captured.
 //! Also: arithmetic on captured numbers (`int_expr`): the guard `{"number_holds": "k0 - j0 == s / 2"}`, `"holds"` beside
 //! `"asm_matches"` (`"hex(symbol) == hex(base) + offset"`, which picks the match), and `{=expression}` / `{=expression:x}`
 //! in a template.
@@ -242,6 +244,9 @@ pub struct Guard {
     pub member: Option<MemberOffset>,
     /// `inside_loop`: the site stands in the braces of a `for`, `while` or `do`.
     pub looped: bool,
+    /// `float_product`: the integer literal `group` captured is the single-precision product of the two float literals
+    /// `others` name: a store of `0x400` that was `0.5f * 2048.0f` before the compiler folded it.
+    pub product: bool,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
     /// `symbol_at`, beside `asm_matches`: (the site group naming a `D_XXXXXXXX` symbol, the asm group naming the base
@@ -294,6 +299,14 @@ pub const ASM_CAPTURE: &str = r"\{asm:([A-Za-z_]\w*)(:f32)?\}";
 fn float_literal(word: &[char]) -> Option<Text> {
     let value = f32::from_bits(u32::try_from(literal(strip(word))?).ok()?);
     value.is_finite().then(|| cs(&format!("{value:?}f")))
+}
+
+/// The value of a single-precision literal (`2048.0f`, `.5F`); `None` for a double, an integer or a name.
+fn float_value(text: &[char]) -> Option<f32> {
+    let (&last, digits) = text.split_last()?;
+    let plain = digits.iter().all(|&c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+    let float = digits.iter().any(|&c| matches!(c, '.' | 'e' | 'E'));
+    (matches!(last, 'f' | 'F') && plain && float).then(|| digits.iter().collect::<String>().parse().ok()).flatten()
 }
 
 /// Whether every `{asm:name:f32}` of `text` has a word that is a float.
@@ -1612,6 +1625,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let place = member_place(&part.clean, header, text(&m.record), text(&m.member), m.kind.as_deref().map(text));
                     return literal(text(&m.from)).zip(literal(text(&m.offset))).zip(place).is_some_and(|((from, offset), place)| from + place == offset);
                 }
+                if g.product {
+                    let of = |n: usize| g.others.get(n).and_then(|o| float_value(strip(group_text(&code_text, &hit, names, o).unwrap_or(&[]))));
+                    let whole: Text = value.iter().copied().filter(|&c| c != 'u' && c != 'U').collect();
+                    return literal(&whole).zip(of(0)).zip(of(1)).is_some_and(|((n, a), b)| f64::from(a * b) == n as f64);
+                }
                 if let Some(word) = &g.lacks {
                     // `{other}`: the text another group captured (a loop body that never names the local the site copies)
                     let word: Text = match word.strip_prefix('{').and_then(|w| w.strip_suffix('}')) {
@@ -1780,12 +1798,15 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         first_captured.sort_by_key(|c| c.0);
         let captured = first_captured.first().map(|c| c.1.as_slice()).unwrap_or_default();
         let (raw, _) = rule.prepend.as_ref().unwrap();
-        let Ok(p) = Regex::new(&fill_captures(raw, captured), MULTILINE) else { return Some(vec![]) };
+        // `{same:name}`: what the sites captured, so the line can name the table and member they rewrote
+        let Some(raw) = fill_same(&fill_captures(raw, captured), SAME_TEXT, &bound, true) else { return Some(vec![]) };
+        let Some(text) = fill_same(&fill_captures(text, captured), SAME_TEXT, &bound, false) else { return Some(vec![]) };
+        let Ok(p) = Regex::new(&raw, MULTILINE) else { return Some(vec![]) };
         let mut hay = source.to_vec();
         hay.push('\n');
         hay.extend_from_slice(header);
         if p.search(&hay, 0).is_none() {
-            proto.push((top, top, fill_captures(text, captured)));
+            proto.push((top, top, text));
         }
     }
     declared.retain(|(start, _)| found.iter().any(|e| e.0 == *start));

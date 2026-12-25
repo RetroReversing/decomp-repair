@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "record_member_equals_inline_predicate",
+  "description": "A record member of a table compared with one constant at several places, `ARR[b].m == 2 && ARR[a].m != 2`, written through `static __inline__ s32 ARR_m_is_2(s32 i) { return ARR[i].m == 2; }`. With the helper each result is a value (`xori; sltiu; sltu`); without it SN GCC 2.8.1 holds the constant in a register and branches (`bne`). Case: an N64 player-order sort, 2540 -> 0.",
+  "families": [
+    "record_member_equals_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    },
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<arr>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@IDENT@)[ \\t]*==[ \\t]*(?P<k>\\d+)\\b",
+      "replace": "{arr}_{m}_is_{k}({i})"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<arr>@SAME:arr@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@SAME:m@)[ \\t]*!=[ \\t]*(?P<k>@SAME:k@)\\b",
+      "replace": "!{arr}_{m}_is_{k}({i})",
+      "companion": true
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{same:arr}_{same:m}_is_{same:k}[ \\t]*\\(",
+    "text": "static __inline__ s32 {same:arr}_{same:m}_is_{same:k}(s32 i) { return {same:arr}[i].{same:m} == {same:k}; }\n"
+  },
+  "children": {
+    "all": "record_member_equals_inline_predicate"
+  }
+}
