@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "float_sum_run_shared_vector_second",
+  "description": "Float sums on three or more lines in a row that add one shared vector's elements to something else (`a[0] = v[0] + p[0]; a[1] = v[1] + p[1];`), with the shared vector as the second operand: `a[0] = p[0] + v[0];`. `add.s` takes its operands in the order written. Case: a 1222-instruction N64 ribbon-trail drawer, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul: nine vertex sums at the end of a loop, 2585 -> 0 with only this. The symptom is register rows only, every float temporary ($f4 $f6 $f8 $f10) off by one step of its rotation through the whole function, with the first row at the top and the cause at the bottom, so it is offered wherever the rows are. All of a run in one child.",
+  "families": [
+    "float_sum_run_shared_vector_second"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 902,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*[^=;\\n]+ = )(?P<x>(?P<v>@IDENT@)\\[\\w+\\]) \\+ (?P<e>(?:@IDENT@[^\\s()+;=]*|@PARENS@));(?=[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?P=v)\\[\\w+\\] \\+ [^;\\n]*;[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?P=v)\\[\\w+\\] \\+ )",
+      "replace": "{l}{e} + {x};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float) (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "= {v}\\[\\w+\\] \\+ [^;\\n]*;"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<l2> = )(?P<x2>{v}\\[\\w+\\]) \\+ (?P<e2>(?:@IDENT@[^\\s()+;=]*|@PARENS@));",
+          "replace": "{l2}{e2} + {x2};"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*[^=;\\n]+ = )(?P<x>(?P<v>@IDENT@)(?:\\.|->)(?P<m>@IDENT@)) \\+ (?P<e>(?:@IDENT@[^\\s()+;=]*|@PARENS@));(?=[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?P=v)(?:\\.|->)@IDENT@ \\+ [^;\\n]*;[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?P=v)(?:\\.|->)@IDENT@ \\+ )",
+      "replace": "{l}{e} + {x};",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "m",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "= {v}(?:\\.|->)@IDENT@ \\+ [^;\\n]*;"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<l2> = )(?P<x2>{v}(?:\\.|->)@IDENT@) \\+ (?P<e2>(?:@IDENT@[^\\s()+;=]*|@PARENS@));",
+          "replace": "{l2}{e2} + {x2};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_sum_run_shared_vector_second"
+  }
+}

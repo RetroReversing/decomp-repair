@@ -256,7 +256,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "substitute", "literals", "declare_above"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "unset_local", "substitute", "literals", "declare_above"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -301,7 +301,8 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             nearest.push("\"nearest\" is for a site in the body".into());
         }
     }
-    if let Some(spec) = site.get("spare_local") {
+    for key in ["spare_local", "unset_local"] {
+        let Some(spec) = site.get(key) else { continue };
         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("");
         let (name, wanted) = (text("as"), text("type"));
         let good = matches!(spec, Json::Object(_))
@@ -313,9 +314,9 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             && compile(wanted).is_ok()
             && !rules::fail_on_repeated_group(&self::chars(wanted));
         if !good {
-            nearest.push("\"spare_local\" is {\"as\": a lower-case name \"match\" has no group for, \"type\": regex}: the declaration of a local with its name taken out, as `s32`".into());
+            nearest.push(format!("\"{key}\" is {{\"as\": a lower-case name \"match\" has no group for, \"type\": regex}}: the declaration of a local with its name taken out, as `s32`"));
         } else if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
-            nearest.push("\"spare_local\" is for a site in the body".into());
+            nearest.push(format!("\"{key}\" is for a site in the body"));
         } else {
             // as for `nearest`: only the names are asked for below
             let mut names: Vec<(&String, &usize)> = compiled.names.iter().collect();
@@ -1112,6 +1113,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             present: matches!(site.get("present"), Some(Json::Bool(true))),
             nearest: site.get("nearest").and_then(Json::as_str).map(str::to_string),
             spare_local: site.get("spare_local").map(|spec| {
+                let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                (name("as"), name("type"))
+            }),
+            unset_local: site.get("unset_local").map(|spec| {
                 let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                 (name("as"), name("type"))
             }),
