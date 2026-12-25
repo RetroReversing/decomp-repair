@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_single_integer_argument_float_guess",
+  "description": "m2c's guess at calls to an unprototyped callee whose one argument is an integer constant, when a float parameter happens to be in $f12: the constant written as a float's bits (`f(M2C_BITS_F32(49U))`), or the float parameter put in front of it (`f(arg2, 0x46)`). The guard is a call of the same callee right after another call, only $a0 loaded in between (the other argument registers and $f12 are dead there): the callee takes one integer. Every such call in one child. Case: an N64 stage setup with nine such calls (IDO 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft with the block copy and the record already restored: 4445 -> 743.",
+  "families": [
+    "m2c_single_integer_argument_float_guess"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([ \\t]*M2C_BITS_F32\\([ \\t]*(?P<v>0[xX][0-9A-Fa-f]+|\\d+)[uU]?[ \\t]*\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "\\njal [^\\n]*\\n[^\\n]*\\njal {callee}\\n(?:addiu|li|ori) \\$a0,"
+        }
+      ],
+      "replace": "{callee}({v})"
+    },
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([ \\t]*arg\\d+[ \\t]*,[ \\t]*(?P<v>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "\\njal [^\\n]*\\n[^\\n]*\\njal {callee}\\n(?:addiu|li|ori) \\$a0,"
+        }
+      ],
+      "replace": "{callee}({v})"
+    }
+  ],
+  "children": {
+    "all": "m2c_single_integer_argument_float_guess"
+  }
+}
