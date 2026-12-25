@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "arm_three_calls_argument_preincrement",
+  "description": "Three calls in a row that step one argument, `f(x, y++, k); f(x, y++, k); f(x, y, k);`, written with the step in the next call's argument: `f(x, y, k); f(x, ++y, k); f(x, ++y, k);`. The step then follows the first call's constants in GCC 3.0's scheduler (`mov r2, #7; add r4, r4, #1`), and comes before the second and third call's argument moves. The calls get the same values. gcc-3.0-gba -O2 -mcpu=arm7tdmi, a 28-instruction ARM function: 60 -> 0.",
+  "families": [
+    "arm_three_calls_argument_preincrement"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;()\\n]*\\b)(?P<y>@IDENT@)\\+\\+(?P<k>[^;()\\n]*)\\);\\s*\\n[ \\t]*(?P=f)\\((?P=a)(?P=y)\\+\\+(?P=k)\\);\\s*\\n[ \\t]*(?P=f)\\((?P=a)(?P=y)(?P=k)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "k",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}{f}({a}{y}{k});\n{lead}{f}({a}++{y}{k});\n{lead}{f}({a}++{y}{k});"
+    }
+  ],
+  "children": {
+    "all": "arm_three_calls_argument_preincrement"
+  }
+}
