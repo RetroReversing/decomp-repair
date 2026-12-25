@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "thumb_frame_buffer_and_loop_record_known_to_registers",
+  "description": "A function with a buffer and a record on the stack: the buffer is handed to a call before a loop, the loop hands the record to its first call and reads it again (`f(last, 0, N); for (..) { g(i, &e); if ((e.m & K) && ((e.m >> n) & 1)) .. }`). The target gives the buffer's address the first high register and the record's address two, the second one a copy of the first (`mov r11, sp; mov r10, r11`), behind the loop counter and the count. GCC 3.0's local-alloc.c halves the priority of every register set to a frame address; GCC 2.96 only where cse left a REG_EQUAL note, which it does for an address whose expression it has met before in the same extended block. One dead step gives it both: a pointer to the buffer, set, taken one record down to the record's address and set again, with an empty loop between the first set and the step, so the first cse doesn't fold the step (gcse would then share the record's address from there) and the second one does. thumb_frame_address_known_to_registers marks the buffer only (105, the record's second register still first). A pointer global's address set in a declaration moves behind the steps, or the empty loop holds its load at the head. No code comes out of any of it: a lever for judging 3.0 code under 2.96, not the original's C, which is exact as plain typed C under GCC 3.0 -O2. A 106-instruction GBA list builder (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 2740 -> 60 by this alone, 0 with thumb_tail_and_return_in_one_fence under -mno-sched-prolog.",
+  "families": [
+    "thumb_frame_buffer_and_loop_record_known_to_registers"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*)(?P<type>@IDENT@[ \\t]*\\*+[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[^{}()=]*?)^(?P<lead>[ \\t]*)(?P<call>[^;{}()\\n]*@IDENT@[ \\t]*\\([ \\t]*)(?P<v>@IDENT@)(?P<args>[ \\t]*[,)][^;{}\\n]*;)(?=\\s*for[ \\t]*\\([^{}]*\\)\\s*\\{[^;{}&]*[(,][ \\t]*&(?P<e>@IDENT@)[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<element>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?P<record>\\w+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{v}[ \\t]*\\[[^\\]\\n]*\\][ \\t]*;\\s*\\w+[ \\t]+{e}[ \\t]*;"
+          }
+        },
+        {
+          "asm_matches": "^mov (?P<at>r\\d+), sp\\nmov r\\d+, (?P=at)$"
+        }
+      ],
+      "declare": "{type_of:element} *__frame_{v};",
+      "replace": "{head}{type}{p};\n{mid}{lead}__frame_{v} = {v};\n{lead}do { } while (0);\n{lead}__frame_{v} -= sizeof({type_of:record}) / sizeof(*__frame_{v});\n{lead}__frame_{v} = {v};\n{lead}{p} = {sym};\n{lead}{call}__frame_{v}{args}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>[^;{}()\\n]*@IDENT@[ \\t]*\\([ \\t]*)(?P<v>@IDENT@)(?P<args>[ \\t]*[,)][^;{}\\n]*;)(?=\\s*for[ \\t]*\\([^{}]*\\)\\s*\\{[^;{}&]*[(,][ \\t]*&(?P<e>@IDENT@)[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<element>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?P<record>\\w+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{v}[ \\t]*\\[[^\\]\\n]*\\][ \\t]*;\\s*\\w+[ \\t]+{e}[ \\t]*;"
+          }
+        },
+        {
+          "asm_matches": "^mov (?P<at>r\\d+), sp\\nmov r\\d+, (?P=at)$"
+        }
+      ],
+      "declare": "{type_of:element} *__frame_{v};",
+      "replace": "{lead}__frame_{v} = {v};\n{lead}do { } while (0);\n{lead}__frame_{v} -= sizeof({type_of:record}) / sizeof(*__frame_{v});\n{lead}__frame_{v} = {v};\n{lead}{call}__frame_{v}{args}"
+    }
+  ],
+  "children": {
+    "all": "thumb_frame_buffer_and_loop_record_known_to_registers"
+  }
+}

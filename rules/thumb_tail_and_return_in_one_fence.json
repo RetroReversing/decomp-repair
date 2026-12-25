@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_tail_and_return_in_one_fence",
+  "description": "The statements after a function's last loop and its `return v;` inside one `do { .. } while (0)`. The target writes the result between the last store's constant and the store (`ldr r3, =0; mov r0, r9; strh r3, [r6, #0x22]; add sp, #0x38`), ours gives the stack back before the store. Under -mno-sched-prolog (a stand-in for the way GCC 3.0 keeps `sub sp` first) GCC 2.96 puts a blockage behind the epilogue's `add sp` too, which then ranks above the store. The second scheduler lets nothing cross a loop note, so with the note between the result's copy and its use the store ranks first again, and with the first statement inside the fence too nothing else in the block moves. Fencing the last store or the return alone is worse (120), leaving the first call out 60. Scaffolding, no code. A 106-instruction GBA list builder (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -mno-sched-prolog): 60 -> 0.",
+  "families": [
+    "thumb_tail_and_return_in_one_fence"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "(?P<close>\\n(?P<lead>[ \\t]*)\\}[ \\t]*\\n)(?P<tail>[ \\t]*@IDENT@[ \\t]*\\([^;{}]*;[ \\t]*\\n[^{}]*?^[ \\t]*return[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\n)(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^mov r0, r\\d+\\nstrh? r\\d, \\[r\\d, #\\w+\\]\\nadd sp, "
+        }
+      ],
+      "replace": "{close}{lead}do {\n{tail}{lead}} while (0);\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_tail_and_return_in_one_fence"
+  }
+}
