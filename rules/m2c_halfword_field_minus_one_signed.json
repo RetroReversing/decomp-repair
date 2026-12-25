@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_field_minus_one_signed",
+  "description": "m2c's `M2C_FIELD(o, u16 *, K) = -1U;` where the target builds the stored halfword with `addiu $v0, $zero, -1`: GCC 2.x gives an unsigned halfword's all-ones as `ori $v0, $zero, 0xFFFF`, so the field is signed there, written `M2C_FIELD(o, s16 *, K) = -1;`. Three such stores in a 199-instruction N64 animation state step (KMC GCC 2.7.2 -O2 -g): 600 -> 0 after the ladder was a switch. unsigned_minus_one is the other direction.",
+  "families": [
+    "m2c_halfword_field_minus_one_signed",
+    "m2c_halfword_field_minus_one_signed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addiu",
+          "arg1": "$zero",
+          "arg2": "-0x1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>M2C_FIELD\\([^;\\n]*?, )u16 \\*(?P<tail>, [^,;\\n]*\\)) = -1U;",
+      "replace": "{head}s16 *{tail} = -1;"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_field_minus_one_signed",
+    "each": {
+      "family": "m2c_halfword_field_minus_one_signed_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
