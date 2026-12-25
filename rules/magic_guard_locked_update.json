@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "magic_guard_locked_update",
+  "description": "A record update guarded by a magic word, `if (p->id == K) { p->f &= M; }`, as the library source that locks the record while it writes: `if (p->id == K) { p->id++; p->f &= M; p->id = K; }`. The compiler drops the increment as a dead store and the restore as a store of the known value, so no instruction is added, but the word it compared stays live past the update and takes the next register (`ldr r3, [r2, #0x34]` where the plain body has r1). Case: the resume routine of a GBA sound library under old_agbcc -mthumb-interwork -O2 (14 instructions): 10 -> 0.",
+  "families": [
+    "magic_guard_locked_update"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>@IDENT@)->(?P<id>@IDENT@) == (?P<k>0x[0-9A-Fa-f]{7,8}|[A-Z][A-Z0-9_]*)\\)\\s*\\{\\s*(?P<st>(?P=p)->(?!(?P=id)\\b)@IDENT@ [&|]?= [^;{}()]*;)\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({p}->{id} == {k}) {\n{lead}    {p}->{id}++;\n{lead}    {st}\n{lead}    {p}->{id} = {k};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>@IDENT@)->(?P<id>@IDENT@) == (?P<k>0x[0-9A-Fa-f]{7,8}|[A-Z][A-Z0-9_]*)\\)\\s*(?P<st>(?P=p)->(?!(?P=id)\\b)@IDENT@ [&|]?= [^;{}()]*;)(?!\\s*else\\b)",
+      "replace": "{lead}if ({p}->{id} == {k}) {\n{lead}    {p}->{id}++;\n{lead}    {st}\n{lead}    {p}->{id} = {k};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "magic_guard_locked_update"
+  }
+}
