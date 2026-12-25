@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "else_arm_is_the_other_arms_tail",
+  "description": "`if (c) { A; X; return; } else { X; return; }`, where the else arm is only what the first arm ends with, as `if (c) { A; } X; return;`. m2c and the ladder rewrites copy a shared tail into both arms; GCC 2.7.2 loads and stores it twice there.",
+  "families": [
+    "else_arm_is_the_other_arms_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 706,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<cond>\\([^\\n]*\\)) \\{(?P<a>[^{}]*;)(?P<x>\\s*(?P<x1>[^\\s{};][^{};]*);\\s*(?P<exit>return[^;{}]*|break|continue|goto \\w+);)\\s*\\} else \\{\\s*(?P=x1);\\s*(?P=exit);\\s*\\}",
+      "replace": "{lead}if {cond} {{a}\n{lead}}\n{lead}{x1};\n{lead}{exit};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<cond>\\([^\\n]*\\)) \\{(?P<a>[^{}]*;)\\s*(?P<x1>[^\\s{};][^{};]*);\\s*\\} else \\{\\s*(?P=x1);\\s*\\}",
+      "replace": "{lead}if {cond} {{a}\n{lead}}\n{lead}{x1};"
+    }
+  ],
+  "children": {
+    "all": "else_arm_is_the_other_arms_tail"
+  }
+}
