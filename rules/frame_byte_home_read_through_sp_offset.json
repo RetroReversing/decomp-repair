@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "frame_byte_home_read_through_sp_offset",
+  "description": "A byte read or written through m2c's frame base at a counter plus a constant, `*(u8 *) ((s8 *) (sp + i) + 0x28)` or `M2C_FIELD((sp + i), u8 *, 0x28)`, where the function declares the byte array that lives at that offset under m2c's own name for it (`s8 sp28[4];`): the element `sp28[i]`, and the scratch `u8 sp[256];` that only stood for the frame goes once nothing else names it. m2c names a frame home by its offset, so `sp + 0x28` and `sp28` are one place; a draft that fills the home through a walker (`p = &sp28; *p = f(); p += 1;`) and reads it back in a later loop through the frame base keeps a 256-byte array the target's frame has no room for, and a typed rewrite of the first loop (`sp28[i] = f();`) leaves the read behind. Case: a 290-instruction N64 suspension update (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32) whose four hit bytes are stored in one loop and tested in the next: after typed_record_loops' child 2269 -> 1634, the frame 0x150 -> 0x58.",
+  "families": [
+    "frame_byte_home_read_through_sp_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<sp>sp)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\)\\s*\\+\\s*0[xX](?P<k>[0-9A-Fa-f]+)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sp",
+            "type": "(?:u8|s8|char|unsigned char) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:u8|s8|char|unsigned char|signed char)[ \\t]+sp{k}\\[\\w+\\];"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "sp{k}[{i}]",
+      "must_vanish": [
+        "sp"
+      ]
+    },
+    {
+      "match": "\\bM2C_FIELD\\(\\s*\\(?\\s*(?P<sp>sp)\\s*\\+\\s*(?P<i>@IDENT@)\\s*\\)?\\s*,\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\s*,\\s*0[xX](?P<k>[0-9A-Fa-f]+)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sp",
+            "type": "(?:u8|s8|char|unsigned char) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:u8|s8|char|unsigned char|signed char)[ \\t]+sp{k}\\[\\w+\\];"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "sp{k}[{i}]",
+      "must_vanish": [
+        "sp"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?:u8|s8|char|unsigned char)[ \\t]+sp\\[\\w+\\];[ \\t]*\\n",
+      "replace": "",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "frame_byte_home_read_through_sp_offset"
+  }
+}
