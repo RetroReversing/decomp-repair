@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_message_word_argument_narrow_cast_dropped",
+  "description": "The narrow cast m2c puts on a message call's third argument when `$a2` held a halfword earlier, `f(&Fmt, x, (u16) temp_a2_3);` for a word loaded with `lw $a2`: the argument without it, when the target never masks `$a2` in place. With the cast IDO keeps the word in another register and masks a copy. Case: a 479-instruction N64 level loader (ido-7.1 -O2 -mips2 -G 0 -non_shared), left out of its finished chain it costs 320.",
+  "families": [
+    "m2c_message_word_argument_narrow_cast_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<g>@IDENT@), (?P<x>[^,;{}\\n]+), \\([us](?:16|8)\\) (?P<t>temp_a2(?:_\\d+)?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[us]32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{t} = \\*\\([us]32 \\*\\)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^andi \\$a2, \\$a2, )[\\s\\S]*?^lw \\$a2, [\\s\\S]*^jal {f}$"
+        }
+      ],
+      "replace": "{l}{f}(&{g}, {x}, {t});"
+    }
+  ],
+  "children": {
+    "all": "m2c_message_word_argument_narrow_cast_dropped"
+  }
+}
