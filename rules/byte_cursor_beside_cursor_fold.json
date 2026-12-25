@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "id": "byte_cursor_beside_cursor_fold",
+  "description": "A second byte cursor started a few bytes into a first and stepped beside it, `q = p + 4; do { ... *(T **)q ... *(T **)(q + 0x98) ...; q += 0xA0; p += 0xA0; } while (...)`: its reads written from the first cursor (`*(T **)(p + 4)`, `*(T **)(p + 0x9C)`) and the second cursor gone, its start, its step and its declaration. The target walks one pointer; two cursors take two registers and two steps. The Rust families `cursor_lockstep_fold` and `lockstep_pointer_fold` give no child for byte cursors read through casts. The second site is the same with the first cursor stepped before the second. Case: an N64 routine's loop over 0xA0-byte records, 147 instructions (KMC GCC 2.7.2 -O2 -g): 925 -> 685 after `rules/local_array_pointer_alias_inline.json`.",
+  "families": [
+    "byte_cursor_beside_cursor_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){q}\\s*[^\\s;\\w]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{q}\\s*\\+=\\s*(?P<st>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<l2>[ \\t]*){p}\\s*\\+=\\s*(?P=st)\\s*;",
+          "replace": "{l2}{p} += {st};"
+        },
+        {
+          "region": "after",
+          "match": "\\(\\s*{q}\\s*\\+\\s*(?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)",
+          "replace": "({p} + {=o + k:x})",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){q}\\b(?!\\s*(?:=[^=]|\\+\\+|--|[-+*/|&^]=|<<=|>>=))",
+          "replace": "({p} + {k})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){q}\\s*[^\\s;\\w]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<l2>[ \\t]*){p}\\s*\\+=\\s*(?P<st>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n[ \\t]*{q}\\s*\\+=\\s*(?P=st)\\s*;",
+          "replace": "{l2}{p} += {st};"
+        },
+        {
+          "region": "after",
+          "match": "\\(\\s*{q}\\s*\\+\\s*(?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)",
+          "replace": "({p} + {=o + k:x})",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){q}\\b(?!\\s*(?:=[^=]|\\+\\+|--|[-+*/|&^]=|<<=|>>=))",
+          "replace": "({p} + {k})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "byte_cursor_beside_cursor_fold"
+  }
+}
