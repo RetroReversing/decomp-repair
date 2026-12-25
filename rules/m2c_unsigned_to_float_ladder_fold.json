@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unsigned_to_float_ladder_fold",
-  "description": "m2c's spelling of an unsigned integer converted to float, `v = (f32) x; if ((s32) x < 0) { v += 4294967296.0f; }` (IDO writes `mtc1; bgez; cvt.s.w` and adds 2^32 itself), written as the conversion it is, `v = (f32) (u32) x;`. Left spelled out, IDO adds a second ladder or drops the test. m2c_unsigned_float_scale_store folds the same ladder only inside its field store. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), both ladders at once: 77845 -> 68523.",
+  "description": "m2c's spelling of an unsigned integer converted to float, `v = (f32) x; if ((s32) x < 0) { v += 4294967296.0f; }` (IDO writes `mtc1; bgez; cvt.s.w` and adds 2^32 itself), written as the conversion it is, `v = (f32) (u32) x;`. Left spelled out, IDO adds a second ladder or drops the test. m2c_unsigned_float_scale_store folds the same ladder only inside its field store. Case: the m2c draft of an N64 profiler bar drawn as texture rectangles, 773 instructions (ido-5.3 -O2 -mips2 -G 0), both ladders at once: 77845 -> 68523. One assignment to another local may stand between the conversion and its test, where m2c wrote the next value the scheduler put there. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 10930 -> 8650.",
   "families": [
     "m2c_unsigned_to_float_ladder_fold"
   ],
@@ -20,6 +20,26 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(f32\\)\\s*(?P<x>@IDENT@)\\s*;\\s*if\\s*\\(\\s*\\(s32\\)\\s*(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}(?!\\s*else\\b)",
       "replace": "{lead}{v} = (f32) (u32) {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(f32\\)\\s*(?P<x>@IDENT@)\\s*;(?P<mid>\\n[ \\t]*(?P<o>@IDENT@) = [^;{}\\n]*;)\\s*if\\s*\\(\\s*\\(s32\\)\\s*(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*4294967296\\.0f?\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = (f32) (u32) {x};{mid}"
     }
   ],
   "children": {

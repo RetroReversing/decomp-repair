@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_member_indexed_entry_read_again",
+  "description": "A pointer table's entry picked by a record's member and read by the next two statements only, `t = T->e[p->k]; a = t->w; b = t->h;`, with the entry written out at each read, `a = T->e[p->k]->w; b = T->e[p->k]->h;`. IDO still loads it once, but as an unnamed value it is coloured after a and b (`lw $t0; lhu $a3; lhu $t1`) and not before them. field_pointer_local_read_again leaves this local alone when p is itself such a local, because the two edits overlap. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 25 -> 0.",
+  "families": [
+    "m2c_member_indexed_entry_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<e>(?:M2C_FIELD\\([^;\\n()]*\\)|@IDENT@(?:->@IDENT@)?)\\[[^;\\n=]*(?:->|M2C_FIELD\\()[^;\\n=]*\\]|\\*\\((?:s32|void \\*) ?\\*\\)\\([^;\\n=]* \\+ \\([^;\\n=]*(?:->|M2C_FIELD\\()[^;\\n=]* \\* 4\\)\\));[ \\t]*\\n(?=[ \\t]*@IDENT@ = [^;\\n]*\\b(?P=t)\\b[^;\\n]*;\\n[ \\t]*@IDENT@ = [^;\\n]*\\b(?P=t)\\b[^;\\n]*;\\n(?![\\s\\S]*\\b(?P=t)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_indexed_entry_read_again"
+  }
+}
