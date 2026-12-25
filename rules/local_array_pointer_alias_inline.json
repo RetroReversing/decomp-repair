@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "local_array_pointer_alias_inline",
+  "description": "A pointer local that only names a local array, `f32 *p; ... p = a;` with `f32 a[3];`, set once and then handed to calls: the array written at each use and the pointer gone (`f(p, b, k)` becomes `f(a, b, k)`). m2c writes such a local for an array address the target keeps in a call-saved register across a loop; the compiler hoists the array's address there by itself, and the extra local changes which register each address takes. No child while the pointer is assigned anywhere else. Case: three such locals above an N64 routine's loop, 147 instructions (KMC GCC 2.7.2 -O2 -g): 992 -> 925.",
+  "families": [
+    "local_array_pointer_alias_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "\\w+ \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}\\s*[^\\s;\\w]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){p}\\b(?!\\s*(?:=[^=]|\\+\\+|--|[-+*/|&^]=|<<=|>>=))",
+          "replace": "{a}"
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "local_array_pointer_alias_inline"
+  }
+}
