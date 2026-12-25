@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_element_webs_one_word_local",
+  "description": "The ids a function reads from halfword lists, one m2c local a loop named after the register they share (`u16 temp_a3; u16 temp_a3_2; .. temp_a3_11`, each set by `temp_a3_4 = M2C_FIELD(p, u16 **, K)[i];`), as one word local for all the loops, `s32 temp_a3;`. They have one register in the target because the source has one variable, and the target never masks it (`lhu` already clears the top half). Only a name whose value comes from a halfword list's element, and which is a `u16` in every loop. m2c_suffixed_webs_one_local takes word locals and leaves the first name apart. Case: a 479-instruction N64 level loader (ido-7.1 -O2 -mips2 -G 0 -non_shared), left out of its finished chain it costs 9188.",
+  "families": [
+    "m2c_halfword_element_webs_one_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*)u16 (?P<v>(?:temp|var)_(?P<r>a[0-3]|t[0-9]|v[01]|s[0-7]));(?=[\\s\\S]*^[ \\t]*(?P=v)(?:_\\d+)? = M2C_FIELD\\(@IDENT@, u16 \\*\\*, \\w+\\)\\[@IDENT@\\];)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\${r}, 0x0\\(|^or \\${r}, \\$\\w+, \\$zero$"
+        }
+      ],
+      "replace": "{h}s32 {v};"
+    },
+    {
+      "match": "^[ \\t]*u16 (?P<v>(?:temp|var)_(?P<r>a[0-3]|t[0-9]|v[01]|s[0-7]))_\\d+;[ \\t]*\\n(?=[\\s\\S]*^[ \\t]*(?P=v)(?:_\\d+)? = M2C_FIELD\\(@IDENT@, u16 \\*\\*, \\w+\\)\\[@IDENT@\\];)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*u16 {v};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<w>(?P<v>(?:temp|var)_(?P<r>a[0-3]|t[0-9]|v[01]|s[0-7]))_\\d+)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{v}(?:_\\d+)? = M2C_FIELD\\(\\w+, u16 \\*\\*, \\w+\\)\\[\\w+\\];"
+          }
+        }
+      ],
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_element_webs_one_word_local"
+  }
+}

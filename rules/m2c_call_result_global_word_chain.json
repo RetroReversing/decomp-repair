@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_call_result_global_word_chain",
+  "description": "A call's result that m2c names, stores to the first word of a global record and tests, `t = f(..); M2C_FIELD(&G, s32 *, 0) = t; if (t == 0) {`, as the chained assignment `t = G = f(..);` with the word stored by its own name. IDO -O2 then stores `$v0` before the branch and copies it to its saved register in the branch's slot (`sw $v0, 0($s6); bnez $v0; move $s4, $v0`), where two statements copy first. Only when G is declared a word and the target has those three instructions in a row. ido_call_result_stored_field_tested reads the field in the test instead. Case: a 479-instruction N64 level loader (ido-7.1 -O2 -mips2 -G 0 -non_shared), left out of its finished chain it costs 1075.",
+  "families": [
+    "m2c_call_result_global_word_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<c>@IDENT@\\([^;{}\\n]*\\));\\n[ \\t]*M2C_FIELD\\(&(?P<g>@IDENT@), [us]32 \\*, 0\\) = (?P=t);\\n(?=[ \\t]*if \\((?P=t) [!=]= (?:0|NULL)\\) \\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:M2C_UNK|[us]32)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$v0, 0x0\\(\\$\\w+\\)\\nbnez \\$v0, [^\\n]*\\nor \\$s\\d, \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{l}{t} = {g} = {c};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_result_global_word_chain"
+  }
+}

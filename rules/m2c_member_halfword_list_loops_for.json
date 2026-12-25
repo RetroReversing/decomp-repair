@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_member_halfword_list_loops_for",
+  "description": "m2c's draft of IDO -O2 loops over lists of halfword ids held as members (`{ u16 *data; u16 count; }`), the counter and the strength-reduced byte offset as two locals and the element read with a word type m2c guessed: `o = 0; if ((s32) M2C_FIELD(p, u16 *, 0x14) > 0) { do { id = *(s32 *)(M2C_FIELD(p, s32 *, 0x10) + o); ..; c += 1; o += 2; } while (c < (s32) M2C_FIELD(p, u16 *, 0x14)); c = 0; }`, with `o = 0;` above or inside the `if`. Every such loop in one child as `for (c = 0; c < M2C_FIELD(p, u16 *, 0x14); c++) { id = M2C_FIELD(p, u16 **, 0x10)[c]; .. }`; the zero for the next loop stays after it. The target reads the element with `lhu`. m2c_member_count_offset_beside_counter_for takes one loop a child, whatever its offset is used for, and wants no zero after the loop. Case: a 479-instruction N64 level loader with eleven of these loops (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), m2c's untouched draft to 0 by library steps alone; this step 24441 -> 17199, its first.",
+  "families": [
+    "m2c_member_halfword_list_loops_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:(?P<z>@IDENT@) = 0;\\n[ \\t]*)?if \\(\\(s32\\) (?P<n>M2C_FIELD\\((?P<p>@IDENT@), u16 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) > 0\\) \\{\\n(?:[ \\t]*(?P<y>@IDENT@) = 0;\\n)?[ \\t]*do \\{\\n(?P<i>[ \\t]*)(?P<d>@IDENT@) = \\*\\((?:s32|u16) \\*\\)\\(M2C_FIELD\\((?P=p), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P<o>@IDENT@)\\);\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<c>@IDENT@) \\+= 1;\\n[ \\t]*(?P=o) \\+= 2;\\n[ \\t]*\\} while \\((?P=c) < \\(s32\\) (?P=n)\\);\\n(?P<q>(?:[ \\t]*(?P=c) = 0;\\n)?)[ \\t]*\\}\\n",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "o",
+            "of": [
+              "z",
+              "y"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{o}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, (?P<s>\\$s\\d)\\nlhu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "o"
+      ],
+      "replace": "{l}for ({c} = 0; {c} < {n}; {c}++) {\n{i}{d} = M2C_FIELD({p}, u16 **, {k})[{c}];\n{b}{l}}\n{q}"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_halfword_list_loops_for"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_global_copy_before_loop_read_again_after",
+  "description": "A global read before a loop, kept in the frame, and read again after it for the same call, `f(start, G)`: m2c gives both reads one name because they share `$a1`, `t = G; c = 0; sp = t; .. f(sp, t);`, which says the call gets the old value twice. The target loads G a second time after the loop's calls (`lui $a1; lw $a1, %lo(G)($a1)` twice), so it is `sp = G; .. f(sp, G);` and the name goes. This changes what the draft computes, on the target's evidence. Case: a 479-instruction N64 level loader that records the heap range its textures took (ido-7.1 -O2 -mips2 -G 0 -non_shared), left out of its finished chain it costs 1168.",
+  "families": [
+    "m2c_global_copy_before_loop_read_again_after"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<g>@IDENT@);\\n(?P<m>(?:[ \\t]*@IDENT@ = 0;\\n)?)(?P<l>[ \\t]*)(?P<s>sp\\w+) = (?P=t);\\n(?=(?P<b>[\\s\\S]*?)^[ \\t]*@IDENT@\\((?P=s), (?P=t)\\);\\n(?![\\s\\S]*\\b(?P=t)\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{t}"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r), %lo\\({g}\\)\\((?P=r)\\)\\n[\\s\\S]*?^jal[\\s\\S]*?^lui (?P=r), %hi\\({g}\\)\\nlw (?P=r), %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{m}{l}{s} = {g};\n"
+    },
+    {
+      "match": "^(?P<k>[ \\t]*@IDENT@\\(@SAME:s@, )@SAME:t@\\);",
+      "replace": "{k}{same:g});"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_copy_before_loop_read_again_after"
+  }
+}
