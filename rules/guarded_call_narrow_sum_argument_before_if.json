@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "guarded_call_narrow_sum_argument_before_if",
+  "description": "An `if` whose first statement is a call passed a narrowed sum, `if (c) { f(p, (s16)(v + 0x60), ..); }`, where the target's branch has that `addiu $aN` in its delay slot and ours has the first argument's move there: the sum is a local set before the `if` (`x = v + 0x60; if (c) { f(p, x, ..); }`). Written in the arm, both compute in the arm's block, where the scheduler puts the plain move first and reorg takes it. SN GCC 2.8.1 (-G0 -mips3 -O2), a 112-instruction N64 cursor drawer: 60 -> 0; six spellings inside the arm all 60.",
+  "families": ["guarded_call_narrow_sum_argument_before_if"],
+  "archs": ["mips"],
+  "order": 75,
+  "gate": [{ "asm_has": ["addiu"] }],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\((?:(?![-+*/%&|^<>=!]=|\\+\\+|--)[^{};=]|[=!<>]=)+\\)[ \\t]*\\{\\s*@IDENT@[ \\t]*\\((?:[^;(){}=+]*,)?[ \\t]*)\\((?P<ty>s8|u8|s16|u16)\\)[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*(?P<op>[-+])[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)(?=[ \\t]*[,)])",
+      "replace": "{lead}narrow_sum_arg = {v} {op} {k};\n{lead}{head}narrow_sum_arg",
+      "declare": "{ty} narrow_sum_arg;",
+      "where": [
+        { "asm_matches": "^(?:beq|bne|beqz|bnez|blez|bgez|bltz|bgtz) [^\\n]*\\naddiu \\$a[0-3], \\$\\w+, -?(?:0x[0-9a-fA-F]+|\\d+)$" }
+      ]
+    }
+  ],
+  "children": { "all": "guarded_call_narrow_sum_argument_before_if" }
+}
