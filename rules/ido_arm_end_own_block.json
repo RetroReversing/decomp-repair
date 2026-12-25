@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_arm_end_own_block",
+  "description": "IDO -O2, a guarded arm that ends in another `if` and falls into code that reads the same parameter again: the target reloads the parameter at the arm's end, in a block of its own, and the guard's `beql` takes the read after the join into its delay slot (`beql $t1, $zero, .L2` / `lw $v0, 0x4($v1)` ... `.L1:` / `lw $v1, 0x1C0($sp)` / `.L2:` / `lw $v0, 0x4($v1)`), while ours joins both ends at one label and reloads after it. IDO 5.3's C front end numbers the inner `if`'s end and the arm's end as one label; the C++ front end keeps two, and so does an empty statement after the inner `if`. No instruction comes from it. Case: an N64 flight game's 738-instruction status display, IDO 5.3 -O2 -mips2: 400 -> 0 on its last step (the flag tests' delay slots follow too).",
+  "families": [
+    "ido_arm_end_own_block",
+    "ido_arm_end_own_block_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "beqzl",
+        "bnel",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<in>[ \\t]+)\\}[ \\t]*\\n(?P<out>[ \\t]+)\\}(?=[ \\t]*\\n[ \\t]*(?!else\\b|while\\b|\\}|case\\b|default\\b|return\\b)[^;{}\\n]*(?<![\\w.>])(?P<p>@IDENT@)(?:->|\\[|, ))",
+      "where": [
+        {
+          "asm_matches": "^b(?:eq|ne)z?l \\$\\w+, [^\\n]*\\n(?P<op>l\\w+) (?P<v>\\$\\w+), (?P<k>\\w+)\\((?P<b>\\$\\w+)\\)\\n[\\s\\S]*?^lw (?P=b), \\w+\\(\\$sp\\)\\n(?:[.\\w]+:\\n)?(?P=op) (?P=v), (?P=k)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{in}}\n{in}do { } while (0);\n{out}}"
+    }
+  ],
+  "children": {
+    "all": "ido_arm_end_own_block",
+    "each": {
+      "family": "ido_arm_end_own_block_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
