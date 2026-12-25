@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ido_literal_plus_product_staged_float",
+  "description": "A literal plus a product inside a call argument in a loop, `(119.0f + ((f32) (i - n) * 16.0f * K)) * s`, where the target adds with the literal's register first (`add.s $f8, $f4, $f16` with the product last): the product was staged in a float local, here one the draft already has and no loop uses. IDO -O2 puts a computed operand before a literal, and a local's value after it. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), the last step, 15 -> 0.",
+  "families": [
+    "ido_literal_plus_product_staged_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*f32 )(?P<n>temp_\\w+)(?=;[ \\t]*\\n[\\s\\S]*?\\b(?P=n) = )(?![\\s\\S]*\\b(?:do|for|while)\\b[\\s\\S]*\\b(?P=n)\\b)",
+      "replace": "{d}{n}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@\\([^;{}\\n]*\\()(?P<k>\\d+\\.\\d+f) \\+ \\((?P<e>\\(f32\\) [^;{}\\n]*? \\* (?:\\d+\\.\\d+f|D_\\w+))\\)(?P<r>\\)[^;{}\\n]*;)",
+      "replace": "{l}{same:n} = {e};\n{l}{p}{k} + {same:n}{r}",
+      "required": true,
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^mul\\.s (?P<v>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??add\\.s \\$\\w+, (?!(?P=v))\\$\\w+, (?P=v)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_literal_plus_product_staged_float"
+  }
+}

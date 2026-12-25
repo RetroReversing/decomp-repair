@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_passed_buffer_below_word_locals_sized",
+  "description": "A buffer m2c knows only by its address (`M2C_UNK spCC;`, only ever `&spCC`), given the size its slot has: from its offset up to the frame's top, less the one to eight word locals declared above it. IDO gives locals homes from the frame's top down in declaration order, registers included. For use after ido_sp_declaration_order, which puts the word locals above it. m2c_address_only_frame_slots_counter_between sizes a first buffer with nothing above it. Case: an N64 airspeed gauge's text buffer (ido-7.1 -O2 -mips2 -G 0 -non_shared), 734 -> 695, the frame then right.",
+  "families": [
+    "m2c_ido_passed_buffer_below_word_locals_sized"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 86,
+  "sites": [
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 1}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 8 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 2}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 12 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 3}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 16 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 4}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 20 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 5}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 24 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 6}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 28 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 7}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 32 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n[ \\t]*(?:s32|u32|f32|void \\*|[us]8 \\*|[us]16 \\*|[us]32 \\*|f32 \\*) ?\\w+;\\n)(?P<l>[ \\t]*)(?P<t>M2C_UNK) (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}{t} {v}[{=(fr - hex(h)) / 4 - 8}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) > 36 && (fr - hex(h)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "&(?P<at>@SAME:v@)\\b",
+      "replace": "{at}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_passed_buffer_below_word_locals_sized"
+  }
+}

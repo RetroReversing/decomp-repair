@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "void_result_subtracted_in_next_call",
-  "description": "A callee declared void whose result the target subtracts in the next call's arguments, `f(a); g(x, (K - unset_v0) >> 1, y);` (a text's width in a centring sum: `jal f; lw $a0; addiu $t3, $zero, 0x140; subu $a1, $t3, $v0`), with the call written where the draft reads the lost register, `g(x, (K - f(a)) >> 1, y);`, `f` declared `s32` and the local gone. void_result_next_call_argument assigns the local instead, covers only a call with no arguments and a shift or mask of `$v0`; under IDO -O2 the local kept above the others takes the frame's first home. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1727 -> 1583.",
+  "description": "A callee declared void whose result the target subtracts in the next call's arguments, `f(a); g(x, (K - unset_v0) >> 1, y);` (a text's width in a centring sum: `jal f; lw $a0; addiu $t3, $zero, 0x140; subu $a1, $t3, $v0`), with the call written where the draft reads the lost register, `g(x, (K - f(a)) >> 1, y);`, `f` declared `s32` and the local gone. void_result_next_call_argument assigns the local instead, covers only a call with no arguments and a shift or mask of `$v0`; under IDO -O2 the local kept above the others takes the frame's first home. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1727 -> 1583. The result converted to float in the next call's arguments, `g((f32) unset_v0 * k)` with `mtc1 $v0` right behind the call's slot, is the same. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 10880 -> 8997.",
   "families": [
     "void_result_subtracted_in_next_call"
   ],
@@ -18,10 +18,10 @@
   ],
   "sites": [
     {
-      "match": "^[ \\t]*(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\);[ \\t]*\\n(?P<next>[ \\t]*(?:@IDENT@ = )?@IDENT@\\((?:(?!\\bunset_v0\\b)[^;{}\\n])*- )(?P<u>unset_v0)\\b(?P<rest>(?:(?!\\bunset_v0\\b)[^;{}\\n])*\\);)",
+      "match": "^[ \\t]*(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\);[ \\t]*\\n(?P<next>[ \\t]*(?:@IDENT@ = )?@IDENT@\\((?:(?!\\bunset_v0\\b)[^;{}\\n])*(?:- |\\(f32\\) ))(?P<u>unset_v0)\\b(?P<rest>(?:(?!\\bunset_v0\\b)[^;{}\\n])*\\);)",
       "where": [
         {
-          "asm_matches": "^jal {f}\\n(?:nop|(?:lw|move|or|addiu) \\$a[0-3], .*)\\n(?:(?:addiu|lui|move) .*\\n)?subu \\$\\w+, \\$\\w+, \\$v0$"
+          "asm_matches": "^jal {f}\\n(?:nop|(?:lw|move|or|addiu) \\$a[0-3], .*)\\n(?:(?:(?:addiu|lui|move) .*\\n)?subu \\$\\w+, \\$\\w+, \\$v0|mtc1 \\$v0, \\$\\w+)$"
         }
       ],
       "replace": "{next}{f}({args}){rest}",
@@ -34,7 +34,7 @@
       "match": "^(?P<ind>[ \\t]*)void (?P<f>@IDENT@)\\((?P<args>[^;{}\\n()]*)\\);",
       "where": [
         {
-          "asm_matches": "^jal {f}\\n(?:nop|(?:lw|move|or|addiu) \\$a[0-3], .*)\\n(?:(?:addiu|lui|move) .*\\n)?subu \\$\\w+, \\$\\w+, \\$v0$"
+          "asm_matches": "^jal {f}\\n(?:nop|(?:lw|move|or|addiu) \\$a[0-3], .*)\\n(?:(?:(?:addiu|lui|move) .*\\n)?subu \\$\\w+, \\$\\w+, \\$v0|mtc1 \\$v0, \\$\\w+)$"
         }
       ],
       "replace": "{ind}s32 {f}({args});"

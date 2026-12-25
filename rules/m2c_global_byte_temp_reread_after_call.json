@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_global_byte_temp_reread_after_call",
+  "description": "A byte global read into a temporary that m2c tests before a call and again after it, `t = G; if ((t != K) && ..) { f(..); } .. if (t == K)`, where the target loads the global a second time behind the call: both tests read the global and the temporary goes. A step for late in a chain: on the case, an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1384 -> 734 once the calls and the matrix are right, but 8967 -> 9982 before that.",
+  "families": [
+    "m2c_global_byte_temp_reread_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>[A-Za-z_]\\w*);\\n(?P<a>[ \\t]*if \\(\\()(?P=t)(?P<b> (?:!=|==) \\w+\\) && [^;{}\\n]*\\{\\n[^;{}\\n]*\\([^;{}\\n]*\\);\\n[ \\t]*\\}\\n(?:(?!\\b(?P=t)\\b)[^{}])*?\\bif \\()(?P=t)(?P<c> (?:!=|==) \\w+\\))",
+      "replace": "{a}{g}{b}{g}{c}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)\\n(?:(?!\\njal)[^:])*\\njal \\w+\\n[^\\n]*\\nlui (?P=r), %hi\\({g}\\)\\nlbu (?P=r), %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_global_byte_temp_reread_after_call",
+    "require_all_sites": true
+  }
+}

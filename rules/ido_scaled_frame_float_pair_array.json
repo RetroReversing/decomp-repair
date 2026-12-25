@@ -1,36 +1,51 @@
 {
- "schema": 1,
- "id": "ido_scaled_frame_float_pair_array",
- "description": "Two float scalars side by side in the frame, both set at the top from a record's members and read again for as long as the function runs (`sp44 = p->w; sp40 = p->h; .. t = sp44 * 0.5f; .. / sp44`), written as the array of two they were: `f32 sp40[2]; sp40[1] = p->w; sp40[0] = p->h;`. IDO -O2 keeps an array's elements in the frame and reloads them after every store through a pointer, so a value made from one (`t = sp40[1] * 0.5f`) is a local with its own home; from scalars uopt shares the product as an unnamed value and gives a spill slot to every value it shares around it, which moves the frame. Case: the terrain grid lookup of m2c_masked_quotient_step_u16_local (ido-5.3 -O2 -mips2), 5338 -> 741.",
- "families": [
-  "ido_scaled_frame_float_pair_array"
- ],
- "archs": [
-  "mips"
- ],
- "order": 62,
- "gate": [
-  {
-   "asm_has": [
-    "swc1"
-   ]
+  "schema": 1,
+  "id": "ido_scaled_frame_float_pair_array",
+  "description": "Two float scalars side by side in the frame, both set at the top from a record's members and read again for as long as the function runs (`sp44 = p->w; sp40 = p->h; .. t = sp44 * 0.5f; .. / sp44`), written as the array of two they were: `f32 sp40[2]; sp40[1] = p->w; sp40[0] = p->h;`. IDO -O2 keeps an array's elements in the frame and reloads them after every store through a pointer, so a value made from one (`t = sp40[1] * 0.5f`) is a local with its own home; from scalars uopt shares the product as an unnamed value and gives a spill slot to every value it shares around it, which moves the frame. Case: the terrain grid lookup of m2c_masked_quotient_step_u16_local (ido-5.3 -O2 -mips2), 5338 -> 741. A second site takes the pair set just before a call and passed scaled to a later one, `spC0 = E; spBC = F; g(..); h(.., spBC * 0.125f, spC0 * 0.125f);`: uopt carries scalars past the call and recomputes them, elements stay in the frame. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 7343 -> 1089.",
+  "families": [
+    "ido_scaled_frame_float_pair_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?=f32 sp(?P<h>[0-9A-F]*)(?:4;\\n[ \\t]*f32 sp(?P=h)0;|8;\\n[ \\t]*f32 sp(?P=h)4;|C;\\n[ \\t]*f32 sp(?P=h)8;))f32 (?P<hi>\\w+);\\n[ \\t]*f32 (?P<lo>\\w+);\\n(?=[\\s\\S]*?^[ \\t]*(?P=hi) = [^;\\n]+;\\n[ \\t]*(?P=lo) = [^;\\n]+;\\n[\\s\\S]*?\\b(?P=hi) \\* [\\d.]+f;[\\s\\S]*?\\b(?P=lo) \\* [\\d.]+f;)(?![\\s\\S]*?&(?:(?P=hi)|(?P=lo))\\b)",
+      "replace": "{l}f32 {lo}[2];\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)f32 (?P<hi>sp(?P<hx>[0-9A-F]+));\\n[ \\t]*f32 (?P<lo>sp(?P<lx>[0-9A-F]+));\\n(?=[\\s\\S]*?^[ \\t]*(?P=hi) = [^;\\n]+;\\n[ \\t]*(?P=lo) = [^;\\n]+;\\n(?:[ \\t]*\\w+ = \\d+\\.\\d+f;\\n)?(?:[ \\t]*\\w+ = \\d+\\.\\d+f;\\n)?[ \\t]*\\w+\\([^;{}\\n]*\\);\\n[^{}]*?, (?P=lo) \\* [\\d.]+f, (?P=hi) \\* [\\d.]+f\\);)(?![\\s\\S]*?&(?:(?P=hi)|(?P=lo))\\b)",
+      "where": [
+        {
+          "number_holds": "hex(hx) - hex(lx) == 4"
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{hx}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{lx}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}f32 {lo}[2];\n"
+    },
+    {
+      "match": "\\b(?P<x>@SAME:hi@)\\b",
+      "replace": "{same:lo}[1]"
+    },
+    {
+      "match": "\\b(?P<x>@SAME:lo@)\\b(?!\\[)",
+      "replace": "{same:lo}[0]"
+    }
+  ],
+  "children": {
+    "all": "ido_scaled_frame_float_pair_array"
   }
- ],
- "sites": [
-  {
-   "match": "^(?P<l>[ \\t]*)(?=f32 sp(?P<h>[0-9A-F]*)(?:4;\\n[ \\t]*f32 sp(?P=h)0;|8;\\n[ \\t]*f32 sp(?P=h)4;|C;\\n[ \\t]*f32 sp(?P=h)8;))f32 (?P<hi>\\w+);\\n[ \\t]*f32 (?P<lo>\\w+);\\n(?=[\\s\\S]*?^[ \\t]*(?P=hi) = [^;\\n]+;\\n[ \\t]*(?P=lo) = [^;\\n]+;\\n[\\s\\S]*?\\b(?P=hi) \\* [\\d.]+f;[\\s\\S]*?\\b(?P=lo) \\* [\\d.]+f;)(?![\\s\\S]*?&(?:(?P=hi)|(?P=lo))\\b)",
-   "replace": "{l}f32 {lo}[2];\n"
-  },
-  {
-   "match": "\\b(?P<x>@SAME:hi@)\\b",
-   "replace": "{same:lo}[1]"
-  },
-  {
-   "match": "\\b(?P<x>@SAME:lo@)\\b(?!\\[)",
-   "replace": "{same:lo}[0]"
-  }
- ],
- "children": {
-  "all": "ido_scaled_frame_float_pair_array"
- }
 }

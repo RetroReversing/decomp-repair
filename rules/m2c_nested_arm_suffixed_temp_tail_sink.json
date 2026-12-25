@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_arm_suffixed_temp_tail_sink",
+  "description": "Two nested arms and an else arm that each end in the same five lines, which m2c writes out three times with the shared temporary numbered per arm (`temp_fv0 = E; a = K + temp_fv0; b = J + temp_fv0; f(..);`, then `temp_fv0_2`, `temp_fv0_3`): the compiler moved the start of the join into each arm. Written once after the `if`, with one temporary. nested_arm_triple_tail_sink wants the three tails textually equal, so the numbered temporary stops it. Case: an N64 flight game's airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 16850 -> 16015.",
+  "families": [
+    "m2c_nested_arm_suffixed_temp_tail_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^{}\\n]*)\\) \\{\\n(?P<h>(?:[ \\t]+[^;{}\\n]+;\\n)?)(?P<l2>[ \\t]+)if \\((?P<d>[^{}\\n]*)\\) \\{\\n(?P<p>[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??)[ \\t]*(?P<t0>(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P<x>temp_\\w+?) = (?P<e>[^;{}\\n]+;)\\n[ \\t]*(?P<a>\\w+ = [^;{}\\n]*?)\\b(?P=x);\\n[ \\t]*(?P<b>\\w+ = [^;{}\\n]*?)\\b(?P=x);\\n[ \\t]*(?P<z>\\w+\\([^;{}\\n]*\\);)\\n(?P=l2)\\} else \\{\\n(?P<q>[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??)[ \\t]*(?P=t0)\\n[ \\t]*(?P<u2>(?P=x)_\\d) = (?P=e)\\n[ \\t]*(?P=a)(?P=u2);\\n[ \\t]*(?P=b)(?P=u2);\\n[ \\t]*(?P=z)\\n(?P=l2)\\}\\n(?P=l)\\} else \\{\\n(?P<r>[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??(?:[ \\t]+(?!\\s|(?:return|goto|break|continue|if|else|do|for|while)\\b)[^;{}\\n]+;[ \\t]*\\n)??)[ \\t]*(?P=t0)\\n[ \\t]*(?P<u3>(?P=x)_\\d) = (?P=e)\\n[ \\t]*(?P=a)(?P=u3);\\n[ \\t]*(?P=b)(?P=u3);\\n[ \\t]*(?P=z)\\n(?P=l)\\}\\n",
+      "replace": "{l}if ({c}) {\n{h}{l2}if ({d}) {\n{p}{l2}} else {\n{q}{l2}}\n{l}} else {\n{r}{l}}\n{l}{t0}\n{l}{x} = {e}\n{l}{a}{x};\n{l}{b}{x};\n{l}{z}\n",
+      "drop_unused": [
+        "u2",
+        "u3"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_arm_suffixed_temp_tail_sink",
+    "require_all_sites": true
+  }
+}

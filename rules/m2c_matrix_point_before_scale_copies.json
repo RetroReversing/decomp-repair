@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_point_before_scale_copies",
+  "description": "A point worked out from a matrix whose two scales m2c copies to locals first, `s1 = m.m11; s0 = m.m00; t = E(m); x = t; .. x = t - K; .. f(.., x, (s32) (k * s1 + m.m31), ..)`: both coordinates written first and straight from the matrix, the two copies after them, and the step made on `x` in place. With the copies first uopt reads the copies in the sums; the target reads the matrix. Case: the same gauge, 9982 -> 9142.",
+  "families": [
+    "m2c_matrix_point_before_scale_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s1>\\w+) = (?P<m1>(?P<m>\\w+)\\.m\\d\\d);\\n[ \\t]*(?P<s0>\\w+) = (?P<m0>(?P=m)\\.m\\d\\d);\\n[ \\t]*(?P<t>\\w+) = (?P<ex>\\(s32\\) [^;{}\\n]*\\b(?P=m)\\.m\\d\\d[^;{}\\n]*);\\n[ \\t]*(?P<x>\\w+) = (?P=t);\\n(?P<mid>(?:(?!\\b(?P=t)\\b)[\\s\\S])*?)(?P=x) = (?P=t) (?P<op>[-+]) (?P<k>\\w+);\\n(?P<end>[ \\t]*\\}\\n[ \\t]*\\w+\\([^;{}\\n]*\\b(?P=x), )(?P<y0>\\(s32\\) \\([^;{}\\n]*)\\b(?P=s1)\\b(?P<y1>[^;{}\\n]*\\b(?P=m)\\.m\\d\\d\\))(?P<r>[,)][^;{}\\n]*;)",
+      "replace": "{l}{x} = {ex};\n{l}{t} = {y0}{m1}{y1};\n{l}{s1} = {m1};\n{l}{s0} = {m0};\n{mid}{x} {op}= {k};\n{end}{t}{r}",
+      "where": [
+        {
+          "asm_matches": "^or \\$a\\d, (?P<v>\\$v\\d), \\$zero\\n(?:(?!\\njal)[\\s\\S])*?\\naddiu \\$a\\d, (?P=v), -?{k}$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{s1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_point_before_scale_copies",
+    "require_all_sites": true
+  }
+}
