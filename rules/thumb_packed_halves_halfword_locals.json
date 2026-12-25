@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_packed_halves_halfword_locals",
+  "description": "Two word locals or-ed with sign-extended halfword constants and packed (`hi |= 0xFFFFF000; lo |= 0xFFFFF800; return (hi << 16) | (u16)lo;`) where the target loads those constants through a second register (`ldr r4, =0xFFFFF000; adds r2, r4, #0; orrs r0, r2`): agbcc copies a pooled constant that way only in halfword mode, so the halves are `u16` locals with the plain constants. The halves' leading (u32) casts go too: an unsigned expression makes the constant 0xF000 again (1000). old_agbcc -mthumb-interwork -O2, a 30-instruction branch encoder: 1390 -> 0.",
+  "families": [
+    "thumb_packed_halves_halfword_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u32 (?P<h>@IDENT@) = (?:\\(u32\\) ?)?(?P<eh>[^;{}]+);[ \\t]*\\n[ \\t]*u32 (?P<o>@IDENT@) = (?:\\(u32\\) ?)?(?P<eo>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=h) \\|= 0xFFFF(?P<ch>[0-9A-Fa-f]{4});[ \\t]*\\n[ \\t]*(?P=o) \\|= 0xFFFF(?P<co>[0-9A-Fa-f]{4});[ \\t]*\\n(?P<r>[ \\t]*return )(?:\\(s32\\) ?)?\\(\\((?P=h) << 16\\) \\| \\(u16\\) ?(?P=o)\\);",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<q>r[0-7]), [^\\n]*\\nadds r[0-7], (?P=q), #(?:0x)?0\\norrs "
+        }
+      ],
+      "replace": "{l}u16 {h} = 0x{ch} | ({eh});\n{l}u16 {o} = 0x{co} | ({eo});\n\n{r}({h} << 16) | {o};"
+    }
+  ],
+  "children": {
+    "all": "thumb_packed_halves_halfword_locals"
+  }
+}
