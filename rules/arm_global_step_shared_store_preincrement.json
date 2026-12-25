@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "arm_global_step_shared_store_preincrement",
+  "description": "A global stepped by one in both arms of an `if` through m2c's local, read once in each arm and stored once behind them (`if (c) { v = G + 1; t = (v & 1) + A; } else { v = G + 1; t = (v & 1) + B; } G = v;`, the store bare or in a fence), as the pre-increment in each arm: `t = (++G & 1) + A;` and `t = (++G & 1) + B;`, the local gone. GCC's jump pass merges the two stores into the target's one `sw`; with the local, a value crossing the join, the sum and its masked copy have each other's registers. Taken only for a signed word global and local with the local dead after the store, when each arm's statement has no call, short circuit or other mention of either, and the target loads G twice and stores it once behind. Case: a 26-instruction N64 sound picker, KMC GCC 2.7.2 -O2 -g -mips3, 35 -> 0 in one child.",
+  "families": [
+    "arm_global_step_shared_store_preincrement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<if>if \\([^;{}\\n]+\\)) \\{\\n(?P<j>[ \\t]*)(?P<v>@IDENT@) = (?P<g>@IDENT@) \\+ 1;\\n[ \\t]*(?P<a>@IDENT@ = (?:(?!->|\\+\\+|--|&&|\\|\\||\\w ?\\(|\\b(?P=v)\\b|\\b(?P=g)\\b)[\\w \\t()&|+\\-<>^~%])*?)(?<!&)(?<!& )(?<!\\))(?<!\\) )(?P=v)\\b(?P<b>(?:(?!->|\\+\\+|--|&&|\\|\\||\\w ?\\(|\\b(?P=v)\\b|\\b(?P=g)\\b)[\\w \\t()&|+\\-<>^~%])*;)\\n(?P<mid>[ \\t]*\\} else \\{\\n)[ \\t]*(?P=v) = (?P=g) \\+ 1;\\n[ \\t]*(?P<c>@IDENT@ = (?:(?!->|\\+\\+|--|&&|\\|\\||\\w ?\\(|\\b(?P=v)\\b|\\b(?P=g)\\b)[\\w \\t()&|+\\-<>^~%])*?)(?<!&)(?<!& )(?<!\\))(?<!\\) )(?P=v)\\b(?P<d>(?:(?!->|\\+\\+|--|&&|\\|\\||\\w ?\\(|\\b(?P=v)\\b|\\b(?P=g)\\b)[\\w \\t()&|+\\-<>^~%])*;)\\n(?P<end>[ \\t]*\\})\\n[ \\t]*(?:(?P=g) = (?P=v);|do \\{\\s*(?P=g) = (?P=v);\\s*\\} while \\(0\\);|\\{\\s*(?P=g) = (?P=v);\\s*\\})",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|int|signed int|long)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|int|signed int|long)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\naddiu (?P<r>\\$\\w+), (?P=x), (?:0x)?1\\n[\\s\\S]*?^lw (?P<y>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\naddiu (?P=r), (?P=y), (?:0x)?1\\n[\\s\\S]*?^sw (?P=r), %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{i}{if} {\n{j}{a}++{g}{b}\n{mid}{j}{c}++{g}{d}\n{end}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_global_step_shared_store_preincrement"
+  }
+}
