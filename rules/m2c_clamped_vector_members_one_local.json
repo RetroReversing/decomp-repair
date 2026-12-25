@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_clamped_vector_members_one_local",
+  "description": "Three members clamped in a row, each read by m2c into a temporary of its own (`t1 = p->x; .. if (hi < t1) ..  t2 = p->y; ..  t3 = p->z; ..`): the first two reads are one local, set again, and the last member is tested where it is (the value the code after it still uses). m2c also puts the first read above the statement before the clamps, where the scheduler left the load; it goes back to its clamp. Runs after m2c_lower_clamp_limit_in_place. Case: a 247-instruction N64 drifting effect update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4728 -> 483. One local for the first two is what puts the second member in $f2 and its limit in $f0, as the target has them; read in place all three, the function stays 5 register rows off (25).",
+  "families": [
+    "m2c_clamped_vector_members_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<r>[ \\t]*(?P<t>temp_\\w+) = (?P<m1>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n)(?P<s>(?:[ \\t]*[^;{}\\n]+;\\n)?)(?P<pa>[ \\t]*if \\((?P<px>@IDENT@) < )(?P=t)(?P<pb>\\) \\{\\n[ \\t]*(?P=m1) = (?P=px);\\n(?:[ \\t]*@IDENT@ = (?:\\d+\\.\\d+f|D_\\w+);\\n)?[ \\t]*\\} else (?:\\{\\n(?:[ \\t]*@IDENT@ = (?:\\d+\\.\\d+f|D_\\w+);\\n)?[ \\t]*)?if \\()(?P=t)(?P<pc> < [^;{}\\n]+\\) \\{\\n[ \\t]*(?P=m1) = [^;{}\\n]+;\\n[ \\t]*\\}\\n(?:[ \\t]*\\}\\n)?)(?P<l>[ \\t]*)(?P<u>temp_\\w+) = (?P<m2>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n(?P<qa>[ \\t]*if \\((?P<qx>@IDENT@) < )(?P=u)(?P<qb>\\) \\{\\n[ \\t]*(?P=m2) = (?P=qx);\\n(?:[ \\t]*@IDENT@ = (?:\\d+\\.\\d+f|D_\\w+);\\n)?[ \\t]*\\} else (?:\\{\\n(?:[ \\t]*@IDENT@ = (?:\\d+\\.\\d+f|D_\\w+);\\n)?[ \\t]*)?if \\()(?P=u)(?P<qc> < [^;{}\\n]+\\) \\{\\n[ \\t]*(?P=m2) = [^;{}\\n]+;\\n[ \\t]*\\}\\n(?:[ \\t]*\\}\\n)?)[ \\t]*(?P<w>temp_\\w+) = (?P<m3>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n(?P<ra>[ \\t]*if \\((?P<rx>@IDENT@) < )(?P=w)(?P<rb>\\) \\{\\n[ \\t]*(?P=m3) = (?P=rx);\\n(?:[ \\t]*@IDENT@ = (?:\\d+\\.\\d+f|D_\\w+);\\n)?[ \\t]*\\} else (?:\\{\\n(?:[ \\t]*@IDENT@ = (?:\\d+\\.\\d+f|D_\\w+);\\n)?[ \\t]*)?if \\()(?P=w)(?P<rc> < [^;{}\\n]+\\) \\{\\n[ \\t]*(?P=m3) = [^;{}\\n]+;\\n[ \\t]*\\}\\n(?:[ \\t]*\\}\\n)?)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "u",
+              "w"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{s}{r}{pa}{t}{pb}{t}{pc}{l}{t} = {m2};\n{qa}{t}{qb}{t}{qc}{ra}{m3}{rb}{m3}{rc}",
+      "drop_unused": [
+        "u",
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_clamped_vector_members_one_local"
+  }
+}

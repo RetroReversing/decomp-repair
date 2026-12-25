@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_lower_clamp_limit_in_place",
+  "description": "A member or local held between two limits as m2c drafts it, `if (hi < v) { M = hi; } else { t = E; if (v < t) { M = t; } }`: the lower limit was never named, and the second test is an `else if` (`else if (v < E) { M = E; }`). IDO keeps the repeated expression in one register either way, but under NCC a block after the `else` changes the allocation of the whole function (4247 against 4 for the same statements), and the name takes a register the value should have. A local set to one constant in both arms (m2c's two copies of one literal) stays where it is, with the limit written out behind it. Case: a 247-instruction N64 drifting effect update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4896 -> 4728, then 483 with m2c_clamped_vector_members_one_local. Two more matched functions of the game write their clamps this way; as a single step from their raw drafts it did not lower the one that compiles (35025 -> 35305).",
+  "families": [
+    "m2c_lower_clamp_limit_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>(?P<i>[ \\t]*)if \\((?P<a>@IDENT@) < (?P<t>@IDENT@)\\) \\{\\n[ \\t]*(?P<m>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) = (?P=a);\\n[ \\t]*\\} else )\\{\\n[ \\t]*(?P<u>temp_\\w+) = (?P<e>[^;=\\n]+);\\n[ \\t]*if \\((?P=t) < (?P=u)\\) \\{\\n[ \\t]*(?P=m) = (?P=u);\\n[ \\t]*\\}\\n[ \\t]*\\}",
+      "replace": "{h}if ({t} < {e}) {\n{i}    {m} = {e};\n{i}}",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<h>(?P<i>[ \\t]*)if \\((?P<a>@IDENT@) < (?P<t>@IDENT@)\\) \\{\\n[ \\t]*(?P<m>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) = (?P=a);\\n[ \\t]*(?P<v>@IDENT@) = (?:\\d+\\.\\d+f|D_\\w+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?:\\d+\\.\\d+f|D_\\w+);\\n)[ \\t]*(?P<u>temp_\\w+) = (?P<e>[^;=\\n]+);\\n(?P<j>[ \\t]*if \\((?P=t) < )(?P=u)(?P<k>\\) \\{\\n[ \\t]*(?P=m) = )(?P=u);",
+      "replace": "{h}{j}{e}{k}{e};",
+      "drop_unused": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_lower_clamp_limit_in_place"
+  }
+}
