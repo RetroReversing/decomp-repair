@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_float_member_pair_sum_exchanged",
-  "description": "Two float members of one record added in an argument, `M2C_FIELD(p, f32 *, A) + M2C_FIELD(p, f32 *, B)`, the other way round, where the target loads A, then B and adds them in that order: IDO -O2 loads the second operand first for these pointer-arithmetic reads (a record's members load as written). Judge score 20 -> 0 as the last step. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "description": "Two float members of one record added in an argument, `M2C_FIELD(p, f32 *, A) + M2C_FIELD(p, f32 *, B)`, the other way round, where the target loads A, then B and adds them in that order: IDO -O2 loads the second operand first for these pointer-arithmetic reads (a record's members load as written). Judge score 20 -> 0 as the last step. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction. The second place is the sum a constant is divided by, `K / (M2C_FIELD(p, f32 *, B) + M2C_FIELD(p, f32 *, A))` (gSPPerspNormalize's scale, near plus far), where the target loads A, then B and adds B to A: exchanged, IDO loads them in that order. Case: a 427-instruction N64 view drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its draft's way to 0.",
   "families": [
     "ido_float_member_pair_sum_exchanged"
   ],
@@ -22,6 +22,15 @@
       "where": [
         {
           "asm_matches": "^lwc1 \\$(?P<u>f\\w+), {a}\\((?P<s>\\$\\w+)\\)\\nlwc1 \\$(?P<w>f\\w+), {b}\\((?P=s)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?add\\.s \\$\\w+, \\$(?P=u), \\$(?P=w)$"
+        }
+      ],
+      "replace": "{y} + {x}"
+    },
+    {
+      "match": "(?<=/ \\()(?P<x>M2C_FIELD\\((?P<p>\\w+), f32 \\*, (?P<a>0x[0-9A-F]+)\\)) \\+ (?P<y>M2C_FIELD\\((?P=p), f32 \\*, (?P<b>0x[0-9A-F]+)\\))(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$(?P<u>f\\w+), {b}\\((?P<s>\\$\\w+)\\)\\nlwc1 \\$(?P<w>f\\w+), {a}\\((?P=s)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?add\\.s \\$\\w+, \\$(?P=w), \\$(?P=u)$"
         }
       ],
       "replace": "{y} + {x}"

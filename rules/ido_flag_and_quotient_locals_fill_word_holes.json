@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "ido_flag_and_quotient_locals_fill_word_holes",
+  "description": "The declaration order of three locals that never reach the frame: the saved-register pointer m2c names `temp_sN`, a word flag set to 1 or 0 in two arms, and a float quotient. IDO -O2 gives every declared local a word, in declaration order, so the flag goes into the one-word hole between the pointer slot and the first float slot (`void *spA0; f32 sp98;`), the quotient into the one between the last float slot and the first word slot (`f32 sp80; s32 sp78;`), and the pointer above them all. Only where both holes are exactly one word; ido_sp_declaration_order orders only the names that carry an offset. Stack rows only, so it runs last, after the draft's unread temporaries are gone (m2c_unread_scalars_drop_all). Case: a 427-instruction N64 view drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the last steps from its draft to 0.",
+  "families": [
+    "ido_flag_and_quotient_locals_fill_word_holes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<v>var_v\\d) = 1;(?=\\s*\\}\\s*else \\{\\s*(?P=v) = 0;)",
+      "replace": "{v} = 1;",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "\\b(?P<q>temp_f\\w+)(?= = [^;{}\\n]* / \\([^;{}\\n]*\\);)",
+      "replace": "{q}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:v@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:q@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*u8 \\*(?P<b>temp_s\\d);[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>void \\*sp(?P<x>[0-9A-F]+);)[ \\t]*\\n(?=[ \\t]*f32 sp(?P<y>[0-9A-F]+);)",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(y) == 8"
+        }
+      ],
+      "replace": "{l}u8 *{same:b};\n{l}{m}\n{l}s32 {same:v};\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>f32 sp(?P<z>[0-9A-F]+);)[ \\t]*\\n(?=[ \\t]*s32 sp(?P<w>[0-9A-F]+);)",
+      "where": [
+        {
+          "number_holds": "hex(z) - hex(w) == 8"
+        }
+      ],
+      "replace": "{l}{m}\n{l}f32 {same:q};\n",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_flag_and_quotient_locals_fill_word_holes"
+  }
+}
