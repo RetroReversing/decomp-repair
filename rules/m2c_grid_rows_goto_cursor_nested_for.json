@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_grid_rows_goto_cursor_nested_for",
+  "description": "A second pass over a typed frame grid that m2c still walks with a cursor, `rp = &G[0][0].x; bp = arg0; do { k = 0; cur = rp; loop: .. M2C_FIELD(cur, ..) .. M2C_FIELD(bp, ..) .. k += 0xC; cur += 0xC; if (k != 0x6C) goto loop; rp += 0x78; bp += 1; } while (rp != &G[n][0].x);`, as `for (row) for (col)` over the counters an earlier nested for of the function already has, each field read from `&G[row][col]` and each per-row byte from `arg0 + row`. m2c's cursor steps count bytes on a float pointer, so its loop is wrong as well as different. Case: a 570-instruction N64 shock-ring drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), after m2c_ring_rows_two_tables_unrolled_for: 15071 -> 14812, and ido_record_grid_store_own_base then 14812 -> 468.",
+  "families": [
+    "m2c_grid_rows_goto_cursor_nested_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<all>for \\((?P<i>@IDENT@) = 0; [^;{}]*; (?P=i)\\+\\+\\) \\{[^{}]*for \\((?P<j>@IDENT@) = 0; [^;{}]*; (?P=j)\\+\\+\\))",
+      "present": true,
+      "required": true,
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<in>[ \\t]*)(?P<k>@IDENT@) \\+= (?P<st>0x[0-9A-Fa-f]+);\\n\\s*(?P<cur>@IDENT@) \\+= (?P=st);\\n\\s*if \\((?P=k) != (?P<end>0x[0-9A-Fa-f]+)\\) \\{\\s*goto (?P<lab>@IDENT@);\\s*\\}\\n\\s*(?P<rp>@IDENT@) \\+= 0x[0-9A-Fa-f]+;\\n\\s*(?P<bp>@IDENT@) \\+= 1;\\n(?P<out>[ \\t]*)\\} while \\((?P=rp) != &(?P<g>@IDENT@)\\[(?P<rows>[^\\]\\n]+)\\]\\[0\\]\\.\\w+\\);",
+      "required": true,
+      "replace": "{out}    }\n{out}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:rp@ = &@SAME:g@\\[0\\]\\[0\\]\\.\\w+;\\n\\s*@SAME:bp@ = (?P<src>@IDENT@);\\n(?P<mid>[^{}]*?)[ \\t]*do \\{\\n\\s*@SAME:k@ = 0;\\n\\s*@SAME:cur@ = @SAME:rp@;\\n[ \\t]*@SAME:lab@:\\n",
+      "required": true,
+      "replace": "{mid}{lead}for ({same:i} = 0; {same:i} < {same:rows}; {same:i}++) {\n{lead}    for ({same:j} = 0; {same:j} < {same:end} / {same:st}; {same:j}++) {\n"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:cur@,",
+      "required": true,
+      "replace": "M2C_FIELD(&{same:g}[{same:i}][{same:j}],"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:bp@,",
+      "replace": "M2C_FIELD(({same:src} + {same:i}),"
+    }
+  ],
+  "children": {
+    "all": "m2c_grid_rows_goto_cursor_nested_for"
+  }
+}
