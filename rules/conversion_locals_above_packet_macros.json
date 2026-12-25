@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "conversion_locals_above_packet_macros",
+  "description": "Integer locals computed after a run of display-list macros, `cur = *gfxp; gDPPipeSync(cur++); gDPLoadTextureTile_4b(cur++, ...); w = width * sx; h = height * sy; dsdx = (f32) width / w * 1024.0;`, set before the cursor is read, `w = ...; h = ...; dsdx = ...; cur = *gfxp; gDP...`. A draft follows the target's instruction order, where GCC sank the float conversions below the packet stores it could schedule first; the source computed its sizes and steps at the head, and with them there the compiler keeps the converted values in the registers the later rectangle macros read, instead of spilling round the packets. Only the plain assignments directly after the macro run are moved, all of them together (one to six; a longer run is left alone), and only when none mentions the cursor or the pointer it was read from; the first must be an integer local. Proposes only: a macro argument that reads one of the moved locals would see its new value, the judge decides. Case: a 316-instruction N64 scaled sprite drawer (gcc-2.7.2-kmc -O2 -g), from the macro form with the four conversions after the texture load: 1080 -> 0 in this one child. A sibling report (a 404-instruction scaled CI8 rectangle, same compiler) measured 4580 with the conversions after the packets and 320 with them at the head.",
+  "families": [
+    "conversion_locals_above_packet_macros"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cur>@IDENT@) = \\*(?P<p>@IDENT@);[ \\t]*\\n(?P<run>[ \\t]*g[SD]P\\w+\\((?P=cur)\\+\\+[^={}]*?\\);[ \\t]*\\n)(?P<conv>[ \\t]*(?P<v>@IDENT@) = [^;=\\n]+;[ \\t]*\\n(?:[ \\t]*@IDENT@ = [^;=\\n]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;=\\n]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;=\\n]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;=\\n]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;=\\n]+;[ \\t]*\\n)?)(?![ \\t]*@IDENT@ = [^;=\\n]+;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "conv",
+            "word": "{cur}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "conv",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{conv}{lead}{cur} = *{p};\n{run}"
+    }
+  ],
+  "children": {
+    "all": "conversion_locals_above_packet_macros"
+  }
+}
