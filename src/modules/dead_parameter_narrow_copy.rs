@@ -46,7 +46,7 @@ pub fn variants(source: &[char], name: &[char], arch: &str) -> Vec<(Text, Text)>
             }
             let read = re(&format!(r"(?<![\w.>]){parameter}\b"));
             // through its address the parameter is read where its name is not
-            let addressed = !re(&format!(r"(?<!&)&\s*{parameter}\b")).find_all(&body[..first]).is_empty();
+            let addressed = !re(&format!(r"(?&)\s*{parameter}\b")).find_all(&body[..first]).is_empty();
             if addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
