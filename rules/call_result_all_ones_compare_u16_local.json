@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "call_result_all_ones_compare_u16_local",
+  "description": "A call's word result held in a word local, tested against 0xFFFF and then stored or used: `u32 v; v = f(..); if (v == 0xFFFF) { .. } .. *p = v;`, with the local declared `u16`. The target masks the result twice, once for the compare and once for the value it keeps (`andi $t6, $v0, 0xffff; bne $s6, $t6; andi $v1, $v0, 0xffff`), which is IDO -O2 narrowing the assignment's value and the assigned local each on its own; a word local gives no `andi` and a plain `move $v1, $v0`. The callee returns an index, or 0xFFFF for none, declared as a word. Offered when the local is set once, by that call. Case: a 240-instruction N64 segment query over entity records (ido-5.3 -O2 -mips2 -G 0 -non_shared): 1443 -> 533 once the record loop is the `for` with its guards as `continue` (halfword_masked_do_while_guards_continue_for), worse before it (2270 -> 2664).",
+  "families": [
+    "call_result_all_ones_compare_u16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:u32|s32|int|unsigned int)(?P<sp>[ \\t]+)(?P<v>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=v) = @IDENT@\\([^;{}]*\\);\\s*if \\(\\(?(?P=v) [!=]= 0x[fF]{4}\\)?\\))(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:[-+*/|&^]|<<|>>)?= ?(?!=)[\\s\\S]*(?<![\\w.>])(?P=v) ?(?:[-+*/|&^]|<<|>>)?= ?(?!=))(?![\\s\\S]*(?:&|\\+\\+|--)(?P=v)\\b)(?![\\s\\S]*(?<![\\w.>])(?P=v)(?:\\+\\+|--))",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<t>\\$\\w+), \\$v0, 0x[fF]{4}\\n(?:bne|beq|bnel|beql) [^\\n]*(?P=t)\\b[^\\n]*\\nandi \\$\\w+, \\$v0, 0x[fF]{4}$"
+        }
+      ],
+      "replace": "{ind}u16{sp}{v};"
+    }
+  ],
+  "children": {
+    "all": "call_result_all_ones_compare_u16_local"
+  }
+}

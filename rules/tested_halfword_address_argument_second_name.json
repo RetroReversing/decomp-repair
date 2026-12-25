@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "tested_halfword_address_argument_second_name",
+  "description": "A halfword global tested as a bound and its address passed by the call the test guards, `if (n >= G) { check(n, \"..\", &G); .. }` (a table's capacity and its overflow report), with the argument written as the address's other name, `&D_xxxxxxxx`, which the judge resolves to the same address. The target builds the address apart for the read and for the argument (`lui $t1; lhu $t1, %lo(G)($t1); .. lui $a2; .. addiu $a2, $a2, %lo(G)`); with one name in a loop IDO -O2 counts two uses of `&G` and hoists it into a saved register, which pushes another global's address back into the loop. The counters are probably members of one record of limits, whose member reads and member addresses are different expressions; a one-member record, an array, `volatile` and an integer cast all stayed hoisted (1350 each). The code-address and difference counterparts are code_address_second_name and data_difference_second_name. Case: a 240-instruction N64 segment query over entity records (ido-5.3 -O2 -mips2 -G 0 -non_shared), 1350 -> 0.",
+  "families": [
+    "tested_halfword_address_argument_second_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<keep>\\bif \\(+[^;{}\\n]*(?:<|>)=? ?\\(?(?:\\((?:s32|int)\\) ?)?(?P<g>@IDENT@)\\)+ \\{\\s*(?:@IDENT@ = )?@IDENT@\\([^;{}]*, ?)&(?P=g)(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\((?P<a>D_[0-9A-Fa-f]{8})\\)\\((?P=r)\\)\\n(?:(?!^jal )[\\s\\S])*?^lui (?P<q>\\$a\\d), %hi\\((?P=a)\\)\\n[\\s\\S]*?^addiu (?P=q), (?P=q), %lo\\((?P=a)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{keep}&{asm:a}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:a}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern u16 {asm:a};\n"
+  },
+  "children": {
+    "all": "tested_halfword_address_argument_second_name"
+  }
+}
