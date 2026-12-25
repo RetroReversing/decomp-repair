@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_address_word_parameter_pointer",
+  "description": "A frame block passed by address to one call and as a word to the next, `f(&spC8, ..); g((s32) &spC8);` under `void g(s32);`: g's parameter is a pointer. IDO -O2 does not share the address with its conversion to a word, so in a loop only one of the two is kept in a saved register (`addiu $s3, $sp, K` inside the loop beside `addiu $a0, $sp, K`), where the target sets one register above the loop and moves it into `$a0` for both calls. The cast and the prototype change in one child. Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), from m2c's draft: 2377 -> 1883; left out of the finished chain it costs 500.",
+  "families": [
+    "m2c_frame_address_word_parameter_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<g>@IDENT@)\\(\\(s32\\) (?P<a>&sp[0-9A-F]+)\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\({a}[,)]"
+          }
+        },
+        {
+          "asm_matches": "^jal {g}\\n(?:or|move) \\$a0, \\$s\\d(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{g}({a})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|M2C_UNK)[ \\t]+)@SAME:g@\\(s32\\)",
+      "companion": true,
+      "replace": "{h}{same:g}(void *)"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_address_word_parameter_pointer"
+  }
+}

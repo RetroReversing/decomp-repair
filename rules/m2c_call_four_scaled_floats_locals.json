@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_call_four_scaled_floats_locals",
+  "description": "Four members scaled by one float and passed in a row, `f(&m, P->a * s, P->b * s, P->c * s, P->d * s, n, z);` (a view volume's four edges scaled to a new near plane), with the products in float locals set before the call, the fourth, which goes on the stack, before the third. IDO -O2 keeps three of the products in registers of its own (`mul.s $fv1; mul.s $fa0; mul.s $fa1`, then `mfc1`) and the target loads the fourth member before the third (`lwc1 $ft3, 0x12C($s2); lwc1 $ft5, 0x128($s2)`); as arguments every product takes a temporary and the stack store waits for the call's slot. Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), from m2c's draft: 1903 -> 818; left out of the finished chain it costs 1088.",
+  "families": [
+    "m2c_call_four_scaled_floats_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<m>&sp[0-9A-F]+), (?P<a>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<ka>0x[0-9A-F]+)\\) \\* (?P<s>@IDENT@)), (?P<b>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<kb>0x[0-9A-F]+)\\) \\* (?P=s)), (?P<c>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<kc>0x[0-9A-F]+)\\) \\* (?P=s)), (?P<d>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<kd>0x[0-9A-F]+)\\) \\* (?P=s)), ",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, {kd}\\(\\$\\w+\\)\\nlwc1 \\$\\w+, {kc}\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare": "f32 scaled_{ka}, scaled_{kb}, scaled_{kc}, scaled_{kd};",
+      "replace": "{l}scaled_{ka} = {a};\n{l}scaled_{kb} = {b};\n{l}scaled_{kd} = {d};\n{l}scaled_{kc} = {c};\n{l}{f}({m}, scaled_{ka}, scaled_{kb}, scaled_{kc}, scaled_{kd}, "
+    }
+  ],
+  "children": {
+    "all": "m2c_call_four_scaled_floats_locals"
+  }
+}

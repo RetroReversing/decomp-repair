@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_byte_result_copy_parameter_u8",
+  "description": "m2c's word copy of a call's byte result, `t = v & 0xFF;` with `u8 v`, passed as the third argument of one or two callees declared with `s32` there: the target masks the result straight into that argument's register, `andi $a2, $v0, 0xFF`, so the callees take a `u8` and the byte itself is passed. The copy goes and both prototypes change in one child (m2c_byte_parameter_mask_copy_inline drops the copy alone; under the word prototypes the argument then keeps a register of its own). Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), from m2c's draft: 3092 -> 2377; left out of the finished chain it costs 653.",
+  "families": [
+    "m2c_masked_byte_result_copy_parameter_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<v>@IDENT@) & 0xFF;\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$a2, \\$v0, 0xFF$"
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "v"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)(?=\\(@IDENT@, @IDENT@, @SAME:t@[,)])(?=[\\s\\S]*\\(@IDENT@, @IDENT@, @SAME:t@[,)][\\s\\S]*\\(@IDENT@, @IDENT@, @SAME:t@[,)])",
+      "present": true,
+      "replace": "{f}"
+    },
+    {
+      "match": "\\b(?P<g>@IDENT@)(?=\\(@IDENT@, @IDENT@, @SAME:t@[,)])(?![\\s\\S]*\\(@IDENT@, @IDENT@, @SAME:t@[,)][\\s\\S]*\\(@IDENT@, @IDENT@, @SAME:t@[,)])",
+      "present": true,
+      "replace": "{g}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|M2C_UNK)[ \\t]+)@SAME:f@\\((?P<a>[^(),;]*,[^(),;]*,[ \\t]*)s32(?=[,)])",
+      "companion": true,
+      "replace": "{h}{same:f}({a}u8"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|M2C_UNK)[ \\t]+)@SAME:g@\\((?P<a>[^(),;]*,[^(),;]*,[ \\t]*)s32(?=[,)])",
+      "companion": true,
+      "replace": "{h}{same:g}({a}u8"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_byte_result_copy_parameter_u8"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_address_only_frame_matrix_slots",
-  "description": "The scalars m2c declares for 4x4 matrices of the frame it only sees by address (`M2C_UNK sp158; f32 sp118;`, nothing but `&sp158` in the body), each written as `f32 sp158[16];` when its slot is exactly 0x40 bytes: up to the named slot declared above it, or for the highest one up to the frame's top, which the target's prologue gives. The score hardly moves by itself; ido_sp_declaration_order or ido_sp_frame_gaps then places every local. m2c_address_only_frame_slots_counter_between sizes such slots only beside a loop counter it moves. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 17 -> 15, then 0.",
+  "description": "The scalars m2c declares for 4x4 matrices of the frame it only sees by address (`M2C_UNK sp158; f32 sp118;`, nothing but `&sp158` in the body), each written as `f32 sp158[16];` when its slot is exactly 0x40 bytes: up to the named slot declared above it, or for the highest one up to the frame's top, which the target's prologue gives. The score hardly moves by itself; ido_sp_declaration_order or ido_sp_frame_gaps then places every local. m2c_address_only_frame_slots_counter_between sizes such slots only beside a loop counter it moves. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 17 -> 15, then 0. The last site takes the frame's one matrix with four words above it (0x50 from its slot to the frame's top): the four scalars declared first go above it. Case: a 207-instruction N64 display-list pass over the active entities (IDO 7.1 -O2 -mips2 -G 0 -non_shared; IDO 5.3 gives the same), the last step, 3 -> 0.",
   "families": [
     "m2c_address_only_frame_matrix_slots"
   ],
@@ -44,6 +44,26 @@
       "where": [
         {
           "number_holds": "hex(hi) - hex(lo) == 64"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));\\n(?P<up> {4}(?:f32 |s32 |u32 |\\w+ \\*+)\\w+;\\n {4}(?:f32 |s32 |u32 |\\w+ \\*+)\\w+;\\n {4}(?:f32 |s32 |u32 |\\w+ \\*+)\\w+;\\n {4}(?:f32 |s32 |u32 |\\w+ \\*+)\\w+;\\n)(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{up}{l}f32 {v}[16];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(lo) == 80"
         },
         {
           "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
