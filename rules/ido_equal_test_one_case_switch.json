@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_equal_test_one_case_switch",
+  "description": "`if (v == K) { ..; if (c) { a } else { b } }` written as `switch (v) { case K: ..; break; }`. The `break`'s target is a block of its own after the inner join, which IDO's optimiser keeps: a value both arms set stays in its frame slot (`sw $t9, 0x88($sp)` in each arm, read back by the next test) where the `if` gives it a register from the join on. nested_if_tail_label gets the same block from an empty label. The reverse for IDO -O1, a body without blocks, is one_case_switch_if. A 366-instruction N64 sight test (ido-5.3 -O2 -mips2) that switches on a hit code: 1295 -> 0 with both tests in one child (190 and 1105 one at a time), and 3783 -> 2623 on the way from m2c's draft.",
+  "families": [
+    "ido_equal_test_one_case_switch",
+    "ido_equal_test_one_case_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<body>[^{}]*\\{@BODY@\\} else \\{@BODY@\\}[^{}]*\\n)(?P=lead)\\}[ \\t]*$(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k}:\n{body}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_equal_test_one_case_switch",
+    "each": {
+      "family": "ido_equal_test_one_case_switch_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
