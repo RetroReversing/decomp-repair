@@ -23,9 +23,14 @@
 //! gives 7105). And a local set to a constant in one side of a test stays when the path after that test reads it.
 //! The second child is the first with the value compared unsigned (`switch ((u32) v)`), when no case is negative: a
 //! signed 0..2 is a tree of `slti` (680 -> 750 as written, 0 unsigned).
+//!
+//! A jump from before the ladder into one of its arms (a menu's earlier block sharing the arms' last store) takes the
+//! statements it would have run and then has to leave where the ladder does: `return;` when the function ends there, a
+//! jump to the label that stands there, or to one written there (`after_ladder:`).
 use super::compare_tree_default_switch::statement_if;
 use super::csource::{blank, find};
-use super::pattern_repairs::{close, finditer, re};
+use super::line_scan::apply;
+use super::pattern_repairs::{close, finditer, re, Edit};
 use super::{cs, escape, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -41,6 +46,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "ladder_trace_switch";
+/// The label written after the ladder when a jump from outside it has to go there and the draft names no place.
+const AFTER: &str = "after_ladder";
 const STEPS: usize = 20_000;
 const MAX_CASES: usize = 24;
 const LADDERS: usize = 3;
@@ -771,6 +778,62 @@ fn literal(v: i64) -> String {
 }
 
 /// The function with the ladder written as a `switch`; `shared` puts the tail every arm has after it.
+fn returns_nothing(clean: &[char], start: usize, name: &[char]) -> bool {
+    let head: Vec<char> = clean[start..].iter().take_while(|c| **c != '{').copied().collect();
+    re(&format!(r"\bvoid\s+{}\s*\(", st(&escape(name)))).search(&head, 0).is_some()
+}
+
+/// Where control goes from `at`, the end of a statement: past the braces of the `if`s and `else`s it is in, to the next
+/// statement, the brace of a loop or a `switch`, or the function's own (the last place before `stop`).
+fn exit(clean: &[char], mut at: usize, start: usize, stop: usize) -> usize {
+    let skip = |mut i: usize| {
+        while i < stop && clean[i].is_whitespace() {
+            i += 1;
+        }
+        i
+    };
+    let ifs = re(r"(?:\bif\s*\(@@\)|\belse)\s*\Z");
+    loop {
+        at = skip(at);
+        if at + 1 >= stop || clean[at] != '}' {
+            return at;
+        }
+        let mut depth = 0i64;
+        let Some(open) = (start..at).rev().find(|&i| {
+            depth += (clean[i] == '}') as i64 - (clean[i] == '{') as i64;
+            depth < 0
+        }) else {
+            return at;
+        };
+        // the head before the brace, its condition written as `(@@)`
+        let mut head = clean[start..open].iter().rposition(|c| !c.is_whitespace()).map_or(start, |p| start + p + 1);
+        let mut tail = String::new();
+        if clean[..head].ends_with(&[')']) {
+            let mut level = 0i64;
+            let Some(paren) = (start..head).rev().find(|&i| {
+                level += (clean[i] == ')') as i64 - (clean[i] == '(') as i64;
+                level == 0
+            }) else {
+                return at;
+            };
+            (head, tail) = (paren, "(@@)".to_string());
+        }
+        if ifs.search(&cs(&(st(&clean[head.saturating_sub(12).max(start)..head]) + &tail)), 0).is_none() {
+            return at;
+        }
+        at = skip(at + 1);
+        while clean[at..].starts_with(&['e', 'l', 's', 'e']) && !clean.get(at + 4).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+            at = skip(at + 4);
+            if let Some(m) = re(r"if\s*\(").match_at(&clean[at..], 0) {
+                let Some(p) = close(clean, at + m[1].unwrap() - 1, '(', ')') else { return at };
+                at = skip(p);
+            }
+            let Some(p) = close(clean, at, '{', '}') else { return at };
+            at = skip(p);
+        }
+    }
+}
+
 fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_value: bool, default_first: bool, fall: bool) -> Option<Vec<char>> {
     let (start, stop) = find(source, name)?;
     let clean = blank(source);
@@ -802,8 +865,7 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
             n = common_tail(&goes);
             // an arm with nothing in it has to leave too, which only the end of a `void` function lets it do
             let last = st(&clean[ladder.end..stop.min(clean.len())]).trim() == "}";
-            let head = st(&clean[start..ladder.start]);
-            let void = re(&format!(r"\bvoid\s+{}\s*\(", st(&escape(name)))).search(&cs(head.split('{').next().unwrap_or("")), 0).is_some();
+            let void = returns_nothing(&clean, start, name);
             if n == 0 || (all.iter().any(|a| a.is_empty()) && !(last && void)) {
                 return None;
             }
@@ -889,27 +951,64 @@ fn render(source: &[char], name: &[char], ladder: &Ladder, shared: bool, by_valu
     let mut text = format!("switch ({}) {{\n{arms}{pad}}}\n", ladder.selector);
     write(&tail, &pad, &mut text);
     let close_line = source[..ladder.end].iter().rposition(|&c| c == '\n').map_or(ladder.end, |p| p + 1);
-    let mut before = source[..ladder.start].to_vec();
-    let mut after = source[close_line..].to_vec();
-    // a jump from elsewhere into the ladder takes the statements it would have run there
-    let labels: Vec<String> = ladder.tree.labels.keys().cloned().collect();
-    for label in labels {
-        let jump = re(&format!(r"(?m)^([ \t]*)goto\s+{label}\s*;"));
-        if jump.search(&before, 0).is_none() && jump.search(&after, 0).is_none() {
+    let (mut before, mut after): (Vec<Edit>, Vec<Edit>) = (vec![], vec![]);
+    // a jump from elsewhere into the ladder takes the statements it would have run there, and then goes where the ladder
+    // ends: a jumper whose own place goes on somewhere else is told to
+    let last = clean[..stop.min(clean.len())].iter().rposition(|&c| c == '}')? + 1;
+    let mut named = false;
+    let leaves = exit(&clean, ladder.end, start, last);
+    for label in ladder.tree.labels.keys() {
+        let jumps: Vec<(usize, usize, usize)> = finditer(&re(&format!(r"(?m)^[ \t]*(goto\s+{label}\s*;)")), &clean, start, stop.min(clean.len()))
+            .iter()
+            .map(|m| (m[0].unwrap(), m[2].unwrap(), m[1].unwrap()))
+            .filter(|j| j.2 <= ladder.start || j.0 >= close_line)
+            .collect();
+        if jumps.is_empty() {
             continue;
         }
-        let (b, a) = ladder.tree.labels[&label];
+        let (b, a) = ladder.tree.labels[label];
         let mut run = Walk { source, tree: &ladder.tree, selector: &ladder.selector, value: 0, steps: 0, nested: 0, changed: false, fall_first: ladder.fall_first }.run(b, a, ladder.known.clone())?;
         constants(&mut run, &locals);
-        for part in [&mut before, &mut after] {
-            while let Some(m) = jump.search(part, 0) {
-                let indent = st(&part[m[2].unwrap()..m[3].unwrap()]);
-                let mut copy = String::new();
-                write(&run, &indent, &mut copy);
-                *part = [part[..m[0].unwrap()].to_vec(), cs(copy.trim_end()), part[m[1].unwrap()..].to_vec()].concat();
+        let starts: Vec<usize> = jumps.iter().map(|j| j.1).collect();
+        for (line, word, end) in jumps {
+            let indent = st(&source[line..word]);
+            let mut copy = String::new();
+            let side = if end <= ladder.start { &mut before } else { &mut after };
+            let offset = if end <= ladder.start { 0 } else { close_line };
+            if starts.contains(&exit(&clean, end, start, last)) {
+                // the arm runs on into the same jump: one copy, there
+                side.push((line - offset, end - offset, vec![]));
+                continue;
             }
+            write(&run, &indent, &mut copy);
+            if !ends(&run) && exit(&clean, end, start, last) != leaves {
+                let on = if leaves + 1 >= last && returns_nothing(&clean, start, name) {
+                    "return;".to_string()
+                } else if let Some(m) = re(r"(?!default\b|case\b)([A-Za-z_]\w*)\s*:(?!:)").match_at(&clean[leaves..], 0) {
+                    format!("goto {};", st(&clean[leaves + m[2].unwrap()..leaves + m[3].unwrap()]))
+                } else {
+                    named = true;
+                    format!("goto {AFTER};")
+                };
+                copy.push_str(&format!("{indent}{on}\n"));
+            }
+            side.push((line - offset, end - offset, cs(copy.trim_end())));
         }
     }
+    if named {
+        if words(&clean[start..last]).contains_key(AFTER) {
+            return None;
+        }
+        // a label needs a statement: before a closing brace, an empty one
+        let own = if clean[leaves] == '}' { ";" } else { "" };
+        let line = clean[..leaves].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1).max(close_line);
+        after.push((line - close_line, line - close_line, cs(&format!("{AFTER}:{own}\n"))));
+    }
+    let written = |text: &[char], mut edits: Vec<Edit>| {
+        edits.sort_by_key(|e| e.0);
+        apply(text, &edits)
+    };
+    let (before, after) = (written(&source[..ladder.start], before), written(&source[close_line..], after));
     let mut result = [before, cs(&text), after].concat();
     // the function ends where it did, moved by what the rewrite added
     let new_stop = (stop + result.len()).saturating_sub(source.len()).min(result.len());
@@ -1113,6 +1212,28 @@ mod tests {
     #[test]
     fn gives_up_quietly_when_the_work_is_spent() {
         assert!(ladders_of(&cs(DRAFT), &cs("f"), true, false, LADDERS, &mut 10).is_empty());
+    }
+
+    #[test]
+    fn a_jump_from_before_the_ladder_leaves_where_the_ladder_does() {
+        let ladder = &DRAFT[DRAFT.find("    if (o->kind != 1)").unwrap()..DRAFT.find("    e();").unwrap()];
+        let ladder: String = ladder.lines().map(|l| if l.starts_with("block") { format!("{l}\n") } else { format!("    {l}\n") }).collect();
+        let draft = format!("void f(Rec *o, s32 n) {{\n    s32 v;\n\n    if (p()) {{\n        if (q()) {{\n            v = 9;\n            goto block_8;\n        }}\n        h();\n        if (r()) {{\n{ladder}        }}\n    }}\n}}\n");
+        let out = run(&draft);
+        assert!(!out.is_empty() && out.iter().all(|t| t.contains("            g(v);\n            return;\n        }\n        h();")), "{}", out[0]);
+        // an arm that runs on into the same jump leaves the copy to it
+        let twice = run(&draft.replace("            goto block_8;\n        }\n        h();", "            if (s()) {\n                w();\n                goto block_8;\n            }\n            goto block_8;\n        }\n        h();"));
+        assert!(!twice.is_empty() && twice.iter().all(|t| t.matches("return;").count() == 1 && t.contains("w();")), "{twice:?}");
+        // a statement without a name follows, or the end of a loop: it gets one
+        let unnamed = run(&draft.replace("        }\n    }\n}\n", "        }\n    }\n    e();\n}\n"));
+        assert!(!unnamed.is_empty() && unnamed.iter().all(|t| t.contains("            goto after_ladder;\n") && t.contains("after_ladder:\n    e();\n}")), "{unnamed:?}");
+        let looped = run(&draft.replace("if (p())", "while (p())"));
+        assert!(!looped.is_empty() && looped.iter().all(|t| t.contains("            goto after_ladder;\n") && t.contains("after_ladder:;\n    }\n}")), "{looped:?}");
+        let named = run(&draft.replace("        }\n    }\n}\n", "        }\n    }\nblock_20:\n    e();\n}\n"));
+        assert!(!named.is_empty() && named.iter().all(|t| t.contains("            g(v);\n            goto block_20;\n")), "{}", named[0]);
+        // the jumper's own block ends where the ladder does
+        let beside = run(&draft.replace("        }\n        h();\n        if (r()) {", "        } else if (r()) {"));
+        assert!(!beside.is_empty() && beside.iter().all(|t| t.contains("            g(v);\n        } else if")), "{}", beside[0]);
     }
 
     #[test]
