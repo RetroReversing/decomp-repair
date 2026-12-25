@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "switch_label_shared_literal_store_into_arms",
+  "description": "Two arms of a `switch` that store different constants to one frame local, as m2c shares their store: `v = 0x16; .. block_8: sp74 = v; break; .. v = 0x14; goto block_8;`. Each arm stores its own constant and breaks, and the shared temporary goes: kept, it takes a register across the arms and a frame word (switch_arm_label_copy copies the store but leaves it, 25 against 1 at the end of the chain). Case: a 229-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 1303 -> 744.",
+  "families": [
+    "switch_label_shared_literal_store_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<a>(?:(?!\\b(?P=v)\\b|\\bbreak\\b|\\bcase\\b)[^{}])*?)^[ \\t]*(?P<l>@IDENT@):[ \\t]*;?\\n(?P<s>[ \\t]*@IDENT@ = )(?P=v);\\n(?P<br>[ \\t]*break;\\n)(?P<b>(?:(?!\\b(?:(?P=v)|(?P=l))\\b)[\\s\\S])*?)^(?P<w2>[ \\t]*)(?P=v) = (?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*goto (?P=l);\\n(?![\\s\\S]*\\b(?:(?P=v)|(?P=l))\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{v} =|\\bgoto {l}\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{a}{s}{k1};\n{br}{b}{s}{k2};\n{br}"
+    }
+  ],
+  "children": {
+    "all": "switch_label_shared_literal_store_into_arms"
+  }
+}
