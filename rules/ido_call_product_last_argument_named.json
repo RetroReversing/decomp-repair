@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ido_call_product_last_argument_named",
+  "description": "A product with a call in it as a call's last argument, `f(a, x, y, g(t + K) * r);`, put in a float local the function already has first, `n = g(t + K) * r; f(a, x, y, n);`, where the target passes a float in $a3. Differing instructions 174 -> 171. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "ido_call_product_last_argument_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>\\w+\\([^;{}()\\n]+, )(?P<p>\\w+\\([^;{}()\\n]*\\) \\* \\w+)\\);",
+      "spare_local": {
+        "as": "n",
+        "type": "f32"
+      },
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$a3, \\$f\\w+$"
+        }
+      ],
+      "replace": "{l}{n} = {p};\n{l}{h}{n});"
+    }
+  ],
+  "children": {
+    "all": "ido_call_product_last_argument_named"
+  }
+}

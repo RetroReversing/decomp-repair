@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_constant_first_product_compound",
+  "description": "`x = K * (m * k);` as `x = K; x *= m * k;`: IDO -O2 orders a constant factor after an operand with a load, so `mul.s d, K, product` with the constant first needs the compound assignment. Differing instructions 180 -> 172 with two of them. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "ido_constant_first_product_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) = (?P<k>[0-9][\\w.]*f|D_[0-9A-F]{8}) \\* \\((?P<e>M2C_FIELD@PARENS@ \\* [0-9][\\w.]*f)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{x} = {k};\n{l}{x} *= {e};"
+    }
+  ],
+  "children": {
+    "all": "ido_constant_first_product_compound"
+  }
+}

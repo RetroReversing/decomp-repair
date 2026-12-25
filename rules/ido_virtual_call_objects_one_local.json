@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_virtual_call_objects_one_local",
+  "description": "Two virtual calls in a row on two objects, the first a member and the second a call's result (`temp_v1_3 = M2C_FIELD(..); ..call.. temp_v0_8 = g(..);`), with one object local for both. With a local each the function is about 18 instructions further from the target. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "ido_virtual_call_objects_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>temp_v1_\\d+|temp_v1) = (?P<e>M2C_FIELD@PARENS@);[ \\t]*\\n(?P<m>[ \\t]*\\w+ = M2C_FIELD\\((?P=a), [^;{}\\n]*;[ \\t]*\\n[^;{}\\n]*\\+ (?P=a)[^;{}\\n]*;[ \\t]*\\n[ \\t]*)(?P<b>temp_v0_\\d+) = (?P<c>\\w+@PARENS@;)(?![\\s\\S]*\\b(?P=a)\\b)",
+      "replace": "{l}{b} = {e};\n{m}{b} = {c}",
+      "substitute": [
+        {
+          "group": "m",
+          "match": "\\b{a}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_virtual_call_objects_one_local"
+  }
+}

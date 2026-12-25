@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_same_callee_result_temps_one_local",
+  "description": "The result of the same callee kept in two of m2c's temporaries, `temp_v0 = f(G); ..  temp_v0_4 = f(G);`, on one local: IDO gives every local a frame home, and one too many moves every home below it. Only for `u8 *` temporaries, since joined types that differ do not compile. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_same_callee_result_temps_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>temp_v0_\\d+) = (?P<f>\\w+)(?P<r>@PARENS@);[ \\t]*\\n(?=(?P<c>[ \\t]*[^\\n]*\\b(?P=b)\\b))",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*u8 \\*temp_v0;[^\\0]*^[ \\t]*temp_v0 = {f}\\("
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{b} = "
+          }
+        }
+      ],
+      "replace": "{l}temp_v0 = {f}{r};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{b}\\b",
+          "replace": "temp_v0"
+        }
+      ],
+      "must_vanish": [
+        "b"
+      ],
+      "drop_unused": [
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_same_callee_result_temps_one_local"
+  }
+}

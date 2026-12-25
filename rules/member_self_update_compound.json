@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "member_self_update_compound",
-  "description": "A member or element updated from itself, `s->e[i].x = s->e[i].x + v * k;`, written as the compound assignment `s->e[i].x += v * k;`. IDO -O1 evaluates a compound assignment's place first, so the place's address takes the lower temporaries (`sll $t3, i, 2; lw $t1, 4(s); subu; sll; addu $t4`) before the right side's; spelled out, the right side is evaluated first and every temporary of the statement shifts. Only `+` and `*`, with a right side that has no top-level operator of lower or equal precedence, so the rewrite never regroups the arithmetic. Case: a 315-instruction N64 position-update loop (ido-7.1 -g3 -O1 -mips1), 1080 -> 840 with both updates in one child, then 0. m2c's draft spells a float field's update `M2C_FIELD(p, f32 *, K) = (f32) (M2C_FIELD(p, f32 *, K) + (a * b));`: with a product added, IDO -O2 adds the field first (`add.s $ft5, field, product`) only for the compound assignment. Case: a 264-instruction N64 boss-approach update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), four register rows, 20 -> 0 as the last step. A call's result less a literal is added the same way, `p->v += f() - 0.5f;`: case a 247-instruction N64 drifting effect update (ido-7.1-ncc -O2), 477 -> 8 with its products. A plain member or vector element added, `p->x += v[0];`, takes the field first as well: case a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2), 984 -> 647 with five such updates.",
+  "description": "A member or element updated from itself, `s->e[i].x = s->e[i].x + v * k;`, written as the compound assignment `s->e[i].x += v * k;`. IDO -O1 evaluates a compound assignment's place first, so the place's address takes the lower temporaries (`sll $t3, i, 2; lw $t1, 4(s); subu; sll; addu $t4`) before the right side's; spelled out, the right side is evaluated first and every temporary of the statement shifts. Only `+` and `*`, with a right side that has no top-level operator of lower or equal precedence, so the rewrite never regroups the arithmetic. Case: a 315-instruction N64 position-update loop (ido-7.1 -g3 -O1 -mips1), 1080 -> 840 with both updates in one child, then 0. m2c's draft spells a float field's update `M2C_FIELD(p, f32 *, K) = (f32) (M2C_FIELD(p, f32 *, K) + (a * b));`: with a product added, IDO -O2 adds the field first (`add.s $ft5, field, product`) only for the compound assignment. Case: a 264-instruction N64 boss-approach update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), four register rows, 20 -> 0 as the last step. A call's result less a literal is added the same way, `p->v += f() - 0.5f;`: case a 247-instruction N64 drifting effect update (ido-7.1-ncc -O2), 477 -> 8 with its products. A plain member or vector element added, `p->x += v[0];`, takes the field first as well: case a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2), 984 -> 647 with five such updates. The field in parentheses, as m2c_temps_written_in_place leaves it (`M = (f32) ((M) + (a * b));`), is taken too.",
   "families": [
     "member_self_update_compound",
     "member_self_update_compound_one"
@@ -25,6 +25,10 @@
     {
       "match": "^(?P<lead4>[ \\t]*)(?P<w4>M2C_FIELD\\([^;{}()\\n]+, f32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*=\\s*\\(f32\\)\\s*\\((?P=w4) \\+ (?P<q4>\\w+(?:\\[[^;\\[\\]\\n]*\\])?|M2C_FIELD\\([^;{}()\\n]+\\))\\);",
       "replace": "{lead4}{w4} += {q4};"
+    },
+    {
+      "match": "^(?P<lead5>[ \\t]*)(?P<w5>M2C_FIELD\\([^;{}()\\n]+, f32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*=\\s*\\(f32\\)\\s*\\(\\((?P=w5)\\) \\+ (?P<q5>\\((?:[^;{}()\\n]|@PARENS@)+ \\* (?:[^;{}()\\n]|@PARENS@)+\\))\\);",
+      "replace": "{lead5}{w5} += {q5};"
     }
   ],
   "children": {

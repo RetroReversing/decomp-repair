@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_parameter_moved_to_register_one_name",
+  "description": "A second parameter the target moves to another argument register (`or $a3, $a1, $zero`), which m2c names twice, `var_a3 = arg1;` at the head and again after every call that reloads it: one name, the parameter's, set and tested in place. Differing instructions 285 -> 253. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_parameter_moved_to_register_one_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 30,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>var_(?P<r>a[0-3])) = (?P<p>@PARAM1@);[ \\t]*\\n(?=(?P<rest>[\\s\\S]*))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{v} = "
+          }
+        },
+        {
+          "asm_matches": "^(?:or|move|addu) \\${r}, \\$a1(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{v} = {p};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\b{v}\\b(?! = {p};)",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_parameter_moved_to_register_one_name"
+  }
+}
