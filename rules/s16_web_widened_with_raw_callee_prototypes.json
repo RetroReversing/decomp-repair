@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "s16_web_widened_with_raw_callee_prototypes",
+  "description": "A value m2c typed `s16` because the target sign-extends it for one callee (`sll $a0, $s0, 16; jal f; sra $a0, $a0, 16`) while every other use is the raw word (`addu $s0, $a0, $zero` at entry, `jal g` with `addu $a0, $s0, $zero` in the slot, a callee's `$v0` used as it comes): the whole web is widened in one child. The function's own `s16` parameters and `s16` locals become `s32`; every prototype above it with an `s16` parameter whose callee the target calls with something other than that extension in the slot gets `s32` parameters; and a callee declared to return `s16` whose result the target does not extend after the call is declared to return `s32`. The prototype of a callee the target only calls behind the extension stays `s16`, so that call keeps its `sll; sra`. Each piece alone is no better or worse (1350, 1350, 1350, 2675 on the case), which is why they are one child. Case: a 74-instruction recursive N64 tree walk (KMC GCC 2.7.2 -O2), 1350 -> 540 by hand.",
+  "families": [
+    "s16_web_widened_with_raw_callee_prototypes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bs16 (?P<p>@IDENT@)",
+      "required": true,
+      "replace": "s32 {p}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?<=[\\w*] )(?P<f>@IDENT@)\\((?P<args>[^();{}]*\\bs16\\b[^();{}]*)\\);",
+      "where": [
+        {
+          "asm_matches": "(?<!, 16\\n)^jal {f}\\n(?!sra \\$a\\d, \\$a\\d, 16$)"
+        }
+      ],
+      "required": true,
+      "replace": "{f}({args});",
+      "substitute": [
+        {
+          "group": "args",
+          "match": "\\bs16\\b",
+          "replace": "s32"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<pre>(?:extern )?)s16 (?=(?P<f>@IDENT@)\\()",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\n(?!sll \\$\\w+, \\$v0, 16$)"
+        }
+      ],
+      "companion": true,
+      "replace": "{pre}s32 "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16 (?P<v>@IDENT@);",
+      "companion": true,
+      "replace": "{lead}s32 {v};"
+    }
+  ],
+  "children": {
+    "all": "s16_web_widened_with_raw_callee_prototypes"
+  }
+}
