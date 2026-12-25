@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ido_stored_difference_through_parameter",
+  "description": "A field stored as a constant less a sum with a parameter, just after the record's pointer is set, `p = E; F(p, s32 *, 0) = x; F(p, s32 *, 4) = (s32) (0xF0 - (y + REST));`, where the target adds and subtracts in the parameter's own register (`addu $a1, $a1, $t4; subu $a1, $t5, $a1; sw $a1`): the source stepped the parameter first, `y += REST; y = 0xF0 - y; p = E; ..; F(p, s32 *, 4) = y;`. Case: an N64 text drawer that queues a glyph row (142 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 8180 -> 0 with its companions; this step 5500 -> 1370.",
+  "families": [
+    "ido_stored_difference_through_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<r>@IDENT@) = (?P<a>[^\\n]+);\\n(?P<m>[ \\t]*M2C_FIELD\\((?P=r), \\w+ \\*, (?:0x[0-9A-F]+|\\d+)\\) = \\w+;\\n)[ \\t]*M2C_FIELD\\((?P=r), s32 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\) = \\(s32\\) \\((?P<c>(?:0x[0-9A-F]+|\\d+)) - \\((?P<p>@IDENT@) \\+ (?P<e>(?:(?!\\b(?P=r)\\b)[^;{}])+)\\)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<q>\\$a\\d), (?P=q), \\$\\w+\\nsubu (?P=q), \\$\\w+, (?P=q)\\nsw (?P=q), (?:0x)?{k}\\("
+        }
+      ],
+      "replace": "{l}{p} += {e};\n{l}{p} = {c} - {p};\n{l}{r} = {a};\n{m}{l}M2C_FIELD({r}, s32 *, {k}) = {p};"
+    }
+  ],
+  "children": {
+    "all": "ido_stored_difference_through_parameter"
+  }
+}

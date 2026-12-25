@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_float_global_product_and_stored_local",
+  "description": "A float global read as a factor and stored to a field further on, `y += (s32) (h * G); .. F(p, f32 *, 0xC) = (f32) G;`, where the target loads it once and stores the same register: read into a local first, `G_value = G;`. IDO -O2 loads the global again after a store through a pointer, which may alias it. Case: an N64 text drawer that queues a glyph row (142 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 8180 -> 0 with its companions; this step 1370 -> 60, then the two scale stores exchanged (independent_statement_swap) 0.",
+  "families": [
+    "ido_float_global_product_and_stored_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>[^;{}=\\n]+ [-+*/]?= [^;{}\\n]*\\* )(?P<g>@IDENT@)(?P<e>\\)*;)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<q>\\$\\w+), %lo\\({g}\\)\\([\\s\\S]*?^mul\\.s \\$\\w+, \\$\\w+, (?P=q)$[\\s\\S]*?^swc1 (?P=q), 0x"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "f32"
+          }
+        }
+      ],
+      "declare": "f32 {g}_value;",
+      "replace": "{l}{g}_value = {g};\n{l}{s}{g}_value{e}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>M2C_FIELD\\(@IDENT@, f32 \\*, (?P<k>(?:0x[0-9A-F]+|\\d+))\\) = )\\(f32\\) (?P<h>@SAME:g@);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<q>\\$\\w+), %lo\\({h}\\)\\((?:(?!\\blwc1 (?P=q),)[\\s\\S])*?^swc1 (?P=q), (?:0x)?{k}\\("
+        }
+      ],
+      "replace": "{l}{d}{same:g}_value;"
+    }
+  ],
+  "children": {
+    "all": "ido_float_global_product_and_stored_local"
+  }
+}
