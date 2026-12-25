@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "unsigned_callee_signed_compare",
+  "description": "A callee declared `u32 f(s32);` (m2c takes it from the callee's matched C) whose result is compared with a signed halfword, `f(x) < *p`: the comparison is unsigned (`sltu`), where the target's is signed (`jal f; ..; lh $v1, 0x0($r); slt $v0, $v0, $v1`). The caller's file saw it as `s32 f(s32);`. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) with fourteen such tests of a random number: 9641 -> 7736.",
+  "families": [
+    "unsigned_callee_signed_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<all>\\b(?P<f>@IDENT@)\\([^();\\n]*\\) (?:<|>|<=|>=) )(?=\\*|M2C_FIELD|@IDENT@\\[|\\(\\()",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+\\n[^\\n]+\\n(?:lui [^\\n]+\\naddiu [^\\n]+\\naddu [^\\n]+\\n|)lh (?P<b>\\$\\w+), [^\\n]+\\nslt \\$v0, \\$v0, (?P=b)$"
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)u32(?P<gap>[ \\t]+)@SAME:f@(?P<rest>[ \\t]*\\([^;{}]*;)",
+      "replace": "{lead}s32{gap}{same:f}{rest}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_callee_signed_compare"
+  }
+}

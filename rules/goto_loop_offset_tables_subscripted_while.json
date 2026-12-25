@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "goto_loop_offset_tables_subscripted_while",
+  "description": "m2c's goto loop over halfword tables whose addresses the compiler hoisted: `off = E * 2; p = off + (u8 *) &D; q = ..; L: ..; if (c == 0) { .. *p .. *(s16 *)(off + (u8 *) &F) ..; goto L; }`. The game subscripted the tables in a real loop: `i = E; while (1) { ..; if (c != 0) { break; } .. ((s16 *) &D)[i] .. }`, whose loop pass hoists the addresses the target keeps (two to four pointers here). In one child, since each half is worse: the goto loop without the pointers 8290, the `while` with the pointers kept 1868. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) that picks the next pins with random rolls against tables, 160 -> 0.",
+  "families": [
+    "goto_loop_offset_tables_subscripted_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = (?P<e>[^;\\n]+?) \\* 2;(?![\\s\\S]*\\b(?P=o)\\b(?! \\+ \\([us]8 \\*\\) &))",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{o}\\b(?!;)"
+          }
+        }
+      ],
+      "replace": "{lead}{o} = {e};"
+    },
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<pre>[^{}:]*;[ \\t]*\\n|)(?P<w>[ \\t]*)if \\((?P<c>[^;{}\\n]+) == 0\\) \\{(?=@BODY@\\})(?=[\\s\\S]*\\n[ \\t]*goto (?P=l);\\s*\\})(?![\\s\\S]*goto (?P=l);[\\s\\S]*goto (?P=l);)",
+      "required": true,
+      "replace": "{w}while (1) {\n{pre}{w}    if ({c} != 0) { break; }"
+    },
+    {
+      "match": "^[ \\t]*goto @SAME:l@;[ \\t]*\\n(?=[ \\t]*\\})",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<p1>@IDENT@) = @SAME:o@ \\+ \\([us]8 \\*\\) &(?P<d1>@IDENT@);[ \\t]*\\n[ \\t]*(?P<p2>@IDENT@) = @SAME:o@ \\+ \\([us]8 \\*\\) &(?P<d2>@IDENT@);[ \\t]*\\n(?:[ \\t]*(?P<p3>@IDENT@) = @SAME:o@ \\+ \\([us]8 \\*\\) &(?P<d3>@IDENT@);[ \\t]*\\n|)(?:[ \\t]*(?P<p4>@IDENT@) = @SAME:o@ \\+ \\([us]8 \\*\\) &(?P<d4>@IDENT@);[ \\t]*\\n|)(?=[ \\t]*@SAME:l@:)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "s16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "s16 \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "drop_unused": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*\\((?P<t>[su]16) \\*\\)\\(@SAME:o@ \\+ \\([us]8 \\*\\) &(?P<d>@IDENT@)\\)",
+      "replace": "(({t} *) &{d})[{same:o}]"
+    },
+    {
+      "match": "(?<![\\w)\\]] )(?<![\\w)\\]])\\*@SAME:p1@\\b(?!;[^\\n]*\\n[ \\t]*(?:[su]\\d+|f32|void) )",
+      "replace": "((s16 *) &{same:d1})[{same:o}]"
+    },
+    {
+      "match": "(?<![\\w)\\]] )(?<![\\w)\\]])\\*@SAME:p2@\\b(?!;[^\\n]*\\n[ \\t]*(?:[su]\\d+|f32|void) )",
+      "replace": "((s16 *) &{same:d2})[{same:o}]"
+    },
+    {
+      "match": "(?<![\\w)\\]] )(?<![\\w)\\]])\\*@SAME:p3@\\b(?!;[^\\n]*\\n[ \\t]*(?:[su]\\d+|f32|void) )",
+      "replace": "((s16 *) &{same:d3})[{same:o}]"
+    },
+    {
+      "match": "(?<![\\w)\\]] )(?<![\\w)\\]])\\*@SAME:p4@\\b(?!;[^\\n]*\\n[ \\t]*(?:[su]\\d+|f32|void) )",
+      "replace": "((s16 *) &{same:d4})[{same:o}]"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_offset_tables_subscripted_while"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "branch_slot_shift_copies_narrow_argument",
+  "description": "m2c names the copies of a sign extension that GCC put in branch delay slots: `T = x << 0x10;` in arm after arm and at the join's label, then one `T >> 0x10` as a call's argument. They are one conversion of the `s16` argument at the call: pass `x`, drop T. Only the shift by 16 of one local whose every mention is one of these. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2), six copies: 7736 -> 6235, and the arms can then be read as a `switch`.",
+  "families": [
+    "branch_slot_shift_copies_narrow_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*\\n[ \\t]*(?P<t>@IDENT@) = (?P<x>@IDENT@) << (?:0x10|16);",
+      "replace": "{lead}{l}: ;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s16"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<x>@IDENT@) << (?:0x10|16);[ \\t]*\\n",
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s16"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?P<pre>[(,] ?)(?P<t>@SAME:t@) >> (?:0x10|16)(?=[,)])",
+      "replace": "{pre}{same:x}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "branch_slot_shift_copies_narrow_argument",
+    "require_all_sites": false
+  }
+}

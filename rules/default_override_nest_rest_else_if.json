@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "default_override_nest_rest_else_if",
+  "description": "m2c's nest of defaults overwritten by the next test, `} else { v = K1; if (a >= b) { v = K2; if (c >= d) { REST } } }` (GCC sets the constant in the branch's delay slot), written as the ladder it was: `} else if (a < b) { v = K1; } else if (c < d) { v = K2; } else { REST }`. default_nest_ladder did not take this nest, whose innermost level holds more than an assignment; here REST may be anything. Not taken when a test reads v. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2) that picks the next pins with random rolls against tables, 360 -> 160.",
+  "families": [
+    "default_override_nest_rest_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\} else \\{\\s*(?P<v>@IDENT@) = (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<a>[^;{}\\n<>=]+) >= (?P<b>[^;{}\\n<>=]+)\\) \\{\\s*(?P=v) = (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<c>[^;{}\\n<>=]+) >= (?P<d>[^;{}\\n<>=]+)\\) \\{(?P<rest>@BODY@)\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}} else if ({a} < {b}) {\n{lead}    {v} = {k1};\n{lead}} else if ({c} < {d}) {\n{lead}    {v} = {k2};\n{lead}} else {{rest}}"
+    }
+  ],
+  "children": {
+    "all": "default_override_nest_rest_else_if"
+  }
+}
