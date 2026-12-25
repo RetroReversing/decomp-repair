@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_float_unsigned_byte_remainder",
+  "description": "m2c's reading of `p->n = (u32) (f * 5.0f); p->n = p->n % 5;`: the conversion signed, its result in a local stored as a byte, and the remainder taken by 0x4F000000 (1325400064), which is a stale $at: the lui of the unsigned conversion's 2^31 constant, where the target loads the divisor (`addiu $at, $zero, 5; div`). Written back with the unsigned conversion and the divisor the target loads; the local goes when nothing else reads it. Case: a 367-instruction N64 stage object initialiser (ido-5.3 -O2 -mips2 -G 0 -r4300_mul), its m2c draft 13248; after m2c_float_unsigned_byte_count_addend, 9368 -> 6078.",
+  "families": [
+    "m2c_float_unsigned_byte_remainder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*s32[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[^\\0]*?^[ \\t]*(?P=t)\\s*=\\s*\\(s32\\)[^;{}\\n]*;\\s*M2C_FIELD\\([^;{}\\n]+\\)\\s*=\\s*\\(u8\\)\\s*(?P=t)\\s*;\\s*M2C_FIELD\\([^;{}\\n]+\\)\\s*=\\s*\\(u8\\)\\s*\\(\\s*\\(s32\\)\\s*\\(\\s*(?P=t)\\s*&\\s*0xFF\\s*\\)\\s*%\\s*(?:1325400064|0x4F000000)\\s*\\)\\s*;(?![^\\0]*\\b(?P=t)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(s32\\)\\s*(?P<e>@PARENS@)\\s*;\\s*M2C_FIELD\\((?P<p>[^;{},\\n]+),\\s*u8 \\*,\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*\\(u8\\)\\s*(?P=t)\\s*;\\s*M2C_FIELD\\((?P=p),\\s*u8 \\*,\\s*(?P=k)\\)\\s*=\\s*\\(u8\\)\\s*\\(\\s*\\(s32\\)\\s*\\(\\s*(?P=t)\\s*&\\s*0xFF\\s*\\)\\s*%\\s*(?:1325400064|0x4F000000)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x[fF][fF]\\n(?:[^\\n]*\\n)?addiu \\$at, \\$zero, (?P<d>0x[0-9A-Fa-f]+|\\d+)\\ndivu? "
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, u8 *, {k}) = (u32) {e};\n{lead}M2C_FIELD({p}, u8 *, {k}) = M2C_FIELD({p}, u8 *, {k}) % {asm:d};"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_unsigned_byte_remainder"
+  }
+}

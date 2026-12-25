@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_return_callees_void",
+  "description": "Every called function m2c declared with an unknown return (`M2C_UNK f(...);`, written when nothing reads the result) declared void, all in one child: IDO -O2 keeps $v0 out of use after a call that returns a value, so one callee alone often moves nothing. `unused_result_callee_void` takes only callees whose name the listing has after `jal`, so it misses the ones the project renamed, and it takes s32 prototypes too, whose results may be read. Case: a 367-instruction N64 stage object initialiser (ido-5.3 -O2 -mips2 -G 0 -r4300_mul), near its end 1615 -> 1480 with its six such callees void at once; with any one of three of them left unknown it stays 1615, and neither child of unused_result_callee_void moves it. Alone on the untouched draft it changes nothing.",
+  "families": [
+    "m2c_unknown_return_callees_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)M2C_UNK(?P<gap>[ \\t]+)(?P<f>@IDENT@)\\((?P<args>[^;{}()]*)\\);",
+      "replace": "{lead}void{gap}{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_return_callees_void"
+  }
+}
