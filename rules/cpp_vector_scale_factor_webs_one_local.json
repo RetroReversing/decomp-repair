@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "cpp_vector_scale_factor_webs_one_local",
+  "description": "m2c's numbered names of one float register that each scale the three components of a C++ vector, `temp_fv0_5 = E1; v[2] += temp_fv0_5 * ..; temp_fv0_6 = E2; w[2] = .. * temp_fv0_6;`, joined to the one local the source sets again for each vector (two or three names a child). As separate locals they take registers that uopt then lacks or has to spare, and it hoists a literal out of the loop. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), three factors: 12625 -> 150 in one step, once its rodata floats are literals.",
+  "families": [
+    "cpp_vector_scale_factor_webs_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 106,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*f32 (?P<w>(?P<r>temp_f[a-z]*\\d)(?:_\\d+)?);\\n)(?=[\\s\\S]*?\\[2\\] \\+?= [^;\\n]*(?<!/ )\\b(?P=w)\\b)(?P<m>[\\w \\t\\n;]*?)[ \\t]*f32 (?P<v>(?P=r)_\\d+);[ \\t]*\\n(?=[\\s\\S]*?\\[2\\] \\+?= [^;\\n]*(?<!/ )\\b(?P=v)\\b)(?:(?P<n>[\\w \\t\\n;]*?)[ \\t]*f32 (?P<u>(?P=r)_\\d+);[ \\t]*\\n(?=[\\s\\S]*?\\[2\\] \\+?= [^;\\n]*(?<!/ )\\b(?P=u)\\b))?",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{a}{m}{n}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{w}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){u}\\b",
+          "replace": "{w}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<d>struct __Vec3Ref \\{)",
+      "present": true,
+      "required": true,
+      "replace": "{d}"
+    }
+  ],
+  "children": {
+    "all": "cpp_vector_scale_factor_webs_one_local"
+  }
+}

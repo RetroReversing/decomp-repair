@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_halfword_triples_as_corner_array",
+  "description": "Nine neighbouring halfwords of the frame, `s16 sp174; .. s16 sp164;`, the lowest passed as the first argument of a call (`lh $a0, 0x164($sp)`), written as the array of three corners they are, `s16 sp164[3][3];`. IDO gives an array a word-aligned home, so nine scalars sit two bytes too high. frame_halfword_triple_record does one triple. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), the corners of a triangle: 20 -> 2, on the way from m2c's draft to 0. On the sibling that draws a ribbon: 76083 -> 67548.",
+  "families": [
+    "m2c_frame_halfword_triples_as_corner_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 107,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s16 sp(?P<h8>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h7>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h6>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h5>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h4>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h3>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h2>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h1>[0-9A-F]+);[ \\t]*\\n[ \\t]*s16 sp(?P<h0>[0-9A-F]+);(?![ \\t]*\\n[ \\t]*s16 sp)",
+      "where": [
+        {
+          "number_holds": "hex(h8) - hex(h0) == 16"
+        },
+        {
+          "asm_matches": "^lh \\$a0, 0x{h0}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}s16 sp{h0}[3][3];",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h0@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[0][0]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h1@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[0][1]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h2@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[0][2]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h3@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[1][0]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h4@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[1][1]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h5@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[1][2]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h6@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[2][0]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h7@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[2][1]"
+    },
+    {
+      "match": "(?<![\\w.>&])sp@SAME:h8@\\b(?![\\[;])",
+      "replace": "sp{same:h0}[2][2]"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_halfword_triples_as_corner_array"
+  }
+}

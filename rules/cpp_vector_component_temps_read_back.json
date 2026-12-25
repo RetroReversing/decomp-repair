@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "cpp_vector_component_temps_read_back",
+  "description": "m2c's temporary for a component of a C++ vector, `t = E; .. v[0] = t; .. t ..`, written as the component stored and read back, `v[0] = E; .. v[0] ..`, and `v[0] = t + e;` as `v[0] += e;`, every one in one child. Taken when the component is set nowhere else but to 0.0f before, or stepped from the temporary itself. For vectors cpp_frame_floats_reference_vectors has written (`__Vec3Ref`); m2c_vector_component_temp_read_back reads record members. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft to 0: 21835 -> 20571.",
+  "families": [
+    "cpp_vector_component_temps_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<c>(?P<b>@IDENT@)\\[(?P<n>[0-2])\\]) = (?P<t>temp_f\\w+);[ \\t]*\\n(?![\\s\\S]*?\\b(?P=b)\\[(?P=n)\\] = (?!(?P=t) \\+ ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "__Vec3Ref"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{b}\\[{n}\\] = (?!0\\.0f;)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{t} = (?![\\s\\S]*?\\b{t} = )"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^(?P<l>[ \\t]*){t} = ",
+          "replace": "{l}{c} = "
+        },
+        {
+          "region": "body",
+          "match": "\\b{b}\\[{n}\\] = {t} \\+ ",
+          "replace": "{c} += ",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){t}\\b(?!;[ \\t]*\\n[ \\t]*(?:[fs](?:32|16) |\\n))(?! = )",
+          "replace": "{c}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "cpp_vector_component_temps_read_back"
+  }
+}

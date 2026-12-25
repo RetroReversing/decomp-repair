@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_clamped_blend_weight_one_local",
+  "description": "A blend weight limited to a literal through two names, `t = 3.0f * r; .. w = t; if (t > 1.0f) { w = 1.0f; } u = 1.0f - w;`, written with the one local, `w = 3.0f * r; if (w > 1.0f) { w = 1.0f; }`, and the complement in place in each blend, `(1.0f - w)`. m2c names the register that kept the product and the shared difference; each is a frame word. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), the weight between a trail's two colours: 105 -> 103, after which the frame order alone closes it (0).",
+  "families": [
+    "m2c_clamped_blend_weight_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 108,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<w>var_f\\w+) = (?P<t>temp_f\\w+);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?P=t)(?P<r> [<>]=? (?P<lim>\\d+\\.\\d+f)\\) \\{\\s*(?P=w) = (?P=lim);\\s*\\})",
+      "nearest": "^[ \\t]*{t} = (?P<e>[^;=\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{w} = {e};\n{i}{w}{r}",
+      "required": true,
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{t} = [^;=\\n]+;[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<u>temp_f\\w+) = (?P<c>1\\.0f - (?P<v>@SAME:w@));[ \\t]*\\n",
+      "companion": true,
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){u}\\b",
+          "replace": "({c})"
+        }
+      ],
+      "drop_unused": [
+        "u"
+      ],
+      "must_vanish": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_clamped_blend_weight_one_local"
+  }
+}

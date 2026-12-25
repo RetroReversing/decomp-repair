@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "cpp_frame_floats_reference_vectors",
+  "description": "Three neighbouring float words of the frame that m2c declares as scalars, `f32 sp1E0; f32 sp1DC; f32 sp1D8;`, written as the C++ vector they are, a record whose inline `operator[]` returns a reference: `__Vec3Ref sp1D8;`, each word its element, the address `sp1D8.v`. Every vector of the function in one child: one passed by its lowest word's address, or three words stored in order (not the last row of a matrix passed by address). With the reference uopt keeps the values in registers beside the stores, dead stores included, where scalars or `f32 v[3]` lose them. Only for a source that is C++ already (ido_unit_as_ncc_unfolded_double writes m2c's draft so); m2c_passed_float_triple_frame_vector is the C form. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), eight vectors: 47388 -> 27806 in one step. Taken only when the target takes the next element of an array of vectors by an address of its own (`lwc1 $ft0, 0x4($v0); addiu $a0, $v0, 0xC; lwc1 $ft2, 0x4($a0)`), the sign of such a reference: without that guard two other C++ drafts of the same game got worse (5609 -> 6661, 8274 -> 8454), with it they make no child.",
+  "families": [
+    "cpp_frame_floats_reference_vectors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<h2>[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 sp(?P<h1>[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 sp(?P<h0>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=h0)\\b|(?!\\n[ \\t]*\\w+ (?P<n>sp[0-9A-F]+);[\\s\\S]*&(?P=n)\\b)(?=[\\s\\S]*^[ \\t]*sp(?P=h0) = [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?[ \\t]*sp(?P=h1) = )(?=[\\s\\S]*^[ \\t]*sp(?P=h2) = ))(?![\\s\\S]*&sp(?:(?P=h1)|(?P=h2))\\b)",
+      "where": [
+        {
+          "number_holds": "hex(h1) - hex(h0) == 4"
+        },
+        {
+          "number_holds": "hex(h2) - hex(h1) == 4"
+        },
+        {
+          "asm_matches": "^lwc1 \\$f\\w+, (?P<ek>0x[048])\\((?P<eb>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?addiu (?P<en>\\$\\w+), (?P=eb), 0xC\\n(?:[^\\n]*\\n)?lwc1 \\$f\\w+, (?P=ek)\\((?P=en)\\)$"
+        }
+      ],
+      "replace": "{l}__Vec3Ref sp{h0};",
+      "required": true,
+      "substitute": [
+        {
+          "region": "body",
+          "match": "&sp{h0}\\b",
+          "replace": "sp{h0}.v",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<![&\\w])sp{h0}\\b",
+          "replace": "sp{h0}[0]",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\bsp{h1}\\b",
+          "replace": "sp{h0}[1]",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\bsp{h2}\\b",
+          "replace": "sp{h0}[2]",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern\\b(?=[^\\n\\w]{4})[^\\n]*)",
+      "required": true,
+      "replace": "struct __Vec3Ref {\n    f32 v[3];\n    f32 &operator[](s32 i) { return v[i]; }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "cpp_frame_floats_reference_vectors"
+  }
+}

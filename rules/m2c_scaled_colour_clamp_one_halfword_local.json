@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_colour_clamp_one_halfword_local",
+  "description": "A blended colour scaled and limited through m2c's temporaries, `t = (s32) (k * (f32) (s16) X); if (M < (s16) t) { v = M; } else { v = (s16) t; } a = v;`, written as the one halfword local it is: `a = (s16) X; a = (s16) (k * a); a = (M < a) ? M : a;`. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), the alpha of a trail point: 23475 -> 22886 on the way from m2c's draft to 0. No other draft of a matched function of that game has the shape.",
+  "families": [
+    "m2c_scaled_colour_clamp_one_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = \\(s32\\) \\((?P<k>[^;\\n]+?) \\* \\(f32\\) \\(s16\\) (?P<x>[^;\\n]+)\\);[ \\t]*\\n[ \\t]*if \\((?P<m>(?:M2C_FIELD\\(@IDENT@, s16 \\*, (?:0x[0-9A-F]+|\\d+)\\)|@IDENT@)) < \\(s16\\) (?P=t)\\) \\{\\s*(?P<v>var_\\w+) = (?P=m);\\s*\\} else \\{\\s*(?P=v) = \\(s16\\) (?P=t);\\s*\\}\\n[ \\t]*(?P<a>@IDENT@) = (?P=v);[ \\t]*$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s16"
+          }
+        }
+      ],
+      "replace": "{l}{a} = (s16) {x};\n{l}{a} = (s16) ({k} * {a});\n{l}{a} = ({m} < {a}) ? {m} : {a};",
+      "drop_unused": [
+        "t",
+        "v"
+      ],
+      "must_vanish": [
+        "t",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_colour_clamp_one_halfword_local"
+  }
+}
