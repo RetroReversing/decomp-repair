@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "id": "m2c_member_halfword_list_unrolled_countdown_for",
+ "description": "A list of halfword ids read from its end down to a bound, each into the same local, as IDO -O2 unrolls it by four and m2c drafts it: `h = a - 1; c = h; if (h >= (s32) n) { r = -(((h - n) + 1) & 3); b = M2C_FIELD(p, s32 *, K); if (r != 0) { q = b + (h * 2); do { c -= 1; v = (s32) *q; q -= 2; } while ((r + h) != c); if ((c + 1) != n) { goto L; } } else { L: .. } }`, written as `for (c = a - 1; c >= (s32) n; c--) { v = (s32) M2C_FIELD(p, u16 **, K)[c]; }`. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+ "families": [
+  "m2c_member_halfword_list_unrolled_countdown_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "negu",
+    "neg"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<h>@IDENT@) = (?P<a>@IDENT@) - 1;\\s*(?P<c>@IDENT@) = (?P=h);\\s*if \\((?P=h) >= (?P<n>(?:\\(s32\\) )?(?P<m>@IDENT@))\\) \\{\\s*(?P<r>@IDENT@) = -\\(\\(\\((?P=h) - (?P=m)\\) \\+ 1\\) & 3\\);\\s*(?P<b>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*if \\((?P=r) != 0\\) \\{\\s*(?P<q>@IDENT@) = (?P=b) \\+ \\((?P=h) \\* 2\\);\\s*do \\{\\s*(?P=c) -= 1;\\s*(?P<v>@IDENT@ = (?:\\(s32\\) )?)\\*(?P=q);\\s*(?P=q) -= 2;\\s*\\} while \\(\\((?P=r) \\+ (?P=h)\\) != (?P=c)\\);\\s*if \\(\\((?P=c) \\+ 1\\) != (?P=m)\\) \\{\\s*goto (?P<L>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=L):[^{}]*do \\{[^{}]*\\} while \\((?P=c) != \\((?P=m) - 1\\)\\);\\s*\\}\\s*\\}\\n",
+   "where": [
+    {
+     "declared_as": {
+      "group": "q",
+      "type": "u16 \\*"
+     }
+    }
+   ],
+   "drop_unused": [
+    "h",
+    "r",
+    "b",
+    "q"
+   ],
+   "replace": "{l}for ({c} = {a} - 1; {c} >= {n}; {c}--) {\n{l}    {v}M2C_FIELD({p}, u16 **, {k})[{c}];\n{l}}\n"
+  }
+ ],
+ "children": {
+  "all": "m2c_member_halfword_list_unrolled_countdown_for",
+  "require_all_sites": true
+ }
+}

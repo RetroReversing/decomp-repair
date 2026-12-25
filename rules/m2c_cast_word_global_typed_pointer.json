@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "m2c_cast_word_global_typed_pointer",
+ "description": "A table's word global read only through a cast, `extern s32 G;` with `((u8 *) G)[i]`, declared as the pointer it is, `extern u8 *G;` with `G[i]`, one table a child, the first the body names. IDO -O2 steps the element's address through a search loop for a pointer global, and adds the index anew on each pass for a cast word. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1674 -> 1259.",
+ "families": [
+  "m2c_cast_word_global_typed_pointer"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 121,
+ "gate": [
+  {
+   "asm_has": [
+    "lw"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\(\\((?P<t>[su](?:8|16|32)|f32) \\*\\) (?P<g>(?!temp_|var_|arg\\d|sp[0-9A-F]+\\b)@IDENT@)\\)\\[",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s32"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "\\(\\((?:[su]\\d+|f32) \\*\\) (?!temp_|var_|arg\\d|sp[0-9A-F]+\\b)\\w+\\)\\["
+     }
+    }
+   ],
+   "replace": "{g}["
+  },
+  {
+   "match": "\\(\\(@SAME:t@ \\*\\) (?P<g2>@SAME:g@)\\)\\[",
+   "replace": "{g2}[",
+   "companion": true
+  },
+  {
+   "in": "declarations",
+   "match": "^(?P<e>extern )s32 (?P<g3>@SAME:g@);",
+   "replace": "{e}{same:t} *{g3};",
+   "required": true
+  }
+ ],
+ "children": {
+  "all": "m2c_cast_word_global_typed_pointer"
+ }
+}

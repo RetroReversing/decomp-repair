@@ -1,0 +1,87 @@
+{
+ "schema": 1,
+ "id": "m2c_word_global_table_access_target_width",
+ "description": "m2c knows the pointer a global holds only as a word (`extern s32 G;`) and types what it reads and writes through `G + x` as a word too, or not at all: `*(s32 *)(G + i) = 0;`, `if (v == *(s32 *)(G + o))`, `*(G + i) = 0;`, which cfe refuses (\"Dereferenced a non-pointer\"), so the whole draft can't be judged. Each such access gets the width of the target's own: the global's `lw`, the `addu` of the index and an `sb`, `sh`, `lbu` or `lhu` at 0 through that sum, in registers nothing sets in between. The same store on a table a record member points at is m2c_member_array_store_target_width. Case: a 356-instruction N64 object model setter (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) whose draft did not compile.",
+ "families": [
+  "m2c_word_global_table_access_target_width"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 90,
+ "gate": [
+  {
+   "asm_has": [
+    "sb",
+    "sh",
+    "lbu",
+    "lhu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\*(?:\\((?:s32|M2C_UNK) \\*\\))?\\((?P<g>@IDENT@) \\+ (?P<x>@IDENT@)\\)(?P<e> = )(?=[^;\\n]+;)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s32"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<a>\\$\\w+), (?P=a), %lo\\({g}\\)$[\\s\\S]*?^lw (?P<b>\\$\\w+), 0x0\\((?P=a)\\)$(?:(?!\\w (?P=b),)[\\s\\S])*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$(?:(?!\\w (?P=x),)[\\s\\S])*?^sb \\$\\w+, 0x0\\((?P=x)\\)$"
+    }
+   ],
+   "replace": "((u8 *) {g})[{x}]{e}"
+  },
+  {
+   "match": "\\*(?:\\((?:s32|M2C_UNK) \\*\\))?\\((?P<g>@IDENT@) \\+ (?P<x>@IDENT@)\\)(?P<e> = )(?=[^;\\n]+;)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s32"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<a>\\$\\w+), (?P=a), %lo\\({g}\\)$[\\s\\S]*?^lw (?P<b>\\$\\w+), 0x0\\((?P=a)\\)$(?:(?!\\w (?P=b),)[\\s\\S])*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$(?:(?!\\w (?P=x),)[\\s\\S])*?^sh \\$\\w+, 0x0\\((?P=x)\\)$"
+    }
+   ],
+   "replace": "((u16 *) {g})[{x}]{e}"
+  },
+  {
+   "match": "\\*\\((?:s32|M2C_UNK) \\*\\)\\((?P<g>@IDENT@) \\+ (?P<x>@IDENT@)\\)(?! = )",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s32"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<a>\\$\\w+), (?P=a), %lo\\({g}\\)$[\\s\\S]*?^lw (?P<b>\\$\\w+), 0x0\\((?P=a)\\)$(?:(?!\\w (?P=b),)[\\s\\S])*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$(?:(?!\\w (?P=x),)[\\s\\S])*?^lhu \\$\\w+, 0x0\\((?P=x)\\)$"
+    }
+   ],
+   "replace": "*(u16 *)({g} + {x})"
+  },
+  {
+   "match": "\\*\\((?:s32|M2C_UNK) \\*\\)\\((?P<g>@IDENT@) \\+ (?P<x>@IDENT@)\\)(?! = )",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s32"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<a>\\$\\w+), (?P=a), %lo\\({g}\\)$[\\s\\S]*?^lw (?P<b>\\$\\w+), 0x0\\((?P=a)\\)$(?:(?!\\w (?P=b),)[\\s\\S])*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$(?:(?!\\w (?P=x),)[\\s\\S])*?^lbu \\$\\w+, 0x0\\((?P=x)\\)$"
+    }
+   ],
+   "replace": "((u8 *) {g})[{x}]"
+  }
+ ],
+ "children": {
+  "all": "m2c_word_global_table_access_target_width"
+ }
+}
