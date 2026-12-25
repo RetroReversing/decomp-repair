@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "inner_loop_row_pointer_local",
+  "description": "An inner `for` loop whose body reads one row of a two-dimensional extern table by the outer loop's counter, `T[i][j]` and `T[i][0]` with `extern s32 T[][100];`, takes the row into a pointer local of its own at the head of its body (`row = T[i];`) and reads `row[j]`, `row[0]`. GCC 2.7.2 then keeps the row's base in a register of its own (`move $t0, $a3` before the loop, `lw 0($t0)` for the first element) where the subscripted reads load the first element through the symbol (`lui`). The assignment stands inside the inner loop: set before it the same source scored worse. Case: a 16-row id list flattening loop of an N64 racing game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1200 -> 605, then retry_label_split_copy 0. nested_row_pointer_local does this for a table of pointers only.",
+  "families": [
+    "inner_loop_row_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 165,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<head>[^{}\\n]*)\\)[ \\t]*\\{(?=(?:(?!\\b(?:for|while|do)\\b)[^}])*?(?<![\\w.>\\]])(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\[)(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>\\w+) \\[[^\\]]*\\]\\[[^\\]]+\\]"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{t}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>\\]&]){t}\\[{i}\\](?=\\[)",
+          "replace": "__row_{t}"
+        }
+      ],
+      "declare": "{type_of:elem} *__row_{t};",
+      "replace": "{lead}for ({head}) {\n{lead}    __row_{t} = {t}[{i}];{body}}"
+    }
+  ],
+  "children": {
+    "all": "inner_loop_row_pointer_local"
+  }
+}
