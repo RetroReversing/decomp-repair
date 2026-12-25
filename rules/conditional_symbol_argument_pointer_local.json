@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "conditional_symbol_argument_pointer_local",
+  "description": "A register argument chosen between two global arrays (`f(menu, c ? A : B);`), worked out in a pointer local of its own first (`{ u8 *__selected = c ? A : B; f(menu, __selected); }`): the test and the two addresses come before the call's other arguments are loaded, as the target has them. Only where both arms are extern arrays, the other arguments are plain names or literals and the condition has no call or assignment, so no order of effects changes; and only where the target sets the second arm's address in an argument register with something still to load before the jal. conditional_stack_argument_local is the same for two literals stored to the stack. SN GCC 2.8.1 -O2, a 168-instruction N64 C++ function: from the exact source without this local, 670 -> 0. A plain C draft of it: 1746 -> 1076.",
+  "families": [
+    "conditional_symbol_argument_pointer_local",
+    "conditional_symbol_argument_pointer_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?!(?:if|for|while|switch|return|sizeof)\\b)[A-Za-z_]\\w*)\\((?P<pre>(?:&?[A-Za-z_]\\w*,[ \\t]*|(?:0x[0-9A-Fa-f]+|\\d+),[ \\t]*)?(?:&?[A-Za-z_]\\w*,[ \\t]*|(?:0x[0-9A-Fa-f]+|\\d+),[ \\t]*)?(?:&?[A-Za-z_]\\w*,[ \\t]*|(?:0x[0-9A-Fa-f]+|\\d+),[ \\t]*)?)(?P<par>\\()?(?P<test>\\((?:->|==|!=|(?<!<)<=|(?<!>)>=|[\\w \\t.\\[\\]<>&|!]|-(?![-=>]))+?\\)|(?:->|==|!=|(?<!<)<=|(?<!>)>=|[\\w \\t.\\[\\]<>&|!]|-(?![-=>]))+?)[ \\t]*\\?[ \\t]*(?P<yes>[A-Za-z_]\\w*)[ \\t]*:[ \\t]*(?P<no>[A-Za-z_]\\w*)(?(par)\\))(?P<post>(?:,[\\w&, \\t]*)?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "yes",
+            "type": "(?P<elem>[A-Za-z_][\\w ]*?) \\[[^\\]\\[]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "no",
+            "type": "(?P<other>[A-Za-z_][\\w ]*?) \\[[^\\]\\[]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$\\w+, %lo\\({no}\\)\\n(?:\\.L\\w+:\\n)?(?!jal |\\.L)\\w"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:elem} *__selected = {test} ? {yes} : {no};\n{lead}    {call}({pre}__selected{post});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "conditional_symbol_argument_pointer_local",
+    "each": {
+      "family": "conditional_symbol_argument_pointer_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
