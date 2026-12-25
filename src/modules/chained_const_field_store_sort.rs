@@ -12,12 +12,14 @@ use std::collections::HashSet;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "chained_const_field_store_sort";
+const TABLES: &str = "parallel_table_store_sort";
+const MIN_TABLE_STORES: usize = 4;
 const LIMIT: usize = 8;
 const MIN_STORES: usize = 3;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, TABLES],
     needs: &["source", "name"],
     order: 97,
     lanes: &["draft", "beam", "local"],
@@ -281,6 +283,82 @@ fn parse_store_line(line: &str, start: usize, end: usize) -> Option<ParsedLine> 
     })
 }
 
+/// `name[K] = constant;` of one of `tables` (the body's local arrays, in the order declared): (table, K).
+fn parse_table_store(line: &str, tables: &[String]) -> Option<(usize, i64)> {
+    let parts = split_top_level_assigns(line.trim().strip_suffix(';')?)?;
+    if parts.len() != 2 || !is_const_literal(strip_outer_parens(parts[1])) {
+        return None;
+    }
+    let (table, subscript) = parts[0].strip_suffix(']')?.split_once('[')?;
+    let at = tables.iter().position(|t| t == table.trim())?;
+    Some((at, parse_int_literal(subscript)?))
+}
+
+/// The names of the arrays `body` declares on lines of their own, in order.
+fn local_tables(body: &str) -> Vec<String> {
+    body.lines()
+        .filter_map(|line| {
+            let (head, rest) = line.trim().strip_suffix("];")?.split_once('[')?;
+            let (kind, name) = head.trim_end().rsplit_once([' ', '*'])?;
+            let kind = kind.trim();
+            (is_ident(name) && !kind.is_empty() && !kind.starts_with("return") && !rest.contains(['[', '=']) && !kind.contains(['=', '(']))
+                .then(|| name.to_string())
+        })
+        .collect()
+}
+
+/// Runs of constant stores into several local tables, which m2c keeps in the scheduler's order (grouped by the
+/// register holding each constant) while the source filled them element by element: each run sorted by subscript
+/// and then by the tables' declaration order, and (a second child) table by table. uopt numbers the constants'
+/// registers by first use, so the order of the statements decides every register of the block (one N64 function,
+/// 36 stores into three f32[12] tables under IDO 7.1 `-O2`: with float_argument_bits after it, 1928 to 0).
+fn table_variants(src: &str, open: usize, end: usize) -> Vec<(String, Vec<char>)> {
+    let body = &src[open..=end];
+    let tables = local_tables(body);
+    if tables.len() < 2 {
+        return vec![];
+    }
+    let mut out = vec![];
+    for by_element in [true, false] {
+        let mut child = String::new();
+        let mut run: Vec<((usize, i64), &str)> = vec![];
+        let mut changed = false;
+        let mut flush = |run: &mut Vec<((usize, i64), &str)>, child: &mut String| {
+            let mut keys: Vec<(usize, i64)> = run.iter().map(|r| r.0).collect();
+            keys.sort_unstable();
+            keys.dedup();
+            // a repeated element keeps its order: moving its two stores apart could change which one stays
+            let sortable = run.len() >= MIN_TABLE_STORES && keys.len() == run.len() && keys.first().map(|k| k.0) != keys.last().map(|k| k.0);
+            if sortable {
+                let mut sorted = run.clone();
+                sorted.sort_by_key(|&((table, at), _)| if by_element { (at, table as i64) } else { (table as i64, at) });
+                changed |= sorted.iter().map(|r| r.0).ne(run.iter().map(|r| r.0));
+                sorted.iter().for_each(|r| child.push_str(r.1));
+            } else {
+                run.iter().for_each(|r| child.push_str(r.1));
+            }
+            run.clear();
+        };
+        for line in body.split_inclusive('\n') {
+            match parse_table_store(line, &tables) {
+                Some(key) if line.ends_with('\n') => run.push((key, line)),
+                _ => {
+                    flush(&mut run, &mut child);
+                    child.push_str(line);
+                }
+            }
+        }
+        flush(&mut run, &mut child);
+        if changed {
+            let whole: Vec<char> = format!("{}{child}{}", &src[..open], &src[end + 1..]).chars().collect();
+            if out.iter().all(|(_, c)| *c != whole) {
+                out.push((TABLES.to_string(), whole));
+            }
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
     let src: String = source.iter().collect();
     let fname: String = name.iter().collect();
@@ -297,6 +375,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
         return vec![];
     };
     let Some(end) = close_of(&src, open) else { return vec![] };
+    let tables = table_variants(&src, open, end);
 
     // Collect line spans inside the function body.
     let mut line_spans = vec![];
@@ -363,10 +442,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
         if child != src {
             out.push((FAMILY.to_string(), cs(&child)));
             if out.len() >= LIMIT {
-                return out;
+                break;
             }
         }
     }
+    out.extend(tables);
     out
 }
 
@@ -439,5 +519,14 @@ void f(void *p) {
 }
 ";
         assert!(run(dup).is_empty());
+    }
+
+    #[test]
+    fn sorts_stores_into_parallel_tables_by_element_and_by_table() {
+        let src = "void f(void *p) {\n    f32 a[2];\n    f32 b[2];\n    b[0] = 1.0f;\n    a[1] = (-2.0f);\n    a[0] = 3.0f;\n    b[1] = 4.0f;\n    g(p, a, b);\n}\n";
+        let res = run(src);
+        assert!(res[0].contains("    a[0] = 3.0f;\n    b[0] = 1.0f;\n    a[1] = (-2.0f);\n    b[1] = 4.0f;\n"), "{res:?}");
+        assert!(res[1].contains("    a[0] = 3.0f;\n    a[1] = (-2.0f);\n    b[0] = 1.0f;\n    b[1] = 4.0f;\n"), "{res:?}");
+        assert!(run(&res[0]).iter().all(|c| *c != res[0]));
     }
 }
