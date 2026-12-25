@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "ido_halfword_store_const_unshared",
+  "description": "A halfword member set to a small constant that byte stores of the same constant also use (`p->mode = 1;` with `s16 mode;` beside `p->dirty = 1;`), made unsigned: `u16 mode;`, or `*(u16 *)(p + K) = 1;` for the cast form. IDO -O2 keeps one register for every signed store of the literal, so an `s16` store reads the byte flag's saved register (`sh $fp`), where the target loads the constant again beside the store (`addiu $t3, $zero, 1 .. sh $t3`) and keeps the saved one for the `sb`s. `1u` on a signed member changes nothing: the member's type decides. The halfword sibling of ido_u8_store_const_split. Case: a 201-instruction N64 C++ effect initialiser (ido-7.1-ncc -O2 -mips2): 380 -> 0, the last step, in both spellings (a plain `p->mode = 1;` in the body is stored through `*(u16 *) &p->mode`, the same code).",
+  "families": [
+    "ido_halfword_store_const_unshared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\*[ \\t]*\\([ \\t]*)s16(?P<mid>[ \\t]*\\*[ \\t]*\\)[^;=\\n]+?)[ \\t]*=[ \\t]*(?P<k>[1-9][0-9]*|0x[0-9a-fA-F]+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$[atv]\\d), \\$zero, (?:0x)?{k}\\n(?:(?!(?:addiu|mfc1|lw|or|move) (?P=t),)[\\s\\S])*?^sh (?P=t), "
+        },
+        {
+          "asm_matches": "^addiu (?P<s>\\$(?:s\\d|fp)), \\$zero, (?:0x)?{k}\\n[\\s\\S]*?^sb (?P=s), "
+        }
+      ],
+      "replace": "{open}u16{mid} = {k};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)s16 (?P<f>@IDENT@);(?=[\\s\\S]*?(?<![\\w.>])(?P=f) = (?P<k>[1-9][0-9]*|0x[0-9a-fA-F]+);)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<t>\\$[atv]\\d), \\$zero, (?:0x)?{k}\\n(?:(?!(?:addiu|mfc1|lw|or|move) (?P=t),)[\\s\\S])*?^sh (?P=t), "
+        },
+        {
+          "asm_matches": "^addiu (?P<s>\\$(?:s\\d|fp)), \\$zero, (?:0x)?{k}\\n[\\s\\S]*?^sb (?P=s), "
+        }
+      ],
+      "replace": "{lead}u16 {f};"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<b>@IDENT@)->(?P<f>@IDENT@) = (?P<k>[1-9][0-9]*|0x[0-9a-fA-F]+);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "f",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$[atv]\\d), \\$zero, (?:0x)?{k}\\n(?:(?!(?:addiu|mfc1|lw|or|move) (?P=t),)[\\s\\S])*?^sh (?P=t), "
+        },
+        {
+          "asm_matches": "^addiu (?P<s>\\$(?:s\\d|fp)), \\$zero, (?:0x)?{k}\\n[\\s\\S]*?^sb (?P=s), "
+        }
+      ],
+      "replace": "*(u16 *) &{b}->{f} = {k};"
+    }
+  ],
+  "children": {
+    "all": "ido_halfword_store_const_unshared"
+  }
+}
