@@ -225,6 +225,10 @@ fn update_after_guard(source: &[char], clean: &[char], lo: usize, hi: usize) -> 
         if !mentions(clean, &var, g, end).is_empty() {
             continue;
         }
+        // A jump inside the guard would leave without the update once it sits below the guard.
+        if ["goto", "return", "break", "continue"].iter().any(|jump| !mentions(clean, jump, b, bend).is_empty()) {
+            continue;
+        }
         sites.push((var, line_start(clean, ms), me, end));
     }
     let mut out = vec![];
@@ -483,6 +487,14 @@ mod tests {
         assert!(t.contains("T[a] = 1; if (mode == 4) { T[a] += 0x2E; }; changed |= 1; }"), "{t}");
         assert!(t.contains("T[b] = 2; if (mode == 4) { T[b] += 0x2E; } changed |= 2; }"), "{t}");
         assert!(t.contains("changed = 0; if (c < 5)"), "{t}");
+    }
+
+    #[test]
+    fn keeps_an_update_a_jump_in_the_guard_would_skip() {
+        for jump in ["goto next", "return 0", "break", "continue"] {
+            let src = format!("u8 f(u8 c) {{\n    s32 v;\n    for (;;) {{\n        v += 1;\n        if (c == 4) {{\n            w += 1;\n            {jump};\n        }}\n    }}\nnext:\n    return v;\n}}\n");
+            assert!(run(&src, "update_after_guard_all").is_empty(), "{jump}");
+        }
     }
 
     #[test]
