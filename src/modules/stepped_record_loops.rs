@@ -584,13 +584,18 @@ impl Unit<'_> {
         }
     }
 
+    /// The address a `D_` name spells; a symbol with a name of its own stands alone, far from every other.
+    fn address(&self, name: &str) -> Option<i64> {
+        address(name).or_else(|| self.externs.iter().position(|e| e.0 == name).map(|at| (1 << 40) + ((at as i64) << 24)))
+    }
+
     /// Adjacent symbols walked at one stride: one record array each group.
     fn records(&self) -> Vec<Record> {
         let mut found: Vec<(i64, i64, &Access)> = self
             .accesses
             .iter()
             .filter(|a| a.ty.is_some() && a.terms.len() == 1 && a.terms[0].1 > 0 && self.extern_type(&a.base).is_some())
-            .filter_map(|a| Some((a.terms[0].1, address(&a.base)?, a)))
+            .filter_map(|a| Some((a.terms[0].1, self.address(&a.base)?, a)))
             .collect();
         found.sort_by_key(|f| (f.0, f.1 + f.2.offset.rem_euclid(f.0)));
         let mut out: Vec<Record> = vec![];
@@ -618,6 +623,50 @@ impl Unit<'_> {
         }
         out
     }
+}
+
+/// `M2C_FIELD(p + (j * 8), u8 *, 0x53A)` through a pointer read in the loop, `j` a counter: the member of the `j`th
+/// element of an array inside what `p` points to (a typed read, where the address arithmetic compiles otherwise).
+fn element_members(body: &str) -> String {
+    let mut out = body.to_string();
+    let mut counters: Vec<String> = all(body, &format!(r"\bfor\s*\(({IDENT}) =")).into_iter().map(|m| m.2[0].clone()).collect();
+    counters.sort();
+    counters.dedup();
+    for counter in &counters {
+        let pattern = format!(
+            r"M2C_FIELD\(\s*\(\s*(__SR\d+__|{IDENT})\s*\+\s*\(\s*{counter}\s*\*\s*({NUM})\s*\)\s*\)\s*,\s*([A-Za-z_]\w*)\s*\*\s*,\s*({NUM})\s*\)"
+        );
+        for (a, b, g) in all(&out, &pattern).into_iter().rev() {
+            let (Some(stride), Some(offset)) = (number(&g[1]), number(&g[3])) else { continue };
+            let spare = stride - size_of(&g[2]);
+            if spare < 0 || offset < 0 {
+                continue;
+            }
+            let before = if offset > 0 { format!("u8 p[{}]; ", hex(offset)) } else { String::new() };
+            let after = if spare > 0 { format!(" u8 q[{}];", hex(spare)) } else { String::new() };
+            let text = format!("((struct {{ {before}struct {{ {} v;{after} }} e[1]; }} *) ({}))->e[{counter}].v", g[2], g[0]);
+            out = splice(&out, a, b, &text);
+        }
+    }
+    out
+}
+
+/// `i = 0; if (i < n) { for (i = 0; i < n; i++) .. }`: the guard is the `for`'s own first test.
+fn unguarded(body: &str) -> String {
+    let mut out = body.to_string();
+    let pattern = format!(r"^[ \t]*({IDENT}) = 0;\s*if \(\1 < ([^(){{}};]+)\) \{{(?=\s*for \(\1 = 0; \1 < \2;)");
+    while let Some((start, end, _)) = all(&out, &pattern).into_iter().next() {
+        let chars = cs(&out);
+        let Some(after) = close(&chars, end - 1, '{', '}') else { break };
+        let block = cut(&out, end, after - 1);
+        let Some(open) = block.chars().position(|c| c == '{') else { break };
+        // the guarded block is the loop and nothing else
+        if close(&cs(&block), open, '{', '}').is_none_or(|last| !cut(&block, last, len(&block)).trim().is_empty()) {
+            break;
+        }
+        out = format!("{}{}{}", cut(&out, 0, start), block.trim_start_matches('\n').trim_end(), cut(&out, after, chars.len()));
+    }
+    out
 }
 
 /// Every outermost `for` that counts in its own local renamed to the first one's counter; `None` when there is no
@@ -738,7 +787,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let mut taken: Vec<String> = vec![];
             for a in &unit.accesses {
                 let found = records.iter().find_map(|r| {
-                    let at = address(&a.base)?;
+                    let at = unit.address(&a.base)?;
                     let [(counter, stride)] = a.terms.as_slice() else { return None };
                     let from = at + a.offset - r.start;
                     (at >= r.start && at < r.start + r.stride && *stride == r.stride && (a.ty.is_none() || r.members.iter().any(|m| m.0 == from.rem_euclid(*stride))))
@@ -779,7 +828,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 let mut used = vec![];
                 let mut unfit = false;
                 for r in &records {
-                    if !taken.iter().any(|t| address(t).is_some_and(|at| at >= r.start && at < r.start + r.stride)) {
+                    if !taken.iter().any(|t| unit.address(t).is_some_and(|at| at >= r.start && at < r.start + r.stride)) {
                         continue;
                     }
                     if let [(0, ty, volatile)] = r.members.as_slice() {
@@ -803,7 +852,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 // Every extern a record covers goes; other uses of those names become addresses in the record.
                 let mut header = s(&source[..signature]);
                 for (symbol, ty) in &externs {
-                    let Some(at) = address(symbol) else { continue };
+                    let Some(at) = unit.address(symbol) else { continue };
                     let Some(r) = used.iter().find(|r| at >= r.start && at < r.start + r.stride) else { continue };
                     for (a, b, _) in all(&header, &format!(r"^[ \t]*extern\b[^;\n]*\b{symbol}\b[^;\n]*;[ \t]*\n?")).into_iter().rev() {
                         header = splice(&header, a, b, "");
@@ -827,9 +876,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 let split = if before.chars().count() > signature { cut(&before, signature, len(&before)) } else { String::new() };
                 before = format!("{header}\n{declarations}{split}");
             }
+            body = element_members(&body);
             for (i, text) in written.iter().enumerate().rev() {
                 body = body.replace(&format!("__SR{i}__"), text);
             }
+            body = unguarded(&body);
             // The loops as written, and with the loops side by side counting in one name, as the source's `i` did.
             for body in [shared_counter(&body), Some(body)].into_iter().flatten() {
                 let child = cs(&format!("{before}{body}{}", s(&source[hi..])));
@@ -884,6 +935,13 @@ mod tests {
         let out = run("extern s16 D_80000100;\nextern s16 D_80000200[];\nvoid f(void) {\n    s32 i;\n    char *p;\n    char *q;\n\n    i = 9;\n    p = &D_80000100;\n    do {\n        *(s16 *)p = 0;\n        i -= 1;\n        p -= 2;\n    } while (i >= 0);\n    i = 0;\n    q = D_80000200;\n    do {\n        g(*(s16 *)q);\n        q += 2;\n        i += 1;\n    } while (i < 4);\n}\n");
         assert!(out[0].contains("extern s16 D_80000100[];") && out[0].contains("D_80000100[i - 9] = 0;"), "{}", out[0]);
         assert!(out[0].contains("g(D_80000200[i]);") && !out[0].contains("char *q"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_guarded_loop_loses_its_guard_and_reads_an_element_member() {
+        let out = run("extern char D_80000000[];\nvoid f(void) {\n    s32 i;\n    s32 j;\n    s32 off;\n\n    i = 0;\n    if (i < n) {\n        off = 0;\n        do {\n            j = 0;\n            do {\n                g(M2C_FIELD((*(s32 *)(D_80000000 + off) + (j * 8)), u8 *, 0x10));\n                j += 1;\n            } while (j < 3);\n            i += 1;\n            off += 0x30;\n        } while (i < n);\n    }\n}\n");
+        assert!(!out[0].contains("if (i < n)"), "{}", out[0]);
+        assert!(out[0].contains("->e[j].v") && out[0].contains("struct { u8 p[0x10]; struct { u8 v; u8 q[7]; } e[1]; }"), "{}", out[0]);
     }
 
     #[test]
