@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_float_store_back_ascending",
+  "description": "The stores of a fresh record as as1 scheduled them, a frame float to its last member after the zeroes and the flag, `F(p, 8) = sp44; F(p, u8 0x1A) = 1; F(p, 0x10) = 0.0f; F(p, 0x14) = 0.0f; F(p, 0xC) = sp40;`, written in the order of their offsets, the order the source sets them in. Only for one record whose five offsets are all different and rise once sorted. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 3290 -> 2552, both records of the function in one child.",
+  "families": [
+    "m2c_frame_float_store_back_ascending"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<s1>M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, (?P<a>\\w+)\\) = (?:sp[0-9A-F]+);)\\s*(?P<s5>M2C_FIELD\\((?P=p), [us]8 \\*, (?P<e>\\w+)\\) = \\w+;)\\s*(?P<s3>M2C_FIELD\\((?P=p), f32 \\*, (?P<c>\\w+)\\) = 0\\.0f;)\\s*(?P<s4>M2C_FIELD\\((?P=p), f32 \\*, (?P<d>\\w+)\\) = 0\\.0f;)\\s*(?P<s2>M2C_FIELD\\((?P=p), f32 \\*, (?P<b>\\w+)\\) = sp[0-9A-F]+;)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d",
+            "op": ">",
+            "than": "c"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "e",
+            "op": ">",
+            "than": "d"
+          }
+        }
+      ],
+      "replace": "{ind}{s1}\n{ind}{s2}\n{ind}{s3}\n{ind}{s4}\n{ind}{s5}"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_float_store_back_ascending"
+  }
+}

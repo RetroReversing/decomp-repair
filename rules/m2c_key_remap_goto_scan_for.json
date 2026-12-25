@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_key_remap_goto_scan_for",
+  "description": "m2c's goto scan of two parallel halfword tables behind a count, a key looked up and its value taken: `n = F(G, u16 *, 0); i = 0; off = 0; if (n > 0) { p = F(G, u16 **, a); loop: t = *p; i += 1; p += 2; if (x == t) { y = *(u16 *)(F(G, s32 *, b) + off); } else { off += 2; if (i < n) goto loop; } }`, written `for (i = 0; i < F(G, u16 *, 0); i++) { if (x == F(G, u16 **, a)[i]) { y = F(G, u16 **, b)[i]; break; } }`. IDO -O2 makes the key's cursor, the value's byte offset and the count's local itself. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 3847 -> 3290 (its third).",
+  "families": [
+    "m2c_key_remap_goto_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@) = (?P<cnt>M2C_FIELD\\((?P<tab>&?@IDENT@), [us](?:8|16|32) \\*, \\w+\\));\\s*(?P<i>@IDENT@) = 0;\\s*(?P<o>@IDENT@) = 0;\\s*if \\((?:\\(s32\\) )?(?P=n) > 0\\) \\{\\s*(?P<p>@IDENT@) = (?P<keys>M2C_FIELD\\((?P=tab), (?P<et>[us]16) \\*\\*, \\w+\\));\\s*(?P<l>loop_\\d+):\\s*(?P<t>@IDENT@) = \\*(?P=p);\\s*(?P=i) \\+= 1;\\s*(?P=p) \\+= 2;\\s*if \\((?P<x>@IDENT@) == (?P=t)\\) \\{\\s*(?P<y>@IDENT@) = \\*\\([us](?:16|32) \\*\\)\\(M2C_FIELD\\((?P=tab), [us]32 \\*, (?P<v>\\w+)\\) \\+ (?P=o)\\);\\s*\\} else \\{\\s*(?P=o) \\+= 2;\\s*if \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{ind}for ({i} = 0; {i} < {cnt}; {i}++) {\n{ind}    if ({x} == {keys}[{i}]) {\n{ind}        {y} = M2C_FIELD({tab}, {et} **, {v})[{i}];\n{ind}        break;\n{ind}    }\n{ind}}",
+      "drop_unused": [
+        "n",
+        "o",
+        "p",
+        "t"
+      ],
+      "must_vanish": [
+        "n",
+        "p",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_key_remap_goto_scan_for"
+  }
+}
