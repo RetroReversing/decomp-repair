@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "scaled_float_difference_in_place",
+  "description": "A float local set from a constant less a scaled difference (`v = 8.0f - 32.0f * (a - b);`) computes the difference in the local first (`v = a - b; v = 8.0f - 32.0f * v;`): IDO -O2 then gives the sub.s its register before the scale's mtc1.",
+  "families": [
+    "scaled_float_difference_in_place",
+    "scaled_float_difference_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>(?:^|[;{}])[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<base>[0-9.]+f)\\s*-\\s*(?P<scale>[0-9.]+f)\\s*\\*\\s*\\(\\s*(?P<a>@IDENT@)\\s*-\\s*(?P<b>@IDENT@)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "f(?:32|loat)"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {a} - {b}; {var} = {base} - {scale} * {var};"
+    }
+  ],
+  "children": {
+    "all": "scaled_float_difference_in_place",
+    "each": {
+      "family": "scaled_float_difference_in_place_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
