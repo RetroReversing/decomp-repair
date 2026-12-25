@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_float_triple_normalised_in_place",
+  "description": "A vector normalised through m2c's temporaries, `a = E1; b = E2; c = E3; l = sqrtf((a * a) + (b * b) + (c * c)); if (l != 0.0f) { r = 1.0f / l; } else { r = 255.0f; } x = a * r; y = b * r; z = c * r;`, written in place as the source has it: `x = E1; y = E2; z = E3; r = sqrtf((x * x) + ..); if (r != 0.0f) { r = 1.0f / r; } else { r = 255.0f; } x *= r; y *= r; z *= r;`. One local holds the length and its reciprocal, and m2c's numbered copies of it (`var_fv1_2`, `var_fv1_3`) are the first one's, so several vectors share it. Every vector in one child. normalize_magnitude_in_place does the f64 length with a small-length guard, vector_normalise_into_arms the plain divisions. The components must be plain temporaries: m2c_spill_slot_copies_read_as_source clears the slot copies between them first. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), three vectors: 11359 -> 3188, on m2c's untouched draft's way from 15938 to 0.",
+  "families": [
+    "m2c_float_triple_normalised_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>temp_\\w+) = (?P<e1>[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P<b>temp_\\w+) = (?P<e2>[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P<c>temp_\\w+) = (?P<e3>[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P<l>temp_\\w+) = (?P<f>@IDENT@)\\(\\((?P=a) \\* (?P=a)\\) \\+ \\((?P=b) \\* (?P=b)\\) \\+ \\((?P=c) \\* (?P=c)\\)\\);[ \\t]*\\n[ \\t]*if \\((?P=l) != 0\\.0f\\) \\{[ \\t]*\\n[ \\t]*(?P<r>(?P<o>(?:var|temp)_[a-z]+[0-9])(?:_[0-9]+)?) = (?P<k>-?1\\.0f) / (?P=l);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=r) = (?P<m>-?[\\d.]+f);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P=a) \\* (?P=r);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = (?P=b) \\* (?P=r);[ \\t]*\\n[ \\t]*(?P<z>@IDENT@) = (?P=c) \\* (?P=r);[ \\t]*\\n",
+      "replace": "{lead}{x} = {e1};\n{lead}{y} = {e2};\n{lead}{z} = {e3};\n{lead}{o} = {f}(({x} * {x}) + ({y} * {y}) + ({z} * {z}));\n{lead}if ({o} != 0.0f) {\n{lead}    {o} = {k} / {o};\n{lead}} else {\n{lead}    {o} = {m};\n{lead}}\n{lead}{x} *= {o};\n{lead}{y} *= {o};\n{lead}{z} *= {o};\n",
+      "must_vanish": [
+        "a",
+        "b",
+        "c",
+        "l"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "f32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "r",
+        "a",
+        "b",
+        "c",
+        "l"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_triple_normalised_in_place"
+  }
+}

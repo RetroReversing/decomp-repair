@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "sqrtf_leftover_register_arguments",
+  "description": "Arguments m2c gives `sqrtf` beside its one float, `sqrtf(x * x + y * y, temp_fa1, arg0)`: registers still holding a value at the call, which it takes for arguments because the callee is declared with none. They go, and the prototype becomes `f32 sqrtf(f32);` in the same child: without it C passes the argument as a double. call_site_prototype and float_prototype want every call to agree on the count. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), two of three calls: m2c's untouched draft 15938 -> 9669, and on to 0 with the rules of the same pull request.",
+  "families": [
+    "sqrtf_leftover_register_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bsqrtf\\((?P<a>(?:[^(),;{}]|@PARENS@)+), [^;{}\\n]*\\);",
+      "replace": "sqrtf({a});"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<t>f32|float)[ \\t]+sqrtf\\([ \\t]*\\);",
+      "replace": "{t} sqrtf({t});"
+    }
+  ],
+  "children": {
+    "all": "sqrtf_leftover_register_arguments",
+    "require_all_sites": true
+  }
+}

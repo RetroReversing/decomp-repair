@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "id": "m2c_spill_slot_copies_read_as_source",
+  "description": "The copies m2c writes for the frame slots IDO -O2 saves float registers in around calls, taken apart in one child, where one slot serves several values in turn (`sp24 = arg8; .. sp24 = sp54;`, `sp20 = temp_ft2; .. temp_ft3 = sp20; .. sp20 = temp_ft0;`): a slot set again later is read as what was copied into it, a last copy that nothing reads goes, one from another slot or read once as a factor is read as its source, and a register copied for good to a slot that is read later takes the slot's name (`sp4C = temp_fa1_2;`). Only copies at the function's own level are taken, never one in an arm or a loop, whose value may reach a read by another way (taken there too, one matched function's draft went 2836 -> 51320). Every name dropped was a frame home of its own. m2c_float_spill_copy_named_by_slot, m2c_float_slot_values_one_local and m2c_saved_float_named_by_home take a slot that holds one value; here one slot must hold two, and the single copies go only beside it. Alone it often scores no better (9529 -> 11359 in its case) and is offered for what the next step can then see: m2c_float_triple_normalised_in_place, 3188. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 15938 -> 0.",
+  "families": [
+    "m2c_spill_slot_copies_read_as_source"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<s>sp[0-9A-F]+) = (?P<w>temp_\\w+);[ \\t]*\\n    (?P<v>sp[0-9A-F]+) = (?P=w);[ \\t]*\\n    (?P<t>temp_\\w+) = (?P=s);[ \\t]*\\n(?=[^\\0]*^    (?P=s) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t",
+        "s",
+        "w"
+      ],
+      "must_vanish": [
+        "w",
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t}\\b",
+          "replace": "{v}"
+        },
+        {
+          "region": "body",
+          "match": "\\b{w}\\b(?!;)",
+          "replace": "{v}"
+        }
+      ]
+    },
+    {
+      "match": "^    (?P<v>sp[0-9A-F]+) = (?P<w>(?:arg\\d+|temp_\\w+|sp[0-9A-F]+));[ \\t]*\\n(?=[^\\0]*^    (?P=v) = )(?![^\\0]*^     [ ]*(?P=v) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b(?! = )(?=[^\\0]*^    {v} = )",
+          "replace": "{w}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^    (?P<v>sp[0-9A-F]+) = (?P<w>sp[0-9A-F]+);[ \\t]*\\n(?=[^\\0]*\\b(?P=v)\\b)(?![^\\0]*^[ \\t]*(?P=v) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "{w}"
+        }
+      ]
+    },
+    {
+      "match": "^    (?P<v>sp[0-9A-F]+) = (?P<w>(?:arg\\d+|temp_\\w+|sp[0-9A-F]+));[ \\t]*\\n(?![^\\0]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^    (?P<v>sp[0-9A-F]+) = (?P<w>temp_\\w+);[ \\t]*\\n(?=[^\\0]*= (?P=v) \\* @IDENT@;)(?![^\\0]*\\b(?P=v)\\b[^\\0]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "{w}"
+        }
+      ]
+    },
+    {
+      "match": "^    (?P<v>sp[0-9A-F]+) = (?P<w>temp_\\w+);[ \\t]*\\n(?=[^\\0]*\\b(?P=v)\\b)(?![^\\0]*^[ \\t]*(?P=v) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "",
+      "drop_unused": [
+        "w"
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b{w}\\b(?!;)",
+          "replace": "{v}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_spill_slot_copies_read_as_source"
+  }
+}
