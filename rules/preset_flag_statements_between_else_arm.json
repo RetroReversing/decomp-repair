@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "preset_flag_statements_between_else_arm",
+  "description": "A flag m2c presets some statements above the `if` that sets it, `v = 0; x = ..; y = ..; if (c) { v = 1; }`, written as the two arms the source had, `x = ..; y = ..; if (c) { v = 1; } else { v = 0; }`. IDO -O2 moves the `else` arm's zero up past the statements, but the arm that sets the flag keeps its own branch to the very next instruction (`bne $t9, $at, L; ..; b L; addiu $v0, $zero, 0x1; L:`), which the guard asks for; the preset form gives a `bnel` or fills the slot. default_into_else and overridden_default_into_else_arm take a preset right above the `if`, preset_flag_nested_guard_else_arm one round a nested guard. Case: a 385-instruction N64 radar blip drawer whose HUD picks a wide layout by a game mode (exact under ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared).",
+  "families": [
+    "preset_flag_statements_between_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?:(?!\\b(?:if|do|for|while|switch|goto|case|default|else|return|(?P=v))\\b|[?:{}])[\\s\\S])+?)(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<k>[1-9]);\\n(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^or (?P<r>\\$\\w+), \\$zero, \\$zero\\n(?:(?! (?P=r),)[^:])*\\nb (?P<to>\\.L\\w+)\\naddiu (?P=r), \\$zero, (?:0x)?{k}\\n(?P=to):"
+        }
+      ],
+      "replace": "{mid}{l}if ({c}) {\n{l}    {v} = {k};\n{l}} else {\n{l}    {v} = 0;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "preset_flag_statements_between_else_arm"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unset_words_inside_float_matrix",
-  "description": "A 4x4 float matrix a callee fills through its address, which m2c splits into the slot it passes (`M2C_UNK sp54; .. f(.., &sp54);`) and three stack words it never sets (`s32 sp84; s32 sp88; s32 sp8C; .. x = sp84; y = sp88; z = sp8C;`): the words are the matrix's translation row, read by the target as floats at the slot's address plus their offset. For reads after the call: `m2c_passed_matrix_translation_words` takes the ones with the matrix's address still to come. One `f32 sp54[16];`, passed by name, the reads its elements. As drafted the reads convert three unset ints. The words may also be a call's arguments, `g(p, sp80, sp84 - 1800.0f, sp88);`, where a word argument is loaded with `lw $a2` (a 121-instruction N64 state handler, ido-7.1-ncc, 2409 -> 1060); a function pointer m2c cast to take `M2C_UNK *` there takes `f32 *`, which C++ needs. The callee may be a virtual one called through its table, and only two of the words may be read (a 562-instruction N64 vehicle update, ido-7.1-ncc, 12958 -> 10516 from m2c's draft made C++). Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 8467 -> 6125.",
+  "description": "A 4x4 float matrix a callee fills through its address, which m2c splits into the slot it passes (`M2C_UNK sp54; .. f(.., &sp54);`) and three stack words it never sets (`s32 sp84; s32 sp88; s32 sp8C; .. x = sp84; y = sp88; z = sp8C;`): the words are the matrix's translation row, read by the target as floats at the slot's address plus their offset. For reads after the call: `m2c_passed_matrix_translation_words` takes the ones with the matrix's address still to come. One `f32 sp54[16];`, passed by name, the reads its elements. As drafted the reads convert three unset ints. The words may also be a call's arguments, `g(p, sp80, sp84 - 1800.0f, sp88);`, where a word argument is loaded with `lw $a2` (a 121-instruction N64 state handler, ido-7.1-ncc, 2409 -> 1060); a function pointer m2c cast to take `M2C_UNK *` there takes `f32 *`, which C++ needs. The callee may be a virtual one called through its table, and only two of the words may be read (a 562-instruction N64 vehicle update, ido-7.1-ncc, 12958 -> 10516 from m2c's draft made C++). Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 8467 -> 6125. The slot may be drafted `f32 sp90;` when no `M2C_UNK` slot is declared below it, and its address may sit in a saved register (`addiu $s0, $sp, 0x90`): a 385-instruction N64 radar blip drawer (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 14925 -> 4842.",
   "families": [
     "m2c_unset_words_inside_float_matrix"
   ],
@@ -11,10 +11,10 @@
   "order": 64,
   "sites": [
     {
-      "match": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?=s32 sp(?P<y>[0-9A-F]+);)(?:s32 sp[0-9A-F]+;[ \\t]*\\n[ \\t]*)?s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>(?:(?!M2C_UNK sp)[^{}])*?)^(?P<lead>[ \\t]*)M2C_UNK sp(?P<lo>[0-9A-F]+);",
+      "match": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?=s32 sp(?P<y>[0-9A-F]+);)(?:s32 sp[0-9A-F]+;[ \\t]*\\n[ \\t]*)?s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>(?:(?!M2C_UNK sp)[^{}])*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32(?![^{}]*M2C_UNK sp)) sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)",
       "where": [
         {
-          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{lo}$"
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{lo}$"
         },
         {
           "number_holds": "hex(x) - hex(lo) >= 48 && hex(x) - hex(lo) <= 60 && hex(y) - hex(lo) >= 48 && hex(y) - hex(lo) <= 60 && hex(z) - hex(lo) >= 48 && hex(z) - hex(lo) <= 60"
