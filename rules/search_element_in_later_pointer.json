@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "search_element_in_later_pointer",
+  "description": "A minimum (or maximum) search over an array of pointers that reads the element twice, `for (..) { if (a[j]->x < min) { min = a[j]->x; best = j; } } p = a[best];`, written through the pointer the picked element goes to: `for (..) { p = a[j]; if (p->x < min) { min = p->x; best = j; } } p = a[best];`. Same program: `p` is set right after the loop, so its value in the loop is free, and the rule declines a loop that already names it. IDO -O2 loads the element once per copy of the unrolled loop into the register that pointer keeps, instead of a temporary of its own. Case: the leftmost-point search that opens a 259-instruction N64 convex-hull walk (ido-5.3 -O2 -mips2), 1540 -> 0.",
+  "families": [
+    "search_element_in_later_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]*)if[ \\t]*\\((?P<a>@IDENT@)\\[(?P<j>@IDENT@)\\]->(?P<m>@IDENT@)[ \\t]*(?P<op>[<>]=?)[ \\t]*(?P<v>@IDENT@)\\)[ \\t]*\\{(?P<gap>\\s*)(?P=v)[ \\t]*=[ \\t]*(?P=a)\\[(?P=j)\\]->(?P=m);(?P<rest>[^{}]*)\\}(?P<end>\\s*\\}\\s*)(?P<p>@IDENT@)(?P<set>[ \\t]*=[ \\t]*(?:[^;={}\\n]+[ \\t]=[ \\t]*)?(?P=a)\\[@IDENT@\\];)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "j",
+              "v"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{lead}{head}{in}{p} = {a}[{j}];\n{in}if ({p}->{m} {op} {v}) {{gap}{v} = {p}->{m};{rest}}{end}{p}{set}"
+    }
+  ],
+  "children": {
+    "all": "search_element_in_later_pointer"
+  }
+}
