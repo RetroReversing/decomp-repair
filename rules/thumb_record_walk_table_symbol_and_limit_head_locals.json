@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "thumb_record_walk_table_symbol_and_limit_head_locals",
+  "description": "A bounded walk over records whose pointer is set from a scaled sum, `p = (u8 *)(0x24 * n + 0x02010030);`, before `if (.. && y < 0x9A) { do { ..; if (y >= 0x9A) break; .. } while (..); }`, where the target loads the table's address and the limit at the function's head, before the first call, and keeps both in high registers (`mov r8, r2; mov r9, r3; ..; movs r3, #0x24; muls r3, r5; add r8, r3; ..; cmp r7, r9; bge`). The pointer starts as the table's own symbol (a literal address is propagated to the sum) and is stepped by a product whose size is a local, as GCC 2.96 writes shifts and adds for a size it can see; the limit is a local set at the head. One child: the limit alone and the pointer alone are partial steps. A GBA list screen, 153 instructions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 6145 -> 265, then `local_web_split` 0.",
+  "families": [
+    "thumb_record_walk_table_symbol_and_limit_head_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "muls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\(u8 \\*\\)[ \\t]*\\([ \\t]*(?:(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\*[ \\t]*(?P<n>@IDENT@))[ \\t]*\\+[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})[ \\t]*\\);",
+      "where": [
+        {
+          "asm_matches": "^muls (?P<m>r\\d), r\\d\\nadd (?P<q>r(?:8|9|1[01])), (?P=m)\\nmov r\\d, (?P=q)$"
+        },
+        {
+          "asm_matches": "^_\\w+: \\.4byte 0x{a}$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}[ \\t]*[-+|&]?=(?!=)|&[ \\t]*{p}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 __size = {k}; {p} += {n} * __size; }"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)u8[ \\t]*\\*[ \\t]*@SAME:p@;",
+      "replace": "{dl}u8 *{same:p} = D_{same:a};"
+    },
+    {
+      "match": "(?P<y>@IDENT@)[ \\t]*<[ \\t]*(?P<l>0x[0-9A-Fa-f]+|\\d+)(?P<t>[ \\t]*\\)[ \\t]*\\{\\s*do[ \\t]*\\{)",
+      "where": [
+        {
+          "asm_matches": "^cmp r\\d, r(?:8|9|1[01])\\nbge "
+        }
+      ],
+      "declare": "s32 __limit = {l};",
+      "replace": "{y} < __limit{t}"
+    },
+    {
+      "match": "\\([ \\t]*@SAME:y@[ \\t]*>=[ \\t]*@SAME:l@[ \\t]*\\)(?P<e>[ \\t]*\\{?\\s*break;)",
+      "replace": "({same:y} >= __limit){e}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{same:a}\\b",
+    "text": "extern u8 D_{same:a}[];\n"
+  },
+  "children": {
+    "all": "thumb_record_walk_table_symbol_and_limit_head_locals",
+    "require_all_sites": true
+  }
+}
