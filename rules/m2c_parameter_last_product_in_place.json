@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_parameter_last_product_in_place",
+  "description": "A float parameter scaled into a local where nothing reads the parameter again, `t = (1.0f - a) * 255.0f * x;`, written as the parameter scaled in place: `x = (1.0f - a) * 255.0f * x;`, the local gone. The target multiplies into the register that held the parameter (`mul.s $fs1, $ft0, $fs1`), which the guard asks for. IDO -O2 copies a local set once from unchanged parameters into its uses, so with the local the products are worked out again in each arm of a loop's branches, and an earlier term on the same parameter with them; the parameter's new value ends that. m2c_scaled_parameter_beside_saved_home takes the shape where a stack home keeps a copy of the product. Every such parameter goes in one child. Case: a 576-instruction N64 vertex colour blend (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 29632 -> 3099, three parameters.",
+  "families": [
+    "m2c_parameter_last_product_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>temp_f\\w+) = (?P<e>\\([^;=\\n]*\\) \\* [^;=\\n]*\\b(?P<p>arg\\d+));(?![\\s\\S]*\\b(?:(?P=p)\\b|(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "asm_matches": "^mul\\.s (?P<r>\\$f\\w+), \\$f\\w+, (?P=r)$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "{ind}{p} = {e};",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_parameter_last_product_in_place"
+  }
+}

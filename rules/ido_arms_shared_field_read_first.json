@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "ido_arms_shared_field_read_first",
+  "description": "m2c's two arms that each begin with the same byte or halfword converted to float, into a local of their own, `if (c) { v = (f32) p->b; t = v * k + a; } else { w = (f32) p->b; t = w * k3 + a3; }`, written as the source had it: `v = (f32) p->b; if (c) { .. } else { .. }`, one local for both arms. IDO 5.3 -O2 forwards the local's one value into both arms, so the target converts twice and nothing in its first pass shows the local; read in the arms, the C gives the first loop pass alike but not the second copy of an unrolled body, where the target converts before the test. Both arms already do the read first, so doing it before the test is the same program; every such if of the function goes in one child. Run it after m2c_unsigned_to_float_ladder_fold: an arm that still opens with the `if ((s32) b < 0)` fix-up is left alone. Case: a 576-instruction N64 vertex colour blend, two forms picked by a flag for each of three bytes (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3099 -> 387, then 14 (independent_statement_swap three times) and 0 (ido_sp_frame_gaps).",
+  "families": [
+    "ido_arms_shared_field_read_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if (?P<c>@PARENS@) \\{\\n[ \\t]*(?P<v>var_\\w+) = (?P<e>\\(f32\\) (?:\\(u32\\) )?M2C_FIELD\\((?P<p>\\w+), (?P<t>u8|u16) \\*, \\w+\\));\\n(?![ \\t]*if \\(\\(s32\\))(?P<a>@BODY@)\\} else \\{\\n[ \\t]*(?P<w>var_\\w+) = (?P=e);\\n(?P<b>@BODY@)\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=w))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b",
+          "match": "\\b{w}\\b",
+          "replace": "{v}"
+        }
+      ],
+      "replace": "{ind}{v} = {e};\n{ind}if {c} {\n{a}} else {\n{b}}",
+      "drop_unused": [
+        "w"
+      ],
+      "must_vanish": [
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_arms_shared_field_read_first"
+  }
+}
