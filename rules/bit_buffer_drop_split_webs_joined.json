@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "id": "bit_buffer_drop_split_webs_joined",
+  "description": "A bit reader's drop (inflate's DUMPBITS, `b >>= n; k -= n;`) that a draft or a search wrote into two new locals, `k2 = k - n; b2 = b >> n;` (either order, the shift possibly in a one-shot `do { } while (0)`), every later statement reading and updating `k2` and `b2`: written as the drop in place, `b >>= n; k -= n;`, with the later uses renamed back and the two extra locals gone. The buffer and the count each stay one pseudo across the drop, as the source's two globals copied into locals were; with one web merged alone the code is unchanged (the buffer) or worse (the count), and the fence around the shift has to go with them. There is no child while either extra local is still named anywhere else. bit_buffer_drop_fenced writes the drop itself as its macro's one-shot loop; this is the step before it. Case: a 137-instruction N64 inflate block loop (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64): 675 -> 145; the count alone 925, the buffer alone 675, both with the fence kept 675.",
+  "families": [
+    "bit_buffer_drop_split_webs_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k2>@IDENT@) = (?P<k>@IDENT@) - (?P<n>\\d+);\\n[ \\t]*(?:do \\{ )?(?P<b2>@IDENT@) = (?P<b>@IDENT@) >> (?P=n);(?: \\} while \\(0\\);)?",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k2",
+            "from": [
+              "k",
+              "b",
+              "b2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b2",
+            "from": [
+              "b",
+              "k"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){k2}\\b",
+          "replace": "{k}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){b2}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "must_vanish": [
+        "k2",
+        "b2"
+      ],
+      "drop_unused": [
+        "k2",
+        "b2"
+      ],
+      "replace": "{lead}{b} >>= {n};\n{lead}{k} -= {n};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ )?(?P<b2>@IDENT@) = (?P<b>@IDENT@) >> (?P<n>\\d+);(?: \\} while \\(0\\);)?\\n[ \\t]*(?P<k2>@IDENT@) = (?P<k>@IDENT@) - (?P=n);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k2",
+            "from": [
+              "k",
+              "b",
+              "b2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b2",
+            "from": [
+              "b",
+              "k"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){k2}\\b",
+          "replace": "{k}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){b2}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "must_vanish": [
+        "k2",
+        "b2"
+      ],
+      "drop_unused": [
+        "k2",
+        "b2"
+      ],
+      "replace": "{lead}{b} >>= {n};\n{lead}{k} -= {n};"
+    }
+  ],
+  "children": {
+    "all": "bit_buffer_drop_split_webs_joined"
+  }
+}
