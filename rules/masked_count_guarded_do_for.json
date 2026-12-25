@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "masked_count_guarded_do_for",
+  "description": "m2c's guarded counted loop whose guard reads a masked copy of the bound, `i = 0; .. w = n & 0xFFFF; f(p, w); if (w != 0) { do { BODY i += 1; } while (i < n); }` with `n` declared `u16` or `u8`, written as the loop it came from: `f(p, n); for (i = 0; i < n; i++) { BODY }`, the copy and its declaration dropped (every use of `w` reads `n`; no child while one is left elsewhere). The same program: the mask does nothing to an unsigned 8- or 16-bit `n`, so `w != 0` is `0 < n`; nothing from the counter's start to the loop names the counter, closes a block or opens a loop, the statements between the copy and the guard are plain ones that assign neither name, BODY has no `continue` or `goto` and assigns neither the counter nor the bound, and the counter is not named after the loop. BODY may hold blocks of its own (read by indentation, as guarded_do_mid_step_for's second site does; that rule needs the guard to read the bound itself). The counter's start may be the bare `i = 0;` or a search's three-deep fence, `do {do {do { i = 0; } while (0);} while (0);} while (0);`, which goes too. Case: a 228-instruction N64 track surface lookup (KMC GCC 2.7.2 -O2), 1664 -> 1250 alone; the `for` loop's own entry test is also what gives the frame its last 8 bytes there.",
+  "families": [
+    "masked_count_guarded_do_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*do \\{do \\{do \\{ (?P<i>@IDENT@) = 0; \\} while \\(0\\);\\} while \\(0\\);\\} while \\(0\\);[ \\t]*\\n(?P<gap>(?:(?!\\b(?:(?P=i)|for|while|do|goto|case|default|return)\\b)[^}])*?)^[ \\t]*(?P<w>@IDENT@) = (?P<n>@IDENT@) & 0xFFFF;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=i)|if|for|while|do|goto|case|default|return|switch)\\b|\\b(?:(?P=w)|(?P=n)) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|& ?(?:(?P=w)|(?P=n))\\b)[^{}])*?)^(?P<lead>[ \\t]*)if \\((?P=w) != 0\\) \\{[ \\t]*\\n(?P<d>[ \\t]+)do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|goto)\\b|\\b(?:(?P=w)|(?P=n)) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|& ?(?P=n)\\b|\\b(?P=i) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=i)\\b)[\\s\\S])*?)^[ \\t]+(?P=i) \\+= 1;[ \\t]*\\n(?P=d)\\} while \\((?P=i) < (?P=n)\\);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=i)\\b)",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){w}\\b",
+          "replace": "{n}",
+          "optional": true
+        },
+        {
+          "group": "b",
+          "match": "(?<![\\w.>]){w}\\b",
+          "replace": "{n}",
+          "optional": true
+        }
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u16|u8|unsigned short|unsigned char)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ],
+      "replace": "{gap}{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<j>@IDENT@) = 0;[ \\t]*\\n(?P<gap>(?:(?!\\b(?:(?P=j)|for|while|do|goto|case|default|return)\\b)[^}])*?)^[ \\t]*(?P<w>@IDENT@) = (?P<n>@IDENT@) & 0xFFFF;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=j)|if|for|while|do|goto|case|default|return|switch)\\b|\\b(?:(?P=w)|(?P=n)) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|& ?(?:(?P=w)|(?P=n))\\b)[^{}])*?)^(?P<lead>[ \\t]*)if \\((?P=w) != 0\\) \\{[ \\t]*\\n(?P<d>[ \\t]+)do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|goto)\\b|\\b(?:(?P=w)|(?P=n)) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|& ?(?P=n)\\b|\\b(?P=j) ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=)|<<=|>>=)|(?:\\+\\+|--|&) ?(?P=j)\\b)[\\s\\S])*?)^[ \\t]+(?P=j) \\+= 1;[ \\t]*\\n(?P=d)\\} while \\((?P=j) < (?P=n)\\);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=j)\\b)",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){w}\\b",
+          "replace": "{n}",
+          "optional": true
+        },
+        {
+          "group": "b",
+          "match": "(?<![\\w.>]){w}\\b",
+          "replace": "{n}",
+          "optional": true
+        }
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u16|u8|unsigned short|unsigned char)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ],
+      "replace": "{gap}{mid}{lead}for ({j} = 0; {j} < {n}; {j}++) {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "masked_count_guarded_do_for"
+  }
+}
