@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_last_component_store_back_with_the_others",
+  "description": "The last component of a position stored after a counter's step and a clear, as as1 schedules it: `F(p, 0x100) = ..; F(p, u8 0xE4) = .. + 1; F(p, 0xF0) = 0.0f; F(p, 0x104) = m[14];`. Written with the component beside the others, before the step. Only a frame word stored to the member right after the one before it. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 4665 -> 4066.",
+  "families": [
+    "m2c_last_component_store_back_with_the_others"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<y>M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, 0x(?P<a>[0-9A-F]+)\\) = [^;\\n]+;\\n)(?P<mid>(?:[ \\t]*M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, \\w+\\) = [^;\\n]+;\\n)?[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, \\w+\\) = (?:0\\.0f|\\d+);\\n)[ \\t]*(?P<z>M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<b>[0-9A-F]+)\\) = sp[0-9A-F]+(?:\\[[^\\]\\n]+\\])?;\\n)",
+      "where": [
+        {
+          "number_holds": "hex(b) == hex(a) + 4"
+        }
+      ],
+      "replace": "{i}{y}{i}{z}{mid}"
+    }
+  ],
+  "children": {
+    "all": "m2c_last_component_store_back_with_the_others"
+  }
+}

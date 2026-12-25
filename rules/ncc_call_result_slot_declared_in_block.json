@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "ncc_call_result_slot_declared_in_block",
+  "description": "A float result in a frame slot that only one block reads, which m2c names twice: `unset_f0 = f(p); sp28 = unset_f0 * K;` at the head of a block, with `f32 sp28;` at the head of the function. Declared where it is set, `f32 sp28 = f(p) * K;`. NCC lays out a block's locals after the function's, so the slot moves down below them. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; 27 -> 4 as the last step but one.",
+  "families": [
+    "ncc_call_result_slot_declared_in_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\{\\n)(?P<i>[ \\t]*)(?P<u>unset_f\\w+) = (?P<f>@IDENT@@PARENS@);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=u)(?P<r> [*/+-] [^;\\n]+)?;\\n(?=@BODY@\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=s)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{s}"
+          }
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "u"
+      ],
+      "must_vanish": [
+        "u"
+      ],
+      "replace": "{h}{i}f32 {s} = {f}{r};\n"
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:s@;\\n",
+      "required": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "ncc_call_result_slot_declared_in_block"
+  }
+}

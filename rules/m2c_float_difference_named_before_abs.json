@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_float_difference_named_before_abs",
+  "description": "An absolute difference whose sign IDO tests on the operands: `d = x - e; if (d > 0.0f)` compiles to `c.lt.s e, x` with the subtraction in both arms, and m2c writes `if (e < x) { d = x - e; a = d; } else { d = x - e; a = -d; }`. Written as the difference named once and its absolute value, `d = x - e; if (d > 0.0f) { a = d; } else { a = -d; }`, the shape float_abs_if_else_ternary takes. When `if (a < K) { .. } else {` follows and the else arm starts with a second difference tested the same way (`d2 = y - f; if (d2 > 0.0f)`), that one moves up beside the first: the source named both before the test, and IDO sank the second into the only arm that reads it. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; naming the first alone scores nothing (4739 -> 4739 by hand), the pair does (8181 -> 4665 in the library's run).",
+  "families": [
+    "m2c_float_difference_named_before_abs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>[A-Za-z_][\\w.\\->]*(?:\\[[^\\]\\n]+\\])?) < (?P<x>@IDENT@)\\) \\{\\n[ \\t]*(?P<d>@IDENT@) = (?P=x) - (?P=e);\\n[ \\t]*(?P<a>@IDENT@) = (?P=d);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=d) = (?P=x) - (?P=e);\\n[ \\t]*(?P=a) = -(?P=d);\\n(?P=i)\\}\\n(?=(?P=i)if \\((?P=a) <=? [^\\n{}]+\\) \\{(?P<arm>@BODY@)\\} else \\{\\n[ \\t]*(?P<d2>@IDENT@) = (?P<e2>@IDENT@ - [A-Za-z_][^;\\n{}=]*);\\n[ \\t]*if \\((?P=d2) > 0\\.0f\\))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "{d2}"
+          }
+        }
+      ],
+      "replace": "{i}{d} = {x} - {e};\n{i}{d2} = {e2};\n{i}if ({d} > 0.0f) {\n{i}    {a} = {d};\n{i}} else {\n{i}    {a} = -{d};\n{i}}\n"
+    },
+    {
+      "match": "(?P<h>\\} else \\{\\n)[ \\t]*@SAME:d2@ = @SAME:e2@;\\n(?=[ \\t]*if \\(@SAME:d2@ > 0\\.0f\\))",
+      "companion": true,
+      "replace": "{h}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>[A-Za-z_][\\w.\\->]*(?:\\[[^\\]\\n]+\\])?) < (?P<x>@IDENT@)\\) \\{\\n[ \\t]*(?P<d>@IDENT@) = (?P=x) - (?P=e);\\n[ \\t]*(?P<a>@IDENT@) = (?P=d);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=d) = (?P=x) - (?P=e);\\n[ \\t]*(?P=a) = -(?P=d);\\n(?P=i)\\}\\n",
+      "replace": "{i}{d} = {x} - {e};\n{i}if ({d} > 0.0f) {\n{i}    {a} = {d};\n{i}} else {\n{i}    {a} = -{d};\n{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_difference_named_before_abs"
+  }
+}

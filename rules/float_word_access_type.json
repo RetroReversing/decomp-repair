@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_word_access_type",
-  "description": "A word that m2c read or stored as `s32` although the arithmetic around it is float: `(*(s32 *)(i + b) - temp_fv1) * t` and `*(s32 *)(i + out) = temp_fv1 + temp_fv0;` (an untyped pointer parameter's element), where the target loads it with lwc1 and stores it with swc1 and never converts (no cvt.s.w, trunc.w.s or cvt.w.s). The s32 access makes GCC load the word into an integer register and convert it (`cvt.s.w`), and truncate the result before the store (`trunc.w.s`): a different program. Written `*(f32 *)(...)`, all sites in one child (each alone is no better than half: a 37-instruction N64 float lerp over three arrays, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 585 -> 395 with both, 490 with either; then local_index_inline and arithmetic_operand_order reach 0). The other operand must be an m2c float temporary (`temp_f..`, `var_f..`), an `f32` read or a float literal, so an integer expression is never retyped.",
+  "description": "A word that m2c read or stored as `s32` although the arithmetic around it is float: `(*(s32 *)(i + b) - temp_fv1) * t` and `*(s32 *)(i + out) = temp_fv1 + temp_fv0;` (an untyped pointer parameter's element), where the target loads it with lwc1 and stores it with swc1 and never converts (no cvt.s.w, trunc.w.s or cvt.w.s). The s32 access makes GCC load the word into an integer register and convert it (`cvt.s.w`), and truncate the result before the store (`trunc.w.s`): a different program. Written `*(f32 *)(...)`, all sites in one child (each alone is no better than half: a 37-instruction N64 float lerp over three arrays, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 585 -> 395 with both, 490 with either; then local_index_inline and arithmetic_operand_order reach 0). The other operand must be an m2c float temporary (`temp_f..`, `var_f..`), an `f32` read or a float literal, so an integer expression is never retyped. Also beside any local declared `f32` (`sp28 + *(s32 *)(M2C_FIELD(p, s32 *, K) + (n * 4))`, an entry of a table of floats), whose address may hold calls of m2c's macros. Case: a 274-instruction N64 wingman mover (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; by hand 10095 -> 9400.",
   "families": [
     "float_word_access_type"
   ],
@@ -30,6 +30,21 @@
     {
       "match": "(?P<pre>(?:(?:temp|var)_f\\w+\\b|\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*\\([^;(){}]*\\)|\\d+\\.\\d*f\\b)\\s*[-+*/]\\s*)\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P<addr>\\([^;(){}]*\\))",
       "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^cvt\\.s\\.w )[\\s\\S]*^lwc1 "
+        }
+      ],
+      "replace": "{pre}*(f32 *){addr}"
+    },
+    {
+      "match": "(?P<pre>(?<![\\w.>])(?P<o>@IDENT@)\\s*[-+*/]\\s*)\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P<addr>@PARENS@)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "f32"
+          }
+        },
         {
           "asm_matches": "\\A(?![\\s\\S]*^cvt\\.s\\.w )[\\s\\S]*^lwc1 "
         }
