@@ -57,36 +57,40 @@ struct Emit<'a> {
 }
 
 impl Emit<'_> {
-    fn find(&self, l: &Lin) -> Option<(&Typed, Lin)> {
+    fn find(&self, l: &Lin) -> Option<(&Typed, Lin, E)> {
         let (base, mut rest) = split(l, self.cx, self.counters)?;
-        let t = self.layout.typed.get(&show(&base))?;
+        let t = self.layout.typed.get(&key(&base, self.cx))?;
         rest.c += t.shift;
-        Some((t, rest))
+        let on = if t.loaded { cast(t.ty.clone(), self.expr(base, Use::Read)) } else { id(&t.name) };
+        Some((t, rest, on))
     }
     /// The address as bytes from the typed base: when no member fits.
-    fn raw(&self, t: &Typed, rest: &Lin, ty: &Ty) -> E {
+    fn raw(&self, on: &E, rest: &Lin, ty: &Ty) -> E {
         let rest = Lin { t: rest.t.iter().map(|(a, k)| (self.expr(a.clone(), Use::Read), *k)).collect(), c: rest.c };
-        let base = cast(Ty::to("u8"), id(&t.name));
+        let base = cast(Ty::to("u8"), on.clone());
         let sum = if rest == Lin::default() { base } else { bin("+", base, rest.show()) };
         cast(ty.pointer(), sum)
     }
-    fn place(&self, t: &Typed, rest: &Lin, want: Option<(&Ty, Use)>) -> Option<E> {
+    fn place(&self, t: &Typed, on: &E, rest: &Lin, want: Option<(&Ty, Use)>) -> Option<E> {
         let index = |e: &E| self.expr(e.clone(), Use::Read);
         if !t.ty.dims.is_empty() || t.ty.ptr == 0 {
-            return navigate(self.cx, id(&t.name), &t.ty, rest, want, &index);
+            return navigate(self.cx, on.clone(), &t.ty, rest, want, &index);
         }
         // a pointer: p->m, or p[i].m
         let inner = t.ty.inner()?;
         let z = self.cx.unit.size(&inner)?;
         if rest.t.iter().any(|x| x.1 % z == 0) || !(0..z).contains(&rest.c) {
             let rows = Ty { dims: vec![-1], ..inner };
-            return navigate(self.cx, id(&t.name), &rows, rest, want, &index);
+            return navigate(self.cx, on.clone(), &rows, rest, want, &index);
         }
-        navigate(self.cx, un("*", id(&t.name)), &inner, rest, want, &index)
+        navigate(self.cx, un("*", on.clone()), &inner, rest, want, &index)
     }
     fn expr(&self, e: E, how: Use) -> E {
         // an address inside a typed record
         if let E::Id(n) = &e {
+            if let (true, Some(t), Some(old)) = (how == Use::Read, self.layout.typed.get(n), self.cx.name_type(n)) {
+                return if t.ty.base == old.base && t.ty.ptr == old.ptr { e } else { cast(old, e) };
+            }
             let array = self.cx.name_type(n).map_or(false, |t| !t.dims.is_empty());
             if !(array && self.layout.typed.contains_key(&format!("&{n}"))) && !self.layout.merged.contains(n) {
                 return e;
@@ -95,15 +99,15 @@ impl Emit<'_> {
         let pointer = self.cx.ty(&e).map_or(false, |t| t.ptr > 0 || !t.dims.is_empty());
         let sum = matches!(&e, E::Bin("+" | "-", ..) | E::Un("&", _) | E::Id(_)) || matches!(&e, E::Cast(t, x) if t.ptr > 0 && matches!(**x, E::Bin("+" | "-", ..) | E::Un("&", _) | E::Id(_) | E::Cast(..)));
         if sum && (pointer || matches!(&e, E::Bin("+", ..) | E::Un("&", _))) && !matches!(&e, E::Id(n) if self.cx.is_local(n)) {
-            if let Some((t, rest)) = self.find(&self.cx.lin(&e)) {
+            if let Some((t, rest, on)) = self.find(&self.cx.lin(&e)) {
                 let ty = self.cx.promoted(&e);
                 if !(rest == Lin::default() && t.ty.ptr > 0 && t.ty.dims.is_empty()) {
-                    let place = self.place(t, &rest, None);
+                    let place = self.place(t, &on, &rest, None);
                     let at = match place {
                         Some(E::Index(a, k)) if *k == num(0) => *a,
                         Some(p) if self.layout.typed.values().any(|t| p == id(&t.name) && !t.ty.dims.is_empty()) => p,
                         Some(p) => un("&", p),
-                        None => self.raw(t, &rest, &Ty::of("u8")),
+                        None => self.raw(&on, &rest, &Ty::of("u8")),
                     };
                     return match ty {
                         Some(ty) if ty.ptr > 0 => cast(ty, at),
@@ -116,21 +120,26 @@ impl Emit<'_> {
         // a read or write in one
         if matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Id(_)) {
             if let Some((l, ty)) = self.cx.address(&e) {
-                if let Some((t, rest)) = self.find(&l) {
+                if let Some((t, rest, on)) = self.find(&l) {
                     if !ty.dims.is_empty() {
-                        return match self.place(t, &rest, None) {
+                        return match self.place(t, &on, &rest, None) {
                             Some(p) => cast(ty.pointer_to_row(), un("&", p)),
-                            None => self.raw(t, &rest, &ty.inner().unwrap()),
+                            None => self.raw(&on, &rest, &ty.inner().unwrap()),
                         };
                     }
-                    if let Some(p) = self.place(t, &rest, Some((&ty, how))) {
+                    if let Some(p) = self.place(t, &on, &rest, Some((&ty, how))) {
                         return p;
                     }
-                    return un("*", self.raw(t, &rest, &ty));
+                    return un("*", self.raw(&on, &rest, &ty));
                 }
             }
         }
         match e {
+            E::Asg("=", a, b) if matches!(&*a, E::Id(n) if self.cx.is_local(n) && self.layout.typed.contains_key(n)) => {
+                let E::Id(n) = &*a else { unreachable!() };
+                let b = self.expr(*b, Use::Read);
+                E::Asg("=", a.clone(), Box::new(cast(self.layout.typed[n].ty.clone(), b)))
+            }
             E::Asg("=", a, b) => E::Asg("=", Box::new(self.expr(*a, Use::Write)), Box::new(self.expr(*b, Use::Read))),
             E::Asg(op, a, b) => E::Asg(op, Box::new(self.expr(*a, Use::Both)), Box::new(self.expr(*b, Use::Read))),
             E::Post(op, a) => E::Post(op, Box::new(self.expr(*a, Use::Both))),
@@ -186,7 +195,8 @@ impl Finder<'_> {
         if let Some((l, ty)) = found {
             if let Some((base, rest)) = split(&l, self.cx, self.counters) {
                 let symbol = matches!(base, E::Un("&", _));
-                if place || symbol || self.cx.ty(&base).map_or(false, |t| t.ptr > 0) {
+                let loaded = matches!(base, E::Un("*", _) | E::Index(..) | E::Mem(..));
+                if place || symbol || loaded || self.cx.ty(&base).map_or(false, |t| t.ptr > 0) {
                     for (a, _) in &rest.t {
                         self.expr(a);
                     }
@@ -433,6 +443,8 @@ pub struct Prepared {
     pub keep: Names,
     pub taken: Names,
     pub places: BTreeMap<String, i64>,
+    /// The constants the target compares with, and whether as unsigned.
+    pub bounds: BTreeSet<(bool, i64)>,
 }
 
 /// Locals of inner blocks are left there; every top-level one is known by type.
@@ -496,7 +508,15 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     taken.extend(cx.unit.typedefs.keys().cloned());
     let keep = addressed(&body);
     let places = addresses(&cx, asm);
-    Some(Prepared { cx, func, original, body, keep, taken, places })
+    let mut bounds = BTreeSet::new();
+    for line in asm.lines() {
+        if let Some(at) = line.find("slti") {
+            if let Some(v) = line.rsplit(',').next().and_then(|t| number(t.trim())) {
+                bounds.insert((line[at..].starts_with("sltiu"), v));
+            }
+        }
+    }
+    Some(Prepared { cx, func, original, body, keep, taken, places, bounds })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -558,6 +578,63 @@ fn carry_fixed(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
     }
 }
 
+/// `i < 0x20U` where the target compares with `sltiu` only.
+fn unsigned_bounds(body: &mut Vec<S>, p: &Prepared) {
+    for s in body.iter_mut() {
+        if let S::For(_, Some(c), ..) | S::Do(_, c) | S::While(c, _) = s {
+            if let E::Bin("<", a, b) = c {
+                if let (E::Id(x), E::Num(v, t)) = (&**a, &**b) {
+                    let (signed, unsigned) = (p.bounds.contains(&(false, *v)), p.bounds.contains(&(true, *v)));
+                    if unsigned && !signed && *v > 0 && !t.ends_with('U') && p.cx.vars.get(x).map_or(false, |t| *t == Ty::of("s32")) {
+                        **b = E::Num(*v, format!("{t}U"));
+                    }
+                }
+            }
+        }
+        for b in bodies_mut(s) {
+            unsigned_bounds(b, p);
+        }
+    }
+}
+
+/// `f(x = v)` where nothing reads `x`.
+fn drop_unread(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut read = Names::new();
+    fn see(e: &E, read: &mut Names) {
+        match e {
+            E::Asg("=", a, b) if matches!(**a, E::Id(_)) => see(b, read),
+            E::Id(n) => {
+                read.insert(n.clone());
+            }
+            e => kids(e).into_iter().for_each(|k| see(k, read)),
+        }
+    }
+    each_expr(body, &mut |e| {
+        // `each_expr` comes by every inner expression too: an assignment's own target isn't a read
+        if !matches!(e, E::Id(_)) {
+            for k in kids(e) {
+                if !matches!((e, k), (E::Asg("=", ..), E::Id(_))) {
+                    see(k, &mut read);
+                }
+            }
+            if let E::Asg("=", _, b) = e {
+                see(b, &mut read);
+            }
+        }
+    });
+    fn go(e: E, gone: &dyn Fn(&str) -> bool) -> E {
+        match e {
+            E::Asg("=", a, b) if matches!(&*a, E::Id(n) if gone(n)) => go(*b, gone),
+            e => map_kids(e, &mut |k| go(k, gone)),
+        }
+    }
+    let gone = |n: &str| cx.is_local(n) && !keep.contains(n) && !read.contains(n);
+    map_body(body, &mut |e| match e {
+        E::Asg("=", a, b) => E::Asg("=", a, Box::new(go(*b, &gone))),
+        e => map_kids(e, &mut |k| go(k, &gone)),
+    });
+}
+
 /// `x + 0` and `x * 1`, which carrying a constant leaves behind.
 fn no_zero(e: E) -> E {
     match map_kids(e, &mut no_zero) {
@@ -592,9 +669,12 @@ fn loops(p: &mut Prepared) -> Vec<S> {
     let cx = &p.cx;
     carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
     settle(&mut body, &p.cx);
+    drop_unread(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
     map_body(&mut body, &mut no_zero);
-    write_loops(body, &p.cx, None)
+    let mut body = write_loops(body, &p.cx, None);
+    unsigned_bounds(&mut body, p);
+    body
 }
 
 fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(Text, Vec<S>, Layout)> {
@@ -613,7 +693,15 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     let acc = found.out;
     let places = p.places.clone();
     let mut m = Maker::new(&mut p.cx, p.taken.clone());
-    m.solve(&acc, &places, o.flat);
+    let mut stepped = Names::new();
+    each_expr(&body, &mut |e| {
+        if let E::Asg(op, a, _) | E::Post(op, a) | E::Un(op @ ("++" | "--"), a) = e {
+            if let (E::Id(n), true) = (&**a, *op != "=") {
+                stepped.insert(n.clone());
+            }
+        }
+    });
+    m.solve(&acc, &places, o.flat, &stepped);
     let layout = std::mem::take(&mut m.out);
     let emit = Emit { cx: &p.cx, layout: &layout, counters: &count, failed: false.into() };
     map_body(&mut body, &mut |e| emit.expr(e, Use::Read));

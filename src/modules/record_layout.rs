@@ -22,6 +22,8 @@ pub struct Typed {
     pub ty: Ty,
     /// What to add to an address counted from the old base.
     pub shift: i64,
+    /// The base is read from memory: a cast of it is the pointer.
+    pub loaded: bool,
 }
 
 #[derive(Default)]
@@ -51,6 +53,14 @@ pub fn split(l: &Lin, cx: &Cx, counters: &BTreeSet<String>) -> Option<(E, Lin)> 
         }
     }
     if found.is_empty() {
+        // an address read from memory as an integer
+        for (k, (a, c)) in l.t.iter().enumerate() {
+            if *c == 1 && matches!(a, E::Un("*", _) | E::Index(..) | E::Mem(..)) && cx.ty(a).map_or(false, |t| matches!(t.base.as_str(), "s32" | "u32")) {
+                found.push(k);
+            }
+        }
+    }
+    if found.is_empty() {
         for (k, (a, c)) in l.t.iter().enumerate() {
             if *c == 1 && matches!(a, E::Id(n) if !counters.contains(n)) && l.t.iter().filter(|t| t.1 == 1).count() == 1 {
                 found.push(k);
@@ -61,6 +71,20 @@ pub fn split(l: &Lin, cx: &Cx, counters: &BTreeSet<String>) -> Option<(E, Lin)> 
     let mut rest = l.clone();
     let (base, _) = rest.t.remove(k);
     Some((base, rest))
+}
+
+/// What accesses through one base are filed under: its text, for an address read from memory with any index.
+pub fn key(base: &E, cx: &Cx) -> String {
+    if matches!(base, E::Un("*", _) | E::Index(..) | E::Mem(..)) {
+        let mut global = false;
+        walk(base, &mut |e| global |= matches!(e, E::Id(n) if !cx.is_local(n)));
+        if let (true, Some((l, _))) = (global, cx.address(base)) {
+            let mut t: Vec<String> = l.t.iter().map(|(a, k)| format!("{}{k}", if matches!(a, E::Un("&", _)) { show(a) } else { "?".into() })).collect();
+            t.sort();
+            return format!("*{} {}", t.join(" "), l.c);
+        }
+    }
+    show(base)
 }
 
 pub fn address_of_name(n: &str) -> Option<i64> {
@@ -84,6 +108,7 @@ pub struct Maker<'a> {
     pub out: Layout,
     pub taken: BTreeSet<String>,
     left: usize,
+    made: usize,
 }
 
 fn type_rank(t: &Ty) -> i32 {
@@ -98,7 +123,7 @@ fn type_rank(t: &Ty) -> i32 {
 
 impl<'a> Maker<'a> {
     pub fn new(cx: &'a mut Cx, taken: BTreeSet<String>) -> Self {
-        Maker { cx, out: Layout::default(), taken, left: 4000 }
+        Maker { cx, out: Layout::default(), taken, left: 4000, made: 0 }
     }
 
     fn acc(a: &Access, shift: i64) -> Acc {
@@ -180,7 +205,9 @@ impl<'a> Maker<'a> {
                     b.low -= a.low;
                     b.c -= a.low;
                 }
-                let next = accs[k..].iter().filter(|b| b.low >= a.low + s && !fits(b)).map(|b| b.low).min();
+                // t[i] and t[i + 1] are one array while nothing says how long it is
+                let more = |b: &Acc| trip.is_none() && b.k.len() == a.k.len() && b.k.iter().zip(&a.k).all(|(x, y)| x.0 == y.0) && b.ty == a.ty && a.ty.as_ref().map(|t| self.size(t)) == a.k.last().map(|k| k.0) && (b.low - a.low) % s == 0;
+                let next = accs[k..].iter().filter(|b| b.low >= a.low + s && !fits(b) && !more(b)).map(|b| b.low).min();
                 let room = extent.map(|x| (x - a.low) / s);
                 let until = next.map(|n| (n - a.low) / s);
                 let n = trip.or(until).or(room).unwrap_or(1).max(1);
@@ -267,11 +294,11 @@ impl<'a> Maker<'a> {
     }
 
     /// Types for every symbol and pointer in `accesses` that is worth one.
-    pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool) {
+    pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool, stepped: &BTreeSet<String>) {
         // symbols, with the stride of each
         let mut by: BTreeMap<String, Vec<&Access>> = BTreeMap::new();
         for a in accesses {
-            by.entry(show(&a.base)).or_default().push(a);
+            by.entry(key(&a.base, self.cx)).or_default().push(a);
         }
         let mut symbols: Vec<(String, Option<i64>, i64)> = vec![];
         let mut plain: Vec<String> = vec![];
@@ -322,10 +349,17 @@ impl<'a> Maker<'a> {
                     continue;
                 }
             }
+            // a symbol for a byte in the middle of a record: the record starts at a word
+            if let Some(at) = at {
+                let odd = |d: i64| accs.iter().any(|a| a.ty.as_ref().map_or(false, |t| (a.low - low + d) % self.size(t).clamp(1, 4) != 0));
+                if odd(0) && !odd((at + low).rem_euclid(4)) {
+                    low -= (at + low).rem_euclid(4);
+                }
+            }
             let mut name = first.clone();
             if low < 0 {
                 let Some(at) = at else { continue };
-                name = format!("D_{:08X}", at + low);
+                name = addresses.iter().find(|x| *x.1 == at + low).map_or(format!("D_{:08X}", at + low), |x| x.0.clone());
             }
             for a in accs.iter_mut() {
                 a.low -= low;
@@ -349,14 +383,24 @@ impl<'a> Maker<'a> {
                 t
             };
             for (n, off) in &group {
-                self.out.typed.insert(format!("&{n}"), Typed { name: name.clone(), ty: ty.clone(), shift: off - low });
+                self.out.typed.insert(format!("&{n}"), Typed { name: name.clone(), ty: ty.clone(), shift: off - low, loaded: false });
                 self.out.merged.insert(n.clone());
             }
             self.out.externs.push((name, ty));
         }
         for n in plain {
             let v = &by[&n];
-            let E::Id(name) = &v[0].base else { continue };
+            let loaded = !matches!(v[0].base, E::Id(_));
+            let name = &match &v[0].base {
+                E::Id(name) => name.clone(),
+                _ => {
+                    self.made += 1;
+                    format!("item{}", self.made)
+                }
+            };
+            if stepped.contains(name) {
+                continue;
+            }
             let mut accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
             let strided = accs.iter().any(|a| !a.k.is_empty());
             if !strided && !constant_bases {
@@ -366,7 +410,9 @@ impl<'a> Maker<'a> {
             if self.cx.vars.get(name).or_else(|| self.cx.unit.globals.get(name)).and_then(|t| t.inner()).map_or(false, |t| self.cx.unit.record(&t).is_some()) {
                 continue;
             }
-            let s = Self::stride(&accs);
+            // arrays that all start past one element are members of what is pointed to
+            let inside = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low).min();
+            let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s));
             let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
             if low < 0 {
                 continue;
@@ -387,6 +433,10 @@ impl<'a> Maker<'a> {
                 // a pointer to rows: `T (*p)[4]` isn't in the subset, so it stays as it is
                 continue;
             }
+            if loaded {
+                self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t.pointer(), shift: 0, loaded });
+                continue;
+            }
             if !self.cx.is_local(name) {
                 // a pointer variable of the game: declared again
                 if self.cx.name_type(name).map_or(true, |t| t.ptr != 1 || !t.dims.is_empty()) {
@@ -395,7 +445,7 @@ impl<'a> Maker<'a> {
                 self.out.externs.push((name.clone(), t.pointer()));
                 self.out.merged.insert(name.clone());
             }
-            self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t.pointer(), shift: 0 });
+            self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t.pointer(), shift: 0, loaded: false });
         }
     }
 }

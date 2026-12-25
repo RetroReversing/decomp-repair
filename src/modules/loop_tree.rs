@@ -434,6 +434,16 @@ fn arms(body: &mut Vec<S>, k: usize, f: &Falls, last: bool) {
         body.splice(k + 1..k + 1, a);
         return;
     }
+    // if (c) { A } else { B; if (d) continue; } break;   ->   if (c) { A; break; } B; if (d) continue; break;
+    if !b.is_empty() && f.tail && body[k + 1..] == [S::Break] && (continues(&a) != continues(&b)) {
+        let (c, mut a, b) = if continues(&b) { (c, a, b) } else { (not(&c), b, a) };
+        a.push(S::Break);
+        body.truncate(k);
+        body.push(S::If(c, a, vec![]));
+        body.extend(b);
+        body.push(S::Break);
+        return;
+    }
     if !b.is_empty() {
         return;
     }
