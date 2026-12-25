@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "equal_members_right_read_first_arms_flipped",
+  "description": "An `if (p->a == q.b) { S1 } else { S2 }` on two word members, as m2c writes them (`*(s32 *)((s8 *)p + 0x394)`, the right one also as global_offset_read_record_member's record), where the target loads the right operand first, the left one next, and branches `beq`/`beql` left, right to S1 (`lw $v1, 0x31C($a0); lw $v0, 0x394($s1); beql $v0, $v1, L; sw $zero, ..`): S2 falls through, so it is the arm after the test, and the operand order says the right member waits in a local. Written `{ s32 compared = q.b; if (p->a != compared) { S2 } else { S1 } }`. The arms alone leave the loads in the other order or the operands exchanged (`q.b != p->a`: 5; both members in place: 215). SN GCC 2.8.1 -G0 -mips3 -O2, a 119-instruction N64 panel set-up: 605 -> 0.",
+  "families": [
+    "equal_members_right_read_first_arms_flipped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&?@IDENT@ \\+ (?P<ja>0x[0-9A-Fa-f]+)\\)\\))[ \\t]*==[ \\t]*(?P<b>\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&?@IDENT@ \\+ (?P<jb>0x[0-9A-Fa-f]+)\\)\\))\\)[ \\t]*\\{(?P<eq>@BODY@)\\}[ \\t\\n]*else[ \\t]*\\{(?P<ne>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<rb>\\$\\w+), (?i:{jb})\\(\\$\\w+\\)\\nlw (?P<ra>\\$\\w+), (?i:{ja})\\(\\$\\w+\\)\\nbeql? (?P=ra), (?P=rb), "
+        }
+      ],
+      "replace": "{lead}{ s32 compared = {b};\n{lead}if ({a} != compared) {{ne}} else {{eq}} }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)&?@IDENT@ \\+ (?P<ja>0x[0-9A-Fa-f]+)\\)\\))[ \\t]*==[ \\t]*(?P<b>\\(\\(\\(struct \\{ char pad\\[(?P<jb>0x[0-9A-Fa-f]+)\\]; s32 m; \\} \\*\\)&@IDENT@\\)->m\\))\\)[ \\t]*\\{(?P<eq>@BODY@)\\}[ \\t\\n]*else[ \\t]*\\{(?P<ne>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<rb>\\$\\w+), (?i:{jb})\\(\\$\\w+\\)\\nlw (?P<ra>\\$\\w+), (?i:{ja})\\(\\$\\w+\\)\\nbeql? (?P=ra), (?P=rb), "
+        }
+      ],
+      "replace": "{lead}{ s32 compared = {b};\n{lead}if ({a} != compared) {{ne}} else {{eq}} }"
+    }
+  ],
+  "children": {
+    "all": "equal_members_right_read_first_arms_flipped"
+  }
+}

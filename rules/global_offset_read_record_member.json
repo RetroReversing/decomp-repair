@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "global_offset_read_record_member",
-  "description": "A read through a byte offset from a global, `*(T *)((char *)G + K)` (also `&G`, `M2C_FIELD(&G, T *, K)`), written as a member of a record at the global's address, `((struct { char pad[K]; T m; } *)&G)->m`. Offered only where the target builds G's own address (`addiu r, %lo(G)`) and reads at K(r), so `&G` is what the game read. KMC and SN GCC 2.x fold `&G + K` written as a cast sum into one symbol load (`lw $v1, %lo(G + K)`), and a value use of G loads the word first; a member read keeps the base in its register, which a later call given `&G` then shares. 105 -> 0 on a 157-instruction N64 function (SN 2.8.1 -G0 -mips3 -O2): a mode test followed by a call taking the state's address.",
+  "description": "A read through a byte offset from a global, `*(T *)((char *)G + K)` (also `&G`, `M2C_FIELD(&G, T *, K)`), written as a member of a record at the global's address, `((struct { char pad[K]; T m; } *)&G)->m`. Offered only where the target builds G's own address (`addiu r, %lo(G)`) and reads at K(r), so `&G` is what the game read. KMC and SN GCC 2.x fold `&G + K` written as a cast sum into one symbol load (`lw $v1, %lo(G + K)`), and a value use of G loads the word first; a member read keeps the base in its register, which a later call given `&G` then shares. 105 -> 0 on a 157-instruction N64 function (SN 2.8.1 -G0 -mips3 -O2): a mode test followed by a call taking the state's address. Offsets 1 to 9 are decimal in m2c's C and hexadecimal in the listing, and offset 0 is the symbol's own load just before its address is formed (`lw $a0, %lo(G)($v0); addiu $v0, $v0, %lo(G)`): both are taken, so every field of a drafted record moves in one child.",
   "families": [
     "global_offset_read_record_member",
     "global_offset_read_record_member_one"
@@ -34,6 +34,24 @@
         }
       ],
       "replace": "((struct { char pad[{k}]; {type} m; } *)&{g})->m"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<type>@IDENT@[ \\t*]*?)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*&?[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>[1-9])[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)$[\\s\\S]*?^l(?:b|bu|h|hu|w) \\$\\w+, 0x{k}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "((struct { char pad[{k}]; {type} m; } *)&{g})->m"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<type>@IDENT@[ \\t*]*?)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*&?[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^l(?:b|bu|h|hu|w) \\$\\w+, %lo\\({g}\\)\\((?P<r>\\$\\w+)\\)$\\s*^addiu \\$\\w+, (?P=r), %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "((struct { {type} m; } *)&{g})->m"
     }
   ],
   "children": {

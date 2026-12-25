@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "symbol_base_register_argument_restored",
+  "description": "A call m2c drafts with no argument, `f();`, where the target has formed a global's address in $a0 for a load just before (`addiu $a0, $v0, %lo(G); ..; lw $v1, 0x31C($a0); ..; jal f`) and nothing writes $a0 on the way to the `jal`: m2c reads $a0 as the load's base only and drops the argument. The call gets it back, `f(&G)`, every such call in one child. Hypothesis: a base used only for a load would sit in $v0 or $v1, so an $a0 base is the argument itself. The callee must be declared without a parameter list, as a machine draft declares it. filled_record_missing_argument is the $a1 case after stores. SN GCC 2.8.1 -G0 -mips3 -O2, a 119-instruction N64 panel set-up.",
+  "families": [
+    "symbol_base_register_argument_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\((?P<g>\\w+)\\)\\n(?:(?!jal|\\n\\.L|\\w \\$a0,)[\\s\\S])*jal {f}\\n(?!\\w+ \\$a0,)"
+        }
+      ],
+      "replace": "{lead}{f}(&{asm:g});"
+    }
+  ],
+  "children": {
+    "all": "symbol_base_register_argument_restored"
+  }
+}
