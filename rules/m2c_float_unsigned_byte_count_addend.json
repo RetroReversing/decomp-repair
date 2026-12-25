@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_float_unsigned_byte_count_addend",
+  "description": "m2c's reading of `p->n = (u32) (f * 4.0f) + 1; p->step = 120.0f / (f32) p->n;`: the conversion signed, its result in a local stored as a byte without the constant (the target adds it after the unsigned conversion's arms join: `addiu $t0, $t9, 1; andi $t1, $t0, 0xFF; ..; sb $t0`), and the byte's later use as `(f32) (temp & 0xFF)`. Written back with the unsigned conversion, the addend the target has, and the later use reading the field; the local goes when nothing else reads it. Without the addend the C is a different program (the division can be by zero). Case: a 367-instruction N64 stage object initialiser (ido-5.3 -O2 -mips2 -G 0 -r4300_mul), its m2c draft 13248; this step 13248 -> 9368, then m2c_float_unsigned_byte_remainder 6078.",
+  "families": [
+    "m2c_float_unsigned_byte_count_addend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*s32[ \\t]+(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[^\\0]*?^[ \\t]*(?P=t)\\s*=\\s*\\(s32\\)[^;{}\\n]*;\\s*M2C_FIELD\\([^;{}\\n]+\\)\\s*=\\s*\\((?:s8|u8)\\)\\s*(?P=t)\\s*;[^\\0]*?\\(f32\\)\\s*\\(\\s*(?P=t)\\s*&\\s*0xFF\\s*\\)(?![^\\0]*\\b(?P=t)\\b))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(s32\\)\\s*(?P<e>@PARENS@)\\s*;\\s*M2C_FIELD\\((?P<p>[^;{},\\n]+),\\s*[su]8 \\*,\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*\\((?:s8|u8)\\)\\s*(?P=t)\\s*;(?P<mid>[^{}]*?)\\(f32\\)\\s*\\(\\s*(?P=t)\\s*&\\s*0xFF\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), \\$\\w+, (?:%lo\\(D_8000000|%lo\\(D_80000000 \\+ 0x|0x)?(?P<d>[1-9])\\)?\\nandi (?P<m>\\$\\w+), (?P=n), 0x[fF][fF]\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sb (?P=n), "
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, u8 *, {k}) = (u32) {e} + {asm:d};{mid}(f32) M2C_FIELD({p}, u8 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_unsigned_byte_count_addend"
+  }
+}
