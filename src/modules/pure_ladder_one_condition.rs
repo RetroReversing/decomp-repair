@@ -482,6 +482,10 @@ fn rewrite(source: &[char], clean: &[char], end: usize, opening: usize, arena: &
         if jumps.iter().any(|&g| sts[g].start < sts[items[top_at]].start || sts[g].start >= sts[root].end) {
             return None;
         }
+        // a jump back is a loop, not a way into the body
+        if jumps.iter().any(|&g| sts[g].start > sts[l].start) {
+            return None;
+        }
         if !jumps.is_empty() {
             jumped.push(l);
         }
@@ -681,6 +685,12 @@ mod tests {
         assert!(run(call).is_empty(), "{:?}", run(call));
         let later = "void g(int);\nvoid f(int a, int b) {\n    s32 v;\n    if (a == 0) {\n        v = 1;\n        if (b == 0) {\n            v = 2;\n            goto block_2;\n        }\n    } else {\n        v = 3;\nblock_2:\n        g(2);\n    }\n    g(v);\n}\n";
         assert!(run(later).is_empty(), "{:?}", run(later));
+    }
+
+    #[test]
+    fn a_goto_loop_under_an_if_is_no_ladder() {
+        let src = "void g(int);\nvoid f(int a, int b) {\n    s32 v;\n    if (a != 0) {\n        v = 0;\nloop_1:\n        g(v);\n        v += 1;\n        if (v != b) {\n            goto loop_1;\n        }\n    }\n}\n";
+        assert!(run(src).is_empty(), "{:?}", run(src));
     }
 
     #[test]
