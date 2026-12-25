@@ -40,7 +40,8 @@
       "replace": "{mid}{lead}for ({i} = 0; {i} < __count; {i}++) {\n{b}{lead}}",
       "drop_unused": [
         "t"
-      ]
+      ],
+      "companion": true
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?:u32|s32) (?P<i>@IDENT@);(?=[\\s\\S]*^[ \\t]*@IDENT@ = \\((?P=i) \\+ 1\\) & 0xFF;\\n[ \\t]*(?P=i) = )",
