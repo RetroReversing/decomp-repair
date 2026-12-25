@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_sum_scheduled_above_conversion_sum",
+  "description": "Two neighbouring sums that the scheduler exchanged: m2c writes `sp4C = x + w; sp54 = x + (s32) (E);` in the listing's order, but IDO numbers its temporaries in source order, and the plain sum's `$tN` (stored to that very slot) is one higher than the `$tN` the conversion's `mfc1` takes later. So the conversion's sum came first in the source: the two statements exchanged. The guard reads both temporaries from the target; another arm writing the same slot may match too, so there is one child a site. Case: a 292-instruction N64 HUD bar drawer (C++, ido-5.3-ncc -O2 -mips2 -G 0 -non_shared), the last step, 20 -> 0, one of six rules of one pull request that take m2c's untouched draft from 16134 to 0.",
+  "families": [
+    "m2c_sum_scheduled_above_conversion_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>sp(?P<k>[0-9A-F]+) = @IDENT@ \\+ @IDENT@;)\\n(?P=l)(?P<b>@IDENT@ = @IDENT@ \\+ \\(s32\\) \\([^;{}\\n]*\\);)\\n",
+      "where": [
+        {
+          "asm_matches": "^(?:addu \\$t7, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t7, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t6,|addu \\$t8, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t8, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t7,|addu \\$t9, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t9, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t8,|addu \\$t1, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t1, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t9,|addu \\$t1, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t1, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t0,|addu \\$t2, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t2, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t1,|addu \\$t3, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t3, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t2,|addu \\$t4, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t4, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t3,|addu \\$t5, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t5, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t4,|addu \\$t6, \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$t6, 0x{k}\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mfc1 \\$t5,)"
+        }
+      ],
+      "replace": "{l}{b}\n{l}{a}\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_sum_scheduled_above_conversion_sum",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

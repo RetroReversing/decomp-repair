@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "spilled_argument_sum_set_at_arm_head",
+  "description": "A sum m2c names where the second argument list first needs it, `} else { if (c) { .. } else { .. } g(..); t = y + h; f(.., t); .. f(.., t);`, set at the head of the arm in a word local the function already has: `} else { n = y + h; if (c) ..`. uopt gives a value that is live from the arm's head its spill slot before the ones made inside it, so the slots come in the target's order; a local of its own (`t`) would add a frame word. Taken only when the target spills an argument register that holds a sum and loads it back into that register. Case: a 292-instruction N64 HUD bar drawer (C++, ido-5.3-ncc -O2 -mips2 -G 0 -non_shared), no gain alone (119 -> 123), needed with the frame rules beside it for the last 117 -> 0, one of six rules of one pull request that take m2c's untouched draft from 16134 to 0.",
+  "families": [
+    "spilled_argument_sum_set_at_arm_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\} else \\{\\n(?P<m>[ \\t]+)(?P<pre>if @PARENS@ \\{\\n@BODY@(?P=m)\\} else \\{\\n@BODY@(?P=m)\\}\\n(?P=m)@IDENT@\\([^;{}]*\\);\\n)(?P=m)(?P<w>temp_\\w+) = (?P<e>@IDENT@ \\+ @IDENT@);\\n",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$a[0-3]), \\$\\w+, \\$\\w+\\n[^\\n]*\\n(?:[^\\n]*\\n)?sw (?P=r), (?P<o>0x\\w+)\\(\\$sp\\)\\n[\\s\\S]*?^lw (?P=r), (?P=o)\\(\\$sp\\)$"
+        }
+      ],
+      "spare_local": {
+        "as": "n",
+        "type": "s32"
+      },
+      "replace": "{l}} else {\n{m}{n} = {e};\n{m}{pre}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{w}\\b",
+          "replace": "{n}"
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "spilled_argument_sum_set_at_arm_head"
+  }
+}

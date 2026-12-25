@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_converted_parameter_spilled_in_both_arms",
+  "description": "The same integer parameter converted to float in both arms of an `if` and spilled to one slot for later: `if (c) { t = (f32) p; .. t ..; sp2C = t; } else { u = (f32) p; .. u ..; sp2C = u; } .. sp2C * k`. IDO shares the conversion and picks the slot itself, so each read is written `(f32) p` and the three locals go. Often worth nothing alone, as it only removes frame words. Case: a 292-instruction N64 HUD bar drawer (C++, ido-5.3-ncc -O2 -mips2 -G 0 -non_shared), without it the chain stops at 117 instead of 0, one of six rules of one pull request that take m2c's untouched draft from 16134 to 0.",
+  "families": [
+    "m2c_converted_parameter_spilled_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = \\(f32\\) (?P<p>arg\\d+);\\n(?P<a>[^{}]*?)^(?P=l)(?P<s>sp\\w+) = (?P=t);\\n(?P<k>[^{}]*\\} else \\{\\n[^{}]*?)^(?P=l)(?P<u>temp_\\w+) = \\(f32\\) (?P=p);\\n(?P<b>[^{}]*?)^(?P=l)(?P=s) = (?P=u);\\n",
+      "replace": "{a}{k}{b}",
+      "substitute": [
+        {
+          "group": "a",
+          "match": "\\b{t}\\b",
+          "replace": "(f32) {p}"
+        },
+        {
+          "group": "b",
+          "match": "\\b{u}\\b",
+          "replace": "(f32) {p}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{s}\\b",
+          "replace": "(f32) {p}"
+        }
+      ],
+      "must_vanish": [
+        "s",
+        "t",
+        "u"
+      ],
+      "drop_unused": [
+        "s",
+        "t",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_converted_parameter_spilled_in_both_arms"
+  }
+}
