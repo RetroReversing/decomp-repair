@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "ido_addressed_float_pair_read_once",
+  "description": "Two `f32` locals whose addresses a call filled, stored to two members and then passed to the next call, `p->x = a; p->y = b; .. = f(p, a, b);`, read once each into locals before the stores: `x = a; y = b; p->x = x; p->y = y; .. = f(p, x, y);`. An addressed local is loaded again for the call after a store through a pointer; the target loads each once (`lwc1; lwc1; mfc1 $a1; mfc1 $a2; swc1; swc1`). Both at once, in one child. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2): 685 -> 0 as the last step, 2919 -> 2250 on the raw draft.",
+  "families": [
+    "ido_addressed_float_pair_read_once"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l1>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<a>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<l2>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<b>@IDENT@)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*(?:[^;={}\\n]+=[ \\t]*)?@IDENT@[ \\t]*\\((?:[^;{}\\n]*,)?[ \\t]*)(?P=a)[ \\t]*,[ \\t]*(?P=b)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "&[ \\t]*{a}\\b[^;]*&[ \\t]*{b}\\b"
+          }
+        }
+      ],
+      "declare": "f32 __once_{a}; f32 __once_{b};",
+      "replace": "{lead}__once_{a} = {a};\n{lead}__once_{b} = {b};\n{lead}{l1} = __once_{a};\n{lead}{l2} = __once_{b};{mid}__once_{a}, __once_{b});"
+    }
+  ],
+  "children": {
+    "all": "ido_addressed_float_pair_read_once"
+  }
+}

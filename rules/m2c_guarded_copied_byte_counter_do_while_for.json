@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_copied_byte_counter_do_while_for",
+  "description": "m2c's guarded do-while on a byte counter whose masked step went through a register of its own (`v = 0; if (n > 0) { ..; do { ..; t = (v + 1) & 0xFF; v = t; } while (t < n); }`), written as `for (v = 0; v < n; v++) { .. }` with `v` a `u8`; what stood between the guard and the `do` (a hoisted constant's load) goes above the loop. IDO 5.3 -O2 steps a `u8` counter as `addiu $s7, 1; andi $t2, $s7, 0xFF; slt; bnez; move $s7, $t2`, which is where the copy comes from. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2), from m2c's draft with the callees' prototypes; 2816 -> 2486.",
+  "families": [
+    "m2c_guarded_copied_byte_counter_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<n>[^;{}\\n<>]+?)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n(?P<pre>(?:[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*do[ \\t]*\\{",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{pre}{lead}for ({v} = 0; {v} < {n}; {v}++) {"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(@SAME:v@[ \\t]*\\+[ \\t]*1\\)[ \\t]*&[ \\t]*0xFF;\\s*@SAME:v@[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n(?P<lead>[ \\t]*)\\}[ \\t]*while[ \\t]*\\((?P=t)[ \\t]*<[ \\t]*@SAME:n@\\);[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}}"
+    },
+    {
+      "match": "(?P<ty>\\b(?:s32|u32|int))[ \\t]+@SAME:v@[ \\t]*;",
+      "replace": "u8 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_copied_byte_counter_do_while_for",
+    "require_all_sites": true
+  }
+}

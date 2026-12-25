@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "ido_quotient_then_compound_addend",
+  "description": "A member set to a quotient plus another member, `p->a = K / p->b + p->c;`, written as two statements with the divisor read into a local first: `d = p->b; p->a = K / d; p->a += p->c;`. In the one-line sum IDO 5.3 -O2 loads the addend before it takes the quotient's register (`$f16` and `$f18` exchanged) and keeps the divisor in a temporary; the target has the divisor in `$f2` and the quotient's register first. No second store is left. Commuted sums, casts and a quotient local give the same code as the one line. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2): 40 -> 0 with the divisor in the float local a later block of the loop uses (a local the function already has is taken when one is free there, which keeps the frame and puts the divisor in `$f2`), 10 with a local of its own.",
+  "families": [
+    "ido_quotient_then_compound_addend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<o>\\(*)(?P<k>[0-9]+\\.[0-9]*f|@IDENT@)[ \\t]*/[ \\t]*(?P<d>(?:\\(\\*\\([^;={}\\n]*?\\)\\)|@IDENT@(?:->|\\.|\\[)[^;={}()\\n/+*-]*?(?:->[^;={}()\\n/+*-]*)?))\\)?[ \\t]*\\+[ \\t]*(?P<e>(?:\\(\\*\\([^;={}\\n]*?\\)\\)|@IDENT@(?:->|\\.|\\[)[^;={}()\\n/+*-]*(?:->[^;={}()\\n/+*-]*)?))(?P<c>\\)*)[ \\t]*;(?P<mid>[\\s\\S]*?\\n[ \\t]*)(?P<n>@IDENT@)(?P<set>[ \\t]*=[ \\t]*@IDENT@[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[^;\\n]*;[^\\x00]*[=(][^;]*\\b{n}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "l"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {d};\n{lead}{l} = {k} / {n};\n{lead}{l} += {e};{mid}{n}{set}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?(?P<o>\\(*)(?P<k>[0-9]+\\.[0-9]*f|@IDENT@)[ \\t]*/[ \\t]*(?P<d>(?:\\(\\*\\([^;={}\\n]*?\\)\\)|@IDENT@(?:->|\\.|\\[)[^;={}()\\n/+*-]*?(?:->[^;={}()\\n/+*-]*)?))\\)?[ \\t]*\\+[ \\t]*(?P<e>(?:\\(\\*\\([^;={}\\n]*?\\)\\)|@IDENT@(?:->|\\.|\\[)[^;={}()\\n/+*-]*(?:->[^;={}()\\n/+*-]*)?))(?P<c>\\)*)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "l"
+            ]
+          }
+        }
+      ],
+      "declare": "f32 __divisor;",
+      "replace": "{lead}__divisor = {d};\n{lead}{l} = {k} / __divisor;\n{lead}{l} += {e};"
+    }
+  ],
+  "children": {
+    "all": "ido_quotient_then_compound_addend"
+  }
+}

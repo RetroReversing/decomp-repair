@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "ido_loop_counter_zero_term_store",
+  "description": "A constant zero stored in a counted loop's body, `for (i = 0; ...; i++) { ...; p->f = 0; ... }`, with the zero written as the counter times nothing: `p->f = i * 0;`. The store is the same (`sb $zero`), but uopt (IDO 5.3 -O2) has already coloured the counter's widened value, an unread `cvt(i)`, before the product folds: it takes the callee-saved register before the counter's own. The target then saves a `$sN` it never uses, the counter and the hoisted constants sit one register higher, and the last hoisted constant (a stored literal) finds none left and is loaded where it is stored. uopt's own allocation listing shows it (`cvt(i) -> $s6`, priority 10.3, before `i -> $s7`, 8.2); `i & 0` and `i - i` fold too early and change nothing, an `if (i) { }` adds a block and moves the other registers. One child per store: which one it is decides the priority (another store left the two registers exchanged, 25). It is scaffolding for a use of the counter the source had and the code lost. Case: a 160-instruction N64 swarm set-up loop on a `u8` counter (ido-5.3 -O2 -mips2): 276 -> 0.",
+  "families": [
+    "ido_loop_counter_zero_term_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\bfor[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[^;{}\\n]*;[ \\t]*(?:(?P=i)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=i))[ \\t]*\\)[ \\t]*\\{)(?P<b>(?:(?!\\bfor\\b)[^{}])*?\\n[ \\t]*(?:\\(?\\*|@IDENT@[ \\t]*(?:->|\\.|\\[))[^;={}\\n]*[^;={}\\n!<>+*/|&^-])=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:u8|u16|unsigned char|unsigned short)"
+          }
+        }
+      ],
+      "replace": "{h}{b}= {i} * 0;"
+    }
+  ],
+  "children": {
+    "all": "ido_loop_counter_zero_term_store"
+  }
+}
