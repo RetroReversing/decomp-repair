@@ -37,6 +37,12 @@
 //! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
 //! file with that parameter list and body, so a site can write the body out where it is called; and `"steady": true` in
 //! `inline_reads`, a value read from a member that nothing between the statement and the last use can have changed.
+//! Also: a site's `"substitute": [{"group" | "region", "match", "replace"}]` rewrites every match of a pattern inside the
+//! text a group captured, or in the rest of the body (`after`, `before`, `block`, `body`), as part of the site's edit: a
+//! local renamed at each of its uses, however many; `"literals": true`, a site whose pattern reads string and character
+//! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
+//! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
+//! and `{"inside_loop": false}`, a site outside every loop.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -247,6 +253,8 @@ pub struct Guard {
     /// `float_product`: the integer literal `group` captured is the single-precision product of the two float literals
     /// `others` name: a store of `0x400` that was `0.5f * 2048.0f` before the compiler folded it.
     pub product: bool,
+    /// `inside_loop` written `false`: the site stands in no loop's braces.
+    pub unlooped: bool,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
     /// `symbol_at`, beside `asm_matches`: (the site group naming a `D_XXXXXXXX` symbol, the asm group naming the base
@@ -374,8 +382,10 @@ fn fill_types(text: &[char], types: &[(String, Text)]) -> Option<Text> {
     Some(out)
 }
 
-/// `{=expression}` in a template: the value it works out to (`int_expr`), `{=expression:x}` as `0x` hexadecimal.
-pub const COMPUTED: &str = r"\{=([^{}:]+)(:x)?\}";
+/// `{=expression}` in a template: the value it works out to (`int_expr`), `{=expression:x}` as `0x` hexadecimal,
+/// `{=expression:X}` as bare upper-case hexadecimal digits and `{=expression:08X}` as those padded with zeros to that
+/// width (`D_{=hex(a) + k:08X}`, the symbol at an address worked out from another symbol's).
+pub const COMPUTED: &str = r"\{=([^{}:]+)(?::(x|X|0\d{1,2}X))?\}";
 
 /// `text` with each `{=expression}` worked out; none when one has no value, so the site makes no edit.
 fn fill_computed(text: &[char], lookup: &crate::int_expr::Lookup) -> Option<Text> {
@@ -384,10 +394,15 @@ fn fill_computed(text: &[char], lookup: &crate::int_expr::Lookup) -> Option<Text
         let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
         let value = crate::int_expr::value(&expression, lookup)?;
         out.extend_from_slice(&text[at..m[0].unwrap()]);
-        out.extend(cs(&match m[4] {
-            Some(_) if value < 0 => format!("-0x{:X}", value.unsigned_abs()),
-            Some(_) => format!("0x{value:X}"),
-            None => value.to_string(),
+        let form: String = m[4].zip(m[5]).map(|(a, b)| text[a..b].iter().collect()).unwrap_or_default();
+        out.extend(cs(&match form.as_str() {
+            "" => value.to_string(),
+            "x" if value < 0 => format!("-0x{:X}", value.unsigned_abs()),
+            "x" => format!("0x{value:X}"),
+            // digits of a name: a negative address is no name
+            _ if value < 0 => return None,
+            "X" => format!("{value:X}"),
+            padded => format!("{value:0width$X}", width = padded[..padded.len() - 1].parse().ok()?),
         }));
         at = m[1].unwrap();
     }
@@ -490,6 +505,53 @@ pub struct SiteSpec {
     pub inline_reads: Option<(String, String)>,
     /// `"steady": true` in `inline_reads`: the member the value reads cannot change before the last use.
     pub steady: bool,
+    /// `"substitute"`: patterns rewritten at every match inside a group's text or in the body around the site.
+    pub substitute: Vec<Substitute>,
+    /// `"literals"`: the pattern reads string and character literals as written (comments stay blanked).
+    pub literals: bool,
+    /// `"declare_above"`: a line, filled as `declare` is, put before the function's definition (once for each text, and
+    /// not when the file or its header already has it): the `extern` of a name the replacement made.
+    pub declare_above: Option<Text>,
+}
+
+/// Where a `substitute` entry looks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// The text a group of the site captured, as the replacement writes it.
+    Group(String),
+    /// The body from the site's end.
+    After,
+    /// The body up to the site.
+    Before,
+    /// From the site's end to the end of the block the site stands in.
+    Block,
+    /// The whole body but the site.
+    Body,
+}
+
+impl Reach {
+    pub fn region(name: &str) -> Option<Reach> {
+        match name {
+            "after" => Some(Reach::After),
+            "before" => Some(Reach::Before),
+            "block" => Some(Reach::Block),
+            "body" => Some(Reach::Body),
+            _ => None,
+        }
+    }
+}
+
+/// One `substitute` entry: every match of `pattern` (`{group}` is the site's text, taken literally) in `reach` becomes
+/// `template`, whose `{name}` is a group of the entry's own pattern or else of the site. A rule's site could rewrite
+/// one shape at one place; a local that takes another name or an expression at each of its uses, any number of them in
+/// nested blocks, needed a module (a global copied to a local for one loop, a follower cursor written as its leader).
+#[derive(Clone, Debug)]
+pub struct Substitute {
+    pub reach: Reach,
+    pub pattern: String,
+    pub template: Text,
+    /// `"optional": true`: the site still edits when nothing matched; otherwise an entry with no match leaves it alone.
+    pub optional: bool,
 }
 
 /// The groups of a `row_table` site: the table's name, the stride `K` and, optionally, the type of a cast the read is
@@ -769,6 +831,18 @@ fn inside_loop(clean: &[char], opening: usize, at: usize) -> bool {
         }
     }
     blocks.contains(&true)
+}
+
+/// `substitute` with `"region": "block"`: where the block open at `from` closes, `end` when it is the function's own.
+fn block_end(clean: &[char], from: usize, end: usize) -> usize {
+    let mut depth = 0i64;
+    for at in from..end {
+        depth += i64::from(clean[at] == '{') - i64::from(clean[at] == '}');
+        if depth < 0 {
+            return at;
+        }
+    }
+    end
 }
 
 /// `spare_local`: where the name stands of a local declared at the head of the body, whose declaration reads as `wanted`
@@ -1489,6 +1563,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut followers: Vec<(usize, Vec<Edit>)> = vec![];
     // (the edit's start, the declaration its site adds at the head of the body)
     let mut declared: Vec<(usize, Text)> = vec![];
+    // (the edit's start, the line its site puts before the function)
+    let mut above: Vec<(usize, Text)> = vec![];
     // (the edit's start, a local the function must not use afterwards)
     let mut vanishing: Vec<(usize, Text)> = vec![];
     // what each group of the edits made so far captured, the first one of a name: `@SAME:name@` and `{same:name}`
@@ -1512,7 +1588,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             Place::ReturnType => return_type_span(&part, name, top).into_iter().collect(),
             Place::Helpers => helper_spans(&part, name),
         };
-        for mut hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, &part.clean, from, to)) {
+        // `literals`: the pattern reads the literals themselves, as only the comments are blanked in `code_text`
+        let read: &[char] = if site.literals { &code_text } else { &part.clean };
+        for mut hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, read, from, to)) {
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
             // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
             // span and ran into it put both edits into one child, which no compiler took.
@@ -1575,8 +1653,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 if let Some(condition) = &g.number {
                     return crate::int_expr::holds(condition, &|n: &str| group_or_capture(&code_text, &hit, names, &captured, n));
                 }
-                if g.looped {
-                    return inside_loop(&part.clean, part.opening, start);
+                if g.looped || g.unlooped {
+                    return inside_loop(&part.clean, part.opening, start) == g.looped;
                 }
                 if let Some(near) = &g.near {
                     let filled = fill_asm_slots(&cs(&near.pattern), |n| {
@@ -1678,10 +1756,98 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 None => group_or_capture(&code_text, &hit, names, &captured, n),
             };
             let Some(template) = fill_computed(&template, &numbers) else { continue };
-            let declare = match site.declare.as_ref().map(|text| fill_types(text, &types)) {
+            // a line the site adds (`declare`, `declare_above`): what the target or a type lent, and arithmetic on it
+            let line = |text: &Text| fill_types(&fill_captures(text, &captured), &types).and_then(|text| fill_computed(&text, &numbers));
+            let declare = match site.declare.as_ref().map(line) {
                 Some(None) => continue,
                 filled => filled.flatten(),
             };
+            let declare_above = match site.declare_above.as_ref().map(line) {
+                Some(None) => continue,
+                filled => filled.flatten(),
+            };
+            // `substitute`: the edits of one entry in `clean[from..to]`, at the source's positions. None when the pattern
+            // cannot be built, a match would drop a literal, or nothing matched and the entry is not optional.
+            let substitutions = |entry: &Substitute, spans: &[(usize, usize)]| -> Option<Vec<Edit>> {
+                // (a group that took no text would make the pattern match what it never meant)
+                let empty = std::cell::Cell::new(false);
+                let filled = fill_asm_slots(&cs(&entry.pattern), |n| {
+                    let text = strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec();
+                    empty.set(empty.get() || text.is_empty());
+                    text
+                });
+                if empty.get() {
+                    return None;
+                }
+                let p = Regex::new(&cs(&expand(&filled.iter().collect::<String>())), MULTILINE).ok()?;
+                let mut edits: Vec<Edit> = vec![];
+                for m in spans.iter().flat_map(|&(from, to)| finditer(&p, &part.clean, from, to)) {
+                    let (from, to) = (m[0]?, m[1]?);
+                    if from == to {
+                        continue;
+                    }
+                    let own = |n: &str| p.names.get(n).and_then(|&k| Some((m[2 * k]?, m[2 * k + 1]?)));
+                    let lookup = |n: &str| match own(n) {
+                        Some((a, b)) => Some(code_text[a..b].iter().collect()),
+                        None => numbers(n),
+                    };
+                    let text = fill_computed(&fill_types(&fill_captures(&entry.template, &captured), &types)?, &lookup)?;
+                    let (mut out, mut at): (Text, usize) = (vec![], 0);
+                    let mut kept: Vec<(usize, usize)> = vec![];
+                    for t in finditer(&template_re, &text, 0, text.len()) {
+                        out.extend_from_slice(&text[at..t[0].unwrap()]);
+                        let gname: String = text[t[2].unwrap()..t[3].unwrap()].iter().collect();
+                        let inner = own(&gname);
+                        let outer = names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
+                        if let Some((mut a, mut b)) = inner.or(outer) {
+                            if t[4].is_some() || inner.is_none() {
+                                let text = &code_text[a..b];
+                                let left = text.iter().take_while(|&&c| crate::scan::py_isspace(c)).count();
+                                b = a + left + strip(text).len();
+                                a += left;
+                            }
+                            out.extend(carried(source, &part.clean, &marks, a, b));
+                            if inner.is_some() {
+                                kept.push((a, b));
+                            }
+                        }
+                        at = t[1].unwrap();
+                    }
+                    out.extend_from_slice(&text[at..]);
+                    // as for the site itself: a literal the match covers and no group of it carries would be dropped
+                    if marks.iter().any(|h| !h.comment && h.start < to && from < h.end && !kept.iter().any(|&(a, b)| a <= h.start && h.end <= b)) {
+                        return None;
+                    }
+                    edits.push((from, to, out));
+                }
+                (entry.optional || !edits.is_empty()).then_some(edits)
+            };
+            // the entries of each group, the earlier entry first where two would take the same text
+            let mut inside: Vec<(&str, Vec<Edit>)> = vec![];
+            let mut refused = false;
+            for entry in &site.substitute {
+                let Reach::Group(group) = &entry.reach else { continue };
+                let span = names.get(group).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
+                let Some(edits) = substitutions(entry, &span.into_iter().collect::<Vec<_>>()) else {
+                    refused = true;
+                    break;
+                };
+                let slot = match inside.iter().position(|(g, _)| *g == group.as_str()) {
+                    Some(k) => k,
+                    None => {
+                        inside.push((group.as_str(), vec![]));
+                        inside.len() - 1
+                    }
+                };
+                for e in edits {
+                    if !inside[slot].1.iter().any(|o| e.0 < o.1 && o.0 < e.1) {
+                        inside[slot].1.push(e);
+                    }
+                }
+            }
+            if refused {
+                continue;
+            }
             let mut out: Text = vec![];
             let mut at = 0;
             let mut written: Vec<(usize, usize)> = vec![];
@@ -1695,7 +1861,16 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         b = a + left + strip(text).len();
                         a += left;
                     }
-                    out.extend(carried(source, &part.clean, &marks, a, b));
+                    // the group's text with its `substitute` matches rewritten
+                    let mut inner: Vec<&Edit> = inside.iter().filter(|(g, _)| *g == gname).flat_map(|(_, e)| e).filter(|e| a <= e.0 && e.1 <= b).collect();
+                    inner.sort();
+                    let mut from = a;
+                    for e in inner {
+                        out.extend(carried(source, &part.clean, &marks, from, e.0));
+                        out.extend_from_slice(&e.2);
+                        from = e.1;
+                    }
+                    out.extend(carried(source, &part.clean, &marks, from, b));
                     written.push((a, b));
                 }
                 at = t[1].unwrap();
@@ -1705,7 +1880,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             // in half, or taken two different ones for a repeated group. A literal no group carries would be dropped
             // without the rule knowing: no edit there.
             let stop = hit[1].unwrap();
-            if marks.iter().any(|h| !h.comment && h.start < stop && start < h.end && !written.iter().any(|&(a, b)| a <= h.start && h.end <= b)) {
+            // (a `literals` site read them as they are: what it leaves out, it means to)
+            if !site.literals && marks.iter().any(|h| !h.comment && h.start < stop && start < h.end && !written.iter().any(|&(a, b)| a <= h.start && h.end <= b)) {
                 continue;
             }
             // a site whose replacement is the text already there is no change: `; a++, a++)` with its two steps swapped
@@ -1718,6 +1894,29 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 let element = rows.element.as_deref().map(text).unwrap_or_default();
                 row_reads.push(RowRead { start, named_at, table: text(&rows.table), stride: text(&rows.row), element });
             }
+            // `substitute` around the site: edits that go with the site's own, as an `inline_reads` site's reads do
+            let mut around: Vec<Edit> = vec![];
+            for entry in &site.substitute {
+                let spans = match entry.reach {
+                    Reach::Group(_) => continue,
+                    Reach::After => vec![(stop, part.end)],
+                    Reach::Before => vec![(part.opening, start)],
+                    Reach::Body => vec![(part.opening, start), (stop, part.end)],
+                    Reach::Block => vec![(stop, block_end(&part.clean, stop, part.end))],
+                };
+                let Some(edits) = substitutions(entry, &spans) else {
+                    refused = true;
+                    break;
+                };
+                for e in edits {
+                    if !around.iter().any(|o| e.0 < o.1 && o.0 < e.1) {
+                        around.push(e);
+                    }
+                }
+            }
+            if refused || around.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
+                continue;
+            }
             if let Some((local, value)) = &site.inline_reads {
                 let group = |g: &str| names.get(g).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
                 let (Some((la, lb)), Some((va, vb))) = (group(local), group(value)) else { continue };
@@ -1727,8 +1926,15 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 if reads.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
                     continue;
                 }
+                if reads.iter().any(|r| around.iter().any(|o| r.0 < o.1 && o.0 < r.1)) {
+                    continue;
+                }
                 taken.extend(reads.iter().map(|r| (r.0, r.1)));
                 followers.push((start, reads));
+            }
+            if !around.is_empty() {
+                taken.extend(around.iter().map(|r| (r.0, r.1)));
+                followers.push((start, around));
             }
             taken_by.push((start, number));
             for group in &site.drop_unused {
@@ -1753,6 +1959,20 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 text.extend_from_slice(&declare[at..]);
                 declared.push((start, text));
+            }
+            if let Some(line) = &declare_above {
+                let mut text: Text = vec![];
+                let mut at = 0;
+                for t in finditer(&template_re, line, 0, line.len()) {
+                    text.extend_from_slice(&line[at..t[0].unwrap()]);
+                    let gname: String = line[t[2].unwrap()..t[3].unwrap()].iter().collect();
+                    if let Some((a, b)) = names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
+                        text.extend_from_slice(strip(&carried(source, &part.clean, &marks, a, b)));
+                    }
+                    at = t[1].unwrap();
+                }
+                text.extend_from_slice(&line[at..]);
+                above.push((start, text));
             }
             for (name, &k) in names {
                 if let Some((a, b)) = hit[2 * k].zip(hit[2 * k + 1]) {
@@ -1848,11 +2068,26 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         }
         vec![(at, at, lines)]
     };
+    // The lines a set of edits puts before the function, each text once and none the file or its header already has.
+    let aboves = |edits: &[Edit]| -> Vec<Edit> {
+        let mut lines: Text = vec![];
+        let mut texts: Vec<&Text> = vec![];
+        for (start, text) in &above {
+            let known = |hay: &[char]| hay.windows(text.len()).any(|w| w == &text[..]);
+            if edits.iter().any(|e| e.0 == *start) && !texts.contains(&text) && !known(&part.clean) && !known(&blank(header)) {
+                texts.push(text);
+                lines.extend_from_slice(text);
+                lines.push('\n');
+            }
+        }
+        if lines.is_empty() { vec![] } else { vec![(top, top, lines)] }
+    };
     let family = |t: &Text| t.iter().collect::<String>();
     let mut out = vec![];
     if !rule.all_family.is_empty() {
         let mut edits = found.clone();
         edits.extend(heads(&found));
+        edits.extend(aboves(&found));
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
         edits.extend(followers.iter().filter(|f| found.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().cloned()));
@@ -1868,6 +2103,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             for site in found.iter().take(*most) {
                 let mut edits = vec![site.clone()];
                 edits.extend(heads(std::slice::from_ref(site)));
+                edits.extend(aboves(std::slice::from_ref(site)));
                 edits.extend(proto.iter().cloned());
                 edits.extend(followers.iter().filter(|f| f.0 == site.0).flat_map(|f| f.1.iter().cloned()));
                 edits.sort();
@@ -1890,6 +2126,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             let mut edits = chosen.clone();
             edits.extend(heads(&chosen));
+            edits.extend(aboves(&chosen));
             edits.extend(proto.iter().cloned());
             edits.extend(followers.iter().filter(|f| chosen.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().cloned()));
             edits.sort();
@@ -1961,6 +2198,9 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     must_vanish: vec![],
                     inline_reads: None,
                     steady: false,
+                    substitute: vec![],
+                    literals: false,
+                    declare_above: None,
                 }
             })
             .collect(),

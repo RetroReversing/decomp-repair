@@ -142,6 +142,11 @@ Write it as a JSON rule first: most repairs find one C shape and write another, 
 3. A rule almost can: add the one capability it lacks to the rule engine (`src/modules/rules.rs`, `src/rule_files.rs`),
    named for what it checks or writes and not for your function, with its own tests; then write the rule. Rules that
    exist must load unchanged, and an unknown key must still be refused with a sentence.
+   What a rule can already say goes further than one shape at one place: `substitute` rewrites every use of a name
+   inside a captured block or in the rest of the body (with arithmetic on each use), `literals` reads strings as
+   written, `declare` and `declare_above` add a local or an `extern`, `{=hex(a) + k:08X}` works a symbol's name out,
+   and sites read the signature, the declarations and the helpers. "It renames every use" and "the name is computed"
+   are not reasons for a module.
 4. Only a real analysis (walking blocks or scopes across the function, liveness, computing what to write from the
    target's code) is a new module. Its pull request says which rule capability was considered and why it can't carry the
    rewrite.
