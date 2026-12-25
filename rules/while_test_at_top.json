@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "while_test_at_top",
+  "description": "A `while (C) { .. }` written `while (1) { if (!(C)) break; { .. } }`. GCC 2.7/2.8 rolls the exit test of a `while` to the loop's bottom (stmt.c expand_end_loop) and copies it in front; with the body in a block of its own the scan for the test stops at the block's note and the loop keeps its test at the top and a `j` back. for_loop_test_at_top does this for counted `for` loops; this is the plain `while` around them, whose nested loops hide the shape. Taken only when the target jumps back with `j`. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 6387 -> 1987 as the outer loop, after for_loop_test_at_top on the two inside it.",
+  "families": [
+    "while_test_at_top",
+    "while_test_at_top_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while (?P<cond>\\((?![ \\t]*(?:1|TRUE)[ \\t]*\\))[^;{}\\n]+\\))[ \\t]*\\{(?P<body>@BODY@)\\}",
+      "replace": "{lead}while (1) {\n{lead}    if (!{cond}) break;\n{lead}    {{body}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "while_test_at_top",
+    "each": {
+      "family": "while_test_at_top_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

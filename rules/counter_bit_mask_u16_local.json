@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "counter_bit_mask_u16_local",
+  "description": "A loop counter's bit set and cleared in bytes and passed on, `p[k] |= 1 << i; .. f(x, 1 << i); .. p[k] &= ~(1 << i);`, held in a `u16` local set at the loop's top: `mask = 1 << i; .. |= mask; .. &= ~(mask);`. The target shifts once and then copies the mask to a second saved register for an inner loop (`sllv $s2, $t0, $a0; .. addu $s1, $s2, $zero; nor $s3, $zero, $s1`): the copy is the halfword's extension, hoisted; an `s32` local gives no copy and changes nothing, a `u8` one an `andi`. The counter's bound is a literal of at most 16, so the bit fits. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 1987 -> 1225 alone, 1287 -> 310 after repeated_counter_bit_test_local (as `s32` 1287, `u8` 1157).",
+  "families": [
+    "counter_bit_mask_u16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if \\(!\\((?P<i>@IDENT@) < (?P<n>[1-9]|1[0-6]|0x[1-9A-Fa-f]|0x10)\\)\\)(?: \\{\\s*break;\\s*\\}| ?break;))(?=[\\s\\S]*?\\|= \\(?1 << (?P=i)\\)?;[\\s\\S]*?~\\(1 << (?P=i)\\))",
+      "where": [
+        {
+          "asm_matches": "^sllv (?P<m>\\$\\w+), [^\\n]*\\n[\\s\\S]*?^(?:addu|move|or) (?P<c>\\$\\w+), (?P=m)(?:, \\$zero)?\\nnor \\$\\w+, \\$zero, (?P=c)$"
+        }
+      ],
+      "declare": "u16 counter_mask_{i};",
+      "replace": "{lead}{head}\n{lead}counter_mask_{i} = 1 << {i};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([^;{}\\n]*; ?(?P<i>@IDENT@) < (?P<n>[1-9]|1[0-6]|0x[1-9A-Fa-f]|0x10); ?(?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i) \\+= 1)\\)[ \\t]*\\{)(?=[\\s\\S]*?\\|= \\(?1 << (?P=i)\\)?;[\\s\\S]*?~\\(1 << (?P=i)\\))",
+      "where": [
+        {
+          "asm_matches": "^sllv (?P<m>\\$\\w+), [^\\n]*\\n[\\s\\S]*?^(?:addu|move|or) (?P<c>\\$\\w+), (?P=m)(?:, \\$zero)?\\nnor \\$\\w+, \\$zero, (?P=c)$"
+        }
+      ],
+      "declare": "u16 counter_mask_{i};",
+      "replace": "{lead}{head}\n{lead}    counter_mask_{i} = 1 << {i};"
+    },
+    {
+      "match": "(?P<pre>(?:\\|= |~\\(|, |[^=!<>]= |\\|= \\())1 << (?P<x>@SAME:i@)(?P<post>\\b)",
+      "nearest": "^[ \\t]*if \\(!\\({x} < (?P<near_n>\\w+)\\)\\)(?: \\{\\s*break;\\s*\\}| ?break;)",
+      "replace": "{pre}counter_mask_{x}{post}"
+    },
+    {
+      "match": "(?P<pre>(?:\\|= |~\\(|, |[^=!<>]= |\\|= \\())1 << (?P<x>@SAME:i@)(?P<post>\\b)",
+      "nearest": "^[ \\t]*for[ \\t]*\\([^;{}\\n]*; ?{x} < (?P<near_n>\\w+);[^;{}\\n]*\\)[ \\t]*\\{",
+      "replace": "{pre}counter_mask_{x}{post}"
+    }
+  ],
+  "children": {
+    "all": "counter_bit_mask_u16_local"
+  }
+}

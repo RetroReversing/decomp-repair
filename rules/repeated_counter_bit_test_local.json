@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "repeated_counter_bit_test_local",
+  "description": "Two or more tests of the bit a loop's counter names, `if (a & (1 << j)) { .. if (b & (1 << j)) ..`, with the bit held in a local set at the loop's top: `bit = 1 << j; if (a & bit) { .. if (b & bit) ..`. GCC folds each test written inline into `srav; andi 1`; the target shifts the constant 1 once (`sllv $a1, $t0, $v1`) and tests both words with `and`. The counter's bound is a literal of at most 16. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 1987 -> 1287 alone, 1225 -> 310 after counter_bit_mask_u16_local.",
+  "families": [
+    "repeated_counter_bit_test_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if \\(!\\((?P<i>@IDENT@) < (?P<n>[1-9]|1[0-6]|0x[1-9A-Fa-f]|0x10)\\)\\)(?: \\{\\s*break;\\s*\\}| ?break;))(?=[\\s\\S]*?& \\(1 << (?P=i)\\)[\\s\\S]*?& \\(1 << (?P=i)\\))",
+      "where": [
+        {
+          "asm_matches": "^sllv (?P<m>\\$\\w+), [^\\n]*\\n(?:[^\\n]+\\n)?and \\$\\w+, \\$\\w+, (?P=m)$"
+        }
+      ],
+      "declare": "s32 counter_bit_{i};",
+      "replace": "{lead}{head}\n{lead}counter_bit_{i} = 1 << {i};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([^;{}\\n]*; ?(?P<i>@IDENT@) < (?P<n>[1-9]|1[0-6]|0x[1-9A-Fa-f]|0x10); ?(?:(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i) \\+= 1)\\)[ \\t]*\\{)(?=[\\s\\S]*?& \\(1 << (?P=i)\\)[\\s\\S]*?& \\(1 << (?P=i)\\))",
+      "where": [
+        {
+          "asm_matches": "^sllv (?P<m>\\$\\w+), [^\\n]*\\n(?:[^\\n]+\\n)?and \\$\\w+, \\$\\w+, (?P=m)$"
+        }
+      ],
+      "declare": "s32 counter_bit_{i};",
+      "replace": "{lead}{head}\n{lead}    counter_bit_{i} = 1 << {i};"
+    },
+    {
+      "match": "(?P<pre>& \\()1 << (?P<x>@SAME:i@)(?P<post>\\))",
+      "nearest": "^[ \\t]*if \\(!\\({x} < (?P<near_n>\\w+)\\)\\)(?: \\{\\s*break;\\s*\\}| ?break;)",
+      "replace": "{pre}counter_bit_{x}{post}"
+    },
+    {
+      "match": "(?P<pre>& \\()1 << (?P<x>@SAME:i@)(?P<post>\\))",
+      "nearest": "^[ \\t]*for[ \\t]*\\([^;{}\\n]*; ?{x} < (?P<near_n>\\w+);[^;{}\\n]*\\)[ \\t]*\\{",
+      "replace": "{pre}counter_bit_{x}{post}"
+    }
+  ],
+  "children": {
+    "all": "repeated_counter_bit_test_local"
+  }
+}

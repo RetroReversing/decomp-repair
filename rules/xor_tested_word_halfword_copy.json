@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "xor_tested_word_halfword_copy",
+  "description": "A `u16` local set from the exclusive or of two halfwords and tested at once, `c = a[i] ^ a[j]; if (c != 0) {`, computed in a word that is tested and copied: `w = a[i] ^ a[j]; c = w; if (w != 0) {`. The operands are `u16`, so the word and the halfword hold the same value. The target tests the `xor`'s own register and copies it in the branch's slot (`xor $v1, $v1, $v0; beqz $v1, L; addu $fp, $v1, $zero`), where the one local is computed straight into the saved register. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 310 -> 0, 1987 -> 1975 alone. The copy inside the `if` instead of before it leaves 75, a `u16` word 370.",
+  "families": [
+    "xor_tested_word_halfword_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>(?P<x>@IDENT@)\\[[^\\[\\]\\n;]+\\](?:\\[[^\\[\\]\\n;]+\\])? \\^ (?P<y>@IDENT@)\\[[^\\[\\]\\n;]+\\](?:\\[[^\\[\\]\\n;]+\\])?);[ \\t]*\\n[ \\t]*if \\((?P=v) (?P<op>!=|==) 0\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u16 (?:\\*|\\[[^\\]]*\\](?: ?\\[[^\\]]*\\])?)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "u16 (?:\\*|\\[[^\\]]*\\](?: ?\\[[^\\]]*\\])?)"
+          }
+        },
+        {
+          "asm_matches": "^xor (?P<r>\\$\\w+), [^\\n]*\\n(?:beqz|bnez|beq|bne) (?P=r), [^\\n]*\\n(?:addu|move|or) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "declare": "s32 word_{v};",
+      "replace": "{lead}word_{v} = {e};\n{lead}{v} = word_{v};\n{lead}if (word_{v} {op} 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>\\*\\(u16 \\*\\) ?@PARENS@ \\^ \\*\\(u16 \\*\\) ?@PARENS@);[ \\t]*\\n[ \\t]*if \\((?P=v) (?P<op>!=|==) 0\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "^xor (?P<r>\\$\\w+), [^\\n]*\\n(?:beqz|bnez|beq|bne) (?P=r), [^\\n]*\\n(?:addu|move|or) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "declare": "s32 word_{v};",
+      "replace": "{lead}word_{v} = {e};\n{lead}{v} = word_{v};\n{lead}if (word_{v} {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "xor_tested_word_halfword_copy"
+  }
+}

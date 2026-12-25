@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ring_index_step_rereads_index",
+  "description": "A ring buffer's global index read into a local, used to clear its slot and stepped from the local, `t = G; T[t] = 0; v = ..; G = (t + 1) % 62;` (m2c's local, often fenced by the search with `do { .. } while (0)`), written on the global throughout: `T[G] = 0; v = ..; G = (G + 1) % 62;`. GCC loads the index once either way (cse), but the local ties the load, the slot's address and the remainder together and moves the division's temporaries and the constant's `lui; ori`. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 545 -> 220, and 505 -> 155 after halfword_xor_tested_in_word_local.",
+  "families": [
+    "ring_index_step_rereads_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{\\s*(?P<t>@IDENT@) = (?P<g>\\*?@IDENT@);\\s*(?P<a>@IDENT@)\\[(?P=t)\\] = (?P<e>\\w+);(?P<mid>(?:\\s*(?!(?P=t)\\b)@IDENT@ = (?:(?!\\b(?P=t)\\b|(?P=g)\\b)[^;{}])+;)?)\\s*(?P=g) = \\((?P=t) \\+ (?P<n>\\w+)\\) % (?P<k>\\w+);\\s*\\} while \\(0\\);",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{a}[{g}] = {e};{mid}\n{lead}{g} = ({g} + {n}) % {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>\\*?@IDENT@);\\s*(?P<a>@IDENT@)\\[(?P=t)\\] = (?P<e>\\w+);(?P<mid>(?:\\s*(?!(?P=t)\\b)@IDENT@ = (?:(?!\\b(?P=t)\\b|(?P=g)\\b)[^;{}])+;)?)\\s*(?P=g) = \\((?P=t) \\+ (?P<n>\\w+)\\) % (?P<k>\\w+);",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{a}[{g}] = {e};{mid}\n{lead}{g} = ({g} + {n}) % {k};"
+    }
+  ],
+  "children": {
+    "all": "ring_index_step_rereads_index"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "halfword_xor_and_bit_mask_locals_split",
+  "description": "m2c's word locals in a loop that compares two halfwords and sets or clears a bit of the outer counter, written as the narrow locals the source had. The word that held the index and then the exclusive or, `x = i & 0xFFFF; .. x = *(u16 *)(A) ^ *(u16 *)(B); if (x != 0) { .. x & bit ..`, is a word that is tested and a `u16` copy read inside, `w = ..; c = w; if (w != 0) { .. c & bit ..` (two halfwords leave no upper bits). The shifted bit `m = 1 << i;` is a `u16`, and its copies for the inner loop, `c = m; c2 = c; n = ~c;`, are the mask again: GCC makes them itself (the halfword's extension and its complement hoisted: `addu $s1, $s2, $zero; nor $s3, $zero, $s1`). Either half alone is worse, so they are one child. xor_tested_word_halfword_copy and counter_bit_mask_u16_local do the typed form. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 145 -> 75 as one child (the xor half 350, the mask half 390), 85 -> 15.",
+  "families": [
+    "halfword_xor_and_bit_mask_locals_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<br>\\{ )?(?P<x>@IDENT@) = (?P<e>\\*\\(u16 \\*\\) ?@PARENS@ \\^ \\*\\(u16 \\*\\) ?@PARENS@);(?P<mid>[\\s}]*)if \\((?P=x) != 0\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{x} = "
+          }
+        },
+        {
+          "asm_matches": "^xor (?P<r>\\$\\w+), [^\\n]*\\n(?:beqz|bnez|beq|bne) (?P=r), [^\\n]*\\n(?:addu|move|or) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "declare": "s32 word_{x}; u16 half_{x};",
+      "replace": "{lead}{br}word_{x} = {e};\n{lead}half_{x} = word_{x};{mid}if (word_{x} != 0)"
+    },
+    {
+      "match": "\\b@SAME:x@ & (?P<b>@IDENT@)\\b(?![\\s\\S]*?\\b@SAME:x@\\b(?! = ))",
+      "replace": "half_{same:x} & {b}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int) (?P<m>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=m) = (?:1|@IDENT@) << @IDENT@;[\\s\\S]*?^[ \\t]*(?P<c>@IDENT@) = (?P=m);[\\s\\S]*?^[ \\t]*(?P<c2>@IDENT@) = (?P=c);\\s*(?P<n>@IDENT@) = ~(?P=c);)(?![\\s\\S]*?^[ \\t]*(?P=m) = (?!(?:1|@IDENT@) << @IDENT@;))",
+      "where": [
+        {
+          "asm_matches": "^sllv (?P<s>\\$\\w+), [^\\n]*\\n[\\s\\S]*?^(?:addu|move|or) (?P<c>\\$\\w+), (?P=s)(?:, \\$zero)?\\nnor \\$\\w+, \\$zero, (?P=c)$"
+        }
+      ],
+      "replace": "{lead}u16 {m};"
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = @SAME:m@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:c2@ = @SAME:c@;\\s*@SAME:n@ = ~@SAME:c@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?P<pre>(?:[|&^+-]?= |~|\\(|, ))@SAME:c@\\b",
+      "replace": "{pre}{same:m}"
+    },
+    {
+      "match": "(?P<pre>(?:[|&^+-]?= |~|\\(|, ))@SAME:c2@\\b",
+      "replace": "{pre}{same:m}"
+    },
+    {
+      "match": "(?P<pre>(?:[|&^+-]?= |~|\\(|, ))@SAME:n@\\b",
+      "replace": "{pre}~{same:m}"
+    }
+  ],
+  "children": {
+    "all": "halfword_xor_and_bit_mask_locals_split",
+    "require_all_sites": true
+  }
+}
