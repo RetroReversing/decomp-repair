@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_endless_loop_exit_before_case",
+  "description": "`do { .. } while (!(C)); S; goto done;` as the end of one switch arm, right before the next `case`, written as the endless loop with the test and the exit inside it: `while (1) { .. if (C) { S; goto done; } }`. The same program. An endless loop has no way out at its foot, so its loop-end note stands between the back jump and the next case's label, and cse does not follow the switch's jump into that case: the case then stores its constant from its own load (`movs r0, #1`), where after the `do` it stores the switch's value, which it knows. Taken for up to three statements before the `goto`, `break` or `return`, when the loop has no `continue` (it would skip the test) and the test calls nothing. Case: a 1900-instruction options menu of a GBA game, agbcc -mthumb-interwork -O2: 225 -> 0.",
+  "families": [
+    "thumb_endless_loop_exit_before_case"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{(?P<body>@BODY@)\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*![ \\t]*\\([ \\t]*(?P<c>[^;(){}]*?)[ \\t]*\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P<s>(?:[ \\t]*(?!case\\b|default\\b|goto\\b|return\\b|break\\b|if\\b|for\\b|while\\b|do\\b)[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?!case\\b|default\\b|goto\\b|return\\b|break\\b|if\\b|for\\b|while\\b|do\\b)[^;{}:\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?!case\\b|default\\b|goto\\b|return\\b|break\\b|if\\b|for\\b|while\\b|do\\b)[^;{}:\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<j>goto[ \\t]*\\w\\w*|return\\b[^;{}\\n]*)[ \\t]*;[ \\t]*\\n(?=\\s*(?:case\\b|default\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {{body}\n{lead}    if ({c}) {\n{s}{lead}        {j};\n{lead}    }\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_endless_loop_exit_before_case",
+    "each": {
+      "family": "thumb_endless_loop_exit_before_case",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
