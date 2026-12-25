@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_work_ram_cast_call_void_long_call",
+  "description": "A call through a work-RAM address written as a function-pointer cast, `((Fn6) 0x03000780)(a, 0xF, 0x7B, 0xD2, 0x1A, 8);`, whose result nothing uses, written as the function it is: `extern void D_03000780() __attribute__((long_call));` and `D_03000780(a, ..)`. GCC 2.96 loads the literal of a cast before the arguments and shares it with the next address (`subs r4, #0x8c`); a long call's address is loaded where the target has it, by name, in a register of its own. The functions of one body are declared together. Case: a 180-instruction GBA panel drawer (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks) whose draft names half of its calls by libgcc's thunks and half by cast: with thumb_work_ram_thunk_call_long_call first.",
+  "families": [
+    "thumb_work_ram_cast_call_void_long_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 22,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\([ \\t]*(?P<t>[A-Za-z_]\\w*|void[ \\t]*\\(\\*\\)[ \\t]*@PARENS@)[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})\\)[ \\t]*(?P<args>@PARENS@);",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d+, \\S+ @ =0x(?P<fn>{a})$"
+        }
+      ],
+      "replace": "{lead}D_{a}{args};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:fn}[ \\t]*\\(",
+    "text": "extern void D_{asm:fn}() __attribute__((long_call));\n"
+  },
+  "children": {
+    "all": "thumb_work_ram_cast_call_void_long_call"
+  }
+}
