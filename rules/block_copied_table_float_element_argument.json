@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "block_copied_table_float_element_argument",
+  "description": "A constant float table copied to the stack as a block and one element passed to a call, as m2c types it: `s32 sp34[16]; *(__repair_block7 *) &sp34[0] = ...; f(p, k, (&sp34[0])[i]);`. The target loads the element in a float register and moves it to the argument's (`lwc1 $f0; ...; mfc1 $a2, $f0; jal f`), so the array holds as many f32 as the block has words, the element is an f32 local read before the call, and the callee's prototype takes an f32: array, local and prototype in one child, since the array's size and the local decide the frame together. Case: an N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 593 -> 138; a dozen matched functions of the same game are written this way.",
+  "families": [
+    "block_copied_table_float_element_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<fn>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<pre>[^;{}]*?,[ \\t]*)\\(&(?P<arr>@IDENT@)\\[0\\]\\)\\[(?P<i>@IDENT@)\\]\\);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<f>\\$f\\w+), 0x0\\([^\\n]*\\n(?:(?!jal )[^\\n]+\\n)?(?:(?!jal )[^\\n]+\\n)?(?:(?!jal )[^\\n]+\\n)?mfc1 \\$a[1-3], (?P=f)\\n(?:(?!jal )[^\\n]+\\n)?(?:(?!jal )[^\\n]+\\n)?jal {fn}$"
+        }
+      ],
+      "replace": "{ws}__element_{arr} = {arr}[{i}];\n{ws}{fn}({pre}__element_{arr});"
+    },
+    {
+      "match": "^(?P<ws>[ \\t]*)[su]32 (?P<arr>@SAME:arr@)\\[\\w+\\];(?=[\\s\\S]*?\\*\\(__repair_block(?P<n>\\d+) \\*\\) &(?P=arr)\\[0\\] = )",
+      "replace": "{ws}f32 __element_{arr};\n{ws}f32 {arr}[{n}];"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<pre>[^;{}()\\n]*\\b@SAME:fn@\\([^;()]*,[ \\t]*)(?:s32|u32|int|M2C_UNK|M2C_UNK32)(?P<post>[ \\t]*\\);)",
+      "replace": "{pre}f32{post}"
+    }
+  ],
+  "children": {
+    "all": "block_copied_table_float_element_argument"
+  }
+}

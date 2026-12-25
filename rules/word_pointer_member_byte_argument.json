@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "word_pointer_member_byte_argument",
+  "description": "A byte offset m2c adds to a word-pointer member of a restored record in a call's first argument (`f(((Rec *) arg0)->f14 + 0x6B8, ...)` with `M2C_UNK *f14`): C scales it by four and the target adds the number itself (`addiu $a0, $a0, 0x6B8`), so the pointer is stepped as bytes. Case: an N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 743 -> 593.",
+  "families": [
+    "word_pointer_member_byte_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<fn>\\b(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\()(?P<p>\\(\\((?P<r>@IDENT@) \\*\\) (?P<b>@IDENT@)\\)->(?P<m>@IDENT@)) \\+ (?P<k>0x[0-9A-F]+)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, {k}$"
+        }
+      ],
+      "replace": "{fn}(void *) ((s8 *) {p} + {k})"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<all>\\b(?:M2C_UNK|M2C_UNK32|s32|u32|f32) \\*[ \\t]*@SAME:m@;)",
+      "replace": "{all}"
+    }
+  ],
+  "children": {
+    "all": "word_pointer_member_byte_argument"
+  }
+}
