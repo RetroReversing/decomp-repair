@@ -258,12 +258,14 @@ fn other_tables(text: Text, found: &[(Text, Text, Text)], stride: i128) -> Resul
     Ok(text)
 }
 
-type Access = (usize, usize, Text, i128, Option<String>, Vec<(Text, i128)>);
+/// The last part is the pointee of a read through a pointer to a pointer (`*(s32 **)(...)` gives `s32`): the member is a
+/// word, and the read is written back with that cast.
+type Access = (usize, usize, Text, i128, Option<String>, Vec<(Text, i128)>, Option<Text>);
 
 /// `_accesses(body, temps, widths)`.
 fn accesses(body: &[char], temps: &Temps, widths: &[(i128, BTreeSet<String>)]) -> Result<Vec<Access>, ()> {
     let mut found = vec![];
-    let access = pr(r"\*\s*(?:\(\s*(?P<type>$ID)\s*\*\s*\)\s*)?(?=\()|\*\s*\(\s*(?=\(\s*$ID\s*\*)");
+    let access = pr(r"\*\s*(?:\(\s*(?P<type>$ID)\s*\*\s*(?P<ptr>\*\s*)?\)\s*)?(?=\()|\*\s*\(\s*(?=\(\s*$ID\s*\*)");
     let nested_re = super::wave10_p_util::fm(&format!(r"\s*\(\s*({IDENT})\s*\*\s*\)\s*(\(.*\))\s*"), DOTALL);
     let sym_word = pr(r"\b$SYM\b");
     let words = re(r"\w+");
@@ -274,6 +276,11 @@ fn accesses(body: &[char], temps: &Temps, widths: &[(i128, BTreeSet<String>)]) -
         let Some(stop) = close(body, opening, '(', ')') else { continue };
         let mut inner = body[opening + 1..stop - 1].to_vec();
         let mut cast = super::wave10_p_util::gno(body, &m, &access, "type");
+        let pointer = super::wave10_p_util::gno(body, &m, &access, "ptr").is_some();
+        // a pointer member is only read back through its cast: a store through one is left as it is
+        if pointer && re(r"\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)").match_at(&body[stop.min(body.len())..], 0).is_some() {
+            continue;
+        }
         if cast.is_none() {
             if let Some(n) = nested_re.match_at(&inner, 0) {
                 let wrapped_text = g(&inner, &n, 2).unwrap();
@@ -301,9 +308,34 @@ fn accesses(body: &[char], temps: &Temps, widths: &[(i128, BTreeSet<String>)]) -
                 _ => None,
             };
         }
-        found.push((m[0].unwrap(), stop, symbol, address, kind, t.2));
+        if pointer {
+            kind = Some("s32".to_string());
+        }
+        found.push((m[0].unwrap(), stop, symbol, address, kind, t.2, if pointer { cast } else { None }));
     }
     Ok(found)
+}
+
+/// A table with a name of its own, read the byte way at the rows' offset (`*(s32 *)((u8 *)iconTable + i * 0x10)`, or at
+/// the local that carries `i * 0x10`), beside the address-named tables that become records: one row of it per record,
+/// `iconTable[i][0]` with the extern as `s32 iconTable[][4]`. Left flat, its offset stays a second product (or keeps the
+/// offset local alive) and the compiler no longer shares one scaled index: (start, end, the read, the table, its type).
+fn named_rows(body: &[char], temps: &Temps, stride: i128) -> Result<Vec<(usize, usize, String, String, String)>, ()> {
+    let read = pr(r"\*\s*\(\s*($ID)\s*\*\s*\)\s*\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*($ID)\s*\+\s*([^()]+?)\s*\)");
+    let mut out = vec![];
+    for m in read.find_all(body) {
+        let (kind, table, offset) = (st(&g(body, &m, 1).unwrap()), g(body, &m, 2).unwrap(), g(body, &m, 3).unwrap());
+        let Some(each) = size(&kind) else { continue };
+        if full("$SYM").match_at(&table, 0).is_some() || stride % each != 0 {
+            continue;
+        }
+        let Some(t) = terms(&offset, temps, m[0].unwrap(), &[])? else { continue };
+        if !t.0.is_empty() || t.1 != 0 || t.2.len() != 1 || t.2[0].1 != stride {
+            continue;
+        }
+        out.push((m[0].unwrap(), m[1].unwrap(), format!("{}[{}][0]", st(&table), st(&t.2[0].0)), st(&table), kind));
+    }
+    Ok(out)
 }
 
 type Member = (Option<String>, i128, String);
@@ -449,7 +481,34 @@ fn run(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Result<
                 member.push_str(&format!(".m{:X}", offset - s));
             }
         }
-        edits.push((a.0, a.1, cs(&format!("{rows}[{}].{member}", st(&index)))));
+        let read = format!("{rows}[{}].{member}", st(&index));
+        edits.push((a.0, a.1, cs(&match &a.6 {
+            Some(pointee) => format!("(({} *){read})", st(pointee)),
+            None => read,
+        })));
+    }
+    let named = named_rows(&body, &temps, stride)?;
+    let mut tables: Vec<&String> = named.iter().map(|r| &r.3).collect();
+    tables.sort();
+    tables.dedup();
+    for table in tables {
+        // the table is this function's alone, declared flat with the type every read of it has, and read no other way
+        let reads: Vec<_> = named.iter().filter(|r| r.3 == *table).collect();
+        let kind = &reads[0].4;
+        let word = pr(&format!(r"\b{table}\b"));
+        let declaration = pr_m(&format!(r"^([ \t]*extern[ \t]+{kind}[ \t]+{table}[ \t]*\[[ \t]*\])[ \t]*;"));
+        let Some(d) = declaration.search(&head, 0) else { continue };
+        if reads.iter().any(|r| r.4 != *kind)
+            || word.search(header, 0).is_some()
+            || count(&word, &blank(&tail)) != 0
+            || count(&word, &blank(&head)) != 1
+            || count(&word, &body) != reads.len()
+        {
+            continue;
+        }
+        let at = d[3].unwrap();
+        head = join(&[&head[..at], &cs(&format!("[{}]", stride / size(kind).ok_or(())?)), &head[at..]]);
+        edits.extend(reads.iter().map(|r| (r.0, r.1, cs(&r.2))));
     }
     let mut symbols: Vec<String> = accs.iter().map(|a| st(&a.2)).collect();
     symbols.push(rows.clone());
@@ -610,5 +669,32 @@ mod tests {
         // a subscript that is no row offset is left to the reads the module already knew
         assert!(children(&source.replace("off = i * 0x10;", "off = h(i);")).is_empty());
         assert_eq!(typed_subscripts(&cs(&source.replace("off = i * 0x10;", "off = h(i);")), &['f']), None);
+    }
+
+    const REQUESTS: &str = "extern s32 D_80300018[];\nextern s32 D_8030001C[];\nextern s32 D_80300020[];\nextern s32 iconTable[];\nvoid f(s32 arg0) {\n    s32 off;\n    s32 *lines;\n\n    lines = *(s32 **)((u8 *)D_80300018 + arg0 * 0x10);\n    off = arg0 * 0x10;\n    if (*(s32 *)((u8 *)iconTable + off) & 8) {\n        g(lines[0]);\n    }\n    if (*(s32 *)((u8 *)D_8030001C + off) != 0 && (*(s32 *)((u8 *)D_80300020 + off) & 4)) {\n        g(lines[1]);\n    }\n}\n";
+
+    #[test]
+    fn a_pointer_member_and_a_named_table_at_the_rows_offset_join_the_records() {
+        let all = children(REQUESTS);
+        assert!(
+            all.iter().any(|c| c.contains("    s32 m0;\n    s32 m4;\n    s32 m8;\n    char padC[0x4];\n} IndexedRow;\nextern IndexedRow D_80300018[];")
+                && c.contains("extern s32 iconTable[][4];")
+                && c.contains("lines = ((s32 *)D_80300018[arg0].m0);")
+                && c.contains("if (iconTable[arg0][0] & 8) {")
+                && c.contains("if (D_80300018[arg0].m4 != 0 && (D_80300018[arg0].m8 & 4)) {")
+                && !c.contains("off")),
+            "{all:?}"
+        );
+    }
+
+    #[test]
+    fn a_named_table_read_another_way_or_a_pointer_member_stored_is_left() {
+        // the named table is also read flat: it keeps its declaration and its byte read
+        let flat = REQUESTS.replace("g(lines[1]);", "g(iconTable[2]);");
+        let all = children(&flat);
+        assert!(all.iter().all(|c| c.contains("extern s32 iconTable[];") && c.contains("(u8 *)iconTable + off")), "{all:?}");
+        // a store through the pointer-to-pointer cast: no records at all
+        let stored = REQUESTS.replace("lines = *(s32 **)((u8 *)D_80300018 + arg0 * 0x10);", "*(s32 **)((u8 *)D_80300018 + arg0 * 0x10) = lines;");
+        assert!(children(&stored).is_empty());
     }
 }
