@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "for_body_test_chain_continue_guards",
+  "description": "A counted `for` whose whole body after its first loads is one block behind a chain that ends in a value read and tested, `for (..) { PRE if ((A) && (B) && (t = X, (t != NULL))) { BODY } }` (also `(t = X) != NULL`), written with a `continue` for the plain tests and one for the value: `if (!((A) && (B))) { continue; } t = X; if (t == NULL) { continue; } BODY`. Same program. IDO -O2 keeps the loop's bound, a member of a global record, in one register over the skipping paths only with the `continue`s (their branch-likely slots hold `addiu i, i, 1`); wrapped in the test, or in nested ifs, each path reads the bound again in its slot and the temporaries after it are one off. One guard alone is not enough (1010 -> 500, two 290), all of them 0. loop_and_guard_continue takes a body of exactly two plain tests. Case: a 207-instruction N64 sphere query (ido-5.3 -O2 -mips2), 1010 -> 0.",
+  "families": [
+    "for_body_test_chain_continue_guards"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel",
+        "beq",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<loop>for \\([^{}\\n]*\\) \\{[ \\t]*\\n)(?P<pre>(?:[^{}]*;[ \\t]*\\n)?)(?P<in>[ \\t]*)if \\((?P<a>[^;{}\\n]+) && \\(?(?P<t>@IDENT@) = (?P<x>[^;{},\\n]+(?:\\([^;{}\\n]*\\))?[^;{},\\n]*), \\((?P=t) != (?:NULL|0)\\)\\)+ \\{[ \\t]*\\n(?P<b>@BODY@)\\}\\s*?\\n(?=(?P=i)\\})",
+      "replace": "{i}{loop}{pre}{in}if (!({a})) {\n{in}    continue;\n{in}}\n{in}{t} = {x};\n{in}if ({t} == NULL) {\n{in}    continue;\n{in}}\n{b}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<loop>for \\([^{}\\n]*\\) \\{[ \\t]*\\n)(?P<pre>(?:[^{}]*;[ \\t]*\\n)?)(?P<in>[ \\t]*)if \\((?P<a>[^;{}\\n]+) && \\(\\((?P<t>@IDENT@) = (?P<x>[^;{}\\n=]+)\\) != (?:NULL|0)\\)\\) \\{[ \\t]*\\n(?P<b>@BODY@)\\}\\s*?\\n(?=(?P=i)\\})",
+      "replace": "{i}{loop}{pre}{in}if (!({a})) {\n{in}    continue;\n{in}}\n{in}{t} = {x};\n{in}if ({t} == NULL) {\n{in}    continue;\n{in}}\n{b}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<loop>for \\([^{}\\n]*\\) \\{[ \\t]*\\n)(?P<pre>(?:[^{}]*;[ \\t]*\\n)?)(?P<in>[ \\t]*)if \\((?P<a>[^;{}\\n]+) && \\((?P<t>@IDENT@) = (?P<x>[^;{}\\n=]+)\\) != (?:NULL|0)\\) \\{[ \\t]*\\n(?P<b>@BODY@)\\}\\s*?\\n(?=(?P=i)\\})",
+      "replace": "{i}{loop}{pre}{in}if (!({a})) {\n{in}    continue;\n{in}}\n{in}{t} = {x};\n{in}if ({t} == NULL) {\n{in}    continue;\n{in}}\n{b}"
+    }
+  ],
+  "children": {
+    "all": "for_body_test_chain_continue_guards"
+  }
+}

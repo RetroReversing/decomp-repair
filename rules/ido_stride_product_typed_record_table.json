@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_stride_product_typed_record_table",
+  "description": "IDO -O2: a table reached as `p = (i * 0x24) + G;` on a word global, where the target multiplies (`multu i, K` with K held in a saved register, then `lw G; mflo; addu`): the table is a record pointer and the address its element, `extern Rec *G; p = &G[i];`. The written product becomes shifts and adds (`sll 3; addu; sll 2`) and takes the counter's masked copy into a saved register of its own; a cast on the word global (`&((Rec *) G)[i]`) does too, so the declaration has to change. The record is K bytes of `u8`. Taken only when the target multiplies just before it loads G and loads K as a constant. Case: an N64 sphere query over an entity table (ido-5.3 -O2 -mips2), 1105 -> 160.",
+  "families": [
+    "ido_stride_product_typed_record_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*@IDENT@ = )\\((?P<v>@IDENT@) \\* (?P<k>0x[0-9A-Fa-f]+)\\) \\+ (?P<g>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^multu [^\\n]+\\n(?:[^\\n]+\\n)?lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$zero, {k}$"
+        }
+      ],
+      "replace": "{lead}&{g}[{v}];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern s32 @SAME:g@;",
+      "replace": "{lead}typedef struct { u8 b[{same:k}]; } __Rec_{same:g};\n{lead}extern __Rec_{same:g} *{same:g};"
+    }
+  ],
+  "children": {
+    "all": "ido_stride_product_typed_record_table",
+    "require_all_sites": true
+  }
+}

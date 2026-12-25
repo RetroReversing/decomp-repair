@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "global_step_temp_tested_as_global",
+  "description": "m2c's temporary for a word global stepped by one, `t = G + 1; G = t; if (t >= N) { f(t, ..); .. }`, written on the global: `G++; if (G >= N) { f(G, ..); .. }`, however many times the temporary is read before the global changes again. IDO -O2 reads the stored value from the register it stored, so the reads cost nothing, while the temporary makes the sum a value of its own (`lw $a0; addiu $a0, $a0, 1` where the target has `lw $t8; addiu $a0, $t8, 1`). global_step_temp_read_back takes one read and a store through `$at`, global_step_local_to_global a halfword. Case: the hit count of an N64 sphere query (ido-5.3 -O2 -mips2), 160 -> 30.",
+  "families": [
+    "global_step_temp_tested_as_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>@IDENT@) \\+ 1;\\n[ \\t]*(?P=g) = (?P=t);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)"
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "g"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{g}++;"
+    }
+  ],
+  "children": {
+    "all": "global_step_temp_tested_as_global"
+  }
+}
