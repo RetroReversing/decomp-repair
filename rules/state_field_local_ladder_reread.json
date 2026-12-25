@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "state_field_local_ladder_reread",
+  "description": "m2c's one local for a record's state word tested in a row of `if`s, `v = M2C_FIELD((G + (i * K)), s32 *, O); if (v == 0) { ..; v = <the same field>; } if (v == 1) { ..; v = <the same field>; } if (v == 2) {`: the source read the field in every test (`if (G[id].state == 0) { .. } if (G[id].state == 1) { .. }`), and IDO -O2 keeps the value itself, reading it again only after a call. With the local the value has a register of its own across the arms, so every register after it moves. The local goes, and each test reads the field as the assignment before it did. Case: an N64 sound-emitter updater (IDO 7.1 -O2 -mips2, 185 instructions), m2c's draft 5790 -> 5120.",
+  "families": [
+    "state_field_local_ladder_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<r1>M2C_FIELD\\(\\((?P<g>@IDENT@) \\+ \\([^;\\n]*?\\* (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\), (?P<f>s32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+))\\));\\s*?\\n[ \\t]*if \\((?P=v) == (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{(?P<b1>@BODY@)\\n[ \\t]*(?P=v) = (?P<r2>M2C_FIELD\\(\\((?P=g) \\+ \\([^;\\n]*?\\* (?P=k)\\)\\), (?P=f)\\));\\s*?\\n[ \\t]*\\}\\s*?\\n[ \\t]*if \\((?P=v) == (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{(?P<b2>@BODY@)\\n[ \\t]*(?P=v) = (?P<r3>M2C_FIELD\\(\\((?P=g) \\+ \\([^;\\n]*?\\* (?P=k)\\)\\), (?P=f)\\));\\s*?\\n[ \\t]*\\}\\s*?\\n[ \\t]*if \\((?P=v) == (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{",
+      "replace": "{ind}if ({r1} == {a}) {{b1}\n{ind}}\n{ind}if ({r2} == {b}) {{b2}\n{ind}}\n{ind}if ({r3} == {c}) {",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "state_field_local_ladder_reread"
+  }
+}

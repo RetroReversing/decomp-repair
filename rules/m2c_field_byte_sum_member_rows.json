@@ -106,6 +106,18 @@
         }
       ],
       "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[0x{k}]; } a[1]; } *) {b})->a[{i}])"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@(?:\\[@IDENT@\\])?|\\*@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "(*({t} *)&((struct { char pad[{o}]; struct { u8 b[{k}]; } a[1]; } *) {b})->a[{i}])"
     }
   ],
   "children": {

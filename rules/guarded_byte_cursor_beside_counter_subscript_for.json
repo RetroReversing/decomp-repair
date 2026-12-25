@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "guarded_byte_cursor_beside_counter_subscript_for",
+  "description": "m2c's guarded loop over a byte table through a cursor kept beside the counter, `p = &T; i = 0; if (N > 0) { do { ..*p..; i += 1; p += 1; } while (i < N); }` with `extern u8 T;`, written as the loop it came from, `for (i = 0; i < N; i++) { ..T[i].. }` with `extern u8 T[];`. IDO -O2 steps the element's address itself. Case: an N64 sound-emitter updater (IDO 7.1 -O2 -mips2, 185 instructions): 1135 -> 940.",
+  "families": [
+    "guarded_byte_cursor_beside_counter_subscript_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@) = &(?P<T>@IDENT@);\\s*?\\n[ \\t]*(?P<i>@IDENT@) = 0;\\s*?\\n[ \\t]*if \\((?P<N>@IDENT@) > 0\\) \\{\\s*?\\n[ \\t]*do \\{(?=(?P<body>@BODY@)\\} while \\((?P=i) < (?P=N)\\);\\s*?\\n[ \\t]*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {N}; {i}++) {",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "(?<!\\bu8 )\\*(?P<q>@SAME:p@)\\b",
+      "replace": "{same:T}[{same:i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@SAME:i@) \\+= 1;\\s*?\\n[ \\t]*(?P<q>@SAME:p@) \\+= 1;\\s*?\\n(?P<ind>[ \\t]*)\\} while \\((?P=c) < @SAME:N@\\);\\s*?\\n[ \\t]*\\}",
+      "replace": "{ind}}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ind>[ \\t]*extern[ \\t]*u8[ \\t]*)(?P<g>@SAME:T@);",
+      "replace": "{ind}{g}[];"
+    }
+  ],
+  "children": {
+    "all": "guarded_byte_cursor_beside_counter_subscript_for",
+    "require_all_sites": true
+  }
+}

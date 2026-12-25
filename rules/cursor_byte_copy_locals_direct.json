@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "cursor_byte_copy_locals_direct",
+  "description": "m2c's byte copies of what a loop's cursor points at, `u8 t; t = *p; f(G + (t * K)); .. (s32) t`, one for every stretch between two calls, written as the source read it, `*p` at each use. IDO -O2 finds the common read itself and gives all of them one register ($s2 in the case); a local each gives every stretch its own. All the copies go in one child: one alone is worse. Case: an N64 sound-emitter updater (IDO 7.1 -O2 -mips2, 185 instructions): three copies, 3170 -> 1135.",
+  "families": [
+    "cursor_byte_copy_locals_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = \\*(?P<p>@IDENT@);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:u8|s32|u32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?<![\\w.&])(?P<t>@IDENT@)\\b(?![ \\t]*(?:[-+*/|&^]?=[^=]|\\+\\+|--|\\())",
+      "nearest": "^[ \\t]*{t} = \\*(?P<p>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:u8|s32|u32|int)"
+          }
+        }
+      ],
+      "replace": "*{p}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "cursor_byte_copy_locals_direct"
+  }
+}
