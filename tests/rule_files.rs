@@ -1088,6 +1088,11 @@ fn a_nearest_match_lends_its_groups_to_the_site() {
     assert!(run("    v = p->a;\n    p = q;\n    g(v);\n").is_none());
     assert!(run("    v = p->a;\n    p++;\n    g(v);\n").is_none());
     assert!(run("    v = p->a;\n    q = p;\n    g(v);\n").is_some());
+    // a label every `goto` reaches from after the match is passed; one reached from before it, or left by a later
+    // `goto` back with what the match read assigned in between, is not
+    assert!(run("    v = p->a;\n    if (q) {\n        goto after;\n    }\n    h();\nafter:\n    g(v);\n").is_some());
+    assert!(run("    if (q) {\n        goto after;\n    }\n    v = p->a;\nafter:\n    g(v);\n").is_none());
+    assert!(run("    v = p->a;\nagain:\n    g(v);\n    p = q;\n    goto again;\n").is_none());
     refused(&with_site(r#"{"nearest": "("}"#), "nearest");
     refused(&with_site(r#"{"nearest": "{nope} = 1"}"#), "nope");
     refused(&with_site(r#"{"match": "(?P<v>a)", "nearest": "(?P<v>b)"}"#), "already has a group");
