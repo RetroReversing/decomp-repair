@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_float_fields_read_before_scaled_halfword_stores",
+  "description": "Three or four halfword stores in a row, each a float field times one constant (m2c's `M2C_FIELD(p, s16 *, 0xE2) = (s16) (s32) (M2C_FIELD(q, f32 *, 0x15C) * 255.0f);`, a colour), with the fields read into float locals first and scaled at the stores, as an inlined setter taking the channels leaves it. IDO -O2 then has every field in a register before the first store, where one statement each loads and stores in turn. Case: a 165-instruction N64 fading-sprite update (ido-5.3 -O2 -mips2 -G 0 -r4300_mul), its m2c draft 5149 -> 1356.",
+  "families": [
+    "ido_float_fields_read_before_scaled_halfword_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<p1>[^;{},\\n]+), s16 \\*, (?P<o1>\\w+)\\) = (?P<c1>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q1>[^;{},\\n]+), f32 \\*, (?P<f1>\\w+)\\) \\* (?P<k1>[\\d.]+f)\\);\\n[ \\t]*M2C_FIELD\\((?P<p2>[^;{},\\n]+), s16 \\*, (?P<o2>\\w+)\\) = (?P<c2>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q2>[^;{},\\n]+), f32 \\*, (?P<f2>\\w+)\\) \\* (?P<k2>[\\d.]+f)\\);\\n[ \\t]*M2C_FIELD\\((?P<p3>[^;{},\\n]+), s16 \\*, (?P<o3>\\w+)\\) = (?P<c3>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q3>[^;{},\\n]+), f32 \\*, (?P<f3>\\w+)\\) \\* (?P<k3>[\\d.]+f)\\);\\n[ \\t]*M2C_FIELD\\((?P<p4>[^;{},\\n]+), s16 \\*, (?P<o4>\\w+)\\) = (?P<c4>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q4>[^;{},\\n]+), f32 \\*, (?P<f4>\\w+)\\) \\* (?P<k4>[\\d.]+f)\\);\\n",
+      "replace": "{i}scaled_a = M2C_FIELD({q1}, f32 *, {f1});\n{i}scaled_b = M2C_FIELD({q2}, f32 *, {f2});\n{i}scaled_c = M2C_FIELD({q3}, f32 *, {f3});\n{i}scaled_d = M2C_FIELD({q4}, f32 *, {f4});\n{i}M2C_FIELD({p1}, s16 *, {o1}) = {c1}(scaled_a * {k1});\n{i}M2C_FIELD({p2}, s16 *, {o2}) = {c2}(scaled_b * {k2});\n{i}M2C_FIELD({p3}, s16 *, {o3}) = {c3}(scaled_c * {k3});\n{i}M2C_FIELD({p4}, s16 *, {o4}) = {c4}(scaled_d * {k4});\n",
+      "declare": "f32 scaled_a, scaled_b, scaled_c, scaled_d;",
+      "where": [
+        {
+          "asm_matches": "^lwc1 [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lwc1 [^\\n]*\\n[\\s\\S]*^trunc\\.w\\.s "
+        }
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<p1>[^;{},\\n]+), s16 \\*, (?P<o1>\\w+)\\) = (?P<c1>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q1>[^;{},\\n]+), f32 \\*, (?P<f1>\\w+)\\) \\* (?P<k1>[\\d.]+f)\\);\\n[ \\t]*M2C_FIELD\\((?P<p2>[^;{},\\n]+), s16 \\*, (?P<o2>\\w+)\\) = (?P<c2>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q2>[^;{},\\n]+), f32 \\*, (?P<f2>\\w+)\\) \\* (?P<k2>[\\d.]+f)\\);\\n[ \\t]*M2C_FIELD\\((?P<p3>[^;{},\\n]+), s16 \\*, (?P<o3>\\w+)\\) = (?P<c3>(?:\\((?:s16|s32)\\) ?)*)\\(M2C_FIELD\\((?P<q3>[^;{},\\n]+), f32 \\*, (?P<f3>\\w+)\\) \\* (?P<k3>[\\d.]+f)\\);\\n",
+      "replace": "{i}scaled_a = M2C_FIELD({q1}, f32 *, {f1});\n{i}scaled_b = M2C_FIELD({q2}, f32 *, {f2});\n{i}scaled_c = M2C_FIELD({q3}, f32 *, {f3});\n{i}M2C_FIELD({p1}, s16 *, {o1}) = {c1}(scaled_a * {k1});\n{i}M2C_FIELD({p2}, s16 *, {o2}) = {c2}(scaled_b * {k2});\n{i}M2C_FIELD({p3}, s16 *, {o3}) = {c3}(scaled_c * {k3});\n",
+      "declare": "f32 scaled_a, scaled_b, scaled_c;",
+      "where": [
+        {
+          "asm_matches": "^lwc1 [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lwc1 [^\\n]*\\n[\\s\\S]*^trunc\\.w\\.s "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_fields_read_before_scaled_halfword_stores"
+  }
+}
