@@ -11,7 +11,8 @@
 //! `neighbour_globals_record` does this for `D_XXXXXXXX` globals the target reaches from one another's address or that
 //! a run of statements loads side by side. This reads where a global lies from the words of the target's listing
 //! (`rules::symbol_address`), so it takes globals under the names somebody gave them, asks only that the target loads
-//! one of them twice and that the function stores through a pointer or into an element's member, and also takes a
+//! one of them twice and that the function stores through a pointer or into an element's member (m2c's `M2C_FIELD(p, T *, k) = v;`
+//! too), and also takes a
 //! global boxed in a one-member record (`typedef struct { T *p; } Ref;`), a spelling agents use to get the same effect
 //! for one global.
 //!
@@ -233,7 +234,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     }
     let (Some(part), Some(span)) = (view(source, name), find(source, name)) else { return vec![] };
     // the stores that make the difference: through a pointer or into an element's member
-    let through = r"(?:->|\]\s*\.)\s*[A-Za-z_]\w*(?:\s*\[[^\];]*\])*\s*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=)|\+\+|--)";
+    let through = r"(?:(?:->|\]\s*\.)\s*[A-Za-z_]\w*(?:\s*\[[^\];]*\])*|\bM2C_FIELD\s*\([^;{}]*\))\s*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=)|\+\+|--)";
     if matches(through, &part.clean[part.opening..part.end], false).is_empty() {
         return vec![];
     }
@@ -302,6 +303,8 @@ mod tests {
         assert!(kids(SOURCE, "lbu $v0, %lo(gCount)($v0)\nlbu $v0, %lo(gCount)($v0)\n").is_empty());
         // no store through a pointer
         assert!(kids(&SOURCE.replace("rec->sum += gItems.items[i];", "g(gItems.items[i]);").replace("rec->flag = 1;", "g(1);"), ASM).is_empty());
+        // m2c's store through a pointer counts
+        assert_eq!(kids(&SOURCE.replace("rec->sum += gItems.items[i];", "M2C_FIELD(rec, s32 *, 0) += gItems.items[i];").replace("rec->flag = 1;", "g(1);"), ASM).len(), 1);
         // one global alone
         assert!(kids(&SOURCE.replace("extern u16 gTotal;\n", "extern u16 gTotal[];\n").replace("extern ItemsRef gItems; /* boxed */\n", "extern ItemsRef gItems[];\n"), ASM).is_empty());
     }
