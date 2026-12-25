@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "do_while_repeated_top_break_endless_bottom_break",
+  "description": "A `do { .. if (a == K) { break; } .. } while (a != K && b != K2);` whose test repeats the break at its top, written as the endless loop with the whole exit test as a break at its foot: `while (1) { .. if (a == K) { break; } .. if (a == K || b == K2) { break; } }`. The same program when the loop has no `continue` (it would skip the test). GCC copies a `do`'s exit test and keeps the loop's end note at the test, so the values the test reads are scheduled and allocated as part of the loop; with the test as a break in an endless loop it is ordinary body code that jumps to the exit the first break already has, and the locals of the pass take other registers. Taken when the break is among the loop's leading statements, outside any nested block, and both tests compare a local with a constant or name. Case: a 168-instruction keyframe decoder of an N64 game, SN GCC 2.8.1 -O2: 2330 -> 640 from this step alone.",
+  "families": [
+    "do_while_repeated_top_break_endless_bottom_break"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{(?P<head>[^{}]*?)(?P<brk>if[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*==[ \\t]*(?P<k>-?\\w+)[ \\t]*\\)[ \\t]*\\{\\s*break;\\s*\\})(?P<rest>@BODY@)\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=a)[ \\t]*!=[ \\t]*(?P=k)[ \\t]*&&[ \\t]*(?P<b>@IDENT@)[ \\t]*!=[ \\t]*(?P<k2>-?\\w+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {{head}{brk}{rest}\n{lead}    if ({a} == {k} || {b} == {k2}) {\n{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{(?P<head>[^{}]*?)(?P<brk>if[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*==[ \\t]*(?P<k>-?\\w+)[ \\t]*\\)[ \\t]*\\{\\s*break;\\s*\\})(?P<rest>@BODY@)\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P<b>@IDENT@)[ \\t]*!=[ \\t]*(?P<k2>-?\\w+)[ \\t]*&&[ \\t]*(?P=a)[ \\t]*!=[ \\t]*(?P=k)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {{head}{brk}{rest}\n{lead}    if ({b} == {k2} || {a} == {k}) {\n{lead}        break;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "do_while_repeated_top_break_endless_bottom_break"
+  }
+}
