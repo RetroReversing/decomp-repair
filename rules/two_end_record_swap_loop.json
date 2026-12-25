@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "two_end_record_swap_loop",
+  "description": "m2c's loop that reverses an array of 12-byte records from both ends (a cursor rising from the first record, a byte offset (n - i) * 0xC for its partner, three words copied each way through three stack words) written as a for loop to n / 2 with three struct assignments, the three words being one record local. GCC 2.7.2 builds both cursors from the subscripts itself. Case: a chain reversal under KMC GCC 2.7.2 -O2 -g, 3334 -> 0.",
+  "families": [
+    "two_end_record_swap_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P<n>@IDENT@)\\s*>>\\s*1\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<t1>@IDENT@)\\s*=\\s*(?:\\(\\s*\\w+\\s*\\*?\\s*\\)\\s*)?&\\s*(?P<arr>@IDENT@)\\s*\\[\\s*1\\s*\\](?:\\s*\\.\\s*\\w+)?\\s*\\-\\s*0x18\\s*;\\s*(?P<t0>@IDENT@)\\s*=\\s*(?:\\(\\s*\\w+\\s*\\*?\\s*\\)\\s*)?&\\s*(?P=arr)\\s*\\[\\s*1\\s*\\](?:\\s*\\.\\s*\\w+)?\\s*\\-\\s*0xC\\s*;\\s*do\\s*\\{\\s*(?P<a0>@IDENT@)\\s*=\\s*[\\w\\s*()]*?\\b(?P=t0)\\s*[,+][\\w\\s*,]*?\\b4\\s*\\)\\s*;\\s*(?P<a1>@IDENT@)\\s*=\\s*[\\w\\s*()]*?\\b(?P=t0)\\s*[,+][\\w\\s*,]*?\\b8\\s*\\)\\s*;\\s*(?P<s0>@IDENT@)\\s*=\\s*[\\w\\s*()]*?\\b(?P=t0)\\s*[,+][\\w\\s*,]*?\\b0\\s*\\)\\s*;\\s*(?P<s4>@IDENT@)\\s*=\\s*(?P=a0)\\s*;\\s*(?P<s8>@IDENT@)\\s*=\\s*(?P=a1)\\s*;\\s*(?P<v0>@IDENT@)\\s*=\\s*\\(\\s*\\(\\s*(?P=n)\\s*\\-\\s*(?P=i)\\s*\\)\\s*\\*\\s*0xC\\s*\\)\\s*\\+\\s*(?P=t1)\\s*;\\s*[\\w\\s*()]*?\\b(?P=t0)\\s*[,+][\\w\\s*,]*?\\b0\\s*\\)\\s*=\\s*[\\w\\s*()]*?\\b(?P=v0)\\s*[,+][\\w\\s*,]*?\\b0\\s*\\)\\s*;\\s*[\\w\\s*()]*?\\b(?P=t0)\\s*[,+][\\w\\s*,]*?\\b4\\s*\\)\\s*=\\s*[\\w\\s*()]*?\\b(?P=v0)\\s*[,+][\\w\\s*,]*?\\b4\\s*\\)\\s*;\\s*[\\w\\s*()]*?\\b(?P=t0)\\s*[,+][\\w\\s*,]*?\\b8\\s*\\)\\s*=\\s*[\\w\\s*()]*?\\b(?P=v0)\\s*[,+][\\w\\s*,]*?\\b8\\s*\\)\\s*;\\s*(?P<v2>@IDENT@)\\s*=\\s*\\(\\s*\\(\\s*(?P=n)\\s*\\-\\s*(?P=i)\\s*\\)\\s*\\*\\s*0xC\\s*\\)\\s*\\+\\s*(?P=t1)\\s*;\\s*[\\w\\s*()]*?\\b(?P=v2)\\s*[,+][\\w\\s*,]*?\\b0\\s*\\)\\s*=\\s*(?P=s0)\\s*;\\s*[\\w\\s*()]*?\\b(?P=v2)\\s*[,+][\\w\\s*,]*?\\b4\\s*\\)\\s*=\\s*(?P=a0)\\s*;\\s*[\\w\\s*()]*?\\b(?P=v2)\\s*[,+][\\w\\s*,]*?\\b8\\s*\\)\\s*=\\s*(?P=a1)\\s*;\\s*(?P=i)\\s*\\+=\\s*1\\s*;\\s*(?P=t0)\\s*\\+=\\s*0xC\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*\\(\\s*u32\\s*\\)\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=n)\\s*>>\\s*1\\s*\\)\\s*\\)\\s*;\\s*\\}",
+      "replace": "{ind}for ({i} = 0; {i} < (u32) {n} / 2; {i}++) {\n{ind}    {s0} = ((__SwapRec12 *) {arr})[{i}];\n{ind}    ((__SwapRec12 *) {arr})[{i}] = ((__SwapRec12 *) {arr})[{n} - {i} - 1];\n{ind}    ((__SwapRec12 *) {arr})[{n} - {i} - 1] = {s0};\n{ind}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)f32\\s+@SAME:s0@\\s*;\\s*s32\\s+@SAME:s4@\\s*;\\s*s32\\s+@SAME:s8@\\s*;",
+      "replace": "{lead}__SwapRec12 {same:s0};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*__SwapRec12\\s*;",
+    "text": "typedef struct { s32 x, y, z; } __SwapRec12;\n"
+  },
+  "children": {
+    "all": "two_end_record_swap_loop",
+    "require_all_sites": true
+  }
+}
