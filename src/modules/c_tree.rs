@@ -102,6 +102,8 @@ pub struct Unit {
     pub tops: Vec<Top>,
     /// Records declared inside the function.
     pub local: Vec<String>,
+    /// Records without a tag, by the name they get here, declared with it.
+    pub unnamed: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug)]
@@ -437,11 +439,17 @@ impl<'a> Parser<'a> {
                 "unsigned" | "signed" | "short" | "long" | "int" | "char" | "float" | "double" | "void" => words.push(w),
                 "struct" | "union" if words.is_empty() => {
                     self.i += 1;
-                    let tag = if matches!(self.peek(), Some(T::Id(_))) { self.ident()? } else { format!("anon{}", self.i) };
+                    let unnamed = !matches!(self.peek(), Some(T::Id(_)));
+                    let from = self.i;
+                    let tag = if unnamed { format!("anon{}", self.i) } else { self.ident()? };
                     let name = format!("{w} {tag}");
                     if self.is("{") {
                         let r = self.members(w == "union")?;
                         self.unit.records.insert(name.clone(), r);
+                        if unnamed {
+                            let text = format!("{name} {};", self.raw(from, self.i));
+                            self.unit.unnamed.insert(name.clone(), text);
+                        }
                     }
                     words.push(name);
                     continue;

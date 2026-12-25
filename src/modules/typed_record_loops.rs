@@ -855,7 +855,12 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     let mut taken: Names = lex(source)?.into_iter().filter_map(|t| if let T::Id(n) = t.0 { Some(n) } else { None }).collect();
     taken.extend(cx.unit.globals.keys().cloned());
     taken.extend(cx.unit.typedefs.keys().cloned());
-    let keep = addressed(&body);
+    let mut keep = addressed(&body);
+    // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array
+    let lowest = keep.iter().filter(|n| cx.vars.get(*n).map_or(false, |t| t.dims.is_empty())).filter_map(|n| stack_offset(n)).min();
+    if let Some(low) = lowest {
+        keep.extend(cx.vars.keys().filter(|n| stack_offset(n).map_or(false, |at| at > low)).cloned());
+    }
     let places = addresses(&cx, asm);
     let mut bounds = BTreeSet::new();
     let named = asm.split("%lo(").skip(1).filter_map(|x| x.split(')').next()).map(|x| x.to_string()).collect();
@@ -1431,6 +1436,7 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
         out.push_str(t);
         out.push('\n');
     }
+    let from = out.len();
     let typed = |v: &Var| layout.typed.get(&v.name).or_else(|| layout.typed.get(&format!("&{}", v.name)).filter(|t| t.name == v.name)).map_or(v.ty.clone(), |t| t.ty.clone());
     let f = &p.func;
     let params = f.params.iter().map(|v| typed(v).declare(&v.name)).collect::<Vec<_>>().join(", ");
@@ -1460,6 +1466,15 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     }
     print(body, 1, &mut out);
     out.push('}');
+    // a record without a tag that a local or a cast names now
+    let text = out.split_off(from);
+    for (n, t) in &p.cx.unit.unnamed {
+        if text.contains(&format!("{n} ")) {
+            out.push_str(t);
+            out.push('\n');
+        }
+    }
+    out.push_str(&text);
     out.push_str(&s(f.end, source.len()));
     Some(cs(&out))
 }
