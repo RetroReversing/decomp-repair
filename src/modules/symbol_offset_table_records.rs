@@ -226,6 +226,25 @@ fn target_ops(asm: &[char]) -> BTreeMap<i64, BTreeSet<String>> {
     out
 }
 
+/// Whether the target stores to `address` only through an index register (`addu $at, $at, $s1` before every store).
+fn stores_indexed(asm: &[char], address: i64) -> bool {
+    let text = st(asm);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let symbol = format!("%lo(D_{address:08X})");
+    let mut seen = false;
+    for (i, l) in lines.iter().enumerate() {
+        let c = cs(l);
+        if !l.contains(&symbol) || matches(r"\b(sb|sh|sw|swc1)\s", &c, false).is_empty() {
+            continue;
+        }
+        if i == 0 || matches(r"\baddu\s+\$at,\s*\$at,", &cs(lines[i - 1]), false).is_empty() {
+            return false;
+        }
+        seen = true;
+    }
+    seen
+}
+
 fn width(kind: &str) -> i64 {
     match kind {
         "s8" | "u8" | "char" => 1,
@@ -313,17 +332,44 @@ fn rewrite(source: &[char], name: &[char], asm: &[char]) -> Option<String> {
     let ops = target_ops(asm);
     let mut at: BTreeMap<String, i64> = members.iter().filter_map(|s| Some((s.clone(), address(s)?))).collect();
     let base = *at.values().min()?;
-    if at.values().any(|a| *a - base >= stride) {
-        return None;
-    }
-    let renamed: Vec<&String> = members.iter().filter(|s| !at.contains_key(*s)).collect();
+    // a member under a name somebody gave it: the target still says `D_X`, so it takes the address in the record that
+    // the C does not name and whose loads and stores have its width, when only one way of doing that fits
+    let renamed: Vec<String> = members.iter().filter(|s| !at.contains_key(*s)).cloned().collect();
     if !renamed.is_empty() {
-        let taken: BTreeSet<i64> = at.values().copied().collect();
-        let free: Vec<i64> = ops.keys().copied().filter(|a| *a >= base && *a < base + stride && !taken.contains(a)).collect();
-        if renamed.len() != 1 || free.len() != 1 {
+        if renamed.len() > 3 {
             return None;
         }
-        at.insert(renamed[0].clone(), free[0]);
+        let top = *at.values().max()?;
+        let taken: BTreeSet<i64> = at.values().copied().collect();
+        let free: Vec<i64> = ops.keys().copied().filter(|a| *a > top - stride && *a < base + stride && !taken.contains(a)).collect();
+        let fits = |symbol: &String, a: i64| {
+            let kinds = found.iter().filter(|x| &x.symbol == symbol && x.constant == 0).filter_map(|x| x.kind.clone());
+            // the declared type of a scalar is what its plain uses read
+            let declared = (!symbols[symbol].1).then(|| symbols[symbol].0.clone());
+            let widths: BTreeSet<i64> = declared.map_or_else(|| kinds.map(|k| width(&k)).collect(), |d| BTreeSet::from([width(&d)]));
+            let target: BTreeSet<i64> = ops[&a].iter().filter(|o| *o != "addiu").map(|o| match o.as_str() {
+                "lb" | "lbu" | "sb" => 1,
+                "lh" | "lhu" | "sh" => 2,
+                _ => 4,
+            }).collect();
+            widths.is_empty() || target.is_empty() || !widths.is_disjoint(&target)
+        };
+        let mut ways: Vec<Vec<i64>> = vec![vec![]];
+        for symbol in &renamed {
+            ways = ways.iter().flat_map(|w| free.iter().filter(|a| !w.contains(a) && fits(symbol, **a)).map(|a| {
+                let mut next = w.clone();
+                next.push(*a);
+                next
+            })).collect();
+        }
+        if ways.len() != 1 {
+            return None;
+        }
+        at.extend(renamed.iter().cloned().zip(ways[0].iter().copied()));
+    }
+    let base = *at.values().min()?;
+    if at.values().any(|a| *a - base >= stride) {
+        return None;
     }
     // every other use of a member must be its scalar value or address; anything else is left unexplained
     let alt = members.iter().cloned().collect::<Vec<_>>().join("|");
@@ -350,7 +396,8 @@ fn rewrite(source: &[char], name: &[char], asm: &[char]) -> Option<String> {
         }
     }
     let offs: Vec<i64> = casts.keys().copied().collect();
-    let rows = format!("D_{base:08X}");
+    // the table keeps the name of the symbol at its start, so that it links where that one did
+    let rows = at.iter().find(|(_, a)| **a == base).map_or_else(|| format!("D_{base:08X}"), |(s, _)| s.clone());
     let row = format!("OffsetRow_{base:08X}");
     let (mut lines, mut types, mut cursor): (Vec<String>, BTreeMap<i64, (String, bool)>, i64) = (vec![], BTreeMap::new(), 0);
     for (i, &o) in offs.iter().enumerate() {
@@ -381,6 +428,19 @@ fn rewrite(source: &[char], name: &[char], asm: &[char]) -> Option<String> {
     if cursor < stride {
         lines.push(format!("    char pad{cursor:X}[0x{:X}];", stride - cursor));
     }
+    // m2c loses the index of the first field: it reads a scalar. Where the target indexes every store to it, the
+    // stores take the index of the access that follows them
+    let first: Vec<usize> = found
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| a.index.is_none() && a.kind.is_some() && at[&a.symbol] == base && stores_indexed(asm, base))
+        .filter(|(_, a)| !matches(r"^\s*=(?!=)", &body[a.end..], false).is_empty())
+        .map(|(i, _)| i)
+        .collect();
+    for i in first {
+        let after = found[i].end;
+        found[i].index = found.iter().filter(|a| a.start >= after && a.index.is_some()).min_by_key(|a| a.start).and_then(|a| a.index.clone());
+    }
     let original = &source[from..to];
     let mut out: Text = original.to_vec();
     found.sort_by_key(|a| a.start);
@@ -389,7 +449,12 @@ fn rewrite(source: &[char], name: &[char], asm: &[char]) -> Option<String> {
         let index = a.index.as_ref().map_or("0".to_string(), |i| i.0.clone());
         let member = format!("{rows}[{index}].f{offset:X}");
         let (kind, array) = &types[&offset];
+        // `*(s32 *)(SCALAR + off)` on a byte scalar is m2c adding the scalar's value: the target reads the byte
+        let misread = !symbols[&a.symbol].1
+            && width(kind) == 1
+            && !ops.get(&(base + offset)).is_some_and(|o| o.contains("lw") || o.contains("sw"));
         let new = match &a.kind {
+            Some(_) if misread && !array => member,
             Some(k) if (k == kind || k == "char" && width(kind) == 1) && !array => member,
             Some(k) => format!("(*({} *)&{member})", k),
             None if *array => member,
@@ -457,9 +522,27 @@ mod tests {
         let k = kids(src);
         assert_eq!(k.len(), 1);
         assert!(k[0].contains("    u8 f0;\n    u8 f1;\n    char pad2[0x2];\n    s32 f4;\n    f32 f8;\n    char fC[0x8];\n} OffsetRow_80010000;"), "{}", k[0]);
-        assert!(k[0].contains("if (D_80010000[arg0].f1 == 0 && (*(s32 *)&D_80010000[arg0].f0) != 0)"), "{}", k[0]);
+        assert!(k[0].contains("if (D_80010000[arg0].f1 == 0 && D_80010000[arg0].f0 != 0)"), "{}", k[0]);
         assert!(k[0].contains("D_80010000[0].f0 = 1;\n        g(D_80010000[arg0].fC);\n        D_80010000[arg0].f8 = 1.0f;\n        D_80010000[arg0].f4 = 0;"), "{}", k[0]);
         assert!(!k[0].contains("off"), "{}", k[0]);
+    }
+
+    #[test]
+    fn the_first_field_read_as_a_scalar_takes_the_index() {
+        let asm = "lbu $v0, %lo(D_80010000)($v0)\nlui $at, %hi(D_80010000)\naddu $at, $at, $s1\nsb $zero, %lo(D_80010000)($at)\nlbu $v0, %lo(D_80010001)($at)\nlbu $v0, %lo(D_80010002)($at)\n";
+        let src = "extern u8 D_80010000;\nextern char D_80010001[];\nextern char D_80010002[];\nvoid f(s32 i) {\n    if (*(s32 *)(D_80010000 + (i * 8)) != 0) {\n        D_80010000 = 0;\n        D_80010001[i * 8] = D_80010002[i * 8];\n    }\n    g(D_80010000);\n}\n";
+        let out = variants(&cs(src), &cs("f"), &cs(asm));
+        let c = st(&out[0].1);
+        assert!(c.contains("if (D_80010000[i].f0 != 0)") && c.contains("D_80010000[i].f0 = 0;") && c.contains("g(D_80010000[0].f0);"), "{c}");
+    }
+
+    #[test]
+    fn renamed_members_take_the_address_their_width_fits() {
+        let src = "extern u8 gState;\nextern char D_80010001[];\nextern char gPointers[];\nextern char D_80010008[];\nvoid f(s32 i) {\n    D_80010001[i * 0x10] = gState;\n    *(s32 *)(gPointers + (i * 0x10)) = 0;\n    gState = D_80010008[i * 0x10] + *(u8 *)(gState + (i * 0x10));\n}\n";
+        let asm = "lbu $v0, %lo(D_80010000)($v0)\nsw $zero, %lo(D_80010004)($at)\nsb $v0, %lo(D_80010001)($at)\nlbu $v0, %lo(D_80010008)($at)\n";
+        let out = variants(&cs(src), &cs("f"), &cs(asm));
+        let c = st(&out[0].1);
+        assert!(c.contains("extern OffsetRow_80010000 gState[];") && c.contains("gState[i].f4 = 0;") && c.contains("gState[0].f0"), "{c}");
     }
 
     #[test]
