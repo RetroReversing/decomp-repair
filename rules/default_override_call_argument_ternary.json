@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "default_override_call_argument_ternary",
-  "description": "m2c's default-then-override of a call's last argument, `v = 0; [up to five plain statements;] if (n >= 2) { v = 0x73; } f(.., n, v);` (v read nowhere after), written as the choice in the argument itself, `f(.., n, (n >= 2) ? 0x73 : 0);`, at every such call in one child (a plural's `%c`, 's' or nothing). The local is set before the call's address arguments are worked out, so GCC computes the other arguments after the choice; a conditional argument is evaluated in its place, after them, and the default falls into the branch's delay slot as in the target. The local's test may not call, step or assign, and neither the statements between nor the other arguments may name the local. Case: an N64 bowling game's turn-end handler with four such messages (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64, 256 instructions): all four 3330 -> 215, then stored_member_call_argument_reread 0. Engines before never_read_after read a set right after the site (0.6.1169 is one) take three at once: 980, then that rule 850, then the fourth 0.",
+  "description": "m2c's default-then-override of a call's last argument, `v = 0; [up to five plain statements;] if (n >= 2) { v = 0x73; } f(.., n, v);` (v read nowhere after), written as the choice in the argument itself, `f(.., n, (n >= 2) ? 0x73 : 0);`, at every such call in one child (a plural's `%c`, 's' or nothing). The local is set before the call's address arguments are worked out, so GCC computes the other arguments after the choice; a conditional argument is evaluated in its place, after them, and the default falls into the branch's delay slot as in the target. The local's test may not call, step or assign, and neither the statements between nor the other arguments may name the local. Case: an N64 bowling game's turn-end handler with four such messages (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64, 256 instructions): all four 3330 -> 215, then stored_member_call_argument_reread 0. Engines before never_read_after read a set right after the site (0.6.1169 is one) take three at once: 980, then that rule 850, then the fourth 0. The override may also be the tested value itself, `v = 4; if (G != 1) { v = G; } f(a, b, v);` as `f(a, b, (G != 1) ? G : 4);`, when the call's other arguments call nothing: a 546-instruction N64 match-title screen (same profile), where the format's address is formed ahead of the test, 765 -> 335.",
   "families": [
     "default_override_call_argument_ternary",
     "default_override_call_argument_ternary_one"
@@ -40,6 +40,26 @@
         "v"
       ],
       "replace": "{mid}{call}({test}) ? {k1} : {k0});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*(?P<op>[!=<>]=|[<>])[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=g)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<call>[ \\t]*@IDENT@[ \\t]*\\((?:(?!\\b(?P=v)\\b)[^;{}()\\n])*?)\\b(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{call}({g} {op} {k}) ? {g} : {k0});"
     }
   ],
   "children": {
