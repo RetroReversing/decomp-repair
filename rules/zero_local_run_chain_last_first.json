@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "zero_local_run_chain_last_first",
+  "description": "Four halfword locals cleared one after the other in an arm, `a = 0; b = 0; c = 0; d = 0;`, written as one chain, `d = c = b = a = 0;`: the same store order, on one source line, so IDO's as1 no longer moves the address load beside them between them. literal_store_pair_chain joins two and turns their order round. Case: a 279-instruction N64 drawer of one clipped screen rectangle (ido-5.3 -O2 -mips2 -G 0), 86 -> 26 (two rows of an address load each way), or 4477 -> 4282 taken early.",
+  "families": [
+    "zero_local_run_chain_last_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = 0;\\n[ \\t]*(?P<b>@IDENT@) = 0;\\n[ \\t]*(?P<c>@IDENT@) = 0;\\n[ \\t]*(?P<d>@IDENT@) = 0;\\n(?![ \\t]*@IDENT@ = 0;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "s16"
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {c} = {b} = {a} = 0;\n"
+    }
+  ],
+  "children": {
+    "all": "zero_local_run_chain_last_first"
+  }
+}

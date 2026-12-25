@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_halfword_takes_slot_name",
+  "description": "A byte or halfword m2c copies to its frame slot before a call and never reads back from there (`sp28 = var_ra; .. f();`): the copy is the compiler saving a register, and the local is the slot's. Every mention takes the slot's name and the copy goes, so ido_sp_declaration_order can declare it at its place; dropping the copy alone (unread_spill_copies_all) loses that place. Pointers are m2c_record_pointer_frame_copy_one_name's. By itself it rarely moves the score. Case: a 279-instruction N64 drawer of one clipped screen rectangle (ido-5.3 -O2 -mips2 -G 0), it is what lets the declaration order close the frame, 26 -> 0.",
+  "families": [
+    "m2c_saved_halfword_takes_slot_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<v>var_\\w+);\\n(?=[^{}]*?^[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)(?![\\s\\S]*\\b(?P=s)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "[su](?:16|8)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su](?:16|8)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{s} = "
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<!\\d )\\b{v}\\b",
+          "replace": "{s}"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_halfword_takes_slot_name"
+  }
+}
