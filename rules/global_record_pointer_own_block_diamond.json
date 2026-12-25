@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "global_record_pointer_own_block_diamond",
+  "description": "An `if`/`else` that reads and writes a global record through a pointer local set further up, `p = &G; .. if (p->a == 0) { v = 1; p->b = T; } else { p->c = 1; v = p->d != 0; }`, with the pointer set in a block of its own around the test: `{ Rec *p = &G; if (p->a == 0) { .. } else { .. } }`. This is what an inlined predicate on the record leaves. GCC 2.8.1 then builds the pointer from the hoisted `%hi` at the test (`addiu $a0, $t4, %lo(G)`), and hoists the bases of the arms' other tables further out. The block names the same local, so nothing inside changes. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 295 -> 0 on the typed form (a pointer set in the enclosing block; by name without a pointer 1860, a `do { } while (0)` around it 625).",
+  "families": [
+    "global_record_pointer_own_block_diamond"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<if>if \\((?=[^\\n{}]*\\b(?P<p>@IDENT@)(?:->|, ))[^\\n{}]*\\) \\{(?=[^{}]*\\b(?P=p)(?:->|, ))[^{}]*\\}\\s*else \\{(?=[^{}]*\\b(?P=p)(?:->|, ))[^{}]*\\})",
+      "nearest": "^[ \\t]*{p} = (?P<addr>&\\w+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ptr>\\w+ \\*)"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:ptr}{p} = {addr};\n{lead}    {if}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_record_pointer_own_block_diamond"
+  }
+}

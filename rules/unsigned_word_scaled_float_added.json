@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "unsigned_word_scaled_float_added",
+  "description": "An unsigned word scaled by a float and added to a global, as m2c and the search leave it: `d = (f64) W; if (W < 0) { d += K; } f = 16.6f; f *= ((f32) d); v = (u32) f; G += v;`, written as the one statement it is, `G += (u32) ((f32) (u32) W * 16.6f);`. The ladder is GCC's own unsigned conversion (`cvt.d.w; bgez; ldc1; add.d`, K is 2^32) and the result's is its other half (`c.le.s` against 2^31). In one expression the global's address is kept in a register over the conversions (`addu $a1, $v1, $zero; .. lw $v0, 0($a1)`); a local for the product or the integer loads and stores it by name. unsigned_double_bias_fold and m2c_unsigned_to_float_ladder_fold fold a ladder alone. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 2635 -> 1065 on the cleaned draft; on the typed form a local for the product is 1500, for the integer 1575, the open ladder 420, this 0.",
+  "families": [
+    "unsigned_word_scaled_float_added"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = \\(f64\\) (?P<w>@IDENT@);(?P<mid>(?:\\s*@IDENT@ = &@IDENT@;)?)\\s*if \\((?:\\(s32\\) ?)?(?P=w) < 0\\) \\{\\s*(?P=d) \\+= (?P<two32>@IDENT@|4294967296\\.0);\\s*\\}\\s*(?:(?P<f>@IDENT@) = (?P<k>\\d+\\.\\d+f|D_[0-9A-Fa-f]{8});\\s*(?P=f) \\*= \\(*\\(f32\\) (?P=d)\\)*;|(?P<f2>@IDENT@) = \\(f32\\) (?P=d) \\* (?P<k2>\\d+\\.\\d+f|D_[0-9A-Fa-f]{8});)\\s*(?P<v>@IDENT@) = \\(u32\\) (?:(?P=f)|(?P=f2));\\s*(?P<g>@IDENT@) (?:\\+= (?P=v)|= (?P=g) \\+ (?P=v));",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.d\\.w [^\\n]*\\nbgez [\\s\\S]*?^add\\.d [\\s\\S]*?^c\\.le\\.s [\\s\\S]*?^trunc\\.w\\.s [\\s\\S]*?^lui (?P<h>\\$\\w+), \\(0x80000000 >> 16\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?:s32|u32|int)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "d",
+        "v"
+      ],
+      "must_vanish": [
+        "d",
+        "v"
+      ],
+      "replace": "{lead}{g} += (u32) ((f32) (u32) {w} * {k}{k2});{mid}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_word_scaled_float_added"
+  }
+}

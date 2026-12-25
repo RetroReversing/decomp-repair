@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "indexed_byte_update_offset_kept",
+  "description": "A byte of a global table updated through a pointer local built from the table's address, `q = TABLE + x - 0x200; *q |= m;`, written as the element it is, `TABLE[x - 0x200] |= m;`. GCC folds the literal of the pointer sum into the symbol (`%lo(TABLE - 0x200)`), where the target takes it from the index first (`addiu $v1, $a3, -0x200; addu $v1, $v1, $s4`) and shares the table's plain address. Taken only where the target has that pair with the same literal; every such update of the function in one child, the pointers gone. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): its saved search best 3505 -> 2980, on the typed form 720 -> 0 with all four and 1965 with one.",
+  "families": [
+    "indexed_byte_update_offset_kept"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<t>@IDENT@) \\+ (?P<x>@IDENT@) - (?P<k>0x[0-9A-Fa-f]+);\\s*\\*(?P=q) (?P<op>[|&^+-])= (?P<e>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8 \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -{k}\\naddu (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "replace": "{lead}{t}[{x} - {k}] {op}= {e};"
+    }
+  ],
+  "children": {
+    "all": "indexed_byte_update_offset_kept"
+  }
+}
