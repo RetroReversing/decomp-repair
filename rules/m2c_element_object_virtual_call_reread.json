@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_element_object_virtual_call_reread",
+  "description": "m2c's loop over an object's pointer array that calls a virtual method on each element, `s = p + (i * 4); a = M2C_FIELD(s, T **, K); if ((a != NULL) && (f(a) != 0)) { b = M2C_FIELD(s, T **, K); v = M2C_FIELD(b, T **, VT); .. M2C_FIELD(v, F, D + 4)(M2C_FIELD(v, s16 *, D) + b, .., b) ..`, with no local for the element: every use reads the array again (`M2C_FIELD(s, u8 **, K)`), the element's address is a subscript (`&((u8 **) p)[i]`, base first) and the call's object comes before its this-adjustment (`object + M2C_FIELD(v, s16 *, D)`). The target reads the element again for each call because the source had `p->list[i]` everywhere; a local gets another register ($a0 or $v0 for $a3), loses the `move $a0, $a3` before the test and moves the vtable pointer to $v1. Every site in one child. Case: nine such loops in a 336-instruction N64 object updater (ido-5.3 -O2 -mips2), after the counter's masked step was folded: 2160 -> 0 in one child (the subscript alone 2115, the elements alone 45).",
+  "families": [
+    "m2c_element_object_virtual_call_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>@IDENT@) = (?P<p>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\);\\n[ \\t]*(?P<o>@IDENT@) = M2C_FIELD\\((?P=s), (?:M2C_UNK|void|u8|s8|char) \\*\\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n[ \\t]*if \\(\\((?P=o) != NULL\\) && \\((?P<f>@IDENT@)\\((?P=o)\\) != 0\\)\\)(?!(?:(?!(?<![\\w.>])(?P=o) = )[\\s\\S])*(?<![\\w.>])(?P=o)\\b(?! = ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|u8|s8|char|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "{l}{s} = &((u8 **) {p})[{i}];\n{l}if ((M2C_FIELD({s}, u8 **, {k}) != NULL) && ({f}(M2C_FIELD({s}, u8 **, {k})) != 0))",
+      "drop_unused": [
+        "o"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = M2C_FIELD\\((?P<s>@IDENT@), (?:M2C_UNK|void|u8|s8|char) \\*\\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\((?P=o), (?P<vt>(?:M2C_UNK|void|u8|s8|char) \\*\\*), (?P<t>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P<pre>(?:(?!\\b(?P=o)\\b)[^;{}\\n])*)M2C_FIELD\\((?P=v), s16 \\*, (?P<d>0x[0-9A-Fa-f]+|\\d+)\\) \\+ (?P=o)\\b(?P<mid>(?:(?!\\b(?P=o)\\b)[^;{}\\n])*), (?P=o)(?P<end>\\)(?:(?!\\b(?P=o)\\b)[^;{}\\n])*[;{])(?!(?:(?!(?<![\\w.>])(?P=o) = )[\\s\\S])*(?<![\\w.>])(?P=o)\\b(?! = ))",
+      "replace": "{l}{v} = M2C_FIELD(M2C_FIELD({s}, u8 **, {k}), {vt}, {t});\n{pre}M2C_FIELD({s}, u8 **, {k}) + M2C_FIELD({v}, s16 *, {d}){mid}, M2C_FIELD({s}, u8 **, {k}){end}",
+      "drop_unused": [
+        "o"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = M2C_FIELD\\((?P<s>@IDENT@), (?:M2C_UNK|void|u8|s8|char) \\*\\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\((?P=o), (?P<vt>(?:M2C_UNK|void|u8|s8|char) \\*\\*), (?P<t>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P<pre>(?:(?!\\b(?P=o)\\b)[^;{}\\n])*)M2C_FIELD\\((?P=v), s16 \\*, (?P<d>0x[0-9A-Fa-f]+|\\d+)\\) \\+ (?P=o)\\b(?P<mid>(?:(?!\\b(?P=o)\\b)[^;{}\\n])*)(?P<end>\\)(?:(?!\\b(?P=o)\\b)[^;{}\\n])*[;{])(?!(?:(?!(?<![\\w.>])(?P=o) = )[\\s\\S])*(?<![\\w.>])(?P=o)\\b(?! = ))",
+      "replace": "{l}{v} = M2C_FIELD(M2C_FIELD({s}, u8 **, {k}), {vt}, {t});\n{pre}M2C_FIELD({s}, u8 **, {k}) + M2C_FIELD({v}, s16 *, {d}){mid}{end}",
+      "drop_unused": [
+        "o"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_element_object_virtual_call_reread"
+  }
+}
