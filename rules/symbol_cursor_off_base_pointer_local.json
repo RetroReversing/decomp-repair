@@ -1,0 +1,40 @@
+{
+ "schema": 1,
+ "id": "symbol_cursor_off_base_pointer_local",
+ "families": [
+  "symbol_cursor_off_base_pointer_local"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A byte cursor built from a symbol (p = (char *)G.value + K or (char *)&G + K, an empty do/while fence after it) becomes a char * base local set to &G and p = base + K; a slot macro ((short *)&G)[1] passed to a call is then read as (s16)*(s32 *)base. KMC GCC 2.7.2 -O2; reported 165 -> 0.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:char|s8|u8)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<g>@IDENT@)\\.value[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?:[ \\t]*do[ \\t]*\\{[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?",
+   "declare": "char *__base_{p};",
+   "replace": "{lead}__base_{p} = (char *)&{g};\n{lead}{p} = __base_{p} + {k};"
+  },
+  {
+   "in": "declarations",
+   "match": "^[ \\t]*#define[ \\t]+(?P<slot>@IDENT@)[ \\t]+\\(\\(\\((?:short|s16)[ \\t]*\\*\\)[ \\t]*&[ \\t]*@SAME:g@\\)\\[1\\]\\)",
+   "replace": "#define {slot} (((short *)&{same:g})[1])",
+   "present": true
+  },
+  {
+   "match": "(?<=[(,])(?P<sp>[ \\t]*)(?P<s>@SAME:slot@)(?=[ \\t]*[,)])",
+   "replace": "{sp}(s16)*(s32 *)__base_{same:p}",
+   "companion": true,
+   "where": [
+    {
+     "body_before": {
+      "lacks": "\\b{s}\\b"
+     }
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "symbol_cursor_off_base_pointer_local"
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "schema": 1,
+ "id": "offset_local_element_pointer_temps_inlined",
+ "families": [
+  "offset_local_element_pointer_temps_inlined"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "m2c element pointer temporaries p = (T *)(TABLE + off) sharing a byte offset local off = i * K: every *p is written on the element with the offset inline, and the temporaries and offset assignment go. KMC GCC 2.7.2 -O2; reported 135 -> 60.",
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>@INTEGER@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<s>@IDENT@)[ \\t]*\\+[ \\t]*(?P<o>@IDENT@)[ \\t]*\\)[ \\t]*;[ \\t]*\\n",
+   "nearest": "^[ \\t]*{o} = (?P<scale>\\w+ \\* \\d+);",
+   "replace": "",
+   "substitute": [
+    {
+     "region": "after",
+     "match": "\\*{p}\\b",
+     "replace": "*({t} *)({s} + {scale})"
+    },
+    {
+     "region": "after",
+     "match": "(?<![\\w.>]){p}\\b",
+     "replace": "({t} *)({s} + {scale})",
+     "optional": true
+    }
+   ],
+   "drop_unused": [
+    "p"
+   ]
+  },
+  {
+   "match": "^[ \\t]*(?P<o>@SAME:o@)[ \\t]*=[ \\t]*\\w+[ \\t]*\\*[ \\t]*\\d+[ \\t]*;[ \\t]*\\n",
+   "replace": "",
+   "companion": true,
+   "drop_unused": [
+    "o"
+   ]
+  }
+ ],
+ "children": {
+  "all": "offset_local_element_pointer_temps_inlined"
+ }
+}

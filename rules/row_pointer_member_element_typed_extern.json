@@ -1,0 +1,34 @@
+{
+ "schema": 1,
+ "id": "row_pointer_member_element_typed_extern",
+ "families": [
+  "row_pointer_member_element_typed_extern"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A pointer read from an 8-byte-stride table by byte offset plus a scaled element index becomes &G[k].points[i] over a typed record array, the s32 extern retyped with it. KMC GCC 2.7.2 -O2; reported 517 -> 0.",
+ "sites": [
+  {
+   "match": "\\*\\s*\\(\\s*\\(s32\\s*\\*\\)\\s*\\(\\s*\\(s8\\s*\\*\\)\\s*&\\s*(?P<g>@IDENT@)\\s*\\+\\s*\\(+\\s*(?P<k>@PARENS@|@IDENT@)\\s*(?:\\*\\s*8|<<\\s*3)\\s*\\)+\\s*\\)\\s*\\+\\s*(?:\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*8\\s*\\)|\\(\\s*\\(s32\\)\\s*\\(\\s*(?P<j>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*>>\\s*(?:0xD|13)\\s*\\))",
+   "replace": "&{g}[{k}].points[{i}{j}]"
+  },
+  {
+   "match": "^[ \\t]*(?P<q>@IDENT@)\\s*=\\s*\\(s32\\s*\\*\\)\\s*\\(\\s*\\(s8\\s*\\*\\)\\s*&\\s*(?P<g2>@IDENT@)\\s*\\+\\s*\\(+\\s*(?P<k>@PARENS@|@IDENT@)\\s*(?:\\*\\s*8|<<\\s*3)\\s*\\)+\\s*\\)\\s*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\*\\s*(?P=q)\\s*\\+\\s*(?:\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*8\\s*\\)|\\(\\s*\\(s32\\)\\s*\\(\\s*(?P<j>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*\\)\\s*>>\\s*(?:0xD|13)\\s*\\))\\s*;",
+   "replace": "{lead}{d} = &{g2}[{k}].points[{i}{j}];",
+   "drop_unused": [
+    "q"
+   ]
+  },
+  {
+   "in": "declarations",
+   "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:s32|int|M2C_UNK)[ \\t]+(?P<n>@SAME:g@)[ \\t]*;",
+   "companion": true,
+   "replace": "typedef struct { s16 x, y, z, pad; } {n}_Point;\ntypedef struct { {n}_Point *points; s32 pad; } {n}_Row;\nextern {n}_Row {n}[];"
+  }
+ ],
+ "children": {
+  "all": "row_pointer_member_element_typed_extern"
+ }
+}
