@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "case_arm_tail_goto_from_later_case_copy",
+  "families": [
+    "case_arm_tail_goto_from_later_case_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A label on the last statements of an `if` arm that ends a `switch` case, `if (c) { .. L: f(x); G = 2; } break;`, with a later case ending in `goto L;`: the later case gets its own copy of the statements and its `break`, and the label goes. The same program (`case_tail_goto_copy` is the label in a later case, on the case's own level). Cross-jumping shares the copies again. A label another case jumps to is what keeps a search loop around that arm from being a loop to GCC (loop.c drops a loop entered from outside), so the loop rewrites only pay off after it.",
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<t>[ \\t]*[^;{}\\n:]+;[ \\t]*\\n(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?)(?P<e>[ \\t]*\\}[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*(?:case\\b|default\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{t}{e}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)goto @SAME:l@;",
+      "replace": "{i}{same:t}\n{i}break;"
+    }
+  ],
+  "children": {
+    "all": "case_arm_tail_goto_from_later_case_copy",
+    "require_all_sites": true
+  }
+}

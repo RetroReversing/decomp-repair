@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "tested_record_address_lost_argument",
+  "families": [
+    "tested_record_address_lost_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A call with no arguments as the first statement of an arm whose condition read a member of a global record, `if (M2C_FIELD(&G, s32 *, K) != 0) { f(); }`, where the target forms the record's address in `$a0`, reads the member through it and calls `f` with `$a0` untouched: the call takes the record, `f(&G)`, which m2c drops when `f` ignores it. The call goes through a cast, so the draft's `f(void)` prototype may stay; GCC still calls `f` directly. With the argument the record's address is one value, `lui; addiu $a0` in front of the load, instead of a load from the folded symbol.",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\bif \\(M2C_FIELD\\(&(?P<g>@IDENT@), \\w+ \\*, (?P<k>0x[0-9A-Fa-f]+)\\) != 0\\) \\{[ \\t]*\\n[ \\t]*)(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, %lo\\({g}\\)\\n(?:(?!\\bjal |\\$a0)[\\s\\S])*?l\\w+ \\$\\w+, {k}\\(\\$a0\\)\\n(?:(?!\\bjal |\\$a0)[\\s\\S])*?jal {f}$"
+        }
+      ],
+      "replace": "{h}((void (*)(void *)) {f})(&{g});"
+    }
+  ],
+  "children": {
+    "all": "tested_record_address_lost_argument"
+  }
+}

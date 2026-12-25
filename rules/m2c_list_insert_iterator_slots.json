@@ -16,11 +16,20 @@
       ]
     }
   ],
-  "description": "m2c's scalar `spXX` words around a list insert, all six of an inlined C++ list append's iterators, `sp30 = &D; sp50 = pos; sp48 = &D; sp40 = &D; insert(&D, &sp50); sp38 = sp40; sp28 = sp30;`, written as the two-word records they are, in one array in the order of their offsets. As words only the one whose address is taken stays in the frame, and the frame comes out short. (`m2c_iterator_slot_records` is the form where m2c dropped the lowest copy.) Case: an N64 list screen set-up (SN GCC 2.8.1 -G0 -mips3 -O2), m2c's draft 8184 -> 7544, after m2c_list_search_iterator_contains 6366 -> 5595 and the target's frame size.",
+  "description": "m2c's scalar `spXX` words around a list insert, all six of an inlined C++ list append's iterators, `sp30 = &D; sp50 = pos; sp48 = &D; sp40 = &D; insert(&D, &sp50); sp38 = sp40; sp28 = sp30;`, written as the two-word records they are, in one array in the order of their offsets. As words only the one whose address is taken stays in the frame, and the frame comes out short. (`m2c_iterator_slot_records` is the form where m2c dropped the lowest copy.) Case: an N64 list screen set-up (SN GCC 2.8.1 -G0 -mips3 -O2), m2c's draft 8184 -> 7544, after m2c_list_search_iterator_contains 6366 -> 5595 and the target's frame size. The second form is m2c's when two arms end in the same append: the item as a word, `sp18 = (s32) (&D); sp30 = ..; sp28 = ..; sp38 = pos; insert(&D, &sp38);` in each arm, one copy `sp20 = sp28;` after they join and the lowest copy dropped; each arm gets its own array and both copies. Case: a 278-instruction N64 round set-up (same profile), 4057 -> 4015 with the target's slot offsets.",
   "sites": [
     {
       "match": "^(?P<i>[ \\t]*)(?P<b>sp[0-9A-F]+) = (?P<x>&?@IDENT@);\\n[ \\t]*(?P<p>sp[0-9A-F]+) = (?P<pos>[^;{}\\n]+);\\n[ \\t]*(?P<e>sp[0-9A-F]+) = (?P=x);\\n[ \\t]*(?P<d>sp[0-9A-F]+) = (?P=x);\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=x), &(?P=p)\\);\\n[ \\t]*(?P<c>sp[0-9A-F]+) = (?P=d);\\n[ \\t]*(?P<a>sp[0-9A-F]+) = (?P=b);",
       "replace": "{i}{\n{i}    struct { void *p; s32 pad; } slots[6];\n{i}    slots[1].p = {x};\n{i}    slots[5].p = {pos};\n{i}    slots[4].p = {x};\n{i}    slots[3].p = {x};\n{i}    {fn}({x}, &slots[5].p);\n{i}    slots[2].p = slots[3].p;\n{i}    slots[0].p = slots[1].p;\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<b>sp[0-9A-F]+) = (?P<x>\\(s32\\) \\(&@IDENT@\\));\\n[ \\t]*(?P<e>sp[0-9A-F]+) = (?P=x);\\n[ \\t]*(?P<d>sp[0-9A-F]+) = (?P=x);\\n[ \\t]*(?P<p>sp[0-9A-F]+) = (?P<pos>[^;{}\\n]+);\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<y>[^;{}\\n]+), &(?P=p)\\);(?=[\\s\\S]*?^[ \\t]*(?P<c>sp[0-9A-F]+) = (?P=d);)",
+      "replace": "{i}{\n{i}    struct { void *p; s32 pad; } slots[6];\n{i}    slots[1].p = (void *) {x};\n{i}    slots[4].p = (void *) {x};\n{i}    slots[3].p = (void *) {x};\n{i}    slots[5].p = {pos};\n{i}    {fn}({y}, &slots[5].p);\n{i}    slots[2].p = slots[3].p;\n{i}    slots[0].p = slots[1].p;\n{i}}"
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = @SAME:d@;[ \\t]*\\n",
+      "replace": "",
+      "companion": true
     }
   ],
   "children": {

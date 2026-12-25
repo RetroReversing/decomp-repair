@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "integer_address_sum_record_subscript",
+  "families": [
+    "integer_address_sum_record_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A table element addressed by integer arithmetic, `(u32)(u8 *)&T + (u32)i * 0x18U`, with or without a member offset, written as the subscript of a record of that size: `&((struct { u8 b[0x18]; } *) &T)[i]`, `((struct { u8 b[0x18]; } *) &T)[i].b[4]`, and `((u8 *) &T)[i]` for a byte table. The same addresses. In the integer form GCC folds the member offset into the symbol (`%lo(T+4)`) and exchanges the base and the scaled index, so the table's address is not one value shared by the loop's uses; as a subscript it is `lui; addiu` of the table once, `addu index, base` and the offset in the load.",
+  "sites": [
+    {
+      "match": "\\*\\((?P<t>u8|s8) \\*\\)\\(\\(u32\\)\\(u8 \\*\\)&(?P<g>@IDENT@) \\+ \\(u32\\)(?P<x>(?:\\*\\(u8 \\*\\))?@IDENT@) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)U \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+)U\\)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k",
+            "op": ">",
+            "than": "o"
+          }
+        }
+      ],
+      "replace": "((struct { {t} b[{k}]; } *) &{g})[{x}].b[{o}]"
+    },
+    {
+      "match": "\\((?P<t>void \\*|s32|u32)\\)\\((?:\\(u32\\))?\\(u8 \\*\\)&(?P<g>@IDENT@) \\+ \\(u32\\)(?P<x>(?:\\*\\(u8 \\*\\))?@IDENT@) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)U\\)",
+      "replace": "({t}) &((struct { u8 b[{k}]; } *) &{g})[{x}]"
+    },
+    {
+      "match": "\\*\\((?P<t>u8|s8) \\*\\)\\(\\(u32\\)\\(u8 \\*\\)&(?P<g>@IDENT@) \\+ \\(u32\\)(?P<x>@IDENT@)\\)",
+      "replace": "(({t} *) &{g})[{x}]"
+    }
+  ],
+  "children": {
+    "all": "integer_address_sum_record_subscript"
+  }
+}
