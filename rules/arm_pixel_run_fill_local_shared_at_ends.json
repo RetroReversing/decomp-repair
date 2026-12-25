@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "arm_pixel_run_fill_local_shared_at_ends",
+  "description": "A run of 8-bit pixels drawn in halfwords, the odd pixel at each end merged with what is on the screen: `if (x & 1) { *d = *(u8 *)d | (c << 8); .. } f = c | (c << 8); for (..) *d++ = f; if (n & 1) *d = (*d & 0xFF00) | c;`. The game kept the byte read at the left end and the masked halfword read at the right one in the fill's own local (`f = *(u8 *)d; *d = f | (c << 8);`), an unsigned halfword. GCC 3.0 then gives that one local r0 before the cursor is coloured, so the target has `ldrbne r0`, the fill in r0, the cursor in ip and `orrne r3, r3, r2`; with block temporaries the cursor takes r0 and the count stays in lr. Together 705 -> 0.",
+  "families": [
+    "arm_pixel_run_fill_local_shared_at_ends"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrbne",
+        "ldrneb",
+        "ldrb"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrne",
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<fill>@IDENT@)\\s*=\\s*(?P<colour>@IDENT@)\\s*\\|\\s*\\(\\s*(?P=colour)\\s*<<\\s*8\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "fill",
+            "type": "[su]16"
+          }
+        }
+      ],
+      "replace": "{fill} = {colour} | ({colour} << 8);",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<d>@IDENT@)\\s*=\\s*(?P<byte>\\*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=d)|\\(\\s*\\*(?P=d)\\s*&\\s*(?:0[xX][fF][fF]|255)\\s*\\)|\\(\\s*u8\\s*\\)\\s*\\*(?P=d))\\s*\\|\\s*\\(\\s*@SAME:colour@\\s*<<\\s*8\\s*\\)\\s*;",
+      "replace": "{lead}{same:fill} = {byte};\n{lead}*{d} = {same:fill} | ({same:colour} << 8);",
+      "required": true
+    },
+    {
+      "match": "\\*(?P<e>@IDENT@)\\s*=\\s*\\(\\s*\\*(?P=e)\\s*&\\s*(?P<mask>0[xX][fF][fF]00)\\s*\\)\\s*\\|\\s*@SAME:colour@\\s*;",
+      "replace": "{ {same:fill} = *{e} & {mask}; *{e} = {same:fill} | {same:colour}; }",
+      "required": true
+    },
+    {
+      "match": "\\bs16\\s+@SAME:fill@\\s*;",
+      "replace": "u16 {same:fill};"
+    }
+  ],
+  "children": {
+    "all": "arm_pixel_run_fill_local_shared_at_ends"
+  }
+}
