@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "address_argument_pointer_set_per_arm",
+  "description": "A call after an if/else that passes the address of a local both arms fill, `if (C) { A } else { B } f(&c);`, with the address taken into a pointer local in each arm and the call reading the pointer: `if (C) { g(); p = &c; A } else { h(); p = &c; B } f(p);`. The stores still go through `c`. The pointer is one pseudo set in both arms, so its `addiu $a0, $sp, N` stands in each arm and the join only has the `jal`; with `&c` written at the call the address is computed once after the join. Where each arm begins with a call the assignment goes after that call (reorg then fills the call's slot with it, as the case's target has); otherwise at the head of each arm. Only when the target computes one stack address into $a0 twice. Case: a 219-instruction N64 save menu update (SN GCC 2.7.2 build 0006 -G0 -mips3 -mgp32 -mfp32 -O2): 1750 -> 1190 alone, and 560 -> 0 as the last step of the hand match (at the head of the arms instead: 1600 and 410).",
+  "families": [
+    "address_argument_pointer_set_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<cond>@PARENS@) \\{(?P<c1>\\s*@IDENT@\\([^;{}]*\\);)(?P<a>@BODY@)\\} else \\{(?P<c2>\\s*@IDENT@\\([^;{}]*\\);)(?P<b>@BODY@)\\}\\n(?P<lead2>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<c>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?P<t>[A-Za-z_]\\w*)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, (?P<o>\\w+)\\n[\\s\\S]*?\\naddiu \\$a0, \\$sp, (?P=o)$"
+        }
+      ],
+      "declare": "{type_of:t} *__at_{c};",
+      "replace": "{lead}if {cond} {{c1}\n{lead}    __at_{c} = &{c};{a}} else {{c2}\n{lead}    __at_{c} = &{c};{b}}\n{lead2}{f}(__at_{c});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<cond>@PARENS@) \\{(?P<a>@BODY@)\\} else \\{(?P<b>@BODY@)\\}\\n(?P<lead2>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<c>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?P<t>[A-Za-z_]\\w*)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, (?P<o>\\w+)\\n[\\s\\S]*?\\naddiu \\$a0, \\$sp, (?P=o)$"
+        }
+      ],
+      "declare": "{type_of:t} *__at_{c};",
+      "replace": "{lead}if {cond} {\n{lead}    __at_{c} = &{c};{a}} else {\n{lead}    __at_{c} = &{c};{b}}\n{lead2}{f}(__at_{c});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "address_argument_pointer_set_per_arm",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
