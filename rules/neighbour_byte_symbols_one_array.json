@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "neighbour_byte_symbols_one_array",
+  "description": "Two byte arrays at neighbouring addresses read with the same index side by side, `f(A[i], B[i])`, are one array read at `[i]` and `[i + 1]`. The code is the same, but the shared base leaves the dead 8-byte frame slot the target has. KMC GCC 2.7.2 -O2, an N64 racing game's slot setup: 22 -> 0.",
+  "families": [
+    "neighbour_byte_symbols_one_array",
+    "neighbour_byte_symbols_one_array_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<x>D_(?P<a>(?P<h>[0-9A-F]{7})[0-9A-F]))\\[(?P<i>[^\\[\\];{}]*)\\](?P<sep>, )(?P<y>D_(?P<b>(?P=h)[0-9A-F]))\\[(?P=i)\\]",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "[us]8 \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "[us]8 \\[\\]"
+          }
+        }
+      ],
+      "replace": "{x}[{i}]{sep}{x}[{i} + {=hex(b) - hex(a)}]"
+    }
+  ],
+  "children": {
+    "all": "neighbour_byte_symbols_one_array",
+    "each": {
+      "family": "neighbour_byte_symbols_one_array_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

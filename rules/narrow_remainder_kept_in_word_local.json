@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "narrow_remainder_kept_in_word_local",
+  "description": "`s16 k = x % N;` is `s32 k = (s16)(x % N);`: an s16 local is extended again after a cse boundary, the word local keeps the extended value in one register. KMC GCC 2.7.2 -O2, an N64 racing game's slot setup: 3364 -> 3301.",
+  "families": [
+    "narrow_remainder_kept_in_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>@IDENT@ % \\w+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = (s16)({e});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s16 @SAME:v@;",
+      "replace": "{lead}s32 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "narrow_remainder_kept_in_word_local",
+    "require_all_sites": true
+  }
+}

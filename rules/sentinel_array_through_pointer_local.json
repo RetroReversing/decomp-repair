@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "sentinel_array_through_pointer_local",
+  "description": "A global array that is indexed at [-1] as well (a stack with a sentinel slot below its first element) is reached through a pointer local set at its declaration, `T *p = G;`, at every index; the function's other arrays stay direct. SN GCC 2.8.1 -O2, an N64 bowling game's table builder: 2841 -> 105.",
+  "families": [
+    "sentinel_array_through_pointer_local",
+    "sentinel_array_through_pointer_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<g>@IDENT@)\\[-1\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<elem>\\w+) \\[\\w*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\[-1\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){g}\\[",
+          "replace": "{g}__p["
+        }
+      ],
+      "declare": "{type_of:elem} *{g}__p = {g};",
+      "replace": "{g}__p[-1]"
+    }
+  ],
+  "children": {
+    "all": "sentinel_array_through_pointer_local",
+    "each": {
+      "family": "sentinel_array_through_pointer_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

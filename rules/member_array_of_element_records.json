@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "member_array_of_element_records",
+  "description": "A scalar array member indexed by a variable, `p->a[i]`, becomes an array of one-member records, `p->a[i].v`: the address is then added base first. Alone it may not change the score; after run_weight_scope's `do { } while (0)` it removes the last difference. KMC GCC 2.7.2 -O2 -mcpu=r4600, an N64 bowling game's frame walk: 5 -> 0.",
+  "families": [
+    "member_array_of_element_records"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\]",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "[us](?:8|16|32) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "->{m}\\["
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "->{m}\\[(?P<x>\\w+)\\]",
+          "replace": "->{m}[{x}].v"
+        }
+      ],
+      "replace": "{p}->{m}[{i}].v"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<t>[us](?:8|16|32)) @SAME:m@\\[(?P<n>\\w+)\\];",
+      "replace": "struct { {t} v; } {same:m}[{n}];"
+    }
+  ],
+  "children": {
+    "all": "member_array_of_element_records",
+    "require_all_sites": true
+  }
+}
