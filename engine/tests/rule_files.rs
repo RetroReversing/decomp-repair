@@ -496,6 +496,40 @@ fn a_quotients_operands_are_staged_before_the_vector_copies() {
     assert!(only_child(&rule, source, ASM).is_none());
 }
 
+// `stage_before_nearest`: a statement on a line of its own before the line the site's `nearest` match starts
+#[test]
+fn stage_before_nearest_puts_a_statement_before_the_nearest_match() {
+    let rule = with_sites(r#"{"match": "\\bg\\((?P<e>[^;()]+), (?P<v>@IDENT@)\\);", "nearest": "^[ \\t]*{v} = (?P<load>[^;=]+);", "declare": "s32 __{v};", "stage_before_nearest": "__{v} = {e};", "replace": "g(__{v}, {v});"}"#);
+    let run = |body: &str| only_child(&rule, &format!("void f(S *p, S *q) {{\n    s32 v;\n    s32 w;\n\n{body}}}\n"), "").map(|c| c.split_once("s32 w;\n").unwrap().1.strip_suffix("}\n").unwrap().to_string());
+    // before the line that set the local, with that line's indentation, however deep the site stands
+    assert_eq!(run("    h();\n    v = p->a;\n    if (v) {\n        g(q->x + 1, v);\n    }\n").unwrap(), "\n    s32 __v;\n    h();\n    __v = q->x + 1;\n    v = p->a;\n    if (v) {\n        g(__v, v);\n    }\n");
+    assert_eq!(run("    if (p) {\n        v = p->a;\n        g(q->x, v);\n    }\n").unwrap(), "\n    s32 __v;\n    if (p) {\n        __v = q->x;\n        v = p->a;\n        g(__v, v);\n    }\n");
+    // two sites at one nearest match: both lines, in the order of the sites, and the same text once
+    assert_eq!(run("    v = p->a;\n    g(q->x, v);\n    g(q->y, v);\n    g(q->x, v);\n").unwrap(), "\n    s32 __v;\n    __v = q->x;\n    __v = q->y;\n    v = p->a;\n    g(__v, v);\n    g(__v, v);\n    g(__v, v);\n");
+    // no nearest match on every path, or one that does not start its line: the site is left alone
+    assert!(run("    if (p) {\n        v = p->a;\n    }\n    g(q->x, v);\n").is_none());
+    assert!(run("    h(); v = p->a;\n    g(q->x, v);\n").is_none());
+    refused(&with_site(r#"{"stage_before_nearest": "x = 1;"}"#), "\"stage_before_nearest\" is one statement");
+    refused(&with_site(r#"{"nearest": "^{v} = 1;", "stage_before_nearest": "x = 1"}"#), "\"stage_before_nearest\" is one statement");
+    refused(&with_site(r#"{"nearest": "^{v} = 1;", "stage_before_nearest": "{nope} = 1;"}"#), "\"stage_before_nearest\" names {nope}");
+    assert_eq!(rf::problems(&with_site(r#"{"nearest": "^{v} = (?P<k>1);", "stage_before_nearest": "x = {k};"}"#)), Vec::<String>::new());
+}
+
+#[test]
+fn a_guarded_arms_numerators_are_staged_before_the_test() {
+    let rule = shipped("guarded_quotient_numerators_staged_before_test");
+    let asm = "glabel f\n/* 0 80001000 46020003 */  div.s      $f0, $f0, $f2\nendlabel f\n";
+    let source = "void f(f32 a, f32 b, f32 *px, f32 *py) {\n    f32 t;\n\n    t = (M[3] * a) + M[7];\n    if (t != 0.0f) {\n        *py = ((M[1] * a) + (M[5] * b)) / t;\n        *px = ((((M[0] * a) + M[4]) / t) * K) + C;\n        return;\n    }\n    *px = 10.0f;\n}\n";
+    let child = only_child(&rule, source, asm).unwrap();
+    assert!(child.ends_with("    f32 t;\n\n    f32 __numerator_py;\n    f32 __numerator_px;\n    __numerator_py = ((M[1] * a) + (M[5] * b));\n    __numerator_px = ((M[0] * a) + M[4]);\n    t = (M[3] * a) + M[7];\n    if (t != 0.0f) {\n        *py = __numerator_py / t;\n        *px = ((__numerator_px / t) * K) + C;\n        return;\n    }\n    *px = 10.0f;\n}\n"), "{child}");
+    // done already, a quotient outside the arm, a numerator that reads the divisor, an integer divisor, no divide: no child
+    assert!(only_child(&rule, &child, asm).is_none());
+    assert!(only_child(&rule, &source.replace("    if (t != 0.0f) {\n", "    if (t != 0.0f) {\n    }\n    {\n"), asm).is_none());
+    assert!(only_child(&rule, &source.replace("(M[1] * a)", "(t * a)").replace("(M[0] * a)", "(t * a)"), asm).is_none());
+    assert!(only_child(&rule, &source.replace("    f32 t;", "    s32 t;"), asm).is_none());
+    assert!(only_child(&rule, source, ASM).is_none());
+}
+
 // `{=expression}` in `asm_matches`: the target names a symbol whose address the site works out
 #[test]
 fn asm_matches_takes_a_number_worked_out_from_the_site() {

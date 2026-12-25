@@ -256,7 +256,7 @@ inline functions of the file that it calls)";
 fn site_problems(site: &Json) -> Option<Vec<String>> {
     let shape = "a site is {\"match\": regex, \"where\": [guards], \"replace\": template}".to_string();
     let k = keys(site);
-    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "unset_local", "substitute", "literals", "declare_above"])) || !(k.contains("match") && k.contains("replace")) {
+    if !matches!(site, Json::Object(_)) || !k.is_subset(&BTreeSet::from(["match", "where", "replace", "in", "row_table", "drop_unused", "required", "declare", "companion", "present", "must_vanish", "nearest", "inline_reads", "spare_local", "unset_local", "substitute", "literals", "declare_above", "stage_before_nearest"])) || !(k.contains("match") && k.contains("replace")) {
         return Some(vec![shape]);
     }
     let (Some(Json::Str(pattern)), Some(Json::Str(template))) = (site.get("match"), site.get("replace")) else {
@@ -368,6 +368,15 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             _ => out.push("\"declare_above\" is one line put before the function, ending in `;` (`extern u8 D_{=hex(a) + k:08X}[];`)".into()),
         }
     }
+    if let Some(line) = site.get("stage_before_nearest") {
+        match line.as_str() {
+            Some(text) if !text.trim().is_empty() && text.trim_end().ends_with(';') && !text.contains('\n') && site.get("nearest").is_some() => {
+                let names: Vec<String> = template_names(&self::chars(text)).into_iter().filter(|name| !compiled.names.contains_key(name)).collect();
+                out.extend(names.into_iter().map(|name| format!("\"stage_before_nearest\" names {{{name}}}, which neither \"match\" nor \"nearest\" has a group for")));
+            }
+            _ => out.push("\"stage_before_nearest\" is one statement, ending in `;`, put on a line before the one the site's \"nearest\" match starts (`__n = {num};`), so the site needs a \"nearest\"".into()),
+        }
+    }
     if let Some(list) = site.get("substitute") {
         out.extend(substitute_problems(list, &compiled, site.get("in").and_then(Json::as_str).is_none_or(|place| place == "body")));
     }
@@ -434,7 +443,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     }
     // the lines a site adds, and what a `substitute` entry writes (its own pattern's groups count there too)
     let mut lines: Vec<(&str, Vec<char>, String)> = vec![];
-    for key in ["declare", "declare_above"] {
+    for key in ["declare", "declare_above", "stage_before_nearest"] {
         lines.extend(site.get(key).and_then(Json::as_str).map(|text| (key, self::chars(text), String::new())));
     }
     for entry in site.get("substitute").and_then(Json::as_array).unwrap_or(&[]) {
@@ -1140,6 +1149,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             drop_unused: texts(site.get("drop_unused").unwrap_or(&Json::Null)),
             required: matches!(site.get("required"), Some(Json::Bool(true))),
             declare: site.get("declare").and_then(Json::as_str).map(chars),
+            stage: site.get("stage_before_nearest").and_then(Json::as_str).map(chars),
             companion: matches!(site.get("companion"), Some(Json::Bool(true))),
             present: matches!(site.get("present"), Some(Json::Bool(true))),
             nearest: site.get("nearest").and_then(Json::as_str).map(str::to_string),
