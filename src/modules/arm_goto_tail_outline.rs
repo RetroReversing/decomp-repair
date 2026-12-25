@@ -8,6 +8,10 @@
 //! them as labels after the arm the target lays them behind (with a `goto L;` closing that arm first, so it still
 //! falls out the same way) gave the target's layout: 1010 -> 0 on a 586-instruction level loader. One child per
 //! (group of tails sharing their `goto` target, host arm); all tails of a group move together, in source order.
+//!
+//! The jump that closes the host arm goes where falling out of it went: `goto L;` only when the `if` chain is
+//! followed by `L`, `continue;` when nothing follows it in a loop's body, else no child for that host. Writing
+//! `goto L;` regardless made an arm of a state loop leave the loop (a different program that still scored better).
 use super::integer_repair_support::{edit, view};
 use super::{cs, RustRepairMeta};
 
@@ -127,6 +131,93 @@ fn plain_statements(inner: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// Where control goes on falling out of the arm whose `}` is at `close`, as the jump that says so: `goto target;`
+/// when the whole `if` chain is followed by the target, `continue;` when it ends a loop's body. None otherwise.
+fn falls_to(clean: &[char], lo: usize, hi: usize, close: usize, target: &str) -> Option<String> {
+    let word_at = |i: usize, w: &str| {
+        let n = w.len();
+        i + n <= hi && s(&clean[i..i + n]) == w && (i + n == hi || !is_word(clean[i + n]))
+    };
+    let skip = |mut i: usize| {
+        while i < hi && clean[i].is_whitespace() {
+            i += 1;
+        }
+        i
+    };
+    let mut i = skip(close + 1);
+    loop {
+        // the rest of the chain: `else if (..) {..}` and `else {..}`
+        while i < hi && word_at(i, "else") {
+            let mut j = skip(i + 4);
+            if word_at(j, "if") {
+                j = skip(j + 2);
+                let mut depth = 0i64;
+                while j < hi {
+                    match clean[j] {
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        _ => {}
+                    }
+                    j += 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                j = skip(j);
+            }
+            if j >= hi || clean[j] != '{' {
+                return None;
+            }
+            i = skip(close_of(clean, j)? + 1);
+        }
+        if i >= hi {
+            return None;
+        }
+        if clean[i] != '}' {
+            let rest: String = clean[i..hi].iter().collect();
+            let label = super::pattern_repairs::re(&format!(r"^{target}\s*:(?!:)"));
+            let jump = super::pattern_repairs::re(&format!(r"^goto\s+{target}\s*;"));
+            let there = label.match_at(&cs(&rest), 0).is_some() || jump.match_at(&cs(&rest), 0).is_some();
+            return there.then(|| format!("goto {target};"));
+        }
+        // the end of the block around the chain: what follows depends on what opened it
+        let mut depth = 0i64;
+        let mut open = i;
+        loop {
+            match clean[open] {
+                '}' => depth += 1,
+                '{' => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+            if open <= lo {
+                return None;
+            }
+            open -= 1;
+        }
+        let k = back_ws(clean, open);
+        let ends_with_word = |end: usize, w: &str| {
+            let n = w.len();
+            end >= n && s(&clean[end - n..end]) == w && (end == n || !is_word(clean[end - n - 1]))
+        };
+        if ends_with_word(k, "do") {
+            return Some("continue;".to_string());
+        }
+        if k > 0 && clean[k - 1] == ')' {
+            let head = back_ws(clean, open_paren_of(clean, k - 1)?);
+            if ends_with_word(head, "for") || ends_with_word(head, "while") {
+                return Some("continue;".to_string());
+            }
+            if ends_with_word(head, "switch") {
+                return None;
+            }
+        }
+        i = skip(i + 1);
+    }
+}
+
 struct Tail {
     open: usize,
     close: usize,
@@ -207,6 +298,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if group.iter().any(|t| t.open < host && host <= t.close) {
                 continue;
             }
+            // close the host arm with a jump to where it went unless it already ends in a jump
+            let body_end = back_ws(clean, host);
+            let before = s(&clean[..body_end]);
+            let last_stmt = before.rsplit(|c| c == ';' || c == '{' || c == '}').nth(1).unwrap_or("").trim().to_string();
+            let ends_in_jump = before.ends_with(';')
+                && ["goto", "return", "break", "continue"].iter().any(|k| last_stmt.starts_with(k));
+            let way_out = if ends_in_jump { None } else { falls_to(clean, lo, hi, host, &target) };
+            if !ends_in_jump && way_out.is_none() {
+                continue;
+            }
             let indent = line_indent(source, host);
             let inner_indent = format!("{indent}    ");
             let mut labels = vec![];
@@ -223,15 +324,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 edits.push((t.open + 1, t.close, cs(&format!(" goto {label}; "))));
                 labels.push((label, t));
             }
-            // close the host arm with a jump to the tails' target unless it already ends in a jump
-            let body_end = back_ws(clean, host);
-            let before = s(&clean[..body_end]);
-            let last_stmt = before.rsplit(|c| c == ';' || c == '{' || c == '}').nth(1).unwrap_or("").trim().to_string();
-            let ends_in_jump = before.ends_with(';')
-                && ["goto", "return", "break", "continue"].iter().any(|k| last_stmt.starts_with(k));
             let mut text = String::new();
-            if !ends_in_jump {
-                text.push_str(&format!("{inner_indent}goto {target};\n"));
+            if let Some(jump) = &way_out {
+                text.push_str(&format!("{inner_indent}{jump}\n"));
             }
             for (label, t) in labels.iter() {
                 text.push_str(&format!("{label}:\n"));
@@ -278,6 +373,26 @@ mod tests {
         assert!(hosted.contains("if (c == '.') { goto arm_tail_0; }"), "{hosted}");
         assert!(hosted.contains("if (c == '.') { goto arm_tail_1; }"), "{hosted}");
         assert!(hosted.contains("arm_tail_1:\n        *p = 'D';\n        p += 1;\n        *p = c;\n        goto done;\n    } else {"), "{hosted}");
+    }
+
+    #[test]
+    fn a_host_in_a_loop_goes_round_again() {
+        let tail = "if (a) {\n                *p = 1;\n                p += 1;\n                goto end;\n            }";
+        let src = format!(
+            "void f(u8 *p, s32 a) {{\n    for (;;) {{\n        if (g()) {{\n            if (a == 0) {{\n            {tail}\n            }} else if (a == 1) {{\n                h();\n                a = 2;\n            }} else {{\n            {tail}\n            }}\n        }} else {{\n            h();\n        }}\n    }}\nend:\n    k();\n}}\n"
+        );
+        let res = variants(&cs(&src), &cs("f"));
+        assert!(res.iter().any(|(_, t)| s(t).contains("a = 2;\n                continue;\narm_tail_0:")), "host after the second arm");
+        for (_, t) in &res {
+            let t = s(t);
+            assert!(t.contains("continue;\narm_tail_0:"), "{t}");
+        }
+    }
+
+    #[test]
+    fn no_child_when_something_follows_the_chain() {
+        let other = SRC.replace("    }\ndone:\n", "    }\n    k();\ndone:\n");
+        assert!(variants(&cs(&other), &cs("f")).is_empty());
     }
 
     #[test]
