@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_segment_base_symbol_offsets_restored",
+  "description": "A cursor over two-word commands at physical addresses, whose `lui 0x8000` the splitter pairs with the loads and the step (`lw $a2, %lo(D_80000000)($s4); lw $t0, %lo(D_80000004)($s4); .. addiu $s4, $s4, %lo(D_80000008)`), so m2c reads the first word twice and drops the step: `loop_N: a = *(s32 *)c; b = *(s32 *)c; .. goto loop_N;`. The second read gets its offset and the step goes back before the backward jump, both from the target's listing; `&D_80000000` becomes the literal. The draft computed something else. m2c_lost_step_before_wrap_mask is the same loss for a counter. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step 15083 -> 11932. Another open draft of the game, 47755 -> 45272.",
+  "families": [
+    "m2c_segment_base_symbol_offsets_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<n>loop_\\d+):\\n(?P<l>[ \\t]*)(?P<a>\\w+) = \\*\\(s32 \\*\\) ?(?P<c>\\w+);\\n[ \\t]*(?P<b>\\w+) = \\*\\(s32 \\*\\) ?(?P=c);\\n",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\(D_80000000\\)\\((?P<s>\\$\\w+)\\)\\n(?:.*\\n)?lw \\$\\w+, %lo\\(D_800000(?P<o>[0-9A-F]{2})\\)\\((?P=s)\\)$[\\s\\S]*?^addiu (?P=s), (?P=s), %lo\\(D_800000(?P<k>[0-9A-F]{2})\\)$"
+        }
+      ],
+      "replace": "{n}:\n{l}{a} = *(s32 *){c};\n{l}{b} = *(s32 *)({c} + 0x{asm:o});\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)goto (?P<m>@SAME:n@);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<s>\\$s\\d), (?P=s), %lo\\(D_800000(?P<k2>[0-9A-F]{2})\\)$"
+        }
+      ],
+      "replace": "{ind}{same:c} += 0x{asm:k2};\n{ind}goto {m};"
+    },
+    {
+      "match": "(?<== )&D_80000000;",
+      "replace": "(M2C_UNK *)0x80000000;"
+    }
+  ],
+  "children": {
+    "all": "m2c_segment_base_symbol_offsets_restored"
+  }
+}

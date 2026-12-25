@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_array_fill_detached_zero_for",
+  "description": "m2c's fill of a frame array with one value by a halfword or byte counter whose zero uopt moved far above it (into the slot of an earlier branch), `v = 0; if (A) { .. return ..; } do { t = v + 1; (&sp98[0])[v] = -1; v = t; } while (t < 0x10);`, written as `for (v = 0; v < 0x10; v++) sp98[v] = -1;` on one source line, the far zero gone. On one line the store stays above the branch and the counter's copy fills its slot. stepped_copy_do_while_for takes a zero right above the loop. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step 6858 -> 6290.",
+  "families": [
+    "m2c_frame_array_fill_detached_zero_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)do \\{\\n[ \\t]*(?P<t>temp_\\w+) = (?P<v>\\w+) \\+ 1;\\n[ \\t]*\\(&(?P<a>sp[0-9A-F]+)\\[0\\]\\)\\[(?P=v)\\] = (?P<e>-?\\w+);\\n[ \\t]*(?P=v) = (?P=t);\\n(?P=l)\\} while \\((?P=t) < (?P<n>\\w+)\\);\\n",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16|u16|u8|s8"
+          }
+        }
+      ],
+      "replace": "{l}for ({v} = 0; {v} < {n}; {v}++) {a}[{v}] = {e};\n",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v} = 0;\\n",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_array_fill_detached_zero_for"
+  }
+}

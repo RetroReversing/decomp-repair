@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_default_result_tested_value_returns",
+  "description": "m2c's default result, `v = -1; t = A - B; if (t != 0) { v = t; } return v;`, at the end of a function, written as the returns the source had: `if (A - B != 0) { return A - B; } return -1;`. The difference must have no call. The halfword result's narrowing then belongs to the return (`sll; sra; b; or $v0`). Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step 7693 -> 7473.",
+  "families": [
+    "m2c_default_result_tested_value_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>var_\\w+) = (?P<k>-?\\w+);\\n(?P=l)(?P<t>temp_\\w+) = (?P<e>[^;()\\n]+ - [^;()\\n]+);\\n(?P=l)if \\((?P=t) != 0\\) \\{\\n[ \\t]*(?P=v) = (?P=t);\\n(?P=l)\\}\\n(?P=l)return (?P=v);",
+      "must_vanish": [
+        "v",
+        "t"
+      ],
+      "drop_unused": [
+        "v",
+        "t"
+      ],
+      "replace": "{l}if ({e} != 0) {\n{l}    return {e};\n{l}}\n{l}return {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_default_result_tested_value_returns"
+  }
+}

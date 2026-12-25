@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_vertex_index_range_fill_for",
+  "description": "m2c's guarded do/while that numbers a run of a frame array, `n = E; j = 0; if (n > 0) { do { t = j + 1; (&(&sp98[0])[j])[F] = j + (B); j = t; } while (t < n); }`, written as the counted loop on one source line with the run's first slot and first number in locals of their own, `sp98_base = B; n = E; sp98_first = F; for (j = 0; j < n; j++) sp98[j + sp98_first] = j + sp98_base;`. The order is the target's: with the count before the base the finished source scores 690 instead of 0. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step 9104 -> 7693.",
+  "families": [
+    "m2c_vertex_index_range_fill_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>\\w+) = (?P<e>[^;\\n]+);\\n(?P=l)(?P<j>\\w+) = 0;\\n(?P=l)if \\((?P=n) > 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>temp_\\w+) = (?P=j) \\+ 1;\\n[ \\t]*\\(&\\(&(?P<a>sp[0-9A-F]+)\\[0\\]\\)\\[(?P=j)\\]\\)\\[(?P<f>[^;\\n]+)\\] = (?P=j) \\+ (?P<b>[^;\\n]+);\\n[ \\t]*(?P=j) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?P=n)\\);\\n(?P=l)\\}\\n",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "declare": "s32 {a}_base, {a}_first;",
+      "replace": "{l}{a}_base = {b};\n{l}{n} = {e};\n{l}{a}_first = {f};\n{l}for ({j} = 0; {j} < {n}; {j}++) {a}[{j} + {a}_first] = {j} + {a}_base;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_vertex_index_range_fill_for"
+  }
+}
