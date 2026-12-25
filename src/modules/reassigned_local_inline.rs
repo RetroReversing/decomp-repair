@@ -147,7 +147,8 @@ mod tests {
     fn a_conditional_assignment_leaves_the_value_read() {
         let run = |src: &str| variants(&cs(src), &cs("f")).len();
         let src = "void f(s32 b, s32 q) {\n    s32 a;\n    a = b + 3;\n    if (a < q)\n        g(1);\n    a = b;\n    h(a);\n}\n";
-        assert_eq!(run(src), 1);
+        // the condition, and `h(a)` after the second assignment
+        assert_eq!(run(src), 2);
         assert_eq!(run(&src.replace("        g(1);\n    a = b;", "        a = b;")), 0);
     }
 }
