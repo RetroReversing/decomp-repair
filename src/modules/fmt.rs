@@ -26,8 +26,8 @@ pub fn wire_set<T>(v: &[T], f: impl Fn(&T) -> String) -> String {
     format!("{{{}}}", v.iter().map(f).collect::<Vec<_>>().join(","))
 }
 
-/// A string argument as the in-process FFI sends it (`u:` and the escapes `_RAW_ENC` makes), for tests of `dispatch`.
-#[cfg(test)]
+/// A string argument as the in-process FFI sends it (`u:` and the escapes `_RAW_ENC` makes), for tests of `dispatch` (also
+/// those of the library's modules, another crate).
 pub fn wire(text: &str) -> String {
     let mut out = String::from("u:");
     for c in text.chars() {

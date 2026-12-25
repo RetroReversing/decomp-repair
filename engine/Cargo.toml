@@ -1,0 +1,18 @@
+[package]
+name = "decomprepair-engine"
+# not a release number: the library's is decomprepair-core's, and scripts/release.sh moves only that one
+version = "0.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+# What reads and applies the JSON rules, with the regex engine and the C scanning under it: a fiftieth of the library, so a
+# change here is compiled and tested in seconds (`cargo test --release -p decomprepair-engine`). The sources stay in ../src
+# (engine/lib.rs lists them); the library re-exports them, so `decomprepair_core::rule_files` is this crate's.
+[lib]
+name = "decomprepair_engine"
+path = "lib.rs"
+
+[[bin]]
+name = "decomprepair-rules"
+path = "main.rs"

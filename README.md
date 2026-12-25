@@ -94,6 +94,7 @@ From Rust: `rule_files::load()`, `rule_files::repairs()` (`RuleRepair` with `run
 ```
 Cargo.toml          package decomprepair-core, lib decomprepair_core (rlib + cdylib)
 src/lib.rs          the crate root
+engine/             the rule engine as a crate of its own: its file lists and `decomprepair-rules` (its sources stay in src/)
 src/ffi.rs          the C ABI and the wire-to-JSON converter
 src/service.rs      `propose` as a service: one request, or many on a worker pool, with `seen` ids for the next round
 src/json.rs         a JSON reader and writer (std only), in Python's words for what it refuses

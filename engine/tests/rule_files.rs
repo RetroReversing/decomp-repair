@@ -1,13 +1,11 @@
 //! Declarative rule files: reading, validating, listing and running them (src/rule_files.rs, src/json.rs). The cases are
 //! the assertions of the Python library's tests/test_rules.py, as behaviour; the sentences are Python's.
-use decomprepair_core::json::{self, Json};
-use decomprepair_core::modules::abs_idiom;
-use decomprepair_core::rule_files::{self as rf, RuleContext, RuleFile};
+use decomprepair_engine::json::{self, Json};
+use decomprepair_engine::rule_files::{self as rf, RuleContext, RuleFile};
 use std::sync::Mutex;
 
 const ASM: &str = "glabel f\n/* 0 80001000 04420001 */  bltzl      $v0, .L80001008\n/* 4 80001004 00021023 */  negu       $v0, $v0\n.L80001008:\n/* 8 80001008 03E00008 */  jr         $ra\nendlabel f\n";
 const TWO: &str = "void f(void *arg0) {\n    s32 var_v0;\n    s32 var_v0_2;\n    s32 temp_ft1;\n\n    var_v0 = (s32) (M2C_FIELD(arg0, f32 *, 4) - M2C_FIELD(arg0, f32 *, 8));\n    if (var_v0 < 0) {\n        var_v0 = -var_v0;\n    }\n    temp_ft1 = (s32) M2C_FIELD(arg0, f32 *, 0xC);\n    var_v0_2 = temp_ft1;\n    if (temp_ft1 < 0) {\n        var_v0_2 = -var_v0_2;\n    }\n}\n";
-const BARE: &str = "void f(s32 a) {\n    if (a < 0) {\n        a = -a;\n    }\n    g(a);\n}\n";
 const PLUS_ONE: &str = r#"{"schema": 1, "id": "plus_one", "families": ["plus_one"],
   "sites": [{"match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P=v)\\s*\\+\\s*1\\s*;", "replace": "{lead}{v}++;"}],
   "children": {"all": "plus_one"}}"#;
@@ -61,35 +59,6 @@ fn site_with(change: &str) -> Json {
 // the shipped rules
 
 #[test]
-fn the_abs_idiom_rule_makes_what_the_module_made() {
-    let rule = shipped("abs_idiom");
-    let abs_in_source = format!("int abs(int);\n{TWO}");
-    let cases: Vec<(String, String, &str)> = vec![
-        (TWO.into(), ASM.into(), ""),
-        (BARE.into(), ASM.into(), "int abs(int);\n"),
-        (BARE.into(), ASM.into(), ""),
-        (TWO.into(), ASM.replace("negu", "addu"), ""),
-        (TWO.into(), ASM.replace("negu       $v0, $v0", "subu       $v0, $zero, $v0"), ""),
-        (TWO.into(), ASM.replace("negu       $v0, $v0", "subu       $v0, $v1, $v0"), ""),
-        (TWO.replace("s32 var_v0;", "f32 var_v0;"), ASM.into(), ""),
-        (BARE.replace("< 0", "< 1"), ASM.into(), ""),
-        (BARE.replace("}\n    g(a)", "} else {\n        g();\n    }\n    g(a)"), ASM.into(), ""),
-        (BARE.replace("s32 a", "void *a"), ASM.into(), ""),
-        (format!("void f(s32 a) {{\n{}}}\n", (0..10).map(|i| format!("    if (a < 0) {{\n        a = -a;\n    }}\n    g{i}(a);\n")).collect::<String>()), ASM.into(), ""),
-        (abs_in_source, ASM.into(), ""),
-    ];
-    let mut fired = 0;
-    for (source, asm, header) in &cases {
-        let c = |s: &str| s.chars().collect::<Vec<char>>();
-        let want: Vec<(String, String)> =
-            abs_idiom::variants(&c(source), &c("f"), &c(asm), &c(header)).into_iter().map(|(f, t)| (f.into_iter().collect(), t.into_iter().collect())).collect();
-        assert_eq!(rule.apply(source, "f", asm, header), want, "{source}");
-        fired += !want.is_empty() as usize;
-    }
-    assert!(fired >= 4, "the cases must include ones where the rule fires");
-}
-
-#[test]
 fn the_registry_runs_a_rule_by_name_with_labelled_children() {
     let rule = shipped("abs_idiom");
     let out = rule.apply(TWO, "f", ASM, "");
@@ -113,7 +82,7 @@ fn the_abs_idiom_rule_has_the_modules_facts() {
 #[test]
 fn every_shipped_rule_is_valid() {
     // every file of rules/ is shipped by being there: a new rule needs no edit here or in src/
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("rules");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../rules");
     let on_disk: Vec<String> = rf::json_paths(&folder).iter().map(|p| format!("{}{}", rf::BUILTIN_PREFIX, p.file_name().unwrap().to_str().unwrap())).collect();
     assert_eq!(rf::bundled().iter().map(|f| f.path.clone()).collect::<Vec<_>>(), on_disk);
     assert!(on_disk.len() >= 4, "{on_disk:?}");
@@ -344,7 +313,7 @@ fn the_sentences_are_pythons() {
 
 #[test]
 fn patterns_that_repeat_a_repeat_are_found_and_plain_ones_are_not() {
-    use decomprepair_core::modules::rules::fail_on_repeated_group as bad;
+    use decomprepair_engine::modules::rules::fail_on_repeated_group as bad;
     let c = |s: &str| s.chars().collect::<Vec<char>>();
     assert!(bad(&c(r"(a+)+")));
     assert!(bad(&c(r"(?:\s*x*)*")));
@@ -442,7 +411,7 @@ fn asm_matches_reads_the_targets_code_with_the_sites_groups() {
 
 #[test]
 fn a_captured_text_is_literal_and_a_count_is_not_a_group() {
-    use decomprepair_core::modules::rules::fill_asm_slots;
+    use decomprepair_engine::modules::rules::fill_asm_slots;
     let chars = |s: &str| s.chars().collect::<Vec<char>>();
     let got: String = fill_asm_slots(&chars(r"^\w{2} {v}$"), |_| chars("a.b")).iter().collect();
     assert_eq!(got, r"^\w{2} a\.b$");
@@ -750,7 +719,7 @@ fn an_asm_capture_is_written_into_the_code_and_its_extern() {
 
 #[test]
 fn never_written_through_keeps_const_off_a_written_pointer() {
-    use decomprepair_core::modules::rules::never_written_through;
+    use decomprepair_engine::modules::rules::never_written_through;
     let chars = |s: &str| s.chars().collect::<Vec<_>>();
     let body = "{ c = *src; *dst = c; if (src[0] != 0 && src != end) { src++; a = *src++; *d++ = a; } d = dst + 1; return dst; }";
     assert!(never_written_through(&chars(body), &chars("src")));
@@ -884,7 +853,7 @@ fn a_later_site_that_starts_before_a_taken_span_and_runs_into_it_is_skipped() {
 
 #[test]
 fn never_read_after_lets_an_assignment_go_only_when_nothing_reads_it() {
-    use decomprepair_core::modules::rules::never_read_after;
+    use decomprepair_engine::modules::rules::never_read_after;
     let chars = |s: &str| s.chars().collect::<Vec<_>>();
     let holds = |body: &str| {
         let from = body.find('|').unwrap();

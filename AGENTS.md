@@ -19,11 +19,23 @@ enabled (merge once it passes), and always the `release` workflow after the merg
 tags. A release run that fails on your merge is yours to fix.
 
 ```bash
+cargo test --release -p decomprepair-engine --lib --test rule_files   # a change to the rule engine: under a CPU-minute
 cargo test --release --test registry_rules   # a rule: its case in tests/registry_rules.rs
-cargo test --release --test rule_files       # a change to the rule engine
 cargo test --release --lib -- <module>       # a module: its own unit tests
 cargo test --release --test golden           # only when you changed an answer the recorded corpus holds
 ```
+
+## Two crates
+
+The rule engine (`src/rule_files.rs`, `src/modules/rules.rs`, and the regex engine and C scanning they stand on) is a crate of its
+own, `engine/`, so a change to it doesn't compile the thousands of repair modules. `engine/lib.rs` and `engine/modules.rs` list its
+files; they stay in `src/`, because decompdecomp looks for `src/rule_files.rs` in a release. The library re-exports all of it:
+`crate::pyre`, `super::csource` and `decomprepair_core::rule_files` read as before.
+
+- Code in the engine can use only what those two lists name. A module joins it by its line in `engine/modules.rs`, with everything it uses.
+- What a repair module uses from an engine file is `pub` (another crate can't see `pub(crate)`), and a test that needs a repair module
+  lives with that module, not in the engine.
+- `cargo build --release -p decomprepair-engine --bin decomprepair-rules` builds a command that checks, lists and runs rules.
 
 ## Rules
 
