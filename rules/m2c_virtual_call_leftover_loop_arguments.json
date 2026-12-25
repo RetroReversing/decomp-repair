@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_virtual_call_leftover_loop_arguments",
+  "description": "A virtual call after a loop, to which m2c gives the loop's leftover registers as arguments, `M2C_FIELD(vt, s32 (**)(void *, s32, s32, void *), K)(this, x, x, end)`: x was held in $a2 and the loop's end pointer in $a3, and only `or $a1, $a2, $zero` is an argument the target sets. Written with the one argument, and the end pointer's unread spill (`sp48 = end;`) dropped. leftover_base_argument_drop and m2c_loop_character_trailing_call_argument take other calls. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4461 -> 4456, and it lets the end pointer's own rule (m2c_word_cursor_end_test_as_index) apply.",
+  "families": [
+    "m2c_virtual_call_leftover_loop_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<c>M2C_FIELD\\((?P<vt>\\w+), \\w+ \\(\\*\\*\\)\\()void \\*, s32, s32, void \\*\\), (?P<k>\\w+)\\)\\((?P<o>M2C_FIELD\\((?P=vt), s16 \\*, \\w+\\) \\+ \\w+), (?P<a>[^;,\\n]+), (?P=a), (?P<e>\\w+)\\)",
+      "where": [
+        {
+          "asm_matches": "^or \\$a1, \\$a2, \\$zero$"
+        }
+      ],
+      "required": true,
+      "replace": "{c}void *, s32), {k})({o}, {a})"
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = @SAME:e@;[ \\t]*\\n(?![\\s\\S]*\\b(?P=s)\\b)",
+      "replace": "",
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_virtual_call_leftover_loop_arguments"
+  }
+}

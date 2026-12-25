@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "m2c_virtual_calls_on_member_objects_shared_vtable",
+  "description": "m2c's virtual calls `o = M2C_FIELD(p, M2C_UNK **, K); vt = M2C_FIELD(o, M2C_UNK **, V); M2C_FIELD(vt, F, N + 4)(M2C_FIELD(vt, s16 *, N) + o, ..)`, tested in a condition or not, as the source had them: the object read from its member at every use, with the member as the array (`&M2C_FIELD(p, u8 **, K)[delta]`), every table pointer (`temp_v1`, `temp_v1_2`, ..) in one local, and the table read in place where the call's result is stored or tested by the next statement. A masked id a later loop compares, `if ((x & 0xFFFFFF) != p->id) { continue; }`, takes the same local: IDO -O2 (uopt) keeps the local in $v1 through the loop, which moves the loop's own values to $a0..$a3 as in the target, though the masked value is shared with the reads around it. In one child: the parts alone are worse. Only where such a call is tested behind a null test of its object: on three drafts without one the rewrite cost 275 to 950 points. m2c_virtual_calls_one_vtable_local takes two calls in one run, m2c_virtual_call_object_member_reread calls that pass the object again. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 231 -> 36 after the loop and switch rules; the exact source without the masked id in that local scores 240.",
+  "families": [
+    "m2c_virtual_calls_on_member_objects_shared_vtable"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<o>temp_\\w+) = M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, (?P<k>0x[0-9A-Fa-f]+)\\);\\n[ \\t]*(?P<vt>temp_\\w+) = M2C_FIELD\\((?P=o), M2C_UNK \\*\\*, (?P<vk>\\w+)\\);\\n(?P<h>[ \\t]*(?:@IDENT@ = |if \\())M2C_FIELD\\((?P=vt), (?P<f>[^;\\n]*?\\)), (?P<n>\\w+)\\)\\(M2C_FIELD\\((?P=vt), s16 \\*, (?P<j>\\w+)\\) \\+ (?P=o)\\b",
+      "replace": "{h}M2C_FIELD(M2C_FIELD(M2C_FIELD({p}, u8 **, {k}), M2C_UNK **, {vk}), {f}, {n})(&M2C_FIELD({p}, u8 **, {k})[M2C_FIELD(M2C_FIELD(M2C_FIELD({p}, u8 **, {k}), M2C_UNK **, {vk}), s16 *, {j})]",
+      "drop_unused": [
+        "o",
+        "vt"
+      ],
+      "must_vanish": [
+        "o"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<o>temp_\\w+) = M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, (?P<k>0x[0-9A-Fa-f]+)\\);\\n(?P<h>[ \\t]*if \\(\\()(?P=o)(?P<m> != NULL\\) && \\()(?P<vt>(?P<b>temp_[av]\\d)(?:_\\d+)?) = M2C_FIELD\\((?P=o), M2C_UNK \\*\\*, (?P<vk>\\w+)\\), (?P<q>\\(?)M2C_FIELD\\((?P=vt), (?P<f>[^;\\n]*?\\)), (?P<n>\\w+)\\)\\(M2C_FIELD\\((?P=vt), s16 \\*, (?P<j>\\w+)\\) \\+ (?P=o)\\b",
+      "replace": "{h}M2C_FIELD({p}, u8 **, {k}){m}{b} = M2C_FIELD(M2C_FIELD({p}, u8 **, {k}), M2C_UNK **, {vk}), {q}M2C_FIELD({b}, {f}, {n})(&M2C_FIELD({p}, u8 **, {k})[M2C_FIELD({b}, s16 *, {j})]",
+      "drop_unused": [
+        "o",
+        "vt"
+      ],
+      "must_vanish": [
+        "o"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<o>temp_\\w+) = M2C_FIELD\\((?P<p>\\w+), M2C_UNK \\*\\*, (?P<k>0x[0-9A-Fa-f]+)\\);\\n(?P<h>[ \\t]*)(?P<vt>(?P<b>temp_[av]\\d)(?:_\\d+)?) = M2C_FIELD\\((?P=o), M2C_UNK \\*\\*, (?P<vk>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=vt), (?P<f>[^;\\n]*?\\)), (?P<n>\\w+)\\)\\(M2C_FIELD\\((?P=vt), s16 \\*, (?P<j>\\w+)\\) \\+ (?P=o)\\b",
+      "replace": "{h}{b} = M2C_FIELD(M2C_FIELD({p}, u8 **, {k}), M2C_UNK **, {vk});\n{h}M2C_FIELD({b}, {f}, {n})(&M2C_FIELD({p}, u8 **, {k})[M2C_FIELD({b}, s16 *, {j})]",
+      "drop_unused": [
+        "o",
+        "vt"
+      ],
+      "must_vanish": [
+        "o"
+      ]
+    },
+    {
+      "match": "\\b(?P<t>(?P<b>temp_[av]\\d)_\\d+)(?= = M2C_FIELD\\([^;\\n]*?, M2C_UNK \\*\\*, \\w+\\)[;,][^\\n]*(?:\\n[^\\n]*)?M2C_FIELD\\((?P=t), s16 \\*,)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "{b}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\bM2C_FIELD\\((?P<t>(?P<b>temp_[av]\\d)_\\d+)(?=, (?:s16 \\*|\\w+ \\(\\*\\*\\)\\([^()\\n]*\\)), \\w+\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "M2C_FIELD({b}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(\\((?P<e>[^;{}\\n]*& 0x[0-9A-F]+)\\) != (?P<m>M2C_FIELD\\([^;\\n]*, s32 \\*, \\w+\\))\\) \\{(?=\\n[ \\t]*continue;)(?![\\s\\S]*\\b@SAME:b@\\b)",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{l}{same:b} = (void *) ({e});\n{l}if ((s32) {same:b} != {m}) {"
+    }
+  ],
+  "children": {
+    "all": "m2c_virtual_calls_on_member_objects_shared_vtable"
+  }
+}

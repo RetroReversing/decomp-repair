@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_exit_arms_break_do_while",
+  "description": "m2c's `if (n > 0) { L: if (A) { ..; r = 4; } else { if (B) { ..; r = 2; } else { ..; if (c) { goto L; } } } } return r;`, a loop whose exits are arms that set the result and fall out through the else arms, written as `do { if (A) { ..; r = 4; break; } { .. } } while (c);`: each such arm ends in `break` and what followed in its else arm is a plain block. An else arm that only jumps to a label keeps its `else` (m2c_left_arms_goto_shared_tail_lifted takes it). IDO -O2 allocates registers per loop, which a backward goto also makes, but the else arms' joins at the function's end are blocks the source has not. Only for a loop in two guards (`if (n) { .. if (n > 0) { L:`). Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 3781 -> 3196 together with ido_equal_test_one_case_switch.",
+  "families": [
+    "m2c_goto_loop_exit_arms_break_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^        (?P<h>if \\([^\\n{}]*\\) \\{)\\n(?P<l>loop_\\w+):\\n(?=[^\\0]*\\n[ \\t]*return (?P<v>@IDENT@);[\\s}]*\\Z)",
+      "required": true,
+      "replace": "        {h}\n            do {\n"
+    },
+    {
+      "match": "^(?P<q>[ \\t]+)if \\((?P<c>[^\\n{}]*)\\) \\{\\n[ \\t]*goto @SAME:l@;\\n(?P=q)\\}\\n(?P<z>[ \\t}\\n]*?)^        \\}\\n",
+      "required": true,
+      "replace": "{z}            } while ({c});\n        }\n"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*)(?P<s>@SAME:v@ = \\w+;)\\n(?P<y>[ \\t]*)\\} else \\{\\n[ \\t]*(?P<s2>@SAME:v@ = \\w+;)\\n(?P=y)\\}\\n(?P<w>[ \\t]*)\\} else \\{\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^loop_\\w+:"
+          }
+        }
+      ],
+      "replace": "{x}{s}\n{y}} else {\n{x}{s2}\n{y}}\n{y}break;\n{w}}\n{w}{\n"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*)(?P<s>@SAME:v@ = \\w+;)\\n(?P<y>[ \\t]*)\\} else \\{\\n(?=[ \\t]*goto )",
+      "where": [
+        {
+          "body_before": {
+            "has": "^loop_\\w+:"
+          }
+        }
+      ],
+      "replace": "{x}{s}\n{x}break;\n{y}} else {\n"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*)(?P<s>@SAME:v@ = \\w+;)\\n(?P<y>[ \\t]*)\\} else \\{\\n(?![ \\t]*(?:goto |@SAME:v@ = ))",
+      "where": [
+        {
+          "body_before": {
+            "has": "^loop_\\w+:"
+          }
+        }
+      ],
+      "replace": "{x}{s}\n{x}break;\n{y}}\n{y}{\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_exit_arms_break_do_while"
+  }
+}

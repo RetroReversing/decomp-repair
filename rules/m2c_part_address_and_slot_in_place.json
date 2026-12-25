@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_part_address_and_slot_in_place",
+  "description": "The address of a part of the first parameter that m2c names twice, for its register and for its spill slot, `t = arg0 + 0x365C; sp5C = t;`, where two parts share the one slot: each use of either name written as the address, and the names dropped. m2c_spilled_part_address_in_place takes one address a slot. IDO -O2 shares and spills the address itself. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 26 -> 0 together with m2c_same_slot_call_results_one_local, the last step (only the frame size was wrong).",
+  "families": [
+    "m2c_part_address_and_slot_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*(?:void|u8|s32) \\*?(?P<sl>sp[0-9A-F]+);)$(?=[\\s\\S]*?\\n[ \\t]*(?P=sl) = temp_\\w+;[\\s\\S]*?\\n[ \\t]*(?P=sl) = temp_\\w+;)",
+      "present": true,
+      "required": true,
+      "replace": "{d}"
+    },
+    {
+      "match": "(?<![&\\w])(?P<u>temp_\\w+)\\b(?! = |;)",
+      "nearest": "^[ \\t]*{u} = (?P<e>arg\\d+ \\+ 0x[0-9A-F]+);\\n[ \\t]*sp[0-9A-F]+ = {u};\\n",
+      "replace": "({e})"
+    },
+    {
+      "match": "(?<![&\\w])(?P<u>sp[0-9A-F]+)\\b(?! = )",
+      "nearest": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>arg\\d+ \\+ 0x[0-9A-F]+);\\n[ \\t]*{u} = (?P=t);\\n",
+      "replace": "({e})"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>@PARAM0@ \\+ 0x[0-9A-F]+);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n",
+      "required": true,
+      "replace": "",
+      "drop_unused": [
+        "t",
+        "s"
+      ],
+      "must_vanish": [
+        "t",
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_part_address_and_slot_in_place"
+  }
+}

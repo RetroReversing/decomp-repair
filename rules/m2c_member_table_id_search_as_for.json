@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_member_table_id_search_as_for",
+  "description": "m2c's walk over a table of pointers in a record, `m = x & M; i = 0; q = arg0; do { o = M2C_FIELD(q, M2C_UNK **, K); i += 4; if ((o != NULL) && (o->active != 0) && (m == o->id)) { S } q += 4; } while (i != N);`, written as the counted loop, `for (i = 0; i < N / 4; i++) { if ((t[i] != NULL) && (t[i]->active != 0)) { if ((x & M) != t[i]->id) { continue; } S } }`, with the mask written where it is read. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4031 -> 3781.",
+  "families": [
+    "m2c_member_table_id_search_as_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>temp_\\w+) = (?P<e>[^;{}\\n]*& 0x[0-9A-F]+);\\n[ \\t]*(?P<i>var_\\w+) = 0;\\n[ \\t]*(?P<q>var_\\w+) = (?P<p>arg\\d+);\\n(?P<mid>(?:[ \\t]*temp_\\w+ = [^;{}\\n]*;\\n)?)(?P=l)do \\{\\n(?P<b>[ \\t]*)(?P<o>temp_\\w+) = M2C_FIELD\\((?P=q), M2C_UNK \\*\\*, (?P<k>0x[0-9A-F]+)\\);\\n[ \\t]*(?P=i) \\+= 4;\\n[ \\t]*if \\(\\((?P=o) != NULL\\) && \\(M2C_FIELD\\((?P=o), (?P<ft>\\w+ \\*), (?P<fo>\\w+)\\) != 0\\) && \\((?P=m) == M2C_FIELD\\((?P=o), (?P<gt>\\w+ \\*), (?P<go>\\w+)\\)\\)\\) \\{\\n(?P<act>[^{}]*\\n)[ \\t]*\\}\\n[ \\t]*(?P=q) \\+= 4;\\n(?P=l)\\} while \\((?P=i) != (?P<n>0x[0-9A-F]+)\\);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{mid}{l}for ({i} = 0; {i} < {=n / 4}; {i}++) {\n{b}if ((((void **) ({p} + {k}))[{i}] != NULL) && (M2C_FIELD(((void **) ({p} + {k}))[{i}], {ft}, {fo}) != 0)) {\n{b}    if (({e}) != M2C_FIELD(((void **) ({p} + {k}))[{i}], {gt}, {go})) {\n{b}        continue;\n{b}    }\n{act}{b}}\n{l}}\n",
+      "drop_unused": [
+        "m",
+        "q",
+        "o"
+      ],
+      "must_vanish": [
+        "m",
+        "q",
+        "o"
+      ]
+    },
+    {
+      "match": "\\b@SAME:m@\\b(?! = |;)",
+      "replace": "({same:e})"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_table_id_search_as_for"
+  }
+}
