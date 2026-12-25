@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "parameter_aligned_in_place",
+  "description": "m2c's aligned copy of the first parameter (d = a & 1; s = a - d; then s used) as the parameter stepped in place (a -= d, later s read as a). KMC GCC 2.7.2, N64; a sample DMA cache lookup, 675 -> 610 alone, part of 675 -> 145 (report).",
+  "families": [
+    "parameter_aligned_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = (?P<a>@PARAM0@) & (?P<m>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<s>@IDENT@) = (?P=a) - (?P=d);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "a",
+              "d"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {a} & {m};\n{lead}{a} -= {d};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){s} = {a} - (?P<x>[A-Za-z_]\\w*);",
+          "replace": "{a} -= {x};",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])(?<!s32 )(?<!u32 )(?<!int ){s}\\b",
+          "replace": "{a}"
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "parameter_aligned_in_place"
+  }
+}
