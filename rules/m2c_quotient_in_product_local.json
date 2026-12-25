@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_quotient_in_product_local",
+  "description": "A quotient m2c names for itself and a product it names for itself, `q = a / b; if (c) { t = 1.0f - q; } else { t = q; } r = t * k;`, kept in the one local the source had, `r = a / b; .. r = t * k;`. Where the target divides into the same register the product is written to (`div.s $fv0, ..; .. mul.s $fv0, ..`), one local held both; two locals give two registers and a frame home more. Only when the product's local is not named between the two and the quotient not after. Case: a 222-instruction N64 full-screen fade drawer (ido-7.1-ncc or ido-5.3-ncc, -O2 -mips2 -G 0 -non_shared): 49 -> 8.",
+  "families": [
+    "m2c_quotient_in_product_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>temp_f\\w+) = (?P<e>[^;{}\\n]* / [^;{}\\n]*);(?=(?P<mid>\\n(?P=lead)if @PARENS@ \\{@BODY@\\}(?: else \\{@BODY@\\})?\\n)(?P=lead)(?P<r>(?:var|temp)_f\\w+|sp[0-9A-F]+) = [^;{}\\n]* \\* [^;{}\\n]*;(?![\\s\\S]*\\b(?P=q)\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{r}"
+          }
+        },
+        {
+          "asm_matches": "^div\\.s (?P<f>\\$f\\w+), (?:(?!^jal )[\\s\\S])*?^mul\\.s (?P=f), "
+        }
+      ],
+      "replace": "{lead}{r} = {e};",
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q"
+      ]
+    },
+    {
+      "match": "(?<!f32 )(?<!s32 )(?<!u32 )\\b(?P<u>@SAME:q@)\\b",
+      "replace": "{same:r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_quotient_in_product_local"
+  }
+}
