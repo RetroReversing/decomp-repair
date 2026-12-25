@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cpp_virtual_call_object_read_in_place",
-  "description": "An object pointer read from a member into a local only to make one virtual call on it, `o = (u8 *) M2C_FIELD(p, M2C_UNK **, K); ((__Virtual_V *) o)->vN(x);` (what cpp_vtable_slot_calls_as_virtual leaves), called through the member itself, `((__Virtual_V *) M2C_FIELD(p, M2C_UNK **, K))->vN(x);`. The local's home goes, and the object and its table take the same registers here as at the function's other virtual calls. For NCC profiles only. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 240 -> 134.",
+  "description": "An object pointer read from a member into a local only to make one virtual call on it, `o = (u8 *) M2C_FIELD(p, M2C_UNK **, K); ((__Virtual_V *) o)->vN(x);` (what cpp_vtable_slot_calls_as_virtual leaves), called through the member itself, `((__Virtual_V *) M2C_FIELD(p, M2C_UNK **, K))->vN(x);`. So is an object a call returned, `o = (u8 *) f(x); ((__Virtual_V *) o)->vN(y);`. The local's home goes, and the object and its table take the same registers here as at the function's other virtual calls. For NCC profiles only. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 240 -> 134. And a 470-instruction N64 stage update (the same profile), the object a call's result: 48 -> 33.",
   "families": [
     "cpp_virtual_call_object_read_in_place"
   ],
@@ -11,7 +11,7 @@
   "order": 99,
   "sites": [
     {
-      "match": "^[ \\t]*(?P<o>\\w+) = (?:\\(u8 \\*\\) )?(?P<e>M2C_FIELD\\(\\w+, \\w+ \\*\\*, \\w+\\));[ \\t]*\\n(?P<i>[ \\t]*)\\(\\((?P<c>__Virtual\\w*) \\*\\) (?P=o)\\)->(?P<z>v[0-9A-F]+\\([^;\\n]*\\);)",
+      "match": "^[ \\t]*(?P<o>\\w+) = (?:\\(u8 \\*\\) )?(?P<e>M2C_FIELD\\(\\w+, \\w+ \\*\\*, \\w+\\)|(?!M2C_|sizeof\\b)@IDENT@@PARENS@);[ \\t]*\\n(?P<i>[ \\t]*)\\(\\((?P<c>__Virtual\\w*) \\*\\) (?P=o)\\)->(?P<z>v[0-9A-F]+\\([^;\\n]*\\);)",
       "where": [
         {
           "never_read_after": "o"

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_record_walk_byte_bound_goto_search_for_break",
+  "description": "m2c's search through an array of records inside a structure, counted in bytes: `x = 0; p = b; loop: x += S; if (T(p)) { FOUND } else { p += S; if (x != E) goto loop; }`, written `for (x = 0; x < E / S; x++) { p = b + x * S; if (T(p)) { FOUND break; } }`. IDO replaces the counter of `for (k = 0; k < 8; k++)` over `&s->parts[k]` by the byte offset and tests it against the array's size, so a bound that is a multiple of the step is the count. Case: a 470-instruction N64 stage update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 557 -> 337.",
+  "families": [
+    "m2c_record_walk_byte_bound_goto_search_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<n>\\w+) = 0;[ \\t]*\\n[ \\t]*(?P<p>\\w+) = (?P<b>\\w+);[ \\t]*\\n(?P<l>\\w+):[ \\t]*\\n(?P<pre>(?:[ \\t]*(?!(?P=n)\\b)[^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P=n) \\+= (?P<sz>\\w+);[ \\t]*\\n(?P<i1>[ \\t]*)if \\((?P<test>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<found>(?:(?!\\b(?:goto|break|continue|return)\\b|[{}])[\\s\\S])*?\\n)(?P<i2>[ \\t]*)(?P<last>[^;{}\\n]+;)[ \\t]*\\n(?P=i1)\\} else \\{[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P=sz);[ \\t]*\\n[ \\t]*if \\((?P=n) != (?P<end>0x[0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=l);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "number_holds": "end % sz == 0 && end > sz"
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "replace": "{i0}for ({n} = 0; {n} < {=end / sz}; {n}++) {\n{i0}    {p} = {b} + {n} * {sz};\n{pre}{i0}    if ({test}) {\n{found}{i2}{last}\n{i2}break;\n{i0}    }\n{i0}}\n",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_record_walk_byte_bound_goto_search_for_break"
+  }
+}
