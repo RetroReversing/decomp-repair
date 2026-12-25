@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "goto_step_before_test_cursor_walk",
+  "description": "m2c's goto walk of a pointer array that takes the bound test into a temp, steps the counter, then reads and steps a void ** cursor by 4 (16 bytes in C): test the counter in the if, read with *cur++ (one element), step the counter inside. SN GCC 2.8.1, N64; a 128-instruction turn handler.",
+  "families": ["goto_step_before_test_cursor_walk"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<i>@IDENT@) < (?P<n>@IDENT@);[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*if \\((?P=t) != 0\\) \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<p>@IDENT@) = \\*(?P<c>@IDENT@);[ \\t]*\\n[ \\t]*(?P=c) \\+= 4;",
+      "where": [
+        {"declared_as": {"group": "c", "type": "void \\*\\*"}}
+      ],
+      "replace": "{lead}if ({i} < {n}) {\n{in}{p} = *{c}++;\n{in}{i} += 1;",
+      "must_vanish": ["t"]
+    }
+  ],
+  "children": {"all": "goto_step_before_test_cursor_walk"}
+}

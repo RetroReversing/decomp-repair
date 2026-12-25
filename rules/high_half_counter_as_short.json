@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "high_half_counter_as_short",
+  "description": "A call argument m2c wrote as a counter kept in the high half (v = 0x5F0000; f(v >> 16); v += 0xA0000): the source stepped a plain int and passed it as (s16). SN GCC 2.8.1, N64; a text screen, 350 -> 0 with the other merged rules (report).",
+  "families": ["high_half_counter_as_short"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0x(?P<k>[0-9A-Fa-f]{1,4})0000;",
+      "where": [{"declared_as": {"group": "v", "type": "s32|int|long"}}],
+      "replace": "{lead}{v} = 0x{k};",
+      "substitute": [
+        {"region": "body", "match": "(?<![\\w.>]){v} >> (?:16|0x10)\\b", "replace": "(s16) {v}"},
+        {"region": "body", "match": "(?<![\\w.>]){v} \\+= 0x(?P<s>[0-9A-Fa-f]{1,4})0000;", "replace": "{v} += 0x{s};"},
+        {"region": "body", "match": "(?<![\\w.>]){v} = 0x(?P<j>[0-9A-Fa-f]{1,4})0000;", "replace": "{v} = 0x{j};", "optional": true},
+        {"region": "body", "match": "(?<=, ){v}(?=, |\\);)", "replace": "(s16) {v}", "optional": true}
+      ]
+    }
+  ],
+  "children": {"all": "high_half_counter_as_short"}
+}
