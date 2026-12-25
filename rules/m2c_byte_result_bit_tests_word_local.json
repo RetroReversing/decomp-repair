@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_result_bit_tests_word_local",
+  "description": "A `u8` callee's result that m2c keeps in a `u8` local and tests bit by bit, `t = f(); if (t & 1) { .. }`, where the target tests `$v0` itself right after the call (`jal f; nop; andi $t7, $v0, 0x1`) and never masks it with 0xFF: this file saw a prototype, or none, that returns int, and the local is a word. The prototype and the local change together: from 470 the prototype alone leaves 210 and the local alone 395. Unlike stored_whole_result_word_return it needs no whole-word store, and it retypes the local too. Case: a 111-instruction N64 controller set-up (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), last step from m2c's untouched draft: 470 -> 0 after m2c_unrolled_bit_flag_records_for and m2c_record_cursors_goto_column_nested_for.",
+  "families": [
+    "m2c_byte_result_bit_tests_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)u8[ \\t]+(?P<f>@IDENT@)[ \\t]*(?P<a>\\([^;{}()]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\nandi \\$\\w+, \\$v0, (?!0xFF$)0x[0-9A-F]+$"
+        }
+      ],
+      "required": true,
+      "replace": "{lead}s32 {f}{a}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)u8 (?P<t>@IDENT@);(?=[\\s\\S]*^[ \\t]*(?P=t) = @SAME:f@\\([^;\\n]*\\);)(?![\\s\\S]*\\b(?P=t) (?:[-+*/|&^%]=|<<=|>>=|= (?!@SAME:f@\\()))(?![\\s\\S]*(?:&(?P=t)\\b|\\b(?P=t)(?:\\+\\+|--)))",
+      "required": true,
+      "replace": "{l}s32 {t};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_result_bit_tests_word_local",
+    "require_all_sites": true
+  }
+}
