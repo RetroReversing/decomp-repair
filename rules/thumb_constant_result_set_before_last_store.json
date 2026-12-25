@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_result_set_before_last_store",
+  "description": "A function that returns constants, `p->state = 0; return 3;` in its arms and `return -1;` at its end, written with one result local and one exit: the arm sets the result, then stores (`ret = 3; p->state = 0; goto out;`). The target has the result's constant between the stored constant and its store (`movs r3, #0; movs r0, #3; str r3, [r2, #0x54]; pop`): GCC 2.96's second scheduler breaks that tie by the order of the instructions, and only a result shared by every exit is still set ahead of the store there. In a single arm (`ret = 3; p->state = 0; return ret;`) the copy to r0 follows the store and nothing changes. A GBA menu page of 226 instructions, camelot-gcc at -O1 with -O2's passes and -freorder-blocks: 120 -> 0, and its copy at another address; GCC 3.0 -O2 is exact with either form.",
+  "families": [
+    "thumb_constant_result_set_before_last_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "required": true,
+      "match": "(?P<pre>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<store>[^\\s;{}=][^;{}=()]*(?:->|\\.|\\])[^;{}=()]*[ \\t]=[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;)\\s*\\breturn[ \\t]+(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;(?!\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<v>r[0-7]), #[^\\n]*\\nmovs r0, #[^\\n]*\\nstr[bh]? (?P=v), \\[[^\\n]*\\n(?:pop|b|add sp)\\b"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b__ret\\b|\\b__out\\b|\\breturn\\b(?![ \\t]+-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;)"
+          }
+        }
+      ],
+      "declare": "s32 __ret;",
+      "replace": "{pre}{lead}__ret = {k};\n{lead}{store}\n{lead}goto __out;"
+    },
+    {
+      "match": "\\breturn[ \\t]+(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;(?!\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<v>r[0-7]), #[^\\n]*\\nmovs r0, #[^\\n]*\\nstr[bh]? (?P=v), \\[[^\\n]*\\n(?:pop|b|add sp)\\b"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b__ret\\b|\\b__out\\b|\\breturn\\b(?![ \\t]+-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;)"
+          }
+        }
+      ],
+      "declare": "s32 __ret;",
+      "replace": "{ __ret = {k}; goto __out; }"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<v>r[0-7]), #[^\\n]*\\nmovs r0, #[^\\n]*\\nstr[bh]? (?P=v), \\[[^\\n]*\\n(?:pop|b|add sp)\\b"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b__ret\\b|\\b__out\\b|\\breturn\\b(?![ \\t]+-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;)"
+          }
+        }
+      ],
+      "declare": "s32 __ret;",
+      "replace": "{lead}__ret = {k};\n__out:\n{lead}return __ret;"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_result_set_before_last_store"
+  }
+}
