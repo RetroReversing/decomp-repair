@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "flag_result_nested_returns",
+  "description": "`r = 0; if (A) { if (B) { r = x < y; } } return r;` written as returns, `if (A) { if ((B) && (x < y)) { return 1; } return 0; } return 0;`. With the result in a local, the local is a global pseudo that loses `$v0` to the block's compare temporary and is copied to `$v0` at the end (`move $v0, $a1`). As returns, GCC sets the return register itself: the inner `return 0` is set above B's test, so `$v0` is taken across it, B's `slt` goes to `$v1` and its operand one register on, and the last compare is written straight into `$v0`; the outer `return 0` fills the first branch's delay slot and the inner one is dropped as redundant (target: `bne; move $v0, $zero; ...; slt $v1; bnez $v1; nop; addiu $v0; slt $v0; jr $ra`). SN GCC 2.7.2 -G0 -mips3 -O1, a 15-instruction range predicate: 235 -> 0. With no inner `return 0` the zero is set above A's test instead (125); `if (!A) return 0;` first gives `beq; j` (560).",
+  "families": [
+    "flag_result_nested_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n[ \\t]*if\\s*\\((?P<a>[^;{}\\n]+)\\)\\s*\\{\\s*\\n[ \\t]*if\\s*\\((?P<b>[^;{}\\n]+)\\)\\s*\\{\\s*\\n[ \\t]*(?P<v2>@IDENT@)\\s*=\\s*(?P<c>[^;{}\\n=]*[<>][^;{}\\n=]*);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*return\\s+(?P<v3>@IDENT@)\\s*;",
+      "replace": "{lead}if ({a}) {\n{lead}    if (({b}) && ({c:strip})) {\n{lead}        return 1;\n{lead}    }\n{lead}    return 0;\n{lead}}\n{lead}return 0;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v",
+            "of": [
+              "v2"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "v",
+            "of": [
+              "v3"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_result_nested_returns"
+  }
+}
