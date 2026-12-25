@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_record_stores_before_counter_store",
+  "description": "Two members of a record stored and then a word counter counted up (`o->a = x; o->b = y; ... G->n++;`), where the target stores both members between the counter's add and its store (`adds r3, #1; strh r6, [r4]; strh r5, [r4, #2]; str r3, [r2]`) and ours stores the counter first. GCC 3.0 makes the counter's store depend on the record's; GCC 2.96 sees types that cannot alias and its second scheduler lets the longer chain finish first. The members and the counter's store written volatile, its load left plain (`*(volatile s32 *)&G->n = G->n + 1;`), keep the three stores in order and leave the load free to move above them; neither `-fno-strict-aliasing` nor a volatile `G->n++` closed the row. A lever for judging 3.0 code under 2.96, not the original's C. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse, a 115-instruction row of sprites whose typed C is exact under a scratch GCC 3.0 with the same flags: 120 -> 0, after thumb_loop_limit_step_constant_local and thumb_member_literal_stores_one_record.",
+  "families": [
+    "thumb_record_stores_before_counter_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<va>[^;{}=]+);(?P<g1>\\s*)(?P=p)->(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<vb>[^;{}=]+);(?P<mid>\\s*(?:(?P=p)->@IDENT@[ \\t]*=[ \\t]*[^;{}=()]+;\\s*)?)(?P<g>@IDENT@)->(?P<n>@IDENT@)[ \\t]*(?:\\+\\+|\\+=[ \\t]*1)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<c>r[0-7]), #(?:0x0?)?1\\nstr[bh] r[0-7], \\[(?P<rp>r[0-7])[^\\n]*\\nstr[bh] r[0-7], \\[(?P=rp)[^\\n]*\\nstr (?P=c), \\["
+        }
+      ],
+      "replace": "{lead}*(volatile __typeof__({p}->{a}) *)&{p}->{a} = {va};{g1}*(volatile __typeof__({p}->{b}) *)&{p}->{b} = {vb};{mid}*(volatile __typeof__({g}->{n}) *)&{g}->{n} = {g}->{n} + 1;"
+    }
+  ],
+  "children": {
+    "all": "thumb_record_stores_before_counter_store",
+    "each": {
+      "family": "thumb_record_stores_before_counter_store",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

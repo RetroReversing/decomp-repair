@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_limit_step_constant_local",
+  "description": "A loop limit held in a register and read twice, in a test and in the clamp under it (`if (i > lim) { i = lim - 8; ... }`), where the target keeps the limit in a low register (`cmp r5, r7; ble; adds r5, r7, #0; subs r5, #8`) and ours has it in a high one (`mov r5, ip`), with another long-lived value in the low register. GCC 2.96's `*thumb_addsi3` has a stack pointer alternative that takes a small negative constant (GCC 3.0's cost dump lists no such class), so `lim - 8` makes STACK_REG the limit's preferred class; none is free and the next choice starts at ip. With the constant in a local set at the function's head (`s32 step = -8; ... i = lim + step;`) the add is of two registers and the limit prefers LO_REGS. The local is the last to be allocated: when every register is taken it gets none and reload writes the constant back, so no code is left of it. A lever for judging 3.0 code under 2.96, not the original's C. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse, a 115-instruction row of sprites whose typed C is exact under a scratch GCC 3.0 with the same flags: 3750 -> 840 by it alone, then 120 with thumb_member_literal_stores_one_record and 0 with thumb_record_stores_before_counter_store.",
+  "families": [
+    "thumb_loop_limit_step_constant_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*(?P<op>>=?|<=?)[ \\t]*(?P<l>@IDENT@)[ \\t]*\\)[ \\t]*\\{(?P<mid>\\s*(?:@IDENT@[ \\t]*=[ \\t]*[^;{}()]*;\\s*)?)(?P=i)[ \\t]*=[ \\t]*(?P=l)[ \\t]*-[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_type": {
+            "group": "l",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^cmp (?P<ri>r[0-7]), (?P<rl>r[0-7])\\nb\\w+ [^\\n]*\\n(?:(?!b|cmp)[^\\n]*\\n)?adds? (?P=ri), (?P=rl), #0(?:x0)?\\n(?:(?!b|cmp)[^\\n]*\\n)?(?:(?!b|cmp)[^\\n]*\\n)?subs? (?P=ri), "
+        }
+      ],
+      "declare": "s32 __step_{l} = -{k};",
+      "replace": "{lead}if ({i} {op} {l}) {{mid}{i} = {l} + __step_{l};"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_limit_step_constant_local",
+    "each": {
+      "family": "thumb_loop_limit_step_constant_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
