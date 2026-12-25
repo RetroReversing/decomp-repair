@@ -40,6 +40,8 @@ pub const MAX_WHERE: usize = 4;
 pub const MAX_SUBSTITUTE: usize = 4;
 pub const MAX_CHILDREN: usize = 24;
 pub const MAX_EACH: usize = 16;
+/// `children.nested`: how often a rule may run on its own child. A site nested five deep in others of its rule is rare.
+pub const MAX_PASSES: usize = 6;
 const OPERANDS: [&str; 4] = ["arg0", "arg1", "arg2", "arg3"];
 /// Sorted, as Python's `sorted(KEYS)` lists them in the sentence about unknown keys.
 const KEYS: [&str; 11] = [
@@ -546,7 +548,7 @@ fn same_names(site: &Json) -> Vec<String> {
     // the guards that read it: a regex on the listing or the body, and arithmetic
     for guard in site.get("where").and_then(Json::as_array).unwrap_or(&[]) {
         let body = |key: &str| guard.get(key).and_then(|g| g.get("has").or_else(|| g.get("lacks")));
-        for value in [guard.get("asm_matches"), guard.get("number_holds"), guard.get("holds"), body("body_before"), body("body_through")] {
+        for value in [guard.get("asm_matches"), guard.get("number_holds"), guard.get("holds"), body("body_before"), body("body_through"), body("body_around")] {
             let text = chars(value.and_then(Json::as_str).unwrap_or(""));
             for m in crate::modules::pattern_repairs::re(rules::SAME_TEXT).find_all(&text) {
                 out.push(text[m[2].unwrap()..m[3].unwrap()].iter().collect());
@@ -731,6 +733,13 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         return Some(if group_known(group, compiled) { vec![] } else { vec!["\"never_read_after\" names a group of the pattern: a local not read again before its next assignment".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["set_before_next_read"]) {
+        let group = guard.get("set_before_next_read").unwrap();
+        if !hashable(group) {
+            return None;
+        }
+        return Some(if group_known(group, compiled) { vec![] } else { vec!["\"set_before_next_read\" names a group of the pattern: a local assigned before it is read again, after the site and round the loops it stands in".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_compares"]) {
         let spec = guard.get("group_compares").unwrap();
         let fine = matches!(spec, Json::Object(_))
@@ -822,7 +831,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let good = matches!(spec, Json::Object(_)) && keys(spec) == parts && parts.iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)));
         return Some(if good { vec![] } else { vec!["\"member_offset\" is {\"record\": g, \"member\": g, \"from\": g, \"offset\": g} with groups the pattern has: a record type, its member and two integer literals, and optionally \"type\": g, the type of the read".to_string()] });
     }
-    for key in ["body_before", "body_through"] {
+    for key in ["body_before", "body_through", "body_around"] {
         if matches!(guard, Json::Object(_)) && k == BTreeSet::from([key]) {
             let spec = guard.get(key).unwrap();
             let pattern = match keys(spec).into_iter().collect::<Vec<_>>()[..] {
@@ -893,10 +902,20 @@ const PREPEND_SHAPE: &str = "\"prepend_unless_declared\" is {\"pattern\": regex,
 fn children_problems(children: Option<&Json>, families: &[&str]) -> Vec<String> {
     let shape = vec!["\"children\" is {\"all\": family, \"each\": {...}}".to_string()];
     let Some(children @ Json::Object(members)) = children else { return shape };
-    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "cross", "each", "require_all_sites"])) {
+    if members.is_empty() || !keys(children).is_subset(&BTreeSet::from(["all", "cross", "each", "nested", "require_all_sites"])) {
         return shape;
     }
     let mut out = vec![];
+    if let Some(nested) = children.get("nested") {
+        let passes = nested.get("passes").and_then(|m| if let Json::Int(m) = m { Some(*m) } else { None });
+        let ok = matches!(nested, Json::Object(_))
+            && keys(nested) == BTreeSet::from(["family", "passes"])
+            && nested.get("family").and_then(Json::as_str).is_some_and(|s| families.contains(&s))
+            && passes.is_some_and(|m| (2..=MAX_PASSES as i64).contains(&m));
+        if !ok || children.get("all").is_none() {
+            out.push(format!("\"children.nested\" is {{\"family\": one of \"families\", \"passes\": 2 to {MAX_PASSES}}}, beside \"children.all\": that child with the rule run on it again, for sites that stand inside one another"));
+        }
+    }
     if children.get("require_all_sites").is_some_and(|v| !matches!(v, Json::Bool(_))) {
         out.push("\"children.require_all_sites\" is true or false".into());
     }
@@ -961,6 +980,8 @@ pub struct Rule {
     /// there is a prototype to prepend.
     pub needs: Vec<String>,
     pub spec: RuleSpec,
+    /// `children.nested`: (family, passes). The `all` child with the rule run on it again, up to `passes` runs in all.
+    pub nested: Option<(String, usize)>,
     /// The file it came from.
     pub path: String,
 }
@@ -974,11 +995,36 @@ impl Rule {
     /// `[(family, source)]` for one function: what `variants` of a module returns.
     pub fn apply(&self, source: &str, name: &str, asm: &str, header: &str) -> Vec<(String, String)> {
         let c = |s: &str| s.chars().collect::<Vec<char>>();
-        rules::apply(&self.spec, &c(source), &c(name), &c(asm), &c(header))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(family, text)| (family, text.into_iter().collect()))
-            .collect()
+        let once = |source: &str| -> Vec<(String, String)> {
+            rules::apply(&self.spec, &c(source), &c(name), &c(asm), &c(header))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(family, text)| (family, text.into_iter().collect()))
+                .collect()
+        };
+        let mut out = once(source);
+        // `children.nested`: a site never takes text an earlier one took, so a site inside another's text (a loop in a
+        // loop the rule rewrote) waits for the next run. One more child holds every run's edits, when a later run added any.
+        if let Some((family, passes)) = &self.nested {
+            let all: String = self.spec.all_family.iter().collect();
+            let whole = |made: Vec<(String, String)>| made.into_iter().find(|child| child.0 == all).map(|child| child.1);
+            if let Some(mut child) = whole(out.clone()) {
+                let mut deeper = false;
+                for _ in 1..*passes {
+                    match whole(once(&child)) {
+                        Some(next) if next != child => {
+                            child = next;
+                            deeper = true;
+                        }
+                        _ => break,
+                    }
+                }
+                if deeper {
+                    out.push((family.clone(), child));
+                }
+            }
+        }
+        out
     }
 }
 
@@ -1071,6 +1117,9 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), unread: true, ..Guard::default() };
                     }
+                    if let Some(group) = g.get("set_before_next_read").and_then(Json::as_str) {
+                        return Guard { group: group.to_string(), unread_round: true, ..Guard::default() };
+                    }
                     if let Some(spec) = g.get("group_compares") {
                         let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         let (compare, apart) = match name("op").as_str() {
@@ -1087,10 +1136,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { group: text("group"), declared: Some(text("type")), ..Guard::default() };
                     }
-                    if let Some((spec, through)) = g.get("body_before").map(|s| (s, false)).or_else(|| g.get("body_through").map(|s| (s, true))) {
+                    let around = g.get("body_around").is_some();
+                    if let Some((spec, through)) = g.get("body_before").or(g.get("body_around")).map(|s| (s, false)).or_else(|| g.get("body_through").map(|s| (s, true))) {
                         let side = |key: &str| spec.get(key).and_then(Json::as_str).map(str::to_string);
                         let lacks = side("lacks").is_some();
-                        let near = side("has").or_else(|| side("lacks")).map(|pattern| BodyGuard { pattern, through, lacks });
+                        let near = side("has").or_else(|| side("lacks")).map(|pattern| BodyGuard { pattern, through, around, lacks });
                         return Guard { near, ..Guard::default() };
                     }
                     if let Some(spec) = g.get("member_declared_as") {
@@ -1205,8 +1255,24 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         )),
         _ => None,
     };
+    // `children.nested`: the sites stand inside one another, so each lets the matches inside an untaken one be tried
+    let mut spec_sites = spec_sites;
+    if rule.get("children").is_some_and(|c| c.get("nested").is_some()) {
+        for site in &mut spec_sites {
+            site.guards.push(Guard { gives_way: true, ..Guard::default() });
+        }
+    }
     let mut needs = vec!["source".to_string(), "name".to_string()];
-    if !gate.is_empty() || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
+    // (`address(name)` reads the listing too: in a guard's arithmetic or in what a site writes)
+    let addresses = |text: &str| text.contains("address(");
+    let asks_address = spec_sites.iter().any(|s| {
+        addresses(&s.template.iter().collect::<String>())
+            || s.declare.as_ref().is_some_and(|t| addresses(&t.iter().collect::<String>()))
+            || s.declare_above.as_ref().is_some_and(|t| addresses(&t.iter().collect::<String>()))
+            || s.substitute.iter().any(|e| addresses(&e.template.iter().collect::<String>()))
+            || s.guards.iter().any(|g| g.number.as_deref().is_some_and(addresses) || g.holds.as_deref().is_some_and(addresses))
+    });
+    if !gate.is_empty() || asks_address || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
         needs.push("asm".into());
     }
     if prepend.is_some() || spec_sites.iter().any(|s| s.row_table.is_some() || s.declare_above.is_some()) {
@@ -1237,6 +1303,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             all_family: chars(children.get("all").and_then(Json::as_str).unwrap_or("")),
             each,
         },
+        nested: children.get("nested").map(|n| (n.get("family").and_then(Json::as_str).unwrap_or("").to_string(), count(n.get("passes"), MAX_PASSES))),
         path: path.to_string(),
     })
 }

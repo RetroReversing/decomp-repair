@@ -50,6 +50,14 @@
 //! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
 //! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
 //! and `{"inside_loop": false}`, a site outside every loop.
+//! Also: the guard `{"set_before_next_read": group}`, `never_read_after` for a site in a loop: the local is assigned
+//! before it is read after the site and on the way round every loop around it (`set_before_next_read`).
+//! Also: the guard `{"body_around": {"has" | "lacks": regex}}`, `body_before` on all of the body but the site itself.
+//! Also: `address(name)` in arithmetic, where the symbol a group names lies, read from the words of the target's listing
+//! (`symbol_address`): `D_{=address(sym):08X}` is the address name of a symbol the draft knows by another.
+//! And `"children": {"nested": {"family", "passes"}}`: the `all` child with the rule run on it again, for sites that stand
+//! inside one another's text (`Rule::apply` in `rule_files.rs`); in such a rule a match that is not taken does not hide
+//! the matches that start inside it.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -268,6 +276,12 @@ pub struct Guard {
     pub unlooped: bool,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
+    /// `set_before_next_read`: `never_read_after`, and round every loop the site stands in (`set_before_next_read`).
+    pub unread_round: bool,
+    /// Not a guard a rule writes: every site of a rule with `children.nested` carries it. It always holds, and a match of
+    /// such a site that is not taken (a guard refused it, or other text was in the way) does not hide the matches that
+    /// start inside it: an outer loop the rule leaves alone still lets it take the loops in it.
+    pub gives_way: bool,
     /// `symbol_at`, beside `asm_matches`: (the site group naming a `D_XXXXXXXX` symbol, the asm group naming the base
     /// symbol, the asm group holding the offset). Only a match whose base plus offset is the symbol's address counts.
     pub symbol_at: Option<(String, String, String)>,
@@ -280,12 +294,15 @@ pub struct Guard {
     pub every_call: bool,
 }
 
-/// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
+/// `body_before` (the function's body up to the site), `body_through` (up to the site's end) or `body_around` (all of it
+/// but the site, as when another statement must set the local the site takes for itself): whether a pattern,
 /// with `{group}` for the site's text as in `asm_matches`, is found there.
 #[derive(Clone, Debug)]
 pub struct BodyGuard {
     pub pattern: String,
     pub through: bool,
+    /// `body_around`: all of the body, the site's own text left out.
+    pub around: bool,
     /// `lacks`: the pattern must not be found, and what earlier sites of the rule took is not looked at.
     pub lacks: bool,
 }
@@ -448,6 +465,50 @@ pub fn same_as_ones(text: &[char]) -> Text {
 fn same_value(name: &str, bound: &[(String, Text)]) -> Option<Option<String>> {
     let asked = name.strip_prefix("same:")?;
     Some(bound.iter().find(|(n, _)| n == asked).map(|(_, v)| v.iter().collect()))
+}
+
+/// `address(name)` in arithmetic (`int_expr` asks for `address:name`): where the symbol lies that `text(name)` names.
+/// Any other name is `text`'s own.
+fn or_address(asm: &[char], n: &str, text: impl Fn(&str) -> Option<String>) -> Option<String> {
+    match n.strip_prefix("address:") {
+        Some(group) => symbol_address(asm, text(group)?.trim()).map(|at| at.to_string()),
+        None => text(n),
+    }
+}
+
+/// Where `symbol` lies, as the target says it. A `D_XXXXXXXX` name is its own address. Any other name is read from the
+/// words in splat's `/* offset address word */` prefix: the `lui` of its `%hi(symbol)` and an instruction with its
+/// `%lo(symbol)` hold the two halves, the low one signed. None when the listing has no such pair with words (a symbol
+/// reached through `$gp`, a listing without the prefix), or when two pairs disagree.
+pub fn symbol_address(asm: &[char], symbol: &str) -> Option<i64> {
+    if symbol.is_empty() || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return None;
+    }
+    if let Some(digits) = symbol.strip_prefix("D_").filter(|d| d.len() == 8) {
+        if let Ok(at) = i64::from_str_radix(digits, 16) {
+            return Some(at);
+        }
+    }
+    let text: String = asm.iter().collect();
+    let (mut high, mut low): (Option<i64>, Option<i64>) = (None, None);
+    for line in text.lines() {
+        let Some((prefix, code)) = line.rsplit_once("*/") else { continue };
+        let half = [("%hi(", true), ("%lo(", false)].into_iter().find_map(|(mark, upper)| {
+            let rest = code.split(mark).nth(1)?;
+            (rest.strip_prefix(symbol)?.starts_with(')')).then_some(upper)
+        });
+        let Some(upper) = half else { continue };
+        let word = prefix.split_whitespace().last().filter(|w| w.len() == 8).and_then(|w| i64::from_str_radix(w, 16).ok())?;
+        let value = word & 0xFFFF;
+        let slot = if upper { &mut high } else { &mut low };
+        // (the low half is signed: `addiu`, a load's or a store's offset)
+        let value = if upper { value << 16 } else { value - ((value & 0x8000) << 1) };
+        if slot.is_some_and(|seen| seen != value) {
+            return None;
+        }
+        *slot = Some(value);
+    }
+    Some(high? + low?)
 }
 
 /// `{type_of:name}` in `replace` or `declare`: what the named group of a `declared_as` or `member_declared_as` type read.
@@ -1105,9 +1166,19 @@ fn unnamed_before_in_loops(clean: &[char], opening: usize, from: usize, word: &R
 
 /// The straight-line half of `never_read_after`: what follows `from` sets `name` before it reads it.
 fn set_before_read(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    set_before_read_on(clean, opening, end, from, name, false)
+}
+
+/// A label: where a `goto` lands.
+const LABEL: &str = r"^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)";
+
+/// `set_before_read`, and with `wide` what `set_before_next_read` adds: a declaration of the name in a block is another
+/// variable from there on, so it counts as a store, and a `goto` or a label does not refuse, since that guard follows
+/// every label itself.
+fn set_before_read_on(clean: &[char], opening: usize, end: usize, from: usize, name: &[char], wide: bool) -> bool {
     let end = end.min(clean.len());
     let rest = &clean[from..end];
-    if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+    if !wide && re_m(&format!(r"\bgoto\b|{LABEL}")).search(rest, 0).is_some() {
         return false;
     }
     let n: String = escape(name).iter().collect();
@@ -1135,7 +1206,16 @@ fn set_before_read(clean: &[char], opening: usize, end: usize, from: usize, name
                 // clause runs whatever its test says, when the loop itself starts a statement.
                 let before = strip(&clean[opening..from + a]);
                 let starts = matches!(before.last(), Some(';' | '{' | '}')) || re(r"[;{}]\s*for\s*\($").search(&before[before.len().saturating_sub(40)..], 0).is_some();
-                if store && starts {
+                // a statement right after a label starts one too
+                let starts = starts || wide && (before.last() == Some(&':') || re(r":\s*for\s*\($").search(&before[before.len().saturating_sub(40)..], 0).is_some());
+                // `s32 j;` at the head of a block: what is read from here to the block's end is that local
+                let declared = wide
+                    && matches!(after.first(), Some(';' | '=' | ','))
+                    && after.get(1) != Some(&'=')
+                    && re(r"[;{}]\s*(?!(?:return|goto|case|else|do|sizeof)\b)[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*[\s*]+$").search(&clean[(from + a).saturating_sub(80).max(opening)..from + a], 0).is_some();
+                if declared {
+                    assigned = assigned.or(Some(depth));
+                } else if store && starts {
                     let value = rest[b..].split(|&c| c == ';').next().unwrap_or(&[]);
                     if assigned.is_none() {
                         if super::rx(&[&cs(&format!(r"(?<![\w.]){n}(?!\w)"))], 0).search(value, 0).is_some() {
@@ -1150,6 +1230,51 @@ fn set_before_read(clean: &[char], opening: usize, end: usize, from: usize, name
         }
     }
     true
+}
+
+/// `set_before_next_read`: whether, wherever control goes once the site `start..from` has run, the local `name` is
+/// assigned before it is read: in what follows the site, as `never_read_after` asks, and on the way round every loop the
+/// site stands in, from that loop's opening brace up to the site. A loop around the site whose header names the local
+/// refuses (its test or step would read what the site left). A `goto` lands on a label, so the same is asked from every
+/// label of the function on, and a label inside the site refuses. A declaration of the name in a block counts as a
+/// store: from there to the block's end it is another variable. So a
+/// site that is itself a loop starting by setting its counter can be given a counter of its own inside other loops, as
+/// long as every other loop on the same counter starts by setting it too.
+pub fn set_before_next_read(clean: &[char], opening: usize, end: usize, (start, from): (usize, usize), name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    if name.is_empty() || from > end || start > from || opening > start {
+        return false;
+    }
+    let n: String = escape(name).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let looped = re(r"(?:\bdo\s*|\b(?:for|while)\s*\(.*\)\s*)$");
+    let mut open: Vec<usize> = vec![];
+    for at in opening..start {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    for &brace in &open {
+        let first = clean[opening..brace].iter().rposition(|&c| c == '{' || c == '}').map_or(opening, |i| opening + i + 1);
+        let head = cs(clean[first..brace].iter().collect::<String>().trim_end());
+        let Some(found) = looped.search(&head, 0) else { continue };
+        if word.search(&head[found[0].unwrap()..], 0).is_some() || !set_before_read_on(clean, opening, start, brace + 1, name, true) {
+            return false;
+        }
+    }
+    // a `goto` goes to a label: from each one on, the same question, up to the site when the label stands before it (what
+    // follows the site is asked below, whether or not the way passes through it)
+    for label in finditer(&re_m(LABEL), clean, opening, end) {
+        let at = label[1].unwrap();
+        if start <= at && at < from || !set_before_read_on(clean, opening, if at < start { start } else { end }, at, name, true) {
+            return false;
+        }
+    }
+    set_before_read_on(clean, opening, end, from, name, true)
 }
 
 /// `never_written_through`: what a `const` on the pointer parameter `name` needs, read from the blanked body. The name is
@@ -1884,7 +2009,18 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         // around them (one unset read as each local it could have been).
         let alternatives = rule.sites.len() == 1 && rule.all_family.is_empty() && rule.cross.is_none();
         let read: &[char] = if site.literals { &code_text } else { &part.clean };
-        for mut hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, read, from, to)) {
+        let gives_way = site.guards.iter().any(|g| g.gives_way);
+        // (in order of their starts: a match taken makes those inside it overlap, so they are passed over as before)
+        let every_start = |from: usize, to: usize| {
+            let text = &read[..to.min(read.len())];
+            let (mut hits, mut at) = (vec![], from);
+            while let Some(hit) = pattern.search_from(text, at, false) {
+                at = hit[0].unwrap() + 1;
+                hits.push(hit);
+            }
+            hits
+        };
+        for mut hit in spans.iter().flat_map(|&(from, to)| if gives_way { every_start(from, to) } else { finditer(pattern, read, from, to) }) {
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
             // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
             // span and ran into it put both edits into one child, which no compiler took.
@@ -1919,6 +2055,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let mut captured: Vec<(String, Text)> = vec![];
             let mut types: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
+                if g.gives_way {
+                    return true;
+                }
                 if let Some(wanted) = &g.asm {
                     let Some(wanted) = fill_same(&cs(wanted), SAME_TEXT, &bound, true) else { return false };
                     let filled = fill_asm_slots(&wanted, |n| {
@@ -1929,12 +2068,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let fits = |m: &Vec<Option<usize>>| {
                         g.holds.as_ref().is_none_or(|condition| {
                             crate::int_expr::holds(condition, &|n: &str| {
-                                if let Some(value) = same_value(n, &bound) {
-                                    return value;
-                                }
-                                group_text(&code, m, &p.names, n)
-                                    .or_else(|| group_text(&code_text, &hit, names, n))
-                                    .map(|t| t.iter().collect())
+                                or_address(asm, n, |n| {
+                                    if let Some(value) = same_value(n, &bound) {
+                                        return value;
+                                    }
+                                    group_text(&code, m, &p.names, n)
+                                        .or_else(|| group_text(&code_text, &hit, names, n))
+                                        .map(|t| t.iter().collect())
+                                })
                             })
                         }) && g.symbol_at.as_ref().is_none_or(|(symbol, base, offset)| {
                             let symbol = strip(group_text(&code_text, &hit, names, symbol).unwrap_or(&[]));
@@ -1965,7 +2106,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 if let Some(condition) = &g.number {
-                    return crate::int_expr::holds(condition, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
+                    return crate::int_expr::holds(condition, &|n: &str| {
+                        or_address(asm, n, |n| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)))
+                    });
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
@@ -1983,7 +2126,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
-                    let mut body = slice(&part.clean, part.opening, if near.through { end } else { start }).to_vec();
+                    let mut body = slice(&part.clean, part.opening, if near.around { part.end } else if near.through { end } else { start }).to_vec();
+                    if near.around {
+                        for k in start.max(part.opening)..end.min(part.opening + body.len()) {
+                            if body[k - part.opening] != '\n' {
+                                body[k - part.opening] = ' ';
+                            }
+                        }
+                    }
                     if near.lacks {
                         for &(a, b) in &taken[..earlier] {
                             for k in a.max(part.opening)..b.min(part.opening + body.len()) {
@@ -1996,6 +2146,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return p.search(&body, 0).is_some() != near.lacks;
                 }
                 let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
+                if g.unread_round {
+                    return set_before_next_read(&part.clean, part.opening, part.end, (start, end), value);
+                }
                 if let Some(wanted) = &g.declared {
                     let read = if value.is_empty() { None } else { declared_like(&part.clean, (top, part.end), wanted, value) };
                     types.extend(read.iter().flatten().cloned());
@@ -2073,9 +2226,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             // (a type that did not take part would leave a declaration without one: no edit)
             let Some(template) = fill_types(&fill_captures(site_template, &captured), &types) else { continue };
             // (arithmetic on what a type read, as on a bit-field's mask, too)
-            let numbers = |n: &str| match types.iter().find(|(name, _)| name == n) {
-                Some((_, read)) => Some(read.iter().collect()),
-                None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
+            let numbers = |n: &str| {
+                or_address(asm, n, |n| match types.iter().find(|(name, _)| name == n) {
+                    Some((_, read)) => Some(read.iter().collect()),
+                    None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
+                })
             };
             let Some(template) = fill_computed(&template, &numbers) else { continue };
             // a line the site adds (`declare`, `declare_above`): what the target or a type lent, and arithmetic on it
