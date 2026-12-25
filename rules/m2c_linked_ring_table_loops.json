@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_linked_ring_table_loops",
+  "description": "m2c's cursor loops over a small ring of linked records (an element's address stored in a table of pointers, each element's next link, then four previous links IDO unrolled with the last one subscripted `base + (5 * 4)`) as three `for` loops on one counter that subscript the table: `t[i] = &e[i]; ..`, `t[i]->next = t[i + 1];`, `t[i]->next = t[0];`, `t[i]->prev = t[i - 1];`, `t[0]->prev = t[i - 1];`. One counter for all three is what gives IDO -O2 the target's frame and the constant 5 it keeps after the last loop.",
+  "families": [
+    "m2c_linked_ring_table_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<row>@IDENT@) = (?P<p>@IDENT@);\\s*(?P<n>@IDENT@) = 0;\\s*(?P<e>@IDENT@) = [^;=]*\\b(?P=p)\\b \\+ (?P<first>\\w+)\\)?;(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:@IDENT@:)?(?:\\s|[{}]|do\\b|while \\(0\\);)*[^;=]*\\b(?P=row)\\b[^;=]*\\b(?P<tab>\\d\\w*)\\)+ = (?P=e);(?:\\s|[{}]|do\\b|while \\(0\\);)*\\*(?P=e) = (?P<v0>[\\d.]+f);(?:\\s|[{}]|do\\b|while \\(0\\);)*[^;=]*\\b(?P=row)\\b[^;=]*\\b(?P=tab)[^;=]*\\b(?P<off>\\d\\w*)\\)+ = (?P<v1>[\\d.]+f);(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:(?P<s1>@IDENT@) = \\w+;\\s*)?(?:(?P<s2>@IDENT@) = \\w+;\\s*)?(?:(?P<s3>@IDENT@) = \\w+;\\s*)?(?P<call>@IDENT@)\\([^;=]*\\b(?P=row)\\b[^;=]*\\b(?P=tab)\\)+ \\+ (?P<arg>\\w+)\\)?(?P<extra>(?:, (?P=n))?)\\);(?:\\s|[{}]|do\\b|while \\(0\\);)*(?P=n) \\+= (?P<size>\\w+);\\s*(?P=row) \\+= 4;\\s*(?P=e) \\+= \\w+;(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:while|if) \\((?P=n) < (?P<end>\\w+)\\)\\s*(?:;|\\{(?:\\s|[{}]|do\\b|while \\(0\\);)*goto @IDENT@;\\s*\\}(?:\\s*while \\(0\\);\\s*\\})?|goto @IDENT@;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "number_holds": "size > 0 && end % size == 0"
+        }
+      ],
+      "replace": "{lead}for ({n} = 0; {n} < {=end / size}; {n}++) {\n{lead}    ((f32 **) ((s8 *) {p} + {tab}))[{n}] = (f32 *) ((s8 *) {p} + {n} * {size} + {first});\n{lead}    *((f32 **) ((s8 *) {p} + {tab}))[{n}] = {v0};\n{lead}    *(f32 *) ((s8 *) ((f32 **) ((s8 *) {p} + {tab}))[{n}] + {off}) = {v1};\n{lead}    {call}((f32 *) ((s8 *) ((f32 **) ((s8 *) {p} + {tab}))[{n}] + {arg}){extra});\n{lead}}",
+      "drop_unused": [
+        "row",
+        "e",
+        "s1",
+        "s2",
+        "s3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>@IDENT@) = 0;\\s*(?P<w>@IDENT@) = (?P<q>@SAME:p@);(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:@IDENT@:)?(?:\\s|[{}]|do\\b|while \\(0\\);)*(?P<t>@IDENT@) = [^;=]*\\b(?P=w)\\b[^;=]*\\b(?P<t1>\\d\\w*)\\)+;(?:\\s|[{}]|do\\b|while \\(0\\);)*(?P<c>@IDENT@) = [^;=]*\\b(?P=w)\\b[^;=]*\\b@SAME:tab@\\)+;(?:\\s|[{}]|do\\b|while \\(0\\);)*(?P=k) \\+= 1;\\s*(?P=w) \\+= 4;(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:void \\*\\w+;(?:\\s|[{}]|do\\b|while \\(0\\);)*\\w+ = (?P=c);(?:\\s|[{}]|do\\b|while \\(0\\);)*)?[^;=]*\\b(?P<link>\\d\\w*)\\)+ = (?P=t);(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:while|if) \\((?P=k) < (?P<last>\\w+)\\)\\s*(?:;|(?:\\s|[{}]|do\\b|while \\(0\\);)*goto @IDENT@;)(?:\\s|[{}]|do\\b|while \\(0\\);)*(?P<b>@IDENT@) = (?P=q) \\+ 4;(?:\\s|[{}]|do\\b|while \\(0\\);)*[^;=]*\\b(?P=w)\\b[^;=]*\\b@SAME:tab@[^;=]*\\b(?P=link)\\)+ = [^;=]*\\b(?P=q)\\b[^;=]*\\b@SAME:tab@\\)+;(?:\\s|[{}]|do\\b|while \\(0\\);)*(?:(?P<h>@IDENT@) = [^;=]*\\b(?P=b)\\b[^;=]*\\b@SAME:tab@\\)+;\\s*)?[^;=]*\\b(?P<back>\\d\\w*)\\)+ = [^;=]*\\b(?P=b)\\b[^;=]*\\b(?P<t0>\\d\\w*)\\)+;\\s*[^;=]*\\b(?P=b)\\b[^;=]*\\b(?P=t1)[^;=]*\\b(?P=back)\\)+ = [^;=]*\\b(?P=b)\\b[^;=]*\\b@SAME:tab@\\)+;\\s*[^;=]*\\b(?P=b)\\b[^;=]*\\b(?P<t2>\\d\\w*)[^;=]*\\b(?P=back)\\)+ = [^;=]*\\b(?P=b)\\b[^;=]*\\b(?P=t1)\\)+;\\s*[^;=]*\\b(?P=b)\\b[^;=]*\\b(?P<t3>\\d\\w*)[^;=]*\\b(?P=back)\\)+ = [^;=]*\\b(?P=b)\\b[^;=]*\\b(?P=t2)\\)+;\\s*[^;=]*\\b(?P=q)\\b[^;=]*\\b@SAME:tab@[^;=]*\\b(?P=back)\\)+ = [^;=]*\\b(?P=q)\\b \\+ \\((?P<count>\\w+) \\* 4\\)[^;=]*\\b(?P=t0)\\)+;",
+      "where": [
+        {
+          "number_holds": "t1 == t0 + 8 && t2 == t0 + 12 && t3 == t0 + 16 && last == 4 && count == 5"
+        }
+      ],
+      "replace": "{lead}for ({same:n} = 0; {same:n} < {last}; {same:n}++) {\n{lead}    *(s32 *) ((s8 *) ((s32 **) ((s8 *) {q} + {same:tab}))[{same:n}] + {link}) = ((s32 *) ((s8 *) {q} + {t1}))[{same:n}];\n{lead}}\n{lead}*(s32 *) ((s8 *) ((s32 **) ((s8 *) {q} + {same:tab}))[{same:n}] + {link}) = *(s32 *) ((s8 *) {q} + {same:tab});\n{lead}for ({same:n} = 1; {same:n} < {count}; {same:n}++) {\n{lead}    *(s32 *) ((s8 *) ((s32 **) ((s8 *) {q} + {same:tab}))[{same:n}] + {back}) = ((s32 *) ((s8 *) {q} + {t0}))[{same:n}];\n{lead}}\n{lead}*(s32 *) ((s8 *) *((s32 **) ((s8 *) {q} + {same:tab})) + {back}) = ((s32 *) ((s8 *) {q} + {t0}))[{same:n}];",
+      "drop_unused": [
+        "k",
+        "w",
+        "t",
+        "c",
+        "b",
+        "h"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_linked_ring_table_loops",
+    "require_all_sites": true
+  }
+}
