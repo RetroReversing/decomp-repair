@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_s16_local_word_two_callees_s16",
+  "description": "A halfword local passed to two callees m2c declared `()`: a word local and both prototyped with an s16 parameter, so the load lands in a temporary and the parameter's copy lives across the calls (KMC GCC 2.7.2, 115 -> 0).",
+  "families": [
+    "m2c_s16_local_word_two_callees_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\bs16\\s+(?P<v>temp_\\w+)\\s*;(?P<mid>[\\s\\S]*?)\\b(?P<f>(?!if\\b|while\\b|switch\\b|for\\b)@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\)\\s*;(?P<mid2>[\\s\\S]*?)\\b(?P<g>(?!if\\b|while\\b|switch\\b|for\\b)@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "s32 {v};{mid}{f}({v});{mid2}{g}({v});"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<r>s32|M2C_UNK|void)\\s+@SAME:f@\\s*\\(\\s*\\)\\s*;",
+      "replace": "{r} {same:f}(s16);"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<r2>s32|M2C_UNK|void)\\s+@SAME:g@\\s*\\(\\s*\\)\\s*;",
+      "replace": "{r2} {same:g}(s16);"
+    }
+  ],
+  "children": {
+    "all": "m2c_s16_local_word_two_callees_s16",
+    "require_all_sites": true
+  }
+}
