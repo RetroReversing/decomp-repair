@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_flag_truth_copy_folded",
+  "description": "m2c's two word copies of a byte flag's truth, `t = flag != 0; if (.. (flag == 0) ..) { flag = 0; s = 0; } else { s = t; if (.. (t == 0)) { .. } else if (s != 0) { .. flag = 1; s = 1; } } .. if (s != 0)`: `flag != 0` is one expression that uopt keeps in a spill word and refreshes wherever the flag gets a constant (`sltu $t7, $zero, $t9; sw $t7, K($sp)`, `sb $zero; sw $zero`, two `addiu 1`), not a local. Every test is of the flag itself, `if (.. && !flag)`, `if (flag)`, and both copies go. Written `flag == 0` and `flag != 0` the C++ front end leaves out the `sltu`; as `!flag` and `flag` it converts to bool and the word is the target's. Only when each later constant given to the flag is given to the copy beside it, so the two never differ. As locals they take a home of their own among the named ones and another register at every test. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 5137 -> 4426.",
+  "families": [
+    "m2c_byte_flag_truth_copy_folded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>\\w+) = (?P<x>\\w+) != 0;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<s>\\w+) = (?P=t);)(?![\\s\\S]*?^[ \\t]*(?P=x) = (?!(?P<k>[01]);[ \\t]*\\n[ \\t]*(?P=s) = (?P=k);))(?![\\s\\S]*?(?:&(?P=x)\\b|\\b(?P=t) =[^=]))",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$\\w+, \\$zero, \\$\\w+$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:{s}|{t})\\b(?! *;)"
+          }
+        }
+      ],
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "t",
+        "s"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<s2>@SAME:s@) = @SAME:t@;[ \\t]*\\n",
+      "replace": "",
+      "required": true,
+      "drop_unused": [
+        "s2"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<s3>@SAME:s@) = [01];[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])(?:@SAME:t@|@SAME:s@|@SAME:x@) != 0(?=\\))",
+      "replace": "{same:x}",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])(?:@SAME:t@|@SAME:s@|@SAME:x@) == 0(?=\\))",
+      "replace": "!{same:x}"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_flag_truth_copy_folded"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "cpp_virtual_call_float_arguments",
+  "description": "m2c's virtual call that passes floats, `t = M2C_FIELD(o, M2C_UNK **, V); M2C_FIELD(t, R (**)(void *, f32, f32, void *), N + 4)(M2C_FIELD(t, s16 *, N) + o, x, y, t);`, its result dropped, written as the C++ call it was, `((__VirtualA_V *) o)->vN(x, y);`, on a class whose table pointer stands at V and whose methods are named for their entry's offset. The trailing `t` is not an argument: the table's register, $a3, is live at the call and m2c counts it. For NCC profiles only. cpp_vtable_slot_calls_as_virtual leaves these calls, since its methods take `...` and a float would go as a double; cpp_float_virtual_calls_on_member_object takes those whose float result is used. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): its last row, no closer until the global copy's rule has run (683 -> 684).",
+  "families": [
+    "cpp_virtual_call_float_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), \\w+ \\(\\*\\*\\)\\(void \\*, (?P<ts>f32(?:, (?:f32|s32))*)(?:, void \\*)?\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P=o), (?P<a>[^;{}\\n]*?)(?:, (?P=t))?\\);",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 256"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{i}((__VirtualA_{v} *) {o})->v{n}({a});",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __VirtualA_{same:v} {\n    u8 pad[0x{same:v}];\n    virtual void v8({same:ts}); virtual void v10({same:ts}); virtual void v18({same:ts}); virtual void v20({same:ts});\n    virtual void v28({same:ts}); virtual void v30({same:ts}); virtual void v38({same:ts}); virtual void v40({same:ts});\n    virtual void v48({same:ts}); virtual void v50({same:ts}); virtual void v58({same:ts}); virtual void v60({same:ts});\n    virtual void v68({same:ts}); virtual void v70({same:ts}); virtual void v78({same:ts}); virtual void v80({same:ts});\n    virtual void v88({same:ts}); virtual void v90({same:ts}); virtual void v98({same:ts}); virtual void vA0({same:ts});\n    virtual void vA8({same:ts}); virtual void vB0({same:ts}); virtual void vB8({same:ts}); virtual void vC0({same:ts});\n    virtual void vC8({same:ts}); virtual void vD0({same:ts}); virtual void vD8({same:ts}); virtual void vE0({same:ts});\n    virtual void vE8({same:ts}); virtual void vF0({same:ts}); virtual void vF8({same:ts}); virtual void v100({same:ts});\n};\n\n{type}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_virtual_call_float_arguments"
+  }
+}

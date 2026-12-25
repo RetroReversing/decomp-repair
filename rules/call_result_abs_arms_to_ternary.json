@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "call_result_abs_arms_to_ternary",
+  "description": "An absolute value whose three reads are each a call, `if (o->f() > 0.0f) { v = o->f(); } else { v = -o->f(); }`, what an ABS macro on a call leaves, written as `v = o->f() > 0.0f ? o->f() : -o->f();`. In the conditional's arms the temporaries of the two calls (the C++ table pointer, $v0) are coloured apart from the test's ($a3). float_abs_if_else_ternary takes the shape only when an `if` on v follows and writes it into that test, which has no local's register to keep. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 82 -> 44.",
+  "families": [
+    "call_result_abs_arms_to_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>[^;{}\\n]*\\([^;{}\\n]*\\)) (?P<c>>=?) 0\\.0f\\) \\{[ \\t]*\\n[ \\t]*(?P<v>\\w+) = (?P=e);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=v) = -(?P=e);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^jalr? "
+        }
+      ],
+      "replace": "{i}{v} = {e} {c} 0.0f ? {e} : -{e};"
+    }
+  ],
+  "children": {
+    "all": "call_result_abs_arms_to_ternary"
+  }
+}
