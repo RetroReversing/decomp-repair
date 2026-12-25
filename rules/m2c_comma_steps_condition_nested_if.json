@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_steps_condition_nested_if",
+  "description": "m2c's guard that runs statements inside its condition, `if ((A) && (t = f(..), n = (s16) t, p += 2, g(q), i = 0, (n > 0))) { BODY }` with no `else`, written as the source's nested tests: `if (A) { t = f(..); n = (s16) t; p += 2; g(q); i = 0; if (n > 0) { BODY } }`. The same program; IDO -O2 numbers the values of a comma list in another order. IDO 5.3 -O2 stream loader, 7073 -> 6883.",
+  "families": [
+    "m2c_comma_steps_condition_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>@PARENS@) && \\((?P<s>[^;{}\\n]*), (?P<c>@PARENS@)\\)\\) \\{\\n(?P<b>@BODY@)\\}(?!\\s*else\\b)",
+      "replace": "{l}if {a} {\n{l}    {s};\n{l}    if {c} {\n{b}}\n{l}}",
+      "substitute": [
+        {
+          "group": "s",
+          "match": ", (?=(?:\\w+|M2C_FIELD@PARENS@) (?:[-+|&]?=) |@IDENT@\\([^;]*?\\)(?:, (?:\\w+|M2C_FIELD@PARENS@) [-+|&]?= |$))",
+          "replace": ";\n{l}    "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_steps_condition_nested_if"
+  }
+}

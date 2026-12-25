@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_constant_count_cursor_store_for_subscript",
+  "description": "m2c's loop over a fixed number of elements stored through a cursor stepped beside the counter, `i = 0; do { *p = f(..); i += 1; p += 1; pos += 2; } while (i != 3);` or with the store after the step, `p += 4; M2C_FIELD(p, f32 *, -4) = x;`, written as the counted loop IDO -O2 reduced: `for (i = 0; i < 3; i++) { p[i] = f(..); pos += 2; }`. Only for a cursor set just above from a sum (`p = base + off + 8;`), a member array of a record: a cursor started at a global, a parameter or a loaded pointer scored worse in all three matched drafts tried (545 -> 635, 525 -> 740, 5331 -> 6483). As m2c writes it, the counter and the cursor are two values that change in the loop, and the element's address is worked out before `i = 0`. IDO 5.3 -O2 stream loader, six such loops: 5177 -> 4632.",
+  "families": [
+    "m2c_constant_count_cursor_store_for_subscript",
+    "m2c_constant_count_cursor_store_for_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*(?P<p>@IDENT@) = [^;\\n]* \\+ \\w+;\\n)(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<b>[^{}]*?^[ \\t]*\\*(?P=p) = [^{}]*?)[ \\t]*\\} while \\((?P=i) != (?P<n>\\w+)\\);",
+      "replace": "{h}{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}",
+      "substitute": [
+        {
+          "group": "b",
+          "match": "^[ \\t]*{i} \\+= 1;\\n",
+          "replace": ""
+        },
+        {
+          "group": "b",
+          "match": "^[ \\t]*{p} \\+= [124];\\n",
+          "replace": ""
+        },
+        {
+          "group": "b",
+          "match": "\\*{p}(?= = )",
+          "replace": "{p}[{i}]"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?P<p>@IDENT@) = [^;\\n]* \\+ \\w+;\\n)(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<b>[^{}]*?^[ \\t]*M2C_FIELD\\((?P=p), (?P<t>\\w+) \\*, -[24]\\) = [^{}]*?)[ \\t]*\\} while \\((?P=i) != (?P<n>\\w+)\\);",
+      "replace": "{h}{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}",
+      "substitute": [
+        {
+          "group": "b",
+          "match": "^[ \\t]*{i} \\+= 1;\\n",
+          "replace": ""
+        },
+        {
+          "group": "b",
+          "match": "^[ \\t]*{p} \\+= [24];\\n",
+          "replace": ""
+        },
+        {
+          "group": "b",
+          "match": "M2C_FIELD\\({p}, {t} \\*, -[24]\\)(?= = )",
+          "replace": "(({t} *) {p})[{i}]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_constant_count_cursor_store_for_subscript",
+    "each": {
+      "family": "m2c_constant_count_cursor_store_for_subscript_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
