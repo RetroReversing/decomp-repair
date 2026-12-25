@@ -172,6 +172,9 @@ const FLOW_CANDIDATES: usize = 24;
 const FLOW_SINGLES: usize = 4;
 const FLOW_PAIRS: usize = 8;
 const FLOW_TRIPLES: usize = 8;
+const FLOW_SCRATCH: usize = 12;
+const FLOW_PER_LOCAL: usize = 3;
+const FLOW_THREE_PAIRS: usize = 15; // every way to pair up six
 
 /// Merges decided by following the values along the paths, not by the text's order, and several of them in one child.
 /// A value only the conditions of an `if` ladder read can share the variable its arms set, though the two lives overlap
@@ -187,6 +190,7 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
         decl: (usize, usize),
         first: usize,
         last: usize,
+        sets: usize,
     }
     let mut locals: Vec<Local> = vec![];
     let mut decls: Vec<Decl> = vec![];
@@ -194,11 +198,13 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
         let (kind, local) = (group(&part.clean, &m, 1).to_vec(), group(&part.clean, &m, 2).to_vec());
         let mention = re(&format!(r"(?<![\w.>]){}\b", esc(&local)));
         let uses: Vec<usize> = finditer(&mention, &part.clean, m[1].unwrap(), part.end).iter().map(|u| u[0].unwrap()).collect();
-        let written = uses.first().is_some_and(|&at| re(r"\w+\s*=(?!=)").match_at(&part.clean, at).is_some());
+        let set = re(r"\w+\s*=(?!=)");
+        let sets = uses.iter().filter(|&&at| set.match_at(&part.clean, at).is_some()).count();
+        let written = uses.first().is_some_and(|&at| set.match_at(&part.clean, at).is_some());
         if written && !address_taken(part.body(), &local) {
             let end = m[5].unwrap() + part.clean[m[5].unwrap()..].iter().position(|&c| c == ';').unwrap() + 1;
             decls.push(Decl { start: m[2].unwrap(), end, type_span: span(&m, 1), name_span: span(&m, 2) });
-            locals.push(Local { kind, name: local, decl: span(&m, 0), first: uses[0], last: *uses.last().unwrap() });
+            locals.push(Local { kind, name: local, decl: span(&m, 0), first: uses[0], last: *uses.last().unwrap(), sets });
         }
     }
     if locals.len() < 2 {
@@ -241,6 +247,28 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
     // Several at once only for float locals: that is where one merge alone was measured to lead nowhere, and every
     // integer pair would double what the module offers over the functions that have nothing to gain from it.
     let float = |k: usize| matches!(locals[k].kind.iter().collect::<String>().trim_start_matches("register").trim(), "f32" | "f64" | "float" | "double");
+    // One float merge pays most between the locals the function sets most often: a scratch variable is what a programmer
+    // sets again and again, and the more lives it holds the higher it ranks for a register. Of 431 pairs in a tyre
+    // solver the best one (125 -> 85) joins a local set three times to one set four times, far apart in the text.
+    let mut scratch: Vec<&(usize, usize, usize)> = candidates.iter().filter(|c| float(c.1)).collect();
+    scratch.sort_by_key(|c| (std::cmp::Reverse(locals[c.1].sets + locals[c.2].sets), **c));
+    let mut tries = vec![0; count];
+    let mut left = FLOW_SCRATCH;
+    for &&(_, i, j) in &scratch {
+        if left == 0 {
+            break;
+        }
+        if tries[i] >= FLOW_PER_LOCAL || tries[j] >= FLOW_PER_LOCAL {
+            continue;
+        }
+        tries[i] += 1;
+        tries[j] += 1;
+        left -= 1;
+        let merged = child(&[vec![i, j]]);
+        if !out.contains(&merged) {
+            out.push(merged);
+        }
+    }
     let top: Vec<(usize, usize, usize)> = candidates.into_iter().filter(|c| float(c.1)).take(FLOW_CANDIDATES).collect();
     // Two locals one function fills (`len = sqrtf(..)` in one arm, `f = sqrtf(..)` in another) are what a programmer
     // wrote one variable for, however far apart: groups with such a pair come first, as the caps cut by rank.
@@ -272,8 +300,28 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
             }
         }
     }
+    // Three merges at once, where that pairs up every float local but at most one: a function written with one local per
+    // value whose source had half as many. Each of the three alone, and any two, scored worse than all of them.
+    let floats = (0..count).filter(|&k| float(k)).count();
+    let mut threes: Vec<(usize, Vec<Vec<usize>>)> = vec![];
+    if floats == 6 || floats == 7 {
+        for (x, &(_, a, b)) in top.iter().enumerate() {
+            for (y, &(_, c, d)) in top.iter().enumerate().skip(x + 1) {
+                for (z, &(_, e, f)) in top.iter().enumerate().skip(y + 1) {
+                    let mut members = vec![a, b, c, d, e, f];
+                    members.sort();
+                    members.dedup();
+                    if members.len() == 6 {
+                        threes.push((x + y + z, vec![vec![a, b], vec![c, d], vec![e, f]]));
+                    }
+                }
+            }
+        }
+    }
+    threes.sort();
     pairs.sort();
     triples.sort();
+    out.extend(threes.iter().take(FLOW_THREE_PAIRS).map(|(_, g)| child(g)));
     out.extend(pairs.iter().take(FLOW_PAIRS).map(|(_, g)| child(g)));
     out.extend(triples.iter().take(FLOW_TRIPLES).map(|(_, m)| child(std::slice::from_ref(m))));
     out
@@ -552,6 +600,29 @@ mod tests {
             let t: String = t.iter().collect();
             !t.contains("a_2") && !t.contains("b_2") && t.contains("use(a, b);\n    a = 3;")
         }), "{children:?}");
+    }
+
+    #[test]
+    fn six_values_of_three_variables_are_merged_in_one_child() {
+        let source = cs("void f(f32 *e, f32 r) {\n    f32 dist;\n    f32 lsq;\n    f32 dot;\n    f32 t;\n    f32 len;\n    f32 scale;\n\n    dot = e[0] * r;\n    lsq = e[1] * r;\n    t = dot / lsq;\n    e[0] = t * e[1];\n    len = g(e);\n    if (len < r) {\n        scale = r / len;\n    } else {\n        len = r;\n        scale = 1.0f;\n    }\n    e[1] = scale * e[2];\n    dist = len - r;\n    e[2] = dist;\n}\n");
+        let children = variants(&source, &cs("f"));
+        assert!(children.iter().any(|(_, t)| {
+            let t: String = t.iter().collect();
+            t.contains("f32 dist;\n    f32 lsq;\n    f32 dot;\n\n") && t.contains("dist = dot / lsq;") && t.contains("lsq = g(e);") && t.contains("dot = r / lsq;") && t.contains("dist = lsq - r;")
+        }), "{children:?}");
+    }
+
+    #[test]
+    fn the_locals_set_most_often_are_merged_however_far_apart() {
+        // eight one-use pairs lie nearer to each other in the text than the two scratch variables do
+        let near: String = (0..8).map(|k| format!("    n{k} = p[{k}];\n    h(n{k});\n")).collect();
+        let decls: String = (0..8).map(|k| format!("    f32 n{k};\n")).collect();
+        let source = cs(&format!("void f(f32 *p) {{\n    f32 lim;\n{decls}    f32 err;\n\n    lim = p[0];\n    h(lim);\n    lim = p[1];\n    h(lim);\n    lim = p[2];\n    h(lim);\n{near}    err = p[3];\n    h(err);\n    err = p[4];\n    h(err);\n}}\n"));
+        let children = variants(&source, &cs("f"));
+        assert!(children.iter().any(|(_, t)| {
+            let t: String = t.iter().collect();
+            !t.contains("err") && t.contains("lim = p[4];") && (0..8).all(|k| t.contains(&format!("    f32 n{k};")))
+        }));
     }
 
     #[test]
