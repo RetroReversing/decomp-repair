@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_search_loops_do_while",
+  "description": "m2c's counted search loops spelled with a label, as do/whiles. Either the loop goes on in the last `else` of the function, `loop_3: if (hit) { ..; return; } i += 1; p += K; if (i >= N) { REST } else { goto loop_3; }`, which becomes `do { .. } while (i < N); REST`; or its found arm sets a result, `loop_7: if (hit) { r = i; } else { i += 1; p += K; if (i < N) { goto loop_7; } }`, which becomes `do { if (hit) { r = i; break; } i += 1; p += K; } while (i < N);`. The same program: it only makes the loop one the later repairs (typed cursors, counters) can read. IDO 5.3 -O2, two searches in a row at the head of a loader. A walk along a list up to NULL is left alone (a libultra thread routine: 2085 -> 2230).",
+  "families": [
+    "m2c_goto_search_loops_do_while",
+    "m2c_goto_search_loops_do_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^loop_(?P<n>\\d+):\\n(?P<b>[ \\t]*if @PARENS@ \\{\\n[^{}]*\\}\\n[^{}:]*?)(?P<x>[ \\t]*)if \\((?P<i>@IDENT@) >= (?P<k>\\w+)\\) \\{\\n(?P<r>[\\s\\S]*)^(?P=x)\\} else \\{\\n[ \\t]*goto loop_(?P=n);\\n(?P=x)\\}\\n",
+      "replace": "{x}do {\n{b}{x}} while ({i} < {k});\n{r}"
+    },
+    {
+      "match": "^loop_(?P<n>\\d+):\\n(?P<x>[ \\t]*)(?P<t>if @PARENS@) \\{\\n(?P<f>[^{}]*;\\n)(?P=x)\\} else \\{\\n(?P<s>[^{}:]*;\\n)[ \\t]*if \\((?P<c>(?![^;{}\\n]*\\bNULL\\b)[^;{}\\n]*)\\) \\{\\n[ \\t]*goto loop_(?P=n);\\n[ \\t]*\\}\\n(?P=x)\\}\\n",
+      "replace": "{x}do {\n{x}    {t} {\n{f}{x}        break;\n{x}    }\n{s}{x}} while ({c});\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_search_loops_do_while",
+    "each": {
+      "family": "m2c_goto_search_loops_do_while_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}

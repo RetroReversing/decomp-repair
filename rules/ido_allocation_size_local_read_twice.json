@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_allocation_size_local_read_twice",
+  "description": "A buffer's size worked out for its allocation and again for its read, `v = alloc(n * 8, 8); sp68 = v; read(v, &s, n * 8);`, with the allocation's size in a local of its own, `size = n * 8; sp68 = alloc(size, 8); read(sp68, &s, n * 8);`, and one name for the buffer. IDO -O2 shares the product either way; the local is one more word of the frame, which ido_sp_frame_gaps then places. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; no change by itself, then ido_sp_frame_gaps 31 -> 0 (2 without this rule).",
+  "families": [
+    "ido_allocation_size_local_read_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<f>@IDENT@)\\((?P<e>@IDENT@ \\* \\w+), (?P<al>\\w+)\\);\\s*(?P<r>sp[0-9A-F]+) = (?:\\(void \\*\\) )?(?P=v);\\s*(?P<g>@IDENT@)\\((?:\\(void \\*\\) )?(?P=v), (?P<m>[^;{}(),]+), (?P=e)\\);",
+      "declare": "s32 __size;",
+      "replace": "{ind}__size = {e};\n{ind}{r} = {f}(__size, {al});\n{ind}{g}({r}, {m}, {e});",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<r>@IDENT@) = (?P<cs>(?:\\(@IDENT@ \\*\\) )?)(?P<f>@IDENT@)\\((?P<e>@IDENT@ \\* \\w+), (?P<al>\\w+)\\);\\s*(?P<g>@IDENT@)\\((?P=r), (?P<m>[^;{}(),]+), (?P=e)\\);",
+      "declare": "s32 __size;",
+      "replace": "{ind}__size = {e};\n{ind}{r} = {cs}{f}(__size, {al});\n{ind}{g}({r}, {m}, {e});"
+    }
+  ],
+  "children": {
+    "all": "ido_allocation_size_local_read_twice"
+  }
+}

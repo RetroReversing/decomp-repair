@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_float_local_factor_cast",
+  "description": "An f32 local multiplied by a record member, `v = s * p->m;`, written `v = (f32) s * p->m;`. The cast generates nothing but makes the local's side of the tree as deep as the member's, so IDO's front end leaves the local first: `lwc1 $f6, 0x60($sp); lwc1 $f8, 0xF4($s0); mul.s $f2, $f6, $f8` where the plain product comes out `mul.s $f2, $f8, $f6` with every temporary after it one round on. It shows once the member is read through a record type (m2c_field_record_view). Case: a 493-instruction N64 bobbing-object update in a flight game (ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul; ido-5.3 gives the same bytes), 2916 -> 2006 near the end of the way from m2c's draft.",
+  "families": [
+    "ido_float_local_factor_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*(?P<d>@IDENT@) = )(?P<a>(?!arg)@IDENT@)(?= \\* (?:M2C_FIELD\\(|\\(*\\(\\w+ \\*\\) ?\\w+\\)->|\\w+->))",
+      "replace": "{l}(f32) {a}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_local_factor_cast"
+  }
+}

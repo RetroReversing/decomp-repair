@@ -28,7 +28,8 @@
 use std::collections::HashSet;
 
 use super::csource::find;
-use super::declaration_front::declaration_block;
+use super::declaration_front::declaration_block_of;
+use super::ido_sp_frame_gaps::{frame_line, frameless};
 use super::integer_repair_support::view;
 use super::{cs, RustRepairMeta};
 
@@ -82,6 +83,9 @@ fn scalar_type_size(ty: &str) -> Option<usize> {
         .filter(|w| !matches!(*w, "const" | "volatile" | "register" | "signed"))
         .collect();
     match norm.as_slice() {
+        ["M2C_UNK"] | ["M2C_UNK32"] => Some(4),
+        ["M2C_UNK16"] => Some(2),
+        ["M2C_UNK8"] => Some(1),
         ["s8"] | ["u8"] | ["char"] | ["unsigned", "char"] => Some(1),
         ["s16"] | ["u16"] | ["short"] | ["unsigned", "short"] | ["short", "int"]
         | ["unsigned", "short", "int"] => Some(2),
@@ -99,6 +103,9 @@ fn scalar_type_size(ty: &str) -> Option<usize> {
 fn parse_local_decl(line: &str) -> Option<LocalDecl> {
     let trimmed = line.trim();
     let body = trimmed.strip_suffix(';')?;
+    if body.contains("(*") && !body.contains(['=', '{', '}']) && frame_line(line) {
+        return Some(LocalDecl { line: line.to_string(), sp_offset: None, byte_size: Some(4), slot_size: 4 });
+    }
     if body.contains('=')
         || body.contains(',')
         || body.contains('(')
@@ -269,12 +276,14 @@ fn sorted(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
     let body: String = source[start..end].iter().collect();
-    let Some((lines, decl_start, decl_end)) = declaration_block(&body) else {
+    let Some((lines, decl_start, decl_end)) = declaration_block_of(&body, frame_line) else {
         return vec![];
     };
     // `f32 sp34, sp38;` is two locals: each gets a line of its own before sorting (a 116-instruction N64 rotation
     // matrix builder declared its homes in one list, and no child at all was offered; one a line, 8 -> 0).
-    let block: Vec<String> = lines[decl_start..decl_end].iter().flat_map(|line| one_a_line(line)).collect();
+    // A `static` among them has no home in the frame: it stays first, out of the order.
+    let (statics, block): (Vec<String>, Vec<String>) =
+        lines[decl_start..decl_end].iter().flat_map(|line| one_a_line(line)).partition(|line| frameless(line));
     if block.len() < 2 {
         return vec![];
     }
@@ -335,7 +344,7 @@ fn sorted(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
     let prefix: String = source[..start].iter().collect();
     let suffix: String = source[end..].iter().collect();
-    let head: String = lines[..decl_start].concat();
+    let head: String = lines[..decl_start].concat() + &statics.concat();
     let tail: String = lines[decl_end..].concat();
     let orig_decl_block: String = lines[decl_start..decl_end].concat();
 
@@ -479,6 +488,15 @@ u16 calc_bounds(f32 arg0, f32 arg1, void *arg2)
         let src = "void f(s32 *p)\n{\n    s32 sp30;\n    s32 sp60;\n    u8 sp65;\n    s32 sp70;\n\n    if (p) {\n        s32 sp34;\n\n        sp34 = 1;\n        sp30 = sp34;\n    }\n    g(p, &sp60);\n    sp70 = sp65 + sp30;\n}\n";
         let all: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|(_, c)| c.iter().collect()).collect();
         assert!(all.iter().any(|c| c.contains("Sp60Record sp60;") && c.contains("sp60.unk5") && c.find("sp34;").unwrap() < c.find("sp30;").unwrap()), "{all:#?}");
+    }
+
+    #[test]
+    fn keeps_a_static_out_of_the_order() {
+        let src = "void f(void)\n{\n    static s32 warned;\n    s32 sp34;\n    s32 sp38;\n\n    g(&sp34, &sp38);\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert!(!res.is_empty());
+        let first: String = res[0].1.iter().collect();
+        assert!(first.contains("    static s32 warned;\n    s32 sp38;\n    s32 sp34;\n"), "{first}");
     }
 
     #[test]

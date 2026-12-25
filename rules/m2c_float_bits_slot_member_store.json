@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "m2c_float_bits_slot_member_store",
+  "description": "A word read from a stream or call into an address-taken stack slot and stored on as bits, `sp94 = f(..); M2C_FIELD(p, u32 *, K) = (u32) sp94;` (also `*(s32 *)(p) = sp94;` and `= (s8) (s32) sp94`), where the target loads the slot into a float register (`lwc1 $f4, 0($s5); swc1 $f4, K($t9)`; `cvt.w.s` for the byte, `(u8)` when the unsigned conversion's 2^31 constant is there): the source's `x = *(f32 *) &bits;`. m2c declares the slot an integer and copies the word. The slot's other stores stay integers (`sw`). IDO 5.3 -O2 stream loader, 27 cases: 19930 -> 8002 alone, from the untouched draft.",
+  "families": [
+    "m2c_float_bits_slot_member_store",
+    "m2c_float_bits_slot_member_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>M2C_FIELD\\([^;\\n]*, )[us]32 \\*, (?P<sg>-?)(?P<k>\\w+)\\) = (?:\\([us]32\\) ?)?(?P<v>sp[0-9A-F]+);",
+      "replace": "{h}f32 *, {sg}{k}) = *(f32 *) &{v};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$\\w+), (?:(?!^(?:lwc1|jal) )[^\\0])*?^swc1 (?P=r), {sg}(?:0x)?{k}\\("
+        }
+      ]
+    },
+    {
+      "match": "\\*\\([us]32 \\*\\) ?(?P<p>@PARENS@) = (?:\\([us]32\\) ?)?(?P<v>sp[0-9A-F]+);",
+      "replace": "*(f32 *){p} = *(f32 *) &{v};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$\\w+), (?:(?!^(?:lwc1|jal) )[^\\0])*?^swc1 (?P=r), (?:0x)?0\\((?!\\$sp)"
+        }
+      ]
+    },
+    {
+      "match": "= \\(s(?P<w>8|16)\\) \\([us]32\\) ?(?P<v>sp[0-9A-F]+);",
+      "replace": "= (u{w}) *(f32 *) &{v};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$at, \\(?0x4F00[^\\n]*\\n(?:[^\\n]*\\n)?cvt\\.w\\.s "
+        }
+      ]
+    },
+    {
+      "match": "= \\(s(?P<w>8|16)\\) \\([us]32\\) ?(?P<v>sp[0-9A-F]+);",
+      "replace": "= (s{w}) *(f32 *) &{v};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![^\\0]*?^lui \\$at, \\(?0x4F00)[^\\0]*?^cvt\\.w\\.s "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_bits_slot_member_store",
+    "each": {
+      "family": "m2c_float_bits_slot_member_store_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

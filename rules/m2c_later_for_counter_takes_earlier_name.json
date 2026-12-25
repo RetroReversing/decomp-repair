@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_later_for_counter_takes_earlier_name",
+  "description": "Two `for` loops one after the other whose counters m2c names apart (`var_s3`, `var_s0_3`), the later one given the earlier one's name, when it is used only in its own loop. The extra counter is a word of the frame too many. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 46 -> 36 together with m2c_unset_float_results_in_place, then 0 with m2c_address_only_frame_matrix_slots and ido_sp_frame_gaps.",
+  "families": [
+    "m2c_later_for_counter_takes_earlier_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*for \\((?P<w>@IDENT@) = 0; (?P=w) < [^;{}\\n]*; (?P=w)\\+\\+\\) \\{)(?=[\\s\\S]*?^[ \\t]*for \\((?!(?P=w)\\b)(?P<c>(?:var|temp)_\\w\\d(?:_\\d+)?) = 0; (?P=c) < [^;{}\\n]*; (?P=c)\\+\\+\\) \\{)(?![\\s\\S]*\\b(?P=c) = (?!0;))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{c}\\b(?!;)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:c@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "\\b@SAME:c@\\b(?!;)",
+      "replace": "{same:w}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_later_for_counter_takes_earlier_name"
+  }
+}

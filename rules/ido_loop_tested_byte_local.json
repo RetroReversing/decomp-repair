@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ido_loop_tested_byte_local",
+  "description": "The command byte of a packet tested in a loop, `if (((u8 *) &b[i])[0] == K)`, held in a `u8` local first where the target loads it into `$v0`, `$v1` or an argument register before the `bne` (`lbu $v0, 0($v1); bnel $t2, $v0`), not into a temporary. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 1869 -> 1864.",
+  "families": [
+    "ido_loop_tested_byte_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<e>\\(\\((?P<t>[us]8) \\*\\) &@IDENT@\\[@IDENT@\\]\\)\\[0\\]) == (?P<k>\\w+)\\) \\{",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$v[01]|\\$a[0-3]), \\w+\\(\\$\\w+\\)\\nbnel? \\$\\w+, (?P=r), "
+        }
+      ],
+      "declare": "{t} __byte;",
+      "replace": "{ind}__byte = {e};\n{ind}if (__byte == {k}) {"
+    }
+  ],
+  "children": {
+    "all": "ido_loop_tested_byte_local"
+  }
+}

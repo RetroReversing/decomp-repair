@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_latch_switch_loop_do_while",
+  "description": "A counted loop whose whole body is a `switch`, as m2c leaves it: `loop_15: ..; switch (t) { case 0: ..; lim = n * S; block_61: off += S; if (off == lim) { goto block_62; } goto loop_15; case 5: lim = n * S; goto block_61; .. } } else { block_62: TAIL }`, written `do { ..; switch (t) { case 0: ..; break; case 5: break; .. } off += S; } while (off != n * S); } TAIL`. IDO computes the end offset in every arm, so m2c names it there; with gotos nothing is a loop for the compiler, and it hoists and reduces nothing. IDO 5.3 -O2, 29-case jump table: 8002 -> 7073.",
+  "families": [
+    "m2c_goto_latch_switch_loop_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^loop_(?P<n>\\d+):\\n(?P<a>[\\s\\S]*?\\bswitch \\([\\s\\S]*?)^block_(?P<b>\\d+):\\n[ \\t]*(?P<iv>@IDENT@) \\+= (?P<s>\\w+);\\n[ \\t]*if \\((?P=iv) == (?P<lim>@IDENT@)\\) \\{\\n[ \\t]*goto block_(?P<e>\\d+);\\n[ \\t]*\\}\\n(?P<l>[ \\t]*)goto loop_(?P=n);\\n(?P<c>[\\s\\S]*?^[ \\t]*(?P=lim) = (?P<cnt>@IDENT@) \\* (?P=s);\\n[\\s\\S]*?)^(?P<x>[ \\t]*)\\} else \\{\\nblock_(?P=e):\\n(?P<t>[\\s\\S]*?)^(?P=x)\\}\\n",
+      "replace": "{x}    do {\n{a}{l}break;\n{c}{x}        {iv} += {s};\n{x}    } while ({iv} != {cnt} * {s});\n{x}}\n{t}",
+      "substitute": [
+        {
+          "group": "a",
+          "match": "^[ \\t]*{lim} = {cnt} \\* {s};\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "c",
+          "match": "^[ \\t]*{lim} = {cnt} \\* {s};\\n",
+          "replace": ""
+        },
+        {
+          "group": "c",
+          "match": "\\bgoto block_{b};",
+          "replace": "break;",
+          "optional": true
+        },
+        {
+          "group": "a",
+          "match": "\\bgoto block_{b};",
+          "replace": "break;",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "lim"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_latch_switch_loop_do_while"
+  }
+}

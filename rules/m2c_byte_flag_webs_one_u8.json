@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_flag_webs_one_u8",
+  "description": "A flag set to 0 or 1 in two arms and passed only as `(u8) v`, `(u8) v_2`, ..., which m2c numbers for each use: one `u8 v`, passed without the cast. Separate or `s32` flags leave an `andi` or move the saved registers (1892 apart from 0 with one s32). Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 9009 -> 6448 (judged under ido-7.1).",
+  "families": [
+    "m2c_byte_flag_webs_one_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>var_\\w\\d);\\n(?=[ \\t]*s32 (?P=v)_2;[\\s\\S]*?\\(u8\\) (?P=v)_2[,)])",
+      "replace": "{l}u8 {v};\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:v@_\\d+;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?P<a>\\b@SAME:v@)(?:_\\d+)?(?P<b> = [01];\\n[ \\t]*\\} else \\{\\n[ \\t]*)@SAME:v@(?:_\\d+)?(?P<c> = [01];)",
+      "replace": "{a}{b}{same:v}{c}",
+      "required": true
+    },
+    {
+      "match": "\\(u8\\) (?P<a>@SAME:v@)(?:_\\d+)?(?=[,)])",
+      "replace": "{a}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_flag_webs_one_u8"
+  }
+}

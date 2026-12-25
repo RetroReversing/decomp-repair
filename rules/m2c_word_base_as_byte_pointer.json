@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_word_base_as_byte_pointer",
+  "description": "A member that m2c reads as a word and then uses as an address, `M2C_FIELD((M2C_FIELD(p, s32 *, 0) + o), T *, k)`, read as the byte pointer it is, `u8 **`, at every sum on it; a sum compared with a pointer member gets the same type there, and one passed beside a float or word array is cast to its element's type, as C++ asks. With a word base IDO computes the embedded object's address elsewhere: 2095 -> 0 as the last step of a 675-instruction N64 HUD radar drawer's hand-made C++ (ido-7.1-ncc -O2). A sum assigned to a word is left alone.",
+  "families": [
+    "m2c_word_base_as_byte_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<h>M2C_FIELD\\(\\(?M2C_FIELD\\((?P<p>@IDENT@), )s32 \\*(?=, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ )",
+      "replace": "{h}u8 **",
+      "required": true
+    },
+    {
+      "match": "(?P<fn>@IDENT@)\\((?P<m>@IDENT@), (?P<e>M2C_FIELD\\(@SAME:p@, )s32 \\*(?P<r>, @SAME:k@\\) \\+ (?:0x)?[0-9A-F]+)\\)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "(?P<ty>[fsu](?:16|32|64)) \\[\\w+\\]"
+          }
+        }
+      ],
+      "replace": "{fn}({m}, ({type_of:ty} *) ({e}u8 **{r}))"
+    },
+    {
+      "match": "(?<!= )(?P<h>M2C_FIELD\\(@SAME:p@, )s32 \\*(?=, @SAME:k@\\)\\)? \\+ )",
+      "companion": true,
+      "replace": "{h}u8 **"
+    },
+    {
+      "match": "M2C_FIELD\\((?:\\(void \\*\\) )?M2C_FIELD\\(@SAME:p@, s32 \\*, @SAME:k@\\)(?=, )",
+      "companion": true,
+      "replace": "M2C_FIELD(M2C_FIELD({same:p}, u8 **, {same:k})"
+    },
+    {
+      "match": "(?P<a>(?<=\\) )\\+ (?:0x)?[0-9A-F]+\\) [!=]= M2C_FIELD\\(@IDENT@, )M2C_UNK \\*\\*(?=, )",
+      "companion": true,
+      "replace": "{a}u8 **"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_base_as_byte_pointer"
+  }
+}

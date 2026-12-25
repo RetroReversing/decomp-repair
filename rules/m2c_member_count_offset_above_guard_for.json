@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "m2c_member_count_offset_above_guard_for",
+  "description": "m2c's draft of an IDO -O2 loop to a byte or word count held in a record, with the strength-reduced offset zeroed above the guard, `o = 0; if ((s32) M2C_FIELD(b, u8 *, N) > 0) { do { ..; c += 1; o += 4; } while (c < ..); }`, as `for (c = 0; c < ..; c++)` with the offset written `(c * 4)`. The base of the count may itself be a member. m2c_member_count_offset_beside_counter_for takes the offset zeroed inside the guard. One loop a child, the last first; the next loop's `c = 0;` that uopt left at the first one's end goes too. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change: 3497 -> 3495 (judged under ido-7.1); the second loop level alone.",
+  "families": [
+    "m2c_member_count_offset_above_guard_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = 0;\\n[ \\t]*if \\(\\(s32\\) M2C_FIELD\\((?:@IDENT@|(?:\\(void \\*\\) )?M2C_FIELD\\(@IDENT@, (?:s32|u8) \\*\\*?, (?:0x)?[0-9A-F]+\\)), (?P<t>\\w+ \\*), (?P<n>(?:0x)?[0-9A-F]+)\\) > 0\\) \\{\\n[ \\t]*do \\{(?=(?P<body>@BODY@)\\n[ \\t]*(?P<c>@IDENT@) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P<k>(?:0x)?[0-9A-F]+);\\n[ \\t]*\\} while \\((?P=c) < (?P<b>\\(s32\\) M2C_FIELD\\((?:@IDENT@|(?:\\(void \\*\\) )?M2C_FIELD\\(@IDENT@, (?:s32|u8) \\*\\*?, (?:0x)?[0-9A-F]+\\)), (?P=t), (?P=n)\\))\\);\\n)(?![\\s\\S]*^[ \\t]*@IDENT@ = 0;\\n[ \\t]*if \\(\\(s32\\) M2C_FIELD\\([^;{}\\n]* > 0\\) \\{\\n[ \\t]*do \\{)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{c} = 0;"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<a>\\$s\\d), (?P=a), 0x1\\n(?:[^\\n]*\\n)?addiu (?P<d>\\$s\\d), (?P=d), (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{l}for ({c} = 0; {c} < {b}; {c}++) {",
+      "drop_unused": [
+        "o"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ \\+= 1;\\n[ \\t]*@SAME:o@ \\+= @SAME:k@;\\n(?P<e>[ \\t]*\\}) while \\([^;{}\\n]*\\);\\n(?:[ \\t]*@SAME:c@ = 0;\\n)?[ \\t]*\\}\\n",
+      "replace": "{e}\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ = 0;\\n(?=[ \\t]*@SAME:o@ = 0;)",
+      "replace": "",
+      "companion": true
+    },
+    {
+      "match": "\\+ @SAME:o@\\b",
+      "replace": "+ ({same:c} * {same:k})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_member_count_offset_above_guard_for"
+  }
+}

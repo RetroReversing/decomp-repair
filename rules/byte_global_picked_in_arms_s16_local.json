@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "byte_global_picked_in_arms_s16_local",
+  "description": "A word local that an `if`/`else` or a `?:` sets from one of two byte globals, `s32 v; .. if (c) { v = A; } else { v = B; }` with `extern u8 A, B;`, and nothing else assigns, declared as a halfword: `s16 v;`. A byte always fits, so the program is the same. SN GCC 2.8.1 -O2 loads a byte straight into the register of a word local (`lbu $s7`), but reads it into a scratch register and copies it into a halfword local (`lbu $v0, %lo(A)($v0); j ..; addu $s7, $v0, $zero`), which is what the rule asks the target for. Case: a 142-instruction N64 cursor drawer (SN GCC 2.8.1 -O2 -mfp64): 310 -> 0; u8 and u16 locals scored 400.",
+  "families": [
+    "byte_global_picked_in_arms_s16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?\\{\\s*(?P=v)\\s*=\\s*(?P<a>@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>@IDENT@)\\s*;\\s*\\})(?![\\s\\S]*?&\\s*(?P=v)\\b)(?![\\s\\S]*?(?:\\+\\+|--)\\s*(?P=v)\\b)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\s*(?:\\+\\+|--|[-+*/%&|^]=|<<=|>>=))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=)[\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=)[\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({a}\\)\\(\\$\\w+\\)\\n(?:(?:j|b) .*\\n)?(?:addu|move|or|daddu) \\$\\w+, (?P=r)(?:, \\$(?:zero|0))?$"
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=v)\\s*=[^;{}?]*\\?\\s*(?P<a>@IDENT@)\\s*:\\s*(?P<b>@IDENT@)\\s*;)(?![\\s\\S]*?&\\s*(?P=v)\\b)(?![\\s\\S]*?(?:\\+\\+|--)\\s*(?P=v)\\b)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\s*(?:\\+\\+|--|[-+*/%&|^]=|<<=|>>=))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=)[\\s\\S]*?(?<![\\w.>])(?P=v)\\s*=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({a}\\)\\(\\$\\w+\\)\\n(?:(?:j|b) .*\\n)?(?:addu|move|or|daddu) \\$\\w+, (?P=r)(?:, \\$(?:zero|0))?$"
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "byte_global_picked_in_arms_s16_local"
+  }
+}

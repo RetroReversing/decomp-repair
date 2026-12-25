@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "cpp_word_argument_object_as_base_class",
+  "description": "An object pointer handed to a callee whose prototype has a word there, `f(a, (s32) M2C_FIELD(p, M2C_UNK **, 4))`, when the draft calls virtual methods (`struct __Virtual_V`): the parameter is a pointer to the base class and the argument a derived object, `f(a, (__Derived_V *) ..)`. NCC converts derived to base through a null-tested temporary even at offset 0; nothing of it is left in the code but the argument registers' order and the vtable temporary's register ($a2 rather than $v1). Useful under an ido-*-ncc profile. Case: a 675-instruction N64 HUD radar drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), its m2c draft to 0 with the other rules of this change; there the conversion at the two callees is 315 -> 40 -> 0 on hand-written C++.",
+  "families": [
+    "cpp_word_argument_object_as_base_class"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>struct __Virtual_(?P<v>[0-9A-F]+) \\{)",
+      "present": true,
+      "required": true,
+      "replace": "{h}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<e>virtual \\w+ v140\\(\\.\\.\\.\\);\\n\\};)(?!\\nstruct __Derived_)",
+      "companion": true,
+      "replace": "{e}\nstruct __Derived_{same:v} : __Virtual_{same:v} {\n    u8 tail[4];\n};"
+    },
+    {
+      "match": "(?P<f>\\b(?!M2C_)@IDENT@)\\((?P<a>\\(?M2C_FIELD@PARENS@\\)?), \\(s32\\) (?P<o>M2C_FIELD\\(@IDENT@, )M2C_UNK (?P<z>\\*\\*, (?:0x)?[0-9A-F]+\\))\\)",
+      "replace": "{f}({a}, (__Derived_{same:v} *) {o}M2C_UNK {z})",
+      "required": true
+    },
+    {
+      "match": "(?P<h>\\b@SAME:f@\\(\\(?M2C_FIELD@PARENS@\\)?(?: \\+ (?:0x)?[0-9A-F]+)?, )(?P<o>\\(?M2C_FIELD@PARENS@\\)? \\+ (?:0x)?[0-9A-F]+)\\)",
+      "replace": "{h}(__Derived_{same:v} *) ({o}))",
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b@SAME:f@\\((?:void|u8) \\*, )s32\\)",
+      "replace": "{h}struct __Virtual_{same:v} *)",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_word_argument_object_as_base_class"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_member_array_fill_offset_for",
+  "description": "m2c's fill of an array a record's member points at, its byte offset stepped beside the counter, `o = 0; if ((s32) n > 0) { do { i += 1; *(s32 *)(M2C_FIELD(p, s32 *, 8) + o) = 0; o += 4; } while (i < (s32) n); }`, written `for (i = 0; i < n; i++) { M2C_FIELD(p, s32 **, 8)[i] = 0; }`. The counter's own zero further up stays: uopt moved the loop's there, and a source may have both. m2c_member_count_offset_beside_counter_for takes a bound held in a record member. Case: an N64 chunk parser, 549 instructions (ido-5.3 -O2 -mips2), whose m2c draft goes 14106 -> 0 in a fixed order with m2c_goto_table_search_as_row_for, m2c_walk_cursors_as_row_subscripts and their siblings; 499 without this step.",
+  "families": [
+    "m2c_member_array_fill_offset_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>var_\\w+) = 0;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>\\w+) > 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<i>var_\\w+) \\+= 1;\\n(?P<m>[ \\t]*)\\*\\((?P<ty>s32|u32|f32) \\*\\)\\(M2C_FIELD\\((?P<p>\\w+), \\w+ \\*, (?P<k>\\w+)\\) \\+ (?P=o)\\) = (?P<v>[^;{}\\n]+);\\n[ \\t]*(?P=o) \\+= 4;\\n[ \\t]*\\} while \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{l}    M2C_FIELD({p}, {ty} **, {k})[{i}] = {v};\n{l}}\n",
+      "drop_unused": [
+        "o"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;\\n"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_array_fill_offset_for"
+  }
+}

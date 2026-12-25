@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "sentinel_walk_for_word_step",
+  "description": "A walk to a zero terminator that skips an entry with an `if` and steps a halfword coordinate beside the cursor, `s16 y; .. p = T; if (T[0] != 0) { do { if (*p != -1) { f(*p, y, ..); } p++; y += K; } while (*p != 0); }`, written as `for (p = T; *p != 0; p++, y += K) { .. }` with `s32 y`. The target has `beql` with a copy of the cursor's step in its slot where ours has `beq` filled from the fallthrough. GCC 2.8.1's reorg.c (mostly_true_jump) predicts a branch taken when NOTE_INSN_LOOP_VTOP directly follows its target label: only jump.c's copied exit test of a `for`/`while` makes that note, the first scheduler moves it up to the label, and the halfword step's subreg insn, deleted by combine, leaves a NOTE_INSN_DELETED in between that hides it; a word local's step has no such insn. So either half alone changes nothing. Measured on one N64 glyph column (38 instructions, sn-n64-281 -mips3 -O2): both 300 -> 0, each alone 300; the steps left as statements at the end of the body 300, since NOTE_INSN_LOOP_CONT then follows the label first.",
+  "families": [
+    "sentinel_walk_for_word_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s16|short)[ \\t]+(?P<y>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<in>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*;\\s*if\\s*\\(\\s*(?:(?P=t)\\s*\\[\\s*0\\s*\\]|\\*\\s*(?P=t)|\\*\\s*(?P=p))\\s*!=\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?P<body>(?:(?!\\b(?:do|while|for|continue|break|goto|return|switch)\\b|\\b(?:(?P=y)|(?P=p))[ ]?(?:\\+\\+|--|[-+]?=(?!=)))[\\s\\S])*?\\bif\\s*\\((?:(?!\\b(?:do|while|for|continue|break|goto|return|switch|else)\\b|\\b(?:(?P=y)|(?P=p))[ ]?(?:\\+\\+|--|[-+]?=(?!=)))[\\s\\S])*?\\})\\s*(?P=p)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=y)\\s*\\+=\\s*(?P<k>0[xX][0-9a-fA-F]+|\\d+)\\s*;\\s*\\}\\s*while\\s*\\(\\s*\\*\\s*(?P=p)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}s32 {y};{mid}{in}for ({p} = {t}; *{p} != 0; {p}++, {y} += {k}) {{body}\n{in}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_walk_for_word_step"
+  }
+}
