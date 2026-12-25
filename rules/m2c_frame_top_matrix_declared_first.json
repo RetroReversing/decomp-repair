@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_top_matrix_declared_first",
+  "description": "The 4x4 matrix at the top of the frame, which m2c declares as a scalar (`M2C_UNK sp98;`) below locals that have no slot in its names, written `f32 sp98[16];` and declared first, with the `spXX` local under it kept next to it: IDO lays the frame's homes out in declaration order from the top, registers' locals too, so a local declared above the matrix pushes it down. Taken only when the slot is exactly 0x40 bytes below the frame's top. m2c_address_only_frame_matrix_slots gives the size and leaves the place. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), worse alone (5 -> 12), 0 together with float_local_merge (`prove_chain --combine`).",
+  "families": [
+    "m2c_frame_top_matrix_declared_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*\\w[^{}()=]*?;[ \\t]*\\n)(?P<l>[ \\t]*)(?:M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}))(?:\\[16\\])?;[ \\t]*\\n(?P<n>(?:[ \\t]*\\w+ sp[0-9A-F]{2,3};[ \\t]*\\n)?)(?=[\\s\\S]*&?(?P=v)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(lo) == 64"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ],
+      "replace": "{l}f32 {v}[16];\n{n}{d}"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_top_matrix_declared_first"
+  }
+}

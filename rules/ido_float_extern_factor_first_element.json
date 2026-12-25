@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_float_extern_factor_first_element",
+  "description": "A float constant m2c leaves as `extern f32 D;` in a product, `t = D * ((45.0f * (f32) i) + 22.5f);`, where the target loads it into a temporary and multiplies with it first (`lwc1 $ft1, %lo(D); ..; mul.s $fs0, $ft1, $ft5`). IDO -O2 puts a scalar extern (and a literal) second whichever way the product is written, but a first element written last goes first: `(..) * (&D)[0]`. The declaration stays, so other reads of the constant compile as before; shared_float_extern_first_element_last_factor retypes it as an array and takes a constant held in $fv0 or a quotient. The other factor is a parenthesised expression, a field, or a local. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 67 -> 27. A 10-instruction angle getter's draft: 5 -> 0.",
+  "families": [
+    "ido_float_extern_factor_first_element",
+    "ido_float_extern_factor_first_element_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![*/%.>] )(?<![\\w*/%.>&])(?P<d>@IDENT@) \\* (?P<x>(?:\\(f32\\) )?(?:(?!\\([ \\t]*(?:[suf]\\d+|int|float)[ \\t*]*\\))@PARENS@|M2C_FIELD\\([^()\\n]*\\)|@IDENT@(?:->@IDENT@)?(?![\\w(\\[.]|->)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<s>\\$f\\w+), %lo\\({d}\\)\\(\\$\\w+\\)\\n[^j]*?^mul\\.s \\$f\\w+, (?P=s), \\$f\\w+$"
+        }
+      ],
+      "replace": "{x} * (&{d})[0]"
+    }
+  ],
+  "children": {
+    "all": "ido_float_extern_factor_first_element",
+    "each": {
+      "family": "ido_float_extern_factor_first_element_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
