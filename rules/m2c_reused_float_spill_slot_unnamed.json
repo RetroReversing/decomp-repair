@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_reused_float_spill_slot_unnamed",
+  "description": "A spill slot m2c names as a local and sets from several temporaries in turn, `sp80 = temp_ft1; .. sp80 + ..; sp80 = temp_ft0; .. temp_ft1_2 = sp80;`, taken out: each read gets the temporary stored last. The compiler reused one word of its spill area, no variable of the source lived there, and the name costs a frame word and hides which value a statement reads. m2c_float_spill_copies_all_named_by_slot is for a slot that keeps one value. The step alone can score worse (a register spilled for another reason): it lets the rules for the temporaries themselves apply. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 19030 -> 21835, then on to 0 with its companions. On four other drafts of the same game: 217 -> 221, 9243 -> 9250, 16740 -> 16740, and one that does not compile either way.",
+  "families": [
+    "m2c_reused_float_spill_slot_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<dd>[ \\t]*f32 (?P<s0>sp[0-9A-F]+);)(?=[\\s\\S]*?\\b(?P=s0) = temp_f\\w+;[\\s\\S]*?\\b(?P=s0) = temp_f\\w+;)(?![\\s\\S]*(?:&(?P=s0)\\b|\\b(?P=s0) (?:[-+*/]= |= (?!temp_f\\w+;))))",
+      "required": true,
+      "present": true,
+      "replace": "{dd}"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<s>@SAME:s0@) = (?P<v>temp_f\\w+);[ \\t]*\\n[ \\t]*(?P<seg>(?:(?!\\b(?P=s) = |\\b(?P=v) = |[{}])[^\\0])*)",
+      "replace": "{seg}",
+      "substitute": [
+        {
+          "group": "seg",
+          "match": "(?<![\\w.>&]){s}\\b",
+          "replace": "{v}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_reused_float_spill_slot_unnamed"
+  }
+}

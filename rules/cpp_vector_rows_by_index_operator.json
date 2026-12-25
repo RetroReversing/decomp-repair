@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "cpp_vector_rows_by_index_operator",
+  "description": "Rows of a member that points to an array of vectors, which m2c reads through byte offsets, `t = i * 0xC; p = M2C_FIELD(o, s32 *, K) + t; .. M2C_FIELD(p, f32 *, 4) .. M2C_FIELD((p + 0xC), f32 *, 4)`, written as elements `rows[i][1]` and `rows[i + 1][1]` of a C++ vector whose `operator[]` returns a reference, and the difference of two neighbouring rows stored in a vector as an inline method of theirs. The target takes the next row's address apart (`addiu $a0, $v0, 0xC; lwc1 $ft2, 0x4($a0)`), as references do. A global table walked with `t = (i * 0xC) + &D;` becomes `((__Vec3Ref *) &D)[i][k]` in the same child: m2c's `&D` is a word pointer, so its sum has the wrong stride. Case: a 781-instruction N64 particle-trail drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), points interpolated along a trail: 19939 -> 17311, on the way from m2c's draft to 0.",
+  "families": [
+    "cpp_vector_rows_by_index_operator"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 105,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>temp_\\w+) = (?:\\(\\w+ \\*\\) )?\\(?M2C_FIELD\\((?P<o>@IDENT@), s32 \\*, (?P<k>0x[0-9A-F]+|\\d+)\\) \\+ (?P<lo>temp_\\w+)\\)?;[ \\t]*\\n[ \\t]*(?P<t>temp_\\w+) = (?P=p) \\+ 0xC;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\[0\\] = M2C_FIELD\\((?P=p), f32 \\*, 0\\) - M2C_FIELD\\((?P=p), f32 \\*, 0xC\\);[ \\t]*\\n[ \\t]*(?P=v)\\[1\\] = M2C_FIELD\\((?P=p), f32 \\*, 4\\) - M2C_FIELD\\((?P=t), f32 \\*, 4\\);[ \\t]*\\n[ \\t]*(?P=v)\\[2\\] = M2C_FIELD\\((?P=p), f32 \\*, 8\\) - M2C_FIELD\\((?P=t), f32 \\*, 8\\);",
+      "nearest": "^[ \\t]*{lo} = (?P<i>\\(s16\\) @IDENT@|@IDENT@) \\* 0xC;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "__Vec3Ref"
+          }
+        }
+      ],
+      "replace": "{l}__vec3_sub(&{v}, &(*(__Vec3Ref **) ((u8 *) {o} + {k}))[{i}], &(*(__Vec3Ref **) ((u8 *) {o} + {k}))[{i} + 1]);",
+      "drop_unused": [
+        "p",
+        "t"
+      ],
+      "must_vanish": [
+        "p",
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<p2>temp_\\w+) = (?:\\(\\w+ \\*\\) )?\\(?M2C_FIELD\\((?P<o2>@IDENT@), s32 \\*, (?P<k2>0x[0-9A-F]+|\\d+)\\) \\+ (?P<lo2>temp_\\w+)\\)?;[ \\t]*\\n",
+      "nearest": "^[ \\t]*{lo2} = (?P<i2>\\(s16\\) @IDENT@|@IDENT@) \\* 0xC;",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "M2C_FIELD\\((?:\\({p2} \\+ 0xC\\), f32 \\*, (?P<n1>[48])|{p2}, f32 \\*, 0x(?P<n2>10|14))\\)",
+          "replace": "(*(__Vec3Ref **) ((u8 *) {o2} + {k2}))[{i2} + 1][{=n1 / 4}]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "M2C_FIELD\\({p2}, f32 \\*, 0xC\\)",
+          "replace": "(*(__Vec3Ref **) ((u8 *) {o2} + {k2}))[{i2} + 1][0]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "M2C_FIELD\\({p2}, f32 \\*, (?P<n0>[048])\\)",
+          "replace": "(*(__Vec3Ref **) ((u8 *) {o2} + {k2}))[{i2}][{=n0 / 4}]"
+        }
+      ],
+      "drop_unused": [
+        "p2"
+      ],
+      "must_vanish": [
+        "p2"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<dl>@SAME:lo@) = [^;\\n]+ \\* 0xC;[ \\t]*\\n",
+      "companion": true,
+      "replace": "",
+      "drop_unused": [
+        "dl"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<g>temp_\\w+) = \\((?P<gi>@IDENT@) \\* 0xC\\) \\+ (?:\\(u8 \\*\\) )?&(?P<gs>\\w+);[ \\t]*\\n",
+      "companion": true,
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "M2C_FIELD\\({g}, f32 \\*, (?P<n3>[048])\\)",
+          "replace": "((__Vec3Ref *) &{gs})[{gi}][{=n3 / 4}]"
+        }
+      ],
+      "drop_unused": [
+        "g"
+      ],
+      "must_vanish": [
+        "g"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<d>struct __Vec3Ref \\{[^{}]*\\{[^{}]*\\}\\n\\};)",
+      "required": true,
+      "replace": "{d}\n\nstatic inline void __vec3_sub(__Vec3Ref *d, __Vec3Ref *a, __Vec3Ref *b) { (*d)[0] = (*a)[0] - (*b)[0]; (*d)[1] = (*a)[1] - (*b)[1]; (*d)[2] = (*a)[2] - (*b)[2]; }"
+    }
+  ],
+  "children": {
+    "all": "cpp_vector_rows_by_index_operator"
+  }
+}
