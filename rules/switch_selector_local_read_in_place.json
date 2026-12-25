@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "switch_selector_local_read_in_place",
+  "description": "A switch on a local that was set from a masked member one or two statements earlier and is read nowhere else, `kind = e->flags & 0x70000000; e->frame = frame + 1; switch (kind) {`, with the expression in the switch itself, `e->frame = frame + 1; switch (e->flags & 0x70000000) {`, and the local gone. m2c names the value where the target loads it; the source read the member in the `switch`, after the statements between, so the member is loaded again there (`lw $v0, -0x10($s1); and; beqz; .. lw $v1, -0x10($s1)`: one frame word read twice a few instructions apart, which the guard asks for) and the selector is a register of its own. The rule proposes only: whether the statements between leave the expression alone is the judge's to say. Case: a 137-instruction N64 animation table update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), after ladder_trace_switch and typed_record_loops 2635 -> 2215, and with unprototyped_call_stale_a1_second_argument 2010, which or_arm_split takes to 0.",
+  "families": [
+    "switch_selector_local_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;={}\\n]*(?:->|\\.)[^;={}\\n]*);\\n(?P<mid>(?:[ \\t]*[^;{}\\n]+;\\n)?(?:[ \\t]*[^;{}\\n]+;\\n)?)[ \\t]*switch \\((?P=t)\\) \\{",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, (?P<o>-?\\w+)\\((?P<b>\\$(?!sp)\\w+)\\)\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw \\$\\w+, (?P=o)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{mid}{lead}switch ({e:strip}) {",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "switch_selector_local_read_in_place"
+  }
+}

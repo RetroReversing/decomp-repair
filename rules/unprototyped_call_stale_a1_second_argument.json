@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "unprototyped_call_stale_a1_second_argument",
+  "description": "A call statement with two plain locals, `f(data, frame);` to a callee the draft left unprototyped (`s32 f();`), where the target sets nothing in `$a1` at the `jal` (not in the four instructions before it nor in its delay slot): the second local was only still in `$a1` from an earlier load, and m2c passed the register on. Written with one argument, `f(data);`, at every such call and one at a time. Left in, the argument is harmless while the local is in `$a1` anyway, but inside an arm that tests it (`if (frame == 0) { f(data, frame); }`) the compiler knows its value and writes it again (`move $a1, $zero`), and arms that were one call become several. Case: a 137-instruction N64 animation table update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), after ladder_trace_switch and typed_record_loops 2635 -> 2430, and with the switch's selector read in place 2215 -> 2010, which or_arm_split takes to 0. The rule does not read the callee's declaration: under a prototype with two parameters the child does not compile and is dropped.",
+  "families": [
+    "unprototyped_call_stale_a1_second_argument",
+    "unprototyped_call_stale_a1_second_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>@IDENT@),\\s*(?P<b>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?!(?:addiu|addu|daddiu|daddu|move|li|lui|ori|or|lw|lbu|lb|lhu|lh|lwl|lwr|andi|and|sll|sra|srl|sllv|srav|srlv|subu|xori|xor|nor|negu|slti|sltiu|slt|sltu|mflo|mfhi|mfc1) \\$a1,)[^\\n]*\\n(?!(?:addiu|addu|daddiu|daddu|move|li|lui|ori|or|lw|lbu|lb|lhu|lh|lwl|lwr|andi|and|sll|sra|srl|sllv|srav|srlv|subu|xori|xor|nor|negu|slti|sltiu|slt|sltu|mflo|mfhi|mfc1) \\$a1,)[^\\n]*\\n(?!(?:addiu|addu|daddiu|daddu|move|li|lui|ori|or|lw|lbu|lb|lhu|lh|lwl|lwr|andi|and|sll|sra|srl|sllv|srav|srlv|subu|xori|xor|nor|negu|slti|sltiu|slt|sltu|mflo|mfhi|mfc1) \\$a1,)[^\\n]*\\n(?!(?:addiu|addu|daddiu|daddu|move|li|lui|ori|or|lw|lbu|lb|lhu|lh|lwl|lwr|andi|and|sll|sra|srl|sllv|srav|srlv|subu|xori|xor|nor|negu|slti|sltiu|slt|sltu|mflo|mfhi|mfc1) \\$a1,)[^\\n]*\\njal {f}\\n(?!(?:addiu|addu|daddiu|daddu|move|li|lui|ori|or|lw|lbu|lb|lhu|lh|lwl|lwr|andi|and|sll|sra|srl|sllv|srav|srlv|subu|xori|xor|nor|negu|slti|sltiu|slt|sltu|mflo|mfhi|mfc1) \\$a1,)[^\\n]*$"
+        }
+      ],
+      "replace": "{lead}{f}({a});"
+    }
+  ],
+  "children": {
+    "all": "unprototyped_call_stale_a1_second_argument",
+    "each": {
+      "family": "unprototyped_call_stale_a1_second_argument_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
