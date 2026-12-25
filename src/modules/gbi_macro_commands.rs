@@ -131,6 +131,12 @@ fn raw_store(text: &[char], records: &Rec) -> R<Option<(Text, i128, Text)>> {
     if let Some(m) = re(&m2c).match_at(text, 0) {
         return Ok(Some((group(text, &m, 1).to_vec(), number(group(text, &m, 2))?, group(text, &m, 3).to_vec())));
     }
+    // `g[2].words.w1 = v;`: a packet's word by its index from the cursor's local
+    let packet = format!(r"({IDENT})\s*(?:\[\s*({NUMBER})\s*\]\s*\.|->)\s*words\s*\.\s*w([01])\s*=(?!=)\s*([^;]+?)\s*;\Z");
+    if let Some(m) = re(&packet).match_at(text, 0) {
+        let k = if m[4].is_some() { number(group(text, &m, 2))? } else { 0 };
+        return Ok(Some((group(text, &m, 1).to_vec(), 8 * k + 4 * number(group(text, &m, 3))?, group(text, &m, 4).to_vec())));
+    }
     let deref = format!(r"\*\s*({IDENT})\s*=(?!=)\s*([^;]+?)\s*;\Z");
     if let Some(m) = re(&deref).match_at(text, 0) {
         return Ok(Some((group(text, &m, 1).to_vec(), 0, group(text, &m, 2).to_vec())));
@@ -666,6 +672,16 @@ struct Resolved {
     commands: Vec<(Text, Text)>,
     locals: BTreeMap<Text, Option<usize>>,
     stored: Vec<(usize, Text)>,
+    /// The statement of each command's later word, which says where an interleaved statement stood among them.
+    written: Vec<usize>,
+    /// The cursor was read above the block that holds every store (`hoisted`).
+    hoisted: bool,
+    /// The statement of each command's earlier word.
+    begun: Vec<usize>,
+    /// Each cursor publication: its statement and the bytes it publishes past the read.
+    advanced: Vec<(usize, i128)>,
+    /// The packets before a guard, when the rest of the run stands inside it (`guarded_tail`).
+    split: Option<usize>,
 }
 
 fn owner(runs: &[Run], live: &HashMap<Text, Text>, name: &[char]) -> Option<(usize, Text)> {
@@ -823,11 +839,14 @@ fn resolve(run: &Run, scale: i128) -> Option<Resolved> {
         return None;
     }
     let commands = (0..count).map(|k| (words[&(8 * k)].1.clone(), words[&(8 * k + 4)].1.clone())).collect();
+    let begun = (0..count).map(|k| words[&(8 * k)].0.min(words[&(8 * k + 4)].0)).collect();
+    let advanced = run.advances.iter().map(|a| a.0).zip(totals.iter().copied()).collect();
+    let written = (0..count).map(|k| words[&(8 * k)].0.max(words[&(8 * k + 4)].0)).collect();
     let mut statements = run.statements.clone();
     statements.sort();
     statements.dedup();
     let locals = run.names.iter().map(|n| (n.clone(), run.until.iter().find(|u| &u.0 == n).map(|u| u.1))).collect();
-    Some(Resolved { statements, commands, locals, stored: run.stores.iter().flat_map(|(_, h)| h.iter().cloned()).collect() })
+    Some(Resolved { statements, commands, locals, stored: run.stores.iter().flat_map(|(_, h)| h.iter().cloned()).collect(), written, hoisted: false, begun, advanced, split: None })
 }
 
 fn assigned_re(n: &[char]) -> Regex {
@@ -875,6 +894,78 @@ fn movable(clean: &[char], spans: &[Span], run: &Resolved, cursor: &[char], dept
         }
     }
     true
+}
+
+/// A run `movable` refuses only because the cursor's read stands above the block that holds its stores and write-back:
+/// m2c keeps the read before a guard when the target loads it before the branch. The read stays where it is, so nothing
+/// between it and the run may call or name the cursor, and the run itself has to sit flat in its block.
+fn hoisted(clean: &[char], spans: &[Span], run: &Resolved, cursor: &[char], depths: &[i64], offset: usize) -> bool {
+    let (Some(&read), Some(&first), Some(&last)) = (run.statements.first(), run.statements.get(1), run.statements.last()) else { return false };
+    let mention = re(&format!(r"\b{}\b", esc(cursor)));
+    if mention.search(&clean[spans[read].0..spans[read].1], 0).is_none() {
+        return false;
+    }
+    let outer = depths[spans[read].0 - offset];
+    let inner = depths[spans[first].0 - offset];
+    let (lo, hi) = (spans[first].0, spans[last].1);
+    if inner <= outer || *depths[spans[read].0 - offset..lo - offset].iter().min().unwrap() < outer || clean[lo..hi].iter().any(|&c| c == '{' || c == '}') {
+        return false;
+    }
+    let call = call_re();
+    let control = re_m(r"\b(?:goto|return|case|default|break|continue|for|while|do|switch)\b|^\s*\w+\s*:(?!:)");
+    let between = &clean[spans[read].1..lo];
+    if call.search(between, 0).is_some() || mention.search(between, 0).is_some() || control.search(between, 0).is_some() {
+        return false;
+    }
+    let tail = Resolved { statements: run.statements[1..].to_vec(), commands: vec![], locals: BTreeMap::new(), stored: run.stored.clone(), written: vec![], hoisted: false, begun: vec![], advanced: vec![], split: None };
+    movable(clean, spans, &tail, cursor, depths, offset)
+}
+
+/// A run whose first packets stand before a guard and whose last ones inside it, all counted from one cursor read: the
+/// number of packets before the guard. Each half has to be movable by itself, the publications before the guard have to
+/// end exactly after its packets, and nothing on the way into the block may call or name the cursor.
+fn guarded_tail(clean: &[char], spans: &[Span], run: &Resolved, cursor: &[char], depths: &[i64], offset: usize) -> Option<usize> {
+    let level = |i: usize| depths[spans[i].0 - offset];
+    let outer = level(*run.statements.first()?);
+    let at = run.statements.iter().position(|&i| level(i) != outer)?;
+    let (head, tail) = run.statements.split_at(at);
+    let (first, last) = (tail[0], *tail.last()?);
+    let (lo, hi) = (spans[first].0, spans[last].1);
+    if level(first) != outer + 1 || clean[lo..hi].iter().any(|&c| c == '{' || c == '}') {
+        return None;
+    }
+    let end = spans[*head.last()?].1;
+    let between = &clean[end..lo];
+    let call = call_re();
+    let control = re_m(r"\b(?:goto|return|case|default|break|continue|for|while|do|switch)\b|^\s*\w+\s*:(?!:)");
+    let mention = re(&format!(r"\b{}\b", esc(cursor)));
+    if depths[end - offset..lo - offset].iter().any(|&d| d < outer) || call.search(between, 0).is_some() || mention.search(between, 0).is_some() || control.search(between, 0).is_some() {
+        return None;
+    }
+    let count = run.written.iter().take_while(|&&w| w < first).count();
+    if count == 0 || count == run.written.len() || run.begun[count..].iter().any(|&b| b < first) {
+        return None;
+    }
+    if run.advanced.iter().filter(|a| a.0 < first).map(|a| a.1).max() != Some(8 * count as i128) {
+        return None;
+    }
+    for half in [head, tail] {
+        let part = Resolved {
+            statements: half.to_vec(),
+            commands: vec![],
+            locals: BTreeMap::new(),
+            stored: run.stored.iter().filter(|s| half.contains(&s.0)).cloned().collect(),
+            written: vec![],
+            hoisted: false,
+            begun: vec![],
+            advanced: vec![],
+            split: None,
+        };
+        if !movable(clean, spans, &part, cursor, depths, offset) {
+            return None;
+        }
+    }
+    Some(count)
 }
 
 fn private(clean: &[char], spans: &[Span], chosen: &[&Resolved], body: &[char], offset: usize) -> bool {
@@ -1433,8 +1524,14 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
             _ => 1,
         };
         let mut runs = vec![];
-        for r in plan(clean, &spans, &cursor, size, &records, start)? {
+        for mut r in plan(clean, &spans, &cursor, size, &records, start)? {
             if movable(clean, &spans, &r, &cursor, &depths, start) {
+                runs.push(r);
+            } else if hoisted(clean, &spans, &r, &cursor, &depths, start) {
+                r.hoisted = true;
+                runs.push(r);
+            } else if let Some(count) = guarded_tail(clean, &spans, &r, &cursor, &depths, start) {
+                r.split = Some(count);
                 runs.push(r);
             }
         }
@@ -1460,7 +1557,8 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
         }
         let local = ch(local.ok_or(())?);
         for (family, chosen, raw, block) in choices {
-            if !private(clean, &spans, &chosen, body, start) {
+            // a hoisted run already goes through a local, so it has no separate block-local form
+            if !private(clean, &spans, &chosen, body, start) || (block && chosen.iter().any(|r| r.hoisted || r.split.is_some())) {
                 continue;
             }
             let (mut edits, mut used): (Vec<Edit>, BTreeSet<&'static str>) = (vec![], BTreeSet::new());
@@ -1468,17 +1566,36 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
             for run in &chosen {
                 let (commands, removed) = inline(clean, &spans, run, &others)?;
                 let removed: BTreeSet<usize> = removed.into_iter().collect();
-                for index in removed {
+                for &index in &removed {
                     let (c, d) = whole_line(source, spans[index].0, spans[index].1);
                     edits.push((c, d, vec![]));
                 }
-                let ms = macros(&commands, &masked, raw)?;
+                // a guarded tail's earlier packets are written where they stood, before the guard
+                let split = run.split.unwrap_or(0);
+                let head = split.checked_sub(1).map(|k| {
+                    let at = run.written[k];
+                    *run.statements.iter().rfind(|&&i| i <= at).unwrap()
+                });
+                if let Some(index) = head {
+                    let ms = macros(&commands[..split], &masked, raw)?;
+                    used.extend(ms.iter().map(|m| m.0));
+                    let (a, b) = spans[index];
+                    let line = (rfind_to(clean, '\n', a) + 1) as usize;
+                    let indent = lead_blank(&clean[line..a]).to_vec();
+                    let lines: Vec<Text> = ms.iter().map(|(m, args)| {
+                        let mut parts = vec![cat(&[&cursor, &ch("++")])];
+                        parts.extend(args.iter().cloned());
+                        cat(&[&ch(m), &ch("("), &parts.join(&ch(", ")[..]), &ch(");")])
+                    }).collect();
+                    edits.push((a, b, lines.join(&cat(&[&ch("\n"), &indent])[..])));
+                }
+                let ms = macros(&commands[split..], &masked, raw)?;
                 used.extend(ms.iter().map(|m| m.0));
                 let last = *run.statements.last().unwrap();
                 let (a, _) = spans[last];
                 let line = (rfind_to(clean, '\n', a) + 1) as usize;
                 let indent = lead_blank(&clean[line..a]).to_vec();
-                let pkt = if block { &local } else { &cursor };
+                let pkt = if block || run.hoisted { &local } else { &cursor };
                 let mut lines: Vec<Text> = ms
                     .iter()
                     .map(|(m, args)| {
@@ -1487,7 +1604,23 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
                         cat(&[&ch(m), &ch("("), &parts.join(&ch(", ")[..]), &ch(");")])
                     })
                     .collect();
-                if block {
+                if run.hoisted {
+                    // what stood among the stores (a plain global's update) keeps its place among the packets
+                    let declaration = re(&format!(r"(?:{IDENT}\s+)+\**\s*{IDENT}\s*;\Z"));
+                    let mut inserted = 0;
+                    for index in run.statements[1]..last {
+                        let (c, d) = spans[index];
+                        if run.statements.contains(&index) || removed.contains(&index) || declaration.match_at(&clean[c..d], 0).is_some() {
+                            continue;
+                        }
+                        let at = run.written.iter().take_while(|&&w| w < index).count();
+                        lines.insert(at + inserted, strip(&source[c..d]).to_vec());
+                        inserted += 1;
+                        let (c, d) = whole_line(source, c, d);
+                        edits.push((c, d, vec![]));
+                    }
+                    lines.push(cat(&[&cursor, &ch(" = "), &local, &ch(";")]));
+                } else if block {
                     lines = std::iter::once(cat(&[&ch("{ Gfx *"), &local, &ch(" = "), &cursor, &ch(";")]))
                         .chain(lines.into_iter().map(|l| cat(&[&ch("    "), &l])))
                         .chain(std::iter::once(cat(&[&ch("    "), &cursor, &ch(" = "), &local, &ch("; }")])))
@@ -1495,15 +1628,29 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
                 }
                 let text = lines.join(&cat(&[&ch("\n"), &indent])[..]);
                 for &index in &run.statements {
+                    if Some(index) == head {
+                        continue;
+                    }
                     let (mut c, mut d) = spans[index];
                     if index != last {
                         (c, d) = whole_line(source, c, d);
                     }
-                    edits.push((c, d, if index == last { text.clone() } else { vec![] }));
+                    let new = if index == last {
+                        text.clone()
+                    } else if run.hoisted && index == run.statements[0] {
+                        (c, d) = spans[index];
+                        cat(&[&local, &ch(" = "), &cursor, &ch(";")])
+                    } else {
+                        vec![]
+                    };
+                    edits.push((c, d, new));
                 }
             }
             if edits.is_empty() {
                 continue;
+            }
+            if chosen.iter().any(|r| r.hoisted) {
+                edits.push((start, start, cat(&[&ch("\nGfx *"), &local, &ch(";")])));
             }
             let used: Vec<&'static str> = used.into_iter().collect();
             let mut declaration = cat(&[&prelude(&used, header, head), &ch("extern Gfx *"), &cursor, &ch(";")]);
@@ -1629,6 +1776,24 @@ mod tests {
     fn reads_struct_view_member_stores_as_command_words() {
         let got = macros("typedef struct { s32 m0; s32 m4; } Rec_t;\nextern void *gCursor;\nvoid f(s32 w0, s32 w1) {\n    void *t;\n    t = gCursor;\n    gCursor = t + 8;\n    (((Rec_t *) t)->m0) = (s32) (w0);\n    (((Rec_t *) t)->m4) = (s32) (w1);\n}\n");
         assert!(got.iter().any(|t| t.contains("gRawWords")), "{got:?}");
+    }
+
+    #[test]
+    fn a_run_in_a_guard_keeps_the_cursor_read_above_it() {
+        let got = macros("extern void *gCursor;\nextern s32 gLast;\nvoid f(s32 a) {\n    void *t;\n    t = gCursor;\n    if (a != gLast) {\n        M2C_FIELD(t, s32 *, 0) = 0xE7000000;\n        M2C_FIELD(t, s32 *, 4) = 0;\n        gLast = a;\n        M2C_FIELD(t, s32 *, 8) = 0xE8000000;\n        M2C_FIELD(t, s32 *, 0xC) = 0;\n        gCursor = t + 0x10;\n    }\n}\n");
+        let text = got.iter().find(|t| t.contains("gDPTileSync(gfx++)")).expect("a child");
+        let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}: {text}"));
+        assert!(at("gfx = gCursor;") < at("if (a != gLast)"), "{text}");
+        assert!(at("gDPPipeSync(gfx++)") < at("gLast = a;") && at("gLast = a;") < at("gDPTileSync(gfx++)"), "{text}");
+        assert!(at("gDPTileSync(gfx++)") < at("gCursor = gfx;"), "{text}");
+    }
+
+    #[test]
+    fn a_run_ending_inside_a_guard_keeps_its_packets_on_each_side() {
+        let got = macros("typedef union { struct { u32 w0; u32 w1; } words; } Gfx;\nextern Gfx *gCursor;\nextern s32 gReady;\nvoid f(void) {\n    Gfx *g;\n    g = gCursor;\n    gCursor = g + 1;\n    g->words.w0 = 0xE7000000;\n    g->words.w1 = 0;\n    if (gReady != 0) {\n        gCursor = g + 2;\n        g[1].words.w1 = 0;\n        g[1].words.w0 = 0xE8000000;\n    }\n}\n");
+        let text = got.iter().find(|t| t.contains("gDPTileSync(gCursor++)")).expect("a child");
+        let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}: {text}"));
+        assert!(at("gDPPipeSync(gCursor++)") < at("if (gReady != 0)") && at("if (gReady != 0)") < at("gDPTileSync(gCursor++)"), "{text}");
     }
 
     #[test]
