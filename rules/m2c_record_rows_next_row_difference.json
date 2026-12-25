@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_record_rows_next_row_difference",
+  "description": "A record array read through m2c's byte sums where a field is subtracted from the same field of the next record: `a = M2C_FIELD(p, s32 *, 0); r = a + (i * 0x24); .. t = a + (i * 0x24); .. n = M2C_FIELD(t, u8 *, 6) - M2C_FIELD(t, u8 *, 0x2A);` with 0x2A = 6 + 0x24. Written as subscripts of a record of that size, `r = &((struct { u8 b[0x24]; } *) M2C_FIELD(p, s32 *, 0))[i];` and `n = (..)[i].b[6] - (..)[i + 1].b[6];`, every site of the function at once, the base and row temporaries gone. IDO shares a written byte sum between the row pointer and the difference (one register, `move $s4, $s2`), where the target works out the subscript again (`addu $v0, $a0, $s6`). Case: a 217-instruction N64 model drawer (a display-list walk over a part table, ido-5.3 -O2 -mips2 -G 0 -non_shared): 3691 -> 3208, and 3416 -> 2416 after the loops.",
+  "families": [
+    "m2c_record_rows_next_row_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>[\\w ]+?\\*+), (?P<k>0x[0-9A-F]+|\\d+)\\);[ \\t]*\\n(?=[ \\t]*@IDENT@ = (?P=a) \\+ \\(@IDENT@ \\* )",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "required": true,
+      "must_vanish": [
+        "a"
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?:@SAME:a@|M2C_FIELD\\(@SAME:p@, @SAME:ty@, @SAME:k@\\)) \\+ \\((?P<i>@IDENT@) \\* (?P<c>0x[0-9A-F]+|\\d+)\\);[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=t)|for|while|do|goto|case)\\b|\\b(?P=i) [-+*]?= )[\\s\\S])*?)(?P<d>@IDENT@ = )M2C_FIELD\\((?P=t), u8 \\*, (?P<x>0x[0-9A-F]+|\\d+)\\) - M2C_FIELD\\((?P=t), u8 \\*, (?P<y>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "number_holds": "y - x == c"
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid}{d}((struct { u8 b[{c}]; } *) M2C_FIELD({same:p}, {same:ty}, {same:k}))[{i}].b[{x}] - ((struct { u8 b[{c}]; } *) M2C_FIELD({same:p}, {same:ty}, {same:k}))[{i} + 1].b[{x}];"
+    },
+    {
+      "match": "(?P<r>@IDENT@ = )(?:@SAME:a@|M2C_FIELD\\(@SAME:p@, @SAME:ty@, @SAME:k@\\)) \\+ \\((?P<i>@IDENT@) \\* (?P<c>0x[0-9A-F]+|\\d+)\\);",
+      "replace": "{r}&((struct { u8 b[{c}]; } *) M2C_FIELD({same:p}, {same:ty}, {same:k}))[{i}];"
+    }
+  ],
+  "children": {
+    "all": "m2c_record_rows_next_row_difference"
+  }
+}

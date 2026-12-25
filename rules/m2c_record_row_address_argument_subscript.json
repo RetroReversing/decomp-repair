@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_record_row_address_argument_subscript",
+  "description": "A call's last argument that is the address of a row as m2c's byte sum, `f(M2C_FIELD(p, s32 *, 0) + (i * 0x10));`, written as the element's address, `f((s32) &((struct { u8 b[0x10]; } *) M2C_FIELD(p, s32 *, 0))[i]);`. With the byte sum IDO -O2 keeps the scaled counter in a saved register of its own; the subscript scales it in a temporary each pass (`sll $t3, $s0, 4; jal f; addu $a0, $t2, $t3`). Alone it may be worse (another local takes the saved register) until the loop's counters share one local. Case: a 217-instruction N64 model drawer (a display-list walk over a part table, ido-5.3 -O2 -mips2 -G 0 -non_shared): 897 -> 327.",
+  "families": [
+    "m2c_record_row_address_argument_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?<=\\()M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>[\\w ]+?\\*+), (?P<k>0x[0-9A-F]+|\\d+)\\) \\+ \\((?P<i>@IDENT@) \\* (?P<c>0x[0-9A-F]+|\\d+)\\)(?=\\);)",
+      "replace": "(s32) &((struct { u8 b[{c}]; } *) M2C_FIELD({p}, {ty}, {k}))[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_record_row_address_argument_subscript"
+  }
+}
