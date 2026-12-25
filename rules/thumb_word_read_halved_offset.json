@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_word_read_halved_offset",
+  "description": "A word read at a byte offset that is no multiple of 4 (`*(u32 *)((s8 *)p + 0x2E)`) through a halfword pointer, where the target loads a word at twice that offset (`ldr r2, [r5, #0x5C]`): the offset was written in the pointer's two-byte elements, and the byte offset is double. A word cannot be read at the written one, so nothing right is rewritten. A GBA object check (old_agbcc -mthumb-interwork -O2) whose draft read a resolved handle so: with the literal doubled the library's other repairs went on from 2180 to 0, none of 366 children improving the draft without it.",
+  "families": [
+    "thumb_word_read_halved_offset"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\*[ \\t]*\\([ \\t]*(?:u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*s8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*)(?P<off>0x[0-9A-Fa-f]+|\\d+)(?![\\w])",
+      "where": [
+        {
+          "number_holds": "off % 4 == 2"
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16)[ \\t]*\\*"
+          }
+        },
+        {
+          "asm_matches": "^ldr r\\d+, \\[r\\d+, #0x(?P<d>[0-9A-Fa-f]+)\\]$",
+          "holds": "hex(d) == off * 2"
+        }
+      ],
+      "replace": "{head}{=off * 2:x}"
+    }
+  ],
+  "children": {
+    "all": "thumb_word_read_halved_offset"
+  }
+}
