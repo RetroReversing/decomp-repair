@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_float_fields_one_member_records",
+  "description": "Every float m2c reads or writes by offset, `M2C_FIELD(p, f32 *, 0x30)`, as the member of a one-float record at that address, `((F32Member *) ((u8 *) p + 0x30))->v`, all at once. The same address and value; IDO -O2's uopt keeps the pointer's own arithmetic for a dereferenced cast but not for a member, so a member read takes another place in the order it numbers and colours the floats and pointers. For a draft at register differences whose loops and locals are right; which members make a real record is left to the reader. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 456 -> 69 (all but 20 of it from two of the three records; every float of the function converted scores the same).",
+  "families": [
+    "m2c_float_fields_one_member_records"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<p>[^(){};,\\n]+), f32 \\*, (?P<o>(?:0x)?[0-9A-F]+)\\)",
+      "replace": "((F32Member *) ((u8 *) {p} + {o}))->v"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bF32Member;",
+    "text": "typedef struct { f32 v; } F32Member;\n"
+  },
+  "children": {
+    "all": "m2c_float_fields_one_member_records"
+  }
+}

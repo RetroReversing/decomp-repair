@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stored_flag_expression_local_before_test",
+  "description": "A byte flag m2c computes in the stores behind the test of the word it comes from, `if (m != 0) { r = ..; M2C_FIELD(r, s8 *, 4) = (s8) (m & ~b & 0xFFFF); M2C_FIELD(r, u16 *, 6) = m; }`, computed into a `u16` local before the test and stored after the word: `flags = m & ~b; if (m) { ..; M2C_FIELD(r, u16 *, 6) = m; M2C_FIELD(r, s8 *, 4) = flags; }`. IDO -O2 then has the complement and the mask in the block before the branch. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 7502 -> 6584.",
+  "families": [
+    "stored_flag_expression_local_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<m>@IDENT@) != 0\\) \\{\\n(?P<pre>[^{}]*?)^(?P<a>[ \\t]*M2C_FIELD\\(\\w+, s8 \\*, \\w+\\) = )\\(s8\\) \\((?P=m) & ~(?P<b>@IDENT@) & 0xFFFF\\);\\n(?P<w>[ \\t]*M2C_FIELD\\(\\w+, u16 \\*, \\w+\\) = (?P=m);\\n)",
+      "replace": "{ind}__flags = {m} & ~{b};\n{ind}if ({m}) {\n{pre}{w}{a}__flags;\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b__flags\\b"
+          }
+        }
+      ],
+      "declare": "u16 __flags;"
+    }
+  ],
+  "children": {
+    "all": "stored_flag_expression_local_before_test"
+  }
+}

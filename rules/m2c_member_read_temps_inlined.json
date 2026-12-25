@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_member_read_temps_inlined",
+  "description": "A member m2c reads into a temporary because the target keeps it in a register (`t = M2C_FIELD(p, u8 *, 0x48); if (t != 0) { f((s16) ((s32) t * -1), ..); }`), written out at each read, every such temporary at once. IDO -O2 shares the reads itself; the declared local has a home in the frame whether or not it is used, and moves the slots below it. Only where no store to a member and no call stands between the read and the last use, and only floats and bytes, whose value m2c does not also keep in a frame slot (m2c_slot_copy_temp_reads takes those); a float also added to or taken from is left to the rules for box edges and origins, m2c_centre_edges_temps_inline and m2c_origin_field_quotient_pair_inline. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, one home of its frame.",
+  "families": [
+    "m2c_member_read_temps_inlined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, (?:f32|u8) \\*, \\w+\\));\\n(?![\\s\\S]*?^[ \\t]*sp\\w+ = (?P=t);)(?![\\s\\S]*?(?:[)\\]] = [^\\n]*\\n|\\b(?!(?:M2C_FIELD|if|while|for|switch|return|sizeof)\\b)[A-Za-z_]\\w*\\([^\\n]*\\n)[\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_read_temps_inlined"
+  }
+}

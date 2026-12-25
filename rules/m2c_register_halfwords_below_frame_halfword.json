@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_register_halfwords_below_frame_halfword",
+  "description": "Three halfword locals that stay in registers, declared last, moved under the frame halfword the target stores (`u16 spDE;`), and the last word declared between it and the next frame halfword (`s16 spCE;`) moved to the end in exchange. IDO packs halfwords declared together, so under a lone halfword three more cost one word where they cost two at the end: the slots the function names stay where they are and the spills below the locals come up by a word. The step after ido_sp_declaration_order when only unnamed spill slots differ, one word too low. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 4 -> 0.",
+  "families": [
+    "m2c_register_halfwords_below_frame_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*u16 sp[0-9A-F]+;\\n)(?P<k>[^(){}]*?)^(?P<w>[ \\t]*(?:s32|u32|f32|\\w+ \\*) ?(?!sp)@IDENT@;\\n)(?P<n>[ \\t]*[su]16 sp[0-9A-F]+;\\n[^(){}]*?)^(?P<r>[ \\t]*u16 (?!sp)@IDENT@;\\n[ \\t]*u16 (?!sp)@IDENT@;\\n[ \\t]*u16 (?!sp)@IDENT@;\\n)",
+      "replace": "{h}{r}{k}{n}{w}"
+    }
+  ],
+  "children": {
+    "all": "m2c_register_halfwords_below_frame_halfword"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_register_halfwords_declared_last",
+  "description": "Halfword locals that stay in registers (`u16 temp_s0_2;`, `u16 var_s6;`, `u16 __flags;`), declared among the words, moved together to the end of the declarations. IDO gives every local a home in declaration order, whether or not it is used, and packs halfwords declared together: one among words takes a word and moves every slot below it. ido_sp_declaration_order then places the words round the slots the target names, and m2c_register_halfwords_below_frame_halfword puts the halfwords where the word they save belongs. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 68 -> 69 -> 4 -> 0.",
+  "families": [
+    "m2c_register_halfwords_declared_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u16 (?P<n>(?!sp)@IDENT@);\\n",
+      "replace": "",
+      "declare": "u16 {n};"
+    }
+  ],
+  "children": {
+    "all": "m2c_register_halfwords_declared_last"
+  }
+}

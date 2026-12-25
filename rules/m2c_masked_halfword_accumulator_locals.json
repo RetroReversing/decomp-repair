@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_halfword_accumulator_locals",
+  "description": "Words m2c masks with 0xFFFF at each write, one from a call and one an accumulator (`a = f(..) & 0xFFFF; .. s = (s | (a & b)) & 0xFFFF;`), declared the `u16` locals they were, without the masks: `a = f(..); s |= a & b;`. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 7607 -> 7502.",
+  "families": [
+    "m2c_masked_halfword_accumulator_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<f>\\w+\\([^;{}\\n]*\\)) & 0xFFFF;$",
+      "replace": "{l}{a} = {f};",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>@IDENT@) = \\((?P=s) \\| \\((?P<e>@SAME:a@ & \\w+)\\)\\) & 0xFFFF;$",
+      "replace": "{l}{s} |= {e};",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:a@;$",
+      "replace": "{l}u16 {same:a};",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:s@;$",
+      "replace": "{l}u16 {same:s};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_halfword_accumulator_locals"
+  }
+}

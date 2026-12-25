@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_frame_table_cursors_for_break",
+  "description": "The second loop over the frame's tables, which m2c leaves as a `goto`: `i = 0; .. if ((s32) N > 0) { a = &sp110; b = &spE8; c = &spFC; d = &spE0; loop: f(.., *c, *a, *b, (s32) *d, ..); .. i += 1; a += 4; if (m != 0) { b += 4; c += 4; d += 1; if (i < (s32) N) { goto loop; } } }`, as `for (i = 0; i < N; i++) { f(.., spFC[i], sp110[i], ..); .. if (m == 0) { break; } }`. The steps after the test are the scheduler's: the loop leaves when the mask is empty. Runs after m2c_frame_tables_cursor_loop_for has made the slots tables. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 8852 -> 8214.",
+  "families": [
+    "m2c_goto_frame_table_cursors_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>M2C_FIELD\\(\\w+, u8 \\*, \\w+\\)) > 0\\) \\{\\n[ \\t]*(?P<a>@IDENT@) = &?(?P<A>sp[0-9A-F]+);\\n[ \\t]*(?P<b>@IDENT@) = &?(?P<B>sp[0-9A-F]+);\\n[ \\t]*(?P<c>@IDENT@) = &?(?P<C>sp[0-9A-F]+);\\n[ \\t]*(?P<d>@IDENT@) = &?(?P<D>sp[0-9A-F]+);\\n[ \\t]*(?P<lab>\\w+):\\n(?=[\\s\\S]*?^[ \\t]*(?P<i>@IDENT@) \\+= 1;\\n)",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "A",
+            "type": "f32 \\[\\d+\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "D",
+            "type": "u8 \\[\\d+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;\\n(?:(?!\\b{i}\\b)[\\s\\S])*\\Z"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:i@ \\+= 1;\\n[^{}=]*= 4;\\n[ \\t]*if \\((?P<m>@IDENT@) != 0\\) \\{\\n[^{}]*?^[ \\t]*if \\(@SAME:i@ < (?:\\(s32\\) )?M2C_FIELD\\(\\w+, u8 \\*, \\w+\\)\\) \\{\\n[ \\t]*goto @SAME:lab@;\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "replace": "{l}if ({m} == 0) {\n{l}    break;\n{l}}\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:i@ = 0;\\n(?=[^{}]*\\bif \\([^{}\\n]* > 0\\) \\{\\n[ \\t]*\\w+ = &?sp)",
+      "replace": ""
+    },
+    {
+      "match": "(?:\\(s32\\) )?(?<!f32 )(?<!u8 )\\*@SAME:a@\\b(?! \\+=)",
+      "replace": "{same:A}[{same:i}]"
+    },
+    {
+      "match": "(?:\\(s32\\) )?(?<!f32 )(?<!u8 )\\*@SAME:b@\\b",
+      "replace": "{same:B}[{same:i}]"
+    },
+    {
+      "match": "(?:\\(s32\\) )?(?<!f32 )(?<!u8 )\\*@SAME:c@\\b",
+      "replace": "{same:C}[{same:i}]"
+    },
+    {
+      "match": "(?:\\(s32\\) )?(?<!f32 )(?<!u8 )\\*@SAME:d@\\b",
+      "replace": "{same:D}[{same:i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_frame_table_cursors_for_break"
+  }
+}

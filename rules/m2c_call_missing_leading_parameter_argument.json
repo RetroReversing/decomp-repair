@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_call_missing_leading_parameter_argument",
+  "description": "A call that passes a part of the first parameter in $a1 and leaves the parameter itself in $a0 (`move $fp, $a0`, `addiu $a1, $fp, 0x2AC`, `jal f` with no write of $a0 between), which m2c writes with the part alone, `f(arg0 + 0x2AC);`: the parameter goes first, `f(arg0, arg0 + 0x2AC);`, and the callee's guessed one-word prototype is opened. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 11563 -> 11558.",
+  "families": [
+    "m2c_call_missing_leading_parameter_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<p>@PARAM0@) \\+ (?P<k>0x[0-9A-F]+)\\);$",
+      "replace": "{l}{f}({p}, {p} + {k});",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^(?:or|move) \\$(?P<r>\\w+), \\$a0(?:, \\$zero)?$[\\s\\S]*?^addiu \\$a1, \\$(?P=r), {k}$(?:(?!\\$a0, |^jal )[\\s\\S])*^jal {f}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[\\w ]+ )@SAME:f@\\((?:s32|\\w+ \\*)\\);",
+      "replace": "{l}{same:f}();",
+      "companion": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_missing_leading_parameter_argument"
+  }
+}
