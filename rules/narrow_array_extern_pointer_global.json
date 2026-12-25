@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "narrow_array_extern_pointer_global",
+  "description": "A global a draft declared as an unsized array of bytes or halfwords, `extern u8 G[];` read as `*(s16 *)(G + (G[3] * 2) + 4)`, where the target loads a word from the symbol itself (`lui $a0, %hi(G); lw $a0, %lo(G)($a0); lbu $v1, 3($a0)`): no element of such an array is a word, so the symbol is a pointer to the bytes and is declared as one, `extern u8 *G;`. The body stays as written: subscripts and sums read through the pointer. m2c writes the array when the pointer's only uses add to it, and the array's address is then built with `lui; addiu` and the offsets folded into `%lo(G+3)`. Case: a 221-instruction N64 per-frame boat update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), m2c's draft 7135 -> 6480 alone; typed_record_loops' child of the draft 1773 -> 1118, which statement_into_next_block takes to 0.",
+  "families": [
+    "narrow_array_extern_pointer_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<t>u8|s8|u16|s16|char|unsigned char|signed char|short|unsigned short)[ \\t]+(?P<g>@IDENT@)[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\nlw \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{t} *{g};"
+    }
+  ],
+  "children": {
+    "all": "narrow_array_extern_pointer_global"
+  }
+}
