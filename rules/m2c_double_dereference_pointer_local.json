@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_double_dereference_pointer_local",
+  "description": "A pointer loaded through a pointer member in one statement, `x = *M2C_FIELD(y, void ***, 8);`, with the member read into a local of its own first: `list = M2C_FIELD(y, void ***, 8); x = *list;`. IDO -O2 gives a named pointer an argument register (`lw $a1, 8($s0); lw $s2, 0($a1)`) where the unnamed one takes the next temporary, and the local has a word of the frame. Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone; on the typed source written by hand 234 -> 150, the last step before the colour masks.",
+  "families": [
+    "m2c_double_dereference_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>temp_\\w+) = \\*(?P<e>M2C_FIELD\\((?P<y>@IDENT@), void \\*\\*\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "declare": "void **__list_{x};",
+      "replace": "{l}__list_{x} = {e};\n{l}{x} = *__list_{x};"
+    }
+  ],
+  "children": {
+    "all": "m2c_double_dereference_pointer_local"
+  }
+}

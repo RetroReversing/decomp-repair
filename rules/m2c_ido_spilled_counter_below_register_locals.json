@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_spilled_counter_below_register_locals",
+  "description": "The first `spXX` word of an m2c draft, a counter or flag that IDO -O2 keeps in the frame, declared below as many of the draft's register locals as the target has words above its home: `u32 spBC; void **a; f32 b; ..` with a 0xD8 frame puts six locals first. IDO gives every declared scalar a word from the frame's top down, in a register or not, and m2c lists the `spXX` ones first. One site a count, one to nine, picked by the frame's size and the offset in the name; the draft must already have no more locals than the source had. A 4x4 matrix declared right after the counter stays below it; m2c_ido_matrix_below_counter_register_locals_between then sets that apart. ido_sp_declaration_order fills the same holes only in part, and returned the counter one word below the top here. Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone; this step 11 -> 7, only `$sp` offsets left.",
+  "families": [
+    "m2c_ido_spilled_counter_below_register_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1600,
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 8"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 12"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 16"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 20"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 24"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 28"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 32"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 36"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<c>[ \\t]*[us]32 (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n)(?P<m>(?:[ \\t]*f32 sp[0-9A-F]+\\[16\\];\\n)?)(?P<a>[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n[ \\t]*(?:(?:[us](?:8|16|32)|f32|void|M2C_UNK) \\**(?!sp)\\w+|\\w+ \\(\\*\\w+\\)\\(\\));\\n)",
+      "replace": "{a}{c}{m}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(h) == 40"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_spilled_counter_below_register_locals"
+  }
+}
