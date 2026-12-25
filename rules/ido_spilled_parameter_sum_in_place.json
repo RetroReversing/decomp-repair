@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "ido_spilled_parameter_sum_in_place",
+  "description": "The address of a parameter's part that m2c names twice, `t = arg0 + 0x80; sp6C = t; f(t, ..); .. g(.., sp6C);`, for a sum the target makes in $a0 and spills (`addiu $a0, $a0, 0x80; .. sw $a0, 0x6C($sp)`), written where it is used, `f(arg0 + 0x80, ..); .. g(.., (arg0 + 0x80));`, and both locals dropped. IDO -O2 shares the sum itself and gives it a temporary's slot below the locals, where a named local has a home of its own among them, so every slot below the last buffer is a word out. Only where the parameter is never written. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2), whose last frame rows go with it.",
+  "families": [
+    "ido_spilled_parameter_sum_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<e>(?P<p>arg\\d) \\+ (?P<k>0x[0-9A-Fa-f]+));[ \\t]*\\n(?=[ \\t]*sp(?P<h>[0-9A-F]{2,3}) = (?:\\(\\w+ \\*?\\) ?)?(?P=t);[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a(?P<n>[0-3]), \\$a(?P=n), {k}\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??sw \\$a(?P=n), 0x{h}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp(?P<h>[0-9A-F]{2,3})) = (?:\\(\\w+ \\*?\\) ?)?\\(?(?P<e>arg\\d \\+ (?P<k>0x[0-9A-Fa-f]+))\\)?;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a(?P<n>[0-3]), \\$a(?P=n), {k}\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??sw \\$a(?P=n), 0x{h}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "s",
+        "value": "e"
+      },
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_spilled_parameter_sum_in_place"
+  }
+}

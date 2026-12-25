@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_counter_cursor_do_while_for",
+  "description": "m2c's long do/while over an object's parallel arrays, a counter and a byte cursor both stepped at the end and the counter tested against a literal, `i = 0; p = obj; do { .. M2C_FIELD(p, f32 *, 0x1E0) ..; i += 1; p += 4; } while (i != 0x18);`, written as the `for` it was with the cursor formed from the counter in each pass: `for (i = 0; i < 0x18; i++) { p = obj + (i * 4); ..`. The body holds no `continue`, `goto` or write to either. IDO -O2 strength-reduces it to the same cursor, but colours the counter, the cursor and the object by the uses the source had: the object goes back to the target's saved register. Case: a 270-instruction N64 smoke-line update of 24 puffs (IDO 7.1 -O2 -mips2): 2232 -> 1887 in its chain of library steps from m2c's draft, 1862 -> 1633 by hand when compiled as C++.",
+  "families": [
+    "m2c_counter_cursor_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<body>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?:(?P=p)|(?P=c))\\b|(?:\\+\\+|--)(?:(?P=p)|(?P=c))\\b|\\b(?:(?P=p)|(?P=c)|(?P=b)) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<k>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c) != (?P<n>0[xX][0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}for ({c} = 0; {c} < {n}; {c}++) {\n{in}{p} = {b} + ({c} * {k});\n{in}{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_counter_cursor_do_while_for"
+  }
+}

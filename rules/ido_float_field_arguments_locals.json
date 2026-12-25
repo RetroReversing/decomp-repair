@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "ido_float_field_arguments_locals",
+  "description": "A call's three float arguments, `f(m, v + A, B, C);` with B and C fields read in the call, set in locals just before it: `dx = v; dx += A; dy = B; dz = C; f(m, dx, dy, dz);`. IDO -O2 loads a float field passed in an integer register straight there (`lw $a2, 0x240($s0)`), so a target that loads the fields to $fa0 and $fa1 and moves them (`lwc1 $fa0, 0x240($s0); lwc1 $fa1, 0x2A0($s0); .. mfc1 $a2, $fa0; mfc1 $a3, $fa1`) read them into variables. The sum is a compound assignment because IDO's C front end puts the loaded field first in `v + A` and the target has v first (the C++ one keeps the order either way). The three locals also give the frame its three words, all in one child: a call with one argument staged is still wrong at the others. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2), 4148 -> 3304 in its chain of library steps from m2c's draft.",
+  "families": [
+    "ido_float_field_arguments_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<m>[^;{}(),\\n]+), (?P<v>@IDENT@) \\+ (?P<A>(?:M2C_FIELD\\([^;{}(),\\n]+(?:\\([^;{}()\\n]*\\))?, f32 \\*, |\\(?\\*\\(f32 \\*\\)\\(\\(s8 \\*\\) ?@IDENT@ \\+ )(?P<o1>0x[0-9A-Fa-f]+)\\)\\)?), (?P<y>(?:M2C_FIELD\\([^;{}(),\\n]+(?:\\([^;{}()\\n]*\\))?, f32 \\*, |\\(?\\*\\(f32 \\*\\)\\(\\(s8 \\*\\) ?@IDENT@ \\+ )(?P<o2>0x[0-9A-Fa-f]+)\\)\\)?), (?P<z>(?:M2C_FIELD\\([^;{}(),\\n]+(?:\\([^;{}()\\n]*\\))?, f32 \\*, |\\(?\\*\\(f32 \\*\\)\\(\\(s8 \\*\\) ?@IDENT@ \\+ )(?P<o3>0x[0-9A-Fa-f]+)\\)\\)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$fa0, {o2}\\((?P<r>\\$\\w+)\\)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??lwc1 \\$fa1, {o3}\\((?P=r)\\)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??mfc1 \\$a2, \\$fa0$"
+        }
+      ],
+      "declare": "f32 arg_x_{o2}, arg_y_{o2}, arg_z_{o2};",
+      "replace": "{lead}arg_x_{o2} = {v};\n{lead}arg_x_{o2} += {A};\n{lead}arg_y_{o2} = {y};\n{lead}arg_z_{o2} = {z};\n{lead}{f}({m}, arg_x_{o2}, arg_y_{o2}, arg_z_{o2});"
+    }
+  ],
+  "children": {
+    "all": "ido_float_field_arguments_locals"
+  }
+}

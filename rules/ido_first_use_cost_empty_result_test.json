@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_first_use_cost_empty_result_test",
+  "description": "IDO -O2, a non-leaf function in which ours keeps a parameter's address sum in one more saved register (`addiu $s6, $a0, 0x80 .. move $a1, $s6`) where the target makes it in $a0, stores it to the frame and loads it for every call (`addiu $a0, $a0, 0x80; .. sw $a0, 0x6C($sp) .. lw $a1, 0x6C($sp)`). uopt charges the first use of a callee-saved register a quarter of a move for each basic block (between 4 and 60) and leaves a value in memory when it saves no more, so the source had one block more: the C++ front end ends an inner `if` and the arm round it with a label each, the C one shares it. An empty test of the returned local before the `return` adds the block and emits nothing. This is a stand-in under the C profile: compiled as C++ (ido-7.1-ncc) the same function is exact without it, so try that profile first. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2): 1887 -> 502 in its chain of library steps from m2c's draft; about thirty other spellings did not move the value out of $s6.",
+  "families": [
+    "ido_first_use_cost_empty_result_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return (?P<v>@IDENT@);(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$a0, (?P<k>0x[0-9A-Fa-f]+)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??sw \\$a0, (?P<s>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\n[\\s\\S]*?^lw \\$a[1-3], (?P=s)\\(\\$sp\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us](?:8|16|32)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bif \\({v}\\) \\{\\s*\\}|\\breturn\\b"
+          }
+        }
+      ],
+      "replace": "{lead}if ({v}) {}\n{lead}return {v};"
+    }
+  ],
+  "children": {
+    "all": "ido_first_use_cost_empty_result_test"
+  }
+}
