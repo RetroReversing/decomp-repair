@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "grid_element_table_column_row_locals",
+  "description": "SN GCC 2.8.1: a declaration that reads a flat table as `T t = TAB[col + (r - 1) * K];` with only register rows left, the row in $a0 where the target has $v1. The target loads the table's address, then the column, then steps the row: three locals in that order, `T *tab = TAB; s32 col = ..; s32 row = r - 1; T t = tab[row * K + col];`. The row product alone, or two of the three locals, score worse (45 to 70, 240, 255; together 0).",
+  "families": [
+    "grid_element_table_column_row_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:u|s)(?:8|16|32))[ \\t]+(?P<var>@IDENT@)\\s*=\\s*(?P<tab>@IDENT@)\\s*\\[\\s*(?P<col>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<row>@IDENT@)\\s*-\\s*(?P<step>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\*\\s*(?P<width>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\]\\s*;",
+      "replace": "{lead}{type} *grid_table = {tab};\n{lead}s32 grid_column = {col};\n{lead}s32 grid_row = {row} - {step};\n{lead}{type} {var} = grid_table[grid_row * {width} + grid_column];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:u|s)(?:8|16|32))[ \\t]+(?P<var>@IDENT@)\\s*=\\s*(?P<tab>@IDENT@)\\s*\\[\\s*\\(\\s*(?P<row>@IDENT@)\\s*-\\s*(?P<step>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*\\*\\s*(?P<width>(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\+\\s*(?P<col>@IDENT@)\\s*\\]\\s*;",
+      "replace": "{lead}{type} *grid_table = {tab};\n{lead}s32 grid_column = {col};\n{lead}s32 grid_row = {row} - {step};\n{lead}{type} {var} = grid_table[grid_row * {width} + grid_column];"
+    }
+  ],
+  "children": {
+    "all": "grid_element_table_column_row_locals"
+  }
+}
