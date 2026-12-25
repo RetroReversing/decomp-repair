@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "m2c_tag_loop_table_switch",
+  "description": "m2c's goto loop over a list of tags ended by 0 whose tags go through a jump table, `L: v = E; switch (v) { case 1: a goto L; case 2: b goto L; ... default: d break; }` as the last thing of a void function, written as the loop it came from: `while (1) { v = E; switch (v) { case 1: a break; case 2: b break; ... default: d case 0: return; } }` (the default ends the loop), or `default: d break; case 0: return;` where the default goes back too. m2c leaves out `case 0`, whose table entry is the function's end; the target shows it, since its `sltiu` tests the tag itself: a table that starts at 1 has 1 taken off first. No child when an arm before the default leaves by `break`, or holds a loop or a switch of its own. m2c_tag_loop_ne_ladder_default_switch takes the loop with a chain of tests instead of a table, ido_m2c_variadic_property_switch the draft that has no goto loop. Case: an N64 flight game's variadic billboard property setter (IDO -O2 -mips2, 621 instructions, fifteen tags): 4154 -> 3659 after m2c_variadic_split_cursor_va_arg and m2c_float_unsigned_byte_store, and needed for 0.",
+  "families": [
+    "m2c_tag_loop_table_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid[ \\t]+$",
+      "present": true,
+      "required": true,
+      "replace": "void "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lab>@IDENT@):[ \\t]*\\n(?P<head>[^{}:]*;[ \\t]*\\n)(?P<sw>[ \\t]*switch \\((?P<v>@IDENT@)\\) \\{)(?![^\\0]*\\b(?:switch|while|for|do)\\b)(?![^\\0]*\\bcase 0:)(?![^\\0]*\\bbreak;[^\\0]*\\bdefault:)(?=[^\\0]*^[ \\t]*default:[ \\t]*\\n[^{}:]*;\\s*break;\\s*\\}[\\s}]*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:(?!.*(?P=r)).*\\n)?(?:(?!.*(?P=r)).*\\n)?sltiu \\$at, (?P=r), 0x[0-9a-f]+$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {lab};"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{head}{sw}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lab>@IDENT@):[ \\t]*\\n(?P<head>[^{}:]*;[ \\t]*\\n)(?P<sw>[ \\t]*switch \\((?P<v>@IDENT@)\\) \\{)(?![^\\0]*\\b(?:switch|while|for|do)\\b)(?![^\\0]*\\bcase 0:)(?![^\\0]*\\bbreak;[^\\0]*\\bdefault:)(?=[^\\0]*^[ \\t]*default:[ \\t]*\\n[^{}:]*;\\s*goto (?P=lab);\\s*\\}[\\s}]*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:(?!.*(?P=r)).*\\n)?(?:(?!.*(?P=r)).*\\n)?sltiu \\$at, (?P=r), 0x[0-9a-f]+$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {lab};"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{head}{sw}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)default:[ \\t]*\\n(?P<x>[^{}:]*;[ \\t]*\\n)[ \\t]*break;\\s*\\}(?P<z>[\\s}]*\\}\\s*)\\Z",
+      "replace": "{l}default:\n{x}{l}case 0:\n{l}    return;\n{l}}\n    }{z}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)default:[ \\t]*\\n(?P<x>[^{}:]*;[ \\t]*\\n)[ \\t]*goto @SAME:lab@;\\s*\\}(?P<z>[\\s}]*\\}\\s*)\\Z",
+      "replace": "{l}default:\n{x}{l}    break;\n{l}case 0:\n{l}    return;\n{l}}\n    }{z}"
+    },
+    {
+      "match": "\\bgoto @SAME:lab@;",
+      "required": true,
+      "replace": "break;"
+    }
+  ],
+  "children": {
+    "all": "m2c_tag_loop_table_switch"
+  }
+}
