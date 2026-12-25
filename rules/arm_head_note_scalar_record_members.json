@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_head_note_scalar_record_members",
-  "description": "An arm entered on a global's first word (`if (G != 0) {`) that sets two fields of another record, calls, and then reads a pointer at a fixed offset from G, `*(char **)((char *)&G + 0xC4)`, where the target keeps G's `%hi` in a saved register across the call and adds the `%lo` again after it (`lui $s0, %hi(G); lw $v0, %lo(G)($s0); .. jal ..; addiu $s1, $s0, %lo(G); lw $v0, 0xc4($s1)`). Two edits that only pay off together: the two stores in a one-shot `do { } while (0)` (a position macro's; the first cse stops at the loop's end note, the second shares only the `high`), and the reads as a member of a record at G, since the pointer sum folds the offset into the address. Alone the member reads change nothing (335) and the loop is worse (1080); together 120. A 546-instruction N64 match-title screen, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64. `arm_head_loop_note` does the first half on typed C.",
+  "description": "An arm entered on a global's first word (`if (G != 0) {`) that sets two fields of another record, calls, and then reads a pointer at a fixed offset from G, `*(char **)((char *)&G + 0xC4)`, where the target keeps G's `%hi` in a saved register across the call and adds the `%lo` again after it (`lui $s0, %hi(G); lw $v0, %lo(G)($s0); .. jal ..; addiu $s1, $s0, %lo(G); lw $v0, 0xc4($s1)`). Two edits that only pay off together: the two stores in a one-shot `do { } while (0)` (a position macro's; the first cse stops at the loop's end note, the second shares only the `high`), and the reads as a member of a record at G, since the pointer sum folds the offset into the address. Alone the member reads change nothing (335) and the loop is worse (1080); together 120. A 546-instruction N64 match-title screen, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64. `arm_head_loop_note` does the first half on typed C. One or two blank lines may stand after the arm's brace and before the stores, as a repair that dropped a block's declaration leaves them (field_pointer_local_read_again, then local_web_split): 335 -> 120 there.",
   "families": [
     "arm_head_note_scalar_record_members"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "(?P<head>if \\([^;{}\\n]+\\) \\{[ \\t]*\\n(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<a>[^;{}\\n=]+ = (?:0x[0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<b>[^;{}\\n=]+ = (?:0x[0-9A-Fa-f]+|\\d+);)[ \\t]*(?=\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);)",
+      "match": "(?P<head>if \\([^;{}\\n]+\\) \\{[ \\t]*\\n(?:[ \\t]*\\n)?(?:[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<a>[^;{}\\n=]+ = (?:0x[0-9A-Fa-f]+|\\d+);)[ \\t]*\\n[ \\t]*(?P<b>[^;{}\\n=]+ = (?:0x[0-9A-Fa-f]+|\\d+);)[ \\t]*(?=\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);)",
       "where": [
         {
           "asm_matches": "^lui (?P<h>\\$s\\d), %hi\\((?P<g>\\w+)\\)\\nlw \\$\\w+, %lo\\((?P=g)\\)\\((?P=h)\\)\\n[\\s\\S]+?^jal [^\\n]+\\n[\\s\\S]+?^addiu \\$\\w+, (?P=h), %lo\\((?P=g)\\)$"

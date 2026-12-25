@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "stepped_base_index_read_again_after_call",
+  "description": "A base pointer stepped to a record inside it, an index read through it, a call, and then the pointer given a table's address and the index used to pick a row whose member the next call passes, `p += K; idx = *(s32 *)(p + m); f(..); p = TABLE; rec = p + idx * S; g(.., *(T *)(rec + o), ..);`, where the target keeps the stepped pointer in a saved register of its own and loads the index a second time after the call (`addiu $s0, $s0, K; lw $s2, m($s0); jal f; ..; lw $v1, m($s0)`): the stepped pointer gets a local of its own, `__slot_p = p + K;`, and the first row is written with the index read again, `g(.., *(T *)(p + *(s32 *)(__slot_p + m) * S + o), ..)`; `idx` stays for the later rows. Reading the index again without the separate pointer is worse. Only when the row pointer is set again before it is next read, and the call between names neither the pointer nor the index. Case: a 546-instruction N64 match-title screen (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 1270 -> 500 after local_web_split, and 2110 -> 1985 before it.",
+  "families": [
+    "stepped_base_index_read_again_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "children": {
+    "all": "stepped_base_index_read_again_after_call"
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) \\+= (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<mid>(?:[ \\t]*(?:(?!\\b(?P=p)\\b)[^;{}\\n])*;[ \\t]*\\n)?(?:[ \\t]*(?:(?!\\b(?P=p)\\b)[^;{}\\n])*;[ \\t]*\\n)?)[ \\t]*(?P<i>@IDENT@) = \\*\\((?P<it>s32|u32|int) \\*\\) ?\\((?P=p) \\+ (?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n(?P<calls>[ \\t]*@IDENT@\\((?:(?!\\b(?:(?P=p)|(?P=i))\\b)[^;{}\\n])*\\);[ \\t]*\\n)[ \\t]*(?P=p) = (?P<tab>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<rec>@IDENT@) = (?P=p) \\+ (?P=i) \\* (?P<sz>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<use>[ \\t]*@IDENT@\\((?:(?!\\b(?P=rec)\\b)[^;{}\\n])*)\\*\\((?P<ty>[^()\\n;]+\\*)\\) ?\\((?P=rec) \\+ (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)(?P<rest>(?:(?!\\b(?P=rec)\\b)[^;{}\\n])*\\);)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<s>\\$s\\d), (?P=s), (?i:(?:0x)?{k})\\n[\\s\\S]*?^lw \\$\\w+, (?i:(?:0x)?{m})\\((?P=s)\\)\\n[\\s\\S]*?^jal [^\\n]+\\n[\\s\\S]+?^lw \\$\\w+, (?i:(?:0x)?{m})\\((?P=s)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>(?:char|s8|u8) \\*)"
+          }
+        },
+        {
+          "never_read_after": "rec"
+        }
+      ],
+      "declare": "{type_of:pt}__slot_{p};",
+      "drop_unused": [
+        "rec"
+      ],
+      "replace": "{lead}__slot_{p} = {p} + {k};\n{mid}{lead}{i} = *({it} *)(__slot_{p} + {m});\n{calls}{lead}{p} = {tab};\n{use}*({ty})({p} + *({it} *)(__slot_{p} + {m}) * {sz} + {o}){rest}"
+    }
+  ]
+}
