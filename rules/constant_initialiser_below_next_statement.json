@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "constant_initialiser_below_next_statement",
+  "description": "A local set to a literal in its declaration just before a statement that never names it (`s32 slot = 0; f(x);`), the set moved below that statement (`s32 slot; f(x); slot = 0;`): in a target that keeps the constant in a saved register, where the set stands decides where the register is loaded among the statement's instructions. The statement is one line, a call or a store, never a jump, a block or a declaration, and never the local's name, so behaviour is unchanged. Where the function also has the shape of flag_guarded_constant_second_set (a flag tested before a call that is handed the local), one child has both, as neither matched without the other. SN GCC 2.8.1 -O2, a 168-instruction N64 C++ function: from the exact source with only this set moved back above its statement, 415 -> 0. A plain C draft of it: 1439 -> 1076.",
+  "families": [
+    "constant_initialiser_below_next_statement",
+    "constant_initialiser_below_next_statement_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@INTEGER@)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<decls>(?:(?!\\b(?:return|goto|break|continue|throw)\\b)[^=(){}:])*)^(?P<stmt>(?P=lead)(?:[(*]|(?!(?:return|goto|if|for|while|do|switch|break|continue|else|sizeof|case|default|throw|delete)\\b)[A-Za-z_]\\w*(?:\\(|\\.|->|\\[|[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)))[^\\n;{}]*;)[ \\t]*$",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "stmt",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "decls",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{v}\\b|\\b{v}\\b[^\\n;]*;"
+          }
+        },
+        {
+          "asm_matches": "^(?:(?:addu|or) \\$(?:s\\d|fp), \\$zero, \\$zero|addiu \\$(?:s\\d|fp), \\$zero, (?:0x)?{k})$"
+        }
+      ],
+      "replace": "{lead}{t} {v};\n{decls}{stmt}\n{lead}{v} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<f>@IDENT@)(?P<ne> != 0)?\\) \\{(?P<in>[^{}]*?\\b@IDENT@\\((?P<v>@IDENT@)[,)])",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int) {v} = 0;[\\s\\S]*?\\b{f} = 0;[\\s\\S]*?\\b{f} = 1;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{v} [-+*/%|&^<>]*= |\\b{v}(?:\\+\\+|--)|(?:\\+\\+|--|&){v}\\b|\\b{f} (?:= (?![01];)|[-+*/%|&^<>]+= )|\\b{f}(?:\\+\\+|--)|(?:\\+\\+|--|&){f}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|or) (?P<r>\\$s\\d), \\$zero, \\$zero$[\\s\\S]*?^(?:addu|or) \\$s\\d, (?P=r), \\$zero$[\\s\\S]*?^(?:addu|or) \\$a0, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}if ({f} > 1) {\n{lead}    {v} = 0;\n{lead}}\n{lead}if ({f}{ne}) {{in}"
+    }
+  ],
+  "children": {
+    "all": "constant_initialiser_below_next_statement",
+    "each": {
+      "family": "constant_initialiser_below_next_statement_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
