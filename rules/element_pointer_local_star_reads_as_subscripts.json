@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "element_pointer_local_star_reads_as_subscripts",
+  "description": "A pointer local set to a table's element and only read through, `p = &T[i]; .. *p .. *p ..`, in the block that sets it (a loop's per-iteration `temp = &T[i + 2];`): every `*p` of that block is the subscript `T[i + 2]`, and the local and its statement go. All such locals of the function go in one child. The source subscripted the table at each read; the pointer locals make the compiler keep each element's address in a saved register. The module `element_pointer_direct_index` makes this only for member reads and a pointer handed to a call. No child while the local is used any other way (`must_vanish`); the rule does not prove that the index is unchanged up to each read, the judge decides. Case: an N64 loop averaging table-selected frames (SN GCC 2.8.1 -O2 -G0 -mips3 -mfp64), 1400 -> 400 by hand, `constant_local` then 0.",
+  "families": [
+    "element_pointer_local_star_reads_as_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@)\\[(?P<i>[^\\[\\];{}=]+)\\];[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\*{p}\\b",
+          "replace": "{t}[{i}]"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "element_pointer_local_star_reads_as_subscripts"
+  }
+}
