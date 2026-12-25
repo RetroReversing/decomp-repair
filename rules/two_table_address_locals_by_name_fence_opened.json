@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "two_table_address_locals_by_name_fence_opened",
+  "description": "Two tables read through m2c's address locals, each set once at the top, `t = TABLE; u = OTHER; do { do { d = NOW - p->f; } while (0); } while (0); .. *(u16 *)((u8 *)t + o) .. *(s32 *)(i * 1 + (int)u)`, read by name, `(u8 *)TABLE + o`, `(int)OTHER`, and the search's weight fence after them opened, all in one child: each part alone scores worse, so no search that needs every step to gain gets there. By name GCC hoists the tables' addresses itself, in the target's order. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 455 -> 115 (first table alone 700, fence alone 745).",
+  "families": [
+    "two_table_address_locals_by_name_fence_opened"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(\\w+ \\*\\) ?)?(?P<tg>[A-Za-z]\\w+);(?=(?P<end>[ \\t}]*)$)(?=[\\s\\S]*?\\(u8 \\*\\)(?P=t)\\b)(?![\\s\\S]*?[^*\\w](?P=t) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "tg",
+            "type": "\\w+ \\[\\w*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t} = "
+          }
+        }
+      ],
+      "replace": "{lead}{t} = {tg};"
+    },
+    {
+      "match": "\\(u8 \\*\\)@SAME:t@\\b",
+      "replace": "(u8 *){same:tg}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<u>@IDENT@) = (?:\\(\\w+ \\*\\) ?)?(?P<ug>[A-Za-z]\\w+);(?=(?P<end>[ \\t}]*)$)(?=[\\s\\S]*?\\(int\\)(?P=u)\\b)(?![\\s\\S]*?[^*\\w](?P=u) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "ug",
+            "type": "\\w+ \\[\\w*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{u} = "
+          }
+        }
+      ],
+      "replace": "{lead}{u} = {ug};"
+    },
+    {
+      "match": "\\(int\\)@SAME:u@\\b",
+      "replace": "(int){same:ug}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{ do \\{ (?P<s>[^;{}]*;) \\} while \\(0\\); \\} while \\(0\\);",
+      "replace": "{lead}{s}"
+    }
+  ],
+  "children": {
+    "all": "two_table_address_locals_by_name_fence_opened",
+    "require_all_sites": true
+  }
+}

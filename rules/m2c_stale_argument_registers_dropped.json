@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_stale_argument_registers_dropped",
+  "description": "A call given m2c's register locals past its real arguments, `f(arg0, (s32) var_a1, var_a2);`, where `$a1` and `$a2` only still held earlier values, written with the first argument alone, its three-parameter prototype too. m2c passes on every argument register set on some path before the call. Taken only where the call's own block sets nothing but `$a0` (a branch and its slot, then `jal f; addu $a0, ..`). The stale values keep the two registers busy through the whole function. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 1895 -> 1600 (the callee's matched C reads no argument).",
+  "families": [
+    "m2c_stale_argument_registers_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>@IDENT@), (?:\\(\\w+ ?\\*?\\) )?var_a1, (?:\\(\\w+ ?\\*?\\) )?var_a2\\);",
+      "where": [
+        {
+          "asm_matches": "^b[a-z]+ [^\\n]*\\n[^\\n]*\\njal {f}\\n(?:addu|move|or) \\$a0, [^\\n]*$"
+        }
+      ],
+      "replace": "{lead}{f}({a});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<t>[^,()\\n]+), [^,()\\n]+, [^,()\\n]+\\);",
+      "replace": "{h}{same:f}({t});"
+    }
+  ],
+  "children": {
+    "all": "m2c_stale_argument_registers_dropped"
+  }
+}
