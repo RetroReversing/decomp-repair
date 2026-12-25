@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "counter_step_before_draw_to_continue",
+  "description": "A loop counter stepped before the last statements of the pass, which never mention it, and then `continue;` (`n += 1; { .. f(&D); } continue;`): the step moved down to the `continue`, where a `for` header has it. m2c writes it where the scheduler put it, among the loads of the statements it passes. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 120 -> 0.",
+  "families": [
+    "counter_step_before_draw_to_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*\\n(?P<mid>(?:(?!\\bgoto\\b)[^{}])*(?:\\{(?:(?!\\bgoto\\b)[^{}])*\\})?[^{}]*?\\n)(?P<sh>(?:[ \\t]*@IDENT@ = (?P=n) << (?:0x10|16);[ \\t]*\\n)?)(?P<c>[ \\t]*)continue\\s*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "break"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{c}{n} += 1;\n{sh}{c}continue;"
+    }
+  ],
+  "children": {
+    "all": "counter_step_before_draw_to_continue"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "call_last_argument_row_index_block_local",
+  "description": "A call whose last argument reads a table row picked by a byte member, `f(.., *(s32 *)((M2C_FIELD(p, u8 *, K) << 5) + TABLE));`, with the byte held in an s32 block local first. The row's address is then worked out before the call's stack arguments are stored, and in the target's registers. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 300 -> 0.",
+  "families": [
+    "call_last_argument_row_index_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@\\s*\\((?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}]*,\\s*\\*\\([\\w ]+\\*\\s*\\)\\s*\\(\\s*\\(\\s*)(?P<idx>M2C_FIELD\\([^;{}]*?,\\s*u8 \\*,\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\))(?P<tail>\\s*<<\\s*\\d+\\s*\\)\\s*\\+\\s*@IDENT@\\s*\\)\\s*\\)\\s*;)",
+      "replace": "{lead}{\n{lead}    s32 row_index = {idx};\n{lead}    {head}row_index{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_last_argument_row_index_block_local"
+  }
+}

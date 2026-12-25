@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "arm_member_sum_constant_shared_tail_ternary",
+  "description": "A word local loaded, then an if/else whose arms store it plus a different constant to the same halfword member and go on with the same statements (`v = E; if (c) { R.x = (s16) (v + A); TAIL } else { R.x = (s16) (v + B); TAIL }`), written as one sum with a conditional constant and the tail once: `v = E + (c ? A : B); R.x = (s16) v; TAIL`. The target tests c first, loads E once and adds each constant beside one branch (`bnez; addiu $v0, $v1, A; addiu $v0, $v1, B`), with one copy of the tail. Case: N64 score screen drawer (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 440 -> 0.",
+  "families": [
+    "arm_member_sum_constant_shared_tail_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "beqz",
+        "bnezl",
+        "beqzl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>(?![^;]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*\\s*\\()[^;{}=?]+?)\\s*;\\s*if\\s*(?P<c>@PARENS@)\\s*\\{\\s*(?P<dst>@IDENT@(?:\\.|->)@IDENT@)\\s*=\\s*\\(s16\\)\\s*\\(\\s*(?P=v)\\s*\\+\\s*(?P<a>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;(?P<tail>[^{}]+?)\\s*\\}\\s*else\\s*\\{\\s*(?P=dst)\\s*=\\s*\\(s16\\)\\s*\\(\\s*(?P=v)\\s*\\+\\s*(?P<b>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;(?P=tail)\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {e} + ({c} ? {a} : {b});\n{lead}{dst} = (s16) {v};{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_member_sum_constant_shared_tail_ternary"
+  }
+}

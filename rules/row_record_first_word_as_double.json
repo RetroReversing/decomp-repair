@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "row_record_first_word_as_double",
+  "description": "A row view the search made with its first word as an integer, `struct __rows_G_48 { struct { s32 m0; char p4[0x44]; } e[1]; };`, given a double there (`f64 m0; char p8[0x40];`) when the target loads doubles at offset 0 (`ldc1 $fN, 0x0($r)`): read as a word the value is loaded with lwc1 and converted, which is another value. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 345 -> 0.",
+  "families": [
+    "row_record_first_word_as_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)struct (?P<n>__rows_(?P<g>\\w+)_[0-9A-F]+) \\{ struct \\{ s32 m0; char p4\\[(?P<k>0x[0-9A-Fa-f]+)\\]; \\} e\\[1\\]; \\};",
+      "where": [
+        {
+          "asm_matches": "^ldc1 \\$\\w+, 0x0\\("
+        }
+      ],
+      "replace": "{lead}struct {n} { struct { f64 m0; char p8[{=k - 4:x}]; } e[1]; };"
+    }
+  ],
+  "children": {
+    "all": "row_record_first_word_as_double"
+  }
+}
