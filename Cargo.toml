@@ -4,6 +4,13 @@ version = "0.6.1223"
 edition = "2021"
 license = "AGPL-3.0-only"
 
+[workspace]
+members = ["engine"]
+default-members = [".", "engine"]
+
+[dependencies]
+decomprepair-engine = { path = "engine" }
+
 # std only on purpose: the library builds and tests offline, with nothing from crates.io. Other languages reach it through
 # the C ABI of the cdylib (src/ffi.rs, docs/INTERFACE.md) or the `decomprepair` command.
 [lib]

@@ -21,7 +21,7 @@ pub fn strip(t: &[char]) -> &[char] {
 }
 
 /// Positions of unqualified scalar mentions, with the same word boundaries as the repair patterns.
-pub(crate) fn index_mentions<'a>(clean: &[char], locals: impl Iterator<Item = &'a Vec<char>>) -> HashMap<Vec<char>, Vec<usize>> {
+pub fn index_mentions<'a>(clean: &[char], locals: impl Iterator<Item = &'a Vec<char>>) -> HashMap<Vec<char>, Vec<usize>> {
     let mut names: HashMap<_, _> = locals.map(|name| (name.clone(), Vec::new())).collect();
     let word = |c| c == '_' || py_isalnum(c);
     let mut start = 0;
@@ -42,7 +42,7 @@ pub(crate) fn index_mentions<'a>(clean: &[char], locals: impl Iterator<Item = &'
 }
 
 /// Keep proposal sites distributed when only a prefix can be materialized.
-pub(crate) fn spread_candidate_indices(count: usize, limit: usize) -> Vec<usize> {
+pub fn spread_candidate_indices(count: usize, limit: usize) -> Vec<usize> {
     let take = count.min(limit);
     if count <= 8 || take == 0 {
         return (0..take).collect();
@@ -66,7 +66,7 @@ pub(crate) fn spread_candidate_indices(count: usize, limit: usize) -> Vec<usize>
 }
 
 /// Bound source copies carried through the registry and proposal caches.
-pub(crate) fn source_output_limit(source: &[char]) -> usize {
+pub fn source_output_limit(source: &[char]) -> usize {
     const MAX_SOURCE_BYTES: usize = 16_000_000;
     let source_bytes: usize = source.iter().map(|c| c.len_utf8()).sum();
     (MAX_SOURCE_BYTES / source_bytes.max(1)).max(1)

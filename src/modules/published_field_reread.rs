@@ -111,3 +111,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::cs;
+    use super::*;
+
+    // here, not beside the helper it checks: that one is in the engine crate, which does not know this module
+    #[test]
+    fn published_field_reread_sees_past_a_callback_local() {
+        let src = cs("void f(s32 x) {\n    void (*fn)(void);\n    s32 *s2;\n\n    s2 = 0;\n    if (x) {\n        s2 = D_8007AFF8->m114;\n        D_8007AFDC = s2;\n        s2[0x18] = 3;\n    }\n    g(*s2);\n}\n");
+        let kids = variants(&src, &cs("f"));
+        assert_eq!(kids.len(), 1, "{kids:?}");
+        let text: String = kids[0].1.iter().collect();
+        assert!(text.contains("        D_8007AFDC = D_8007AFF8->m114;\n        s2 = D_8007AFF8->m114;\n"), "{text}");
+    }
+}

@@ -264,13 +264,4 @@ mod tests {
         assert_eq!(local_declaration(&src, opening, &cs("fn")), None);
         assert_eq!(local_declaration(&src, opening, &cs("temp_s0")), None);
     }
-
-    #[test]
-    fn published_field_reread_sees_past_a_callback_local() {
-        let src = cs("void f(s32 x) {\n    void (*fn)(void);\n    s32 *s2;\n\n    s2 = 0;\n    if (x) {\n        s2 = D_8007AFF8->m114;\n        D_8007AFDC = s2;\n        s2[0x18] = 3;\n    }\n    g(*s2);\n}\n");
-        let kids = super::super::published_field_reread::variants(&src, &cs("f"));
-        assert_eq!(kids.len(), 1, "{kids:?}");
-        let text: String = kids[0].1.iter().collect();
-        assert!(text.contains("        D_8007AFDC = D_8007AFF8->m114;\n        s2 = D_8007AFF8->m114;\n"), "{text}");
-    }
 }

@@ -1,0 +1,43 @@
+//! The modules under the rule engine. The library's build script reads this list: it takes these from the engine crate and
+//! compiles every other file of ../src/modules itself.
+#[path = "../src/modules/arm_block_support.rs"]
+pub mod arm_block_support;
+#[path = "../src/modules/byte_cursor_retype.rs"]
+pub mod byte_cursor_retype;
+#[path = "../src/modules/byte_field_macros.rs"]
+pub mod byte_field_macros;
+#[path = "../src/modules/call_result_repairs.rs"]
+pub mod call_result_repairs;
+#[path = "../src/modules/csource.rs"]
+pub mod csource;
+#[path = "../src/modules/expression_locals.rs"]
+pub mod expression_locals;
+#[path = "../src/modules/fmt.rs"]
+pub mod fmt;
+#[path = "../src/modules/hardware_operation_repairs.rs"]
+pub mod hardware_operation_repairs;
+#[path = "../src/modules/integer_repair_support.rs"]
+pub mod integer_repair_support;
+#[path = "../src/modules/loop_repairs.rs"]
+pub mod loop_repairs;
+#[path = "../src/modules/m2c_integer_derefs.rs"]
+pub mod m2c_integer_derefs;
+#[path = "../src/modules/m2cfix.rs"]
+pub mod m2cfix;
+#[path = "../src/modules/member_run_pointer_view.rs"]
+pub mod member_run_pointer_view;
+#[path = "../src/modules/pattern_repairs.rs"]
+pub mod pattern_repairs;
+#[path = "../src/modules/rules.rs"]
+pub mod rules;
+#[path = "../src/modules/temporary_repairs.rs"]
+pub mod temporary_repairs;
+#[path = "../src/modules/update_chain_block_local.rs"]
+pub mod update_chain_block_local;
+#[path = "../src/modules/value_repairs.rs"]
+pub mod value_repairs;
+#[path = "../src/modules/wave3_m_util.rs"]
+pub mod wave3_m_util;
+#[path = "../src/modules/helpers.rs"]
+pub mod helpers;
+pub use helpers::{cs, encode_repair_meta, escape, rx, RustRepairMeta};
