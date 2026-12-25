@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_two_word_header_cursor_known_to_registers",
+  "description": "Two words stored through a cursor copied from a pointer (`w = (u32 *) p; *w++ = a; *w++ = b; ..; p = (u8 *) w;`), where the target copies the pointer, stores the first word through the copy, the second at offset 4 of the pointer and steps the copy (`adds r3, r5, #0; stm r3!, {r0}; .. str r6, [r5, #4]; adds r5, r3, #4`) and ours joins the two (`stm r5!, {r0}; .. stm r5!, {r6}`). GCC 3.0 writes the target's code from the plain C; GCC 2.96 only when the second store names the pointer and the cursor is stepped up and down again after the first (`w++; w--;`), which leaves no code. The steps are a lever for judging 3.0 code under 2.96, not the original's C, and each part alone changes nothing. A GBA save compressor (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-cse-skip-blocks): 1905 -> 20.",
+  "families": [
+    "thumb_two_word_header_cursor_known_to_registers"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)[ \\t]*=[ \\t]*\\((?P<word>u32|s32)[ \\t]*\\*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\*(?P=w)\\+\\+[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*\\*(?P=w)\\+\\+[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);[ \\t]*\\n(?P<mid>[^{}]*?)^[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P<cast>\\([^;{}()\\n]*\\*\\))[ \\t]*(?P=w)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{w}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "[us]32 \\*"
+          }
+        },
+        {
+          "asm_matches": "^adds? (?P<c>r\\d), (?P<s>r\\d), #0x0\\nstm (?P=c)!, \\{r\\d\\}\\n[\\s\\S]*?\\nstr r\\d, \\[(?P=s), #0x0?4\\]\\nadds? r\\d, (?P=c), #0x0?4$"
+        }
+      ],
+      "replace": "{lead}{w} = ({word} *){p};\n{lead}*{w}++ = {a};\n{lead}{w}++;\n{lead}{w}--;\n{lead}(({word} *){p})[1] = {b};\n{mid}{lead}{p} = {cast}({w} + 1);"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_word_header_cursor_known_to_registers"
+  }
+}
