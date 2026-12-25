@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_tested_value_next_argument",
+  "description": "A guarded call `if (E != K) f(a, b);` where the target keeps E in the argument register after the last written argument up to the `bl`: f also takes it, and m2c dropped it because no instruction sets it up there. Written `((void (*)())f)(a, b, E)`, which GCC 2.x still calls directly, so the prototype can stay. A GBA cartridge's two sprite setup routines (camelot-gcc, GCC 2.96): 90 -> 0 with both calls.",
+  "families": [
+    "thumb_tested_value_next_argument",
+    "thumb_tested_value_next_argument_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "gate": [
+    {
+      "asm_has": [
+        "cmp"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*(?P<value>(?:\\*\\([A-Za-z_]\\w*[ ]?\\*+\\)@PARENS@|\\*\\([A-Za-z_]\\w*[ ]?\\*+\\)[A-Za-z_]\\w*(?:\\.\\w+)?(?:->\\w+)?|M2C_FIELD@PARENS@|[A-Za-z_]\\w*(?:\\.\\w+)?(?:->\\w+)?))[ \\t]*(?:!=|==)[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)\\s*(?:\\{\\s*)?)(?P<call>sub_[0-9A-F]{8})\\((?P<args>(?![,)])[^,()\\n;{}]*(?:@PARENS@[^,()\\n;{}]*)?(?:@PARENS@[^,()\\n;{}]*)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^cmp r1, (?:[^\\n]|\\n(?!bl |(?:ldr|ldrh|ldrb|ldrsh|ldrsb|movs|mov|adds|subs|lsls|lsrs|asrs|ands|orrs|eors|muls|negs|mvns) r1\\b))*?\\nbl {call}$"
+        }
+      ],
+      "replace": "{head}((void (*)()){call})({args}, {value});"
+    },
+    {
+      "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*(?P<value>(?:\\*\\([A-Za-z_]\\w*[ ]?\\*+\\)@PARENS@|\\*\\([A-Za-z_]\\w*[ ]?\\*+\\)[A-Za-z_]\\w*(?:\\.\\w+)?(?:->\\w+)?|M2C_FIELD@PARENS@|[A-Za-z_]\\w*(?:\\.\\w+)?(?:->\\w+)?))[ \\t]*(?:!=|==)[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)\\s*(?:\\{\\s*)?)(?P<call>sub_[0-9A-F]{8})\\((?P<args>(?![,)])[^,()\\n;{}]*(?:@PARENS@[^,()\\n;{}]*)?(?:@PARENS@[^,()\\n;{}]*)?,(?![,)])[^,()\\n;{}]*(?:@PARENS@[^,()\\n;{}]*)?(?:@PARENS@[^,()\\n;{}]*)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^cmp r2, (?:[^\\n]|\\n(?!bl |(?:ldr|ldrh|ldrb|ldrsh|ldrsb|movs|mov|adds|subs|lsls|lsrs|asrs|ands|orrs|eors|muls|negs|mvns) r2\\b))*?\\nbl {call}$"
+        }
+      ],
+      "replace": "{head}((void (*)()){call})({args}, {value});"
+    },
+    {
+      "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*(?P<value>(?:\\*\\([A-Za-z_]\\w*[ ]?\\*+\\)@PARENS@|\\*\\([A-Za-z_]\\w*[ ]?\\*+\\)[A-Za-z_]\\w*(?:\\.\\w+)?(?:->\\w+)?|M2C_FIELD@PARENS@|[A-Za-z_]\\w*(?:\\.\\w+)?(?:->\\w+)?))[ \\t]*(?:!=|==)[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)\\s*(?:\\{\\s*)?)(?P<call>sub_[0-9A-F]{8})\\((?P<args>(?![,)])[^,()\\n;{}]*(?:@PARENS@[^,()\\n;{}]*)?(?:@PARENS@[^,()\\n;{}]*)?,(?![,)])[^,()\\n;{}]*(?:@PARENS@[^,()\\n;{}]*)?(?:@PARENS@[^,()\\n;{}]*)?,(?![,)])[^,()\\n;{}]*(?:@PARENS@[^,()\\n;{}]*)?(?:@PARENS@[^,()\\n;{}]*)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^cmp r3, (?:[^\\n]|\\n(?!bl |(?:ldr|ldrh|ldrb|ldrsh|ldrsb|movs|mov|adds|subs|lsls|lsrs|asrs|ands|orrs|eors|muls|negs|mvns) r3\\b))*?\\nbl {call}$"
+        }
+      ],
+      "replace": "{head}((void (*)()){call})({args}, {value});"
+    }
+  ],
+  "children": {
+    "all": "thumb_tested_value_next_argument",
+    "each": {
+      "family": "thumb_tested_value_next_argument_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
