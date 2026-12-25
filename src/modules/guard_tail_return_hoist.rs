@@ -178,7 +178,11 @@ fn unify(source: &[char], name: &[char]) -> Option<Option<Text>> {
         kinds.push((f[0].unwrap(), f[1].unwrap(), group(region, f, 1).to_vec()));
     }
     let squash = |t: &[char]| -> Text { t.iter().copied().filter(|&c| !crate::scan::py_isspace(c)).collect() };
-    if squash(&kinds[0].2) != squash(&kinds[1].2) {
+    // The same type, or two words that differ only in sign: m2c types a call's result by the callee it guessed, so the
+    // result of the entry call is `s32` and the loop's own `u32` (an N64 inflate block loop, SN GCC 2.8.1 -O2: the two
+    // result locals as one with the early return, 145 -> 40). A narrower local is another pseudo with its own extension.
+    let word = |t: &[char]| ["s32", "u32", "int", "unsignedint", "unsigned"].contains(&squash(t).iter().collect::<String>().as_str());
+    if squash(&kinds[0].2) != squash(&kinds[1].2) && !(word(&kinds[0].2) && word(&kinds[1].2)) {
         return Some(None);
     }
     let close_at = close(clean, part.opening as isize, &['{'], &['}'])? as usize;
@@ -301,5 +305,26 @@ mod tests {
         let all = &out[1];
         assert_eq!(all.matches("return 0;").count(), 4, "{all}");
         assert!(all.contains("    h();\n    if (") && all.contains("        return 0;\n    }\n    k();\n    return 0;\n}"), "{all}");
+    }
+
+    fn families(src: &str) -> Vec<(String, String)> {
+        variants(&cs(src), &cs("f"), &cs("")).unwrap().into_iter().map(|(f, t)| (f, t.iter().collect())).collect()
+    }
+
+    #[test]
+    fn unifies_two_words_of_either_sign() {
+        let src = "s32 f(s32 a) {\n    s32 r;\n    u32 q;\n\n    r = g(a);\n    if (r == 0) {\n        k();\n        q = h();\n        m(q);\n        r = q;\n    }\n    return r;\n}\n";
+        let out = families(src);
+        let both = out.iter().find(|(f, _)| f == BOTH).map(|(_, t)| t.clone()).unwrap_or_default();
+        assert!(both.contains("r = h();") && both.contains("m(r);") && !both.contains("q"), "{out:?}");
+        assert!(both.contains("if (r != 0) {\n        return r;\n    }"), "{both}");
+        assert!(out.iter().any(|(f, _)| f == UNIFY), "{out:?}");
+    }
+
+    #[test]
+    fn leaves_a_narrower_copy_apart() {
+        let src = "s32 f(s32 a) {\n    s32 r;\n    s16 q;\n\n    r = g(a);\n    if (r == 0) {\n        k();\n        q = h();\n        m(q);\n        r = q;\n    }\n    return r;\n}\n";
+        let out = families(src);
+        assert!(!out.iter().any(|(f, _)| f == UNIFY || f == BOTH), "{out:?}");
     }
 }
