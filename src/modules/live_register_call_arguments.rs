@@ -7,7 +7,12 @@
 //!     own parameter of that position, which the source never reassigns;
 //!   - the register is what a store just before the call (or in its delay slot) writes, and the source statement right
 //!     before the call is `X = v;`: the register holds `v` (`*count = n; f(o);` with `sw $a1, 0($t3)` in the slot).
-//! The arguments are appended in register order while one of the two names the next register. Without them the
+//! A third kind crosses one branch: the block holding the call is reached only by a conditional branch, and the register
+//! was loaded from a field before that branch (`lw $a2, 0xA0($s0); slt; bnez $at, ELSE` and `jal` in `ELSE`): the
+//! argument is the field the source already reads at that offset (`p->mA0`), the one its condition compared. Case: an
+//! IDO 5.3 results screen whose `formatText(&buf, &fmt)` in the `else` arm lacked the compared field (535 -> 205).
+//!
+//! The arguments are appended in register order while one of these names the next register. Without them the
 //! allocator gives the stored value a temporary and the parameter of that position its incoming register, so every row
 //! around them changes registers; with them the value is born in the argument register.
 //!
@@ -50,7 +55,7 @@ fn rows(asm: &[char]) -> Vec<(String, Vec<String>)> {
     for line in asm.iter().collect::<String>().lines() {
         let Some(ins) = instruction(line) else { continue };
         if ins.ends_with(':') {
-            out.push(("label".to_string(), vec![]));
+            out.push(("label".to_string(), vec![ins.trim_end_matches(':').to_string()]));
             continue;
         }
         let mut parts = ins.splitn(2, char::is_whitespace);
@@ -90,6 +95,8 @@ fn jals(rows: &[(String, Vec<String>)]) -> Vec<(usize, String)> {
 enum Held {
     Param,
     Stored,
+    /// Loaded from this field offset (hex, no `0x`) before the branch that alone reaches the call's block.
+    Loaded(String),
 }
 
 fn held(rows: &[(String, Vec<String>)], j: usize, k: usize) -> Option<Held> {
@@ -123,7 +130,48 @@ fn held(rows: &[(String, Vec<String>)], j: usize, k: usize) -> Option<Held> {
             return Some(Held::Stored);
         }
     }
+    loaded_before_branch(rows, j, r).map(Held::Loaded)
+}
+
+/// The field offset `r` was loaded from before the one branch that reaches the `jal`'s block, or None.
+fn loaded_before_branch(rows: &[(String, Vec<String>)], j: usize, r: &str) -> Option<String> {
+    let start = (0..j).rev().find(|&i| rows[i].0 == "label")?;
+    if rows[start..j].iter().any(|(op, o)| writes(op, o, r)) {
+        return None;
+    }
+    let label = rows[start].1.first()?;
+    // nothing falls into the block: the instruction two above the label is an unconditional jump
+    if start < 2 || !matches!(rows[start - 2].0.as_str(), "b" | "j" | "jr") {
+        return None;
+    }
+    let branches: Vec<usize> = (0..rows.len())
+        .filter(|&i| is_control(&rows[i].0) && rows[i].1.last() == Some(label))
+        .collect();
+    let [b] = branches[..] else { return None };
+    if matches!(rows[b].0.as_str(), "b" | "j") || rows.get(b + 1).map_or(false, |(op, o)| writes(op, o, r)) {
+        return None;
+    }
+    for i in (0..b).rev() {
+        let (op, o) = &rows[i];
+        if op == "lw" && o.first().map_or(false, |x| x == r) {
+            let offset = o.get(1)?.split('(').next()?;
+            let value = offset.strip_prefix("0x")?;
+            return Some(value.trim_start_matches('0').to_string()).filter(|v| !v.is_empty());
+        }
+        if op == "label" || is_control(op) || writes(op, o, r) {
+            break;
+        }
+    }
     None
+}
+
+/// The last field read at `offset` the body spells before `at`: `p->mA0`, `((T *) p)->unkA0`.
+fn field_read(clean: &[char], opening: usize, at: usize, offset: &str) -> Option<Text> {
+    let spelled = re(&format!(
+        r"(?:\(\s*\(\s*\w+\s*\*\s*\)\s*\w+\s*\)|\b\w+)\s*->\s*(?:m|unk|field_)0*(?i:{offset})(?![0-9A-Za-z_])"
+    ));
+    let found = finditer(&spelled, clean, opening, at).pop()?;
+    Some(clean[found[0]?..found[1]?].to_vec())
 }
 
 /// The plain identifier a statement `X = v;` ending right before `at` assigns.
@@ -238,6 +286,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
                         let Some(v) = stored_value(clean, m[0].unwrap(), part.opening) else { break };
                         extra.push(v.iter().collect());
                     }
+                    Some(Held::Loaded(offset)) => {
+                        let Some(e) = field_read(clean, part.opening, m[0].unwrap(), &offset) else { break };
+                        extra.push(e.iter().collect());
+                    }
                     None => break,
                 }
             }
@@ -323,6 +375,17 @@ mod tests {
         let v = all(src, ASM);
         assert!(v.iter().any(|t| t.contains("void g(u8 *, s32, s32);") && t.contains("g(arg0, n, arg2);") && t.contains("late = arg2;\n")), "{v:?}");
         assert!(v.iter().any(|t| t.contains("arg2[n] = 1;") && t.contains("u8 *late;") && t.contains("g(arg0, n, arg2);")), "{v:?}");
+    }
+
+    #[test]
+    fn a_field_loaded_before_the_branch_is_passed_in_the_far_arm() {
+        let asm = "glabel f\n/* 0 0 */ lw $a2, 0xA0($s0)\n/* 4 4 */ slt $at, $a2, $t0\n/* 8 8 */ bnez $at, .L2\n/* c c */ addiu $a0, $sp, 0x40\n/* 10 10 */ jal h\n/* 14 14 */ nop\n/* 18 18 */ b .L3\n/* 1c 1c */ nop\n.L2:\n/* 20 20 */ lui $a1, %hi(D)\n/* 24 24 */ jal g\n/* 28 28 */ addiu $a1, $a1, %lo(D)\n.L3:\n/* 2c 2c */ jr $ra\n/* 30 30 */ nop\n";
+        let src = "void g();\nvoid f(T *p) {\n    s32 buf[4];\n    if (p->mA0 >= p->m10) {\n        h(buf);\n    } else {\n        g(buf, &D);\n    }\n}\n";
+        let v = all(src, asm);
+        assert!(v.iter().any(|t| t.contains("g(buf, &D, p->mA0);")), "{v:?}");
+        // the load is overwritten before the branch: nothing to add
+        let asm = asm.replace("slt $at, $a2, $t0", "addiu $a2, $a2, 1");
+        assert!(all(src, &asm).iter().all(|t| t.contains("g(buf, &D);")));
     }
 
     #[test]
