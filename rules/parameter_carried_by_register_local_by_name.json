@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "parameter_carried_by_register_local_by_name",
+  "description": "A parameter copied to m2c's register local and from it to the local the body reads, `var_a1 = arg1; .. var_t8 = var_a1; .. if (var_t8 == NULL)`, read by its own name, `if (arg1 == NULL)`. The first local is set to something else later, so the pair is not folded as a copy chain. parameter_copy_drop takes only a direct copy. Taken where the first copy is made at the top of the function and neither the parameter nor the second local is set again. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 1600 -> 1125.",
+  "families": [
+    "parameter_carried_by_register_local_by_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<a>arg\\d);(?P<mid>\\s*(?:@IDENT@ = arg\\d;)?\\s*(?:@IDENT@ = arg\\d;)?\\s*)(?P<v>@IDENT@) = (?P=c);(?![\\s\\S]*?\\b(?:(?P=v)|(?P=a)) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\) \\{|\\b{a} = "
+          }
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": "{lead}{c} = {a};{mid}"
+    },
+    {
+      "match": "(?P<pre>(?:[=(,!&|<>+-]|\\breturn|(?:u32|s32|int|f32)\\)) ?)@SAME:v@\\b",
+      "replace": "{pre}{same:a}"
+    }
+  ],
+  "children": {
+    "all": "parameter_carried_by_register_local_by_name"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ring_step_masked_index_reread",
-  "description": "A narrow ring index masked into m2c's word temporary and stepped from it, `t = v & 0xFFFF; ..; v = (t + 1) % 62;`, stepped from the index itself, `v = ((v & 0xFFFF) + 1) % 62;`. m2c gives the temporary's name to another value of the function too (here a loop's bit), and the shared name ties the two registers together. Taken only when the function sets that name earlier for something else and reads it nowhere below. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 145 -> 85, 75 -> 15 and 60 -> 0 at three places of one chain.",
+  "description": "A narrow ring index masked into m2c's word temporary and stepped from it, `t = v & 0xFFFF; ..; v = (t + 1) % 62;`, stepped from the index itself, `v = ((v & 0xFFFF) + 1) % 62;`. m2c gives the temporary's name to another value of the function too (here a loop's bit), and the shared name ties the two registers together. Taken only when the function sets that name earlier for something else and reads it nowhere below. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 145 -> 85 (the same edit by hand at two later places of the chain: 75 -> 15 and 60 -> 0).",
   "families": [
     "ring_step_masked_index_reread"
   ],

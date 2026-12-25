@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "id": "scalar_global_pointer_reads_by_name",
+  "description": "A scalar global read and written through a pointer local set once to its address, `p = &G; .. T[*p] .. *p = (*p + 1) % 62;` (m2c names the register that holds the address), written by name, `T[G] .. G = (G + 1) % 62;`. By name GCC hoists only the symbol's `%hi` and every access keeps `%lo(G)($r)`, as in the target; through the pointer the whole address is built once (`lui; addiu`) and accesses read `0($r)`. The pointer's setting stays, dead unless something else names it. Taken only where the target reads the global off a `%hi` register other than the one it loads. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), its global a `u16` ring index: 2515 -> 1895.",
+  "families": [
+    "scalar_global_pointer_reads_by_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &(?P<g>@IDENT@);(?![\\s\\S]*?[^*\\w](?P=p) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p} = "
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &(?P<g>@IDENT@);(?![\\s\\S]*?[^*\\w](?P=p) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p} = "
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &(?P<g>@IDENT@);(?![\\s\\S]*?[^*\\w](?P=p) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|int) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p} = "
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{g};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &(?P<g>@IDENT@);(?![\\s\\S]*?[^*\\w](?P=p) ?(?:=(?!=)|[-+]=|\\+\\+|--))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p} = "
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{g};"
+    },
+    {
+      "match": "(?P<pre>^[ \\t]*|[=(\\[,&|^+<>!~-] ?|\\{ |\\breturn )\\*@SAME:p@\\b(?!\\[|->|\\+\\+|--)",
+      "where": [
+        {
+          "asm_matches": "^l(?:hu|h|w) (?P<r>\\$[a-z]\\w+), %lo\\(\\w+\\)\\((?!(?P=r)\\))\\$[ts]\\d\\)$"
+        }
+      ],
+      "replace": "{pre}{same:g}"
+    }
+  ],
+  "children": {
+    "all": "scalar_global_pointer_reads_by_name",
+    "require_all_sites": false
+  }
+}
