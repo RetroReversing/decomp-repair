@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_store_run_inline_setter",
+  "description": "The last four stores of a run of constants into a record through a local pointer (`p->xC = 0x2000; p->x0 = 0x50000; p->x34 = -1; p->x30 = 0;`), where the target loads all four constants into registers of their own and then stores them in a row: the four were written by a small private inline that takes the record and the values. As parameters of an inlined function the constants are set before its first store; written in place, local-alloc's update_equiv_regs moves each beside its one use and they share r3. The record's typedef must be in the file, the pointer a local of its type. Case: a 182-instruction save loader of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -freorder-blocks -fno-strict-aliasing): 550 -> 115, then 0 with thumb_loop_row_address_in_record_pointer.",
+  "families": [
+    "thumb_constant_store_run_inline_setter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<T>@IDENT@) \\*(?P<p>@IDENT@);[ \\t]*\\n[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=p)->(?P<a>@IDENT@) = (?P<ka>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=p)->(?P<b>@IDENT@) = (?P<kb>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=p)->(?P<c>@IDENT@) = (?P<kc>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=p)->(?P<d>@IDENT@) = (?P<kd>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?![ \\t]*(?P=p)->@IDENT@ = -?(?:0x[0-9A-Fa-f]+|\\d+);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^str (?P<r>r[0-7]), \\[(?P<o>r[0-7])[^\\n]*\\]\\nstr (?!(?P=r),)(?P<s>r[0-7]), \\[(?P=o)[^\\n]*\\]\\nstr (?!(?P=r),|(?P=s),)(?P<t>r[0-7]), \\[(?P=o)[^\\n]*\\]\\nstr (?!(?P=r),|(?P=s),|(?P=t),)r[0-7], \\[(?P=o)[^\\n]*\\]$"
+        }
+      ],
+      "replace": "{head}{lead}{T}_set_{a}_{b}_{c}_{d}({p}, {ka}, {kb}, {kc}, {kd});\n"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<end>\\}|typedef struct[^\\n]*\\}) @SAME:T@;[^\\n]*$",
+      "required": true,
+      "replace": "{end} {same:T};\nstatic inline void {same:T}_set_{same:a}_{same:b}_{same:c}_{same:d}({same:T} *r, s32 a, s32 b, s32 c, s32 d) {\n    r->{same:a} = a;\n    r->{same:b} = b;\n    r->{same:c} = c;\n    r->{same:d} = d;\n}"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_store_run_inline_setter"
+  }
+}
