@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "overridden_default_before_equal_test_ternary",
+  "description": "m2c's cursor that wraps round, `v = t - 1; if (M2C_FIELD(p, u8 *, K) == t) { v = E; } M = v;` with v a byte: the target tests with a plain `bne; nop; b` over the other value's load, which is a choice between two values held in a word local, `picked = (t == p->edge) ? E : t - 1; M = picked;`. A byte local costs an `andi`, no local at all puts the store in both arms, and the compared member has to be a record's (IDO orders the `bne` operands by it; the offset macro gives the other order). Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 3305 -> 2050.",
+  "families": [
+    "overridden_default_before_equal_test_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<t>@IDENT@) (?P<o>[-+]) (?P<k>\\w+);\\n(?P=l)if \\(M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<f>\\w+)\\) == (?P=t)\\) \\{\\n[ \\t]*(?P=v) = (?P<e>[^;\\n]+);\\n(?P=l)\\}\\n(?P<s>[^=\\n]+) = (?P=v);\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<d>\\$\\w+), (?P<s>\\$\\w+), -?0x\\w+\\nbne \\$\\w+, (?P=s), (?P<x>\\S+)\\nnop\\nb (?P=x)\\n"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "{l}picked = ({t} == ((struct { u8 pad0[{f}]; u8 edge; } *) {p})->edge) ? {e} : {t} {o} {k};\n{s} = picked;\n",
+      "declare": "s32 picked;",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "overridden_default_before_equal_test_ternary"
+  }
+}

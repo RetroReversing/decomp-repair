@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_neighbour_jump_table_cross_labels_drop",
+  "description": "Two `switch`es whose jump tables lie next to each other: m2c reads the first table past its end and gives the first switch the second one's entries as extra cases, `case 6: goto switch_1_6;`, with `switch_1_6:` labels inside the second. Neither is in the source: every such case and label goes. A one-label gap m2c left between two single-digit labels (its table entry goes where the switch ends) is written as an empty case in the same child, unless there is a `default:`, because IDO writes a table only from five labels on. ido_switch_gap_label_for_table fills a gap alone and stops at an arm with a block in it. Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 9436 -> 7231. Also a stage trigger check 25911 -> 20640, a vehicle set-up 14834 -> 10884 and a HUD status drawer unchanged at 6537.",
+  "families": [
+    "m2c_neighbour_jump_table_cross_labels_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*case \\d+: goto (?P<lab>switch_\\d+_\\d+);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^jr \\$t\\d$[\\s\\S]*?^jr \\$t\\d$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*switch_\\d+_\\d+:[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)case (?!0:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 1:|1:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 2:|2:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 3:|3:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 4:|4:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 5:|5:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 6:|6:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 7:|7:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 8:|8:(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?case 9:)(?P<a>\\d):(?P<arm>(?:(?!\\bcase\\b|\\bswitch\\b|\\bdefault\\b)[\\s\\S])*?)\\n(?P=l)case (?P<b>\\d):(?! goto\\b)(?![\\s\\S]*\\bdefault\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        }
+      ],
+      "replace": "{l}case {a}:{arm}\n{l}case {=a + 1}:\n{l}    break;\n{l}case {b}:",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_neighbour_jump_table_cross_labels_drop"
+  }
+}
