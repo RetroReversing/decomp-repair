@@ -1,5 +1,8 @@
 //! neighbour_globals_record.py: scalar globals the target reaches from one another's address, declared as members of one
-//! record. `variants(source, name, header, asm)` answers every case; `None` (`ni`) only where Python raises
+//! record, or read and stored side by side: consecutive statements that each load or store one of three or more globals at
+//! adjoining addresses, every one with its own `%hi`. GCC 2.7.2 lets such a load float above a store through a pointer
+//! (and such a store sink below a load) while the global is a scalar, not while it is a record's member.
+//! `variants(source, name, header, asm)` answers every case; `None` (`ni`) only where Python raises
 //! (`int(offset, 0)` of a decimal with a leading zero, or a number beyond 128 bits).
 use super::csource::splitlines;
 use super::integer_repair_support::{edit, view, View};
@@ -80,6 +83,44 @@ fn groups_of(links: &BTreeSet<(i128, i128)>, known: &[(i128, Caps)]) -> Vec<BTre
     groups
 }
 
+/// Groups of three or more same-sized scalars at adjoining addresses that a run of neighbouring statements each loads
+/// (`x = D_A;`) or stores (`D_A = x;`), where the target takes every address by its own `%hi`.
+fn runs(part: &View, asm: &[char], known: &[(i128, Caps)]) -> Vec<BTreeSet<i128>> {
+    let clean = &part.clean;
+    let load_re = re(r"^[ \t]*[^=;{}]+=\s*D_([0-9A-Fa-f]{8})\s*;[ \t\r]*$");
+    let store_re = re(r"^[ \t]*D_([0-9A-Fa-f]{8})\s*=[^=;{}]+;[ \t\r]*$");
+    let mut found: Vec<BTreeSet<i128>> = vec![];
+    let mut run: BTreeSet<i128> = BTreeSet::new();
+    let body = slice(clean, part.opening, part.end);
+    for line in splitlines(body).into_iter().chain(std::iter::once(&[] as &[char])) {
+        let hit = load_re.match_at(line, 0).or_else(|| store_re.match_at(line, 0));
+        if let Some(h) = hit {
+            let address = i128::from_str_radix(&group(line, &h, 1).iter().collect::<String>(), 16).unwrap();
+            if known.iter().any(|k| k.0 == address) { run.insert(address); continue }
+        }
+        let mut block: Vec<i128> = vec![];
+        let mut flush = |block: &mut Vec<i128>| {
+            if block.len() >= 3 { found.push(block.iter().copied().collect()) }
+            block.clear();
+        };
+        for &address in &run {
+            let (_, hit) = known.iter().find(|k| k.0 == address).unwrap();
+            let size = size_of(&join_ws(group(clean, hit, 1)));
+            if let Some(&last) = block.last() {
+                let before = &known.iter().find(|k| k.0 == last).unwrap().1;
+                let width = size_of(&join_ws(group(clean, before, 1)));
+                if width != size || width != Some(address - last) { flush(&mut block) }
+            }
+            let own = format!(r"%hi\(D_{address:08X}\)");
+            if re(&own).search(asm, 0).is_none() { flush(&mut block); continue }
+            block.push(address);
+        }
+        flush(&mut block);
+        run.clear();
+    }
+    found
+}
+
 /// `_members(group, known)`: the record's body, `None` when a member's size runs into the next one.
 fn members(group: &BTreeSet<i128>, hits: &dyn Fn(i128) -> (String, Text), ) -> Option<String> {
     let base = *group.iter().next().unwrap();
@@ -119,7 +160,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         re(&format!(r"\b{}\b", group(clean, hit, 2).iter().collect::<String>())).search(&outside, 0).is_none()
     }).collect();
     let found = links(asm)?;
-    let groups: Vec<BTreeSet<i128>> = groups_of(&found, &known).into_iter().take(LIMIT).collect();
+    let mut groups = groups_of(&found, &known);
+    for run in runs(&part, asm, &known) {
+        if !groups.iter().any(|g| !g.is_disjoint(&run)) { groups.push(run); }
+    }
+    groups.truncate(LIMIT);
     let mut chosen: Vec<Vec<Edit>> = vec![];
     for g in &groups {
         if let Some(edits) = group_edits(source, &part, g, &known) { if !edits.is_empty() { chosen.push(edits); } }
@@ -170,5 +215,37 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "extern s32 D_80001000;\nextern s32 D_80001004;\nextern s32 D_80001008;\nvoid f(s32 *t) {\n    t[4] = D_80001000;\n    t[5] = D_80001004;\n    t[6] = D_80001008;\n}\n";
+    const ASM: &str = "lui $v0, %hi(D_80001000)\nlui $v0, %hi(D_80001004)\nlui $v0, %hi(D_80001008)\n";
+
+    fn run(source: &str, asm: &str) -> Vec<(Text, Text)> {
+        variants(&cs(source), &cs("f"), &[], &cs(asm)).unwrap()
+    }
+
+    #[test]
+    fn loads_side_by_side_become_members() {
+        let out = run(SOURCE, ASM);
+        assert_eq!(out.len(), 1);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("extern Record_D_80001000 D_80001000;"));
+        assert!(text.contains("t[6] = D_80001000.unk8;"));
+        assert!(!text.contains("extern s32 D_80001004;"));
+    }
+
+    #[test]
+    fn a_global_reached_off_another_has_no_run() {
+        assert!(run(SOURCE, "lui $v0, %hi(D_80001000)\n").is_empty());
+    }
+
+    #[test]
+    fn a_hole_or_two_globals_are_not_a_record() {
+        assert!(run(&SOURCE.replace("D_80001008", "D_80001010"), &ASM.replace("D_80001008", "D_80001010")).is_empty());
     }
 }
