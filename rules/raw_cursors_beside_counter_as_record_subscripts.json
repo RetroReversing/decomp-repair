@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "id": "raw_cursors_beside_counter_as_record_subscripts",
+  "description": "m2c's untyped cursors stepped by a literal beside a counter from 0 (`i = 0; p = T; q = (char *)U; ... *(s32 *)(q + 8) ... f(p) ... p += 19; q += 0x10; i++;`), every use written as a subscript of the records they walk, `((struct { u8 pad[8]; s32 v; .. } *)U)[i].v` and `((struct { s32 w[19]; } *)T)[i].w`, the cursors' starts and steps dropped, all in one child. `record_cursors_beside_counter_as_subscripts` is the same for cursors that already have the record's type; the member has to be a member: the byte sum `(char *)U + i * 0x10 + 8` folds the offset into the symbol. Case: an N64 menu page updater with two tables (SN GCC 2.8.1 -G0 -mips3 -O2): 1195 -> 0, the byte sums 600.",
+  "families": [
+    "raw_cursors_beside_counter_as_record_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<T>@IDENT@);[ \\t]*\\n(?![\\s\\S]*(?:\\*[ \\t]*(?P=p)\\b|\\b(?P=p)[ \\t]*(?:\\[|=(?!=))))(?=[^:]*?\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*(?P<S>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<S>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?:\\*[ \\t]*(?P=p)\\b|\\b(?P=p)[ \\t]*(?:\\[|=(?!=))))(?=\\s*(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;)",
+      "nearest": "^[ \\t]*{p} = (?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<ty>(?:(?:const|unsigned|signed)[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<K>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)(?=[\\s\\S]*?\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*(?P<S>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;)",
+      "nearest": "^[ \\t]*{p} = (?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:char|[su]8) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{K}]; {ty:strip} v; u8 end[{S} - {K} - sizeof({ty:strip})]; } *){T})[{i}].v"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<K>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)(?=[\\s\\S]*?\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*(?P<S>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;)",
+      "nearest": "^[ \\t]*{p} = (?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:char|[su]8) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{K}]; {ty:strip} v; u8 end[{S} - {K} - sizeof({ty:strip})]; } *){T})[{i}].v"
+    },
+    {
+      "match": "(?P<h>[(,][ \\t]*(?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?)(?P<p>@IDENT@)(?=[ \\t]*[,)])(?=[\\s\\S]*?\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*(?P<S>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;)",
+      "nearest": "^[ \\t]*{p} = (?:\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+) \\*"
+          }
+        }
+      ],
+      "replace": "{h}((struct { {type_of:ty} w[{S}]; } *){T})[{i}].w"
+    }
+  ],
+  "children": {
+    "all": "raw_cursors_beside_counter_as_record_subscripts"
+  }
+}

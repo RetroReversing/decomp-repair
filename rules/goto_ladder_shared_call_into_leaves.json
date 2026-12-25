@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "goto_ladder_shared_call_into_leaves",
+  "description": "m2c's shared call at the end of an arm, reached by `goto` from its sibling arms with one argument staged in a local (`if (c) { x = A; goto L; } else { if (d) { if .. { x = B; } else if .. { x = C; } else { x = D; } } else { goto K; } goto L; } if (e) { K: x = E; L: f(a, x, b); }`), written as the call in every leaf with its argument in place, each jumping past the arm. The compiler merges the calls' tails again but sets each leaf's own arguments up there, as the target does (`sw; move $a0; lui $a1; j; addiu $a1`). Every site goes at once. Case: an N64 menu page updater (SN GCC 2.8.1 -G0 -mips3 -O2): 3070 -> 0.",
+  "families": [
+    "goto_ladder_shared_call_into_leaves"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<if>if[ \\t]*\\([^;{}\\n]*\\))\\s*\\{\\s*?\\n[ \\t]*(?P<x>@IDENT@) = (?P<e1>[^;{}\\n]+);[ \\t]*\\n(?P<m1>[ \\t]*\\}\\s*else[ \\t]+if[ \\t]*\\([^;{}\\n]*\\)\\s*)\\{\\s*?\\n[ \\t]*(?P=x) = (?P<e2>[^;{}\\n]+);[ \\t]*\\n(?P<m2>[ \\t]*\\}\\s*else\\s*)\\{\\s*?\\n[ \\t]*(?P=x) = (?P<e3>[^;{}\\n]+);[ \\t]*\\n(?P<m3>[ \\t]*\\}\\s*(?:\\}\\s*else\\s*\\{\\s*goto[ \\t]+@IDENT@;\\s*\\}\\s*)?)goto[ \\t]+(?P<L>@IDENT@);(?=[\\s\\S]*\\n[ \\t]*(?P<L1>@IDENT@):[ \\t]*\\n[ \\t]*(?P=x) = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P=L):[ \\t]*\\n[ \\t]*(?P<c1>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\((?:[^;{}\\n]*?[,(][ \\t]*)?)(?P=x)(?P<c2>[ \\t]*[,)][^;{}\\n]*;)[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=x)\\b))",
+      "replace": "{ind}{if} {\n{ind}    {c1}{e1}{c2}\n{m1}{\n{ind}    {c1}{e2}{c2}\n{m2}{\n{ind}    {c1}{e3}{c2}\n{m3}goto {L}__after;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@) = (?P<e1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<L>@IDENT@);(?=[\\s\\S]*\\n[ \\t]*(?P<L1>@IDENT@):[ \\t]*\\n[ \\t]*(?P=x) = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P=L):[ \\t]*\\n[ \\t]*(?P<c1>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\((?:[^;{}\\n]*?[,(][ \\t]*)?)(?P=x)(?P<c2>[ \\t]*[,)][^;{}\\n]*;)[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=x)\\b))",
+      "replace": "{ind}{c1}{e1}{c2}\n{ind}goto {L}__after;"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*(?P<L1>@IDENT@):[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<x>@IDENT@) = (?P<e1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<L>@IDENT@):[ \\t]*\\n[ \\t]*(?P<c1>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@[ \\t]*\\((?:[^;{}\\n]*?[,(][ \\t]*)?)(?P=x)(?P<c2>[ \\t]*[,)][^;{}\\n]*;)(?P<end>[ \\t]*\\n[ \\t]*\\})(?![\\s\\S]*\\b(?P=x)\\b)",
+      "where": [
+        {
+          "body_through": {
+            "has": "\\bgoto[ \\t]+{L};"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\bgoto[ \\t]+{L1};"
+          }
+        }
+      ],
+      "replace": "{l1}{ind}{c1}{e1}{c2}{end}\n{L}__after: ;"
+    }
+  ],
+  "children": {
+    "all": "goto_ladder_shared_call_into_leaves"
+  }
+}

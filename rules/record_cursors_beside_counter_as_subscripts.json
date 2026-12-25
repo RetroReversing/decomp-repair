@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "record_cursors_beside_counter_as_subscripts",
+  "description": "Record cursors m2c steps beside a counter from 0 (`i = 0; p = T; ... p->a ... f(p) ... p++; i++; }`, two or three of them), every use written as the counter's subscript, `T[i].a` and `&T[i]`, and the cursors' starts and steps dropped. All cursors go in one child: with one left GCC 2.8.1 bases the loop's addresses on it and the others fall in other registers. Taken only when each cursor starts at a global array before the loop and is stepped by one element right before the counter. Case: an N64 menu page updater with two tables (SN GCC 2.8.1 -G0 -mips3 -O2): 1195 -> 0; one cursor at a time 870 and 575.",
+  "families": [
+    "record_cursors_beside_counter_as_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<T>@IDENT@);[ \\t]*\\n(?![\\s\\S]*(?:\\*[ \\t]*(?P=p)\\b|\\b(?P=p)[ \\t]*(?:\\[|=(?!=)|[-+][ \\t]*[^-+=\\s])))(?=[^:]*?\\n[ \\t]*(?P=p)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*\\})",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?:\\*[ \\t]*(?P=p)\\b|\\b(?P=p)[ \\t]*(?:\\[|=(?!=)|[-+][ \\t]*[^-+=\\s])))(?=\\s*(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*\\})",
+      "nearest": "^[ \\t]*{p} = (?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>&*])(?P<p>@IDENT@)->(?=[\\s\\S]*?\\n[ \\t]*(?P=p)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*\\})",
+      "nearest": "^[ \\t]*{p} = (?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{T}[{i}]."
+    },
+    {
+      "match": "(?P<h>[(,][ \\t]*)(?P<p>@IDENT@)(?=[ \\t]*[,)])(?=[\\s\\S]*?\\n[ \\t]*(?P=p)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?:@IDENT@(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;\\s*\\})",
+      "nearest": "^[ \\t]*{p} = (?P<T>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "T",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{h}&{T}[{i}]"
+    }
+  ],
+  "children": {
+    "all": "record_cursors_beside_counter_as_subscripts"
+  }
+}
