@@ -12,31 +12,31 @@
   "sites": [
     {
       "in": "declarations",
-      "match": "^(?P<h>struct __Virtual_(?P<v>[0-9A-F]+) \\{)",
+      "match": "^(?P<h>struct __Virtual(?P<v>F?_[0-9A-F]+) \\{)",
       "present": true,
       "required": true,
       "replace": "{h}"
     },
     {
       "in": "declarations",
-      "match": "(?P<e>virtual \\w+ v140\\(\\.\\.\\.\\);\\n\\};)(?!\\nstruct __Derived_)",
+      "match": "(?P<e>virtual \\w+ v1[04]0\\((?:\\.\\.\\.)?\\);\\n\\};)(?!\\nstruct __Derived_)",
       "companion": true,
-      "replace": "{e}\nstruct __Derived_{same:v} : __Virtual_{same:v} {\n    u8 tail[4];\n};"
+      "replace": "{e}\nstruct __Derived{same:v} : __Virtual{same:v} {\n    u8 tail[4];\n};"
     },
     {
       "match": "(?P<f>\\b(?!M2C_)@IDENT@)\\((?P<a>\\(?M2C_FIELD@PARENS@\\)?), \\(s32\\) (?P<o>M2C_FIELD\\(@IDENT@, )M2C_UNK (?P<z>\\*\\*, (?:0x)?[0-9A-F]+\\))\\)",
-      "replace": "{f}({a}, (__Derived_{same:v} *) {o}M2C_UNK {z})",
+      "replace": "{f}({a}, (__Derived{same:v} *) {o}M2C_UNK {z})",
       "required": true
     },
     {
       "match": "(?P<h>\\b@SAME:f@\\(\\(?M2C_FIELD@PARENS@\\)?(?: \\+ (?:0x)?[0-9A-F]+)?, )(?P<o>\\(?M2C_FIELD@PARENS@\\)? \\+ (?:0x)?[0-9A-F]+)\\)",
-      "replace": "{h}(__Derived_{same:v} *) ({o}))",
+      "replace": "{h}(__Derived{same:v} *) ({o}))",
       "companion": true
     },
     {
       "in": "declarations",
       "match": "(?P<h>\\b@SAME:f@\\((?:void|u8) \\*, )s32\\)",
-      "replace": "{h}struct __Virtual_{same:v} *)",
+      "replace": "{h}struct __Virtual{same:v} *)",
       "required": true
     }
   ],

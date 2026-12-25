@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_matrix_word_parameter_pointer",
+  "description": "A 4x4 float matrix of the frame passed as a word, `g((s32) spE0, 1);` with `f32 spE0[16];` under `void g(s32, s32);`: the parameter is a pointer. IDO shares the converted address between the arms before the call and keeps it in a stack word (`sw $a0, 0x3c($sp)`), where the target builds it each time (`addiu $a0, $sp, K`). Every call of the function and its prototype change in one child. m2c_frame_address_word_parameter_pointer takes the address of a scalar. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "float_matrix_word_parameter_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>(?!M2C_)@IDENT@)\\(\\(s32\\) (?P<a>sp[0-9A-F]+)(?=[,)])",
+      "replace": "{f}({a}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32 \\[16\\]"
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b@SAME:f@\\()s32(?=[,)])",
+      "replace": "{h}f32 *",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "float_matrix_word_parameter_pointer"
+  }
+}

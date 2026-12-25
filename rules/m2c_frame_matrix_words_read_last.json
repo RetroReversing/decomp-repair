@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_matrix_words_read_last",
+  "description": "m2c's 4x4 matrix of the frame passed by address, `f32 sp5C; .. f(&sp5C, ..); sp110 = sp8C;`, whose other elements are read at the end of a statement, as in a copy of two of them into another matrix: `f32 sp5C[16];`, passed by name, and `sp8C`, which nothing sets, as `sp5C[12]`. m2c_frame_matrix_scattered_words leaves a word followed by `;` alone, so such a matrix gets no child there. Only for a word declared `s32` 0x10 bytes or more above the matrix (one in the first row may be a vector's; an `M2C_UNK32` is an argument's word, m2c_passed_matrix_words_as_float_arguments). The lowest such matrix a child; before a `switch` is written, whose labels hide the declaration. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_frame_matrix_words_read_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 (?P<m>sp(?P<mx>[0-9A-F]+));(?=[\\s\\S]*?\\w\\(&(?P=m)[,)])(?![\\s\\S]*?^[ \\t]*f32 (?P<q>sp[0-9A-F]+);[\\s\\S]*?\\w\\(&(?P=q)[,)])",
+      "replace": "{l}f32 {m}[16];",
+      "required": true
+    },
+    {
+      "match": "(?<=[=+*/-] )(?P<w>sp(?P<x>[0-9A-F]+))(?=;)",
+      "replace": "sp{lo}[{=(hex(x) - hex(lo)) / 4}]",
+      "nearest": "^[ \\t]*f32 sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*?\\(&sp(?P=lo)[,)])",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(lo) >= 16 && hex(x) - hex(lo) < 64 && (hex(x) - hex(lo)) % 4 == 0"
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "w"
+      ],
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])(?<![fsu]32 )(?<!UNK )(?P<w>sp(?P<x>[0-9A-F]+))\\b",
+      "replace": "sp{lo}[{=(hex(x) - hex(lo)) / 4}]",
+      "nearest": "^[ \\t]*f32 sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*?\\(&sp(?P=lo)[,)])",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(lo) > 0 && hex(x) - hex(lo) < 64 && (hex(x) - hex(lo)) % 4 == 0"
+        }
+      ],
+      "drop_unused": [
+        "w"
+      ],
+      "companion": true
+    },
+    {
+      "match": "&(?P<a>@SAME:m@)\\b",
+      "replace": "{a}",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])(?P<a>@SAME:m@)\\b(?!\\[)",
+      "replace": "{a}[0]",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_matrix_words_read_last"
+  }
+}

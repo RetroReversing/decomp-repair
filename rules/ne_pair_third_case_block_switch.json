@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "ne_pair_third_case_block_switch",
+  "description": "m2c's ladder for a switch whose first two cases share an arm, `if ((v != 0) && (v != 1)) { if (v != 2) { } else { X } } else { Y }`, as `switch (v) { case 0: case 1: Y break; case 2: X break; }`, `v` a local or the member itself, where the arms may hold blocks of their own (a call behind a test, a value picked by a flag), Y may be an `else if`, and the third case may do nothing (IDO still tests it: `beqz; beq 1; beq 2; b end`). ne_pair_empty_third_unsigned_switch takes flat arms only and writes Y out twice. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "ne_pair_third_case_block_switch",
+    "ne_pair_third_case_block_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@|M2C_FIELD@PARENS@) != (?P<a>\\w+)\\) && \\((?P=v) != (?P<b>\\w+)\\)\\) \\{\\s*if \\((?P=v) != (?P<c>\\w+)\\) \\{\\s*\\}\\s*else \\{(?P<x>@BODY@)\\}\\s*\\}\\s*else (?P<y>if @PARENS@ \\{@BODY@\\}(?:\\s*else \\{@BODY@\\})?)",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {b}:\n{lead}    {y}\n{lead}    break;\n{lead}case {c}:{x}\n{lead}    break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$\\w+, \\S+$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@|M2C_FIELD@PARENS@) != (?P<a>\\w+)\\) && \\((?P=v) != (?P<b>\\w+)\\)\\) \\{\\s*if \\((?P=v) != (?P<c>\\w+)\\) \\{\\s*\\}\\s*else \\{(?P<x>@BODY@)\\}\\s*\\}\\s*else \\{(?P<y>@BODY@)\\}",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {b}:{y}\n{lead}    break;\n{lead}case {c}:{x}\n{lead}    break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$\\w+, \\S+$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@|M2C_FIELD@PARENS@) != (?P<a>\\w+)\\) && \\((?P=v) != (?P<b>\\w+)\\)\\) \\{\\s*if \\((?P=v) != (?P<c>\\w+)\\) \\{\\s*\\}\\s*\\}\\s*else (?P<y>if @PARENS@ \\{@BODY@\\}(?:\\s*else \\{@BODY@\\})?)",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {b}:\n{lead}    {y}\n{lead}    break;\n{lead}case {c}:\n{lead}    break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$\\w+, \\S+$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@|M2C_FIELD@PARENS@) != (?P<a>\\w+)\\) && \\((?P=v) != (?P<b>\\w+)\\)\\) \\{\\s*if \\((?P=v) != (?P<c>\\w+)\\) \\{\\s*\\}\\s*\\}\\s*else \\{(?P<y>@BODY@)\\}",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {b}:{y}\n{lead}    break;\n{lead}case {c}:\n{lead}    break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$\\w+, \\S+$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ne_pair_third_case_block_switch",
+    "each": {
+      "family": "ne_pair_third_case_block_switch_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

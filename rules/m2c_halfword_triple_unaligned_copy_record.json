@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_triple_unaligned_copy_record",
+  "description": "m2c's draft of three halfwords initialised from read-only data, `s16 values[3] = { 0, 0, 0 };` in the source: the first two come as an unaligned word, `M2C_FIELD(&spC0, M2C_UNK *, 0) = M2C_UNALIGNED32(..);`, the third as `M2C_FIELD(&spC0, u16 *, 4) = (u16) M2C_FIELD(&G, u16 *, 4);`, and the elements are locals of their own, `spC0`, `spC2`, `spC4`. Written as one record assigned whole, `spC0 = *(HalfwordTriple *) &G;`, with `spC0.v[1]` for `spC2` and `spC0.v` for its address. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_halfword_triple_unaligned_copy_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(&(?P<d>sp(?P<x>[0-9A-F]+)), M2C_UNK \\*, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P<g>@IDENT@), M2C_UNK \\*, 0\\)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d), u16 \\*, 4\\) = (?:\\(u16\\) )?M2C_FIELD\\(&(?P=g), u16 \\*, 4\\);",
+      "replace": "{lead}{d} = *(HalfwordTriple *) &{g};",
+      "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "s16"
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s16 (?P<n>@SAME:d@);",
+      "replace": "{l}HalfwordTriple {n};",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])(?<![fsu]32 )(?<![su]16 )(?<!UNK )(?P<w>sp(?P<y>[0-9A-F]+))\\b",
+      "nearest": "^[ \\t]*M2C_FIELD\\(&sp(?P<lo>[0-9A-F]+), u16 \\*, 4\\)",
+      "where": [
+        {
+          "number_holds": "hex(y) - hex(lo) >= 0 && hex(y) - hex(lo) < 6 && (hex(y) - hex(lo)) % 2 == 0"
+        }
+      ],
+      "replace": "sp{lo}.v[{=(hex(y) - hex(lo)) / 2}]",
+      "drop_unused": [
+        "w"
+      ],
+      "companion": true
+    },
+    {
+      "match": "&(?P<a>@SAME:d@)(?=[,)])",
+      "replace": "{a}.v",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_triple_unaligned_copy_record"
+  }
+}

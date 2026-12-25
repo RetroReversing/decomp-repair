@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_ring_neighbour_indices_named",
+  "description": "Three reads of a table around a place in a ring, as m2c writes them out in the subscripts: `t = (s32) ((s32) (a + H) % 360) / 30; x = T[(s16) ((s32) ((s16) t + 1) % 12)]; y = T[(s16) t]; z = T[(s16) ((s32) ((s16) t + 0xB) % 12)];`, with the three places worked out first in word locals, each rounded to a halfword when it is set: `t = (s16) (..); next = (s16) ((t + 1) % 12); prev = (s16) ((t + 0xB) % 12);`. The two new locals are declared with the first, after the local the angle comes from. The instructions change by a sign extension or two and the order the subscripts are worked out in, and the three fill the frame's words below that local. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_ring_neighbour_indices_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = \\(s32\\) (?P<e>\\(\\(s32\\) \\((?P<a>sp[0-9A-F]+) \\+ \\w+\\) % \\w+\\) / \\w+);\\s*(?P<x>[^;=\\n]+ = [\\w.]+\\[)\\(s16\\) \\(\\(s32\\) \\(\\(s16\\) (?P=t) \\+ (?P<p>\\w+)\\) % (?P<n>\\w+)\\)\\];\\s*(?P<y>[^;=\\n]+ = [\\w.]+\\[)\\(s16\\) (?P=t)\\];\\s*(?P<z>[^;=\\n]+ = [\\w.]+\\[)\\(s16\\) \\(\\(s32\\) \\(\\(s16\\) (?P=t) \\+ (?P<q>\\w+)\\) % (?P=n)\\)\\];",
+      "replace": "{lead}{t} = (s16) ({e});\n{lead}{t}_next = (s16) (({t} + {p}) % {n});\n{lead}{t}_prev = (s16) (({t} + {q}) % {n});\n{lead}{x}{t}_next];\n{lead}{y}{t}];\n{lead}{z}{t}_prev];",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>@SAME:t@);[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>@SAME:a@);",
+      "replace": "{l}s32 {v};\n{l}s32 {same:t};\n{l}s32 {same:t}_next;\n{l}s32 {same:t}_prev;",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_ring_neighbour_indices_named"
+  }
+}

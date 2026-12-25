@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_word_fills_hole_below_byte",
+  "description": "A word flag set to 1 or 0 in two arms, `if (c) { v = 1; } else { v = 0; } if (v)`, lives in a register, and its home is the one-word hole between a byte slot and the word slot below it (`u8 spA7; s32 sp9C;`, 11 bytes apart): declared between the two. Only stack rows change. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_flag_word_fills_hole_below_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\b(?P<v>var_\\w+) = 1;(?=\\s*\\}\\s*else \\{\\s*(?P=v) = 0;)",
+      "replace": "{v} = 1;",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:v@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>[us]8 sp(?P<x>[0-9A-F]+);)(?=[ \\t]*\\n[ \\t]*s32 sp(?P<y>[0-9A-F]+);)",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(y) >= 8 && hex(x) - hex(y) < 12"
+        }
+      ],
+      "replace": "{l}{m}\n{l}s32 {same:v};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_word_fills_hole_below_byte"
+  }
+}

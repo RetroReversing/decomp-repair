@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "cpp_byte_address_argument_float_pointer",
+  "description": "An address m2c works out in bytes and passes to a `f32 *` parameter, `f(&sp5C, M2C_FIELD(arg0, u8 **, 0) + 0x7174);` under `void f(f32 *, f32 *);`: cast to the parameter's type, `(f32 *) (..)`. C compiles it as it is; NCC refuses it (\"argument of type u8 * is incompatible\"), so as C++ the draft does not compile at all. No code changes. For NCC profiles. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "cpp_byte_address_argument_float_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>(?!M2C_)@IDENT@)\\((?P<a>&?@IDENT@), (?P<b>M2C_FIELD\\(@IDENT@, u8 \\*\\*, (?:0x)?[0-9A-F]+\\) \\+ (?:0x)?[0-9A-F]+)\\)",
+      "replace": "{f}({a}, (f32 *) ({b}))",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<p>\\b@SAME:f@\\((?:f32|float) \\*, (?:f32|float) \\*\\))",
+      "replace": "{p}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_byte_address_argument_float_pointer"
+  }
+}

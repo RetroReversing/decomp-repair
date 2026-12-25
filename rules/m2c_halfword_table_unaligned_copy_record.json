@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_table_unaligned_copy_record",
+  "description": "m2c's draft of a table of halfwords copied from read-only data into the frame, `s16 order[12] = { .. };` in the source: IDO copies it eight bytes a step with `lwl`/`swl`, the second word first, so the draft has a run of `M2C_FIELD(&spA8[0], M2C_UNK *, 4) = M2C_UNALIGNED32(M2C_FIELD(&G, M2C_UNK *, 4));` (a macro it never defines, so it does not compile) into an array of words, and reads halfword locals from it, `spC0 = (&spA8[0])[i];`. Written as one record of halfwords assigned whole, `spA8 = *(HalfwordTable_spA8 *) &G;`, its elements read as `spA8.v[i]`, and declared where its slot stands among the others (m2c puts such an array first). The copy is the same code as the initialiser's. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_halfword_table_unaligned_copy_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(&(?P<d>sp[0-9A-F]+)(?:\\[0\\])?, M2C_UNK \\*, (?:0x)?[0-9A-F]+\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P<g>@IDENT@), M2C_UNK \\*, (?:0x)?[0-9A-F]+\\)\\)(?:[^{};]|;(?=\\n    M2C_FIELD\\(&(?P=d)\\W))*?;\\n[ \\t]*M2C_FIELD\\(&(?P=d)(?:\\[0\\])?, M2C_UNK \\*, 0x(?P<hi>[0-9A-F]+)\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=g), M2C_UNK \\*, 0x(?P=hi)\\)\\);\\n[ \\t]*M2C_FIELD\\(&(?P=d)(?:\\[0\\])?, M2C_UNK \\*, (?:0x)?[0-9A-F]+\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P=g), M2C_UNK \\*, (?:0x)?[0-9A-F]+\\)\\);(?!\\n[ \\t]*M2C_FIELD\\(&(?P=d)\\W)",
+      "replace": "{lead}{d} = *(HalfwordTable_{d} *) &{g};",
+      "declare_above": "typedef struct { s16 v[{=(hex(hi) + 4) / 2}]; } HalfwordTable_{d};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "s32 \\[\\w+\\]"
+          }
+        }
+      ],
+      "required": true,
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*s32 {d}\\[\\w+\\];[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "\\(&{d}\\[0\\]\\)\\[",
+          "replace": "{d}.v["
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>\\w+ \\**sp(?P<y>[0-9A-F]+)(?:\\[\\w+\\])?;)(?=[ \\t]*\\n[ \\t]*\\w+ \\**sp(?P<z>[0-9A-F]+)\\b)",
+      "nearest": "^[ \\t]*s32 sp(?P<x>[0-9A-F]+)\\[\\w+\\];",
+      "where": [
+        {
+          "number_holds": "hex(y) > hex(x) && hex(x) > hex(z)"
+        }
+      ],
+      "replace": "{l}{k}\n{l}HalfwordTable_sp{x} sp{x};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_table_unaligned_copy_record"
+  }
+}

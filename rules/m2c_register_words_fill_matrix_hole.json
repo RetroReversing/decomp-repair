@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_register_words_fill_matrix_hole",
+  "description": "The two word locals set first from float conversions, `a = (s32) (..); .. b = (s32) (..);`, live in registers, and their homes fill the two-word hole between a 4x4 matrix of the frame and the word slot declared after it (`f32 spE0[16]; s32 spD4;`, 12 bytes apart): declared between the two. NCC gives every declared scalar a frame word in declaration order; only stack rows change. cpp_register_floats_fill_slot_hole does two floats. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_register_words_fill_matrix_hole"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<a>temp_\\w+) = \\(s32\\) \\((?=[^;\\n]*;[^\\0]*?(?P<b>temp_\\w+) = \\(s32\\) \\()",
+      "replace": "{a} = (s32) (",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:a@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*s32 @SAME:b@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>f32 sp(?P<x>[0-9A-F]+)\\[16\\];)(?=[ \\t]*\\n[ \\t]*s32 sp(?P<y>[0-9A-F]+);)",
+      "where": [
+        {
+          "number_holds": "hex(x) - hex(y) == 12"
+        }
+      ],
+      "replace": "{l}{m}\n{l}s32 {same:a};\n{l}s32 {same:b};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_register_words_fill_matrix_hole"
+  }
+}

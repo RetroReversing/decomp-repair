@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_counter_word_home_for",
+  "description": "m2c's draft of a counted loop whose word counter is passed as a halfword and lives in the frame over the call: `v = 0; do { sp9C = (s32) v; f(a, v, b); v = sp9C + 1; } while (v != 3);` with `s16 v`, written as the loop on the frame word, `for (sp9C = 0; sp9C < 3; sp9C++) { f(a, sp9C, b); }`. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_halfword_counter_word_home_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\s*do \\{\\s*(?P<w>sp[0-9A-F]+) = (?:\\(s32\\) )?(?P=v);(?P<x>@BODY@)(?P=v) = (?P=w) \\+ 1;\\s*\\} while \\((?P=v) (?:!=|<) (?P<n>\\w+)\\);",
+      "replace": "{lead}for ({w} = 0; {w} < {n}; {w}++) {{x}\n{lead}}",
+      "substitute": [
+        {
+          "group": "x",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_counter_word_home_for"
+  }
+}
