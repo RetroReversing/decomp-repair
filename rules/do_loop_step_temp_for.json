@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "do_loop_step_temp_for",
+  "description": "m2c's counted loops of an unoptimised build, `v = K; do { .. t = v + 1; v = t; } while (t < N);` (the step computed into a register that the test reads again), as `for (v = K; v < N; v++)`, every such loop of the function in one child; a countdown too. IDO -O1 keeps the counter in the frame, so the step's register is what m2c names.",
+  "families": [
+    "do_loop_step_temp_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 706,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?\\w+);\\s*do \\{(?P<body>\\n(?:(?!\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)[ \\t]*(?P<t>@IDENT@) = (?:\\(\\w+\\) ?)?\\(?(?P=v) (?P<op>[+-]) 1\\)?;\\s*(?P=v) = (?:\\(\\w+\\) ?)?(?P=t);\\s*\\} while \\((?:\\(\\w+\\) ?)?(?P=t) (?P<cmp><|<=|>|>=|!=) (?P<n>-?\\w+)\\);",
+      "replace": "{lead}for ({v} = {k}; {v} {cmp} {n}; {v}{op}{op}) {{body}{lead}}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "do_loop_step_temp_for"
+  }
+}

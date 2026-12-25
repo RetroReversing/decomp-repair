@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "frame_local_through_register_temp",
+  "description": "m2c names both the register and the frame slot of one local of an unoptimised build, `t = E; spXX = t; .. t ..`: the local alone, `spXX = E; .. spXX ..`, every such pair in one child. At IDO -O1 the second local has a home of its own, so the frame is too large (1343 -> 20 on a spline solve).",
+  "families": [
+    "frame_local_through_register_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 707,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>(?:temp|var)_\\w+) = (?P<e>[^;{}]+);\\s*(?P<sp>sp[0-9A-F]+) = (?P=t);(?![\\s\\S]*\\b(?P=t) [-+*/|&^]?=(?!=))",
+      "replace": "{lead}{sp} = {e};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{sp}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "frame_local_through_register_temp"
+  }
+}
