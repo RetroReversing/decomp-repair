@@ -277,6 +277,9 @@ pub struct Loops<'a> {
     pub taken: Names,
     /// Pointers that walk stay, one for each group that moves together, instead of an index.
     pub cursors: bool,
+    /// And the ones with a known start are set in each pass: `p = &t[i];`. `made`: those.
+    pub elements: bool,
+    pub made: Names,
     /// How many gotos the function has to each label.
     pub jumped: BTreeMap<String, usize>,
 }
@@ -301,6 +304,8 @@ struct Rewrite<'a> {
     counter: &'a str,
     /// What steps at the end of a pass, in this order, and the locals written as one of these and a distance.
     kept: &'a [String],
+    /// Set at the top of each pass, so never a step behind.
+    tops: &'a BTreeSet<String>,
     family: &'a BTreeMap<String, (String, i64)>,
     /// The iteration index as a sum over the counter.
     k: Lin,
@@ -313,7 +318,7 @@ impl Rewrite<'_> {
     fn value(&self, x: &str, done: i64, late: bool) -> E {
         let s = self.steps[x];
         if let Some((r, d)) = self.family.get(x) {
-            let c = d + done - if late { s } else { 0 };
+            let c = d + done - if late && !self.tops.contains(r) { s } else { 0 };
             if c == 0 && r == x {
                 return id(x);
             }
@@ -600,6 +605,7 @@ impl Loops<'_> {
         }
         pick.sort();
         let mut before = vec![];
+        let starts: BTreeMap<String, Lin> = steps.keys().filter_map(|x| Some((x.clone(), start(x)?))).collect();
         let up = steps.values().filter(|c| **c > 0).count();
         let down_only = |x: &str| steps[x] < 0 && up > 0;
         let (counter, k) = match pick.first() {
@@ -671,7 +677,29 @@ impl Loops<'_> {
                 later.push(x.clone());
             }
         }
-        let r = Rewrite { cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
+        // p = &t[i] at the top of the pass
+        let mut tops = Names::new();
+        let mut top: Vec<S> = vec![];
+        if self.elements && !counter.is_empty() {
+            for r in kept.clone() {
+                let own = family.iter().filter(|f| f.1 .0 == r).any(|f| live.after_loop(s).map_or(true, |a| a.contains(f.0)));
+                if r == counter || own || self.cx.vars[&r].ptr == 0 || matches!(body.first(), Some(S::If(c, ..)) if uses(c, &r)) {
+                    continue;
+                }
+                let Some(from) = starts.get(&r).cloned() else { continue };
+                let at = from.add(&k, steps[&r]);
+                let mut rest = at.clone();
+                let sum = match at.t.iter().position(|t| t.1 == 1 && matches!(t.0, E::Un("&", _))) {
+                    Some(n) => bin("+", cast(Ty::to("s8"), rest.t.remove(n).0), rest.show()),
+                    None => at.show(),
+                };
+                top.push(asg(id(&r), cast(self.cx.vars[&r].clone(), sum)));
+                kept.retain(|x| *x != r);
+                self.made.insert(r.clone());
+                tops.insert(r);
+            }
+        }
+        let r = Rewrite { tops: &tops, cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
         let mut st = Steps::new();
         let mut new = r.list(body.clone(), &mut st, tail);
         if falls && !tail {
@@ -682,6 +710,8 @@ impl Loops<'_> {
             let v = r.value(&x, 0, false);
             after.push(asg(id(&x), v));
         }
+        let head = matches!(new.first(), Some(S::If(_, a, b)) if *a == [S::Break] && b.is_empty()) as usize;
+        new.splice(head..head, top);
         before.push(S::Loop(new));
         before.extend(after);
         Some(before)

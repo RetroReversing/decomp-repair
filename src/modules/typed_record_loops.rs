@@ -55,6 +55,8 @@ pub struct Options {
     pub cursors: bool,
     /// Pointers to one element stay pointers.
     pub held: bool,
+    /// Pointers that walk are set in each pass: `p = &t[i];`.
+    pub elements: bool,
 }
 
 struct Emit<'a> {
@@ -268,6 +270,29 @@ impl Finder<'_> {
             }
         }
     }
+}
+
+/// The held locals whose every value is an element of one table: the table and where in it.
+fn elements(body: &[S], cx: &Cx, held: &Names) -> BTreeMap<String, (E, Lin)> {
+    let mut out: BTreeMap<String, Option<(E, Lin)>> = BTreeMap::new();
+    let none = Names::new();
+    each_expr(body, &mut |e| {
+        let E::Asg(_, a, v) = e else { return };
+        let E::Id(n) = &**a else { return };
+        if !held.contains(n) {
+            return;
+        }
+        let at = split(&cx.lin(v), cx, &none).filter(|s| s.1.t.iter().any(|t| t.1 > 1));
+        out.entry(n.clone())
+            .and_modify(|x| {
+                let same = matches!((&*x, &at), (Some(p), Some(q)) if p.0 == q.0 && p.1.t.iter().map(|t| t.1).eq(q.1.t.iter().map(|t| t.1)));
+                if !same {
+                    *x = None;
+                }
+            })
+            .or_insert(at);
+    });
+    out.into_iter().filter_map(|(n, x)| Some((n, x?))).collect()
 }
 
 /// The locals each `for` counts.
@@ -754,6 +779,8 @@ fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<(String, i64)>) {
 }
 
 pub struct Prepared {
+    /// Locals that hold the address of one element, and stay.
+    held: Names,
     /// Symbols the target reads by their own address.
     named: Names,
     pub cx: Cx,
@@ -839,7 +866,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
             }
         }
     }
-    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named })
+    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named, held: Names::new() })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -992,7 +1019,7 @@ fn no_zero(e: E) -> E {
 }
 
 /// The tree with loops over one counter, before any type is made.
-fn loops(p: &mut Prepared, cursors: bool, locals: bool) -> Vec<S> {
+fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool) -> (Vec<S>, Names) {
     // `p = &t[n]` with several reads of it stays a local when `locals` says so
     let mut held = Names::new();
     if locals {
@@ -1020,10 +1047,11 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool) -> Vec<S> {
         carry_fixed(&mut body, cx, &keep);
         carry(&mut body, &|x, e| (!held.contains(x) && carried(cx, x, e, &keep)).then(|| as_type(cx, x, e)));
         drop_dead(&mut body, &p.cx.vars, &p.keep);
-        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, cursors, jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
+        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, cursors, elements, made: Names::new(), jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
         l.all(&mut body);
         let changed = l.changed;
         p.taken = std::mem::take(&mut l.taken);
+        held.append(&mut l.made);
         settle(&mut body, &p.cx);
         if std::env::var("DBG").is_ok() { let mut o = String::new(); print(&body, 1, &mut o); eprintln!("{o}-----"); }
         if changed == 0 {
@@ -1041,7 +1069,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool) -> Vec<S> {
     unnest(&mut body);
     sink_starts(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
-    body
+    (body, held)
 }
 
 /// `x = 0` in every pass of a loop that doesn't read it: a start for later code, from the delay slot of the loop's test.
@@ -1226,7 +1254,8 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     if o.inlined {
         count_in_place(&mut body, &p.cx, &p.keep);
         read_again(&mut body, &p.cx, &p.keep);
-        inline_single(&mut body, &p.cx, &p.keep);
+        let keep = p.keep.union(&p.held).cloned().collect();
+        inline_single(&mut body, &p.cx, &keep);
     }
     if o.shared {
         share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
@@ -1235,6 +1264,19 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
     found.list(&body);
     let acc = found.out;
+    // what is read through `p = &t[i]` is a member of `t`
+    let element = elements(&body, &p.cx, &p.held);
+    let mut more = vec![];
+    for a in &acc {
+        if let E::Id(n) = &a.base {
+            if let Some((base, rest)) = element.get(n) {
+                let sum = rest.clone().add(&a.rest, 1);
+                more.push(Access { base: base.clone(), trips: vec![None; sum.t.len()], rest: sum, ty: a.ty.clone(), stored: a.stored });
+            }
+        }
+    }
+    let mut acc = acc;
+    acc.extend(more);
     let places = p.places.clone();
     // the pointers that step, with how far when it is always the same
     let mut stepped: BTreeMap<String, Option<i64>> = BTreeMap::new();
@@ -1254,7 +1296,16 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     let mut m = Maker::new(&mut p.cx, p.taken.clone());
     m.named = p.named.clone();
     m.solve(&acc, &places, o.flat, &stepped);
-    let layout = std::mem::take(&mut m.out);
+    let mut layout = std::mem::take(&mut m.out);
+    for (n, (base, rest)) in &element {
+        // the pointer is to the table's own record
+        let Some(t) = layout.typed.get(&key(base, &p.cx)).cloned() else { continue };
+        let row = if !t.ty.dims.is_empty() { Ty { dims: t.ty.dims[1..].to_vec(), ..t.ty.clone() } } else { t.ty.inner().unwrap_or(t.ty.clone()) };
+        let size = p.cx.unit.size(&row).unwrap_or(0);
+        if row.dims.is_empty() && size > 0 && (rest.c + t.shift) % size == 0 && rest.t.iter().all(|x| x.1 % size == 0) {
+            layout.typed.insert(n.clone(), Typed { name: n.clone(), ty: row.pointer(), shift: 0, loaded: false });
+        }
+    }
     if o.ordered && !order_stores(&mut body, &p.cx, &layout, &count) {
         p.cx.unit.records = records;
         p.cx.unit.typedefs = typedefs;
@@ -1414,21 +1465,23 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let asm: String = asm.iter().collect();
     let mut out: Vec<(Text, Text)> = vec![];
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
-    let body = loops(&mut p, false, false);
-    let walked = loops(&mut p, true, true);
-    let held = loops(&mut p, false, true);
+    let body = loops(&mut p, false, false, false);
+    let walked = loops(&mut p, true, true, false);
+    let held = loops(&mut p, false, true, false);
+    let elements = loops(&mut p, true, true, true);
     let mut any = false;
-    each(&body, &mut |s| any |= matches!(s, S::Loop(_)));
+    each(&body.0, &mut |s| any |= matches!(s, S::Loop(_)));
     let open = jumps_back(&asm);
     if !any {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false };
     for o in [
         with(true, false),
         Options { open: true, ..with(true, false) },
         Options { open: true, ..with(false, false) },
         Options { held: true, ..with(true, false) },
+        Options { elements: true, ..with(true, true) },
         with(true, true),
         Options { ordered: true, ..with(true, false) },
         Options { flat: true, ..with(true, false) },
@@ -1438,10 +1491,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         Options { shared: false, ..with(false, false) },
         Options { flat: true, ..with(false, false) },
     ] {
-        if o.open && !open || o.cursors && walked == body || o.held && held == body || out.len() > 5 {
+        if o.open && !open || o.elements && elements.0 == walked.0 || o.cursors && walked.0 == body.0 || o.held && held.0 == body.0 || out.len() > 5 {
             continue;
         }
-        if let Some((t, _, layout)) = child(source, &mut p, if o.cursors { &walked } else if o.held { &held } else { &body }, o) {
+        let (body, own) = if o.elements { &elements } else if o.cursors { &walked } else if o.held { &held } else { &body };
+        p.held = own.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, body, o) {
             if layout.typed.is_empty() {
                 continue;
             }
