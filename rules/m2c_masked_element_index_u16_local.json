@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_element_index_u16_local",
+  "description": "m2c's element of a record table picked by a sum cut to a halfword, `p = M2C_FIELD(q, s32 *, K) + (((i * w) + j & 0xFFFF) * 0x4C);`: the index was a `u16` local and the address a subscript, `u16 n; n = (i * w) + j; p = &t[n];`. IDO -O2 forms the subscript base first, and a `u16` local's mask takes a temporary the bare one does not. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 7477 -> 7456.",
+  "families": [
+    "m2c_masked_element_index_u16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@), s32 \\*, (?P<k>0x[0-9A-F]+)\\) \\+ \\((?P<x>\\((?P<e>@PARENS@) & 0xFFFF\\)) \\* (?P<s>0x[0-9A-F]+)\\);\\n",
+      "declare": "u16 __index_{p};",
+      "replace": "{i}__index_{p} = {e};\n{i}{p} = &((u8 (*)[{s}]) M2C_FIELD({q}, u8 **, {k}))[__index_{p}];\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_element_index_u16_local"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_reread_member_bound_halfword_loop_for_continue",
+  "description": "m2c's counted loop over a `u16` counter whose bound is a member of a record, held in a local and read again at the end of the one `if` that is the loop's body: `v = 0; S n = M; if ((s32) n > 0) { do { PRE if (C) { WORK n = M; } t = (v + 1) & 0xFFFF; v = t; } while (t < (s32) n); }`. Written `for (v = 0; v < M; v++) { PRE if (!(C)) { continue; } WORK }` with `u16 v`: IDO -O2 keeps the member in a register over the `continue` path and reads it again after WORK's calls, which is the reread. A nested block instead of the `continue` reads it on both paths. halfword_masked_do_while_guards_continue_for takes a bound that is one local for the whole loop. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 11796 -> 13097 alone, and later 3479 -> 2529 for the `continue` alone.",
+  "families": [
+    "m2c_reread_member_bound_halfword_loop_for_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = 0;\\n(?P<s>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<i>[ \\t]*)(?P<n>@IDENT@) = (?P<m>[^;{}\\n]+);\\n[ \\t]*if \\(\\(s32\\) (?P=n) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<p>(?:(?!\\bif\\b)[^{}])*?)(?P<j>[ \\t]*)if (?P<c>@PARENS@) \\{\\n(?P<w>@BODY@)(?<=\\n)[ \\t]*(?P=n) = (?P=m);\\n(?P=j)\\}\\n[ \\t]*(?P<t>@IDENT@) = \\((?P=v) \\+ 1\\) & 0xFFFF;\\n[ \\t]*(?P=v) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < \\(s32\\) (?P=n)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "w",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "w",
+            "word": "break"
+          }
+        }
+      ],
+      "drop_unused": [
+        "n",
+        "t"
+      ],
+      "replace": "{s}{i}for ({v} = 0; {v} < {m}; {v}++) {\n{p}{j}if (!{c}) {\n{j}    continue;\n{j}}\n{w}{i}}\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s32 @SAME:v@;\\n",
+      "replace": "{i}u16 {same:v};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_reread_member_bound_halfword_loop_for_continue"
+  }
+}
