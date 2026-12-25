@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "m2c_subtracted_temp_assigned_in_store",
+ "description": "A float m2c sets just before the store that subtracts it last, `t = a[1] * 0.5f; *out = x - y - t;`, set inside that store: `*out = x - y - (t = a[1] * 0.5f);`. The operand is evaluated there either way, so it is the same program. IDO -O2 numbers the values of a statement in the order it meets them: set before, the product's factor is the first operand of every later product of the same element and its registers follow (`mul.s $f10, $f8, $f4` for the target's `mul.s $f10, $f4, $f8`). Case: the terrain grid lookup of m2c_masked_quotient_step_u16_local (ido-5.3 -O2 -mips2), 135 -> 0 at the end of the hand-written source's way.",
+ "families": [
+  "m2c_subtracted_temp_assigned_in_store"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 63,
+ "gate": [
+  {
+   "asm_has": [
+    "sub.s"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>@IDENT@\\[\\w+\\] \\* [\\d.]+f);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)[ \\t]*(?P<d>\\*@IDENT@) = (?P<x>[^;\\n]*\\S) - (?P=t);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "f32"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "x",
+      "word": "{t}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "{t}"
+     }
+    }
+   ],
+   "replace": "{mid}{l}{d} = {x} - ({t} = {e});"
+  }
+ ],
+ "children": {
+  "all": "m2c_subtracted_temp_assigned_in_store"
+ }
+}
