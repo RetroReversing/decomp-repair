@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_digit_local",
+  "description": "m2c's draft of a decimal formatter whose digit is a `u16` local, under IDO -O2. A digit of the fraction, `t = f * 10.0f; w = (s32) t; m = w & 0xFFFF; c = (f32) m; if (m < 0) { c += 4294967296.0f; } f = t - c; .. put(w & 0xFFFF & 0xFFFF)`, is `f *= 10.0f; d = (s32) f; f -= (f32) d; .. put(d)`: IDO converts a u16 to float as an unsigned word (`andi; mtc1; bgez; cvt.s.w; add.s`), so the ladder is no code of the source's. A digit of the whole part, `h = r % 10; v = put(h & 0xFFFF); r = (s32) (r - (h & 0xFFFF)) / 10; *p = (s8) v;`, is `d = r % 10; *p = put(d); r = (r - d) / 10;`. Both loops share the local. Case: a 140-instruction N64 float formatter (ido-5.3 -O2 -mips2), the first step of the draft's way from 5839 to 0.",
+  "families": [
+    "m2c_halfword_digit_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@) \\* (?P<k>[^;\\n]+);\\n[ \\t]*(?P<w>@IDENT@) = \\(s32\\) (?P=t);\\n[ \\t]*(?P<m>@IDENT@) = (?P=w) & 0xFFFF;\\n[ \\t]*(?P<c>@IDENT@) = \\(f32\\) (?P=m);\\n[ \\t]*if \\((?P=m) < 0\\) \\{\\n[ \\t]*(?P=c) \\+= 4294967296\\.0f;\\n[ \\t]*\\}\\n[ \\t]*(?P=f) = (?P=t) - (?P=c);(?P<mid>[^{}]*?)(?:(?P=w) & \\(0xFFFF & 0xFFFF\\)|(?P=w) & 0xFFFF(?: & 0xFFFF)?)",
+      "replace": "{l}{f} *= {k};\n{l}__digit = (s32) {f};\n{l}{f} -= (f32) __digit;{mid}__digit",
+      "declare": "u16 __digit;",
+      "drop_unused": [
+        "t",
+        "w",
+        "m",
+        "c"
+      ],
+      "must_vanish": [
+        "w",
+        "m"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>@IDENT@) = (?P<r>@IDENT@) % (?P<k>\\w+);\\n[ \\t]*(?P<v>@IDENT@) = (?P<g>@IDENT@)\\((?P=h) & 0xFFFF\\);\\n(?P<s>(?:[ \\t]*@IDENT@ \\+= 1;\\n)?)[ \\t]*(?P=r) = \\(s32\\) \\((?P=r) - \\((?P=h) & 0xFFFF\\)\\) / (?P=k);\\n[ \\t]*(?P<d>[^;\\n=]+) = \\(s8\\) (?P=v);",
+      "replace": "{l}__digit = {r} % {k};\n{l}{d} = {g}(__digit);\n{s}{l}{r} = ({r} - __digit) / {k};",
+      "declare": "u16 __digit;",
+      "drop_unused": [
+        "h",
+        "v"
+      ],
+      "must_vanish": [
+        "h"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_digit_local"
+  }
+}
