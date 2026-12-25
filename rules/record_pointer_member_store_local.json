@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "record_pointer_member_store_local",
-  "description": "Constant stores through a pointer member, each reloading it (`M2C_FIELD(((Rec *) arg0)->f14, s8 *, 0x716C) = 1;`), whose base the target holds in $v0: the pointer was read into a local before each store (IDO gives an unnamed base a $tN and a local $v0). The local is declared in front of the function's stack array, so its home sits above it. Case: an N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 138 -> 0.",
+  "description": "Constant or plain local stores through a pointer member, each reloading it (`M2C_FIELD(((Rec *) arg0)->f14, s8 *, 0x716C) = 1;`, or m2c's own `M2C_FIELD(M2C_FIELD(arg0, M2C_UNK **, 0x14), s32 *, 0x7168) = sp5C;`), whose base the target holds in $v0: the pointer was read into a local before each store (IDO gives an unnamed base a $tN and a local $v0). The local is declared in front of the function's stack array, so its home sits above it. Cases: N64 stage setups (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 138 -> 0 on a restored record, 1014 -> 158 on m2c's fields.",
   "families": [
     "record_pointer_member_store_local"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<ws>[ \\t]*)M2C_FIELD\\((?P<p>\\(\\(@IDENT@ \\*\\) @PARAM0@\\)->(?P<m>@IDENT@)), (?P<t>@IDENT@ \\*), (?P<k>0x[0-9A-F]+)\\) = (?P<v>0x[0-9A-Fa-f]+|\\d+);",
+      "match": "^(?P<ws>[ \\t]*)M2C_FIELD\\((?P<p>\\(\\(@IDENT@ \\*\\) @PARAM0@\\)->@IDENT@|M2C_FIELD\\(@PARAM0@, @IDENT@ \\*\\*, 0x[0-9A-F]+\\)), (?P<t>@IDENT@ \\*), (?P<k>0x[0-9A-F]+)\\) = (?P<v>0x[0-9A-Fa-f]+|\\d+|@IDENT@);",
       "where": [
         {
           "asm_matches": "^lw \\$v0, [^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?s[bhw] \\$\\w+, {k}\\(\\$v0\\)$"
@@ -27,7 +27,7 @@
       "replace": "{ws}__base = {p};\n{ws}M2C_FIELD(__base, {t}, {k}) = {v};"
     },
     {
-      "match": "^(?P<ws>[ \\t]*)(?P<d>(?:[suf]\\d+|@IDENT@) @IDENT@\\[\\w+\\];)(?=[\\s\\S]*?\\bM2C_FIELD\\(\\(\\(@IDENT@ \\*\\) @PARAM0@\\)->)",
+      "match": "^(?P<ws>[ \\t]*)(?P<d>(?:[suf]\\d+|@IDENT@) @IDENT@\\[\\w+\\];)(?=[\\s\\S]*?\\bM2C_FIELD\\((?:\\(\\(@IDENT@ \\*\\) @PARAM0@\\)->|M2C_FIELD\\(@PARAM0@, @IDENT@ \\*\\*, ))",
       "replace": "{ws}void *__base;\n{ws}{d}"
     }
   ],
