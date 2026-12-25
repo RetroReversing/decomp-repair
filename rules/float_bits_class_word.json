@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_bits_class_word",
+  "description": "libm's float classification (`ix = *(int *)&x; xpt = ix >> 22; xpt &= 0x1ff;`, libultra sinf/cosf) as m2c and the search leave it: the bits shifted straight out of the float into a narrow (`u16`) class local, the range reduction `dx -= dn * pihi.d; dx -= dn * pilo.d;` staged through a temporary in two `do { } while (0)` fences, and the quadrant test `(n & 0xFF) & 1`. The original read the word into its own local, kept the class word `s32` and wrote the reduction and the test plainly; each edit alone is no better (IDO 5.3 -O3, func_8006DAB0 in MULTI RACING: 40 -> 30 for the fences, 0 only with all four together), so the rule offers them as one child.",
+  "families": [
+    "float_bits_class_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u16|s16|u8|s8)[ \\t]+(?P<u>@IDENT@)[ \\t]*;(?P<mid>[\\s\\S]*?)^(?P<lead2>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\(\\s*\\*\\s*\\(\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*&\\s*(?P<a>@IDENT@)\\s*\\)\\s*\\)\\s*\\)\\s*>>\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;\\s*(?P=u)\\s*=\\s*(?P=t)\\s*&\\s*(?P<m>0x[0-9A-Fa-f]+|[0-9]+)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {u};{mid}{lead2}{t} = *((s32 *) (&{a}));\n{lead2}{u} = ({t} >> {k}) & {m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*do\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*(?P<op1>[-+])\\s*(?P<e1>[^;{}]+?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*(?P=x)\\s*=\\s*(?P=t)\\s*(?P<op2>[-+])\\s*(?P<e2>[^;{}]+?)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "replace": "{lead}{x} = {x} {op1} {e1:strip};\n{lead}{x} = {x} {op2} {e2:strip};"
+    },
+    {
+      "match": "\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0x[Ff][Ff](?:[Ff][Ff])?\\s*\\)\\s*&\\s*1\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({v} & 1)"
+    }
+  ],
+  "children": {
+    "all": "float_bits_class_word"
+  }
+}
