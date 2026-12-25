@@ -737,7 +737,9 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
                 o if c % k == 0 => (o, -c / k),
                 _ => return e.clone(),
             };
-            bin(op, id(counter), num(n))
+            // addresses compare unsigned, and so does the counter they were made from
+            let u = (unsigned(a, cx) || unsigned(b, cx)) && n > 0 && !cx.vars.get(counter).map_or(false, |t| t.base == "u32" || t.ptr > 0);
+            bin(op, id(counter), if u { E::Num(n, format!("{}U", show(&num(n)))) } else { num(n) })
         }
         e => e.clone(),
     }

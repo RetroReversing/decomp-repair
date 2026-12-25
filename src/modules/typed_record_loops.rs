@@ -53,6 +53,8 @@ pub struct Options {
     pub open: bool,
     /// Pointers that walk stay pointers.
     pub cursors: bool,
+    /// Pointers to one element stay pointers.
+    pub held: bool,
 }
 
 struct Emit<'a> {
@@ -315,19 +317,46 @@ fn share_counters(body: &mut Vec<S>, cx: &Cx, params: &[Var], keep: &Names) {
         }
     }
     find(body, 0, &mut depth);
+    // an unsigned counter with a constant bound can be the signed one: the bound says how to compare
+    let mut loose = Names::new();
+    for (n, _) in &depth {
+        if cx.vars.get(n).map_or(false, |t| *t == Ty::of("u32")) && !keep.contains(n) {
+            let (mut all, mut bounded) = (0, 0);
+            each_expr(body, &mut |e| {
+                all += matches!(e, E::Bin("<" | ">" | "<=" | ">=" | "/" | "%" | ">>", a, b) if uses(a, n) || uses(b, n)) as usize;
+                bounded += matches!(e, E::Bin("<", a, b) if **a == id(n) && matches!(**b, E::Num(..))) as usize;
+            });
+            if all == bounded {
+                loose.insert(n.clone());
+            }
+        }
+    }
+    if depth.iter().any(|(n, _)| cx.vars.get(n).map_or(false, |t| *t == Ty::of("u32")) && !loose.contains(n)) {
+        loose.clear();
+    }
     let mut lead: BTreeMap<(usize, String), String> = BTreeMap::new();
     for (n, d) in &depth {
         let Some(t) = cx.vars.get(n) else { continue };
         if keep.contains(n) || params.iter().any(|p| p.name == *n) {
             continue;
         }
-        let to = lead.entry((*d, t.declare(""))).or_insert_with(|| n.clone()).clone();
+        let ty = if loose.contains(n) { "s32 ".to_string() } else { t.declare("") };
+        let to = lead.entry((*d, ty.trim().to_string())).or_insert_with(|| n.clone()).clone();
         if to == *n {
             continue;
         }
         let live = Live::of(&plain_loops(body.clone()));
         if live.clash.contains(&(n.clone(), to.clone())) || live.clash.contains(&(to.clone(), n.clone())) {
             continue;
+        }
+        if loose.contains(n) {
+            map_body(body, &mut |e| match e {
+                E::Bin("<", a, b) if *a == id(n) => match *b {
+                    E::Num(v, t) if !t.ends_with('U') => bin("<", *a, E::Num(v, format!("{t}U"))),
+                    b => bin("<", *a, b),
+                },
+                e => e,
+            });
         }
         map_body(body, &mut |e| subst(e, n, &id(&to)));
     }
@@ -960,7 +989,23 @@ fn no_zero(e: E) -> E {
 }
 
 /// The tree with loops over one counter, before any type is made.
-fn loops(p: &mut Prepared, cursors: bool) -> Vec<S> {
+fn loops(p: &mut Prepared, cursors: bool, locals: bool) -> Vec<S> {
+    // `p = &t[n]` with several reads of it stays a local when `locals` says so
+    let mut held = Names::new();
+    if locals {
+        let mut sets: BTreeMap<String, (usize, bool, usize)> = BTreeMap::new();
+        each_expr(&p.body, &mut |e| match e {
+            E::Asg(_, a, v) if matches!(**a, E::Id(_)) => {
+                let l = p.cx.lin(v);
+                let c = sets.entry(show(a)).or_default();
+                c.0 += 1;
+                c.1 = l.t.len() > 1 && l.t.iter().any(|t| t.1 == 1 && matches!(t.0, E::Un("&", _))) && l.t.iter().any(|t| t.1.abs() > 1 && matches!(t.0, E::Id(_)));
+            }
+            E::Id(n) => sets.entry(n.clone()).or_default().2 += 1,
+            _ => {}
+        });
+        held.extend(sets.into_iter().filter(|x| x.1 .0 == 1 && x.1 .1 && x.1 .2 > 2).map(|x| x.0));
+    }
     let mut body = structure(p.body.clone());
     for _ in 0..3 {
         let keep = p.keep.clone();
@@ -968,7 +1013,7 @@ fn loops(p: &mut Prepared, cursors: bool) -> Vec<S> {
         drop_unread(&mut body, cx, &keep);
         past_loop(&mut body, cx, &keep);
         carry_fixed(&mut body, cx, &keep);
-        carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
+        carry(&mut body, &|x, e| (!held.contains(x) && carried(cx, x, e, &keep)).then(|| as_type(cx, x, e)));
         drop_dead(&mut body, &p.cx.vars, &p.keep);
         let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, cursors, jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
         l.all(&mut body);
@@ -982,7 +1027,7 @@ fn loops(p: &mut Prepared, cursors: bool) -> Vec<S> {
     }
     let keep = p.keep.clone();
     let cx = &p.cx;
-    carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
+    carry(&mut body, &|x, e| (!held.contains(x) && carried(cx, x, e, &keep)).then(|| as_type(cx, x, e)));
     settle(&mut body, &p.cx);
     drop_unread(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
@@ -1354,19 +1399,21 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let asm: String = asm.iter().collect();
     let mut out: Vec<(Text, Text)> = vec![];
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
-    let body = loops(&mut p, false);
-    let walked = loops(&mut p, true);
+    let body = loops(&mut p, false, false);
+    let walked = loops(&mut p, true, true);
+    let held = loops(&mut p, false, true);
     let mut any = false;
     each(&body, &mut |s| any |= matches!(s, S::Loop(_)));
     let open = jumps_back(&asm);
     if !any {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false };
     for o in [
         with(true, false),
         Options { open: true, ..with(true, false) },
         Options { open: true, ..with(false, false) },
+        Options { held: true, ..with(true, false) },
         with(true, true),
         Options { ordered: true, ..with(true, false) },
         Options { flat: true, ..with(true, false) },
@@ -1376,10 +1423,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         Options { shared: false, ..with(false, false) },
         Options { flat: true, ..with(false, false) },
     ] {
-        if o.open && !open || o.cursors && walked == body || out.len() > 5 {
+        if o.open && !open || o.cursors && walked == body || o.held && held == body || out.len() > 5 {
             continue;
         }
-        if let Some((t, _, layout)) = child(source, &mut p, if o.cursors { &walked } else { &body }, o) {
+        if let Some((t, _, layout)) = child(source, &mut p, if o.cursors { &walked } else if o.held { &held } else { &body }, o) {
             if layout.typed.is_empty() {
                 continue;
             }

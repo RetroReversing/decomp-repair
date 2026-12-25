@@ -430,7 +430,13 @@ impl<'a> Maker<'a> {
                 continue;
             }
             // a pointer to a record already, with everything read through it
-            if self.cx.vars.get(name).or_else(|| self.cx.unit.globals.get(name)).and_then(|t| t.inner()).map_or(false, |t| self.cx.unit.record(&t).is_some()) {
+            if let Some(t) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty()).cloned().filter(|t| self.cx.unit.record(&t.inner().unwrap()).is_some()) {
+                let size = self.size(&t.inner().unwrap());
+                let accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
+                let whole = step.map_or(true, |s| size > 0 && s % size == 0) && accs.iter().all(|a| a.k.first().map_or(true, |k| size > 0 && k.0 % size == 0 || k.0 < size));
+                if whole {
+                    self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t, shift: 0, loaded: false });
+                }
                 continue;
             }
             // arrays that all start past one element are members of what is pointed to
