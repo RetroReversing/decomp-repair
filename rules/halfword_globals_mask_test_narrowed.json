@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "halfword_globals_mask_test_narrowed",
+  "description": "Two halfword globals masked together as a condition, `if (G & H)` or `if ((G & H) == 0)`, one of them declared s16 where the target loads both with lhu: the test is of a halfword result, `if ((s16)(G & H))`. SN GCC 2.8.1 then loads the s16 one with lhu too (`lh` -> `lhu`, 400 -> 0 on an N64 pause menu with two such tests, -O2 -mips3).",
+  "families": [
+    "halfword_globals_mask_test_narrowed",
+    "halfword_globals_mask_test_narrowed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*&[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s16|short"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({b}\\)"
+        }
+      ],
+      "replace": "if ((s16)({a} & {b}))"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*&[ \\t]*(?P<b>@IDENT@)[ \\t]*\\)[ \\t]*(?P<op>==|!=)[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s16|short"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({b}\\)"
+        }
+      ],
+      "replace": "if ((s16)({a} & {b}) {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "halfword_globals_mask_test_narrowed",
+    "each": {
+      "family": "halfword_globals_mask_test_narrowed_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
