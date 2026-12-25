@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_unread_first_parameter_forwarded",
+  "description": "A Thumb function whose first parameter m2c left out, because nothing reads r0: its list starts at `arg1`, and the first call, which the target reaches with r0 never written, has no argument (`f();`). The parameter is put back and passed on, `(s32 arg0, void *arg1)` with `f(arg0)`; without it `arg1` is taken from r0. A 66-instruction GBA text drawer that stores eight bytes as format arguments first (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): m2c's draft 680 -> 520, and 0 with m2c_byte_reads_walk_parameter.",
+  "families": [
+    "thumb_unread_first_parameter_forwarded"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?<=\\()\\s*(?P<type>(?:const\\s+)?[A-Za-z_]\\w*[\\s\\*]+)arg1\\b",
+      "replace": "s32 arg0, {type}arg1"
+    },
+    {
+      "required": true,
+      "match": "\\b(?P<f>(?!if\\b|while\\b|for\\b|switch\\b|return\\b|sizeof\\b)@IDENT@)\\(\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{f}\\s*\\("
+          }
+        },
+        {
+          "asm_matches": "\\A(?:[^\\n]|\\n(?!b |bl |bx |beq |bne |bhi |bls |bcc |bcs |bgt |bge |blt |ble |bmi |bpl |movs r0\\b|mov r0\\b|ldr r0\\b|ldrb r0\\b|ldrh r0\\b|ldrsb r0\\b|ldrsh r0\\b|adds r0\\b|add r0\\b|subs r0\\b|lsls r0\\b|lsrs r0\\b|asrs r0\\b|ands r0\\b|orrs r0\\b|eors r0\\b|bics r0\\b|muls r0\\b|negs r0\\b|mvns r0\\b))*\\nbl {f}$"
+        }
+      ],
+      "replace": "{f}(arg0)"
+    }
+  ],
+  "children": {
+    "all": "thumb_unread_first_parameter_forwarded",
+    "require_all_sites": true
+  }
+}
