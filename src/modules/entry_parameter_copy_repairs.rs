@@ -10,6 +10,8 @@ type Text = Vec<char>;
 const FAMILY: &str = "entry_parameter_copy";
 const CLOBBER: &str = "entry_parameter_clobber";
 const PER_FAMILY: usize = 24;
+/// The parameters o32 passes in `$a0`-`$a3`: the ones whose prologue saves can change places.
+const REGISTER_PARAMETERS: usize = 4;
 pub const TYPE: &str = r"(?:(?:unsigned|signed|const)\s+)*[A-Za-z_]\w*(?:\s*\*)*";
 const CONTROL: &str = r"\b(?:if|else|for|while|do|switch|case|default|return|goto|break|continue)\b";
 
@@ -150,6 +152,37 @@ fn in_arm(source: &[char], part: &View, end: usize, param: &[char], wh: usize, k
     Some(edit(source, &edits))
 }
 
+/// Two register parameters (and all of them, last first) copied into locals in a chosen order: a prologue that saves
+/// `$a3` before `$a1` where the draft saves them in signature order. The assignments' order is the saves' order, and one
+/// copy alone moves only one (an N64 SN GCC 2.8.1 text drawer: 155 -> 0 with the two the target saves out of order).
+fn pair_copies(source: &[char], part: &View, chosen: &[(usize, Text, Text)]) -> Vec<(String, Text)> {
+    let start = part.opening + 1;
+    let child = |order: &[&(usize, Text, Text)]| {
+        let mut edits: Vec<Edit> = vec![];
+        let (mut declared, mut assigned) = (String::new(), String::new());
+        for (wh, param, kind) in order.iter().copied() {
+            let p = st(param);
+            edits.push((*wh, *wh + param.len(), cs(&format!("{p}_in"))));
+            declared.push_str(&format!("\n  {} {p};", st(kind)));
+            assigned.push_str(&format!("\n  {p} = {p}_in;"));
+        }
+        edits.push((start, start, cs(&format!("{declared}{assigned}"))));
+        edits.sort();
+        (FAMILY.to_string(), edit(source, &edits))
+    };
+    let mut out = vec![];
+    for i in 0..chosen.len() {
+        for j in i + 1..chosen.len() {
+            out.push(child(&[&chosen[j], &chosen[i]]));
+            out.push(child(&[&chosen[i], &chosen[j]]));
+        }
+    }
+    if chosen.len() > 2 {
+        out.push(child(&chosen.iter().rev().collect::<Vec<_>>()));
+    }
+    out
+}
+
 fn interleaved(per: &[Vec<(String, Text)>]) -> Vec<(String, Text)> {
     let longest = per.iter().map(|v| v.len()).max().unwrap_or(0);
     let mut out = vec![];
@@ -174,13 +207,18 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let places = insertions(&part, end);
     let body = part.body();
     let mut arms: Vec<(String, Text)> = vec![];
-    for (wh, param, kind) in parameters(&part) {
+    let mut in_registers: Vec<(usize, Text, Text)> = vec![];
+    for (position, (wh, param, kind)) in parameters(&part).into_iter().enumerate() {
         let p = st(&param);
         if re(&format!(r"(?<![\w.>]){p}\b")).find_all(body).len() < 2
             || re(&format!(r"(?&)\s*{p}\b(?!\s*(?:->|\[))")).search(body, 0).is_some()
             || re(&format!(r"\b{p}_in\b")).search(clean, 0).is_some()
         {
             continue;
+        }
+        let floating = re(r"\b(?:f32|f64|float|double)\b").search(&kind, 0).is_some() && !kind.contains(&'*');
+        if position < REGISTER_PARAMETERS && !floating {
+            in_registers.push((wh, param.clone(), kind.clone()));
         }
         if let Some(child) = in_arm(source, &part, end, &param, wh, &kind) {
             arms.push((FAMILY.to_string(), child));
@@ -213,6 +251,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let mut out: Vec<(String, Text)> = arms;
     out.extend(interleaved(&plain).into_iter().take(PER_FAMILY));
     out.extend(interleaved(&clobbers).into_iter().take(PER_FAMILY));
+    out.extend(pair_copies(source, &part, &in_registers));
     Some(out)
 }
 
@@ -248,5 +287,13 @@ mod tests {
         let text: Vec<char> = "\n  u16 a = (u32) n * 4;\n  s32 b;\n  b = a;\n".chars().collect();
         let end = after_declarations(&text, 0, text.len());
         assert_eq!(st(&text[end..]), "\n  b = a;\n");
+    }
+
+    #[test]
+    fn two_parameters_are_copied_in_either_order() {
+        let src = "void f(u8 *s, s32 x) {\n    while (*s) {\n        x = g(s, x);\n        s++;\n    }\n}\n";
+        let got = variants(&cs(src), &cs("f")).unwrap();
+        let want = "void f(u8 * s_in, s32 x_in) {\n  s32 x;\n  u8 * s;\n  x = x_in;\n  s = s_in;";
+        assert!(got.iter().any(|(_, t)| st(t).replace("u8 *s_in", "u8 * s_in").starts_with(want)), "{:?}", got.iter().map(|(_, t)| st(t)).collect::<Vec<_>>());
     }
 }
