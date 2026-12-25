@@ -89,6 +89,12 @@ pub fn key(base: &E, cx: &Cx) -> String {
     show(base)
 }
 
+/// Where m2c's `sp1C` is in the frame.
+pub fn stack_offset(n: &str) -> Option<i64> {
+    let h = n.strip_prefix("sp")?;
+    (!h.is_empty() && h.len() < 5 && h.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())).then(|| i64::from_str_radix(h, 16).ok()).flatten()
+}
+
 pub fn address_of_name(n: &str) -> Option<i64> {
     let h = n.strip_prefix("D_")?;
     let h = h.split('_').next()?;
@@ -313,6 +319,53 @@ impl<'a> Maker<'a> {
         (high - low < s || next()).then_some(s)
     }
 
+    /// `*(&sp10 + i * 4)`: `sp10` is an array, and `sp14` and `sp18` after it are its elements.
+    fn stack_array(&mut self, name: &str, s: i64, by: &BTreeMap<String, Vec<&Access>>) {
+        let Some(at) = stack_offset(name) else { return };
+        if self.out.typed.contains_key(&format!("&{name}")) || self.cx.vars.get(name).map_or(true, |t| !t.dims.is_empty() || self.cx.unit.record(t).is_some()) {
+            return;
+        }
+        let mut accs: Vec<Acc> = by[&format!("&{name}")].iter().map(|a| Self::acc(a, 0)).collect();
+        let others: Vec<(String, i64)> = self.cx.vars.iter().filter_map(|(n, t)| Some((n.clone(), stack_offset(n)?, t.dims.is_empty()))).filter(|x| x.1 > at).map(|x| (x.0, x.1)).collect();
+        let trip = accs.iter().filter_map(|a| a.k.first().and_then(|k| k.1)).max();
+        // as far as the counter goes, else to the next local it can't cover
+        let Some(n) = trip.or_else(|| others.iter().map(|o| (o.1 - at) / s).min()) else { return };
+        if !(1..=256).contains(&n) || accs.iter().any(|a| a.low < 0) {
+            return;
+        }
+        let mut group = vec![(name.to_string(), 0)];
+        for (o, x) in others {
+            if x < at + n * s {
+                if self.cx.vars[&o].dims.is_empty() {
+                    group.push((o, x - at));
+                } else {
+                    return;
+                }
+            }
+        }
+        for (o, off) in &group[1..] {
+            for a in by.get(&format!("&{o}")).into_iter().flatten() {
+                accs.push(Self::acc(a, *off));
+            }
+            accs.push(Acc { low: *off, c: *off, k: vec![], ty: Some(self.cx.vars[o].clone()), stored: false });
+        }
+        accs.push(Acc { low: 0, c: 0, k: vec![], ty: Some(self.cx.vars[name].clone()), stored: false });
+        for a in accs.iter_mut() {
+            let whole = a.low.div_euclid(s);
+            a.low -= whole * s;
+            a.c -= whole * s;
+            if a.k.first().map(|k| k.0) == Some(s) {
+                a.k.remove(0);
+            }
+        }
+        let Some(mut t) = self.build(&accs, Some(s), &format!("Rec_{name}")) else { return };
+        t.dims.insert(0, n);
+        for (o, off) in group {
+            self.out.typed.insert(format!("&{o}"), Typed { name: name.to_string(), ty: t.clone(), shift: off, loaded: false });
+            self.out.merged.insert(o);
+        }
+    }
+
     /// Types for every symbol and pointer in `accesses` that is worth one.
     pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool, stepped: &BTreeMap<String, Option<i64>>) {
         // symbols, with the stride of each
@@ -322,11 +375,15 @@ impl<'a> Maker<'a> {
         }
         let mut symbols: Vec<(String, Option<i64>, i64)> = vec![];
         let mut plain: Vec<String> = vec![];
+        let mut locals: Vec<(String, i64)> = vec![];
         for (n, v) in &by {
             let accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
             let s = Self::stride(&accs);
             if let Some(name) = n.strip_prefix('&') {
                 if self.cx.is_local(name) {
+                    if let Some(s) = s {
+                        locals.push((name.to_string(), s));
+                    }
                     continue;
                 }
                 match s {
@@ -339,6 +396,9 @@ impl<'a> Maker<'a> {
             }
         }
         if std::env::var("DBG").is_ok() { eprintln!("SYM {symbols:X?}"); }
+        for (n, s) in locals {
+            self.stack_array(&n, s, &by);
+        }
         symbols.sort_by_key(|s| (s.2, s.1, s.0.clone()));
         let mut k = 0;
         while k < symbols.len() {

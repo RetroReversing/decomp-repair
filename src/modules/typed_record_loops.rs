@@ -999,7 +999,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool) -> Vec<S> {
                 let l = p.cx.lin(v);
                 let c = sets.entry(show(a)).or_default();
                 c.0 += 1;
-                c.1 = l.t.len() > 1 && l.t.iter().any(|t| t.1 == 1 && matches!(t.0, E::Un("&", _))) && l.t.iter().any(|t| t.1.abs() > 1 && matches!(t.0, E::Id(_)));
+                c.1 = matches!(&l.t[..], [(E::Id(_), 1)] if l.c > 0) || l.t.len() > 1 && l.t.iter().any(|t| t.1 == 1 && matches!(t.0, E::Un("&", _))) && l.t.iter().any(|t| t.1.abs() > 1 && matches!(t.0, E::Id(_)));
             }
             E::Id(n) => sets.entry(n.clone()).or_default().2 += 1,
             _ => {}
@@ -1280,6 +1280,11 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
             }
         }
     }
+    for (n, t) in &layout.typed {
+        if let Some(v) = n.strip_prefix('&').filter(|n| *n == t.name).and_then(|n| vars.get_mut(n)) {
+            *v = t.ty.clone();
+        }
+    }
     for (n, t) in &layout.externs {
         unit.globals.insert(n.clone(), t.clone());
     }
@@ -1287,6 +1292,9 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
     // globals where their names say, the others and the locals in memory far apart
     let place = |n: &str| {
         p.places.get(n).copied().or(address_of_name(n)).unwrap_or_else(|| {
+            if let (Some(at), true) = (stack_offset(n), p.cx.vars.contains_key(n)) {
+                return 0x7000_0000 + at;
+            }
             let h = n.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ b as u64);
             0x1000_0000 + (h % 0x7FFF) as i64 * 0x8000
         })
@@ -1300,6 +1308,7 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
         }
     });
     let mut arrays: BTreeSet<String> = p.keep.clone();
+    arrays.extend(p.cx.vars.keys().filter(|n| layout.merged.contains(*n)).cloned());
     arrays.extend(p.cx.vars.iter().filter(|v| !v.1.dims.is_empty() || p.cx.unit.record(v.1).is_some()).map(|v| v.0.clone()));
     let in_memory = |n: &str| arrays.contains(n);
     let old = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
@@ -1361,7 +1370,7 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
         out.push_str(&decl);
         out.push('\n');
     }
-    let typed = |v: &Var| layout.typed.get(&v.name).map_or(v.ty.clone(), |t| t.ty.clone());
+    let typed = |v: &Var| layout.typed.get(&v.name).or_else(|| layout.typed.get(&format!("&{}", v.name)).filter(|t| t.name == v.name)).map_or(v.ty.clone(), |t| t.ty.clone());
     let f = &p.func;
     let params = f.params.iter().map(|v| typed(v).declare(&v.name)).collect::<Vec<_>>().join(", ");
     let params = if params.is_empty() && f.void_params { "void".to_string() } else { params };
