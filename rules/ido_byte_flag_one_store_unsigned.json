@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_byte_flag_one_store_unsigned",
-  "description": "m2c's byte flags set to one through a signed pointer, `M2C_FIELD(p, s8 *, 0xC0) = 1;`, stored through an unsigned one at every place at once, `M2C_FIELD(p, u8 *, 0xC0) = 1;`. IDO -O2 keeps constants apart by type: the signed store's 1 is the same constant as a word argument's 1, so the call takes it from the saved register (`sw $s1, 0x1C($sp)`), where the target loads the argument's own (`addiu $t5, $zero, 1; sw $t5`) beside the `sb $s1` of the flags, and every `$tN` after it is one off. Taken only where the target stores a byte from a saved register it loaded with 1. The stored byte is the same. Case: a 194-instruction N64 stage object set-up (ido-5.3 -O2 -mips2 -G 0), from m2c's draft: 1245 -> 965 alone, three stores and four calls. Also taken where the target compares something with 1 held in `$at` (`addiu $at, $zero, 1; bne`) and stores its flag, at the same offset, from a `$tN` it loaded with 1: with the signed store the two are one constant, which gets a register of its own for the compare too. Case: a 401-instruction N64 target marker (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), one store, 1170 -> 0 as the last step.",
+  "description": "m2c's byte flags set to one through a signed pointer, `M2C_FIELD(p, s8 *, 0xC0) = 1;`, stored through an unsigned one at every place at once, `M2C_FIELD(p, u8 *, 0xC0) = 1;`. IDO -O2 keeps constants apart by type: the signed store's 1 is the same constant as a word argument's 1, so the call takes it from the saved register (`sw $s1, 0x1C($sp)`), where the target loads the argument's own (`addiu $t5, $zero, 1; sw $t5`) beside the `sb $s1` of the flags, and every `$tN` after it is one off. Taken only where the target stores a byte from a saved register it loaded with 1. The stored byte is the same. Case: a 194-instruction N64 stage object set-up (ido-5.3 -O2 -mips2 -G 0), from m2c's draft: 1245 -> 965 alone, three stores and four calls. Also taken where the target compares something with 1 held in `$at` (`addiu $at, $zero, 1; bne`) and stores its flag, at the same offset, from a `$tN` it loaded with 1: with the signed store the two are one constant, which gets a register of its own for the compare too. Case: a 401-instruction N64 target marker (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), one store, 1170 -> 0 as the last step. Also where the compared 1 is in `$v0` or `$v1` as the first of a row of tests (`addiu $v0, $zero, 1; beq $a2, $v0; addiu $v1, $zero, 2; beq $a2, $v1`, a `switch` whose halfword stores of 1 share that register) and the flag at the same offset is stored from a `$tN`: a 229-instruction N64 stage event handler (ido-7.1-ncc -O2), 2415 -> 373, six stores.",
   "families": [
     "ido_byte_flag_one_store_unsigned"
   ],
@@ -31,6 +31,18 @@
       "where": [
         {
           "asm_matches": "^addiu \\$at, \\$zero, 0x1\\nb(?:ne|eq|nel|eql) \\$"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$t\\d), \\$zero, 0x1\\n[^\\0]*?^sb (?P=r), {k}\\("
+        }
+      ],
+      "replace": "M2C_FIELD({a}, u8 *, {k}) = {v};"
+    },
+    {
+      "match": "\\bM2C_FIELD\\((?P<a>[^;=\\n]+), s8 \\*, (?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?P<v>1|0x1);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<w>\\$v\\d), \\$zero, 0x1\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?beq (?P<x>\\$\\w+), (?P=w), \\S+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?beq (?P=x), "
         },
         {
           "asm_matches": "^addiu (?P<r>\\$t\\d), \\$zero, 0x1\\n[^\\0]*?^sb (?P=r), {k}\\("

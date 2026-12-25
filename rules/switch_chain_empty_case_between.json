@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_chain_empty_case_between",
+  "description": "A `switch` whose target tests a constant between two of its labels that the C has no case for, `addiu $v0, 1; beq $a2, $v0; addiu $v1, 2; beq $a2, $v1; addiu $a1, 4; beq $a2, $a1` for `case 1: .. break; case 4:`: the missing one is an empty case, `case 2: break;`, whose branch goes to the end of the switch. m2c writes it as a ladder level with no arm, `if (v != 2) { .. }`, and embedded_if_tree_switch drops it. The constant is read from the target. One empty case between two neighbouring labels; every such gap goes in one child. The compiler also keeps the tested constant for a later store of the same value (`sh $v1, 0x34($s0)`). Case: a 229-instruction N64 stage event handler of 18 cases (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 373 -> 13, from m2c's draft.",
+  "families": [
+    "switch_chain_empty_case_between"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)case (?P<a>\\d+|0x[0-9A-Fa-f]+):(?P<body>(?:(?!\\bcase\\b|\\bdefault\\b|\\bswitch\\b)[^\\0])*?)\\bbreak;\\s*\\n[ \\t]*(?=case (?P<b>\\d+|0x[0-9A-Fa-f]+):)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<ra>\\$\\w+), \\$zero, (?:0x)?{a}\\n(?:(?!b|j)[^\\n]*\\n)?(?:(?!b|j)[^\\n]*\\n)?(?:(?!b|j)[^\\n]*\\n)?(?:(?!b|j)[^\\n]*\\n)?beq (?P<sel>\\$\\w+), (?P=ra), \\S+\\n(?:(?!b|j)[^\\n]*\\n)?addiu (?P<re>\\$\\w+), \\$zero, (?P<e>\\w+)\\n(?:(?!b|j)[^\\n]*\\n)?beq (?P=sel), (?P=re), \\S+\\n(?:(?!b|j)[^\\n]*\\n)?addiu (?P<rb>\\$\\w+), \\$zero, (?:0x)?{b}\\n(?:(?!b|j)[^\\n]*\\n)?beq (?P=sel), (?P=rb), "
+        }
+      ],
+      "replace": "{lead}case {a}:{body}break;\n{lead}case {asm:e}:\n{lead}    break;\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "switch_chain_empty_case_between"
+  }
+}
