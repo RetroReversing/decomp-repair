@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "goto_entered_do_while_endless_middle_exit",
+  "description": "A loop entered in its middle, `goto start; do { HEAD start: BODY } while (i != N);`, written as the endless loop it was: `for (;;) { BODY if (i == N) { break; } HEAD }`. The two run the same statements in the same order, but agbcc -O2 (GCC 2.9) sees a natural loop only in the second: with the jump into its middle nothing is moved out of the loop, the addresses it uses are loaded on every pass, and the exit test sits at the loop's end instead of between the halves. Not offered when either half has a `continue` (it would skip the test, or take it), when HEAD opens with a declaration (BODY would come before it) or when anything else jumps to the label. Case: a GBA text screen of 740 instructions (agbcc -O2): 11525 -> 10, and 0 with the function's return type.",
+  "families": [
+    "goto_entered_do_while_endless_middle_exit"
+  ],
+  "archs": [],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto[ \\t]+(?P<label>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)do[ \\t]*\\{[ \\t]*\\n(?!\\s*(?:(?:struct|union|enum|unsigned|signed|const|volatile|register|static)[ \\t])?(?!return\\b|goto\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*[;=,\\[])(?P<head>@BODY@)^[ \\t]*(?P=label)[ \\t]*:[ \\t]*\\n(?P<body>@BODY@)^(?P=lead)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P<a>[^;(){}&|?=!<>\\n]+?)[ \\t]*!=[ \\t]*(?P<b>[^;(){}&|?=!<>\\n]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "must_vanish": [
+        "label"
+      ],
+      "replace": "{lead}for (;;) {\n{body}{lead}    if ({a} == {b}) {\n{lead}        break;\n{lead}    }\n{head}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)goto[ \\t]+(?P<label>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)do[ \\t]*\\{[ \\t]*\\n(?!\\s*(?:(?:struct|union|enum|unsigned|signed|const|volatile|register|static)[ \\t])?(?!return\\b|goto\\b)@IDENT@[ \\t*]+@IDENT@[ \\t]*[;=,\\[])(?P<head>@BODY@)^[ \\t]*(?P=label)[ \\t]*:[ \\t]*\\n(?P<body>@BODY@)^(?P=lead)\\}[ \\t]*while[ \\t]*(?![ \\t]*\\([ \\t]*[^;(){}&|?=!<>\\n]+?[ \\t]*!=[ \\t]*[^;(){}&|?=!<>\\n]+?[ \\t]*\\)[ \\t]*;)(?P<cond>@PARENS@)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "must_vanish": [
+        "label"
+      ],
+      "replace": "{lead}for (;;) {\n{body}{lead}    if (!{cond}) {\n{lead}        break;\n{lead}    }\n{head}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_entered_do_while_endless_middle_exit"
+  }
+}

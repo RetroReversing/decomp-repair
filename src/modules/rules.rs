@@ -1260,10 +1260,24 @@ fn member_is_steady(part: &View, value: &[char], body: &[char], (from, to): (usi
     })
 }
 
+/// Whether `body[from..to]` is reached only through its first character: no `case` or `default` in it, and every jump to a
+/// label in it is in it too.
+fn entered_from_the_top(body: &[char], from: usize, to: usize) -> bool {
+    let between = &body[from..to];
+    if re(r"\b(?:case|default)\b").search(between, 0).is_some() {
+        return false;
+    }
+    let jumps = finditer(&re(r"\bgoto\s+([A-Za-z_]\w*)"), body, 0, body.len());
+    finditer(&re(r"(?:^|[;{})\s])([A-Za-z_]\w*)\s*:"), between, 0, between.len()).iter().all(|label| {
+        let name = &between[label[2].unwrap()..label[3].unwrap()];
+        jumps.iter().filter(|j| &body[j[2].unwrap()..j[3].unwrap()] == name).all(|j| (from..to).contains(&j[0].unwrap()))
+    })
+}
+
 /// The reads `inline_reads` rewrites: `local` is assigned once (at `statement`, from `value`), every other mention is a
-/// read after it in the same block, the value writes nothing and calls only the file's function-like macros, and no name
-/// it reads is changed before the last read. `steady` asks too that the member it reads is not (`member_is_steady`).
-/// `None` when any of that fails.
+/// read after it in the same block that nothing jumps in front of, the value writes nothing and calls only the file's
+/// function-like macros, and no name it reads is changed before the last read. `steady` asks too that the member it reads
+/// is not (`member_is_steady`). `None` when any of that fails.
 fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], statement: (usize, usize), steady: bool) -> Option<Vec<Edit>> {
     let body_end = part.end.min(part.clean.len());
     let body = &part.clean[part.opening..body_end];
@@ -1337,10 +1351,12 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
     if steady && !member_is_steady(part, value, body, (to, if looped { close } else { last })) {
         return None;
     }
-    let between = &body[to..last];
-    if re(r"\b(?:case|default|goto)\b").search(between, 0).is_some() {
+    if !entered_from_the_top(body, to, last) {
         return None;
     }
+    // a loop that starts after the statement: its next pass reads again after what follows the last read
+    let repeats = re(r"\b(?:for|while|do)\b").search(&body[to..last], 0).is_some();
+    let between = &body[to..if repeats { close } else { last }];
     for m in finditer(&re(r"(?<![\w.>])[A-Za-z_]\w*"), value, 0, value.len()) {
         let used: String = value[m[0].unwrap()..m[1].unwrap()].iter().collect();
         let changed = format!(r"(?<![\w.>]){used}\s*(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%|&^])=)|(?:\+\+|--)\s*{used}\b|(?&)\s*{used}\b(?!\s*(?:->|\[))");
