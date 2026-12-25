@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_config_call_leftover_address_arguments",
+  "description": "m2c passes on the argument registers that still hold a config record's address or its members' values, when a constructor nobody has declared is called right after the record is filled: `init(G, &A, &B, &H);` where `$a2` was only the base of the stores to B and `$a3` the value stored to a member, and `init(G, &B, &B);` where `$a2` only held `%hi(B)` for `$a1`. Both calls take the object and its config. The extra arguments keep the registers and their loads apart from the target's. The prototypes m2c wrote for them lose the same parameters. Case: a 228-instruction N64 audio initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 2284 -> 1934 alone (the SDK's sound and sequence player constructors).",
+  "families": [
+    "m2c_config_call_leftover_address_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<f1>@IDENT@)\\((?P<a1>[^,;()\\n]+), &(?P<x1>@IDENT@), &(?P<y1>@IDENT@), &(?P<z1>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a2, \\$a2, %lo\\({y1}\\)\\n(?:(?!jal)[^\\0])*?^s[wbh] \\$\\w+, 0x\\w+\\(\\$a2\\)\\n(?:(?!jal|[a-z] \\$a2,)[^\\0])*?^jal {f1}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a3, \\$a3, %lo\\({z1}\\)\\n(?:(?!jal)[^\\0])*?^sw \\$a3, 0x\\w+\\(\\$\\w+\\)\\n(?:(?!jal|[a-z] \\$a3,)[^\\0])*?^jal {f1}$"
+        }
+      ],
+      "replace": "{l1}{f1}({a1}, &{x1});"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?P<f2>@IDENT@)\\((?P<a2>[^,;()\\n]+), &(?P<x2>@IDENT@), &(?P=x2)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$a2, %lo\\({x2}\\)\\n(?:(?!jal|[a-z] \\$a2,)[^\\0])*?^jal {f2}$"
+        }
+      ],
+      "replace": "{l2}{f2}({a2}, &{x2});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h1>[^\\n;{}()=]*\\b)@SAME:f1@\\((?P<t1>[^,()\\n]+, [^,()\\n]+), [^()\\n]+\\);",
+      "replace": "{h1}{same:f1}({t1});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h2>[^\\n;{}()=]*\\b)@SAME:f2@\\((?P<t2>[^,()\\n]+, [^,()\\n]+), [^()\\n]+\\);",
+      "replace": "{h2}{same:f2}({t2});"
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_config_call_leftover_address_arguments"
+  }
+}
