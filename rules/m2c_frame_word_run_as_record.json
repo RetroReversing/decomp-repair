@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_word_run_as_record",
+  "description": "Four or more consecutive frame words m2c names one by one (`s32 sp90; s32 sp94; s32 sp98; ..`), each set once and read back much later, are a local array or record: as separate locals the compiler keeps them in saved registers and the frame and prologue differ; as members of one record each stays in its slot. They become `struct { s32 sp90; s32 sp94; .. } __frame_words;` with every use through it. Case: seven call results kept across an N64 screen loader (SN GCC 2.8.1 -O2).",
+  "families": [
+    "m2c_frame_word_run_as_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<run>^[ \\t]*s32 sp(?P<a>[0-9A-F]{2,3});\\n[ \\t]*s32 sp(?P<b>[0-9A-F]{2,3});\\n[ \\t]*s32 sp(?P<c>[0-9A-F]{2,3});\\n[ \\t]*s32 sp(?P<e>[0-9A-F]{2,3});\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n)?)?)?)?)?)?)?)?)(?![\\s\\S]*__frame_words)",
+      "where": [
+        {
+          "number_holds": "hex(b) == hex(a) + 4 && hex(c) == hex(a) + 8 && hex(e) == hex(a) + 12"
+        }
+      ],
+      "replace": "    struct {\n{run}    } __frame_words;\n"
+    },
+    {
+      "match": "(?<!s32 )\\bsp(?P<k>[0-9A-F]{2,3})\\b(?<!__frame_words\\.sp[0-9A-F]{2})(?<!__frame_words\\.sp[0-9A-F]{3})",
+      "companion": true,
+      "nearest": "^[ \\t]*s32 sp(?P<a>[0-9A-F]{2,3});\\n[ \\t]*s32 sp(?P<b>[0-9A-F]{2,3});\\n[ \\t]*s32 sp(?P<c>[0-9A-F]{2,3});\\n[ \\t]*s32 sp(?P<e>[0-9A-F]{2,3});\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n(?:[ \\t]*s32 sp[0-9A-F]{2,3};\\n)?)?)?)?)?)?)?)?",
+      "where": [
+        {
+          "number_holds": "hex(b) == hex(a) + 4 && hex(c) == hex(a) + 8 && hex(e) == hex(a) + 12"
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32 sp[0-9A-F]+;\\n[ \\t]*s32 sp{k};|^[ \\t]*s32 sp{k};\\n[ \\t]*s32 sp[0-9A-F]+;"
+          }
+        },
+        {
+          "number_holds": "hex(k) >= hex(a) && hex(k) <= hex(a) + 44"
+        }
+      ],
+      "replace": "__frame_words.sp{k}"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_word_run_as_record"
+  }
+}

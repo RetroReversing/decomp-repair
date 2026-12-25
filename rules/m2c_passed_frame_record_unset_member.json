@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_frame_record_unset_member",
+  "description": "m2c gives a frame record that callees fill through its address one word (`M2C_UNK sp10; .. f(&sp10, ..)`) and each member read back an unset local of its own (`s32 sp2C;`, never assigned): the frame comes out too short and the read is of nothing. The record runs to the next slot m2c names, so it is declared that long, `s32 sp10[16];`, and every read of the unset word is the member at its offset, `*(s32 *) ((s8 *) &sp10 + 0x1C)`; the other passed objects are sized the same way in the same child. The sibling of unset_word_inside_passed_buffer, which takes one read. Case: an N64 screen loader with two 0x40-byte sprites on the stack (SN GCC 2.8.1 -O2).",
+  "families": [
+    "m2c_passed_frame_record_unset_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s32|u32|f32|s16|u16|void \\*) ?sp(?P<x>[0-9A-F]{2,3});\\n(?P<mid>)[ \\t]*(?:M2C_UNK|s32|u32) sp(?P<lo>[0-9A-F]{2,3});(?=\\n[ \\t]*[\\w ]+[ *]sp(?P<hi>[0-9A-F]{2,3})\\b)(?=[\\s\\S]*&sp(?P=lo)\\b)(?![\\s\\S]*(?<!&)\\bsp(?P=lo)\\b)(?=[\\s\\S]*\\bsp(?P=x)\\b)(?![\\s\\S]*&sp(?P=x)\\b)(?![\\s\\S]*\\bsp(?P=x)\\s*(?:[-+*/|&^]|<<|>>)?=[^=])(?![\\s\\S]*\\bsp(?P=x)\\s*(?:\\+\\+|--))",
+      "where": [
+        {
+          "number_holds": "hex(lo) < hex(x) && hex(x) < hex(hi) && (hex(hi) - hex(lo)) % 4 == 0"
+        }
+      ],
+      "replace": "{lead}{mid}s32 sp{lo}[{=(hex(hi) - hex(lo)) / 4}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s32|u32|f32|s16|u16|void \\*) ?sp(?P<x>[0-9A-F]{2,3});\\n(?P<mid>[ \\t]*(?:M2C_UNK|s32|u32) sp[0-9A-F]{2,3};\\n)[ \\t]*(?:M2C_UNK|s32|u32) sp(?P<lo>[0-9A-F]{2,3});(?=\\n[ \\t]*[\\w ]+[ *]sp(?P<hi>[0-9A-F]{2,3})\\b)(?=[\\s\\S]*&sp(?P=lo)\\b)(?![\\s\\S]*(?<!&)\\bsp(?P=lo)\\b)(?=[\\s\\S]*\\bsp(?P=x)\\b)(?![\\s\\S]*&sp(?P=x)\\b)(?![\\s\\S]*\\bsp(?P=x)\\s*(?:[-+*/|&^]|<<|>>)?=[^=])(?![\\s\\S]*\\bsp(?P=x)\\s*(?:\\+\\+|--))",
+      "where": [
+        {
+          "number_holds": "hex(lo) < hex(x) && hex(x) < hex(hi) && (hex(hi) - hex(lo)) % 4 == 0"
+        }
+      ],
+      "replace": "{mid}{lead}s32 sp{lo}[{=(hex(hi) - hex(lo)) / 4}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK sp(?P<lo>[0-9A-F]{2,3});(?=\\n[ \\t]*[\\w ]+[ *]sp(?P<hi>[0-9A-F]{2,3})\\b)(?=[\\s\\S]*&sp(?P=lo)\\b)(?![\\s\\S]*(?<!&)\\bsp(?P=lo)\\b)",
+      "companion": true,
+      "where": [
+        {
+          "number_holds": "hex(lo) < hex(hi) && (hex(hi) - hex(lo)) % 4 == 0"
+        }
+      ],
+      "replace": "{lead}s32 sp{lo}[{=(hex(hi) - hex(lo)) / 4}];"
+    },
+    {
+      "match": "(?<!s32 )\\bsp@SAME:x@\\b",
+      "companion": true,
+      "replace": "(*({same:t} *) ((s8 *) &sp{same:lo} + (0x{same:x} - 0x{same:lo})))"
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_frame_record_unset_member"
+  }
+}

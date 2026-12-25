@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "symbol_offset_pointer_table_index_reread",
+  "description": "A pointer into one global, set once and read again at every test as the row of a word table, `p = G + K; if (*(s32 *) ((M2C_FIELD(p, s32 *, m) * 4) + &T) == 0) ..`, where the target adds K apart from the symbol and orders T's `lui` before G's: each read is the source's `T[state(&G)->m]`, an inline accessor called in the subscript of a real array. The local goes, the accessor is called at every read (CSE shares it, but in the target's registers) and the table is declared `extern s32 T[];`: `((s32 *) &T)[..]` loads the row before the table's address. The offset K is the one the target adds, so a draft's `&G + K` scaled by a word extern is put right too. Case: five tests in a row in an N64 screen loader (SN GCC 2.8.1 -O2).",
+  "families": [
+    "symbol_offset_pointer_table_index_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "__repair_at_{same:k}\\s*\\(unsigned char \\*p\\)",
+    "text": "static __inline__ unsigned char *__repair_at_{same:k}(unsigned char *p) { return p + {same:k}; }\n"
+  },
+  "children": {
+    "all": "symbol_offset_pointer_table_index_reread",
+    "require_all_sites": true
+  },
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?:\\((?:s8|u8|char) \\*\\) ?)?&?(?P<g>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+);\\n(?=[\\s\\S]*\\*\\(s32 \\*\\) ?\\(\\(M2C_FIELD\\((?P=p), s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) \\* 4\\) \\+ (?:\\((?:s8|u8|char) \\*\\) ?)?&?(?P<a>@IDENT@)\\))(?![\\s\\S]*\\b(?P=p) (?:[-+]?=[^=]|\\+\\+|--))(?![\\s\\S]*(?<!&)(?<!\\+ )\\b(?P=a)\\b)(?![\\s\\S]*\\b(?P=a)\\b(?!\\)))",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\naddiu \\$\\w+, (?P=r), (?i:{k})$"
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({a}\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:{a}|{p}) *[^; ]"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*\\(s32 \\*\\) ?\\(\\(M2C_FIELD\\(@SAME:p@, s32 \\*, (?P<m>0x[0-9A-Fa-f]+|\\d+)\\) \\* 4\\) \\+ (?:\\((?:s8|u8|char) \\*\\) ?)?&?@SAME:a@\\)",
+      "required": true,
+      "replace": "{same:a}[*(s32 *) (__repair_at_{same:k}((unsigned char *) &{same:g}) + {m})]"
+    },
+    {
+      "match": "^extern (?:M2C_UNK|s32|u8|s8|char) @SAME:a@(?:\\[\\])?;",
+      "in": "declarations",
+      "companion": true,
+      "replace": "extern s32 {same:a}[];"
+    }
+  ]
+}

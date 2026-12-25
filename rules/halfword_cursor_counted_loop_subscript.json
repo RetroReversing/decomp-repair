@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "halfword_cursor_counted_loop_subscript",
+  "description": "A counted loop over halfwords that m2c drafts with a cursor held in a word, `i = 0; p = E; do { .. *(u16 *) p ..; i += 1; p += 2; } while (i < N);`, read and written by subscript, `((u16 *) p)[i]`, the cursor's own step gone. GCC's loop pass then makes the stepping pointer itself (a giv, set up after the constants it hoists: `addu $a3, $zero, $zero; addiu $t0, $zero, 1; lw $a2`), where the draft's own cursor is loaded before them. Only when the loop's body leaves the counter and the cursor alone and nothing reads the cursor after the loop. Case: a 256-entry palette in an N64 screen loader (SN GCC 2.8.1 -O2), 60 -> 0.",
+  "families": [
+    "halfword_cursor_counted_loop_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "children": {
+    "all": "halfword_cursor_counted_loop_subscript",
+    "require_all_sites": true
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*(?P<p>@IDENT@) = (?P<e>[^;{}]+);\\n(?=[ \\t]*do \\{\\n(?:(?!\\b(?:(?P=i)|break|continue|goto|return|do|while|for)\\b|(?<!\\))(?<!\\) )\\b(?P=p) [-+]?=[^=])[\\s\\S])*?\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= 2;\\n[ \\t]*\\} while \\((?P=i) < (?:0x[0-9A-Fa-f]+|\\d+)\\);(?![\\s\\S]*\\b(?P=p)\\b))",
+      "present": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\*\\([us]16 \\*\\) ?{p}\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}{p} = {e};\n"
+    },
+    {
+      "match": "\\*\\((?P<t>[us]16) \\*\\) ?@SAME:p@\\b(?! ?[+\\[-])",
+      "required": true,
+      "replace": "(({t} *) {same:p})[{same:i}]"
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@ \\+= 2;\\n(?=[ \\t]*\\} while)",
+      "required": true,
+      "replace": ""
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "symbol_block_copy_inline_helper",
+  "description": "A block copied between two places of one global, `d = G + K1; s = G + K2; *(R *) d = *(R *) s;` (block_move_struct_assign's record), where the target takes the global's address first and adds both offsets to it apart (`addiu $a1, $v0, %lo(G); addiu $a0, $a1, K1; addiu $v1, $a1, K2`): an inline method of the record, `static inline void move(u8 *base) { *(R *) (base + K1) = *(R *) (base + K2); }`. Straight, GCC folds an offset into the symbol and reaches the other from it. Sibling of symbol_offset_inline_accessor, whose accessor returns one sum. Case: a 0x2C0-byte score block moved down inside a state record, an N64 screen loader (SN GCC 2.8.1 -O2).",
+  "families": [
+    "symbol_block_copy_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "__repair_move_{same:z}\\(unsigned char",
+    "text": "static __inline__ void __repair_move_{same:z}(unsigned char *base) { typedef struct { unsigned char b[0x{same:z}]; } R; *(R *) (base + {same:k1}) = *(R *) (base + {same:k2}); }\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = (?:\\((?:s8|u8|char) \\*\\) ?)?&?(?P<g>@IDENT@) \\+ (?P<k1>0x[0-9A-Fa-f]+);\\s*(?P<s>@IDENT@) = (?:\\((?:s8|u8|char) \\*\\) ?)?&?(?P=g) \\+ (?P<k2>0x[0-9A-Fa-f]+);\\n(?P<mid>(?:(?!\\b(?:(?P=d)|(?P=s))\\b)[^{}])*?)[ \\t]*\\*\\(__repair_block(?P<z>[0-9A-F]+) \\*\\) ?\\(?(?P=d)\\)? = \\*\\(__repair_block(?P=z) \\*\\) ?\\(?(?P=s)\\)?;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\naddiu \\$\\w+, (?P=r), (?i:{k1})\\naddiu \\$\\w+, (?P=r), (?i:{k2})$"
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "never_read_after": "s"
+        }
+      ],
+      "replace": "{mid}{lead}__repair_move_{z}((unsigned char *) &{g});"
+    }
+  ],
+  "children": {
+    "all": "symbol_block_copy_inline_helper"
+  }
+}
