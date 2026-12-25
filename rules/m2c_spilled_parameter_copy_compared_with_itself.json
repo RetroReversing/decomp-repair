@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_parameter_copy_compared_with_itself",
+  "description": "m2c shows a float parameter's copy only as the frame slot it is saved in across the call that takes the parameter's address, `spF8 = arg4; .. f(.., &arg4, ..)`, and reads the parameter against itself afterwards, `if ((arg4 != arg4) && ..) { .. (arg4 - arg4) ..`: the target compares the parameter with the slot's value (`c.eq.s $fa0, $ft2`), so one side of both reads the slot's local. m2c_lost_parameter_copy_compared_with_itself is the copy kept in a saved register, which m2c drops altogether. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 32088 -> 22170.",
+  "families": [
+    "m2c_spilled_parameter_copy_compared_with_itself"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\((?P<p>arg\\d+) != (?P=p)\\)",
+      "nearest": "^[ \\t]*(?P<s>sp[0-9A-F]+) = {p};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "&{p}\\b"
+          }
+        }
+      ],
+      "replace": "({s} != {p})",
+      "required": true
+    },
+    {
+      "match": "\\((?P<p>arg\\d+) - (?P=p)\\)",
+      "nearest": "^[ \\t]*(?P<s>sp[0-9A-F]+) = {p};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "&{p}\\b"
+          }
+        }
+      ],
+      "replace": "({p} - {s})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_parameter_copy_compared_with_itself"
+  }
+}

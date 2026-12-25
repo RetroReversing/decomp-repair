@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_two_overridden_extremes_into_else_arms",
+  "description": "The smaller and larger of two pairs of parameters as m2c drafts them when the target's else arms are empty after allocation: both larger starts first, `hi = b; hi2 = d; if (b < a) { lo = b; hi = a; } else { lo = a; } lo2 = c; if (d < c) { lo2 = d; hi2 = c; }`, written with both arms, the larger's store first in the second pair's else arm as the target loads them. m2c_overridden_extremes_into_else_arm is one pair with both starts together. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 7417 -> 6454.",
+  "families": [
+    "m2c_two_overridden_extremes_into_else_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>@IDENT@) = (?P<b>@IDENT@);\\n[ \\t]*(?P<k>@IDENT@) = (?P<d>@IDENT@);\\n(?P<x>[ \\t]*if \\((?P=b) < (?P<a>@IDENT@)\\) \\{\\n[ \\t]*(?P<l>@IDENT@) = (?P=b);\\n[ \\t]*(?P=h) = (?P=a);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=l) = (?P=a);\\n)[ \\t]*\\}\\n[ \\t]*(?P<m>@IDENT@) = (?P<c>@IDENT@);\\n(?P<y>[ \\t]*if \\((?P=d) < (?P=c)\\) \\{\\n[ \\t]*(?P=m) = (?P=d);\\n[ \\t]*(?P=k) = (?P=c);\\n)[ \\t]*\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^mov\\.s \\$\\w+, \\$\\w+\\nb (?P<g>\\.L\\w+)\\nmov\\.s \\$\\w+, \\$\\w+\\n *(?P=g):?$"
+        }
+      ],
+      "replace": "{x}{i}    {h} = {b};\n{i}}\n{y}{i}} else {\n{i}    {k} = {d};\n{i}    {m} = {c};\n{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_overridden_extremes_into_else_arms"
+  }
+}

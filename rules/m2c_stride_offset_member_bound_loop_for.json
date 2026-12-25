@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_stride_offset_member_bound_loop_for",
+  "description": "m2c's draft of a loop over a table of rows whose offset IDO -O2 made by strength reduction and keeps in the frame beside the counter: `c = 0; ..; if ((s32) M > 0) { o = 0; do { p = T + o; BODY c += 1; o += K; } while (c < (s32) M); }`, as `for (c = 0; c < M; c++) { p = T + (c * K); BODY }`; the offset is the compiler's own value and as a local takes a frame word. m2c_spilled_row_offset_frame_counter_for is the loop with a second copy of the offset. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3828 -> 3810.",
+  "families": [
+    "m2c_stride_offset_member_bound_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = 0;\\n(?P<s>(?:(?!\\b(?:(?P=c)|do|for|while|goto|break|continue)\\b)[^{}])*?)^(?P<l>[ \\t]*)if \\(\\(s32\\) (?P<m>M2C_FIELD\\(@IDENT@, [su](?:8|16) \\*, \\w+\\)) > 0\\) \\{\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<h>[ \\t]*@IDENT@ = [^;{}\\n]+ \\+ )(?P=o);\\n(?P<b>(?:(?!\\b(?:goto|(?P=o))\\b)[\\s\\S])*?)^[ \\t]*(?P=c) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P<z>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\} while \\((?P=c) < \\(s32\\) (?P=m)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{s}{l}for ({c} = 0; {c} < {m}; {c}++) {\n{h}({c} * {z});\n{b}{l}}\n",
+      "drop_unused": [
+        "o"
+      ],
+      "must_vanish": [
+        "o"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_stride_offset_member_bound_loop_for"
+  }
+}

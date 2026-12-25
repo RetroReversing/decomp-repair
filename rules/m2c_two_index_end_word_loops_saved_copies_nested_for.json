@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_two_index_end_word_loops_saved_copies_nested_for",
+  "description": "m2c's walk over a rectangle of a grid whose two indices IDO -O2 keeps in registers and saves over the body's calls: `x = x0; if (x1 >= x0) { ex = x1 + 1; do { y = y0; if (y1 >= y0) { ey = y1 + 1; sx = x; do { .. sx .. sy = y; .. y = sy; } y += 1; } while (ey != y); x = sx; } x += 1; } while (ex != x); }`, as `for (sx = x0; sx <= x1; sx++) { for (sy = y0; sy <= y1; sy++) { .. } }`, the slots' names kept, which say where the counters are declared. The end words are the compiler's own; as locals each has a frame word. m2c_two_index_end_word_loops_nested_for is the walk without the saves. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 12393 -> 10526.",
+  "families": [
+    "m2c_two_index_end_word_loops_saved_copies_nested_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<x>@IDENT@) = (?P<x0>@IDENT@);\\n[ \\t]*if \\((?P<x1>@IDENT@) >= (?P=x0)\\) \\{\\n[ \\t]*(?P<ex>@IDENT@) = (?P=x1) \\+ 1;\\n[ \\t]*do \\{\\n(?P<j>[ \\t]*)(?P<y>@IDENT@) = (?P<y0>@IDENT@);\\n[ \\t]*if \\((?P<y1>@IDENT@) >= (?P=y)\\) \\{\\n[ \\t]*(?P<ey>@IDENT@) = (?P=y1) \\+ 1;\\n[ \\t]*(?P<sx>sp[0-9A-F]+) = (?P=x);\\n[ \\t]*do \\{\\n(?=[\\s\\S]*?^[ \\t]*(?P<sy>sp[0-9A-F]+) = (?P=y);\\n)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{sx} ="
+          }
+        }
+      ],
+      "replace": "{i}for ({sx} = {x0}; {sx} <= {x1}; {sx}++) {\n{j}for ({sy} = {y0}; {sy} <= {y1}; {sy}++) {\n",
+      "drop_unused": [
+        "x",
+        "y",
+        "ex",
+        "ey"
+      ],
+      "must_vanish": [
+        "ex",
+        "ey"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:sy@ = @SAME:y@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:y@ = @SAME:sy@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:y@ \\+= 1;\\n(?P<f>[ \\t]*)\\} while \\(@SAME:ey@ != @SAME:y@\\);\\n[ \\t]*@SAME:x@ = @SAME:sx@;\\n(?P<g>[ \\t]*)\\}\\n[ \\t]*@SAME:x@ \\+= 1;\\n[ \\t]*\\} while \\(@SAME:ex@ != @SAME:x@\\);\\n[ \\t]*\\}\\n",
+      "replace": "{f}}\n{g}}\n",
+      "required": true
+    },
+    {
+      "match": "\\b@SAME:y@\\b(?=[^\\n]*;\\n)(?! = | \\+= 1;|;\\n)",
+      "replace": "{same:sy}"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_index_end_word_loops_saved_copies_nested_for"
+  }
+}

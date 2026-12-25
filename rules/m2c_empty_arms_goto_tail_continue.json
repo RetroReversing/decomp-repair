@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_empty_arms_goto_tail_continue",
+  "description": "The body of a loop that m2c nests in the arms of its early exits, one of them reached by a jump into the last `else`: `if (p != NULL) { q = p->f; if (q == NULL) { } else { .. if (f() == 0) { } else if (S == 0) { A if (T) { } else { B goto L; } } else { L: C if (U == 0) { } else { WORK } } } }`, as the guards it was: `if (p == NULL) { continue; } .. if (f() == 0) { continue; } if (S == 0) { A if (T) { continue; } B } C if (U == 0) { continue; } WORK`. m2c_empty_arm_ladder_continue is the ladder without the jump. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1690 -> 0, the last step from the untouched draft.",
+  "families": [
+    "m2c_empty_arms_goto_tail_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<p>@IDENT@)(?: != NULL)?\\) \\{\\n(?P<s0>[ \\t]*(?P<q>@IDENT@) = [^;\\n]+;\\n)[ \\t]*if \\((?P<e>(?P=q) == NULL|!(?P=q))\\) \\{\\s*\\} else \\{\\n(?P<m>[^{}]*?)^[ \\t]*if \\((?P<f>[^{}\\n]+ == 0|![^{}\\n]+)\\) \\{\\s*\\} else if \\((?P<g>\\w+ == 0|!\\w+)\\) \\{\\n(?P<a>[^{}]*?)^[ \\t]*if \\((?P<t>[^{}\\n]+)\\) \\{\\s*\\} else \\{\\n(?P<b>@BODY@)^[ \\t]*goto (?P<z>block_\\w+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=z):\\n(?P<c>@BODY@)^[ \\t]*if \\((?P<u>\\w+ == 0|!\\w+)\\) \\{\\s*\\} else \\{\\n(?P<w>@BODY@)\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n(?=[ \\t]*\\}\\n)",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{l}if ({p} == NULL) {\n{l}    continue;\n{l}}\n{s0}{l}if ({e}) {\n{l}    continue;\n{l}}\n{m}{l}if ({f}) {\n{l}    continue;\n{l}}\n{l}if ({g}) {\n{a}{l}    if ({t}) {\n{l}        continue;\n{l}    }\n{b}{l}}\n{c}{l}if ({u}) {\n{l}    continue;\n{l}}\n{w}"
+    }
+  ],
+  "children": {
+    "all": "m2c_empty_arms_goto_tail_continue"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_lost_parameter_copy_compared_with_itself",
-  "description": "m2c drops a float parameter's copy that the target keeps in a saved register across a call taking the parameter's address (`f(&arg1, ..)` clips it in place): the later test and difference then read the parameter against itself, `if ((arg1 != arg1) && ..) { .. (arg1 - arg1) ..`. The copy is put back, `__orig_arg1 = arg1;` before the difference the target makes from the same register, and one side of both reads it. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 14565 -> 13782.",
+  "description": "m2c drops a float parameter's copy that the target keeps in a saved register across a call taking the parameter's address (`f(&arg1, ..)` clips it in place): the later test and difference then read the parameter against itself, `if ((arg1 != arg1) && ..) { .. (arg1 - arg1) ..`. The copy is put back, `__orig_arg1 = arg1;` before the difference the target makes from the same register, and one side of both reads it. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 14565 -> 13782. Every such parameter in one child, and a later distance from the segment's start read from the copy too, `((..) - arg1) / dx` (the target subtracts the saved register): a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2), 38105 -> 32088.",
   "families": [
     "m2c_lost_parameter_copy_compared_with_itself"
   ],
@@ -22,17 +22,25 @@
         }
       ],
       "replace": "{i}__orig_{p} = {p};\n{i}{v} = {q} - {p};\n",
-      "required": true
-    },
-    {
-      "match": "\\(@SAME:p@ != @SAME:p@\\)",
-      "replace": "(__orig_{same:p} != {same:p})",
-      "required": true
-    },
-    {
-      "match": "\\(@SAME:p@ - @SAME:p@\\)",
-      "replace": "({same:p} - __orig_{same:p})",
-      "required": true
+      "required": true,
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({p} != {p}\\)",
+          "replace": "(__orig_{p} != {p})"
+        },
+        {
+          "region": "after",
+          "match": "\\({p} - {p}\\)",
+          "replace": "({p} - __orig_{p})"
+        },
+        {
+          "region": "after",
+          "match": "\\) - {p}\\) / {v};",
+          "replace": ") - __orig_{p}) / {v};",
+          "optional": true
+        }
+      ]
     }
   ],
   "children": {

@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_halfwords_compared_plain",
+  "description": "Frame halfwords two calls fill through their addresses, declared `s16` by m2c and read through `(u16)` casts in compares, `s16 sp156; s16 sp154; .. if ((u16) sp154 == (u16) sp156)`: declared `u16` and compared plainly, the operands the other way round. IDO -O2 loads the second operand of such a compare first (`lhu $t5, 0x154($sp); lhu $t4, 0x156($sp)`), and m2c writes them in the order loaded; a compare of two `u16` slots beside them is turned round too. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 5148 -> 4578.",
+  "families": [
+    "m2c_frame_halfwords_compared_plain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\(\\(u16\\) (?P<a>sp(?P<h>[0-9A-F]+)) (?P<o>[!=]=) \\(u16\\) (?P<b>sp(?P<k>[0-9A-F]+))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s16"
+          }
+        },
+        {
+          "body_before": {
+            "has": "&{b}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x{h}\\(\\$sp\\)\\nlhu \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "({b} {o} {a})",
+      "required": true
+    },
+    {
+      "match": "\\((?P<a>sp(?P<h>[0-9A-F]+)) (?P<o>[!=]=) (?P<b>sp(?P<k>[0-9A-F]+))\\)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u16"
+          }
+        },
+        {
+          "body_before": {
+            "has": "&{b}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lhu \\$\\w+, 0x{h}\\(\\$sp\\)\\nlhu \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "({b} {o} {a})"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s16 (?P<n>sp[0-9A-F]+);[ \\t]*$(?=[^\\0]*?&(?P=n)\\b)(?=[^\\0]*?\\(u16\\) (?P=n)\\b)",
+      "companion": true,
+      "replace": "{i}u16 {n};"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_halfwords_compared_plain"
+  }
+}
