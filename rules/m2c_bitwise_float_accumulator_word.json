@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_bitwise_float_accumulator_word",
+  "description": "A float m2c keeps in a word because a call takes it in $a3 (`s32 v; v = M2C_FIELD(p, s32 *, K); .. v = M2C_BITWISE(s32, (M2C_BITWISE(f32, v) - (E))); .. f(a, b, c, v, ..);` with f's fourth parameter `s32`): with the draft's macro every M2C_BITWISE converts the number instead of reading its bits. Written as the float it is, `f32 v; v = M2C_FIELD(p, f32 *, K); .. v -= E;`, and the prototype's fourth parameter `f32` where the target moves a float register into $a3 before that call. The update is a compound assignment because IDO -O2 exchanges the operands of the product in `v = v - k * x`. m2c_bitwise_float_word_temp is the temp stored back to its field. Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, 7440 -> 4462.",
+  "families": [
+    "m2c_bitwise_float_accumulator_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 52,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>\\w+) = M2C_FIELD\\((?P<p>[^;,{}]+), (?:s32|u32) \\*, (?P<k>\\w+)\\);(?=[\\s\\S]*?\\b(?P=v) = M2C_BITWISE\\((?:s32|u32), \\(M2C_BITWISE\\(f32, (?P=v)\\) [-+*/] )",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = M2C_FIELD({p}, f32 *, {k});",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v2>@SAME:v@) = M2C_BITWISE\\((?:s32|u32), \\(M2C_BITWISE\\(f32, (?P=v2)\\) (?P<op>[-+*/]) (?P<e>[^;{}]+)\\)\\);",
+      "replace": "{lead}{v2} {op}= {e};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32) (?P<v3>@SAME:v@);",
+      "replace": "{lead}f32 {v3};",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[^\\n;]*?(?<!\\w)(?P<fn>@IDENT@)\\([^,;()\\n]+,[^,;()\\n]+,[^,;()\\n]+,[ \\t]*)(?:s32|u32|M2C_UNK|int)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$a3, \\$f\\w+$[^j]*?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_bitwise_float_accumulator_word"
+  }
+}

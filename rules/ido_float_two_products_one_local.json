@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ido_float_two_products_one_local",
+  "description": "Products by `2.0f` that share one register with the target's other uses of 2.0 (`lui $at, 0x4000; mtc1 $at, $fs1` once, then `mul.s $fN, $fs1, $fM` at each), written through one local, `f32 two_factor = 2.0f; .. two_factor * (f32) i`, every product in one child. IDO -O2 turns `2.0f * x` into `add.s x, x`; a local keeps the multiplication and shares the register of the constant a call takes. ido_float_mul_two_int gives the multiplication too, but with a constant of its own (1260 against 10 from the same source). compound_product_step then puts the constant first in the products a local takes (`v = two_factor; v *= (f32) i;`). Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, 4297 -> 3197, or 1911 -> 10 in the otherwise exact source.",
+  "families": [
+    "ido_float_two_products_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "\\b2\\.0[fF] \\* (?=[(\\w-])",
+      "replace": "two_factor * ",
+      "declare": "f32 two_factor = 2.0f;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x40000000 >> 16\\)\\nmtc1 \\$at, \\$(f\\w+)$[\\s\\S]*^mul\\.s \\$\\w+, \\$\\1, \\$\\w+$[\\s\\S]*^mul\\.s \\$\\w+, \\$\\1, \\$\\w+$"
+        }
+      ]
+    },
+    {
+      "match": "(?<=[\\w)]) \\* 2\\.0[fF]\\b",
+      "replace": " * two_factor",
+      "declare": "f32 two_factor = 2.0f;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x40000000 >> 16\\)\\nmtc1 \\$at, \\$(f\\w+)$[\\s\\S]*^mul\\.s \\$\\w+, \\$\\1, \\$\\w+$[\\s\\S]*^mul\\.s \\$\\w+, \\$\\1, \\$\\w+$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_float_two_products_one_local"
+  }
+}
