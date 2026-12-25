@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_double_difference_argument_float_local",
+  "description": "m2c writes a float argument that is a call's double less a float field as one expression, `f(a, (f32) (now() - (f64) M2C_FIELD(p, f32 *, 4)), b);`; it was an `f32` local of the call's own block, `f32 t = now() - M2C_FIELD(p, f32 *, 4); f(a, t, b);`. IDO -O2 converts into `$fv1` and moves that to the argument (`cvt.s.d $fv1, $ft5; mfc1 $a1, $fv1`), where the expression goes through the next `$ftN` and every float temporary after it moves by one. All such calls in one child. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 1965 -> 1890.",
+  "families": [
+    "m2c_double_difference_argument_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{},\\n]+), \\(f32\\) \\((?P<g>@IDENT@\\(\\w*\\)) - \\(f64\\) (?P<v>M2C_FIELD\\([^()\\n]*\\)|@IDENT@->@IDENT@)\\)(?P<z>(?:, [^;{}\\n]+)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.s\\.d (?P<r>\\$fv\\d), \\$\\w+\\n(?:nop\\n)?mfc1 \\$a1, (?P=r)\\n[^j]*?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 __difference = {g} - {v};\n{lead}    {f}({a}, __difference{z});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_double_difference_argument_float_local"
+  }
+}

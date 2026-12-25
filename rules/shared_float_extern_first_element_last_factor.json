@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "shared_float_extern_first_element_last_factor",
+  "description": "A float constant the target loads once and multiplies by several fields, `extern f32 D; .. f(.., (D * M2C_FIELD(p, f32 *, 0x10)), (D * M2C_FIELD(p, f32 *, 0x14)), ..)`, with every `mul.s` of the target taking the constant first (`mul.s $ft1, $fv0, $ft0`) where ours takes it second: IDO -O2 puts a scalar extern last whichever way the product is written, and an array's first element first when it is written last, `extern f32 D[]; .. M2C_FIELD(p, f32 *, 0x10) * D[0]`. The declaration and every product in one child: the element alone changes nothing on m2c's field casts. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 1890 -> 1875, and 15 -> 0 on its own at the end.",
+  "families": [
+    "shared_float_extern_first_element_last_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>extern f32 (?P<d>@IDENT@));",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$fv\\d), %lo\\({d}\\)\\(\\$\\w+\\)\\n[^j]*?^mul\\.s \\$f\\w+, (?P=r), \\$ft\\d$"
+        }
+      ],
+      "replace": "{h}[];"
+    },
+    {
+      "match": "\\b@SAME:d@ \\* (?P<x>M2C_FIELD\\([^()\\n]*\\)|@IDENT@->@IDENT@|\\(\\(@IDENT@ \\*\\) @IDENT@\\)->@IDENT@)",
+      "replace": "{x} * {same:d}[0]"
+    }
+  ],
+  "children": {
+    "all": "shared_float_extern_first_element_last_factor",
+    "require_all_sites": true
+  }
+}
