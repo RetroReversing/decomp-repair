@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "unchanged_original_reads_to_working_copy",
+  "description": "A value set once and copied at once into the local a loop later uses up, `t = E; .. r = t; if (t) {..} .. x - (f32) t; .. r = (r - d) / 10;`, kept as one local: `r = E; if (r) {..} .. x - (f32) r;`. Every read of `t` stands before the first change of `r`, so both hold the same value there. uopt splits the live range itself (`mfc1 $v1; move $s3, $v1`), and the second local only adds a word to an IDO -O2 frame, so only stack rows were left; a narrow local with a named frame home (`u16 sp5E;`) goes below the word locals after it in the same child, since the home depends on both. Case: a 140-instruction N64 float formatter (ido-5.3 -O2 -mips2), 7 -> 0 (3 -> 0 after the locals are put in order of use).",
+  "families": [
+    "unchanged_original_reads_to_working_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "move",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;\\n]+);\\n(?P<mid>(?:(?![{}:]|\\b(?P=t)\\b)[\\s\\S])*?)^[ \\t]*(?P<r>@IDENT@) = (?P=t);(?![\\s\\S]*?\\b(?P=r) *(?:=[^=]|[-+*/%&|^]=|<<=|>>=|\\+\\+|--)[\\s\\S]*\\b(?P=t)\\b)(?=[\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{r}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{l}{r} = {e};\n{mid}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:t@\\b(?! = )",
+      "replace": "{same:r}",
+      "required": true
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)(?P<ty>[us](?:16|8)) (?P<n>sp(?P<h>[0-9A-F]+));\\n(?P<w>(?:(?![(){}]|\\b[us](?:8|16)\\b)[\\s\\S])*^[ \\t]*(?:s32|u32|f32)\\b[^;\\n(){}]*;\\n)",
+      "where": [
+        {
+          "asm_matches": "^s[hb] \\$\\w+, 0x{h}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{w}{l3}{ty} {n};\n",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "unchanged_original_reads_to_working_copy"
+  }
+}
