@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_unread_virtual_call_results_void",
+  "description": "m2c gives a virtual call it knows nothing about a result, `M2C_FIELD(vt, M2C_UNK (**)(void *, f32), K)(this, x);`, though the statement drops it: written with `void (**)` at every such call. Under IDO -O2 a call that returns a word defines $v0, and uopt then colours the values that come after it round that register: a conversion result kept across a switch went to $v1 and the arms' own to $v0, the other way round in the target. Case: a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2 -G 0 -non_shared), nine calls: 75 -> 0, fifteen register rows; 183 -> 108 on the way from m2c's draft.",
+  "families": [
+    "m2c_unread_virtual_call_results_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*M2C_FIELD\\(\\w+, )M2C_UNK (?=\\(\\*\\*\\)\\([^;{}\\n]*\\), \\w+\\)\\()",
+      "replace": "{l}void "
+    }
+  ],
+  "children": {
+    "all": "m2c_unread_virtual_call_results_void"
+  }
+}
