@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "preset_flag_statements_between_else_arm",
-  "description": "A flag m2c presets some statements above the `if` that sets it, `v = 0; x = ..; y = ..; if (c) { v = 1; }`, written as the two arms the source had, `x = ..; y = ..; if (c) { v = 1; } else { v = 0; }`. IDO -O2 moves the `else` arm's zero up past the statements, but the arm that sets the flag keeps its own branch to the very next instruction (`bne $t9, $at, L; ..; b L; addiu $v0, $zero, 0x1; L:`), which the guard asks for; the preset form gives a `bnel` or fills the slot. default_into_else and overridden_default_into_else_arm take a preset right above the `if`, preset_flag_nested_guard_else_arm one round a nested guard. Case: a 385-instruction N64 radar blip drawer whose HUD picks a wide layout by a game mode (exact under ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared). Another site lets one closed `if` block that does not name the flag stand between the preset and its test, when the target clears the flag's register in the else arm behind a label. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1089 -> 779. A third site takes a preset of -1 with whole `if`/`else` blocks between it and its test, when the target loads the -1 and ends the setting arm with its own branch (`b L; addiu $v0, $zero, 0x1; L:`). Case: a 254-instruction N64 exhaust emitter update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), on the way from m2c's draft to 0.",
+  "description": "A flag m2c presets some statements above the `if` that sets it, `v = 0; x = ..; y = ..; if (c) { v = 1; }`, written as the two arms the source had, `x = ..; y = ..; if (c) { v = 1; } else { v = 0; }`. IDO -O2 moves the `else` arm's zero up past the statements, but the arm that sets the flag keeps its own branch to the very next instruction (`bne $t9, $at, L; ..; b L; addiu $v0, $zero, 0x1; L:`), which the guard asks for; the preset form gives a `bnel` or fills the slot. default_into_else and overridden_default_into_else_arm take a preset right above the `if`, preset_flag_nested_guard_else_arm one round a nested guard. Case: a 385-instruction N64 radar blip drawer whose HUD picks a wide layout by a game mode (exact under ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared). Another site lets one closed `if` block that does not name the flag stand between the preset and its test, when the target clears the flag's register in the else arm behind a label. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1089 -> 779. A third site takes a preset of -1 with whole `if`/`else` blocks between it and its test, when the target loads the -1 and ends the setting arm with its own branch (`b L; addiu $v0, $zero, 0x1; L:`). Case: a 254-instruction N64 exhaust emitter update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), on the way from m2c's draft to 0. The closed `if` between the preset and its test may hold a loop, and the walk to the flag's arm may pass labels. Case: a 649-instruction N64 HUD heading tape with a wrap loop between them (ido-5.3 -O2 -mips2), 13084 -> 11715.",
   "families": [
     "preset_flag_statements_between_else_arm"
   ],
@@ -25,7 +25,7 @@
       "replace": "{mid}{l}if ({c}) {\n{l}    {v} = {k};\n{l}} else {\n{l}    {v} = 0;\n{l}}"
     },
     {
-      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?P=l)if \\((?![^\\n]*\\b(?P=v)\\b)[^;{}\\n]+\\) \\{\\n(?:(?!\\b(?P=v)\\b)[^{}])*(?P=l)\\}\\n)(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<k>[1-9]);\\n(?P=l)\\}(?!\\s*else\\b)",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>(?P=l)if \\((?![^\\n]*\\b(?P=v)\\b)[^;{}\\n]+\\) \\{\\n(?:(?!\\b(?:(?P=v)|goto|return)\\b)[\\s\\S])*?(?P=l)\\}\\n)(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<k>[1-9]);\\n(?P=l)\\}(?!\\s*else\\b)",
       "where": [
         {
           "group_lacks": {
@@ -34,7 +34,7 @@
           }
         },
         {
-          "asm_matches": "^or (?P<r>\\$\\w+), \\$zero, \\$zero\\n(?:(?! (?P=r),)[^:])*:\\n(?:(?! (?P=r),)[^:])*\\nb (?P<to>\\.L\\w+)\\naddiu (?P=r), \\$zero, (?:0x)?{k}\\n(?P=to):"
+          "asm_matches": "^or (?P<r>\\$\\w+), \\$zero, \\$zero\\n(?:(?! (?P=r),)[\\s\\S])*?\\nb (?P<to>\\.L\\w+)\\naddiu (?P=r), \\$zero, (?:0x)?{k}\\n(?P=to):"
         }
       ],
       "replace": "{mid}{l}if ({c}) {\n{l}    {v} = {k};\n{l}} else {\n{l}    {v} = 0;\n{l}}"

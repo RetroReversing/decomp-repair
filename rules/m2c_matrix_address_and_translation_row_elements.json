@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_address_and_translation_row_elements",
+  "description": "The address of a float matrix inside a record that m2c keeps in a temporary, `t = p + K;`, passed to calls and followed by three stores at K+0x30, K+0x34 and K+0x38: the stores written as elements 12, 13 and 14 of the matrix, `((f32 *) (p + K))[12] = ..`, and the address written in each call. With the temporary, IDO -O2 keeps one far base for the matrix and its last row; the source named the matrix each time. Not where the address is also copied to a frame slot: there it is a pointer local. A second site takes the same stores already written as members of a record view. Case: two N64 object set-ups that turn a matrix and add path points (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1553 -> 3 each, then 0 with ido_sp_declaration_order.",
+  "families": [
+    "m2c_matrix_address_and_translation_row_elements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?:\\(f32 \\*\\) )?\\(?(?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-F]+)\\)?;[ \\t]*\\n(?![\\s\\S]*?= (?P=t);)(?=[\\s\\S]*?\\w\\((?:[^;{}\\n]*[ (])?(?P=t)[,)])(?=[\\s\\S]*?^[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<a>0x[0-9A-F]+)\\) = [^;\\n]*;\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<b>0x[0-9A-F]+)\\) = [^;\\n]*;\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<c>0x[0-9A-F]+)\\) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "number_holds": "a == k + 48 && b == k + 52 && c == k + 56"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bM2C_FIELD\\({p}, f32 \\*, (?P<o>{a}|{b}|{c})\\)",
+          "replace": "((f32 *) ({p} + {k}))[{=(o - k) / 4}]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b(?! = )",
+          "replace": "((f32 *) ({p} + {k}))"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?:\\(f32 \\*\\) )?\\(?(?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-F]+)\\)?;[ \\t]*\\n(?![\\s\\S]*?= (?P=t);)(?=[\\s\\S]*?\\w\\((?:[^;{}\\n]*[ (])?(?P=t)[,)])(?=[\\s\\S]*?^[ \\t]*\\(\\(\\(\\w+ \\*\\) (?P=p)\\)->m(?P<a>[0-9A-F]+)\\) = [^;\\n]*;\\n[ \\t]*\\(\\(\\(\\w+ \\*\\) (?P=p)\\)->m(?P<b>[0-9A-F]+)\\) = [^;\\n]*;\\n[ \\t]*\\(\\(\\(\\w+ \\*\\) (?P=p)\\)->m(?P<c>[0-9A-F]+)\\) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "number_holds": "hex(a) == k + 48 && hex(b) == k + 52 && hex(c) == k + 56"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(\\(\\(\\w+ \\*\\) {p}\\)->m(?P<o>{a}|{b}|{c})\\)",
+          "replace": "((f32 *) ({p} + {k}))[{=(hex(o) - k) / 4}]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b(?! = )",
+          "replace": "((f32 *) ({p} + {k}))"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_address_and_translation_row_elements"
+  }
+}

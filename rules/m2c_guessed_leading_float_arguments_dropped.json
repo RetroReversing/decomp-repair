@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_guessed_leading_float_arguments_dropped",
+  "description": "Two leading float arguments m2c guesses for a function nobody has declared, `f(360.0f, var_f, p, 2, ..)` with the prototype `f(f32, f32, s32, ..)`, because $f12 and $f14 still hold the caller's values. After two leading floats the third argument would go in $a2; the target sets $a0 for the first integer argument shortly before the `jal`, so there are no floats. Both are dropped from the prototype and from every call. Case: a 649-instruction N64 HUD heading tape with twelve such sprite calls (ido-5.3 -O2 -mips2 -G 0 -non_shared), 28759 -> 13341 on the way from m2c's draft.",
+  "families": [
+    "m2c_guessed_leading_float_arguments_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<pre>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<f>@IDENT@)\\()f32, f32, (?P<p>(?:s32|M2C_UNK|void \\*)\\b[^;\\n()]*)\\)(?=[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:lw|or|addiu|lui) \\$a0, [^\\n]*\\n(?:(?!^jal )[^\\n]*\\n)?(?:(?!^jal )[^\\n]*\\n)?(?:(?!^jal )[^\\n]*\\n)?(?:(?!^jal )[^\\n]*\\n)?(?:(?!^jal )[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{pre}{p})",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])(?P<h>@SAME:f@\\()(?:-?[\\d.]+f|@IDENT@), (?:-?[\\d.]+f|@IDENT@), ",
+      "replace": "{h}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_guessed_leading_float_arguments_dropped"
+  }
+}
