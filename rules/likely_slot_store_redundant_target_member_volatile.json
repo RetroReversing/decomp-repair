@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "likely_slot_store_redundant_target_member_volatile",
+  "description": "A store to a global record's integer member that the target keeps in a likely branch's delay slot while the branch still goes to an instruction it need not run: `b*l rA, rB, L; sw rX, OFF(base)` where the instruction at L is the one in the slot of the nearest earlier branch (`bne ..., M; addu $a0, $s5, $zero` ... `beql $v1, $zero, L; sw $zero, OFF($s1)` with `L: addu $a0, $s5, $zero`), with no label and no call between the two branches and neither its destination nor its source register written there. GCC's reorg (relax_delay_slots, redundant_insn) moves such a branch past the redundant instruction unless something in its slot conflicts with everything, which a volatile memory reference does (resource_conflicts_p): so the member stored in the slot was declared volatile, and the rule declares it so, `s32 state;` -> `volatile s32 state;` in the record's `typedef struct { ... } T;` of the file, for the `extern T r;` whose `r.state = v;` the body has. It writes `volatile` on an ordinary RAM record member, not a hardware register: allowed for this shape by the user's explicit decision on repair request 1798159194-c06d, and only where the target's assembly shows all of the above with the store at the member's own offset (offset_of_member). No child without the listing, when the record is declared in the header rather than the file, or when the member is volatile already. Case: a 103-instruction N64 scheduler message loop, SN GCC 2.8.1 -G0 -mips3 -O2: 295 -> 0, where do/while(0) fences, statement expressions and statement orders stayed at 150 to 1065.",
+  "families": [
+    "likely_slot_store_redundant_target_member_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 110,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel",
+        "beqzl",
+        "bnezl",
+        "bltzl",
+        "bgezl",
+        "blezl",
+        "bgtzl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\.(?P<m>@IDENT@) = (?P<v>[^;={}]+);",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "r",
+            "member": "m",
+            "as": "off",
+            "type": "(?:s|u)(?:8|16|32)|(?:(?:unsigned|signed) )?(?:char|short|int|long)"
+          }
+        },
+        {
+          "asm_matches": "(?:^(?P<L>\\S+):\\n(?P<slot>\\w+ (?P<D>\\$\\w+), (?P<S>\\$\\w+)(?:, .+)?)\\n[\\s\\S]*?\\nb\\w+ .+\\n(?P=slot)(?:(?!\\njal|:\\n|\\w (?P=D)\\b|\\w (?P=S)\\b)[\\s\\S])*?\\nb\\w+l \\$\\w+, \\$\\w+, (?P=L)\\ns[bhw] \\$\\w+, 0x{=off:X}\\(\\$\\w+\\)$|^b\\w+ .+\\n(?P<slat>\\w+ (?P<E>\\$\\w+), (?P<T>\\$\\w+)(?:, .+)?)(?:(?!\\njal|:\\n|\\w (?P=E)\\b|\\w (?P=T)\\b)[\\s\\S])*?\\nb\\w+l \\$\\w+, \\$\\w+, (?P<M>\\S+)\\ns[bhw] \\$\\w+, 0x{=off:X}\\(\\$\\w+\\)\\n[\\s\\S]*?\\n(?P=M):\\n(?P=slat)$)"
+        }
+      ],
+      "replace": "{lead}{r}.{m} = {v};",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<dlead>[ \\t]*)(?P<ty>(?:s|u)(?:8|16|32)|(?:(?:unsigned|signed)[ \\t]+)?(?:char|short|int|long))[ \\t]+@SAME:m@;(?=[^{}]*\\}[ \\t]*(?P<T>@IDENT@);[\\s\\S]*?\\n[ \\t]*extern[ \\t]+(?P=T)[ \\t]+@SAME:r@;)",
+      "replace": "{dlead}volatile {ty} {same:m};"
+    }
+  ],
+  "children": {
+    "all": "likely_slot_store_redundant_target_member_volatile"
+  }
+}
