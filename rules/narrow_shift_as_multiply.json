@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "narrow_shift_as_multiply",
+  "families": ["narrow_shift_as_multiply", "narrow_shift_as_multiply_one"],
+  "order": 3003,
+  "sites": [
+    {"match": "\\((?P<cast>\\((?:s8|s16|u8|u16)\\))(?P<e>@PARENS@)\\s*<<\\s*1\\)", "replace": "({cast}{e} * 2)"},
+    {"match": "\\((?P<cast>\\((?:s8|s16|u8|u16)\\))(?P<e>@PARENS@)\\s*<<\\s*2\\)", "replace": "({cast}{e} * 4)"},
+    {"match": "\\((?P<cast>\\((?:s8|s16|u8|u16)\\))(?P<e>@PARENS@)\\s*<<\\s*3\\)", "replace": "({cast}{e} * 8)"},
+    {"match": "\\((?P<cast>\\((?:s8|s16|u8|u16)\\))(?P<e>@PARENS@)\\s*<<\\s*4\\)", "replace": "({cast}{e} * 16)"},
+    {"match": "\\((?P<cast>\\((?:s8|s16|u8|u16)\\))(?P<e>@PARENS@)\\s*<<\\s*5\\)", "replace": "({cast}{e} * 32)"}
+  ],
+  "children": {"all": "narrow_shift_as_multiply", "each": {"family": "narrow_shift_as_multiply_one", "when_sites_over": 1, "max": 7}}
+}
