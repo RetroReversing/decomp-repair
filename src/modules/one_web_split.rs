@@ -1,6 +1,6 @@
 //! Rust twin of `one_web_split.py`: ONE assignment web of a shared local given a name of its own.
 //!
-//! Also (`stepped_web`) an arm's in-place step of a loop's reloaded local, `c -= 0x20;`, as a fresh local
+//! Also (`paired_webs`) two webs that follow each other moved together onto one new local, and (`stepped_web`) an arm's in-place step of a loop's reloaded local, `c -= 0x20;`, as a fresh local
 //! (`c_1 = c - 0x20;`) that the rest of the arm reads. The loop's test assigns the local afresh (`while ((c = *text)
 //! != 0)`), so the stepped value is only ever read by the rest of that arm: written in place, local-alloc ties the new
 //! web to the loaded value's pseudo. SN GCC 2.7.2 `-O2` (a 177-instruction N64 text-draw loop): the byte load took
@@ -11,7 +11,7 @@
 //! no other loop, and the function has no `goto`.
 use super::escape;
 use super::integer_repair_support::{edit, view, IDENT};
-use super::local_web_split::{apply, blocks_of, identifiers, plans_of, Plan};
+use super::local_web_split::{apply, blocks_of, identifiers, plans_of, Plan, Web};
 use super::pattern_repairs::{re, rstrip};
 
 type Text = Vec<char>;
@@ -19,6 +19,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "one_web_split";
 const LIMIT: usize = 16;
 const PER_LOCAL: usize = 8;
+const PAIRS: usize = 8;
 
 /// `variants(source, name)`: `[(family, source)]`, one web of one local renamed.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
@@ -39,7 +40,48 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
     }
     found.truncate(LIMIT);
+    let mut pairs = paired_webs(source, &plans);
+    pairs.retain(|(_, c)| !found.iter().any(|(_, f)| f == c));
+    pairs.truncate(PAIRS);
+    found.extend(pairs);
     found
+}
+
+/// Two webs of a shared local that follow each other, moved together onto ONE new local: the counts of two
+/// consecutive loops (`n = a->count; for (i = 0; i < n; ...) ...; if (i == n) { n = b->count; for (...) ... }`) where
+/// a third loop keeps the old local. KMC GCC 2.7.2 `-O2 -g` (a 204-instruction N64 cell search): each web split alone
+/// stops half way (70 -> 35), because a local per web gives each a pseudo of its own; both on the same new local are
+/// the two-web local the source had. Only made while another web keeps the old name.
+fn paired_webs(source: &[char], plans: &[Plan]) -> Vec<(String, Text)> {
+    let mut out: Vec<(String, Text)> = vec![];
+    for plan in plans {
+        if plan.webs.len() < 3 {
+            continue;
+        }
+        for k in (0..plan.webs.len() - 1).rev() {
+            if !(plan.webs[k].2 && plan.webs[k + 1].2) {
+                continue;
+            }
+            let mut webs: Vec<Web> = vec![];
+            for (i, (m, spans, _, f)) in plan.webs.iter().enumerate() {
+                if i == k + 1 {
+                    continue;
+                }
+                let mut spans = spans.clone();
+                if i == k {
+                    spans.extend(plan.webs[k + 1].1.iter().copied());
+                    spans.sort();
+                }
+                webs.push((m.clone(), spans, i == k, *f));
+            }
+            let p = Plan { decl: plan.decl.clone(), var: plan.var.clone(), webs };
+            let child = apply(source, &[&p], false, &mut identifiers(source));
+            if child != source && !out.iter().any(|(_, c)| *c == child) {
+                out.push((FAMILY.to_string(), child));
+            }
+        }
+    }
+    out
 }
 
 fn st(t: &[char]) -> String {
@@ -263,6 +305,38 @@ mod tests {
         let plain = kids(&DRAW.replace("c -= 0x20;", "c = c - 0x20;"));
         assert_eq!(plain.len(), 1, "{plain:#?}");
         assert!(plain[0].contains("            c_1 = c - 0x20;\n"), "{}", plain[0]);
+    }
+
+    const SEARCH: &str = "s32 f(Cell *cell, s32 *near) {\n    u32 i;\n    u32 n;\n    s32 **links;\n    s32 **refs;\n\n    n = cell->links;\n    links = cell->list;\n    for (i = 0; i < n; i++, links++) {\n        if (g(*links)) {\n            break;\n        }\n    }\n    if (i == n) {\n        n = cell->refs;\n        refs = cell->other;\n        for (i = 0; i < n; i++, refs++) {\n            if (g(*refs)) {\n                break;\n            }\n        }\n        if (i == n) {\n            h(cell);\n        }\n    }\n    n = cell->near;\n    for (i = 0; i < n; i++, near++) {\n        k(*near);\n    }\n    return 0;\n}\n";
+
+    fn all(src: &str) -> Vec<String> {
+        variants(&src.chars().collect::<Vec<_>>(), &"f".chars().collect::<Vec<_>>()).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn two_following_webs_move_together_onto_one_new_local() {
+        let out = all(SEARCH);
+        let both: Vec<&String> = out
+            .iter()
+            .filter(|c| c.contains("    n_1 = cell->links;\n") && c.contains("        n_1 = cell->refs;\n"))
+            .collect();
+        assert_eq!(both.len(), 1, "{out:#?}");
+        let c = both[0];
+        assert!(c.contains("    u32 n;\n    u32 n_1;\n"), "{c}");
+        assert!(c.contains("for (i = 0; i < n_1; i++, links++)") && c.contains("for (i = 0; i < n_1; i++, refs++)"), "{c}");
+        assert_eq!(c.matches("if (i == n_1) {").count(), 2, "{c}");
+        // the third loop keeps the old local, and no second new local is declared
+        assert!(c.contains("    n = cell->near;\n    for (i = 0; i < n; i++, near++) {"), "{c}");
+        assert!(!c.contains("n_2"), "{c}");
+        // the single splits are still offered
+        assert!(out.iter().any(|c| c.contains("    n_1 = cell->links;\n") && c.contains("        n = cell->refs;\n")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_local_with_two_webs_gets_no_paired_child() {
+        // nothing would keep the old name: that is only a rename
+        let two = SEARCH.replace("    n = cell->near;\n    for (i = 0; i < n; i++, near++) {\n        k(*near);\n    }\n", "");
+        assert!(!all(&two).iter().any(|c| c.contains("    n_1 = cell->links;\n") && c.contains("        n_1 = cell->refs;\n")));
     }
 
     #[test]
