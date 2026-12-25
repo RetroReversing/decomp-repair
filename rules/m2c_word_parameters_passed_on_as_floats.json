@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_word_parameters_passed_on_as_floats",
+  "description": "The third, or third and fourth, parameter of a function that starts with two floats, which m2c types as words (`M2C_UNK arg2`) because they arrive in `$a2` and `$a3`, and which the function only passes on in the same places. The target moves them to saved float registers on entry and back before the call (`mtc1 $a2, $fs2 .. mfc1 $a2, $fs2`): they are `f32`, and so are the callee's parameters. The guard asks for both moves through one register. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 3921 -> 2152.",
+  "families": [
+    "m2c_word_parameters_passed_on_as_floats"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<all>\\b(?P<g>@IDENT@)\\([^;{}(),]+, [^;{}(),]+, (?P<a>@PARAM2@), (?P<b>@PARAM3@))(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$a2, (?P<r>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a2, (?P=r)\\n[\\s\\S]*?^jal {g}$"
+        },
+        {
+          "asm_matches": "^mtc1 \\$a3, (?P<r>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a3, (?P=r)\\n[\\s\\S]*?^jal {g}$"
+        }
+      ],
+      "present": true,
+      "replace": "{all}"
+    },
+    {
+      "match": "(?P<all>\\b(?P<f>@IDENT@)\\([^;{}(),]+, [^;{}(),]+, (?P<a>@PARAM2@))(?=\\)|, (?!@PARAM3@\\b))",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$a2, (?P<r>\\$f\\w+)\\n[\\s\\S]*?^mfc1 \\$a2, (?P=r)\\n[\\s\\S]*?^jal {f}$"
+        }
+      ],
+      "present": true,
+      "replace": "{all}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:M2C_UNK32|M2C_UNK|s32|u32) (?P<p>@SAME:a@)(?=\\s*(?:,|\\)|$))",
+      "replace": "f32 {p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:M2C_UNK32|M2C_UNK|s32|u32) (?P<p>@SAME:b@)(?=\\s*(?:,|\\)|$))",
+      "replace": "f32 {p}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**@SAME:g@\\([^(),;]+, [^(),;]+, )(?:M2C_UNK32|M2C_UNK|s32|u32)(?P<c>, )(?:M2C_UNK32|M2C_UNK|s32|u32)(?=[,)])",
+      "replace": "{h}f32{c}f32"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**@SAME:f@\\([^(),;]+, [^(),;]+, )(?:M2C_UNK32|M2C_UNK|s32|u32)(?=[,)])",
+      "replace": "{h}f32"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_parameters_passed_on_as_floats"
+  }
+}
