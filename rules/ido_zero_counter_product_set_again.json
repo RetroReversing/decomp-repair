@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ido_zero_counter_product_set_again",
+  "description": "A product of a counter that is only ever 0 (the loop body of a sibling routine run once: `side = 2.0f * (f32) i; speed -= side;`) set again under a parity test of that counter, `if (i % 2 == 0) { side = 2.0f * (f32) i; }`. No code comes of the test, but it splits the block, and IDO's uopt then takes the value subtracted from, 0.0f and the product in that order for the float registers (965 -> 0, 1129 -> 15 from m2c's draft).",
+  "families": [
+    "ido_zero_counter_product_set_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@) = (?P<prod>2\\.0f \\* (?:\\(f32\\) )?(?P<c>@IDENT@));\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;\\n)?[ \\t]*@IDENT@ -= (?P=var);\\n)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{c} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{c}\\s*(?:\\+=|-=|\\+\\+|--)|\\b{c} = [^0=]|\\b{c} = 0[^;]"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{var} = {prod};\n{mid}{lead}if ({c} % 2 == 0) {\n{lead}    {var} = {prod};\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_zero_counter_product_set_again"
+  }
+}
