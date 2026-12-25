@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "arm_calls_last_stack_argument_ternary",
+  "description": "The same call in both arms of an `if`/`else`, alike but for the last argument, a stack one (the 5th or later) naming an array in each arm: one call with `(void *) (c ? A : B)`. The shared arguments are then set once after the arms join, as in a target whose arms hold only the address (`lui; j; addiu` / `lui; addiu`) and one `jal` with `sw $v0, 0x14($sp)` in its slot; the conversion keeps GCC from storing the argument in each arm. Case: a 537-instruction N64 score board (brunswickbowling/func_80027C44, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), m2c's draft shape at one of its two sites: 3830 -> 0.",
+  "families": [
+    "arm_calls_last_stack_argument_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}]+)\\) \\{\\s*(?P<call>@IDENT@\\([^;,{}]+,[^;,{}]+,[^;,{}]+,[^;,{}]+,(?:[^;{}?]*,)?)\\s*(?P<a>@IDENT@)\\s*\\);\\s*\\}\\s*else\\s*\\{\\s*(?P=call)\\s*(?P<b>@IDENT@)\\s*\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "type": "[\\w ]+ \\[[^\\]]*\\]",
+            "group": "a"
+          }
+        },
+        {
+          "declared_as": {
+            "type": "[\\w ]+ \\[[^\\]]*\\]",
+            "group": "b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{call} (void *) ({c} ? {a} : {b}));"
+    }
+  ],
+  "children": {
+    "all": "arm_calls_last_stack_argument_ternary"
+  }
+}
