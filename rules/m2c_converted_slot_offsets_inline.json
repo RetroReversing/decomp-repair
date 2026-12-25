@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "m2c_converted_slot_offsets_inline",
+  "description": "m2c's names for a slot's rounded value and its distance from a centre (`n = (s32) sp74; x = c - n; y = c + n;`), read as call arguments, written out in the calls (`f(c - (s32) sp74, ..)`), all in one child so that the frame loses their homes together; a clamped value copied to its slot (`v = E; if (v >= K) { v = L; } sp78 = v;`) takes the slot's name in the same child. IDO -O2 makes the same instructions either way. After m2c_slot_reads_from_named_temps. Case: a 442-instruction N64 radar panel drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 17 -> 11 together with m2c_box_half_size_local and member_self_update_compound; alone it changes only stack rows.",
+  "families": [
+    "m2c_converted_slot_offsets_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=[(,\\s])(?P<t>temp_\\w+)\\b(?=[,)])",
+      "nearest": "^[ \\t]*(?P<q>temp_\\w+) = (?P<e>\\(s32\\) sp[0-9A-F]+);\\n[^{}]*?^[ \\t]*{t} = (?P<n>\\w+ [-+] |)(?P=q)(?P<p> \\+ \\w+|);",
+      "replace": "{n}{e}{p}"
+    },
+    {
+      "match": "(?<=[(,\\s])(?P<u>temp_\\w+)\\b(?=[,)])",
+      "nearest": "^[ \\t]*{u} = (?P<f>\\(s32\\) sp[0-9A-F]+);",
+      "replace": "{f}"
+    },
+    {
+      "match": "^[ \\t]*(?P<a>temp_\\w+) = (?:\\w+ [-+] )?(?P<b>temp_\\w+)(?: \\+ \\w+)?;[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{b} = \\(s32\\) sp[0-9A-F]+;"
+          }
+        }
+      ],
+      "must_vanish": [
+        "a"
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<c>temp_\\w+) = \\(s32\\) sp[0-9A-F]+;[ \\t]*\\n",
+      "must_vanish": [
+        "c"
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>var_\\w+) = (?P<x>[^;{}\\n]+);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?P=v)(?P<y> [<>]=? \\w+\\) \\{\\s*)(?P=v)(?P<z> = \\w+;\\s*\\}[ \\t]*\\n)[ \\t]*(?P<h>sp[0-9A-F]+) = (?P=v);[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "companion": true,
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}{h} = {x};\n{i}{h}{y}{h}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_converted_slot_offsets_inline"
+  }
+}

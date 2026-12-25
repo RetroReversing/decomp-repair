@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_word_locals_above_slots",
+  "description": "Exactly two or three word locals that stay in registers (`s32 temp_..;`, `s32 var_..;`) declared above the first of m2c's `spXX` locals, when the target's frame ends that many words above that slot (the frame's size less the slot's offset is 12 or 16). IDO -O2 gives every declared scalar a frame word from the top down in declaration order, whether or not it leaves its register; m2c declares its slots first, so they sit too high. register_locals_above_stack_locals does it for `register` locals at -O1. Case: a 442-instruction N64 radar panel drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), the last step from m2c's draft, 11 -> 0.",
+  "families": [
+    "m2c_word_locals_above_slots"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)(?P<s>[ \\t]*[suf]32 sp(?P<k>[0-9A-F]+);[ \\t]*\\n[^{}()]*?)(?P<a>^[ \\t]*[su]32 (?:temp|var)_\\w+(?: = (?:0x[0-9A-Fa-f]+|\\d+))?;[ \\t]*\\n)(?P<m>[^{}()]*?)(?P<b>^[ \\t]*[su]32 (?:temp|var)_\\w+(?: = (?:0x[0-9A-Fa-f]+|\\d+))?;[ \\t]*\\n)(?P<n>[^{}()]*?)(?P<c>^[ \\t]*[su]32 (?:temp|var)_\\w+(?: = (?:0x[0-9A-Fa-f]+|\\d+))?;[ \\t]*\\n)(?![^{}()=]*^[ \\t]*[su]32 (?:temp|var)_)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(k) == 16"
+        }
+      ],
+      "replace": "{a}{b}{c}{s}{m}{n}"
+    },
+    {
+      "match": "(?<=\\{\\n)(?P<s>[ \\t]*[suf]32 sp(?P<k>[0-9A-F]+);[ \\t]*\\n[^{}()]*?)(?P<a>^[ \\t]*[su]32 (?:temp|var)_\\w+(?: = (?:0x[0-9A-Fa-f]+|\\d+))?;[ \\t]*\\n)(?P<m>[^{}()]*?)(?P<b>^[ \\t]*[su]32 (?:temp|var)_\\w+(?: = (?:0x[0-9A-Fa-f]+|\\d+))?;[ \\t]*\\n)(?![^{}()=]*^[ \\t]*[su]32 (?:temp|var)_)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(k) == 12"
+        }
+      ],
+      "replace": "{a}{b}{s}{m}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_locals_above_slots"
+  }
+}
