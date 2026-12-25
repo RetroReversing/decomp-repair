@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_goto_final_return_copied",
+  "description": "Guards that jump to a labelled constant return at the function's end (`if (c) { goto fail; } .. return 1; fail: return 0;`), written with the return in each guard (`if (c) { return 0; }`). The program is the same, but with one shared label GCC 2.96's -freorder-blocks lays the failing arm out behind the first guard and turns its branch round; with a return in each, the arm goes behind the epilogue, as in a target whose code after `bx r1` is `movs r0, #0; b EPILOGUE`. A GBA cartridge's unpacker of size-prefixed blocks, camelot-gcc at -O1 with -O2's passes and -freorder-blocks: 1535 -> 835, then 0 with thumb_header_then_parameter_walked.",
+  "families": [
+    "thumb_goto_final_return_copied"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "required": true,
+      "match": "\\bgoto[ \\t]+(?P<l>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\breturn\\b[^;{}]*;\\s*(?P=l)[ \\t]*:\\s*return[ \\t]+(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^bx r[0-3]\\n(?:\\w+:\\n)?movs r0, #0x[0-9A-Fa-f]+\\nb \\w+"
+        }
+      ],
+      "replace": "return {k};"
+    },
+    {
+      "required": true,
+      "match": "(?P<ret>\\breturn\\b[^;{}]*;)\\s*\\b(?P<l>@SAME:l@)[ \\t]*:\\s*return[ \\t]+-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{ret}"
+    }
+  ],
+  "children": {
+    "all": "thumb_goto_final_return_copied"
+  }
+}
