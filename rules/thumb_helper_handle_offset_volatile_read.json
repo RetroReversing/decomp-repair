@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_helper_handle_offset_volatile_read",
+  "description": "A relocated-handle resolve inside a static inline helper, its halfword offset read volatile (`h = (u16 *)(*(volatile u16 *)h + base);`): old_agbcc then loads it and adds the base in place (`ldrh r0,[r0]; adds r0,r0,r1`). thumb_handle_offset_volatile_read does this in the function's own body only. A GBA menu loop: 675 -> 630, not a match by itself.",
+  "families": [
+    "thumb_helper_handle_offset_volatile_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 133,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "\\b(?P<p>@IDENT@) = \\((?P<t>@IDENT@) \\*\\)\\(\\*(?P=p) \\+ (?P<b>@IDENT@)\\);",
+      "replace": "{p} = ({t} *)(*(volatile u16 *){p} + {b});"
+    }
+  ],
+  "children": {
+    "all": "thumb_helper_handle_offset_volatile_read"
+  }
+}
