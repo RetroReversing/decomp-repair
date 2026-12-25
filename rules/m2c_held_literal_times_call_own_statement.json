@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_held_literal_times_call_own_statement",
+  "description": "A float literal m2c keeps in a local, `k = 57.29578f; v = k * f(x);`, written `v = f(x); v = 57.29578f * v;` at each use, and the local dropped. IDO keeps the constant in a saved register by itself; as a local it takes a frame word the source does not have. Also with a literal factor on the call, `v = k * (f(x) * -1.0f);`. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 5845 -> 5815.",
+  "families": [
+    "m2c_held_literal_times_call_own_statement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>@IDENT@) = (?P<n>\\d+\\.\\d+f);\\n",
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "f32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<l9>[ \\t]*)(?P<v9>\\w+) = {k} \\* (?P<e9>\\w+\\([^;\\n]*\\)|\\(\\w+\\([^;\\n]*\\) \\* -?[\\d.]+f\\));",
+          "replace": "{l9}{v9} = {e9};\n{l9}{v9} = {n} * {v9};"
+        }
+      ],
+      "must_vanish": [
+        "k"
+      ],
+      "drop_unused": [
+        "k"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_held_literal_times_call_own_statement"
+  }
+}

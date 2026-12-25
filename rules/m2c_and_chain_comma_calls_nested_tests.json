@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_and_chain_comma_calls_nested_tests",
+  "description": "An `&&` chain whose terms start with assignments, `if (A && (S1, T1) && (S2, T2)) { BODY }` with two or three such terms and no `else`, written as nested tests with the assignments as statements: `if (A) { S1; if (T1) { S2; if (T2) { BODY } } }`. The code is the same; rules that read a statement (a call whose float result is lost, a product with a held constant) can only then see it. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: the score is unchanged by it alone, with unset_float_result_read_past_statements 6110 -> 5945.",
+  "families": [
+    "m2c_and_chain_comma_calls_nested_tests"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>\\([^;{}\\n]*?\\)) && \\((?P<s1>[^;{}\\n]*?[^;{}\\n!<>=]=[^;{}\\n=][^;{}\\n]*?), (?P<t1>\\([^(),;{}\\n]*\\))\\)(?P<z1>(?: && \\([^(),;{}\\n]*\\))?) && \\((?P<s2>[^;{}\\n]*?[^;{}\\n!<>=]=[^;{}\\n=][^;{}\\n]*?), (?P<t2>\\([^(),;{}\\n]*\\))\\)(?P<z2>(?: && \\([^(),;{}\\n]*\\))?) && \\((?P<s3>[^;{}\\n]*?[^;{}\\n!<>=]=[^;{}\\n=][^;{}\\n]*?), (?P<t3>\\([^(),;{}\\n]*\\))\\)(?P<z3>(?: && \\([^(),;{}\\n]*\\))?)\\) \\{\\n(?P<b>@BODY@)\\}(?!\\s*else\\b)",
+      "substitute": [
+        {
+          "group": "s1",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        },
+        {
+          "group": "s2",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        },
+        {
+          "group": "s3",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        }
+      ],
+      "replace": "{l}if ({a}) {\n{l}    {s1};\n{l}    if ({t1}{z1}) {\n{l}    {s2};\n{l}    if ({t2}{z2}) {\n{l}    {s3};\n{l}    if ({t3}{z3}) {\n{b}}\n}\n}\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>\\([^;{}\\n]*?\\)) && \\((?P<s1>[^;{}\\n]*?[^;{}\\n!<>=]=[^;{}\\n=][^;{}\\n]*?), (?P<t1>\\([^(),;{}\\n]*\\))\\)(?P<z1>(?: && \\([^(),;{}\\n]*\\))?) && \\((?P<s2>[^;{}\\n]*?[^;{}\\n!<>=]=[^;{}\\n=][^;{}\\n]*?), (?P<t2>\\([^(),;{}\\n]*\\))\\)(?P<z2>(?: && \\([^(),;{}\\n]*\\))?)\\) \\{\\n(?P<b>@BODY@)\\}(?!\\s*else\\b)",
+      "substitute": [
+        {
+          "group": "s1",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        },
+        {
+          "group": "s2",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        }
+      ],
+      "replace": "{l}if ({a}) {\n{l}    {s1};\n{l}    if ({t1}{z1}) {\n{l}    {s2};\n{l}    if ({t2}{z2}) {\n{b}}\n}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_and_chain_comma_calls_nested_tests"
+  }
+}

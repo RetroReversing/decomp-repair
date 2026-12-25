@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unset_float_result_read_past_statements",
-  "description": "A float result m2c loses because the callee is declared `void`: `f(a); x = 0.0f; if (unset_f0 > K)` written `unset_f0 = f(a); x = 0.0f; if (unset_f0 > K)`, with the prototype returning `f32`. Up to three plain statements may stand between the call and the first statement that reads $f0 (the slot stores IDO moves past the call), or none. unset_float_result_compared_after_call takes only an `if` on the very next line. The last such call of the function and, when it has two, the one before it go into one child: with one prototype left `void` the other's fix hardly shows. Case: a 254-instruction N64 exhaust emitter update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 737 -> 266 on the way from m2c's draft to 0. On the drafts of twelve already matched functions of the same game every one scores better with it alone (1184 -> 63, 225 -> 15, 118 -> 13, 115 -> 10, 5458 -> 4734).",
+  "description": "A float result m2c loses because the callee is declared `void`: `f(a); x = 0.0f; if (unset_f0 > K)` written `unset_f0 = f(a); x = 0.0f; if (unset_f0 > K)`, with the prototype returning `f32`. Up to three plain statements may stand between the call and the first statement that reads $f0 (the slot stores IDO moves past the call), or none. unset_float_result_compared_after_call takes only an `if` on the very next line. The last such call of the function and, when it has two, the one before it go into one child: with one prototype left `void` the other's fix hardly shows. Case: a 254-instruction N64 exhaust emitter update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 737 -> 266 on the way from m2c's draft to 0. On the drafts of twelve already matched functions of the same game every one scores better with it alone (1184 -> 63, 225 -> 15, 118 -> 13, 115 -> 10, 5458 -> 4734). A prototype that already returns `f32` is left as it is, and a later test whose result is already set no longer hides an earlier call. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: with m2c_and_chain_comma_calls_nested_tests 6110 -> 5945.",
   "families": [
     "unset_float_result_read_past_statements"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?)(?=[^;{}\\n]*(?<![\\w.>])(?P<u>unset_fv?0(?:_\\d+)?)\\b)(?![\\s\\S]*?^[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?[^;{}\\n]*\\b(?P=u)\\b)",
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?)(?=[^;{}\\n]*(?<![\\w.>])(?P<u>unset_fv?0(?:_\\d+)?)\\b(?! = ))(?![\\s\\S]*?^[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?[^;{}\\n]*\\b(?P=u)\\b(?! = ))",
       "where": [
         {
           "group_lacks": {
@@ -24,7 +24,7 @@
       "replace": "{i}{u} = {f}({a});\n{mid}"
     },
     {
-      "match": "^(?P<i>[ \\t]*)(?P<f2>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?)(?=[^;{}\\n]*(?<![\\w.>])(?P<u>unset_fv?0(?:_\\d+)?)\\b)(?=[\\s\\S]*^[ \\t]*@SAME:f@\\()",
+      "match": "^(?P<i>[ \\t]*)(?P<f2>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?(?:[ \\t]*[A-Za-z_][^;{}()\\n]*;[ \\t]*\\n)?)(?=[^;{}\\n]*(?<![\\w.>])(?P<u>unset_fv?0(?:_\\d+)?)\\b(?! = ))(?=[\\s\\S]*^[ \\t]*@SAME:f@\\()",
       "where": [
         {
           "group_lacks": {
@@ -37,9 +37,15 @@
     },
     {
       "in": "declarations",
-      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:f@)(?=[ \\t]*\\()",
+      "match": "(?:(?<=\\bvoid )|(?<=\\bf32 ))(?P<t>@SAME:f@)(?=[ \\t]*\\()",
+      "present": true,
       "required": true,
-      "replace": "f32{gap}{decl}"
+      "replace": "{t}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?=[ \\t]+@SAME:f@[ \\t]*\\()",
+      "replace": "f32"
     },
     {
       "in": "declarations",

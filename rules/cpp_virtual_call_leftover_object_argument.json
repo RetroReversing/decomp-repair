@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cpp_virtual_call_leftover_object_argument",
-  "description": "A virtual call to which m2c passes the object once more as a last argument, since the register it was loaded into is still an argument register: `t = p->obj; ((__Virtual_1A0 *) t)->v60(m, t);` as `((__Virtual_1A0 *) p->obj)->v60(m);`. The method is declared to return a word: IDO then reserves $v0 at the call and the next loads go to $v1 and on (m2c_unread_virtual_call_results_void is the other choice). Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, together with cpp_vtable_slot_calls_as_virtual 57 -> 26; the word result alone 541 -> 526.",
+  "description": "A virtual call to which m2c passes the object once more as a last argument, since the register it was loaded into is still an argument register: `t = p->obj; ((__Virtual_1A0 *) t)->v60(m, t);` as `((__Virtual_1A0 *) p->obj)->v60(m);`. The method is declared to return a word: IDO then reserves $v0 at the call and the next loads go to $v1 and on (m2c_unread_virtual_call_results_void is the other choice). Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, together with cpp_vtable_slot_calls_as_virtual 57 -> 26; the word result alone 541 -> 526. The object may be an array's element, `M2C_FIELD(p + (i * 4), M2C_UNK **, K)`.",
   "families": [
     "cpp_virtual_call_leftover_object_argument"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?:\\(u8 \\*\\) )?(?P<load>M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, \\w+\\));[ \\t]*\\n[ \\t]*\\(\\((?P<c>__Virtual_\\w+) \\*\\) (?P=t)\\)->(?P<m>v[0-9A-F]+)\\((?P<a>[^;{}\\n]+), (?P=t)\\);",
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?:\\(u8 \\*\\) )?(?P<load>M2C_FIELD\\(\\w+(?: \\+ \\(\\w+ \\* \\w+\\))?, M2C_UNK \\*\\*, \\w+\\));[ \\t]*\\n[ \\t]*\\(\\((?P<c>__Virtual_\\w+) \\*\\) (?P=t)\\)->(?P<m>v[0-9A-F]+)\\((?P<a>[^;{}\\n]+), (?P=t)\\);",
       "required": true,
       "replace": "{i}(({c} *) {load})->{m}({a});",
       "must_vanish": [

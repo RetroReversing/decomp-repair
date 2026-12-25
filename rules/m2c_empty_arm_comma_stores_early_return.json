@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_empty_arm_comma_stores_early_return",
+  "description": "m2c's empty arm with stores in the condition, `if (C && (S, (T == 0))) { } else { goto L; } } else { L: BODY }` or `} else { BODY }` before the function's last `return r;`, written as the early return it is: `if (C) { S; if (!T) return r; } BODY`. The comma list is a run of stores the source had as statements, and the arm that leaves is a `return`. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 12873 -> 10485 -> 8395, once for each place the function appends a target and returns when the list is full, and 6742 -> 6738.",
+  "families": [
+    "m2c_empty_arm_comma_stores_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+) && \\((?P<s>[^;{}\\n]*[^;{}\\n!<>=]=[^;{}\\n=]*), \\(\\((?P<t>[^()\\n]+)\\) == 0\\)\\)\\) \\{\\s*\\} else \\{\\s*goto (?P<g>@IDENT@);\\s*\\}\\n(?P<e>[ \\t]*)\\} else \\{\\n(?P=g):[ \\t]*\\n(?P<b>@BODY@)\\}\\n(?=[\\s}]*return (?P<r>@IDENT@);\\n\\})",
+      "replace": "{l}if ({c}) {\n{l}    {s};\n{l}    if (!({t})) {\n{l}        return {r};\n{l}    }\n{l}}\n{e}}\n{b}",
+      "substitute": [
+        {
+          "group": "s",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+) && \\((?P<s>[^;{}\\n]*[^;{}\\n!<>=]=[^;{}\\n=]*), \\(\\((?P<t>[^()\\n]+)\\) == 0\\)\\)\\) \\{\\s*\\} else \\{\\n(?P<b>@BODY@)\\}\\n(?=[\\s}]*return (?P<r>@IDENT@);\\n\\})",
+      "replace": "{l}if ({c}) {\n{l}    {s};\n{l}    if (!({t})) {\n{l}        return {r};\n{l}    }\n{l}}\n{b}",
+      "substitute": [
+        {
+          "group": "s",
+          "match": ", (?=\\*?\\w+ \\+?= |\\*\\([^()]*\\) \\+?= |(?:M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\(|[a-z]\\w*\\()[^=]*$|M2C_FIELD\\(\\w+, \\w+ \\(\\*\\*\\)\\()",
+          "replace": ";\n{l}    ",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_empty_arm_comma_stores_early_return"
+  }
+}
