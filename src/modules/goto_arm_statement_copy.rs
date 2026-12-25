@@ -9,6 +9,8 @@
 //!
 //! The label must stand alone at the head of the last arm of an `if (C) { ... } else { L: S }`, S a single
 //! expression statement, and be the target of exactly one `goto L;`, itself the whole of its arm.
+//! S may set a local of the labelled arm's own block (per-arm splits make those); the copy then sets what the
+//! goto's sibling arm sets last.
 //! Children: the goto replaced by S and the label dropped; that and the labelled `if` inverted (`!C`, arms swapped).
 use super::csource::blank;
 use super::integer_repair_support::{edit, view};
@@ -52,6 +54,37 @@ fn open_of(clean: &[char], close_at: usize) -> Option<usize> {
     None
 }
 
+/// The statement as it can stand at `at`: itself, or, when the local it sets is declared only in blocks that do not
+/// reach `at`, setting what the other arm of the `if` whose `else` starts before `at` sets last.
+fn in_scope(clean: &[char], statement: &str, at: usize, opening: usize) -> Option<String> {
+    let Some((left, right)) = statement.split_once('=') else { return Some(statement.to_string()) };
+    let local = left.trim();
+    if local.is_empty() || !local.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()) || right.starts_with('=') {
+        return Some(statement.to_string());
+    }
+    let declaration = re(&format!(r"(?<=[;{{}}])\s*(?!return\b|goto\b)[A-Za-z_]\w*[\s*]+{local}\s*(?:\[[^\]]*\]\s*)?[;=]"));
+    let found = finditer(&declaration, clean, opening, clean.len());
+    let reaches = |m: &Vec<Option<usize>>| {
+        let from = m[0].unwrap();
+        let Some(block) = open_of(clean, from) else { return true };
+        block < at && close(clean, block, '{', '}').is_none_or(|end| at < end)
+    };
+    if found.is_empty() || found.iter().any(reaches) {
+        return Some(statement.to_string());
+    }
+    if finditer(&re(&format!(r"\b{local}\b")), &cs(right), 0, right.chars().count()).len() > 0 {
+        return None;
+    }
+    // `if (C) { ...; W = k; } else { goto L; }`, `at` being the goto's `{`.
+    let before: String = clean[opening..at].iter().collect();
+    let arm = before.trim_end().strip_suffix("else")?.trim_end().strip_suffix('}')?.trim_end();
+    let last = arm.strip_suffix(';')?.rsplit([';', '{', '}']).next()?;
+    let (other, value) = last.split_once('=')?;
+    let other = other.trim();
+    let plain = !other.is_empty() && other.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()) && !value.starts_with('=');
+    plain.then(|| format!("{other} ={right}"))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -86,7 +119,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let goto_text = text(&part.source[g_start..g_end]);
         let goto_at = goto_text.find("goto").unwrap();
         let goto_stop = goto_text.find(';').unwrap() + 1;
-        let replaced = format!("{}{}{}", &goto_text[..goto_at], statement.trim(), &goto_text[goto_stop..]);
+        let Some(statement) = in_scope(clean, statement.trim(), g_start, part.opening) else { continue };
+        let replaced = format!("{}{}{}", &goto_text[..goto_at], statement, &goto_text[goto_stop..]);
         let base: Vec<Edit> = vec![(g_start, g_end, cs(&replaced)), (label_at, label_end, vec![])];
         let first = edit(source, &base);
         if first != source && seen.insert(first.clone()) {
@@ -149,6 +183,13 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0], "void f(void) {\n    if (a & 1) {\n        if (n != 0) {\n            n -= 1;\n        } else {\n            n = 1;\n        }\n    } else if (a & 2) {\n        if (n != 0) {\n            n = 0;\n        } else {\n            n = 1;\n        }\n    }\n}\n");
         assert_eq!(out[1], "void f(void) {\n    if (a & 1) {\n        if (n != 0) {\n            n -= 1;\n        } else {\n            n = 1;\n        }\n    } else if (a & 2) {\n        if (n == 0) {\n            n = 1;\n        } else {\n            n = 0;\n        }\n    }\n}\n");
+    }
+
+    #[test]
+    fn a_local_of_the_labelled_arm_becomes_the_other_arms() {
+        let source = "void f(void) {\n    int v;\n    if (p) {\n        if (a) { v = 3; } else { goto L; }\n        g = v;\n    } else {\n        char w;\n        if (a) { w = 3; } else {\nL:\n            w = d;\n        }\n        g = w;\n    }\n}\n";
+        let out = texts(source);
+        assert!(out[0].contains("if (a) { v = 3; } else { v = d; }"), "{}", out[0]);
     }
 
     #[test]
