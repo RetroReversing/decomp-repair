@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "assigned_pointer_source_read_again",
+  "description": "A pointer copied into a shared local and then tested and passed to the first call of the condition, `node = w->a[i]; if (node != NULL) { if (0.01f < f(node) && g(.., node, ..))`, written with the source in the test and in that first call, `node = w->a[i]; if (w->a[i] != NULL) { if (0.01f < f(w->a[i]) && g(.., node, ..))`: the later call keeps the local. The target reads the pointer again (`lw $a0; addiu $a0; ...; sw $a0, 0xD4($sp)` where the local's own register gives `move $a0, $a3`). Also the assignment moved above the test that reads the source (`if (w->a[i] != NULL) { node = w->a[i];` to `node = w->a[i]; if (w->a[i] != NULL) {`). Case: a 1351-instruction N64 HUD target drawer (IDO 7.1 -O2), 470 -> 0.",
+  "families": [
+    "assigned_pointer_source_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<a>(?P<ws>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[A-Za-z_]\\w*->[\\w.\\[\\]]+(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*if \\()(?P=v)(?P<b> != NULL\\) \\{\\n[ \\t]*if \\([^;{}()&|]+ (?:<|>|<=|>=) @IDENT@\\()(?P=v)(?P<c>\\))(?=[^;{}]*\\b(?P=v)\\b)",
+      "replace": "{a}{e}{b}{e}{c}"
+    },
+    {
+      "match": "^(?P<ws>[ \\t]*)if \\((?P<e>[A-Za-z_]\\w*->[\\w.\\[\\]]+(?:->[\\w.\\[\\]]+)?) != NULL\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P=e);\\n",
+      "replace": "{ws}{v} = {e};\n{ws}if ({e} != NULL) {{\n"
+    }
+  ],
+  "children": {
+    "all": "assigned_pointer_source_read_again"
+  }
+}
