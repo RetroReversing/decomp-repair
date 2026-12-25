@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "float_argument_u16_as_masked_word",
+  "description": "A float scaled and converted to an unsigned halfword, `(u16) (angle * (65536.0f / 360.0f))`, where the target only truncates and masks (`trunc.w.s; andi 0xFFFF`): GCC 2.x gives `(u16)` of a float the unsigned conversion (a compare with 2^31 and two truncations), so the source converted to a signed word and masked it, `(s32) (angle * K) & 0xFFFF`. The expression must hold a float literal. A 889-instruction N64 event dispatcher with ten such arguments (KMC GCC 2.7.2 -O2 -g): 25486 -> 0.",
+  "families": [
+    "float_argument_u16_as_masked_word",
+    "float_argument_u16_as_masked_word_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "andi",
+          "arg2": "0xFFFF"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(u16\\) \\((?P<e>[^()\\n;]*\\([^()\\n;]*[0-9]\\.[0-9]*f[^()\\n;]*\\))\\)",
+      "replace": "((s32) ({e}) & 0xFFFF)"
+    },
+    {
+      "match": "\\(u16\\) \\((?P<e>[^()\\n;]*[0-9]\\.[0-9]*f[^()\\n;]*)\\)",
+      "replace": "((s32) ({e}) & 0xFFFF)"
+    }
+  ],
+  "children": {
+    "all": "float_argument_u16_as_masked_word",
+    "each": {
+      "family": "float_argument_u16_as_masked_word_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

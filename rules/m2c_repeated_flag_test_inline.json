@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_repeated_flag_test_inline",
-  "description": "A mask test GCC computed in a delay slot and again at the end of the previous `if`, which m2c keeps as a local set on both paths, `v = x & K; if (c) { ..; v = x & K; } if (v == 0)`, written as the test it is, `if (!(x & K))` (the arm does not assign `x` or `v` elsewhere and has no blocks of its own). Case: a 315-instruction N64 rigid-body step (KMC GCC 2.7.2 -O2 -g), the last of three per-axis flag tests.",
+  "description": "A mask test GCC computed in a delay slot and again at the end of the previous `if`, which m2c keeps as a local set on both paths, `v = x & K; if (c) { ..; v = x & K; } if (v == 0)`, written as the test it is, `if (!(x & K))` Other locals may be set between the arm and the test, and two such tests chained (the second's local set before and at the end of the first's arm) are written together: three flag tests of one mask in a 338-instruction N64 HUD draw. (The arm does not assign `x` or `v` elsewhere and has no blocks of its own). Case: a 315-instruction N64 rigid-body step (KMC GCC 2.7.2 -O2 -g), the last of three per-axis flag tests.",
   "families": [
     "m2c_repeated_flag_test_inline"
   ],
@@ -11,7 +11,11 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@) & (?P<k>\\w+);[ \\t]*\\n(?P<a>[ \\t]*if \\([^\\n]*\\) \\{[ \\t]*\\n(?:(?!(?:\\b(?P=x)|\\b(?P=v))\\b ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=))|\\bgoto\\b)[^{}])*?)[ \\t]*(?P=v) = (?P=x) & (?P=k);[ \\t]*\\n(?P<c>[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\()(?P=v) == 0\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@) & (?P<k>\\w+);[ \\t]*\\n(?P<a>[ \\t]*if \\([^\\n]*\\) \\{[ \\t]*\\n(?:(?!(?:\\b(?P=x)|\\b(?P=v))\\b ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=))|\\bgoto\\b)[^{}])*?)[ \\t]*(?P=v) = (?P=x) & (?P=k);[ \\t]*\\n(?P<c>[ \\t]*\\}[ \\t]*\\n)[ \\t]*(?P<w>@IDENT@) = (?P=x) & (?P<j>\\w+);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?P=v) == 0(?P<b>\\) \\{[ \\t]*\\n(?:(?!(?:\\b(?P=x)|\\b(?P=v)|\\b(?P=w))\\b ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=))|\\bgoto\\b)[^{}])*?)[ \\t]*(?P=w) = (?P=x) & (?P=j);[ \\t]*\\n(?P<e>[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\()(?P=w) == 0\\)(?![\\s\\S]*\\b(?:(?P=v)|(?P=w))\\b)",
+      "replace": "{a}{c}{i}!({x} & {k}){b}{e}!({x} & {j}))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@) & (?P<k>\\w+);[ \\t]*\\n(?P<a>[ \\t]*if \\([^\\n]*\\) \\{[ \\t]*\\n(?:(?!(?:\\b(?P=x)|\\b(?P=v))\\b ?(?:\\+\\+|--|[-+*/%&|^]?=(?!=))|\\bgoto\\b)[^{}])*?)[ \\t]*(?P=v) = (?P=x) & (?P=k);[ \\t]*\\n(?P<c>[ \\t]*\\}[ \\t]*\\n(?:[ \\t]*(?!(?:(?P=x)|(?P=v))\\b)@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?[ \\t]*if \\()(?P=v) == 0\\)(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": "{a}{c}!({x} & {k}))"
     }
   ],
