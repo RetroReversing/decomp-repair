@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "cursor_temporaries_as_block_locals",
+  "description": "Function-level pointer temporaries that each take a post-incremented cursor and are only written through in the statements right after (`T *g; .. g = p++; g->w0 = A; g->w1 = B;`, a display-list macro as m2c expands it), every one written as the macro's own block with a local of its own (`{ T *_g = p++; _g->w0 = A; _g->w1 = B; }`) and its function-level declaration dropped. IDO -O1 flushes the pending post-increments of the statement before at the block's entry and emits a `register` local's pending `move` there, and the block locals take the frame slots in order. All temporaries in one child: one alone is worse (the slots swap). A temporary the function uses anywhere else makes no child (`must_vanish`). IDO 5.3 -g3 -O1, a 275-instruction N64 texture-rectangle builder with two such temporaries: 740 -> 0 (the first alone: 864).",
+  "families": [
+    "cursor_temporaries_as_block_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<p>@IDENT@)\\+\\+;[ \\t]*\\n(?P<uses>[ \\t]*(?P=g)->[^;{}\\n]*;[ \\t]*\\n(?:[ \\t]*(?P=g)->[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=g)->[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?P=g)->[^;{}\\n]*;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>\\w+ \\*)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "uses",
+          "match": "(?m)^(?P<in>[ \\t]*){g}->",
+          "replace": "    {in}_g->"
+        }
+      ],
+      "drop_unused": [
+        "g"
+      ],
+      "must_vanish": [
+        "g"
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:t}_g = {p}++;\n{uses}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "cursor_temporaries_as_block_locals"
+  }
+}
