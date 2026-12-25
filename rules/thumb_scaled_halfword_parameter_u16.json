@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_scaled_halfword_parameter_u16",
+  "description": "A word parameter scaled through m2c's shift pair `(((u32) x << 0x10) >> K)`, K below 16, where the target shifts the argument register up in place (`lsls r2, r2, #0x10`) and later right by less (`lsrs r2, r2, #0x0B`): the parameter is a `u16` and the expression is `x << (16 - K)`. Offered only when that expression is the parameter's one use in the body, so the value is the same. The counterpart of thumb_shifted_word_parameter_u16 for a net left shift, and for a parameter of any name. Case: a GBA text blit (agbcc -O2), a row number scaled by 32: 80 -> 0.",
+  "families": [
+    "thumb_scaled_halfword_parameter_u16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "^(?P<pre>[\\s\\S]*?)\\(\\(\\(u32\\)[ \\t]*(?P<x>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*>>[ \\t]*(?P<k>[0-9]+)\\)(?P<after>[\\s\\S]*)",
+      "required": true,
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{x}"
+          }
+        },
+        {
+          "number_holds": "k < 16"
+        },
+        {
+          "asm_matches": "(?i)^lsls (?P<r>r[0-3]), (?P=r), #0x10\\n[\\s\\S]*?lsrs (?P=r), (?P=r), #0x0*[0-9a-f]$"
+        }
+      ],
+      "replace": "{pre}({x} << {=16 - k}){after}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+@SAME:x@\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "required": true,
+      "replace": "u16 {same:x}"
+    }
+  ],
+  "children": {
+    "all": "thumb_scaled_halfword_parameter_u16"
+  }
+}
