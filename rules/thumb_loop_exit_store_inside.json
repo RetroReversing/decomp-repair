@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_exit_store_inside",
+  "description": "`do { .. } while (v != K); S;` at the end of a function, where the source tested and stored inside the loop: `do { .. if (v == K) { S break; } } while (1);`. The emitted code is the same but for hoists: loop.c counts the test and the store with the loop, so an address whose saving no longer reaches the loop's instruction count waits for the second pass and lands after the others in the preheader (a GBA boss-entrance state machine: 205 -> 0 with agbcc -O2). Left alone when the body has a `continue`, which would skip the test.",
+  "families": [
+    "thumb_loop_exit_store_inside"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*!=[ \\t]*(?P<k>\\w+)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>(?!return\\b)[^;{}\\n]+;)(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bcontinue\\b"
+          }
+        }
+      ],
+      "replace": "{lead}    if ({v} == {k}) {\n{lead}        {s}\n{lead}        break;\n{lead}    }\n{lead}} while (1);"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_exit_store_inside"
+  }
+}
