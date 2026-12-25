@@ -2,7 +2,8 @@
 //!
 //! KMC GCC 2.7.2 keeps the copy in the parameter's register. An N64 sound setter: 130 -> 120.
 //! agbcc does too: a local of its own shares the shift temporary's register, a dead parameter does not (a GBA
-//! distance test: 10 -> 0).
+//! distance test: 10 -> 0). On arm the parameter must have the local's type already: a word parameter made narrow is
+//! truncated on entry, which changes its earlier reads and the code before them.
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
@@ -13,7 +14,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "dead_parameter_narrow_copy",
     families: &["dead_parameter_narrow_copy"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "arch"],
     order: 197,
     lanes: &["draft", "beam", "local"],
     archs: &["mips", "arm"],
@@ -23,7 +24,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "dead_parameter_narrow_copy";
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+pub fn variants(source: &[char], name: &[char], arch: &str) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let end = part.end.min(part.clean.len());
     let clean = &part.clean;
@@ -37,11 +38,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let word = re(&format!(r"(?<![\w.>]){local}\b"));
         let uses: Vec<_> = word.find_all(body).into_iter().filter(|u| u[0].unwrap() >= d[1].unwrap()).collect();
         let Some(first) = uses.first().and_then(|u| u[0]) else { continue };
-        for piece in re(r"(?:s32|u32|s16|u16|s8|u8|int) ([A-Za-z_]\w*)\s*(?=[,)])").find_all(&cs(&list)) {
+        for piece in re(r"(s32|u32|s16|u16|s8|u8|int) ([A-Za-z_]\w*)\s*(?=[,)])").find_all(&cs(&list)) {
             let chars = cs(&list);
-            let parameter: String = chars[piece[2].unwrap()..piece[3].unwrap()].iter().collect();
+            let parameter: String = chars[piece[4].unwrap()..piece[5].unwrap()].iter().collect();
+            if arch == "arm" && chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) {
+                continue;
+            }
             let read = re(&format!(r"(?<![\w.>]){parameter}\b"));
-            if !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
+            // through its address the parameter is read where its name is not
+            let addressed = !re(&format!(r"(?<!&)&\s*{parameter}\b")).find_all(&body[..first]).is_empty();
+            if addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
             let mut child = source.to_vec();
@@ -49,7 +55,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 child.splice(part.opening + u[0].unwrap()..part.opening + u[1].unwrap(), parameter.chars());
             }
             child.drain(part.opening + d[0].unwrap()..part.opening + d[1].unwrap());
-            child.splice(open + piece[0].unwrap()..open + piece[2].unwrap(), format!("{kind} ").chars());
+            child.splice(open + piece[0].unwrap()..open + piece[4].unwrap(), format!("{kind} ").chars());
             out.push((cs(FAMILY), child));
         }
     }
@@ -70,7 +76,13 @@ fn in_a_loop_with(body: &[char], at: usize, read: &Regex) -> bool {
             _ => {}
         }
     }
-    open.into_iter().any(|brace| {
+    // a label ahead of `at` that a `goto` past it jumps back to
+    let backward = re(r"(?<![\w.>])goto\s+([A-Za-z_]\w*)\s*;").find_all(&body[at..]).into_iter().any(|m| {
+        let label: String = body[at + m[2].unwrap()..at + m[3].unwrap()].iter().collect();
+        let found = re(&format!(r"(?<!\w){label}\s*:(?!:)")).search(&body[..at], 0).and_then(|l| l[0]);
+        found.is_some_and(|l| !read.find_all(&body[l..at]).is_empty())
+    });
+    backward || open.into_iter().any(|brace| {
         let Some(found) = header.find_all(&body[..brace]).last().and_then(|m| m[0]) else { return false };
         !read.find_all(&body[found..at]).is_empty()
     })
@@ -79,7 +91,7 @@ fn in_a_loop_with(body: &[char], at: usize, read: &Regex) -> bool {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "dead_parameter_narrow_copy.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "dead_parameter_narrow_copy.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &a.get(2).map_or(String::new(), |t| text(t).iter().collect())), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -90,7 +102,7 @@ mod tests {
 
     #[test]
     fn the_parameter_holds_the_copy() {
-        let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"));
+        let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips");
         assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(s32 a, s16 b) {\n\n    g(a + b);\n    b = a;\n    h(b);\n}\n"), "{}", out.len());
     }
 
@@ -100,17 +112,25 @@ mod tests {
         assert!(REPAIR_META.archs.contains(&"arm"));
         let source = "s32 f(s16 *p, u16 a, u16 b) {\n    s32 d;\n    u16 x;\n    u16 y;\n\n    d = p[0] - a;\n    x = (u16) d;\n    d = p[1] - b;\n    y = (u16) d;\n    return (x * x) + (y * y);\n}\n";
         let want = "s32 f(s16 *p, u16 a, u16 b) {\n    s32 d;\n    u16 x;\n\n    d = p[0] - a;\n    x = (u16) d;\n    d = p[1] - b;\n    b = (u16) d;\n    return (x * x) + (b * b);\n}\n";
-        let out = variants(&cs(source), &cs("f"));
+        let out = variants(&cs(source), &cs("f"), "arm");
         assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == want), "{}", out.len());
     }
 
     #[test]
     fn a_parameter_still_read_is_left_alone() {
-        let later = "s32 f(s32 b) {\n    u16 y;\n\n    y = g();\n    return y + b;\n}\n";
-        assert!(variants(&cs(later), &cs("f")).is_empty());
+        let later = "s32 f(u16 b) {\n    u16 y;\n\n    y = g();\n    return y + b;\n}\n";
+        assert!(variants(&cs(later), &cs("f"), "arm").is_empty());
+        let back = "void f(u16 b) {\n    u16 y;\n\nagain:\n    h(b);\n    y = g();\n    if (h(y)) goto again;\n}\n";
+        assert!(variants(&cs(back), &cs("f"), "arm").is_empty());
+        let address = "void f(u16 b) {\n    u16 y;\n\n    p = &b;\n    y = g();\n    h(y, *p);\n}\n";
+        assert!(variants(&cs(address), &cs("f"), "arm").is_empty());
+        // a word parameter would be truncated on entry
+        let word = "s32 f(s32 b) {\n    u16 y;\n\n    h(b);\n    y = g();\n    return y;\n}\n";
+        assert!(variants(&cs(word), &cs("f"), "arm").is_empty());
+        assert!(!variants(&cs(&word.replace("s32 b", "u16 b")), &cs("f"), "arm").is_empty());
         for head in ["for (i = 0; i < n(i); i++) {", "while (g()) {", "do {"] {
-            let looped = format!("void f(s32 b) {{\n    u16 y;\n\n    {head}\n        h(b);\n        y = g();\n        h(y);\n    }}\n}}\n");
-            assert!(variants(&cs(&looped), &cs("f")).is_empty(), "{head}");
+            let looped = format!("void f(u16 b) {{\n    u16 y;\n\n    {head}\n        h(b);\n        y = g();\n        h(y);\n    }}\n}}\n");
+            assert!(variants(&cs(&looped), &cs("f"), "arm").is_empty(), "{head}");
         }
     }
 }
