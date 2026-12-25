@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "copied_tail_call_stack_argument_from_arm_sibling",
+  "description": "A four-argument call that stands in the same block as an earlier call of the same function passing five, the fifth an integer literal (`a = f(X, &n, v, v, 1); .. b = f(Y, &n, w, w);`), given that literal as its fifth argument: `b = f(Y, &n, w, w, 1);`. Where every arm of an if/else ends in the same call, jump2 joins the `jal`s and each arm keeps its own `sw $t, 0x10($sp)`; m2c reads the shared call after the arms and cannot see a stack store made before the jump, so the call it writes is one argument short, while the arm's own earlier call of the callee still has it. The step for the copy of that tail in each arm, as cross_jump_tail_copy leaves it: the nearest earlier five-argument call must be in a block still open at the site with no label between, so a merged tail after the arms is left alone (there the argument alone was worse, 8621 -> 8746). arm_call_stack_argument_share wants the two calls in the two arms of one if/else with the same leading arguments, stack_argument_tail only adds zeros. Gated on a store to `0x10($sp)` in the target. All such calls in one child. Case: a 258-instruction N64 texture text drawer, three arms that each look an asset up twice (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): after cross_jump_tail_copy twice (8621 -> 7971 -> 7871), this step 7871 -> 6515.",
+  "families": [
+    "copied_tail_call_stack_argument_from_arm_sibling"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<args>(?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*))\\)",
+      "nearest": "(?<![\\w.>]){f}\\((?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?:[^,;(){}]+|[^,;(){}]*\\([^;(){}]*\\)[^,;(){}]*), (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({args}, {k})"
+    }
+  ],
+  "children": {
+    "all": "copied_tail_call_stack_argument_from_arm_sibling"
+  }
+}
