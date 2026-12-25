@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_frame_record_pointer_before_do",
+  "description": "A loop that hands a local record to a callee and tests a narrow member and then a word of it, `for (i = 0; i < N; i++) { if (f(i, &e) != 0 && (e.flags & m) == m && e.id == k) .. }`, with the record's address in a pointer set once behind the loop's guard and the word still read from the record: `i = 0; if (i < N) { p = &e; p++; p--; do { if (f(i, p) != 0 && (p->flags & m) == m && e.id == k) ..; i++; } while (i < N); }`. The target reads the word as `ldr r3, [sp]` and the byte through the saved register (`mov r6, sp; ldrb r3, [r6, #27]`). GCC 2.96 makes a frame word's address in a register first, and cse then takes the one `&e` left, so ours reads `[r4]`; GCC 3.0 addresses it from the frame at once. A pointer set outside the loop is unknown to cse inside it. thumb_loop_frame_address_known_to_registers makes the same loop but leaves the byte read on the record, right when nothing but the call needs the address (5 with -fgcse, 230 without, here). The step up and down is that rule's lever: it leaves a REG_EQUAL note, by which local-alloc halves the pointer's priority as GCC 3.0 does. A lever for judging 3.0 code under 2.96, not the original's C: the plain `for` is exact under GCC 3.0 -O2. Case: a 42-instruction search over saved records (camelot-gcc -O1 -freorder-blocks -fschedule-insns2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 65 -> 0, 30 without the step up and down, 5 with -fgcse added.",
+  "families": [
+    "thumb_loop_frame_record_pointer_before_do"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "mov",
+        "add"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[^;{}=]+);[ \\t]*(?P<cond>[^;{}]+?)[ \\t]*;[ \\t]*(?:(?P=v)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=v))[ \\t]*\\)\\s*\\{(?P<a>[^;{}&]*[(,][ \\t]*)&(?P<e>@IDENT@)(?P<b>[ \\t]*[,)][^;{}]*?)\\b(?P=e)\\.(?P<m>@IDENT@)(?P<c>(?=[^;{}]*\\b(?P=e)\\.)@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?P<record>\\w+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&{e}\\b"
+          }
+        },
+        {
+          "asm_matches": "^mov (?P<at>r\\d+), sp$(?=[\\s\\S]*^ldrb r\\d+, \\[(?P=at), #)(?=[\\s\\S]*^ldr r\\d+, \\[sp)"
+        }
+      ],
+      "declare": "{type_of:record} *__frame_{e};",
+      "replace": "{lead}{v} = {k:strip};\n{lead}if ({cond}) {\n{lead}    __frame_{e} = &{e};\n{lead}    __frame_{e}++;\n{lead}    __frame_{e}--;\n{lead}    do {{a}__frame_{e}{b}__frame_{e}->{m}{c}{lead}{v}++;\n{lead}    } while ({cond});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_frame_record_pointer_before_do"
+  }
+}
