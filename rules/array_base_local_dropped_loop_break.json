@@ -8,27 +8,10 @@
   "mips"
  ],
  "order": 100,
- "description": "A local holding a global array's base is dropped (the array indexed at every site) and a counted for over a local bound becomes while (1) with a break, so the bound keeps a saved register. SN GCC 2.8.1 -O2; reported 1937 -> 1237.",
+ "description": "A local holding a global array's base (`items = D_X;`) is dropped, the array indexed at every site, and the counted `for (i = 0; i < n; i++)` that indexes it becomes `i = 0; while (1) { if (i >= n) break; ...; i++; }`. The local held a saved register that the loop's bound needs, and the loop is not rotated. SN GCC 2.8.1 -O2, an N64 bowling game's menu setup: 1937 -> 877.",
  "sites": [
   {
-   "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<g>D_[0-9A-F]{8})[ \\t]*;[ \\t]*\\n",
-   "replace": "",
-   "substitute": [
-    {
-     "region": "after",
-     "match": "(?<![\\w.>]){p}\\b",
-     "replace": "{g}"
-    }
-   ],
-   "must_vanish": [
-    "p"
-   ],
-   "drop_unused": [
-    "p"
-   ]
-  },
-  {
-   "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>@IDENT@)[ \\t]*;[ \\t]*(?P=i)\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\}",
+   "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<g>D_[0-9A-F]{8});[ \\t]*\\n(?P<gap>[^{}]*?)^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>@IDENT@); (?P=i)\\+\\+\\) \\{(?P<body>@BODY@)\\}",
    "where": [
     {
      "group_lacks": {
@@ -37,7 +20,32 @@
      }
     }
    ],
-   "replace": "{lead}{i} = 0;\n{lead}while (1) {\n{lead}    if ({i} >= {n}) {\n{lead}        break;\n{lead}    }{body}    {i}++;\n{lead}}"
+   "substitute": [
+    {
+     "group": "body",
+     "match": "(?<![\\w.>]){p}\\b",
+     "replace": "{g}"
+    },
+    {
+     "group": "gap",
+     "match": "(?<![\\w.>]){p}\\b",
+     "replace": "{g}",
+     "optional": true
+    },
+    {
+     "region": "after",
+     "match": "(?<![\\w.>]){p}\\b",
+     "replace": "{g}",
+     "optional": true
+    }
+   ],
+   "must_vanish": [
+    "p"
+   ],
+   "drop_unused": [
+    "p"
+   ],
+   "replace": "{gap}{lead}{i} = 0;\n{lead}while (1) {\n{lead}    if ({i} >= {n}) {\n{lead}        break;\n{lead}    }{body}    {i}++;\n{lead}}"
   }
  ],
  "children": {
