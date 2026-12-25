@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "id": "adjacent_global_stores_as_base_record_members",
+ "families": [
+  "adjacent_global_stores_as_base_record_members"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "Two stores to adjacent word globals named by their addresses, `D_80083B8C = 1; D_80083B90 = 1;`, where the target forms one other symbol's address and stores both through it (`addiu $v0, $v0, %lo(obj); sw $v1, 0x9C($v0); sw $v1, 0xA0($v0)`): the two are members of the record at that symbol, written `D_80083AF0.f9C = 1; D_80083AF0.fA0 = 1;` with `extern struct { char pad[0x9C]; s32 f9C; s32 fA0; } D_80083AF0;` added (the record is named by its address, read from the listing's words, so a declaration the file has under another name is left alone). Separate symbols are each addressed with their own `lui`; a cast at base + offset still is (800 either way on the case). When a search has left the two stores as dead code after the block's last `return`, behind a call, they are written before that call, where the target stores them (its delay slot). Case: a 62-instruction N64 menu event handler (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64): 800 -> 0 from the stores before the call, 560 -> 0 from the dead ones.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@@PARENS@;)[ \\t]*\\n(?P<ret>[ \\t]*return[^;{}]*;)[ \\t]*\\n[ \\t]*(?P<s1>D_[0-9A-F]{8}) = (?P<v1>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<s2>D_[0-9A-F]{8}) = (?P<v2>[^;{}=]+);(?=\\s*\\})",
+   "where": [
+    {
+     "declared_as": {
+      "group": "s1",
+      "type": "(?P<ty>s32|u32|int|unsigned int)"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\((?P<base>\\w+)\\)\\n(?:.*\\n)?(?:.*\\n)?sw \\$\\w+, 0x(?P<k1>[0-9A-F]+)\\((?P=r)\\)\\n(?:.*\\n)?sw \\$\\w+, 0x(?P<k2>[0-9A-F]+)\\((?P=r)\\)$"
+    },
+    {
+     "number_holds": "address(s1) - address(base) == hex(k1) && address(s2) - address(base) == hex(k2) && hex(k2) == hex(k1) + 4 && hex(k1) > 0"
+    }
+   ],
+   "declare_above": "extern struct { char pad[0x{asm:k1}]; {type_of:ty} f{asm:k1}; {type_of:ty} f{asm:k2}; } D_{=address(base):08X};",
+   "replace": "{lead}D_{=address(base):08X}.f{asm:k1} = {v1:strip};\n{lead}D_{=address(base):08X}.f{asm:k2} = {v2:strip};\n{lead}{call}\n{ret}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<s1>D_[0-9A-F]{8}) = (?P<v1>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<s2>D_[0-9A-F]{8}) = (?P<v2>[^;{}=]+);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "s1",
+      "type": "(?P<ty>s32|u32|int|unsigned int)"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\((?P<base>\\w+)\\)\\n(?:.*\\n)?(?:.*\\n)?sw \\$\\w+, 0x(?P<k1>[0-9A-F]+)\\((?P=r)\\)\\n(?:.*\\n)?sw \\$\\w+, 0x(?P<k2>[0-9A-F]+)\\((?P=r)\\)$"
+    },
+    {
+     "number_holds": "address(s1) - address(base) == hex(k1) && address(s2) - address(base) == hex(k2) && hex(k2) == hex(k1) + 4 && hex(k1) > 0"
+    },
+    {
+     "body_before": {
+      "lacks": "\\breturn\\b[^;{}]*;\\s*\\Z"
+     }
+    }
+   ],
+   "declare_above": "extern struct { char pad[0x{asm:k1}]; {type_of:ty} f{asm:k1}; {type_of:ty} f{asm:k2}; } D_{=address(base):08X};",
+   "replace": "{lead}D_{=address(base):08X}.f{asm:k1} = {v1:strip};\n{lead}D_{=address(base):08X}.f{asm:k2} = {v2:strip};"
+  }
+ ],
+ "children": {
+  "all": "adjacent_global_stores_as_base_record_members"
+ }
+}
