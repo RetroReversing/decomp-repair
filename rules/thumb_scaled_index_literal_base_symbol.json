@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "thumb_scaled_index_literal_base_symbol",
+  "description": "A cursor set to a scaled index plus a fixed address, `p = (u8 *)((v * 3) * 0x2000 + 0x01FF8030);`, with the address taken from a symbol, `extern u8 D_01FF8030[]; p = (u8 *)((v * 3) * 0x2000 + (s32) D_01FF8030);`, where the target's literal pool holds that address. An integer that no immediate can hold is loaded by GCC 2.96's reload pass, which hands out its registers in turn, so the next constant reload loads gets another register (a loop bound in r2 for the target's r3); a symbol's address is loaded in a register of its own and leaves that turn alone. Cartridge, work-RAM and table-minus-one-row addresses (01, 02, 03 and 08 pages) after a product only; I/O and video addresses are left alone. A 51-instruction record search (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 15 -> 5, then 0 with the loop's compare turned round.",
+  "families": [
+    "thumb_scaled_index_literal_base_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<h>\\*[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)?[ \\t]*)\\+[ \\t]*0x(?P<a>0[1238][0-9A-F]{6})(?![0-9A-Za-z])",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr r\\d+, \\S+ @ =0x{a}$"
+        }
+      ],
+      "declare": "extern u8 D_{a}[];",
+      "replace": "{h}+ (s32) D_{a}"
+    }
+  ],
+  "children": {
+    "all": "thumb_scaled_index_literal_base_symbol"
+  }
+}

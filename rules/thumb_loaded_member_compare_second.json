@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_loaded_member_compare_second",
+  "description": "An equality test of a loaded value against a local or parameter, `*(s32 *)p == arg0` or `p->id == arg0`, written with the load second, `arg0 == *(s32 *)p`, where the target compares the kept register with the one it has just loaded (`ldr r3, [r4]; cmp r7, r3`). GCC keeps the operands of `==` in written order on Thumb. A record search loop (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 5 -> 0 after thumb_scaled_index_literal_base_symbol. One child for each test, and one with all of them.",
+  "families": [
+    "thumb_loaded_member_compare_second",
+    "thumb_loaded_member_compare_second_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "(?<=[(&| ])(?<![\\w)\\]] )(?P<l>\\*[ \\t]*\\([ \\t]*(?:[us](?:8|16|32)|@IDENT@[ \\t]*\\*)[ \\t]*\\*?[ \\t]*\\)[ \\t]*(?:@IDENT@|@PARENS@)|@IDENT@[ \\t]*->[ \\t]*@IDENT@)[ \\t]*(?P<op>==|!=)[ \\t]*(?P<v>@IDENT@)(?=[ \\t]*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {
+          "asm_matches": "^\\s*ldr[bh]? (?P<x>r\\d+), \\[[^\\]]*\\]$\\n^\\s*cmp (?!(?P=x),)r\\d+, (?P=x)$"
+        }
+      ],
+      "replace": "{v} {op} {l}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loaded_member_compare_second",
+    "each": {"family": "thumb_loaded_member_compare_second_one", "when_sites_over": 1, "max": 8}
+  }
+}
