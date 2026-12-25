@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_split_arm_decrement_predec_test",
+  "description": "m2c's halfword countdown whose decrement GCC copied into the delay slots of a loop body's two guards, `if (p == 0) { v = n - 1; goto next; } v = n - 1; if (C) { return E; } next: n = v; STEP; if (!(v & 0xFFFF))`, written as the one decrement it was, in the loop's test: `if (p == 0) { goto next; } if (C) { return E; } next: STEP; if (!(--n))`. The arm that returns loses only a value nothing reads; both locals are halfwords, so the mask is the type's. Testing `--n` itself keeps the new count in $v0 with its copy in the counter's register; `n--; if (n == 0)` does not (315). KMC GCC 2.7.2 -mips3 -O2. Case: an 18-instruction N64 scan of a record's pointer slots, 520 -> 0.",
+  "families": [
+    "m2c_split_arm_decrement_predec_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<h1>[ \\t]*if[ \\t]*\\((?:(?!\\bgoto\\b)[^{};\\n])+\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<g>[ \\t]*goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=n)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<h2>[ \\t]*if[ \\t]*\\((?:(?!\\b(?:(?P=v)|(?P=n))\\b)[^{};])+\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return\\b(?:(?!\\b(?:(?P=v)|(?P=n))\\b)[^{};])*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P=l)[ \\t]*:[ \\t]*\\n)[ \\t]*(?P=n)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?P<mid>(?:(?!\\b(?:(?P=v)|(?P=n)|goto|return|break|continue)\\b)[^{}:])*?)(?P<i>^[ \\t]*if[ \\t]*\\([ \\t]*(?:![ \\t]*)?)(?:\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*0x[Ff]{4}[ \\t]*\\)|(?P=v)[ \\t]*&[ \\t]*0x[Ff]{4}(?=[ \\t]*\\))|(?P=v)\\b)(?P<cmp>(?:[ \\t]*[!=]=[ \\t]*0)?[ \\t]*\\))(?![\\s\\S]*(?:\\bgoto[ \\t]+(?P=l)\\b|&[ \\t]*(?P=n)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b|&[ \\t]*{n}\\b"
+          }
+        }
+      ],
+      "replace": "{h1}{g}{h2}{mid}{i}(--{n}){cmp}",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_split_arm_decrement_predec_test"
+  }
+}
