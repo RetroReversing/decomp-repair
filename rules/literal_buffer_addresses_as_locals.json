@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "literal_buffer_addresses_as_locals",
+  "families": [
+    "literal_buffer_addresses_as_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "Buffers at fixed addresses filled in loops, `((u16 *) 0x800D0000)[j + i * 320] = c;`, reached through pointer locals set at the top, `u16 *buf = (u16 *) 0x800D0000;`, every address at once. It is the same program and IDO -O2 folds the address back into each loop (`lui $at; ori $at; addu`), but the locals are live ranges of their own, so uopt numbers the loops' registers in another order (the colour in $t1 between the two stepped pointers, not above both). Case: an N64 routine that paints the border of two frame buffers (ido-5.3 -O2 -mips2), 2700 -> 0 with every instruction right and only registers left; one of the two addresses alone reaches 115.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*0x(?P<a>[89AaBb][0-9A-Fa-f]{7})\\s*\\)\\s*\\[",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "__buf_{t}_{a}[",
+      "declare": "{t} *__buf_{t}_{a} = ({t} *) 0x{a};"
+    }
+  ],
+  "children": {
+    "all": "literal_buffer_addresses_as_locals"
+  }
+}

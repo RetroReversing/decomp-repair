@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_literal_bound_local_dead_remainder",
+  "families": [
+    "ido_literal_bound_local_dead_remainder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A loop to a literal bound, `for (j = 0; j < 320; j++)`, with the bound in a local, `s32 w = 320; ... j < w`, one child a loop. IDO -O2 unrolls four times; when it sees the literal it drops the remainder loop, but a local becomes the constant only after the unrolling, so the target keeps a remainder loop that never runs behind an unconditional branch (`b .L; or $a0, $zero, $zero`, then a one-element loop nothing reaches, which m2c leaves out of its draft). The row's product is then not stepped as a second counter either. Only for a target with such a branch. Case: an N64 routine that paints the border of two frame buffers (ido-5.3 -O2 -mips2), 5335 -> 2700, then 0 with literal_buffer_addresses_as_locals; the bound of the other two loops as well 6655.",
+  "gate": [
+    {
+      "asm_has": [
+        "b"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*for[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*[^;{}\\n]+;[ \\t]*(?P=v)[ \\t]*(?:<|!=)[ \\t]*)(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)(?P<tail>[ \\t]*;[ \\t]*(?:(?P=v)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=v))[ \\t]*\\))(?=\\s*\\{[^{}]*\\}|[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^b \\S+\\n(?:or|addu) \\$\\w+, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{lead}__bound_{k}{tail}",
+      "declare": "s32 __bound_{k} = {k};"
+    }
+  ],
+  "children": {
+    "all": "ido_literal_bound_local_dead_remainder",
+    "each": {
+      "family": "ido_literal_bound_local_dead_remainder",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
