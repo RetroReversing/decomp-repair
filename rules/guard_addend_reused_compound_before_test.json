@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "guard_addend_reused_compound_before_test",
+  "description": "A local or parameter plus a constant compared in an `if` whose block uses the same sum again (`if (y + 0x100 < h) { f(y + 0x100); }`), with nothing reading the variable afterwards: the constant added to the variable itself before the test (`y += 0x100; if (y < h) { f(y); }`). The compiler then keeps the sum in the variable's own register over the test and the block, where the two written sums are a temporary and a second add. The block's sum is the test's own text (`substitute` on the captured names), and the variable is dead after the `if` (`never_read_after`); a block that also reads the bare variable is still offered, and the judge refuses it. KMC GCC 2.7.2 -O2, an 878-instruction N64 display-list builder: 7030 -> 3600 on the way to 0.",
+  "families": [
+    "guard_addend_reused_compound_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))(?P<cmp> (?:<|<=|>|>=|==|!=) [^;{}\\n]+\\) \\{)(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "group_lacks": {
+            "group": "cmp",
+            "word": "{v}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){v} \\+ {k}(?![\\w.])",
+          "replace": "{v}"
+        }
+      ],
+      "replace": "{lead}{v} += {k};\n{lead}if ({v}{cmp}{body}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "guard_addend_reused_compound_before_test"
+    }
+  }
+}
