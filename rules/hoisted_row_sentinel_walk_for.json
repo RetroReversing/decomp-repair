@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "hoisted_row_sentinel_walk_for",
+  "description": "A walk to a zero word along one row of a flat word table, the row a global m2c copied into a temp: `t = G; c = *(s32 *)(T + t * K); if (c != 0) { o = 0; do { f(*(s32 *)(T + o + t * K), *(s32 *)(T + o + G * K)); o += 4; } while (*(s32 *)(T + o + G * K) != 0); }` written as `for (c = 0; ROWS(T)[G].p[c] != 0; c++) { f(ROWS(T)[G].p[c], ..); }`, where ROWS views the table as records of K / 4 words: every read names the global itself, the byte offset is an index, and the guard with its do/while is the `for` whose exit test GCC copies. KMC GCC 2.7.2 -O2, an N64 racing game's menu page: 1290 -> 650 (990 -> 350 when it was reported), and the merged rule narrow_accumulator_widened_cast_args finishes it.",
+  "families": [
+    "hoisted_row_sentinel_walk_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);\\n(?P<mid1>(?:[ \\t]*@IDENT@ = (?:0x[0-9A-Fa-f]+|\\d+);\\n)?)[ \\t]*(?P<c>@IDENT@) = \\*\\((?P<ty>(?:s32|u32|int|unsigned int)) \\*\\)\\s*\\((?P<T>@IDENT@) \\+ \\(?(?P=t) \\* (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)?\\);\\n[ \\t]*if \\((?P=c) != 0\\) \\{\\n(?P<mid2>(?:[ \\t]*@IDENT@ = (?:0x[0-9A-Fa-f]+|\\d+);\\n)?)[ \\t]*(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{(?P<body>@BODY@)\\} while \\(\\*\\((?P=ty) \\*\\)\\s*\\((?P=T) \\+ (?P=o) \\+ (?:\\((?P=g) \\* (?P=k)\\)|(?P=g) \\* (?P=k))\\) != 0\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "o",
+              "t",
+              "g"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "t",
+              "g"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{c}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\({ty} \\*\\)\\s*\\({T} \\+ {o} \\+ (?:\\((?:{t}|{g}) \\* {k}\\)|(?:{t}|{g}) \\* {k})\\)",
+          "replace": "((struct { {ty} p[{k} / 4]; } *) {T})[{g}].p[{c}]"
+        },
+        {
+          "group": "body",
+          "match": "\\n[ \\t]*{o} \\+= 4;(?=\\n)",
+          "replace": ""
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid1}{mid2}{lead}for ({c} = 0; ((struct { {ty} p[{k} / 4]; } *) {T})[{g}].p[{c}] != 0; {c}++) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "hoisted_row_sentinel_walk_for"
+  }
+}
