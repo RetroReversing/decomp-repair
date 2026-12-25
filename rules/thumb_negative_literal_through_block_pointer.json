@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_negative_literal_through_block_pointer",
+  "description": "A store run that begins with a negative constant and later walks a block-local pointer: `*(s32 *)(g + 0x4C) = -1; ...; { u8 *p = g + 0x80; *(s32 *)p = 0; p += 0xC; .. }`. The game had one local for both, `p = (u8 *)-1; *(s32 *)(g + 0x4C) = (s32)p; ... p = g + 0x80;`. A local set twice is coloured after the record pointer, so the record stays in r3 and the constant and the later address share r1; with a literal and a block local every register of the run is rotated. GCC 3.0 Thumb, 235 -> 0 (action-replay GBA).",
+  "families": [
+    "thumb_negative_literal_through_block_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "negs",
+        "rsbs",
+        "neg",
+        "rsb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{\\s*(?P<type>u8|s8|char)\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<address>[^;{}]+);\\s*(?P<store>\\*\\s*\\(\\s*[su](?:8|16|32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*=\\s*[^;{}]+;)(?P<gap>\\s*)(?P=p)\\s*\\+=",
+      "replace": "{ {p} = {address}; {store}{gap}{p} +=",
+      "declare": "{type} *{p};",
+      "required": true
+    },
+    {
+      "match": "(?P<lhs>\\*\\s*\\(\\s*(?:s32|u32|int)\\s*\\*\\s*\\)\\s*(?:\\([^;()]*\\)|@IDENT@))\\s*=\\s*(?P<k>-\\s*(?:0[xX][0-9a-fA-F]+|[1-9][0-9]*))\\s*;",
+      "replace": "{same:p} = ({same:type} *){k}; {lhs} = (s32){same:p};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "thumb_negative_literal_through_block_pointer"
+  }
+}
