@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "scaled_address_store_subscript",
-  "description": "An address stored into a global pointer table through m2c's byte sum on the symbol, `*(&T + (i * 4)) = &X;`. The symbol has m2c's word type, so the C scales the index twice and writes to the wrong entry; the value is an address, so the entry is a word and the index is `i` itself: `((M2C_UNK **) &T)[i] = &X;`. One N64 sound transfer routine (IDO 5.3 -g3 -O1 -mips1): 340 -> 65, and 0 with a comparison's sides exchanged (relational_operand_mirror). Any other word stored the same way (`*(&T + (n * 4)) = a | b;`) is `(&T)[n] = a | b;`, only where the target stores through the symbol's `%lo` with `$at`. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2337 -> 2057.",
+  "description": "An address stored into a global pointer table through m2c's byte sum on the symbol, `*(&T + (i * 4)) = &X;`. The symbol has m2c's word type, so the C scales the index twice and writes to the wrong entry; the value is an address, so the entry is a word and the index is `i` itself: `((M2C_UNK **) &T)[i] = &X;`. One N64 sound transfer routine (IDO 5.3 -g3 -O1 -mips1): 340 -> 65, and 0 with a comparison's sides exchanged (relational_operand_mirror). Any other word stored the same way (`*(&T + (n * 4)) = a | b;`) is `(&T)[n] = a | b;`, only where the target stores through the symbol's `%lo` with `$at`. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2337 -> 2057. A word read the same way, `x = *(&T + (n * 4)) - k;` with `extern s32 T;`, is `(&T)[n]`, only where the target loads through the symbol's `%lo` from a register it added the index to. Case: the last difference of a 60-instruction N64 frame set-up once its packets are macros (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
   "families": [
     "scaled_address_store_subscript"
   ],
@@ -38,6 +38,21 @@
         }
       ],
       "replace": "{lead}(&{w})[{i}] = {v};"
+    },
+    {
+      "match": "\\*\\(&(?P<w>@IDENT@) \\+ \\((?P<i>[^;{}()\\n]+?) \\* 4\\)\\)(?![ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "M2C_UNK|s32|u32"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:[^\\n]*\\n)?lw \\$\\w+, %lo\\({w}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "(&{w})[{i}]"
     }
   ],
   "children": {
