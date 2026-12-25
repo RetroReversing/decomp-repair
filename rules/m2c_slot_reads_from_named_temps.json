@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_slot_reads_from_named_temps",
+  "description": "m2c's stack copies of values it also has a temporary for (`temp_ft4 = temp_fa0 - 24.0f; sp4C = temp_ft4; .. (s32) (sp4C + 2.0f)`), every read of such a slot written as the temporary last stored there and the copies dropped, all slots of the function in one child. IDO -O2 spills a common value of its own accord, one slot may hold several values in turn (a coordinate, then its rounded edge), and a local for the slot is a value of its own that is stored and loaded as written. Only slots set from a sum, a difference or a conversion; there is no child while a slot has another use. m2c_slot_copy_temp_reads goes the other way and keeps the slot's name. Case: a 442-instruction N64 radar panel drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 7189 -> 5928 alone, 5563 -> 4225 on the way from m2c's draft to 0.",
+  "families": [
+    "m2c_slot_reads_from_named_temps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.&])(?P<s>sp[0-9A-F]+)\\b(?! =(?!=))(?![;\\[.])",
+      "nearest": "^[ \\t]*(?P<t>temp_\\w+) = (?:\\((?:s32|f32)\\) [^;\\n]+|\\w+ [-+] [\\w.]+);\\n[^{}]*?^[ \\t]*{s} = (?P=t);",
+      "replace": "{t}"
+    },
+    {
+      "match": "^[ \\t]*(?P<d>sp[0-9A-F]+) = (?P<v>temp_\\w+);[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = (?:\\((?:s32|f32)\\) [^;\\n]+|\\w+ [-+] [\\w.]+);"
+          }
+        }
+      ],
+      "must_vanish": [
+        "d"
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_slot_reads_from_named_temps"
+  }
+}

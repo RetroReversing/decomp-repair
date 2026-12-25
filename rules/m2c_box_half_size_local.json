@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_box_half_size_local",
+  "description": "A float literal both added to and taken from the same centre local (`(a - 24.0f)`, `(a + 24.0f)`) as a local, `f32 __half = 24.0f;`. IDO -O2 loads the constant at each use either way, but the local has a word of the frame, which is what is missing when only stack rows are left. Case: a 442-instruction N64 radar panel drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the three edits that only pay off together, 17 -> 11; the literal in place of the local leaves the finished function at 81.",
+  "families": [
+    "m2c_box_half_size_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>\\((?P<x>@IDENT@) [-+] )(?P<k>\\d+\\.\\d+f)(?=\\))(?=[\\s\\S]*\\((?P=x) - (?P=k)\\))(?=[\\s\\S]*\\((?P=x) \\+ (?P=k)\\))",
+      "declare": "f32 __half = {k};",
+      "replace": "{a}__half"
+    },
+    {
+      "match": "(?P<b>\\(@IDENT@ [-+] )@SAME:k@(?=[) ])",
+      "replace": "{b}__half"
+    }
+  ],
+  "children": {
+    "all": "m2c_box_half_size_local"
+  }
+}

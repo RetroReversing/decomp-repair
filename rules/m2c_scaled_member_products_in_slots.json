@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_member_products_in_slots",
+  "description": "Two sizes and a brightness scaled from one member, `w = 16.0f * p->t; h = 16.0f * p->t; a = 255.0f * p->t;`, which m2c drafts with one name for the shared product: `t = 16.0f * M; u = 255.0f * M; spA = t; spB = t; spC = u;`. Each slot gets its own product and later reads of the last name read its slot, as the target does after the next call. Case: a 442-instruction N64 radar panel drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 7206 -> 5563 on the way from m2c's draft to 0.",
+  "families": [
+    "m2c_scaled_member_products_in_slots"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_f\\w+) = (?P<a>\\d+\\.\\d+f \\* M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));[ \\t]*\\n[ \\t]*(?P<u>temp_f\\w+) = (?P<b>\\d+\\.\\d+f \\* M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));[ \\t]*\\n[ \\t]*(?P<x>sp[0-9A-F]+) = (?P=t);[ \\t]*\\n[ \\t]*(?P<y>sp[0-9A-F]+) = (?P=t);[ \\t]*\\n[ \\t]*(?P<z>sp[0-9A-F]+) = (?P=u);[ \\t]*\\n",
+      "replace": "{l}{x} = {a};\n{l}{y} = {a};\n{l}{z} = {b};\n",
+      "must_vanish": [
+        "t",
+        "u"
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "(?<!f32 )\\b(?P<r>@SAME:u@)\\b(?! = )",
+      "replace": "{same:z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_member_products_in_slots"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "m2c_converted_box_edges_inline",
+  "description": "The converted edges of a box round a centre, as a drawer passes them to its vertex calls: m2c names the centre's floats (`a = (f32) 0x58;`), each edge (`e = a - 24.0f;`), its rounding (`x = (s32) e;`) and the inner edge (`y = (s32) (e + 2.0f);`), and passes the names. Written out in every call, `f((s32) (a - 24.0f), (s32) (a - 24.0f + 2.0f), ..)`, with the centre an integer local set where it is declared, `s32 a = 0x58;`: IDO -O2 shares the sums itself, folds `(f32) 0x58` but converts an integer local at run time (`addiu; mtc1; cvt.s.w`), and later sums of the same constants (`0x58 - n`, `n + 0x58`) read the local too. Case: a 442-instruction N64 radar panel drawer of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), 4225 -> 17 on the way from m2c's draft to 0.",
+  "families": [
+    "m2c_converted_box_edges_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=[(,\\s])(?P<t>temp_\\w+)\\b(?=[,)])",
+      "nearest": "^[ \\t]*(?P<q>temp_f\\w+) = (?P<e>temp_f\\w+ [-+] \\d+\\.\\d+f);\\n[^{}]*?^[ \\t]*{t} = \\(s32\\) (?P=q);",
+      "replace": "(s32) ({e})"
+    },
+    {
+      "match": "(?<=[(,\\s])(?P<w>temp_\\w+)\\b(?=[,)])",
+      "nearest": "^[ \\t]*(?P<x>temp_f\\w+) = (?P<f>temp_f\\w+ [-+] \\d+\\.\\d+f);\\n[^{}]*?^[ \\t]*{w} = \\(s32\\) \\((?P=x)(?P<k> [-+] \\d+\\.\\d+f)\\);",
+      "replace": "(s32) ({f}{k})"
+    },
+    {
+      "match": "^[ \\t]*(?P<a>temp_\\w+) = \\(s32\\) \\(?(?P<b>temp_f\\w+)(?: [-+] \\d+\\.\\d+f)?\\)?;[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{b} = temp_f\\w+ [-+] \\d+\\.\\d+f;"
+          }
+        }
+      ],
+      "must_vanish": [
+        "a"
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<c>temp_f\\w+) = temp_f\\w+ [-+] \\d+\\.\\d+f;[ \\t]*\\n",
+      "must_vanish": [
+        "c"
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)f32 (?P<o>temp_f\\w+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=o) = \\(f32\\) (?P<n>0x[0-9A-Fa-f]+|\\d+);)",
+      "companion": true,
+      "replace": "{l}s32 {o} = {n};\n"
+    },
+    {
+      "match": "^[ \\t]*temp_f\\w+ = \\(f32\\) (?:0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "(?<= = )(?P<m>0x[0-9A-Fa-f]+|\\d+)(?= - temp_\\w+;)",
+      "nearest": "^[ \\t]*(?P<y>temp_f\\w+) = \\(f32\\) {m};",
+      "companion": true,
+      "replace": "{y}"
+    },
+    {
+      "match": "(?<= = )(?P<g>(?:temp_|sp)\\w+) \\+ (?P<h>0x[0-9A-Fa-f]+|\\d+)(?=;)",
+      "nearest": "^[ \\t]*(?P<z>temp_f\\w+) = \\(f32\\) {h};",
+      "companion": true,
+      "replace": "{z} + {g}"
+    }
+  ],
+  "children": {
+    "all": "m2c_converted_box_edges_inline"
+  }
+}
