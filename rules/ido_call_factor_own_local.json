@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_call_factor_own_local",
+  "description": "A call's float result multiplied into an argument, `g(p, K * f(x));`, kept in a local first: `r = f(x); g(p, K * r);`. IDO -O2 multiplies a call's result by the loaded factor with the result first (`mul.s $ft3, $fv0, $ft2`) when the call stands inside the product, and in source order (`mul.s $ft3, $ft2, $fv0`) when the result has a name. Only where the target has a product whose second operand is $fv0. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 10 a product.",
+  "families": [
+    "ido_call_factor_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>(?:[^;{}()\\n]|@PARENS@)*?), (?P<k>M2C_FIELD\\([^;{}()\\n]+\\)|[A-Za-z_][\\w.>\\-]*) \\* (?P<h>@IDENT@)(?P<x>@PARENS@)\\);",
+      "where": [
+        {
+          "asm_matches": "^mul\\.s \\$\\w+, \\$f[tsa]\\d+, \\$fv0$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b__factor_{h}\\b"
+          }
+        }
+      ],
+      "declare": "f32 __factor_{h};",
+      "replace": "{lead}__factor_{h} = {h}{x};\n{lead}{g}({a}, {k} * __factor_{h});"
+    }
+  ],
+  "children": {
+    "all": "ido_call_factor_own_local"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "ido_literal_plus_doubled_call_accumulated",
+  "description": "A random spread added to a constant and passed on, `g(p, 12.0f + (rand() * 2.0f));`, written `r = rand(); v = 12.0f; v += r * 2; g(p, v);`. IDO turns a product with the literal 2.0f into a sum (`add.s $f, $fv0, $fv0`); with the integer 2 it keeps the product (`mul.s`), which the target has, and the running sum puts the constant first (`add.s v, 12.0, product`). Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 1609 -> 984 in this step.",
+  "families": [
+    "ido_literal_plus_doubled_call_accumulated"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>(?:[^;{}()\\n]|@PARENS@)*?), (?P<k>\\d+\\.\\d*f) \\+ \\((?P<h>@IDENT@)\\(\\) \\* (?P<m>2)\\.0f\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^mul\\.s (?P<p>\\$\\w+), \\$fv0, \\$\\w+\\nadd\\.s \\$\\w+, \\$\\w+, (?P=p)$"
+        }
+      ],
+      "declare": "f32 __roll_{h}; f32 __sum_{h};",
+      "replace": "{lead}__roll_{h} = {h}();\n{lead}__sum_{h} = {k};\n{lead}__sum_{h} += __roll_{h} * {m};\n{lead}{g}({a}, __sum_{h});"
+    }
+  ],
+  "children": {
+    "all": "ido_literal_plus_doubled_call_accumulated"
+  }
+}

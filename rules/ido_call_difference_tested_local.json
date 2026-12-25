@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "ido_call_difference_tested_local",
+  "description": "A difference with a call's float result compared with zero, `if (((x - f(..)) <= 0.0f) && ..)`, kept in a local first: `d = x - f(..); if ((d <= 0.0f) && ..)`. IDO turns `x - y <= 0.0f` into `x <= y` and drops the subtraction (`c.le.s x, y`); a named difference is subtracted and compared with zero, as the target does (`sub.s d, x, $fv0; c.le.s d, zero`). Needs the target's `sub.s` right before the comparison. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 349 -> 97 in this step.",
+  "families": [
+    "ido_call_difference_tested_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<o>\\(?)\\((?P<e>[^;{}()&|\\n]*(?:@PARENS@)?) - (?P<h>@IDENT@)(?P<x>@PARENS@)\\) (?P<c><=?|>=?) 0\\.0f\\b",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$\\w+), \\$\\w+, \\$fv0\\nc\\.l[et]\\.s (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))$"
+        }
+      ],
+      "declare": "f32 __less_{h};",
+      "replace": "{lead}__less_{h} = {e} - {h}{x};\n{lead}if ({o}__less_{h} {c} 0.0f"
+    }
+  ],
+  "children": {
+    "all": "ido_call_difference_tested_local"
+  }
+}
