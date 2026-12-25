@@ -45,6 +45,12 @@
 //! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
 //! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
 //! and `{"inside_loop": false}`, a site outside every loop.
+//! Also: the guard `{"set_before_next_read": group}`, `never_read_after` for a site in a loop: the local is assigned
+//! before it is read after the site and on the way round every loop around it (`set_before_next_read`).
+//! Also: the guard `{"body_around": {"has" | "lacks": regex}}`, `body_before` on all of the body but the site itself.
+//! And `"children": {"nested": {"family", "passes"}}`: the `all` child with the rule run on it again, for sites that stand
+//! inside one another's text (`Rule::apply` in `rule_files.rs`); in such a rule a match that is not taken does not hide
+//! the matches that start inside it.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -228,6 +234,12 @@ pub struct Guard {
     pub kept: bool,
     /// `never_read_after`: the local `group` names is not read after the site before it is assigned again.
     pub unread: bool,
+    /// `set_before_next_read`: the same, and round every loop the site stands in (`set_before_next_read`).
+    pub unread_round: bool,
+    /// Not a guard a rule writes: every site of a rule with `children.nested` carries it. It always holds, and a match of
+    /// such a site that is not taken (a guard refused it, or other text was in the way) does not hide the matches that
+    /// start inside it: an outer loop the rule leaves alone still lets it take the loops in it.
+    pub gives_way: bool,
     /// `group_compares`: the integer literal `group` captured is above (`true`) or at least (`false`) the one `others`
     /// names. A rewrite can be equivalent only for some constants: a `while (j != K)` leaving at `j >= N` is a `for`
     /// skipping `K` only when `K >= N`.
@@ -271,12 +283,15 @@ pub struct Guard {
     pub every_call: bool,
 }
 
-/// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
+/// `body_before` (the function's body up to the site), `body_through` (up to the site's end) or `body_around` (all of it
+/// but the site, as when another statement must set the local the site takes for itself): whether a pattern,
 /// with `{group}` for the site's text as in `asm_matches`, is found there.
 #[derive(Clone, Debug)]
 pub struct BodyGuard {
     pub pattern: String,
     pub through: bool,
+    /// `body_around`: all of the body, the site's own text left out.
+    pub around: bool,
     /// `lacks`: the pattern must not be found, and what earlier sites of the rule took is not looked at.
     pub lacks: bool,
 }
@@ -1025,6 +1040,51 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
     set_before_read(clean, opening, end, from, name)
 }
 
+/// `set_before_next_read`: whether, wherever control goes once the site `start..from` has run, the local `name` is
+/// assigned before it is read: in what follows the site, as `never_read_after` asks, and on the way round every loop the
+/// site stands in, from that loop's opening brace up to the site. A loop around the site whose header names the local
+/// refuses (its test or step would read what the site left). A `goto` lands on a label, so the same is asked from every
+/// label of the function on, and a label inside the site refuses. A declaration of the name in a block counts as a
+/// store: from there to the block's end it is another variable. So a
+/// site that is itself a loop starting by setting its counter can be given a counter of its own inside other loops, as
+/// long as every other loop on the same counter starts by setting it too.
+pub fn set_before_next_read(clean: &[char], opening: usize, end: usize, (start, from): (usize, usize), name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    if name.is_empty() || from > end || start > from || opening > start {
+        return false;
+    }
+    let n: String = escape(name).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let looped = re(r"(?:\bdo\s*|\b(?:for|while)\s*\(.*\)\s*)$");
+    let mut open: Vec<usize> = vec![];
+    for at in opening..start {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    for &brace in &open {
+        let first = clean[opening..brace].iter().rposition(|&c| c == '{' || c == '}').map_or(opening, |i| opening + i + 1);
+        let head = cs(clean[first..brace].iter().collect::<String>().trim_end());
+        let Some(found) = looped.search(&head, 0) else { continue };
+        if word.search(&head[found[0].unwrap()..], 0).is_some() || !set_before_read_on(clean, opening, start, brace + 1, name, true) {
+            return false;
+        }
+    }
+    // a `goto` goes to a label: from each one on, the same question, up to the site when the label stands before it (what
+    // follows the site is asked below, whether or not the way passes through it)
+    for label in finditer(&re_m(LABEL), clean, opening, end) {
+        let at = label[1].unwrap();
+        if start <= at && at < from || !set_before_read_on(clean, opening, if at < start { start } else { end }, at, name, true) {
+            return false;
+        }
+    }
+    set_before_read_on(clean, opening, end, from, name, true)
+}
+
 /// `spare_local` in a loop that has not set the local yet: whether no loop around `from` mentions `word` before it, in
 /// its header or its body. The next pass then reaches the site without having read the local, so what the site leaves in
 /// it is never seen there; the reads after the site are `set_before_read`'s.
@@ -1053,9 +1113,19 @@ fn unnamed_before_in_loops(clean: &[char], opening: usize, from: usize, word: &R
 
 /// The straight-line half of `never_read_after`: what follows `from` sets `name` before it reads it.
 fn set_before_read(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    set_before_read_on(clean, opening, end, from, name, false)
+}
+
+/// A label: where a `goto` lands.
+const LABEL: &str = r"^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)";
+
+/// `set_before_read`, and with `wide` what `set_before_next_read` adds: a declaration of the name in a block is another
+/// variable from there on, so it counts as a store, and a `goto` or a label does not refuse, since that guard follows
+/// every label itself.
+fn set_before_read_on(clean: &[char], opening: usize, end: usize, from: usize, name: &[char], wide: bool) -> bool {
     let end = end.min(clean.len());
     let rest = &clean[from..end];
-    if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
+    if !wide && re_m(&format!(r"\bgoto\b|{LABEL}")).search(rest, 0).is_some() {
         return false;
     }
     let n: String = escape(name).iter().collect();
@@ -1083,7 +1153,16 @@ fn set_before_read(clean: &[char], opening: usize, end: usize, from: usize, name
                 // clause runs whatever its test says, when the loop itself starts a statement.
                 let before = strip(&clean[opening..from + a]);
                 let starts = matches!(before.last(), Some(';' | '{' | '}')) || re(r"[;{}]\s*for\s*\($").search(&before[before.len().saturating_sub(40)..], 0).is_some();
-                if store && starts {
+                // a statement right after a label starts one too
+                let starts = starts || wide && (before.last() == Some(&':') || re(r":\s*for\s*\($").search(&before[before.len().saturating_sub(40)..], 0).is_some());
+                // `s32 j;` at the head of a block: what is read from here to the block's end is that local
+                let declared = wide
+                    && matches!(after.first(), Some(';' | '=' | ','))
+                    && after.get(1) != Some(&'=')
+                    && re(r"[;{}]\s*(?!(?:return|goto|case|else|do|sizeof)\b)[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*[\s*]+$").search(&clean[(from + a).saturating_sub(80).max(opening)..from + a], 0).is_some();
+                if declared {
+                    assigned = assigned.or(Some(depth));
+                } else if store && starts {
                     let value = rest[b..].split(|&c| c == ';').next().unwrap_or(&[]);
                     if assigned.is_none() {
                         if super::rx(&[&cs(&format!(r"(?<![\w.]){n}(?!\w)"))], 0).search(value, 0).is_some() {
@@ -1814,7 +1893,18 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         // around them (one unset read as each local it could have been).
         let alternatives = rule.sites.len() == 1 && rule.all_family.is_empty() && rule.cross.is_none();
         let read: &[char] = if site.literals { &code_text } else { &part.clean };
-        for mut hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, read, from, to)) {
+        let gives_way = site.guards.iter().any(|g| g.gives_way);
+        // (in order of their starts: a match taken makes those inside it overlap, so they are passed over as before)
+        let every_start = |from: usize, to: usize| {
+            let text = &read[..to.min(read.len())];
+            let (mut hits, mut at) = (vec![], from);
+            while let Some(hit) = pattern.search_from(text, at, false) {
+                at = hit[0].unwrap() + 1;
+                hits.push(hit);
+            }
+            hits
+        };
+        for mut hit in spans.iter().flat_map(|&(from, to)| if gives_way { every_start(from, to) } else { finditer(pattern, read, from, to) }) {
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
             // Any overlap with an earlier site's span, not only a start inside it: a match that began before a taken
             // span and ran into it put both edits into one child, which no compiler took.
@@ -1849,6 +1939,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let mut captured: Vec<(String, Text)> = vec![];
             let mut types: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
+                if g.gives_way {
+                    return true;
+                }
                 if let Some(wanted) = &g.asm {
                     let Some(wanted) = fill_same(&cs(wanted), SAME_TEXT, &bound, true) else { return false };
                     let filled = fill_asm_slots(&wanted, |n| {
@@ -1906,7 +1999,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
-                    let mut body = slice(&part.clean, part.opening, if near.through { end } else { start }).to_vec();
+                    let mut body = slice(&part.clean, part.opening, if near.around { part.end } else if near.through { end } else { start }).to_vec();
+                    if near.around {
+                        for k in start.max(part.opening)..end.min(part.opening + body.len()) {
+                            if body[k - part.opening] != '\n' {
+                                body[k - part.opening] = ' ';
+                            }
+                        }
+                    }
                     if near.lacks {
                         for &(a, b) in &taken[..earlier] {
                             for k in a.max(part.opening)..b.min(part.opening + body.len()) {
@@ -1972,6 +2072,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     only_assigned(&part, value)
                 } else if g.unread {
                     never_read_after(&part.clean, part.opening, part.end, end, value)
+                } else if g.unread_round {
+                    set_before_next_read(&part.clean, part.opening, part.end, (start, end), value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
                 } else if g.equals_any {

@@ -1718,3 +1718,131 @@ fn a_group_of_whitespace_alone_is_bound_for_later_sites() {
     let source = "void f(void) {\n    a();\n    c();\n}\n";
     assert_eq!(only_child(&rule, source, "").unwrap(), "void f(void) {\n    b();\n    d();\n}\n");
 }
+
+// `set_before_next_read`: `never_read_after` that also goes round the loops the site stands in
+#[test]
+fn set_before_next_read_follows_the_site_round_its_loops() {
+    use decomprepair_engine::modules::rules::set_before_next_read;
+    let chars = |s: &str| s.chars().collect::<Vec<_>>();
+    // the site stands between the two bars
+    let holds = |body: &str| {
+        let start = body.find('|').unwrap();
+        let from = body.rfind('|').unwrap() - 1;
+        set_before_next_read(&chars(&body.replace('|', "")), 0, body.len() - 2, (start, from), &chars("j"))
+    };
+    // outside every loop it is `never_read_after`
+    assert!(holds("{ |for (j = 0; j < 4; j++) { g(j); }| for (j = 0; j < 2; j++) { h(j); } }"));
+    assert!(!holds("{ |for (j = 0; j < 4; j++) { g(j); }| h(j); }"));
+    // in a loop, every other loop on the counter starts by setting it: the earlier one on the way round, the later one after
+    assert!(holds("{ while (1) { for (j = 0; j < 4; j++) { g(j); } |for (j = 0; j < 2; j++) { h(j); }| k(); } }"));
+    assert!(holds("{ while (1) { |for (j = 0; j < 2; j++) { h(j); }| for (j = 0; j < 4; j++) { g(j); } } }"));
+    assert!(holds("{ while (1) { j = 0; while (1) { if (j >= n) { break; } j++; } |for (j = 0; j < 2; j++) { h(j); }| } }"));
+    assert!(holds("{ do { |for (j = 0; j < 2; j++) { h(j); }| } while (x); }"));
+    // a read on the way round, before anything sets it
+    assert!(!holds("{ while (1) { g(j); |for (j = 0; j < 2; j++) { h(j); }| } }"));
+    assert!(!holds("{ while (1) { if (x) { j = 1; } g(j); |for (j = 0; j < 2; j++) { h(j); }| } }"));
+    assert!(!holds("{ while (1) { if (x) for (j = 0; j < 4; j++) { g(j); } g(j); |for (j = 0; j < 2; j++) { h(j); }| } }"));
+    // a read after the site, in the loop or after it
+    assert!(!holds("{ while (1) { |for (j = 0; j < 2; j++) { h(j); }| g(j); } }"));
+    assert!(!holds("{ while (1) { |for (j = 0; j < 2; j++) { h(j); }| if (x) break; j = 1; } g(j); }"));
+    // a loop around the site that tests or steps the counter reads what the site left, in any of the loops around
+    assert!(!holds("{ for (j = 0; j < 4; j++) { |for (j = 0; j < 2; j++) { h(j); }| } }"));
+    assert!(!holds("{ while (j) { while (1) { j = 0; |for (j = 0; j < 2; j++) { h(j); }| } } }"));
+    assert!(!holds("{ do { |for (j = 0; j < 2; j++) { h(j); }| } while (j); }"));
+    // the outer loop's way round and the inner one's are both asked
+    assert!(holds("{ while (1) { for (j = 0; j < 4; j++) { g(j); } while (x) { |for (j = 0; j < 2; j++) { h(j); }| } } }"));
+    assert!(!holds("{ while (1) { g(j); while (x) { j = 0; |for (j = 0; j < 2; j++) { h(j); }| } } }"));
+    // a `goto` lands on a label: from each label on, the counter is set before it is read
+    assert!(holds("{\nagain:\n for (j = 0; j < 4; j++) { g(j); } while (1) { |for (j = 0; j < 2; j++) { h(j); }| if (x) goto again; } }"));
+    assert!(holds("{ while (1) { |for (j = 0; j < 2; j++) { h(j); }| goto out; }\nout:\n k(); }"));
+    assert!(!holds("{\nagain:\n g(j); while (1) { |for (j = 0; j < 2; j++) { h(j); }| if (x) goto again; } }"));
+    assert!(!holds("{ |for (j = 0; j < 2; j++) { h(j); }| j = 0; if (x) goto out; j = 1;\nout:\n g(j); }"));
+    assert!(!holds("{ |for (j = 0; j < 2; j++) {\nin:\n h(j); }| if (x) goto in; }"));
+    // a block's own declaration of the name is another variable up to the block's end
+    assert!(holds("{ |for (j = 0; j < 2; j++) { h(j); }| { s32 j; for (j = 0; j < 4; j++) { g(j); } } }"));
+    assert!(holds("{ while (1) { { s32 j = 0; g(j); } |for (j = 0; j < 2; j++) { h(j); }| } }"));
+    assert!(!holds("{ |for (j = 0; j < 2; j++) { h(j); }| { s32 j; g(j); } g(j); }"));
+    assert!(!holds("{ |for (j = 0; j < 2; j++) { h(j); }| return j; }"));
+}
+
+#[test]
+fn set_before_next_read_is_a_guard_with_a_sentence() {
+    let rule = with_sites(r##"{"match": "^(?P<lead>[ \\t]*)(?P<open>for \\((?P<var>@IDENT@) = [^;\\n]+;[^;\\n]+;[^)\\n]*\\) \\{)(?P<body>@BODY@)\\n(?P=lead)\\}", "where": [{"set_before_next_read": "var"}, {"inside_loop": true}], "replace": "{lead}{\n{lead}s32 {var};\n{lead}{open}{body}\n{lead}}\n{lead}}"}"##);
+    let source = "void f(void) {\n    s32 j;\n    while (a()) {\n        for (j = 0; j < 4; j++) {\n            g(j);\n        }\n        for (j = 0; j < 2; j++) {\n            h(j);\n        }\n        k(j);\n    }\n}\n";
+    // only the first loop: `k(j)` reads what the second left
+    let child = only_child(&rule, source, "").unwrap();
+    assert_eq!(child, source.replace("        for (j = 0; j < 4; j++) {\n            g(j);\n        }\n", "        {\n        s32 j;\n        for (j = 0; j < 4; j++) {\n            g(j);\n        }\n        }\n"));
+    assert!(only_child(&rule, &source.replace("while (a())", "while (j)"), "").is_none());
+    let found = site_sentences(r#"{"where": [{"set_before_next_read": "nobody"}]}"#, "");
+    assert!(found.iter().any(|p| p.contains("\"set_before_next_read\" names a group of the pattern")), "{found:?}");
+    refused(&with_site(r#"{"where": [{"set_before_next_read": "var", "also": 1}]}"#), "unknown guard");
+}
+
+#[test]
+fn head_break_loop_own_counter_takes_loops_inside_loops() {
+    let rule = shipped("head_break_loop_own_counter");
+    let source = "void f(s32 n) {\n    s32 i;\n    s32 j;\n\n    while (a()) {\n        i = 0;\n        while (1) {\n            if (!(i < n)) break;\n            for (j = 0; j < 4; j++) {\n                g(i, j);\n            }\n            i++;\n        }\n        for (j = 0; j < 2; j++) {\n            h(j);\n        }\n        for (i = 0; i < 3; i++) {\n            k(i);\n        }\n    }\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    let all = &got.iter().find(|c| c.0 == "head_break_loop_own_counter").unwrap().1;
+    assert!(all.contains("        {\n        s32 i; i = 0;\n        while (1) {\n            if (!(i < n)) break;\n"), "{all}");
+    assert!(all.contains("        {\n        s32 j; for (j = 0; j < 2; j++) {\n            h(j);\n        }\n        }\n"), "{all}");
+    // a plain `for` whose counter no other statement sets has its own already
+    let alone = "void f(void) {\n    s32 j;\n\n    while (a()) {\n        for (j = 0; j < 4; j++) {\n            g(j);\n        }\n    }\n}\n";
+    assert!(rule.apply(alone, "f", "", "").is_empty());
+    // a plain `for` outside every loop is left to the other families
+    let flat = "void f(void) {\n    s32 j;\n\n    for (j = 0; j < 4; j++) {\n        g(j);\n    }\n    for (j = 0; j < 2; j++) {\n        h(j);\n    }\n}\n";
+    assert!(rule.apply(flat, "f", "", "").is_empty());
+}
+
+// `children.nested`: the rule run again on its own `all` child, for a site inside the text of another
+#[test]
+fn nested_children_hold_the_edits_of_sites_inside_one_another() {
+    let text = |nested: &str| format!(r##"{{"schema": 1, "id": "one_off", "families": ["one_off", "deep"], "sites": [{{"match": "(?<!w)g\\((?P<a>@PARENS@|\\w+)\\)", "replace": "wg({{a}})"}}], "children": {{"all": "one_off"{nested}}}}}"##);
+    let rule = |nested: &str| rf::compile_rule(&json::parse(&text(nested)).unwrap(), "one_off.json").unwrap();
+    let source = "void f(void) {\n    g((g((g(1)))));\n    g(2);\n}\n";
+    let once = "void f(void) {\n    wg((g((g(1)))));\n    wg(2);\n}\n";
+    assert_eq!(rule("").apply(source, "f", "", ""), [("one_off".to_string(), once.to_string())]);
+    let deep = rule(r#", "nested": {"family": "deep", "passes": 6}"#).apply(source, "f", "", "");
+    assert_eq!(deep, [("one_off".to_string(), once.to_string()), ("deep".to_string(), "void f(void) {\n    wg((wg((wg(1)))));\n    wg(2);\n}\n".to_string())]);
+    // no more runs than it says, and no child when the second run adds nothing
+    let two = rule(r#", "nested": {"family": "deep", "passes": 2}"#).apply(source, "f", "", "");
+    assert_eq!(two[1], ("deep".to_string(), "void f(void) {\n    wg((wg((g(1)))));\n    wg(2);\n}\n".to_string()));
+    assert_eq!(rule(r#", "nested": {"family": "deep", "passes": 6}"#).apply("void f(void) {\n    g(2);\n}\n", "f", "", "").len(), 1);
+    // a match the guards refuse does not hide the ones inside it (here the outermost call, which holds a 9)
+    let guarded = |nested: &str| rf::compile_rule(&json::parse(&text(nested).replace(r#""replace":"#, r#""where": [{"group_lacks": {"group": "a", "word": "9"}}], "replace":"#)).unwrap(), "one_off.json").unwrap();
+    let inner = "void f(void) {\n    g((9 + g(1)));\n}\n";
+    assert!(guarded("").apply(inner, "f", "", "").is_empty());
+    assert_eq!(guarded(r#", "nested": {"family": "deep", "passes": 2}"#).apply(inner, "f", "", ""), [("one_off".to_string(), inner.replace("+ g(1)", "+ wg(1)"))]);
+    let sentence = "\"children.nested\" is {\"family\": one of \"families\", \"passes\": 2 to 6}";
+    for wrong in [r#", "nested": {"family": "deep", "passes": 1}"#, r#", "nested": {"family": "deep", "passes": 7}"#, r#", "nested": {"family": "other", "passes": 2}"#, r#", "nested": {"family": "deep"}"#, r#", "nested": true"#] {
+        refused(&json::parse(&text(wrong)).unwrap(), sentence);
+    }
+    refused(&json::parse(&text(r#", "nested": {"family": "deep", "passes": 2}"#).replace(r#""all": "one_off", "#, r#""each": {"family": "one_off"}, "#)).unwrap(), sentence);
+}
+
+#[test]
+fn head_break_loop_own_counter_nested_gives_every_loop_its_counter() {
+    let rule = shipped("head_break_loop_own_counter");
+    let source = "void f(s32 n) {\n    s32 i;\n    s32 j;\n\n    do {\n        i = 0;\n        while (1) {\n            if (!(i < n)) break;\n            for (j = 0; j < 4; j++) {\n                g(i, j);\n            }\n            i++;\n        }\n        for (j = 0; j < 2; j++) {\n            h(j);\n        }\n        for (i = 0; i < 3; i++) {\n            k(i);\n        }\n    } while (a());\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    let deep = &got.iter().find(|c| c.0 == "head_break_loop_own_counter_nested").unwrap().1;
+    assert_eq!(deep.matches("s32 i;").count(), 3, "{deep}");
+    assert_eq!(deep.matches("s32 j;").count(), 3, "{deep}");
+    assert!(deep.contains("            {\n            s32 j; for (j = 0; j < 4; j++) {\n"), "{deep}");
+    // a loop that has its counter is left alone: the child offers nothing more
+    assert!(rule.apply(deep, "f", "", "").is_empty());
+}
+
+// `body_around`: the body without the site
+#[test]
+fn body_around_looks_at_the_body_without_the_site() {
+    let rule = |side: &str| with_sites(&format!(r##"{{"match": "^(?P<lead>[ \\t]*)for \\((?P<var>@IDENT@) = 0;", "where": [{{"body_around": {{"{side}": "(?<![\\w.>]){{var}} = "}}}}], "replace": "{{lead}}for ({{var}} = 1;"}}"##));
+    let shared = "void f(void) {\n    for (i = 0; i < 4; i++) {\n        g(i);\n    }\n    for (j = 0; j < 4; j++) {\n        i = j;\n    }\n}\n";
+    // `i` is set by another statement after its loop, `j` only by its own loop
+    assert_eq!(only_child(&rule("has"), shared, "").unwrap(), shared.replace("for (i = 0;", "for (i = 1;"));
+    assert_eq!(only_child(&rule("lacks"), shared, "").unwrap(), shared.replace("for (j = 0;", "for (j = 1;"));
+    let found = site_sentences(r#"{"where": [{"body_around": {"near": "x"}}]}"#, "");
+    assert!(found.iter().any(|p| p.contains("\"body_around\" is {\"has\": regex} or {\"lacks\": regex}")), "{found:?}");
+    let found = site_sentences(r#"{"where": [{"body_around": {"has": "{nobody}"}}]}"#, "");
+    assert!(!found.is_empty(), "{found:?}");
+}

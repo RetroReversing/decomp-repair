@@ -1,10 +1,11 @@
 {
   "schema": 1,
   "id": "head_break_loop_own_counter",
-  "description": "A loop tested by a `break` at its head (`i = 0; while (1) { if (i >= n) { break; } ... }` or `for (i = 0; ; i++)`) given a counter of its own, in a block around it: `{ s32 i; ... }`. Offered only when the shared counter is not read after the loop before it is set again. The compiler then allocates that loop's counter apart from the other loops' one (an 887-instruction N64 drawing routine, SN GCC 2.8.1 -O2: the two such loops' counters sat in the target's $s4 and $s3, the others in $s0; 470 -> 0 with the rest in place).",
+  "description": "A loop that starts by setting its counter given a counter of its own, in a block around it: `{ s32 i; i = 0; while (1) ... }` (the declaration stands on the loop's own line, so the rule does not take the loop again). The loop is one tested by a `break` at its head (`i = 0; while (1) { if (i >= n) { break; } ... }`, or `if (!(i < n)) break;` as for_loop_test_at_top writes it, or `for (i = 0; ; i++)`), or, inside another loop, any `for (i = K; ...; ...)` whose counter some other statement sets too. Offered only when the counter is assigned before it is read again, after the loop and on the way round the loops it stands in. The compiler then allocates that loop's counter apart from the other loops' one (an 887-instruction N64 drawing routine, SN GCC 2.8.1 -O2: the two such loops' counters sat in the target's $s4 and $s3, the others in $s0; 470 -> 0 with the rest in place. A 712-instruction menu routine of the same compiler with eight loops on `i`, `j`, `k`, most of them nested in its redraw and wait loops: each loop's counter had a register of its own in the target). Loops inside a loop this rule takes get theirs in `head_break_loop_own_counter_nested`, every loop of the function in one child.",
   "families": [
     "head_break_loop_own_counter",
-    "head_break_loop_own_counter_one"
+    "head_break_loop_own_counter_one",
+    "head_break_loop_own_counter_nested"
   ],
   "archs": [
     "mips"
@@ -12,7 +13,7 @@
   "order": 99,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;\\n]+?)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<open>while[ \\t]*\\([ \\t]*1[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*>=[^;{}\\n]+\\)[ \\t]*\\{\\s*break;\\s*\\})(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<open>while[ \\t]*\\([ \\t]*1[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?:(?P=var)[ \\t]*>=[^;{}\\n]+|![ \\t]*\\([ \\t]*(?P=var)[ \\t]*<[^;{}\\n]+\\)[ \\t]*)\\)[ \\t]*(?:\\{\\s*break;\\s*\\}|break;))(?P<body>@BODY@)\\n[ \\t]*\\}",
       "where": [
         {
           "declared_as": {
@@ -21,10 +22,10 @@
           }
         },
         {
-          "never_read_after": "var"
+          "set_before_next_read": "var"
         }
       ],
-      "replace": "{lead}{\n{lead}{type_of:t} {var};\n\n{lead}{var} = {init:strip};\n{lead}{open}{body}\n{lead}}\n{lead}}"
+      "replace": "{lead}{\n{lead}{type_of:t} {var}; {var} = {init:strip};\n{lead}{open}{body}\n{lead}}\n{lead}}"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<open>for[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*=[^;\\n]+;[ \\t]*;[^)\\n]*\\)[ \\t]*\\{)(?P<body>@BODY@)\\n(?P=lead)\\}",
@@ -36,10 +37,33 @@
           }
         },
         {
-          "never_read_after": "var"
+          "set_before_next_read": "var"
         }
       ],
-      "replace": "{lead}{\n{lead}{type_of:t} {var};\n\n{lead}{open}{body}\n{lead}}\n{lead}}"
+      "replace": "{lead}{\n{lead}{type_of:t} {var}; {open}{body}\n{lead}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>for[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*=[^;\\n]+;[^;\\n]+;[^)\\n]*\\)[ \\t]*\\{)(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?P<t>s32|u32|int)"
+          }
+        },
+        {
+          "set_before_next_read": "var"
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "body_around": {
+            "has": "(?<![\\w.>]){var}[ \\t]*=(?!=)"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}{type_of:t} {var}; {open}{body}\n{lead}}\n{lead}}"
     }
   ],
   "children": {
@@ -48,6 +72,10 @@
       "family": "head_break_loop_own_counter_one",
       "when_sites_over": 1,
       "max": 12
+    },
+    "nested": {
+      "family": "head_break_loop_own_counter_nested",
+      "passes": 5
     }
   }
 }
