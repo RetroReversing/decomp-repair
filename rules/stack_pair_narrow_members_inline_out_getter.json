@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "stack_pair_narrow_members_inline_out_getter",
+  "description": "Two narrow members of a frame record (`{s16 x, y}`) stored from two members behind one pointer member, `v.a = o->m->f1; v.b = o->m->f2;`, where the target reloads `o->m` and reads the second member before it stores the first (`lbu v1; lw v0, M(s2); ...; sh v1, A(sp); lbu v0, F2(v0)`): plain member stores keep load, store, load. Through a `static inline` getter with out-parameters, `get(o, &v.a, &v.b)`, the stores go through plain narrow pointers and the second load moves above the first store. A local that carried the first value is read from the record instead. Companion of `stack_pair_loads_first_inline_setter`. Case: an N64 puzzle game (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 60 -> 0 on the reported function.",
+  "families": ["stack_pair_narrow_members_inline_out_getter"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<o>@IDENT@)->(?P<m>@IDENT@)->(?P<f1>@IDENT@);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\.(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=o)->(?P=m)->(?P<f2>@IDENT@);",
+      "where": [
+        {"group_differs": {"group": "a", "from": ["b"]}},
+        {"declared_as": {"group": "o", "type": "(?P<otype>[A-Za-z_]\\w*) \\*"}},
+        {"member_declared_as": {"base": "v", "member": "a", "type": "(?P<ta>s16|u16|s8|u8)"}},
+        {"member_declared_as": {"base": "v", "member": "b", "type": "(?P<tb>s16|u16|s8|u8)"}}
+      ],
+      "replace": "{lead}get_{type_of:otype}_{m}_{f1}_{f2}({o}, &{v}.{a}, &{v}.{b});",
+      "declare_above": "static inline void get_{type_of:otype}_{m}_{f1}_{f2}({type_of:otype} *owner, {type_of:ta} *first, {type_of:tb} *second) { *first = owner->{m}->{f1}; *second = owner->{m}->{f2}; };",
+      "substitute": [
+        {"region": "after", "match": "(?<![\\w.>&]){t}\\b(?![ \\t]*(?:=[^=]|[-+*/%&|^]=|<<=|>>=|\\+\\+|--))", "replace": "{v}.{a}", "optional": true}
+      ],
+      "drop_unused": ["t"],
+      "must_vanish": ["t"]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<o>@IDENT@)->(?P<m>@IDENT@)->(?P<f1>@IDENT@);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=o)->(?P=m)->(?P<f2>@IDENT@);",
+      "where": [
+        {"group_differs": {"group": "a", "from": ["b"]}},
+        {"declared_as": {"group": "o", "type": "(?P<otype>[A-Za-z_]\\w*) \\*"}},
+        {"member_declared_as": {"base": "v", "member": "a", "type": "(?P<ta>s16|u16|s8|u8)"}},
+        {"member_declared_as": {"base": "v", "member": "b", "type": "(?P<tb>s16|u16|s8|u8)"}}
+      ],
+      "replace": "{lead}get_{type_of:otype}_{m}_{f1}_{f2}({o}, &{v}.{a}, &{v}.{b});",
+      "declare_above": "static inline void get_{type_of:otype}_{m}_{f1}_{f2}({type_of:otype} *owner, {type_of:ta} *first, {type_of:tb} *second) { *first = owner->{m}->{f1}; *second = owner->{m}->{f2}; };"
+    }
+  ],
+  "children": {
+    "all": "stack_pair_narrow_members_inline_out_getter"
+  }
+}
