@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_word_cursor_end_test_as_index",
+  "description": "m2c's walk over a word array, `v = arg2; if (n > 0) { L: .. *v ..; end = (n * 4) + arg2; ..; v += 4; if (v != end) { goto L; } }`, written with the index the source had: `i = 0; if (n > 0) { L: .. arg2[i] ..; i++; if (i != n) { goto L; } }`. IDO 5.3 -O2 makes the cursor and the end pointer itself (linear test replacement, for `i != n` but not for `i < n`) and spills the end pointer to a compiler temporary, where a declared one has a home of its own. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 4456 -> 4031.",
+  "families": [
+    "m2c_word_cursor_end_test_as_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>var_\\w+) = (?P<a>arg\\d+);\\n(?=[ \\t]*if \\((?P<n>\\w+) > 0\\) \\{\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[us]32 \\*"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{l}__i = 0;\n",
+      "declare": "s32 __i;",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<e>temp_\\w+) = \\(@SAME:n@ \\* 4\\) \\+ @SAME:a@;[ \\t]*\\n",
+      "required": true,
+      "replace": "",
+      "drop_unused": [
+        "e"
+      ],
+      "must_vanish": [
+        "e"
+      ]
+    },
+    {
+      "match": "^(?P<w>[ \\t]*)@SAME:v@ \\+= 4;\\n(?P<x>[ \\t]*)if \\(@SAME:v@ != @SAME:e@\\) \\{",
+      "required": true,
+      "replace": "{w}__i++;\n{x}if (__i != {same:n}) {"
+    },
+    {
+      "match": "\\*@SAME:v@\\b(?!;)",
+      "replace": "{same:a}[__i]"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_cursor_end_test_as_index"
+  }
+}

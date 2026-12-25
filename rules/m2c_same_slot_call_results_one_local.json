@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_same_slot_call_results_one_local",
+  "description": "Two calls of the same virtual slot with the same signature, whose s32 results m2c keeps in `temp_X` in one arm and `var_Y` in another, written on the one local `var_Y`. The first is a value of its own only because m2c found it dead at the arm's end. IDO -O2 gives each declared local a word of the frame, used or not. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 26 -> 0 together with m2c_part_address_and_slot_in_place, the last step (only the frame size was wrong).",
+  "families": [
+    "m2c_same_slot_call_results_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<t>temp_\\w+)(?P<r> = M2C_FIELD\\([^;\\n]*?, s32 \\(\\*\\*\\)\\((?P<g>[^()\\n]*)\\), (?P<k>\\w+)\\)\\()(?=[\\s\\S]*?\\b(?P<v>var_\\w+) = M2C_FIELD\\([^;\\n]*?, s32 \\(\\*\\*\\)\\((?P=g)\\), (?P=k)\\)\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{v}{r}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\b@SAME:t@\\b(?! = |;)",
+      "replace": "{same:v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_same_slot_call_results_one_local"
+  }
+}

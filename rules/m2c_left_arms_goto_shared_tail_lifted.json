@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_left_arms_goto_shared_tail_lifted",
+  "description": "`if (A) { if (B) { ..; break; } else { goto L; } } else { ..; if (C) { ..; break; } else { L: REST } }`, code two paths share that m2c prints in the second path's else arm with a goto from the first: as both arms leave by break, continue or return, REST is what follows the whole if, `if (A) { if (B) { ..; break; } } else { ..; if (C) { ..; break; } } REST`, and the goto and its label go. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 3196 -> 2576.",
+  "families": [
+    "m2c_left_arms_goto_shared_tail_lifted"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<j>[ \\t]*(?:break|continue|return[^;\\n]*);\\n)(?P<a>[ \\t]*)\\} else \\{\\n[ \\t]*goto (?P<l>block_\\w+);\\n(?P=a)\\}\\n(?P<o>[ \\t]*)\\} else \\{\\n(?P<h>[^{}]*\\{)(?P<b>@BODY@\\n[ \\t]*(?:break|continue|return[^;\\n]*);\\n)(?P<i>[ \\t]*)\\}(?: else|\\n[ \\t]*) ?\\{\\n(?P=l):\\n(?P<r>@BODY@)^(?P=i)\\}\\n(?P=o)\\}\\n(?![\\s\\S]*\\bgoto (?P=l);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {l};"
+          }
+        }
+      ],
+      "replace": "{j}{a}}\n{o}} else {\n{h}{b}{i}}\n{o}}\n{r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_left_arms_goto_shared_tail_lifted"
+  }
+}

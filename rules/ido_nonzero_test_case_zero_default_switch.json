@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_nonzero_test_case_zero_default_switch",
+  "description": "`if (v != 0) { S }` with no else, written as `switch (v) { case 0: break; default: S break; }`. The value's switch has basic blocks of its own, and IDO -O2 (uopt) allocates a whole function differently past a number of blocks: with one or two too few, no value of an outer loop is spilled and the frame is 0x38 bytes smaller. The companion of ido_equal_test_one_case_switch, for a hit part numbered from 0. Case: a 351-instruction N64 hit test over a list of ids (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 2211 -> 231; undoing it in the exact source gives 2106.",
+  "families": [
+    "ido_nonzero_test_case_zero_default_switch",
+    "ido_nonzero_test_case_zero_default_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@) != 0\\) \\{[ \\t]*\\n(?P<b>[^{}]*\\n)(?P=l)\\}[ \\t]*$(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{l}switch ({v}) {\n{l}case 0:\n{l}    break;\n{l}default:\n{b}{l}    break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "ido_nonzero_test_case_zero_default_switch",
+    "each": {
+      "family": "ido_nonzero_test_case_zero_default_switch_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
