@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_arm_updated_position_last_argument_picked",
+  "description": "A word local kept, replaced or stepped by two nested tests (`if (a != 0) { if (a == b) { p = E; } else { p += X; } }`) and then read only by the function's last call (`f(.., p, ..);`), written as a local of its own that a three-way chain picks (`if (a == 0) { n = p; } else if (a == b) { n = E; } else { n = p + (X); } f(.., n, ..);`). Updated in place, the local is one value with the saved register it needs for the earlier call, and the copy to the argument register comes once after the join. Picked into a value that dies at the call, each arm writes the argument register itself (`adds r2, r6, r3`), and with -freorder-blocks the two short arms go behind the epilogue, `mov r2, r8; b CALL; adds r2, r6, #0; b CALL`, which is what the rule asks of the target. Case: a GBA cartridge's 66-instruction scroll bar drawer and its copy, camelot-gcc at -O1 with -O2's passes and -freorder-blocks, exact judge: 440 -> 0 once the position is declared before the end (860 -> 440, statement_slide).",
+  "families": [
+    "thumb_arm_updated_position_last_argument_picked"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*(?:!=[ \\t]*0[ \\t]*)?\\)\\s*\\{\\s*if[ \\t]*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=p)[ \\t]*\\+=[ \\t]*(?P<x>[^;{}=]+);\\s*\\}\\s*\\}\\s*(?P<f>@IDENT@)[ \\t]*\\((?P<pre>(?:(?!\\b(?P=p)\\b)[^;{}])*)(?<=[(,\\s])(?P=p)(?P<post>(?=\\s*[,)])(?:(?!\\b(?P=p)\\b)[^;{}])*)\\)[ \\t]*;(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?!return\\b)\\w+(?:[ \\t]+int)?[ \\t]+{p}[ \\t]*[=;]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|goto)\\b|&[ \\t]*{p}\\b"
+          }
+        },
+        {
+          "asm_matches": "^bx r[0-3]\\n(?:\\w+:\\n)?mov r[0-3], (?:r[89]|sl|r10|fp|r11)\\nb \\w+\\n(?:\\w+:\\n)?(?:adds|mov) r[0-3], r[4-7](?:, #0x0|, #0)?\\nb \\w+"
+        }
+      ],
+      "declare": "{type_of:t} {p}_picked;",
+      "replace": "{lead}if ({a} == 0) {\n{lead}    {p}_picked = {p};\n{lead}} else if ({c:strip}) {\n{lead}    {p}_picked = {e:strip};\n{lead}} else {\n{lead}    {p}_picked = {p} + ({x:strip});\n{lead}}\n{lead}{f}({pre}{p}_picked{post});"
+    }
+  ],
+  "children": {
+    "all": "thumb_arm_updated_position_last_argument_picked"
+  }
+}
