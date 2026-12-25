@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unset_result_assigned_from_call",
-  "description": "m2c's `f(a); x = unset_v0;` after a callee it declared `void`: the call's result assigned (`x = f(a);`) and the prototype given a value (`s32 f(..);`, `f32` for `unset_fv0`). Without it the draft reads a local nothing sets.",
+  "description": "m2c's `f(a); x = unset_v0;` after a callee it declared `void`: the call's result assigned (`x = f(a);`) and the prototype given a value (`s32 f(..);`, `f32` for `unset_fv0`). Without it the draft reads a local nothing sets. The read may start an expression (`x = unset_f0 * K;`, m2c's name for $f0 left over from a callee it knows as `void`).",
   "families": [
     "unset_result_assigned_from_call"
   ],
@@ -17,6 +17,13 @@
     {
       "match": "^(?P<i>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*unset_fv0(?:_\\d+)?[ \\t]*;",
       "replace": "{i}{x} = {g}({a});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<u>unset_fv?0(?:_\\d+)?)(?P<op> [-+*/] [^;{}\\n]+);",
+      "replace": "{i}{x} = {g}({a}){op};",
+      "drop_unused": [
+        "u"
+      ]
     },
     {
       "in": "declarations",
