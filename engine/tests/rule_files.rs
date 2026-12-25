@@ -2284,3 +2284,37 @@ fn every_assignment_that_cannot_work_is_refused_with_a_sentence() {
     has(r##"{"every_assignment": {"group": "v", "reads": "(x+)+"}}"##, "repeats a group that itself repeats");
     has(r##"{"every_assignment": {"group": "v", "reads": "x"}, "also": 1}"##, "unknown guard");
 }
+
+#[test]
+fn running_one_rule_sees_every_change_without_reading_all_of_them() {
+    let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let mine = temp_folder("one_by_one");
+    std::fs::write(mine.join("plus_one.json"), PLUS_ONE).unwrap();
+    std::env::set_var(rf::ENVIRONMENT, &mine);
+    let ctx = RuleContext { source: SOURCE, name: "f", asm: "", header: "" };
+    let child = || rf::run("rule:plus_one", &ctx).map(|c| c[0].1.clone());
+    assert!(child().unwrap().contains("i++;"));
+    // written over in place, which leaves the folder as it was
+    std::fs::write(mine.join("plus_one.json"), PLUS_ONE.replace("{lead}{v}++;", "{lead}{v} += 1;")).unwrap();
+    assert!(child().unwrap().contains("i += 1;"));
+    // another rule added, and run at once
+    std::fs::write(mine.join("other.json"), PLUS_ONE.replace("\"id\": \"plus_one\"", "\"id\": \"other\"")).unwrap();
+    assert!(rf::run("rule:other", &ctx).is_some() && rf::repair("rule:other").unwrap().module == "rule:other");
+    // spoiled, then removed: gone each time
+    std::fs::write(mine.join("other.json"), "{not json").unwrap();
+    assert!(rf::run("rule:other", &ctx).is_none());
+    std::fs::remove_file(mine.join("plus_one.json")).unwrap();
+    assert!(child().is_none());
+    // and the folder no longer named
+    std::fs::write(mine.join("plus_one.json"), PLUS_ONE).unwrap();
+    assert!(child().is_some());
+    std::env::remove_var(rf::ENVIRONMENT);
+    assert!(child().is_none());
+    // many runs cost no listing each: 20,000 of them are well under the minutes they took
+    let begun = std::time::Instant::now();
+    for _ in 0..20_000 {
+        assert!(rf::repair("rule:abs_idiom").is_some());
+    }
+    assert!(begun.elapsed().as_secs() < 30, "{:?}", begun.elapsed());
+    let _ = std::fs::remove_dir_all(&mine);
+}

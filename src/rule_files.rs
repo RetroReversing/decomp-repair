@@ -1659,20 +1659,86 @@ pub fn load_files(files: &[RuleFile]) -> Loaded {
     out
 }
 
-static CACHE: Mutex<Option<(Vec<(String, u128, u64)>, Arc<Loaded>)>> = Mutex::new(None);
+/// A file's modification time (ns) and size, or a folder's; None when it can't be read.
+fn stamp(path: &std::path::Path) -> Option<(u128, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let ns = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    Some((ns, meta.len()))
+}
+
+/// The folders the rules come from, with their stamps: a file added to one, removed or replaced changes its folder's.
+type Folders = Vec<(std::path::PathBuf, Option<(u128, u64)>)>;
+
+fn folders() -> Folders {
+    let shipped = std::env::var_os(SHIPPED_ENVIRONMENT).map(std::path::PathBuf::from);
+    let named = shipped.into_iter().chain(LOOSE_RULES.map(std::path::PathBuf::from)).chain(directories().into_iter().flatten());
+    named.map(|folder| (folder.clone(), stamp(&folder))).collect()
+}
+
+struct Cached {
+    signature: Vec<(String, u128, u64)>,
+    folders: Folders,
+    loaded: Arc<Loaded>,
+    /// The file on disk each rule came from and its stamp when it was read, in the rules' order; None for a compiled-in rule.
+    sources: Vec<Option<(std::path::PathBuf, Option<(u128, u64)>)>>,
+}
+
+static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 
 /// The rules now on disk (cached until a file changes).
 pub fn load() -> Arc<Loaded> {
+    // both are read before the files: a change made meanwhile is seen by the next call
+    let folders = folders();
     let sig = signature();
     let mut cache = CACHE.lock().unwrap();
-    if let Some((cached, loaded)) = cache.as_ref() {
-        if *cached == sig {
-            return loaded.clone();
+    if let Some(cached) = cache.as_mut() {
+        if cached.signature == sig {
+            cached.folders = folders;
+            return cached.loaded.clone();
         }
     }
     let loaded = Arc::new(load_files(&files()));
-    *cache = Some((sig, loaded.clone()));
+    let shipped = shipped_folder().or_else(|| LOOSE_RULES.map(std::path::PathBuf::from));
+    let stamps: std::collections::HashMap<&str, (u128, u64)> = sig.iter().map(|(path, ns, size)| (path.as_str(), (*ns, *size))).collect();
+    let sources = loaded
+        .rules
+        .iter()
+        .map(|rule| {
+            let path = match rule.path.strip_prefix(BUILTIN_PREFIX) {
+                Some(name) => shipped.as_ref()?.join(name),
+                None => std::path::PathBuf::from(&rule.path),
+            };
+            let read = stamps.get(path.to_string_lossy().as_ref()).copied();
+            Some((path, read))
+        })
+        .collect();
+    *cache = Some(Cached { signature: sig, folders, loaded: loaded.clone(), sources });
     loaded
+}
+
+/// The loaded rules and the place in them of rule `id`, None when there is no such rule. Only the rule's own file and the
+/// folders are looked at: `load` looks at every file, and with 3,500 of them a caller that runs the rules one by one (the
+/// app's draft pass) spent minutes a function listing the same folder.
+fn find(id: &str) -> Option<(Arc<Loaded>, usize)> {
+    let now = folders();
+    if let Some(cached) = CACHE.lock().unwrap().as_ref() {
+        if cached.folders == now {
+            if let Some(at) = cached.loaded.rules.iter().position(|r| r.id == id) {
+                if cached.sources[at].as_ref().map_or(true, |(path, read)| read.is_some() && stamp(path) == *read) {
+                    return Some((cached.loaded.clone(), at));
+                }
+            }
+        }
+    }
+    let loaded = load();
+    let at = loaded.rules.iter().position(|r| r.id == id)?;
+    Some((loaded, at))
+}
+
+/// The repair of one rule (`rule:<id>`), as `repairs` lists it.
+pub fn repair(module: &str) -> Option<RuleRepair> {
+    let (loaded, at) = find(module.strip_prefix(PREFIX)?)?;
+    Some(RuleRepair::new(&loaded.rules[at]))
 }
 
 /// A rule as the registry lists a repair: the facts of `REPAIR` plus how to run it.
@@ -1729,8 +1795,8 @@ pub fn repairs() -> Vec<RuleRepair> {
 
 /// `registry.run('rule:<id>', ...)`: the children of one rule, `None` when no loaded rule has that name.
 pub fn run(module: &str, ctx: &RuleContext) -> Option<Vec<(String, String)>> {
-    let id = module.strip_prefix(PREFIX)?;
-    load().get(id).map(|rule| rule.apply(ctx.source, ctx.name, ctx.asm, ctx.header))
+    let (loaded, at) = find(module.strip_prefix(PREFIX)?)?;
+    Some(loaded.rules[at].apply(ctx.source, ctx.name, ctx.asm, ctx.header))
 }
 
 /// The listing `decomprepair rules list` prints.

@@ -41,3 +41,8 @@ fn entry(rule: RuleRepair) -> Repair {
 pub fn repairs() -> Vec<Repair> {
     rule_files::repairs().into_iter().map(entry).collect()
 }
+
+/// The repair of the rule `module` names (`rule:<id>`), without listing the others.
+pub fn repair(module: &str) -> Option<Repair> {
+    rule_files::repair(module).map(entry)
+}

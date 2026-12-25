@@ -226,6 +226,8 @@ pub fn get(module: &str) -> Option<Repair> {
         if let Some(found) = base().iter().find(|r| r.module == module) {
             return Some(found.clone());
         }
+    } else if let Some(found) = crate::rule_registry::repair(module) {
+        return Some(found); // likewise: the draft pass runs thousands of rules by name, one after the other
     }
     declared().into_iter().find(|r| r.module == module)
 }
