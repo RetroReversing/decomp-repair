@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "id": "switch_empty_case_below_first",
-  "description": "GCC's binary compare tree for a `switch` roots at the middle case, so three cases (3, 4, 5) test 4 first. When the target tests 3 first (`beq v1,3; slti v1,4; bnez DEFAULT; beq v1,4; beq v1,5`), the source had one more case below them that only breaks, which leaves no instruction of its own. Adds `case (K) - 1: break;` above the first case K of a switch (N64 KMC GCC 2.7.2 -O2 -g state machine: 650 -> 0; switch_extra_case_above_* only add cases above and only on ARM `bhi`).",
+  "description": "GCC's binary compare tree for a `switch` roots at the middle case, so three cases (3, 4, 5) test 4 first. When the target tests 3 first (`beq v1,3; slti v1,4; bnez DEFAULT; beq v1,4; beq v1,5`), the source had one more case below them that only breaks, which leaves no instruction of its own. Adds `case (K) - 1: break;` above the first case K of a switch (N64 KMC GCC 2.7.2 -O2 -g state machine: 650 -> 0; switch_extra_case_above_* only add cases above and only on ARM `bhi`). A function with several switches also gets one child per switch, since only one of them may lack the case (SN GCC 2.8.1, six switches: all at once 9460, the right one 360 -> 0).",
   "families": [
-    "switch_empty_case_below_first"
+    "switch_empty_case_below_first",
+    "switch_empty_case_below_first_one"
   ],
   "archs": [
     "mips"
@@ -23,6 +24,11 @@
     }
   ],
   "children": {
-    "all": "switch_empty_case_below_first"
+    "all": "switch_empty_case_below_first",
+    "each": {
+      "family": "switch_empty_case_below_first_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
   }
 }

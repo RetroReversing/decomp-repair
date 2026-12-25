@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "nested_ne_nonzero_three_case_switch",
+  "description": "m2c's ladder for a three-case switch whose first case is not 0, every arm in an `else` and the innermost `if` empty, the selector read up to five statements before it: `v = E; ...; if (v != A) { if (v != B) { if (v != C) { } else { c } } else { b } } else { a }`, written as `switch (E) { case A: a break; case B: b break; case C: c break; }` where the ladder stands. IDO -O2 tests each case with a `beq` on `$at` and a `b` to the end, the next arm's first constant in the slot, and lays the arms out in the order they are written; the ladder puts the last arm first and tests it with a `bne`. The selector goes into the switch, after the statements between, and its local with it; the target's three labels must follow in the order A, B, C. nested_ne_else_arm_three_case_switch takes a first case of 0 (`beqz`), nested_ne_three_case_switch a last test `== C`. Case: a 199-instruction N64 stage setup (ido-5.3 -O2 -mips2 -G 0 -non_shared), 2128 -> 1428.",
+  "families": [
+    "nested_ne_nonzero_three_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq"
+          ],
+          "argc": 3,
+          "arg1": "$at"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*;[ \\t]*\\n(?P<mid>(?:(?![^\\n]*\\b(?P=v)\\b)(?![ \\t]*(?:if|while|for|do|return|goto|switch)\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=v)\\b)(?![ \\t]*(?:if|while|for|do|return|goto|switch)\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=v)\\b)(?![ \\t]*(?:if|while|for|do|return|goto|switch)\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=v)\\b)(?![ \\t]*(?:if|while|for|do|return|goto|switch)\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=v)\\b)(?![ \\t]*(?:if|while|for|do|return|goto|switch)\\b)[^;{}\\n]+;[ \\t]*\\n)?)(?P=lead)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*\\n(?P=l3)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l3)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<cb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l3)\\})[\\s\\S])*)^(?P=l3)\\}\\s*\\n(?=[ \\t]*\\})(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=l2)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?!(?:(?!\\b(?P=v)\\b|^(?P=lead)\\})[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))(?P<ab>(?:(?!\\b(?:break|continue|case|default)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$at, (?P<la>\\S+)\\n(?:[^\\n]+\\n)?addiu \\$at, \\$zero, (?:0x)?{b}\\nbeq (?P=s), \\$at, (?P<lb>\\S+)\\n(?:[^\\n]+\\n)?addiu \\$at, \\$zero, (?:0x)?{c}\\nbeq (?P=s), \\$at, (?P<lc>\\S+)\\n[^\\n]+\\nb [^\\n]+\\n(?:nop\\n)?(?P=la):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=lc):"
+        }
+      ],
+      "replace": "{mid}{lead}switch ({e:strip}) {\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "nested_ne_nonzero_three_case_switch"
+  }
+}
