@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_shifted_field_scaled_before_for",
+  "description": "A halfword parameter or local read only inside a counted loop, and only shifted by a constant there (`f(.., (t << 12) | x, ..)`), shifted in place before the loop (one at the function's top level, so the shift runs once): `t <<= 12; for (..) { f(.., t | x, ..); }`, with `t` an `s32`. IDO -O2 hoists the shift either way, but gives the hoisted value a temporary of its own; the target shifts into a caller-saved register and moves the result to the local's saved one (`sll $t9, $s7, 12; or $s7, $t9, $zero`). Only where the target has that pair. Case: a 230-instruction N64 tile drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1993 -> 1956, which leaves loop_global_as_function_local_static 1956 -> 122 (without this step it is 2890).",
+  "families": [
+    "loop_shifted_field_scaled_before_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "sites": [
+    {
+      "match": "^(?P<l> {4}|\\t)(?P<b>for \\([^{}\\n]*\\) \\{(?:(?!^(?P=l)\\})[\\s\\S])*?)\\((?P<t>@IDENT@) << (?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{t}"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<x>\\$t\\d), (?P<s>\\$(?:s\\d|fp)), \\d+\\nor (?P=s), (?P=x), \\$zero$"
+        }
+      ],
+      "replace": "{l}{t} <<= {k};\n{l}{b}{t}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)(?:[su](?:8|16)) @SAME:t@;",
+      "companion": true,
+      "replace": "{d}s32 {same:t};"
+    }
+  ],
+  "children": {
+    "all": "loop_shifted_field_scaled_before_for"
+  }
+}
