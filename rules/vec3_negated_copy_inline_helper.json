@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "vec3_negated_copy_inline_helper",
+  "families": [
+    "vec3_negated_copy_inline_helper",
+    "vec3_negated_copy_inline_helper_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\.x\\s*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\s*=\\s*-\\s*(?P=v)\\.y\\s*;[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)\\s*=\\s*(?P=v)\\.z\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:f64|double)"
+          }
+        }
+      ],
+      "replace": "{lead}__repair_copy_vec3_negated_y(&{a}, &{b}, &{c}, &{v}.x);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "__repair_copy_vec3_negated_y\\s*\\(",
+    "text": "static inline void __repair_copy_vec3_negated_y(double *x, double *y, double *z, double *v) {\n    *x = v[0];\n    *y = -v[1];\n    *z = v[2];\n}\n"
+  },
+  "children": {
+    "all": "vec3_negated_copy_inline_helper",
+    "each": {
+      "family": "vec3_negated_copy_inline_helper_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
