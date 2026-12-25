@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_clamp_limit_in_later_remainder_local",
+  "description": "A length clamped to a constant at the top of a loop (`n = left; if (n > 0x2000) { n = 0x2000; }`) whose space left is stepped further down (`room -= used + 8;`), where the target copies the limit's register into the length (`movs r3, #0x80; lsls r3, r3, #6; cmp r7, r3; ble; adds r4, r3, #0`) and ours builds the constant a second time. GCC 3.0 does the first from the plain clamp. GCC 2.96 puts the constant itself back wherever a local set once holds it; a local the loop sets twice stays a register, so the limit is kept in the one that then takes the new remainder, `rest = 0x2000; .. rest = room - (used + 8); room = rest;`. Both values are read. The r3 case of thumb_loop_clamp_limit_in_later_pointer_local (r2). A lever for judging 3.0 code under 2.96, not the original's C. A GBA save writer (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 5235 -> 1810, and 0 with thumb_member_copied_to_global_through_local, on top of which a limit local of its own, an inline min and a conditional expression all stay at 3885.",
+  "families": [
+    "thumb_loop_clamp_limit_in_later_remainder_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "\\{[ \\t]*\\n(?P<lead>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<from>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=n)[ \\t]*>[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{\\s*(?P=n)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;\\s*\\}(?P<mid>[^{}]*?;[ \\t]*\\n)[ \\t]*(?P<room>@IDENT@)[ \\t]*-=[ \\t]*(?P<used>[^;{}=\\n]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "room",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^movs? r3, #0x[0-9A-F]+\\nlsls? r3, r3, #0x[0-9A-F]+\\n(?:adds? r\\d, r\\d, #0x0\\n)?cmp r\\d, r3\\nble \\S+\\nadds? r\\d, r3, #0x0$"
+        }
+      ],
+      "replace": "{\n{lead}s32 clamp_rest = {k};\n\n{lead}{n} = {from};\n{lead}if ({n} > clamp_rest) {\n{lead}    {n} = clamp_rest;\n{lead}}{mid}{lead}clamp_rest = {room} - ({used});\n{lead}{room} = clamp_rest;"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_clamp_limit_in_later_remainder_local"
+  }
+}
