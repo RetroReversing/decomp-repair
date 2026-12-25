@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "record_row_copy_loop_byte_base",
+  "description": "A loop that copies the first member's array of one record of a table to another record's and reads it with the other sign, `for (..) { .. T[a].v[i] = *(u16 *) &T[b].v[i]; .. }`, written over the table's address in a `char *` set before the loop, `*(s16 *)(base + a * sizeof(T[0]) + i * 2)`. The `u16` read of an `s16` array is what a halfword copied without a conversion looks like in the target; GCC 2.7.2 hoists the table's address as a value of its own only when a pointer holds it (`addu $s4, row, $s5` before the loop), where the subscripts add it to each element's offset in the body. The rest of the function keeps its subscripts.",
+  "families": [
+    "record_row_copy_loop_byte_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 703,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for \\([^;{}]*; (?P<i>@IDENT@) [^;{}]*;[^;{}]*\\)) \\{(?P<body>(?=(?P<look>[\\s\\S]*?\\*\\((?P<t>\\w+) \\*\\) ?&(?P<sym>@IDENT@)\\[\\w+\\]\\.(?P<m>\\w+)\\[(?P=i)\\]))@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "\\w+ \\[\\]"
+          }
+        }
+      ],
+      "replace": "{lead}__base_{sym} = (char *) {sym};\n{lead}{head} {{body}}",
+      "declare": "char *__base_{sym};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\({t} \\*\\) ?&{sym}\\[(?P<e>\\w+)\\]\\.{m}\\[{i}\\]",
+          "replace": "*({t} *)(__base_{sym} + {e} * sizeof({sym}[0]) + {i} * sizeof({t}))"
+        },
+        {
+          "group": "body",
+          "match": "(?<![&\\w.>]){sym}\\[(?P<f>\\w+)\\]\\.{m}\\[{i}\\]",
+          "replace": "*(__typeof__({sym}[0].{m}[0]) *)(__base_{sym} + {f} * sizeof({sym}[0]) + {i} * sizeof({t}))",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<whole>typedef struct (?:\\w+ )?\\{\\s*\\w+ @SAME:m@\\[)",
+      "replace": "{whole}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "record_row_copy_loop_byte_base"
+  }
+}
