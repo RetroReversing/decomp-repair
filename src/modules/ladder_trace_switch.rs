@@ -21,6 +21,8 @@
 //! (`if (!x) goto far;`) is also read with the code under it first (`if (x) { under } else { far }`), the order the
 //! target has them in: every second child (3735 -> 130 on a state machine of nested ladders, where the other order
 //! gives 7105). And a local set to a constant in one side of a test stays when the path after that test reads it.
+//! The second child is the first with the value compared unsigned (`switch ((u32) v)`), when no case is negative: a
+//! signed 0..2 is a tree of `slti` (680 -> 750 as written, 0 unsigned).
 use super::compare_tree_default_switch::statement_if;
 use super::csource::{blank, find};
 use super::pattern_repairs::{close, finditer, re};
@@ -983,6 +985,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
     }
+    // GCC reads a dense switch of a signed value as a tree of signed compares: the best reading again, compared unsigned
+    for (ladder, texts) in ladders.iter().zip(&mut found) {
+        let subject = format!("switch ({}) {{", ladder.selector);
+        let fits = ladder.cases.keys().all(|k| *k >= 0) && !ladder.selector.starts_with("(u");
+        // where the ladder stood, or before it by the declarations the rewrite took out
+        let at = texts.first().and_then(|t| st(&t[..(ladder.start + subject.len()).min(t.len())]).rfind(&subject).map(|b| st(t)[..b].chars().count()));
+        if let Some(at) = at.filter(|_| fits) {
+            let first = &texts[0];
+            let text = [&first[..at], &cs(&format!("switch ((u32) {}) {{", ladder.selector))[..], &first[at + subject.chars().count()..]].concat();
+            if !texts.contains(&text) {
+                texts.insert(1, text);
+            }
+        }
+    }
     // the ladders in turn, so none is crowded out
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
     for n in 0..8 {
@@ -1071,7 +1087,7 @@ mod tests {
     fn reads_a_test_that_only_jumps_away_with_the_code_under_it_first() {
         let out = run("void f(Rec *o) {\n    s32 k;\n\n    k = o->kind;\n    if (k == 1) goto one;\n    if (k == 2) goto two;\n    goto rest;\none:\n    a();\n    return;\ntwo:\n    b();\n    return;\nrest:\n    if (o->x == 0) goto far;\n    c();\n    return;\nfar:\n    d();\n    return;\n}\n");
         assert!(out[0].contains("if (o->x == 0) {\n            d();"), "{}", out[0]);
-        assert!(out[1].contains("if (o->x != 0) {\n            c();\n        } else {\n            d();"), "{}", out[1]);
+        assert!(out[2].contains("if (o->x != 0) {\n            c();\n        } else {\n            d();"), "{}", out[2]);
     }
 
     #[test]
@@ -1082,6 +1098,16 @@ mod tests {
         let mut dead = vec![Out::Branch("p".into(), vec![Out::Line("v = 1;".into()), Out::Line("a();".into())], vec![Out::Line("b();".into())]), Out::Line("c();".into())];
         constants(&mut dead, &BTreeSet::from(["v".to_string()]));
         assert!(matches!(&dead[0], Out::Branch(_, yes, _) if yes.len() == 1), "{dead:?}");
+    }
+
+    #[test]
+    fn offers_the_first_child_compared_unsigned() {
+        let out = run(DRAFT);
+        assert_eq!(out[1], out[0].replace("switch (o->kind) {", "switch ((u32) o->kind) {"));
+        assert_ne!(out[1], out[0]);
+        // not when a case is negative
+        let negative = run(&DRAFT.replace("o->kind != 0)", "o->kind != -1)").replace("o->kind < 2)", "o->kind < 1)").replace("o->kind != 1)", "o->kind != 1)"));
+        assert!(negative.iter().all(|t| !t.contains("(u32)")), "{:?}", negative.first());
     }
 
     #[test]
