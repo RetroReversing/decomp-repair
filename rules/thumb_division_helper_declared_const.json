@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_division_helper_declared_const",
+  "description": "The prototype of a division or remainder helper of the file (`u32 uDivide(u32, u32);`) marked `__attribute__((const))`: a quotient reads no memory, so old_agbcc keeps a member or a stack copy of one over the `bl` instead of loading it again. Only the usual names (Divide, Modulo, __divsi3 and its family) with two integer parameters and no pointer, which is what makes the attribute true. A 286-instruction GBA sound function (old_agbcc -mthumb-interwork -O2) needed it on the way to a match.",
+  "families": [
+    "thumb_division_helper_declared_const"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>(?:extern[ \\t]+)?(?:u32|s32|int)[ \\t]+(?P<f>[su]?(?:Divide|Modulo|[Dd]ivide|[Mm]odulo)|__u?(?:div|mod)si3)[ \\t]*\\([ \\t]*(?:u32|s32|int)(?:[ \\t]+@IDENT@)?[ \\t]*,[ \\t]*(?:u32|s32|int)(?:[ \\t]+@IDENT@)?[ \\t]*\\))[ \\t]*;",
+      "replace": "{decl} __attribute__((const));"
+    }
+  ],
+  "children": {
+    "all": "thumb_division_helper_declared_const"
+  }
+}
