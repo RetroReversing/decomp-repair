@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "bounded_pointer_walk_do_while_index_for",
+  "description": "A walk of a pointer over a fixed number of elements, `p = s; do { ..*p..; p += 1; .. } while (p < s + N);`, written as the counted loop it came from, `for (i = 0; i < N; i++) { ..s[i].. }`, with a block-local counter. GCC 2.7.2's loop pass makes the cursor and the end pointer itself and compares them signed (`slt`), where a hand-written pointer loop compares with `sltu` and keeps the cursor in a register of its own. The body reads the pointer only as `*p`, steps it once and has no `continue`, `goto` or `return`; `goto_bounded_byte_walk_index_for` is the same loop in m2c's goto spelling with its early stop. Case: a 180-instruction N64 text drawer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g).",
+  "families": [
+    "bounded_pointer_walk_do_while_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*do\\s*\\{(?P<body>@BODY@)\\}\\s*while\\s*\\(\\s*(?P=p)\\s*<\\s*\\(?\\s*(?P=base)\\s*\\+\\s*(?P<n>0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\s*\\)?\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "return"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\s*{p}\\b(?!\\s*(?:\\[|\\+\\+|--))",
+          "replace": "{base}[{p}_i]"
+        },
+        {
+          "group": "body",
+          "match": "\\n[ \\t]*{p}\\s*(?:\\+=\\s*1|\\+\\+)\\s*;[ \\t]*(?=\\n)",
+          "replace": ""
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{lead}{ s32 {p}_i; for ({p}_i = 0; {p}_i < {n}; {p}_i++) {{body}} }"
+    }
+  ],
+  "children": {
+    "all": "bounded_pointer_walk_do_while_index_for"
+  }
+}
