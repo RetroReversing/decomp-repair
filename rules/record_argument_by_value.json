@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "record_argument_by_value",
-  "description": "A record copied to a frame buffer whose first four words are then the call's arguments (`*sp = G; f(sp->f0, sp->f4, sp->f8, sp->fC);`, or a record local and its members), written as the record passed by value, `f(G);`: the buffer is the outgoing argument area. The target copies to `$sp` itself (`or $t3, $sp, $zero`), then loads `$a3`..`$a0` from 0xC..0x0($sp) right before the `jal`. The callee's four-word prototype becomes `f()` and the buffer goes; alone, the call edit keeps the buffer and the frame stays too large. Case: a 202-instruction N64 boot thread passing three 0x50-byte video modes (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 2092 -> 210 (the calls and prototype alone 839). m2c's own draft of it, `M2C_MEMCPY_ALIGNED(sp, &G, 0x50); f(subroutine_arg0, subroutine_arg1, subroutine_arg2, subroutine_arg3);` with those four locals never set, becomes `f(*(struct { s32 w[0x50 / 4]; } *) &G);`, and `u8 sp[256]` goes with the four locals. Case: a 183-instruction N64 video-mode switch (same profile): the draft 6436 -> 300, then 0 with unknown_symbol_offsets; a saved best in the record-local form 2280 -> 0 with this rule alone.",
+  "description": "A record copied to a frame buffer whose first four words are then the call's arguments (`*sp = G; f(sp->f0, sp->f4, sp->f8, sp->fC);`, or a record local and its members), written as the record passed by value, `f(G);`: the buffer is the outgoing argument area. The target copies to `$sp` itself (`or $t3, $sp, $zero`), then loads `$a3`..`$a0` from 0xC..0x0($sp) right before the `jal`. The callee's four-word prototype becomes `f()` and the buffer goes; alone, the call edit keeps the buffer and the frame stays too large. Case: a 202-instruction N64 boot thread passing three 0x50-byte video modes (IDO 5.3 -O1 -mips1 -G 0 -non_shared): 2092 -> 210 (the calls and prototype alone 839). m2c's own draft of it, `M2C_MEMCPY_ALIGNED(sp, &G, 0x50); f(subroutine_arg0, subroutine_arg1, subroutine_arg2, subroutine_arg3);` with those four locals never set, becomes `f(*(struct { s32 w[0x50 / 4]; } *) &G);`, and `u8 sp[256]` goes with the four locals. Case: a 183-instruction N64 video-mode switch (same profile): the draft 6436 -> 300, then 0 with unknown_symbol_offsets; a saved best in the record-local form 2280 -> 0 with this rule alone. The same with the record as the second argument, m2c's `M2C_MEMCPY_ALIGNED(sp + 8, SRC, 0x40); f(&spC0, subroutine_arg2, subroutine_arg3);`: a record that skips `$a1` and starts at 0x8($sp) holds 64-bit members (the SDK's fixed-point matrix), so it is `f(&spC0, *(struct { s64 d[0x40 / 8]; } *) (SRC));`, and the prototype m2c takes from the callee's matched C (`f32 *, s64`) becomes `f()`. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared): its draft does not compile before this rule, 7417 after it.",
   "families": [
     "record_argument_by_value"
   ],
@@ -77,6 +77,34 @@
       "where": [
         {
           "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\nlw \\$a2, 0x8\\(\\$sp\\)\\nlw \\$a1, 0x4\\(\\$sp\\)\\nlw \\$a0, 0x0\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{head}{f}();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_MEMCPY_ALIGNED\\(\\s*sp\\s*\\+\\s*8\\s*,\\s*(?P<src>[^;{}]+?)\\s*,\\s*(?P<n>0x[0-9A-Fa-f]*[08])\\s*\\)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P<a>[^;{}]+?)\\s*,\\s*subroutine_arg2\\s*,\\s*subroutine_arg3\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\njal {f}\\nlw \\$a2, 0x8\\(\\$sp\\)$|^lw \\$a[23], 0x[8Cc]\\(\\$sp\\)\\nlw \\$a[23], 0x[8Cc]\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({a}, *(struct { s64 d[{n} / 8]; } *) ({src}));"
+    },
+    {
+      "match": "^[ \\t]*u8[ \\t]+sp\\[\\w+\\];[ \\t]*\\n[ \\t]*@IDENT@[ \\t]+subroutine_arg2;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]+subroutine_arg3;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*M2C_MEMCPY_ALIGNED\\(\\s*sp\\s*\\+\\s*8\\s*,\\s*(?:[^;{}]+?)\\s*,\\s*(?:0x[0-9A-Fa-f]*[08])\\s*\\)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?:[^;{}]+?)\\s*,\\s*subroutine_arg2\\s*,\\s*subroutine_arg3\\s*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\njal {f}\\nlw \\$a2, 0x8\\(\\$sp\\)$|^lw \\$a[23], 0x[8Cc]\\(\\$sp\\)\\nlw \\$a[23], 0x[8Cc]\\(\\$sp\\)\\njal {f}$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+)(?P<f>@IDENT@)\\s*\\([^;{}()]*,\\s*s64(?:\\s+@IDENT@)?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a3, 0x[Cc]\\(\\$sp\\)\\njal {f}\\nlw \\$a2, 0x8\\(\\$sp\\)$|^lw \\$a[23], 0x[8Cc]\\(\\$sp\\)\\nlw \\$a[23], 0x[8Cc]\\(\\$sp\\)\\njal {f}$"
         }
       ],
       "replace": "{head}{f}();"
