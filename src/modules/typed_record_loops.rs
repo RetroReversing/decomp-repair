@@ -1337,6 +1337,8 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     map_body(&mut body, &mut |e| emit.expr(e, Use::Read));
     map_body(&mut body, &mut compound);
     if emit.failed.get() {
+        p.cx.unit.records = records;
+        p.cx.unit.typedefs = typedefs;
         return None;
     }
     let text = write(source, p, &body, &layout);
