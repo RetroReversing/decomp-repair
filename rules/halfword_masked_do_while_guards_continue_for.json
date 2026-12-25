@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "halfword_masked_do_while_guards_continue_for",
+  "description": "m2c's counted loop over at most 0xFFFF records, `i = 0; if (N > 0) { do { SETUP if (A && B) { WORK } t = (i + 1) & 0xFFFF; i = t; } while (t < N); }` (or the counter stepped in place), written as the `for (i = 0; i < N; i = (i + 1) & 0xFFFF)` it was, each test a guard of its own: `if (!A) { continue; } if (!B) { continue; } WORK`. The same program: nothing follows the `if` but the step, WORK has no `continue`, and `t` is not read again. IDO -O2 (uopt) sees each `continue` as a block that jumps to the step (`beql $s6, $v0, step; addiu $s3, $s3, 1`) and orders the live ranges by them: with one nested block it gives the float parameters other saved registers and keeps the compared 0xFFFF out of a register, from the prologue on. The `for` alone, or the do-while kept, changes nothing. loop_and_guard_continue takes a `for` whose body is only the `if`, or_guard_continue and nested_or_guard_continue the `||` forms. Case: a 240-instruction N64 segment query over entity records (ido-5.3 -O2 -mips2 -G 0 -non_shared), 2270 -> 1443 from the saved best, and the float registers right from there on.",
+  "families": [
+    "halfword_masked_do_while_guards_continue_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    },
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>(?:\\(s32\\) ?)?@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<w>(?P<pre>(?:(?!\\b(?:continue|goto|if|do|while|for|switch)\\b)[^{}])*?)(?P<in>[ \\t]*)if\\s*\\((?![^\\n]*\\|\\|)(?P<a>@PARENS@|[^;{}()&|\\n]+)\\s*&&\\s*(?P<c>@PARENS@|[^;{}()&|\\n]+)\\)\\s*\\{(?P<b>@BODY@)\\})[ \\t]*\\n[ \\t]*(?P<t>(?!(?P=i)\\b)@IDENT@)\\s*=\\s*\\(\\s*(?P=i)\\s*\\+\\s*1\\s*\\)\\s*&\\s*0x[fF]{4}\\s*;[ \\t]*\\n[ \\t]*(?P=i)\\s*=\\s*(?P=t)\\s*;[ \\t]*\\n(?:[ \\t]*(?P=t)\\s*=\\s*(?P=i)\\s*;[ \\t]*\\n)?[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=t)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s32|int|u32|u16)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "w",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i} = ({i} + 1) & 0xFFFF) {\n{pre}{in}if (!{a}) {\n{in}    continue;\n{in}}\n{in}if (!{c}) {\n{in}    continue;\n{in}}\n{in}{b:strip}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<n>(?:\\(s32\\) ?)?@IDENT@)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<w>(?P<pre>(?:(?!\\b(?:continue|goto|if|do|while|for|switch)\\b)[^{}])*?)(?P<in>[ \\t]*)if\\s*\\((?![^\\n]*\\|\\|)(?P<a>@PARENS@|[^;{}()&|\\n]+)\\s*&&\\s*(?P<c>@PARENS@|[^;{}()&|\\n]+)\\)\\s*\\{(?P<b>@BODY@)\\})[ \\t]*\\n[ \\t]*(?P=i)\\s*=\\s*\\(\\s*(?P=i)\\s*\\+\\s*1\\s*\\)\\s*&\\s*0x[fF]{4}\\s*;[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s32|int|u32|u16)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i} = ({i} + 1) & 0xFFFF) {\n{pre}{in}if (!{a}) {\n{in}    continue;\n{in}}\n{in}if (!{c}) {\n{in}    continue;\n{in}}\n{in}{b:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "halfword_masked_do_while_guards_continue_for"
+  }
+}

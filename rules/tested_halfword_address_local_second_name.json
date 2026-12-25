@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "tested_halfword_address_local_second_name",
+  "description": "The address-local form of tested_halfword_address_argument_second_name: `u16 *p = &G; .. if (n >= *p) { check(n, \"..\", p); .. }`, a pointer local (m2c's hoisted base or an earlier search's) read once by the test and passed once by the call the test guards, written without it: the read by the global's name and the argument by the address's other name, `&D_xxxxxxxx`, which the judge resolves to the same address. The target builds the address apart for the two (`lui $t1; lhu $t1, %lo(G)($t1); .. lui $a2; .. addiu $a2, $a2, %lo(G)`). Inlining the local alone leaves IDO -O2 a hoisted `&G`, so both go in one child. Offered when those are the local's only uses. Case: a 240-instruction N64 segment query over entity records (ido-5.3 -O2 -mips2 -G 0 -non_shared), 18 -> 0 with the other steps in place, where inlining the local alone gives 1350.",
+  "families": [
+    "tested_halfword_address_local_second_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u16 ?\\* ?(?P<p>@IDENT@) = &(?P<g>@IDENT@);[ \\t]*\\n(?=[\\s\\S]*?\\bif \\(+[^;{}\\n]*(?:<|>)=? ?(?:\\((?:s32|int)\\) ?)?\\(?\\*(?P=p)\\)+ \\{\\s*@IDENT@\\([^;{}]*, ?(?P=p)\\);(?![\\s\\S]*(?<![\\w.>])(?P=p)\\b))(?!(?:(?!\\*(?P=p)\\b)[\\s\\S])*(?<![\\w.>*])(?P=p)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\((?P<a>D_[0-9A-Fa-f]{8})\\)\\((?P=r)\\)\\n(?:(?!^jal )[\\s\\S])*?^lui (?P<q>\\$a\\d), %hi\\((?P=a)\\)\\n[\\s\\S]*?^addiu (?P=q), (?P=q), %lo\\((?P=a)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?P<h>\\bif \\(+[^;{}\\n]*(?:<|>)=? ?)(?P<k>\\((?:s32|int)\\) ?)?\\(?\\*(?P<q>@SAME:p@)\\)?(?P<t>\\)+ \\{\\s*@IDENT@\\([^;{}]*, ?)(?P=q)(?=\\);)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\((?P<a>D_[0-9A-Fa-f]{8})\\)\\((?P=r)\\)\\n(?:(?!^jal )[\\s\\S])*?^lui (?P<q>\\$a\\d), %hi\\((?P=a)\\)\\n[\\s\\S]*?^addiu (?P=q), (?P=q), %lo\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{h}{same:g}{t}&{asm:a}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:a}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern u16 {asm:a};\n"
+  },
+  "children": {
+    "all": "tested_halfword_address_local_second_name"
+  }
+}
