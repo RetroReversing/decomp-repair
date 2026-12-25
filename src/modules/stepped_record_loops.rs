@@ -337,7 +337,7 @@ impl Unit<'_> {
             });
         }
         // The cursor is assigned or stepped somewhere else in the loop: it is not this shape.
-        if !all(&out, &format!(r"(?<![\w.>]){v}\s*(?:\+=|-=|\+\+|--)|(?:^|(?<=[;{{}}]))[ \t]*{v}\s*=(?!=)|&\s*{v}|(?<![\w.>]){v}\s*->")).is_empty() {
+        if !all(&out, &format!(r"(?<![\w.>]){v}\s*(?:\+=|-=|\+\+|--)|(?:^|(?<=[;{{}}]))[ \t]*{v}\s*=(?!=)|(?&)\s*{v}|(?<![\w.>]){v}\s*->")).is_empty() {
             return None;
         }
         replace(self, &mut out, format!(r"(?<![\w.])(?<!->){v}"), &|_| Some((base.to_string(), start, None)));

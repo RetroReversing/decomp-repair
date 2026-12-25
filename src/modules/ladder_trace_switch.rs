@@ -403,7 +403,7 @@ fn constants(arm: &mut Vec<Out>, locals: &BTreeSet<String>) {
         };
         if let Some((v, k)) = found.filter(|f| locals.contains(&f.0)) {
             let word = re(&format!(r"(?<![\w.>]){v}\b"));
-            let writes = re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|&)\s*{v}\b|(?<![\w.>]){v}\s*(?:\+\+|--)"));
+            let writes = re(&format!(r"(?<![\w.>]){v}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?&))\s*{v}\b|(?<![\w.>]){v}\s*(?:\+\+|--)"));
             // up to the next plain store to the local; anything else that writes it, or a branch, keeps it
             let store = re(&format!(r"^{v}\s*=(?!=)\s*(?![^;]*\b{v}\b)[^;]*;$"));
             let next = arm[i + 1..].iter().position(|o| matches!(o, Out::Line(l) if store.search(&cs(l), 0).is_some()));
@@ -514,7 +514,7 @@ fn enclosing_value(clean: &[char], start: usize, local: &str) -> Option<i64> {
             return None;
         }
     }
-    let writes = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|&)\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--)"));
+    let writes = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--|(?&))\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--)"));
     if writes.search(&before[m[1].unwrap()..], 0).is_some() {
         return None;
     }

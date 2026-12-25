@@ -121,7 +121,7 @@ fn child(source: &[char], body: &[char], opening: usize, all: &[Local], tails: b
             }
             let name = format!("sp{:X}", scalar.offset);
             let uses: Vec<_> = re(&format!(r"(?<![\w.>]){name}\b")).find_all(body).into_iter().filter(|u| u[0].unwrap() >= past).collect();
-            let addresses: Vec<_> = re(&format!(r"&\s*{name}\b(?!\s*[\[.])")).find_all(body);
+            let addresses: Vec<_> = re(&format!(r"(?&)\s*{name}\b(?!\s*[\[.])")).find_all(body);
             if uses.is_empty() || uses.len() != addresses.len() {
                 continue;
             }
