@@ -1,0 +1,22 @@
+{
+ "schema": 1,
+ "id": "thumb_global_member_step_address_before_calls",
+ "description": "A global record's member stepped after calls in the same block, `{ draw(0xE); save(); .. gList.count--; .. }`, stepped through a pointer taken at the head of the block, before the calls: `{ count = &gList.count; draw(0xE); .. (*count)--; }`. Same store. GCC 3.0 -O2 -mthumb then loads the member's address before the first call and keeps it in a saved register, where the direct step loads it after the last call. thumb_call_result_field_address_before_call does it for a call's result stored in a field. A GBA save-list editor's delete arm (-mthumb-interwork -mcpu=arm7tdmi): 5095 -> 0.",
+ "families": [
+  "thumb_global_member_step_address_before_calls"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "\\{\\n(?P<lead>[ \\t]*)(?P<run>@IDENT@\\([^;{}\\n]*\\);[^{}]*?\\n[ \\t]*)(?P<g>@IDENT@)\\.(?P<m>@IDENT@)(?P<op>--|\\+\\+);",
+   "declare": "__typeof__({g}.{m}) *__at_{g}_{m};",
+   "replace": "{\n{lead}__at_{g}_{m} = &{g}.{m};\n{lead}{run}(*__at_{g}_{m}){op};"
+  }
+ ],
+ "children": {
+  "all": "thumb_global_member_step_address_before_calls"
+ }
+}

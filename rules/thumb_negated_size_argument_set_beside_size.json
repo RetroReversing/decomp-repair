@@ -1,0 +1,30 @@
+{
+ "schema": 1,
+ "id": "thumb_negated_size_argument_set_beside_size",
+ "description": "A size negated in a call's last argument, under a condition further down (`size = n * 4 + 0x18; .. if (next < end) { move(next, end - next, -size); }`), held in a local set right after the size: `size = ..; offset = -size; .. move(next, end - next, offset);`. Same value. GCC 3.0 -O2 -mthumb then computes the negation (`negs`) ahead of the condition, where the original has it, and gives it a saved register; in the argument it is made inside the arm. A GBA save-list editor's delete arm (-mthumb-interwork -mcpu=arm7tdmi): 4090 -> 0.",
+ "families": [
+  "thumb_negated_size_argument_set_beside_size"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<e>[^;{}\\n]+);(?P<mid>(?:(?!\\b(?P=s) ?(?:=[^=]|\\+\\+|--|[-+]=))[^{}])*?\\bif \\([^;{}\\n]*\\)\\s*\\{?\\s*)(?P<call>@IDENT@\\([^;{}\\n]*, )-(?P=s)\\);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "s",
+      "type": "(?:s32|int)"
+     }
+    }
+   ],
+   "declare": "s32 __neg_{s};",
+   "replace": "{lead}{s} = {e};\n{lead}__neg_{s} = -{s};{mid}{call}__neg_{s});"
+  }
+ ],
+ "children": {
+  "all": "thumb_negated_size_argument_set_beside_size"
+ }
+}

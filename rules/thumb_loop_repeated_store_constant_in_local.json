@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "id": "thumb_loop_repeated_store_constant_in_local",
+ "description": "One constant of nine bits or more stored three or more times through pointers in a counted loop (`*dst-- = 0x401;`), held in a local set just before the loop. Same stores. GCC 3.0 -O2 -mthumb then keeps the constant in one register over the whole loop, where the literal in each store is loaded again in the blocks after the first. A GBA level-meter drawer that plots an outline (-mthumb-interwork -mcpu=arm7tdmi): 3090 -> 0.",
+ "families": [
+  "thumb_loop_repeated_store_constant_in_local"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<head>for \\([^\\n]*\\) \\{)(?=(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n[ \\t]*\\*[^=;\\n]*= (?P<k>0x[1-9A-Fa-f][0-9A-Fa-f]{2,3});(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n[ \\t]*\\*[^=;\\n]*= (?P=k);(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n[ \\t]*\\*[^=;\\n]*= (?P=k);)(?!(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n(?P=lead)[ \\t]*for \\()(?![\\s\\S]*\\n(?P=lead)\\}[\\s\\S]*= (?P=k);)",
+   "where": [
+    {
+     "body_before": {
+      "lacks": "= {k};"
+     }
+    }
+   ],
+   "declare": "s32 __value_{k};",
+   "replace": "{lead}__value_{k} = {k};\n{lead}{head}"
+  },
+  {
+   "match": "(?P<to>\\n[ \\t]*\\*[^=;\\n]*= )@SAME:k@;",
+   "replace": "{to}__value_{same:k};"
+  }
+ ],
+ "children": {
+  "all": "thumb_loop_repeated_store_constant_in_local"
+ }
+}
