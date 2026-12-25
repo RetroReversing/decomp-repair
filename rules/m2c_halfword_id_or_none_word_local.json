@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_id_or_none_word_local",
+  "description": "The local m2c types `u16` because both its values are halfwords, a callee's `u16` result in one arm and a record's id or 0xFFF in the other (`if (p->seq != 0xFF) { v = f(p->seq); } else { .. v = 0xFFF; .. } if (v != 0xFFF) ..`), declared `s32`: the target moves the result as it is (`jal; ..; or $a0, $v0, $zero`), where a `u16` local is masked again, `andi $v1, $v0, 0xffff`. Taken only where the target copies a call's result without a mask. Case: a 556-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's untouched draft to 0: 985 -> 267.",
+  "families": [
+    "m2c_halfword_id_or_none_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u16 (?P<v>var_\\w+);(?=[\\s\\S]*?^[ \\t]*(?P=v) = @IDENT@\\([^\\n]*\\);\\n[ \\t]*\\} else \\{\\n[^;]*(?:[^;\\n]*;)?[^;]*\\b(?P=v) = (?P<k>0xF+);\\n[\\s\\S]*?\\b(?P=v) != (?P=k)\\b)",
+      "replace": "{l}s32 {v};",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]*\\n[^\\n]*\\n(?:or|move) \\$\\w+, \\$v0(?:, \\$zero)?$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_id_or_none_word_local"
+  }
+}
