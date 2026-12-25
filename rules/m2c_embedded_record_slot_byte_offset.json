@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_embedded_record_slot_byte_offset",
+  "description": "The address of a record embedded in another, which m2c takes from an untyped pointer member and keeps twice, `temp_t4 = M2C_FIELD(p, M2C_UNK **, 0x14) + 0x14; sp20 = temp_t4; .. temp_t4 ..`: the sum counts bytes, but `M2C_UNK` is a word, so the compiler adds 0x50, a wrong address. The member is cast to `u8 *` in the sum and everything goes through the slot's local, whose home the target stores to; the temporary goes. Taken only where the target adds that very constant to a register, and only for a slot set once. IDO -O1 gives the temporary a frame word and a store of its own. m2c_pointer_constant_sum_bytes corrects such sums as call arguments; m2c_slot_copy_temp_reads takes a temporary read twice more, at any type. Case: libultra's device manager thread, 236 instructions (ido-5.3 -O1 -mips2 -G 0 -non_shared), a step of its draft's way to 0.",
+  "families": [
+    "m2c_embedded_record_slot_byte_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<p>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?![\\s\\S]*^[ \\t]*(?P=s) = )(?![\\s\\S]*&(?P=s)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$(?!sp|zero|at)\\w+, {k}$"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "required": true,
+      "replace": "{l}{s} = (u8 *) {p} + {k};\n"
+    },
+    {
+      "match": "(?<![&\\w])@SAME:t@\\b(?! = |;)",
+      "replace": "{same:s}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)void \\*(?P<v>@SAME:s@);",
+      "required": true,
+      "replace": "{d}u8 *{v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_embedded_record_slot_byte_offset"
+  }
+}
