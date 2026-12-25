@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_member_copied_to_global_through_local",
+  "description": "A member read through a pointer global and stored straight into another global record, `D_03001B90.count = D_03001C3C->count;`, where the target loads the value before the destination's address (`ldr r2, [r3]; ldr r3, =D; adds r3, #0x98; str r2, [r3]`) and ours the address first: the value read into a block local, `{ __typeof__(G->m) member_value = G->m; D.n = member_value; }`. GCC 3.0 gives the target's order from the plain copy; GCC 2.96 expands the destination's address first. The one load in the wrong register moves the rest of the block's registers, and through them the frame: a 230-instruction GBA save writer (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks), 5235 -> 3885, then 0 with thumb_loop_clamp_limit_in_later_remainder_local.",
+  "families": [
+    "thumb_member_copied_to_global_through_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@\\.@IDENT@)[ \\t]*=[ \\t]*(?P<src>(?P<g>@IDENT@)->@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr (r\\d), \\[(r\\d), #0x[0-9A-F]+\\]\\nldr (r\\d), \\S+[^\\n]*\\n(?:adds? \\3, #0x[0-9A-F]+\\n)?str \\1, \\[\\3, #0x[0-9A-F]+\\]$"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({src}) member_value = {src}; {dst} = member_value; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_copied_to_global_through_local"
+  }
+}
