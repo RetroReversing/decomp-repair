@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_scaled_colour_channels_u8",
-  "description": "A packed colour word whose channels are floats scaled by 255.0: m2c shows `(((s32) ((f64) r * temp_fs2) & 0xFF) << 0x18) | ..` with the constant hoisted from the data (`temp_fs2 = D_...;`) and takes IDO's float-to-unsigned sequence (`cfc1; ctc1; cvt.w.d; andi 0x78; .. 0x41E00000`) for a signed cast. The source had `u8` locals set from the products before the list's packets, each channel masked again by the macro's `_SHIFTL`, and the alpha's sum a float local of its own. The locals go above the first cursor step (or the first packet block) before the word, and the constant is written `255.0`: a pool symbol is read again across calls. A list that scales by another constant is judged worse, not wrong silently. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 30981 -> 26121 from the draft's side, and 29648 -> 13486 right after stack_run_array; with the reads as members (out_colour_record_named_members) it is exact.",
+  "description": "A packed colour word whose channels are floats scaled by 255.0: m2c shows `(((s32) ((f64) r * temp_fs2) & 0xFF) << 0x18) | ..` with the constant hoisted from the data (`temp_fs2 = D_...;`) and takes IDO's float-to-unsigned sequence (`cfc1; ctc1; cvt.w.d; andi 0x78; .. 0x41E00000`) for a signed cast. The source had `u8` locals set from the products before the list's packets, each channel masked again by the macro's `_SHIFTL`, and the alpha's sum a float local of its own. The locals go above the first cursor step (or the first packet block) before the word, and the constant is written `255.0`: a pool symbol is read again across calls. A list that scales by another constant is judged worse, not wrong silently. Case: a 413-instruction N64 billboard drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 30981 -> 26121 from the draft's side, and 29648 -> 13486 right after stack_run_array; with the reads as members (out_colour_record_named_members) it is exact. Single-precision channels kept in locals (`r = (s32) (arg0 * 255.0f) & 0xFF;` three times and an alpha, then `(r << 0x18) | ..`, the locals read again for a 5-5-5-1 fill colour) are `u8` locals set from the unsigned conversion, and the top channel is masked again like the others: without that mask 590. Case: a 185-instruction primitive and fill colour setter (ido-5.3 -O2 -mips2 -G 0 -non_shared), 15870 -> 0 after global_packet_split_stores_postincrement.",
   "families": [
     "m2c_scaled_colour_channels_u8"
   ],
@@ -12,7 +12,8 @@
   "gate": [
     {
       "asm_has": [
-        "cvt.w.d"
+        "cvt.w.d",
+        "cvt.w.s"
       ]
     }
   ],
@@ -27,6 +28,30 @@
       "drop_unused": [
         "t"
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cr>temp_\\w+) = \\(s32\\) \\((?P<cre>[^;{}\\n]+? \\* 255\\.0f)\\) & 0xFF;[ \\t]*\\n[ \\t]*(?P<cg>temp_\\w+) = \\(s32\\) \\((?P<cge>[^;{}\\n]+? \\* 255\\.0f)\\) & 0xFF;[ \\t]*\\n[ \\t]*(?P<cb>temp_\\w+) = \\(s32\\) \\((?P<cbe>[^;{}\\n]+? \\* 255\\.0f)\\) & 0xFF;[ \\t]*\\n[ \\t]*(?P<ca>temp_\\w+) = \\(s32\\) \\((?P<cae>[^;{}\\n]+? \\* 255\\.0f)\\)(?: & 0xFF)?;",
+      "replace": "{lead}{cr} = (u32) ({cre});\n{lead}{cg} = (u32) ({cge});\n{lead}{cb} = (u32) ({cbe});\n{lead}{ca} = (u32) ({cae});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:cr@;",
+      "replace": "{lead}u8 {same:cr};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:cg@;",
+      "replace": "{lead}u8 {same:cg};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:cb@;",
+      "replace": "{lead}u8 {same:cb};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:ca@;",
+      "replace": "{lead}u8 {same:ca};"
+    },
+    {
+      "match": "\\(@SAME:cr@ << (?P<n>0x18|24)\\)",
+      "replace": "(({same:cr} & 0xFF) << {n})"
     }
   ],
   "children": {
