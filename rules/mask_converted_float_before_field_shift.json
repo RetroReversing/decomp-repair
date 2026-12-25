@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "mask_converted_float_before_field_shift",
+  "description": "A converted float written into a packed field, `x = (x & 0xF) | ((s32) (e) << 4);` (or the u16 pair `0xFF`, `<< 8`), with the field's own mask written before the shift, `(((s32) (e) & 0xF) << 4)`. IDO emits no `andi` (the store drops the bits) but the mask takes a temporary, and in an unrolled loop that gives a float register per copy with the next pass's product carried over the back edge. One N64 function (IDO 7.1 -O2 -mips2): 30615 -> 0 over three sites; another 26685 -> 0.",
+  "families": [
+    "mask_converted_float_before_field_shift",
+    "mask_converted_float_before_field_shift_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\]])(?P<x>(?:\\*\\s*@IDENT@|@IDENT@(?:\\[[^\\[\\]\\n]*\\])?))\\s*=\\s*\\(\\s*(?P=x)\\s*&\\s*(?P<keep>0xF|15)\\s*\\)\\s*\\|\\s*\\(\\s*\\(s32\\)\\s*(?P<e>@PARENS@)\\s*<<\\s*4\\s*\\)\\s*;",
+      "replace": "{x} = ({x} & {keep}) | (((s32) {e} & 0xF) << 4);"
+    },
+    {
+      "match": "(?<![\\w.>\\]])(?P<x>(?:\\*\\s*@IDENT@|@IDENT@(?:\\[[^\\[\\]\\n]*\\])?))\\s*=\\s*\\(\\s*\\(s32\\)\\s*(?P<e>@PARENS@)\\s*<<\\s*4\\s*\\)\\s*\\|\\s*\\(\\s*(?P=x)\\s*&\\s*(?P<keep>0xF|15)\\s*\\)\\s*;",
+      "replace": "{x} = (((s32) {e} & 0xF) << 4) | ({x} & {keep});"
+    },
+    {
+      "match": "(?<![\\w.>\\]])(?P<x>(?:\\*\\s*@IDENT@|@IDENT@(?:\\[[^\\[\\]\\n]*\\])?))\\s*=\\s*\\(\\s*(?P=x)\\s*&\\s*(?P<keep>0xFF|255)\\s*\\)\\s*\\|\\s*\\(\\s*\\(s32\\)\\s*(?P<e>@PARENS@)\\s*<<\\s*8\\s*\\)\\s*;",
+      "replace": "{x} = ({x} & {keep}) | (((s32) {e} & 0xFF) << 8);"
+    },
+    {
+      "match": "(?<![\\w.>\\]])(?P<x>(?:\\*\\s*@IDENT@|@IDENT@(?:\\[[^\\[\\]\\n]*\\])?))\\s*=\\s*\\(\\s*\\(s32\\)\\s*(?P<e>@PARENS@)\\s*<<\\s*8\\s*\\)\\s*\\|\\s*\\(\\s*(?P=x)\\s*&\\s*(?P<keep>0xFF|255)\\s*\\)\\s*;",
+      "replace": "{x} = (((s32) {e} & 0xFF) << 8) | ({x} & {keep});"
+    }
+  ],
+  "children": {
+    "all": "mask_converted_float_before_field_shift",
+    "each": {
+      "family": "mask_converted_float_before_field_shift_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
