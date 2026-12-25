@@ -502,6 +502,9 @@ impl<'a> Maker<'a> {
                 None => None,
             };
             let mut accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
+            if let Some(z) = step {
+                accs.retain(|a| a.ty.is_some() || (0..z).contains(&a.low)); // the step itself
+            }
             let strided = accs.iter().any(|a| !a.k.is_empty());
             if !strided && !constant_bases && step.is_none() {
                 continue;
