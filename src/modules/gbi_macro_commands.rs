@@ -666,6 +666,10 @@ struct Resolved {
     commands: Vec<(Text, Text)>,
     locals: BTreeMap<Text, Option<usize>>,
     stored: Vec<(usize, Text)>,
+    /// The statement of each command's later word, which says where an interleaved statement stood among them.
+    written: Vec<usize>,
+    /// The cursor was read above the block that holds every store (`hoisted`).
+    hoisted: bool,
 }
 
 fn owner(runs: &[Run], live: &HashMap<Text, Text>, name: &[char]) -> Option<(usize, Text)> {
@@ -823,11 +827,12 @@ fn resolve(run: &Run, scale: i128) -> Option<Resolved> {
         return None;
     }
     let commands = (0..count).map(|k| (words[&(8 * k)].1.clone(), words[&(8 * k + 4)].1.clone())).collect();
+    let written = (0..count).map(|k| words[&(8 * k)].0.max(words[&(8 * k + 4)].0)).collect();
     let mut statements = run.statements.clone();
     statements.sort();
     statements.dedup();
     let locals = run.names.iter().map(|n| (n.clone(), run.until.iter().find(|u| &u.0 == n).map(|u| u.1))).collect();
-    Some(Resolved { statements, commands, locals, stored: run.stores.iter().flat_map(|(_, h)| h.iter().cloned()).collect() })
+    Some(Resolved { statements, commands, locals, stored: run.stores.iter().flat_map(|(_, h)| h.iter().cloned()).collect(), written, hoisted: false })
 }
 
 fn assigned_re(n: &[char]) -> Regex {
@@ -875,6 +880,31 @@ fn movable(clean: &[char], spans: &[Span], run: &Resolved, cursor: &[char], dept
         }
     }
     true
+}
+
+/// A run `movable` refuses only because the cursor's read stands above the block that holds its stores and write-back:
+/// m2c keeps the read before a guard when the target loads it before the branch. The read stays where it is, so nothing
+/// between it and the run may call or name the cursor, and the run itself has to sit flat in its block.
+fn hoisted(clean: &[char], spans: &[Span], run: &Resolved, cursor: &[char], depths: &[i64], offset: usize) -> bool {
+    let (Some(&read), Some(&first), Some(&last)) = (run.statements.first(), run.statements.get(1), run.statements.last()) else { return false };
+    let mention = re(&format!(r"\b{}\b", esc(cursor)));
+    if mention.search(&clean[spans[read].0..spans[read].1], 0).is_none() {
+        return false;
+    }
+    let outer = depths[spans[read].0 - offset];
+    let inner = depths[spans[first].0 - offset];
+    let (lo, hi) = (spans[first].0, spans[last].1);
+    if inner <= outer || *depths[spans[read].0 - offset..lo - offset].iter().min().unwrap() < outer || clean[lo..hi].iter().any(|&c| c == '{' || c == '}') {
+        return false;
+    }
+    let call = call_re();
+    let control = re_m(r"\b(?:goto|return|case|default|break|continue|for|while|do|switch)\b|^\s*\w+\s*:(?!:)");
+    let between = &clean[spans[read].1..lo];
+    if call.search(between, 0).is_some() || mention.search(between, 0).is_some() || control.search(between, 0).is_some() {
+        return false;
+    }
+    let tail = Resolved { statements: run.statements[1..].to_vec(), commands: vec![], locals: BTreeMap::new(), stored: run.stored.clone(), written: vec![], hoisted: false };
+    movable(clean, spans, &tail, cursor, depths, offset)
 }
 
 fn private(clean: &[char], spans: &[Span], chosen: &[&Resolved], body: &[char], offset: usize) -> bool {
@@ -1433,8 +1463,11 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
             _ => 1,
         };
         let mut runs = vec![];
-        for r in plan(clean, &spans, &cursor, size, &records, start)? {
+        for mut r in plan(clean, &spans, &cursor, size, &records, start)? {
             if movable(clean, &spans, &r, &cursor, &depths, start) {
+                runs.push(r);
+            } else if hoisted(clean, &spans, &r, &cursor, &depths, start) {
+                r.hoisted = true;
                 runs.push(r);
             }
         }
@@ -1460,7 +1493,8 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
         }
         let local = ch(local.ok_or(())?);
         for (family, chosen, raw, block) in choices {
-            if !private(clean, &spans, &chosen, body, start) {
+            // a hoisted run already goes through a local, so it has no separate block-local form
+            if !private(clean, &spans, &chosen, body, start) || (block && chosen.iter().any(|r| r.hoisted)) {
                 continue;
             }
             let (mut edits, mut used): (Vec<Edit>, BTreeSet<&'static str>) = (vec![], BTreeSet::new());
@@ -1468,7 +1502,7 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
             for run in &chosen {
                 let (commands, removed) = inline(clean, &spans, run, &others)?;
                 let removed: BTreeSet<usize> = removed.into_iter().collect();
-                for index in removed {
+                for &index in &removed {
                     let (c, d) = whole_line(source, spans[index].0, spans[index].1);
                     edits.push((c, d, vec![]));
                 }
@@ -1478,7 +1512,7 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
                 let (a, _) = spans[last];
                 let line = (rfind_to(clean, '\n', a) + 1) as usize;
                 let indent = lead_blank(&clean[line..a]).to_vec();
-                let pkt = if block { &local } else { &cursor };
+                let pkt = if block || run.hoisted { &local } else { &cursor };
                 let mut lines: Vec<Text> = ms
                     .iter()
                     .map(|(m, args)| {
@@ -1487,7 +1521,23 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
                         cat(&[&ch(m), &ch("("), &parts.join(&ch(", ")[..]), &ch(");")])
                     })
                     .collect();
-                if block {
+                if run.hoisted {
+                    // what stood among the stores (a plain global's update) keeps its place among the packets
+                    let declaration = re(&format!(r"(?:{IDENT}\s+)+\**\s*{IDENT}\s*;\Z"));
+                    let mut inserted = 0;
+                    for index in run.statements[1]..last {
+                        let (c, d) = spans[index];
+                        if run.statements.contains(&index) || removed.contains(&index) || declaration.match_at(&clean[c..d], 0).is_some() {
+                            continue;
+                        }
+                        let at = run.written.iter().take_while(|&&w| w < index).count();
+                        lines.insert(at + inserted, strip(&source[c..d]).to_vec());
+                        inserted += 1;
+                        let (c, d) = whole_line(source, c, d);
+                        edits.push((c, d, vec![]));
+                    }
+                    lines.push(cat(&[&cursor, &ch(" = "), &local, &ch(";")]));
+                } else if block {
                     lines = std::iter::once(cat(&[&ch("{ Gfx *"), &local, &ch(" = "), &cursor, &ch(";")]))
                         .chain(lines.into_iter().map(|l| cat(&[&ch("    "), &l])))
                         .chain(std::iter::once(cat(&[&ch("    "), &cursor, &ch(" = "), &local, &ch("; }")])))
@@ -1499,11 +1549,22 @@ pub fn variants_inner(source: &[char], name: &[char], header: &[char]) -> R<Vec<
                     if index != last {
                         (c, d) = whole_line(source, c, d);
                     }
-                    edits.push((c, d, if index == last { text.clone() } else { vec![] }));
+                    let new = if index == last {
+                        text.clone()
+                    } else if run.hoisted && index == run.statements[0] {
+                        (c, d) = spans[index];
+                        cat(&[&local, &ch(" = "), &cursor, &ch(";")])
+                    } else {
+                        vec![]
+                    };
+                    edits.push((c, d, new));
                 }
             }
             if edits.is_empty() {
                 continue;
+            }
+            if chosen.iter().any(|r| r.hoisted) {
+                edits.push((start, start, cat(&[&ch("\nGfx *"), &local, &ch(";")])));
             }
             let used: Vec<&'static str> = used.into_iter().collect();
             let mut declaration = cat(&[&prelude(&used, header, head), &ch("extern Gfx *"), &cursor, &ch(";")]);
@@ -1629,6 +1690,16 @@ mod tests {
     fn reads_struct_view_member_stores_as_command_words() {
         let got = macros("typedef struct { s32 m0; s32 m4; } Rec_t;\nextern void *gCursor;\nvoid f(s32 w0, s32 w1) {\n    void *t;\n    t = gCursor;\n    gCursor = t + 8;\n    (((Rec_t *) t)->m0) = (s32) (w0);\n    (((Rec_t *) t)->m4) = (s32) (w1);\n}\n");
         assert!(got.iter().any(|t| t.contains("gRawWords")), "{got:?}");
+    }
+
+    #[test]
+    fn a_run_in_a_guard_keeps_the_cursor_read_above_it() {
+        let got = macros("extern void *gCursor;\nextern s32 gLast;\nvoid f(s32 a) {\n    void *t;\n    t = gCursor;\n    if (a != gLast) {\n        M2C_FIELD(t, s32 *, 0) = 0xE7000000;\n        M2C_FIELD(t, s32 *, 4) = 0;\n        gLast = a;\n        M2C_FIELD(t, s32 *, 8) = 0xE8000000;\n        M2C_FIELD(t, s32 *, 0xC) = 0;\n        gCursor = t + 0x10;\n    }\n}\n");
+        let text = got.iter().find(|t| t.contains("gDPTileSync(gfx++)")).expect("a child");
+        let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}: {text}"));
+        assert!(at("gfx = gCursor;") < at("if (a != gLast)"), "{text}");
+        assert!(at("gDPPipeSync(gfx++)") < at("gLast = a;") && at("gLast = a;") < at("gDPTileSync(gfx++)"), "{text}");
+        assert!(at("gDPTileSync(gfx++)") < at("gCursor = gfx;"), "{text}");
     }
 
     #[test]
