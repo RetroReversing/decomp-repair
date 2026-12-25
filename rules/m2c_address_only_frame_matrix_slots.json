@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_address_only_frame_matrix_slots",
+  "description": "The scalars m2c declares for 4x4 matrices of the frame it only sees by address (`M2C_UNK sp158; f32 sp118;`, nothing but `&sp158` in the body), each written as `f32 sp158[16];` when its slot is exactly 0x40 bytes: up to the named slot declared above it, or for the highest one up to the frame's top, which the target's prologue gives. The score hardly moves by itself; ido_sp_declaration_order or ido_sp_frame_gaps then places every local. m2c_address_only_frame_slots_counter_between sizes such slots only beside a loop counter it moves. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 17 -> 15, then 0.",
+  "families": [
+    "m2c_address_only_frame_matrix_slots"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "replace": "{l}f32 {v}[16];",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "fr - hex(lo) == 64"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "replace": "{l}f32 {v}[16];",
+      "where": [
+        {
+          "number_holds": "hex(hi) - hex(lo) == 64"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_address_only_frame_matrix_slots"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "unset_float_result_compared_after_call",
+  "description": "m2c's `f(a); if (unset_f0 < x)` after a callee declared `void` whose float result the next test reads (its matched C leaves the value in `$f0` and returns nothing): the call compared itself, `if (f(a) < x)`, the prototype given `f32`. unset_result_tested_after_call takes only the integer `if (unset_v0 != 0)`, and void_call_float_return_inline does not take this test. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), 736 -> 610 from m2c's draft.",
+  "families": [
+    "unset_float_result_compared_after_call"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);[ \\t]*\\n[ \\t]*if \\((?P<u>unset_fv?0(?:_\\d+)?) (?P<t>(?:<|<=|>|>=|==|!=) [^;{}\\n]*\\) \\{)",
+      "replace": "{i}if ({f}({a}) {t}",
+      "required": true,
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<f>@SAME:f@)(?=[ \\t]*\\()",
+      "replace": "f32{gap}{f}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "unset_float_result_compared_after_call"
+  }
+}

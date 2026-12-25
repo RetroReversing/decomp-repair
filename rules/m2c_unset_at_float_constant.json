@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_at_float_constant",
+  "description": "m2c loses a float constant the target builds once and uses twice as a call's integer-register arguments (`lui $at, 0x4180; mtc1 $at, $fv0; ..; mfc1 $a1, $fv0; mfc1 $a3, $fv0`): it drafts `temp_fv0 = unset_at;`, a read of a local nothing sets. The constant is written back from the target's own `lui`/`mtc1` for the register the temporary is named after, when that register is loaded so only once, and the unset local goes. Case: a 149-instruction N64 mission radar drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared), one of eight steps from m2c's draft 9044 -> 0.",
+  "families": [
+    "m2c_unset_at_float_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<v>temp_(?P<r>f[a-z]\\d+)(?:_\\d+)?) = (?P<u>unset_at(?:_\\d+)?);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$at, \\((?P<w>0x[0-9A-Fa-f]+) >> 16\\)\\nmtc1 \\$at, \\${r}$(?![\\s\\S]*^mtc1 \\$at, \\${r}$)"
+        }
+      ],
+      "replace": "{v} = {asm:w:f32};",
+      "drop_unused": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_at_float_constant"
+  }
+}
