@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_frame_record_by_name_after_loop",
+  "description": "A frame record a loop reads through its pointer (`q = &e; .. for (..; i < q->blocks; ..)`), read again after the loop by the record's name (`e.blocks`, `dataLen(&e)`): gcse sees one address expression through `q` and keeps the loop's load, while the record's own address is another one, so the target's second load stays. A GBA cartridge's save writer (camelot-gcc, GCC 2.96, -O1 with -O2's passes and -freorder-blocks): 220 -> 0.",
+  "families": [
+    "thumb_frame_record_by_name_after_loop",
+    "thumb_frame_record_by_name_after_loop_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<q>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*)(?!\\s*(?:[-+*/|&^]?=(?!=)|\\+\\+|--))",
+      "nearest": "(?<![\\w.>]){q}\\s*=\\s*&(?P<e>[A-Za-z_]\\w*)\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b(?:for|while)\\s*\\([^\\n]*\\b{q}->[^\\n]*\\)\\s*\\{[\\s\\S]*\\n[ \\t]*\\}"
+          }
+        }
+      ],
+      "replace": "{e}.{m}"
+    },
+    {
+      "match": "(?P<call>(?<![\\w.>])(?!(?:if|for|while|switch|sizeof|return)\\b)[A-Za-z_]\\w*\\()(?P<q>[A-Za-z_]\\w*)\\)",
+      "nearest": "(?<![\\w.>]){q}\\s*=\\s*&(?P<e>[A-Za-z_]\\w*)\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b(?:for|while)\\s*\\([^\\n]*\\b{q}->[^\\n]*\\)\\s*\\{[\\s\\S]*\\n[ \\t]*\\}"
+          }
+        }
+      ],
+      "replace": "{call}&{e})"
+    }
+  ],
+  "children": {
+    "all": "thumb_frame_record_by_name_after_loop",
+    "each": {
+      "family": "thumb_frame_record_by_name_after_loop_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
