@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "char_pointer_table_slot_and_record_locals_typed",
+  "description": "A global table of pointers declared as bytes and reached through a slot pointer, with the record it points at built in a second pointer local and filled through casts: `extern char T[]; slot = (void **)(T + i * 4); rec = N + i * K; *slot = rec; *(void **)(rec + 0x50) = x; .. *slot ..`. Written as the source had it: `extern void *T[];`, the slot as `T[i]` at each use, the record's address written out where it is used, and each casted store at an offset as a member of a record (`((struct { char p[0x50]; void *m; } *)(N + i * K))->m = x;`, and the same for any other `*(u8 *)(base + 0xNN) = v;` of the function). The steps only pay together: the table typing alone, the slot inlined alone and the record local inlined alone each score worse, and the member typing matters for aliasing (a store through `void **` or `u8 *` may alias the table and the index global, a member of a record does not, so GCC keeps what it loaded). SN GCC 2.8.1 -O2 on an N64 game: 285 -> 0.",
+  "families": [
+    "char_pointer_table_slot_and_record_locals_typed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<slot>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*void[ \\t]*\\*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4[ \\t]*\\)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "char \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "slot",
+            "type": "void \\*\\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w*])\\*[ \\t]*{slot}\\b",
+          "replace": "{t}[{i}]"
+        }
+      ],
+      "drop_unused": [
+        "slot"
+      ],
+      "must_vanish": [
+        "slot"
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rec>@IDENT@)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*\\+[ \\t]*(?P<j>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "rec",
+            "type": "(?:char|u8|s8) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\*[ \\t]*\\([ \\t]*void[ \\t]*\\*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*{rec}[ \\t]*\\+[ \\t]*(?P<o>0[xX][0-9A-Fa-f]+)[ \\t]*\\)(?=[ \\t]*=(?!=))",
+          "replace": "((struct { char p[{o}]; void *m; } *)({n} + {j} * {k}))->m"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&*]){rec}\\b(?![ \\t]*(?:=(?!=)|\\[|->))",
+          "replace": "({n} + {j} * {k})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "rec"
+      ],
+      "must_vanish": [
+        "rec"
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<ty>u8|s8|u16|s16|u32|s32|f32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@[ \\t]*\\+[ \\t]*@IDENT@[ \\t]*\\*[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\+[ \\t]*(?P<o>0[xX][0-9A-Fa-f]+)[ \\t]*\\)(?=[ \\t]*=(?!=))",
+      "companion": true,
+      "replace": "((struct { char p[{o}]; {ty} m; } *)({base}))->m"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>[ \\t]*extern[ \\t]+)char[ \\t]+@SAME:t@[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "required": true,
+      "replace": "{ext}void *{same:t}[];"
+    }
+  ],
+  "children": {
+    "all": "char_pointer_table_slot_and_record_locals_typed"
+  }
+}
