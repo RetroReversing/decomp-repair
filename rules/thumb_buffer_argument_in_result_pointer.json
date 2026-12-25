@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_buffer_argument_in_result_pointer",
+  "description": "A buffer given to the call whose result a pointer takes, `row = find(LIST, top);`, held in that pointer from the function's head: `Row *row = LIST; ..; row = find(row, top);`. The target loads the buffer's address into a high register in the prologue, passes it with `mov r0, r10` and puts the result back in the same register (`mov r10, r0`): one variable. Taken only when nothing sets the pointer, loops or jumps before the call. GBA, camelot-gcc (GCC 2.96) at -O1 with -O2's passes and -freorder-blocks, a 246-instruction list drawer (GCC 3.0 -O2 needs it too): 6170 -> 0 (a buffer local of its own: 5465).",
+  "families": [
+    "thumb_buffer_argument_in_result_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<buf>@IDENT@)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "buf",
+            "type": "\\w+ \\[\\w*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}[ \\t]*=(?!=)|\\b(?:for|while|do|goto|switch)\\b|^[ \\t]*\\w+[ \\t]*:"
+          }
+        },
+        {
+          "asm_matches": "^mov r0, (?P<hi>r(?:8|9|10|11|12))$[\\s\\S]{0,80}?^bl {f}$[\\s\\S]{0,80}?^mov (?P=hi), r0$"
+        }
+      ],
+      "replace": "{lead}{v} = {f}({v}"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*[ \\t]*@SAME:v@)[ \\t]*;",
+      "replace": "{dl} = {same:buf};"
+    }
+  ],
+  "children": {
+    "all": "thumb_buffer_argument_in_result_pointer",
+    "require_all_sites": true
+  }
+}
