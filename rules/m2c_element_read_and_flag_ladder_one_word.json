@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "m2c_element_read_and_flag_ladder_one_word",
+  "description": "A list element's state is read into a word and compared (`(e = LIST[i], v = M2C_FIELD(e, s32 *, K), ..)`), and further down the element itself is read again for a ladder of flag tests, `t = LIST[i]; if (M2C_FIELD(t, u8 *, A) != 0) f(t); else if (M2C_FIELD(t, u8 *, B) != 0) ..`, where the target loads it into $a0 for the first test and call and copies it to $v1, the state's register, for the other tests (`or $v1, $a0, $zero`). The original kept both in one word local and passed the element itself to each call. The ladder's temporary becomes that word, the calls take the element read in place, and the temporary the state was read through goes too. With a local of its own the ladder's copy takes $v0. Case: a 283-instruction N64 wingman announcer (ido-5.3 with four-entry jump tables), after m2c_nested_goto_list_walks_for: 2698 -> 3010, then 0 with ido_call_compare_operands_staged.",
+  "families": [
+    "m2c_element_read_and_flag_ladder_one_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "lbu"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<x>temp_\\w+) = (?P<el>\\(\\(M2C_UNK \\*\\*\\) \\(@IDENT@ \\+ \\w+\\)\\)\\[@IDENT@\\]), (?P<v>temp_\\w+) = M2C_FIELD\\((?P=x), s32 \\*, (?P<k>\\w+)\\)",
+      "where": [
+        {
+          "asm_matches": "^or \\$v1, \\$a0, \\$zero$"
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "x"
+      ],
+      "replace": "{v} = M2C_FIELD({el}, s32 *, {k})"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<y>temp_\\w+) = @SAME:el@;(?=\\n[ \\t]*if \\(M2C_FIELD\\((?P=y), u8 \\*, \\w+\\) != 0\\) \\{\\n[ \\t]*\\w+\\((?P=y)\\);\\n[ \\t]*\\} else if \\(M2C_FIELD\\((?P=y), u8 \\*)",
+      "required": true,
+      "drop_unused": [
+        "y"
+      ],
+      "must_vanish": [
+        "y"
+      ],
+      "replace": "{l}{same:v} = (s32) {same:el};"
+    },
+    {
+      "match": "\\bM2C_FIELD\\(@SAME:y@,",
+      "companion": true,
+      "replace": "M2C_FIELD({same:v},"
+    },
+    {
+      "match": "\\(@SAME:y@\\)",
+      "companion": true,
+      "replace": "({same:el})"
+    },
+    {
+      "match": "\\(@SAME:x@\\)",
+      "companion": true,
+      "replace": "({same:el})"
+    }
+  ],
+  "children": {
+    "all": "m2c_element_read_and_flag_ladder_one_word"
+  }
+}

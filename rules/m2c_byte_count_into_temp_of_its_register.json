@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_count_into_temp_of_its_register",
+  "description": "m2c's `u8 var_v1` (a byte count read back at the end of each pass of a loop) and `s32 temp_v1` (a word read in the body), two locals only because their lives do not meet: they are in one register in the target, and the original kept both in one word. As two locals IDO -O2 gives the count the first free register, `$v0`. The byte local goes and the word one takes its uses; m2c_register_counter_suffix_merge does this for the numbered copies of one `s32` name. Case: a 246-instruction N64 wingman announcer (ido-5.3 with four-entry jump tables): 20 -> 0 as the last step from m2c's draft. Only the $v0 and $v1 pairs: joining an $s0 pair made a matched SDK file-delete draft worse (5327 -> 5422). A pair in another draft of the game: 6469 -> 6369.",
+  "families": [
+    "m2c_byte_count_into_temp_of_its_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "lbu"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u8 (?P<v>var_(?P<r>v[01]));[ \\t]*\\n",
+      "where": [
+        {
+          "body_through": {
+            "has": "^[ \\t]*s32 temp_{r};"
+          }
+        }
+      ],
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "(?<!u8 )\\b@SAME:v@\\b",
+      "companion": true,
+      "replace": "temp_{same:r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_count_into_temp_of_its_register"
+  }
+}

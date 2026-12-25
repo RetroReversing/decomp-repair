@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_first_argument_repeated_third_dropped",
+  "description": "m2c passes the first argument again as the third, `f(G, x, G)`, to a callee whose C it does not have: the target copies the first argument out of $a2, where the caller's last load left it (`or $a0, $a2, $zero; ..; jal f; or $a1, $s4, $zero`), and nothing sets $a2 for the call. The third argument goes, and the third parameter of the prototype m2c wrote for it. Passed, the value takes a saved register of its own. Case: a 283-instruction N64 wingman announcer (ido-5.3 with four-entry jump tables), two such calls: 3093 -> 2698.",
+  "families": [
+    "m2c_first_argument_repeated_third_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jal"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<g>[A-Za-z]\\w*), (?P<x>@IDENT@), (?P=g)\\)",
+      "where": [
+        {
+          "asm_matches": "^or \\$a0, \\$a2, \\$zero\\n(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?jal \\w+\\nor \\$a1, \\$\\w+, \\$zero$"
+        }
+      ],
+      "required": true,
+      "replace": "{f}({g}, {x})"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b@SAME:f@\\([^;(),]+, [^;(),]+), [^;(),]+\\);",
+      "required": true,
+      "replace": "{h});"
+    }
+  ],
+  "children": {
+    "all": "m2c_first_argument_repeated_third_dropped"
+  }
+}

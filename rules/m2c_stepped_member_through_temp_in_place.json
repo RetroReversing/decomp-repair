@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_stepped_member_through_temp_in_place",
+  "description": "`t = M2C_FIELD(p, s16 *, K) + 1; M2C_FIELD(p, s16 *, K) = t;` with nothing else reading `t`, every such pair in the function at once, written as the step it was: `M2C_FIELD(p, s16 *, K) = M2C_FIELD(p, s16 *, K) + 1;`. m2c names the sum where arms of a `switch` share the store. IDO -O2 gives a declared local a word of the frame, used or not. Case: a 331-instruction N64 enemy path search (ido-5.3 with four-entry jump tables, -O2 -mips2 -G 0 -non_shared): 144 -> 110.",
+  "families": [
+    "m2c_stepped_member_through_temp_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addiu"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>(?:var|temp)_\\w+) = (?P<e>(?P<m>M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, \\w+\\)) [-+] \\w+);\\n[ \\t]*(?P=m) = (?P=t);",
+      "required": true,
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{l}{m} = {e};"
+    }
+  ],
+  "children": {
+    "all": "m2c_stepped_member_through_temp_in_place"
+  }
+}

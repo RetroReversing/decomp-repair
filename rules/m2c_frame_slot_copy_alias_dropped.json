@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_slot_copy_alias_dropped",
+  "description": "m2c's copy of one named frame float into another, `sp24 = sp3C;`, read in the call after the next one: the target spills a value a call would destroy to a second slot of its own (`swc1 $fv0, 0x24($sp)` before the first call, `lwc1` back for the second), and m2c names that slot like a variable. IDO -O2 makes such a slot itself below the declared locals; declared, it is one word of frame too many. Every copy into the slot goes with its declaration, and its reads read the local copied from. Only where that local is the slot's one source and a copy stands directly before a test that reads the slot; one slot a child, the last declared. Case: a 331-instruction N64 enemy path search (ido-5.3 with four-entry jump tables, -O2 -mips2 -G 0 -non_shared), two slots: with ido_sp_declaration_order and m2c_two_vtable_temps_one_local, 85 -> 0 (the count of frame words has to be right, so no single step improves).",
+  "families": [
+    "m2c_frame_slot_copy_alias_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "swc1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 (?P<a>sp[0-9A-F]+);\\n(?=[\\s\\S]*^[ \\t]*(?P=a) = (?P<b>sp[0-9A-F]+);\\n[ \\t]*if \\([^\\n]*\\b(?P=a)\\b)(?![\\s\\S]*\\b(?P=a) = (?!(?P=b);))(?![\\s\\S]*?^[ \\t]*f32 (?P<c>sp[0-9A-F]+);\\n(?=[\\s\\S]*^[ \\t]*(?P=c) = (?P<e>sp[0-9A-F]+);\\n[ \\t]*if \\([^\\n]*\\b(?P=c)\\b)(?![\\s\\S]*\\b(?P=c) = (?!(?P=e);)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$f\\w+, 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "required": true,
+      "must_vanish": [
+        "a"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:a@ = @SAME:b@;\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "(?<!f32 )\\b@SAME:a@\\b(?! = )",
+      "companion": true,
+      "replace": "{same:b}"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_slot_copy_alias_dropped"
+  }
+}

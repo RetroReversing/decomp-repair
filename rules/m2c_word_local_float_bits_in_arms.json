@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_word_local_float_bits_in_arms",
+  "description": "A frame local each arm of a `switch` (or an `if`) sets to a constant, which the target makes in a float register and stores (`lui $at, 0x4448; mtc1 $at, $ft0; .. swc1 $ft0, 0x34($sp)`), but which m2c types `M2C_UNK32` and sets to the bit pattern (`sp34 = 0x44480000;`), because its only reader loads the word straight into an argument register. The local becomes an `f32` set to the literals (`sp34 = 800.0f;`, a zero arm `0.0f`), and the indirect call that takes it as its last argument is given `f32` parameters, with `0.0f` for the integer zeros before it, which the target copies out of a float register (`mfc1 $a1`). Case: a 154-instruction N64 boss set-up, four arms and one virtual call (ido-5.3 with four-entry jump tables): 2120 -> 0 after m2c_three_word_record_argument_by_value.",
+  "families": ["m2c_word_local_float_bits_in_arms"],
+  "archs": ["mips"],
+  "order": 61,
+  "gate": [{"asm_has": [{"op": "mtc1"}, {"op": "swc1"}]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>sp\\w+) = (?P<c>0x[34BC][0-9A-F]{7});",
+      "where": [
+        {"declared_as": {"group": "v", "type": "M2C_UNK32"}},
+        {"asm_matches": "^lui \\$at, \\((?P<w>{c}) >> 16\\)\\n[^j]*?^mtc1 \\$at, (?P<f>\\$f\\w+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?swc1 (?P=f), \\w+\\(\\$sp\\)$"}
+      ],
+      "replace": "{lead}{v} = {asm:w:f32};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@SAME:v@) = 0;",
+      "companion": true,
+      "replace": "{lead}{n} = 0.0f;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_UNK32 (?P<n>@SAME:v@);",
+      "replace": "{lead}f32 {n};"
+    },
+    {
+      "match": "\\(\\*\\*\\)\\((?P<t>\\w+ \\*), M2C_UNK, M2C_UNK, M2C_UNK32\\), (?P<k>\\w+)\\)\\((?P<a>[^;{}\\n]*?), 0, 0, (?P<n>@SAME:v@)\\);",
+      "companion": true,
+      "where": [{"asm_matches": "^mfc1 \\$a1, \\$f\\w+$"}],
+      "replace": "(**)({t}, f32, f32, f32), {k})({a}, 0.0f, 0.0f, {n});"
+    }
+  ],
+  "children": {"all": "m2c_word_local_float_bits_in_arms"}
+}

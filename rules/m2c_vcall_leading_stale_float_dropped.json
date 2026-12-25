@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_vcall_leading_stale_float_dropped",
+  "description": "m2c's virtual call with a float in front of the object, `M2C_FIELD(vt, void (**)(f32, void *, ..), K)(x, M2C_FIELD(vt, s16 *, J) + obj, ..)`, because $f12 still holds a value the statements before it computed. With a leading float the object would go in $a1; the target sums it into $a0 for the call (`addu $a0, $t6, $v0` between the slot's load and the `jalr`), so the float is not an argument. It goes from the cast and from the call. m2c_callback_leading_stale_float_argument_drop has a plain callback, leading_stale_f12_argument_drop a named callee. Case: a 331-instruction N64 enemy path search (ido-5.3 with four-entry jump tables, -O2 -mips2 -G 0 -non_shared): 85 -> 71.",
+  "families": [
+    "m2c_vcall_leading_stale_float_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jalr"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\*\\*\\)\\(f32, (?P<p>void \\*[^();{}\\n]*)\\), (?P<k>\\w+)\\)\\((?P<x>@IDENT@|-?[\\d.]+f), (?P<self>M2C_FIELD\\((?P<vt>@IDENT@), s16 \\*, \\w+\\) \\+ @IDENT@)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw \\$t9, {k}\\(\\$\\w+\\)\\n(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?(?:addu \\$a0, \\$\\w+, \\$\\w+\\n(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?jalr \\$t9|jalr \\$t9\\naddu \\$a0, \\$\\w+, \\$\\w+)$"
+        }
+      ],
+      "replace": "(**)({p}), {k})({self}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vcall_leading_stale_float_dropped"
+  }
+}
