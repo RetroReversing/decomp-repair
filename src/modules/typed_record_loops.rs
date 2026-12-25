@@ -1,0 +1,1967 @@
+//! Rust-only repair: a function's loops and the records they walk, written as one typed form in one child:
+//!
+//! ```c
+//! off = 0; p = &D_80010000; i = 0;               for (i = 0; i < gCount; i++) {
+//! if (gCount > 0) {                                  if (D_80010000[i].unk4 != 0) {
+//! loop_1:                                                D_80010000[i].unk0 = i;
+//!     if (*(&D_80010004 + off) != 0) *p = i;  ->     }
+//!     p += 0xC; off += 0xC; i += 1;              }
+//!     if (i < gCount) goto loop_1;
+//! }
+//! ```
+//!
+//! GCC's and IDO's loop optimisers make the target's byte offsets and cursors from indexed records; from m2c's own
+//! offsets they make others, and either half of the rewrite alone scores no better. The function is read into a tree
+//! (`c_tree`), its gotos become loops (`loop_tree`), each local that steps by a constant becomes a sum over one counter
+//! (`loop_inductions`), and every access's strides and offsets give the record types (`record_layout`). A child is only
+//! returned when an interpreter finds no difference from the source on made-up memories (`tree_run`).
+use super::c_tree::*;
+use super::loop_inductions::*;
+use super::loop_tree::*;
+use super::loop_types::*;
+use super::record_layout::*;
+use super::tree_run;
+use super::{cs, RustRepairMeta};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: FAMILY,
+    families: &[FAMILY],
+    needs: &["source", "name", "header", "asm"],
+    order: 190,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
+const FAMILY: &str = "typed_record_loops";
+type Text = Vec<char>;
+
+/// What a child does beyond the loops and records.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Options {
+    /// Loops one after the other share a counter.
+    pub shared: bool,
+    /// Values read once are read where they are used.
+    pub inlined: bool,
+    /// Pointers with constant offsets only get a record too.
+    pub flat: bool,
+    /// Stores to one record's members in a row stand in the members' order.
+    pub ordered: bool,
+    /// A loop tested at its top is `while (1)` with a way out: the target jumps back to the test.
+    pub open: bool,
+    /// Pointers that walk stay pointers.
+    pub cursors: bool,
+    /// Pointers to one element stay pointers.
+    pub held: bool,
+    /// Pointers that walk are set in each pass: `p = &t[i];`.
+    pub elements: bool,
+}
+
+struct Emit<'a> {
+    cx: &'a Cx,
+    layout: &'a Layout,
+    counters: &'a BTreeSet<String>,
+    failed: std::cell::Cell<bool>,
+}
+
+impl Emit<'_> {
+    fn find(&self, l: &Lin) -> Option<(&Typed, Lin, E)> {
+        let (base, mut rest) = split(l, self.cx, self.counters)?;
+        let t = self.layout.typed.get(&key(&base, self.cx))?;
+        rest.c += t.shift;
+        let on = if t.loaded { cast(t.ty.clone(), self.expr(base, Use::Read)) } else { id(&t.name) };
+        Some((t, rest, on))
+    }
+    /// `p = (T *) ((s8 *) p + 8)` for a pointer to 8-byte records: `p++`.
+    fn stepped(&self, e: &E) -> Option<E> {
+        let (n, by) = step_of(&S::Expr(e.clone()), self.cx)?;
+        let size = self.cx.unit.size(&self.layout.typed.get(&n)?.ty.inner()?)?;
+        Some(match by / size {
+            _ if by % size != 0 => return None,
+            1 => E::Post("++", Box::new(id(&n))),
+            -1 => E::Post("--", Box::new(id(&n))),
+            c if c < 0 => E::Asg("-=", Box::new(id(&n)), Box::new(num(-c))),
+            c => E::Asg("+=", Box::new(id(&n)), Box::new(num(c))),
+        })
+    }
+    /// The address as bytes from the typed base: when no member fits.
+    fn raw(&self, on: &E, rest: &Lin, ty: &Ty) -> E {
+        let rest = Lin { t: rest.t.iter().map(|(a, k)| (self.expr(a.clone(), Use::Read), *k)).collect(), c: rest.c };
+        let base = cast(Ty::to("u8"), on.clone());
+        let sum = if rest == Lin::default() { base } else { bin("+", base, rest.show()) };
+        cast(ty.pointer(), sum)
+    }
+    fn place(&self, t: &Typed, on: &E, rest: &Lin, want: Option<(&Ty, Use)>) -> Option<E> {
+        let index = |e: &E| self.expr(e.clone(), Use::Read);
+        if !t.ty.dims.is_empty() || t.ty.ptr == 0 {
+            return navigate(self.cx, on.clone(), &t.ty, rest, want, &index);
+        }
+        // a pointer: p->m, or p[i].m
+        let inner = t.ty.inner()?;
+        let z = self.cx.unit.size(&inner)?;
+        if rest.t.iter().any(|x| x.1 % z == 0) || !(0..z).contains(&rest.c) {
+            let rows = Ty { dims: vec![-1], ..inner };
+            return navigate(self.cx, on.clone(), &rows, rest, want, &index);
+        }
+        navigate(self.cx, un("*", on.clone()), &inner, rest, want, &index)
+    }
+    fn expr(&self, e: E, how: Use) -> E {
+        // an address inside a typed record
+        if let E::Id(n) = &e {
+            if let (true, Some(t), Some(old)) = (how == Use::Read, self.layout.typed.get(n), self.cx.name_type(n)) {
+                return if t.ty.base == old.base && t.ty.ptr == old.ptr { e } else { cast(old, e) };
+            }
+            let array = self.cx.name_type(n).map_or(false, |t| !t.dims.is_empty());
+            if !(array && self.layout.typed.contains_key(&format!("&{n}"))) && !self.layout.merged.contains(n) {
+                return e;
+            }
+        }
+        let pointer = self.cx.ty(&e).map_or(false, |t| t.ptr > 0 || !t.dims.is_empty());
+        let sum = matches!(&e, E::Bin("+" | "-", ..) | E::Un("&", _) | E::Id(_)) || matches!(&e, E::Cast(t, x) if t.ptr > 0 && matches!(**x, E::Bin("+" | "-", ..) | E::Un("&", _) | E::Id(_) | E::Cast(..)));
+        if sum && (pointer || matches!(&e, E::Bin("+", ..) | E::Un("&", _))) && !matches!(&e, E::Id(n) if self.cx.is_local(n)) {
+            if let Some((t, rest, on)) = self.find(&self.cx.lin(&e)) {
+                let ty = self.cx.promoted(&e);
+                if !(rest == Lin::default() && t.ty.ptr > 0 && t.ty.dims.is_empty()) {
+                    let place = self.place(t, &on, &rest, None);
+                    let near = || {
+                        // a byte inside a member: that member's address and what is left
+                        (1..8).find_map(|d| {
+                            let less = Lin { t: rest.t.clone(), c: rest.c - d };
+                            let p = self.place(t, &on, &less, None).filter(|_| less.c >= 0)?;
+                            Some(match &ty {
+                                Some(ty) if ty.ptr == 0 => bin("+", cast(ty.clone(), un("&", p)), num(d)),
+                                _ => bin("+", cast(Ty::to("u8"), un("&", p)), num(d)),
+                            })
+                        })
+                    };
+                    let at = match place {
+                        Some(E::Index(a, k)) if *k == num(0) => *a,
+                        Some(p) if self.layout.typed.values().any(|t| p == id(&t.name) && !t.ty.dims.is_empty()) => p,
+                        Some(p) => un("&", p),
+                        None => near().unwrap_or_else(|| self.raw(&on, &rest, &Ty::of("u8"))),
+                    };
+                    return match ty {
+                        Some(ty) if ty.ptr > 0 => cast(ty, at),
+                        Some(ty) => cast(ty, at),
+                        None => at,
+                    };
+                }
+            }
+        }
+        // a read or write in one
+        if matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Id(_)) {
+            if let Some((l, ty)) = self.cx.address(&e) {
+                if let Some((t, rest, on)) = self.find(&l) {
+                    if !ty.dims.is_empty() {
+                        return match self.place(t, &on, &rest, None) {
+                            Some(p) => cast(ty.pointer_to_row(), un("&", p)),
+                            None => self.raw(&on, &rest, &ty.inner().unwrap()),
+                        };
+                    }
+                    if let Some(p) = self.place(t, &on, &rest, Some((&ty, how))) {
+                        return p;
+                    }
+                    return un("*", self.raw(&on, &rest, &ty));
+                }
+            }
+        }
+        match e {
+            E::Asg(..) if self.stepped(&e).is_some() => self.stepped(&e).unwrap(),
+            E::Asg("=", a, b) if matches!(&*a, E::Id(n) if self.cx.is_local(n) && self.layout.typed.contains_key(n)) => {
+                let E::Id(n) = &*a else { unreachable!() };
+                let b = self.expr(*b, Use::Read);
+                E::Asg("=", a.clone(), Box::new(cast(self.layout.typed[n].ty.clone(), b)))
+            }
+            E::Asg("=", a, b) => E::Asg("=", Box::new(self.expr(*a, Use::Write)), Box::new(self.expr(*b, Use::Read))),
+            E::Asg(op, a, b) => E::Asg(op, Box::new(self.expr(*a, Use::Both)), Box::new(self.expr(*b, Use::Read))),
+            E::Post(op, a) => E::Post(op, Box::new(self.expr(*a, Use::Both))),
+            E::Un(op @ ("++" | "--"), a) => E::Un(op, Box::new(self.expr(*a, Use::Both))),
+            E::Un("&", a) => {
+                let a = self.expr(*a, Use::Both);
+                if !matches!(a, E::Id(_) | E::Un("*", _) | E::Index(..) | E::Mem(..)) {
+                    self.failed.set(true);
+                }
+                un("&", a)
+            }
+            e => map_kids(e, &mut |k| self.expr(k, Use::Read)),
+        }
+    }
+}
+
+/// Every access of the function, as base and offsets, with the ranges of the counters around it.
+struct Finder<'a> {
+    cx: &'a Cx,
+    counters: &'a BTreeSet<String>,
+    trips: BTreeMap<String, i64>,
+    out: Vec<Access>,
+    /// The expression looked at is what `=` stores to.
+    stored: bool,
+}
+
+impl Finder<'_> {
+    fn expr(&mut self, e: &E) {
+        let stored = std::mem::take(&mut self.stored);
+        // a constant only one of the signed and unsigned types holds says which the member is
+        if let E::Asg("=", a, v) = e {
+            if let (Some((l, ty)), E::Num(v, _)) = (self.cx.address(a), &**v) {
+                let to = match (ty.base.as_str(), *v) {
+                    ("s16" | "u16", 0x8000..=0xFFFF) => "u16",
+                    ("s8" | "u8", 0x80..=0xFF) => "u8",
+                    ("s16" | "u16", -0x8000..=-1) => "s16",
+                    ("s8" | "u8", -0x80..=-1) => "s8",
+                    _ => "",
+                };
+                if let (Some((base, rest)), true) = (split(&l, self.cx, self.counters), !to.is_empty() && ty.ptr == 0) {
+                    let trips = rest.t.iter().map(|_| None).collect::<Vec<_>>();
+                    for _ in 0..6 {
+                        self.out.push(Access { base: base.clone(), rest: rest.clone(), ty: Some(Ty::of(to)), trips: trips.clone(), stored: false });
+                    }
+                }
+            }
+        }
+        let place = matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Id(_));
+        let found = if place {
+            self.cx.address(e).map(|(l, ty)| (l, ty.dims.is_empty().then_some(ty)))
+        } else if matches!(e, E::Bin("+" | "-", ..) | E::Un("&", _)) {
+            Some(self.cx.lin(e)).filter(|l| *l != Lin::atom(e.clone())).map(|l| (l, None))
+        } else {
+            None
+        };
+        if let Some((l, ty)) = found {
+            if let Some((base, rest)) = split(&l, self.cx, self.counters) {
+                let symbol = matches!(base, E::Un("&", _));
+                let loaded = matches!(base, E::Un("*", _) | E::Index(..) | E::Mem(..));
+                if place || symbol || loaded || self.cx.ty(&base).map_or(false, |t| t.ptr > 0) {
+                    for (a, _) in &rest.t {
+                        self.expr(a);
+                    }
+                    if !symbol {
+                        self.expr(&base);
+                    }
+                    let trips = rest.t.iter().map(|(a, _)| if let E::Id(n) = a { self.trips.get(n).copied() } else { None }).collect();
+                    self.out.push(Access { base, rest, ty, trips, stored });
+                    return;
+                }
+            }
+        }
+        for (n, k) in kids(e).into_iter().enumerate() {
+            self.stored = n == 0 && matches!(e, E::Asg("=", ..));
+            self.expr(k);
+        }
+        self.stored = false;
+    }
+    fn list(&mut self, body: &[S]) {
+        for s in body {
+            for e in own(s) {
+                self.expr(e);
+            }
+            let range = range(s, self.cx);
+            let was = range.as_ref().and_then(|(n, t)| self.trips.insert(n.clone(), *t));
+            for b in bodies(s) {
+                self.list(b);
+            }
+            if let Some((n, _)) = range {
+                self.trips.remove(&n);
+                if let Some(t) = was {
+                    self.trips.insert(n, t);
+                }
+            }
+        }
+    }
+}
+
+/// The held locals whose every value is an element of one table: the table and where in it.
+fn elements(body: &[S], cx: &Cx, held: &Names) -> BTreeMap<String, (E, Lin)> {
+    let mut out: BTreeMap<String, Option<(E, Lin)>> = BTreeMap::new();
+    let none = Names::new();
+    each_expr(body, &mut |e| {
+        let E::Asg(_, a, v) = e else { return };
+        let E::Id(n) = &**a else { return };
+        if !held.contains(n) {
+            return;
+        }
+        let at = split(&cx.lin(v), cx, &none).filter(|s| s.1.t.iter().any(|t| t.1 > 1));
+        out.entry(n.clone())
+            .and_modify(|x| {
+                let same = matches!((&*x, &at), (Some(p), Some(q)) if p.0 == q.0 && p.1.t.iter().map(|t| t.1).eq(q.1.t.iter().map(|t| t.1)));
+                if !same {
+                    *x = None;
+                }
+            })
+            .or_insert(at);
+    });
+    out.into_iter().filter_map(|(n, x)| Some((n, x?))).collect()
+}
+
+/// The locals each `for` counts.
+fn counters(body: &[S], cx: &Cx, cursors: bool) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    each(body, &mut |s| {
+        let step = match s {
+            S::For(_, _, Some(e), _) => Some(e),
+            S::Do(b, _) | S::While(_, b) | S::Loop(b) => match b.last() {
+                Some(S::Expr(e)) => Some(e),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(E::Post(_, a) | E::Asg(_, a, _)) = step {
+            if let E::Id(n) = &**a {
+                let far = step.and_then(|e| step_of(&S::Expr(e.clone()), cx)).map_or(false, |s| s.1.abs() >= 4);
+                if !(cursors && far) {
+                    out.insert(n.clone());
+                }
+            }
+        }
+    });
+    out
+}
+
+/// Loops that aren't inside one another count with one variable, where the values don't meet.
+fn share_counters(body: &mut Vec<S>, cx: &Cx, params: &[Var], keep: &Names) {
+    let mut depth: Vec<(String, usize)> = vec![];
+    fn find(b: &[S], d: usize, out: &mut Vec<(String, usize)>) {
+        for s in b {
+            let step = match s {
+                S::For(_, _, Some(e), _) => Some(e),
+                S::Do(b, _) => b.last().and_then(|s| if let S::Expr(e) = s { Some(e) } else { None }),
+                _ => None,
+            };
+            let mut inner = d;
+            if let Some(E::Post(_, a)) = step {
+                if let E::Id(n) = &**a {
+                    out.push((n.clone(), d));
+                    inner += 1;
+                }
+            }
+            for x in bodies(s) {
+                find(x, inner, out);
+            }
+        }
+    }
+    find(body, 0, &mut depth);
+    // an unsigned counter with a constant bound can be the signed one: the bound says how to compare
+    let mut loose = Names::new();
+    for (n, _) in &depth {
+        if cx.vars.get(n).map_or(false, |t| *t == Ty::of("u32")) && !keep.contains(n) {
+            let (mut all, mut bounded) = (0, 0);
+            each_expr(body, &mut |e| {
+                all += matches!(e, E::Bin("<" | ">" | "<=" | ">=" | "/" | "%" | ">>", a, b) if uses(a, n) || uses(b, n)) as usize;
+                bounded += matches!(e, E::Bin("<", a, b) if **a == id(n) && matches!(**b, E::Num(..))) as usize;
+            });
+            if all == bounded {
+                loose.insert(n.clone());
+            }
+        }
+    }
+    if depth.iter().any(|(n, _)| cx.vars.get(n).map_or(false, |t| *t == Ty::of("u32")) && !loose.contains(n)) {
+        loose.clear();
+    }
+    let mut lead: BTreeMap<(usize, String), String> = BTreeMap::new();
+    for (n, d) in &depth {
+        let Some(t) = cx.vars.get(n) else { continue };
+        if keep.contains(n) || params.iter().any(|p| p.name == *n) {
+            continue;
+        }
+        let ty = if loose.contains(n) { "s32 ".to_string() } else { t.declare("") };
+        let to = lead.entry((*d, ty.trim().to_string())).or_insert_with(|| n.clone()).clone();
+        if to == *n {
+            continue;
+        }
+        let live = Live::with(&plain_loops(body.clone()), true);
+        if live.clash.contains(&(n.clone(), to.clone())) || live.clash.contains(&(to.clone(), n.clone())) {
+            continue;
+        }
+        if loose.contains(n) {
+            map_body(body, &mut |e| match e {
+                E::Bin("<", a, b) if *a == id(n) => match *b {
+                    E::Num(v, t) if !t.ends_with('U') => bin("<", *a, E::Num(v, format!("{t}U"))),
+                    b => bin("<", *a, b),
+                },
+                e => e,
+            });
+        }
+        map_body(body, &mut |e| subst(e, n, &id(&to)));
+    }
+}
+
+/// `x = value;` read once, in the next statements, with nothing between that could change the value: read in place.
+fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut count: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    each_expr(body, &mut |e| match e {
+        E::Asg("=", a, _) => {
+            if let E::Id(n) = &**a {
+                let c = count.entry(n.clone()).or_default();
+                c.0 += 1;
+                c.1 = c.1.wrapping_sub(1);
+            }
+        }
+        _ => {}
+    });
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            let c = count.entry(n.clone()).or_default();
+            c.1 = c.1.wrapping_add(1);
+        }
+    });
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, count: &BTreeMap<String, (usize, usize)>) {
+        let mut k = 0;
+        while k < b.len() {
+            for x in bodies_mut(&mut b[k]) {
+                go(x, cx, keep, count);
+            }
+            let mut done = false;
+            if let S::Expr(E::Asg("=", a, v)) = &b[k] {
+                if let E::Id(n) = &**a {
+                    if cx.is_local(n) && !keep.contains(n) && count.get(n).map_or(false, |c| c.0 == 1 && (c.1 == 1 || c.1 > 1 && c.1 < 5 && cx.lin(v).t.len() > 1 && cx.promoted(v).map_or(false, |t| t.ptr > 0 || t.base == "s32"))) {
+                        let all = count[n].1;
+                        let v = (**v).clone();
+                        let n = n.clone();
+                        let call = !pure(&v);
+                        // the read must be in the next statement, or after ones that change nothing the value reads
+                        let mut j = k + 1;
+                        while j < b.len() {
+                            let mut own_reads = 0;
+                            for e in own(&b[j]) {
+                                walk(e, &mut |e| own_reads += (*e == id(&n)) as usize);
+                            }
+                            if own_reads == all && !matches!(b[j], S::For(..) | S::Loop(_) | S::While(..) | S::Do(..) | S::Decl(_)) {
+                                let others: Vec<bool> = own(&b[j]).iter().map(|e| pure_but_last(e, &n)).collect();
+                                let word = |t: Option<Ty>| t.map_or(false, |t| t.ptr > 0 || t.dims.is_empty() && matches!(t.base.as_str(), "s32" | "u32"));
+                                let masked = matches!(&v, E::Bin("&", ..)) && !matches!(b[j], S::If(..));
+                                // a byte read as the local's own type
+                                let retyped = match (&v, cx.ty(&v), cx.name_type(&n)) {
+                                    (E::Un("*", _) | E::Index(..) | E::Mem(..), Some(a), Some(t)) if !narrow_kept(&v, &n, cx) && !a.is_float() && !t.is_float() && a.ptr == 0 && t.ptr == 0 && a.dims.is_empty() && cx.unit.size(&a) == cx.unit.size(&t) && cx.unit.record(&a).is_none() => {
+                                        Some(un("*", cast(t.pointer(), un("&", v.clone()))))
+                                    }
+                                    _ => None,
+                                };
+                                let same = !masked && (narrow_kept(&v, &n, cx) || retyped.is_some() || cx.lin(&v).t.len() > 1 && word(cx.promoted(&v)) && word(cx.name_type(&n)));
+                                if (!call || others.iter().all(|x| *x)) && same && (pure_own(&b[j]) || all > 1 && step_pure(&b[j]) || !cx.loads(&v) || others.iter().all(|x| *x)) {
+                                    let mut one = vec![shallow(&b[j])];
+                                    let by = if let Some(r) = retyped { r } else if narrow_kept(&v, &n, cx) { v.clone() } else { as_type(cx, &n, &v) };
+                                    map_body(&mut one, &mut |e| subst(e, &n, &by));
+                                    put_shallow(&mut b[j], one.remove(0));
+                                    done = true;
+                                }
+                                break;
+                            }
+                            let (w, memory) = writes(std::slice::from_ref(&b[j]));
+                            let mut touched = memory && cx.loads(&v) && !apart(&b[j], &v, cx);
+                            walk(&v, &mut |e| touched |= matches!(e, E::Id(x) if w.contains(x)));
+                            let mut reads = false;
+                            each_expr(std::slice::from_ref(&b[j]), &mut |e| reads |= *e == id(&n));
+                            if touched || call || reads || !bodies(&b[j]).is_empty() || matches!(b[j], S::Label(_) | S::Case(_) | S::Default | S::Break | S::Continue | S::Return(_) | S::Goto(_)) {
+                                break;
+                            }
+                            j += 1;
+                        }
+                    }
+                }
+            }
+            if done {
+                b.remove(k);
+                k = k.saturating_sub(1);
+            } else {
+                k += 1;
+            }
+        }
+    }
+    go(body, cx, keep, &count);
+}
+
+/// `t = x; if (y < t) y = t;` as `if (y < x) y = x;`
+fn read_again(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            *seen.entry(n.clone()).or_default() += 1;
+        }
+    });
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, seen: &BTreeMap<String, usize>) {
+        for s in b.iter_mut() {
+            bodies_mut(s).into_iter().for_each(|x| go(x, cx, keep, seen));
+        }
+        let mut k = 0;
+        while k + 1 < b.len() {
+            let found = (|| {
+                let (S::Expr(E::Asg("=", t, v)), S::If(c, a, e)) = (&b[k], &b[k + 1]) else { return None };
+                let E::Id(n) = &**t else { return None };
+                let ([S::Expr(E::Asg("=", y, w))], true) = (&a[..], e.is_empty()) else { return None };
+                let all = pure(v) && pure(c) && pure(y) && **w == **t && uses(c, n) && !uses(y, n);
+                let mut reads = 0;
+                walk(c, &mut |e| reads += (*e == **t) as usize);
+                (all && cx.is_local(n) && !keep.contains(n) && seen.get(n) == Some(&(2 + reads)) && narrow_kept(v, n, cx)).then(|| (n.clone(), (**v).clone()))
+            })();
+            if let Some((n, v)) = found {
+                let mut one = vec![b.remove(k + 1)];
+                map_body(&mut one, &mut |e| subst(e, &n, &v));
+                b[k] = one.remove(0);
+            }
+            k += 1;
+        }
+    }
+    go(body, cx, keep, &seen);
+}
+
+/// `t = g; g = t + 1; use(t);` is `use(g++);`
+fn count_in_place(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            *seen.entry(n.clone()).or_default() += 1;
+        }
+    });
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, seen: &BTreeMap<String, usize>) {
+        for s in b.iter_mut() {
+            bodies_mut(s).into_iter().for_each(|x| go(x, cx, keep, seen));
+        }
+        let mut k = 0;
+        while k + 2 < b.len() {
+            let found = (|| {
+                let (S::Expr(E::Asg("=", t, g)), S::Expr(E::Asg("=", g2, v))) = (&b[k], &b[k + 1]) else { return None };
+                let E::Id(n) = &**t else { return None };
+                if g != g2 || !cx.is_local(n) || keep.contains(n) || seen.get(n) != Some(&3) || matches!(**g, E::Id(ref x) if cx.is_local(x)) || !pure(g) {
+                    return None;
+                }
+                let mut v = &**v;
+                while let E::Cast(_, a) = v {
+                    v = a;
+                }
+                let by = cx.lin(v).add(&cx.lin(t), -1).constant()?;
+                let op = match by {
+                    1 => "++",
+                    -1 => "--",
+                    _ => return None,
+                };
+                let used = own(&b[k + 2]).iter().filter(|e| uses(e, n)).count();
+                let other = own(&b[k + 2]).iter().any(|e| {
+                    let mut y = !pure_but_last(e, n);
+                    walk(e, &mut |x| y |= x == &**g);
+                    y
+                });
+                (used == 1 && !other && !matches!(b[k + 2], S::For(..) | S::Do(..) | S::While(..) | S::Loop(_))).then(|| (n.clone(), E::Post(op, g.clone())))
+            })();
+            if let Some((n, by)) = found {
+                let mut one = vec![shallow(&b[k + 2])];
+                map_body(&mut one, &mut |e| subst(e, &n, &by));
+                put_shallow(&mut b[k + 2], one.remove(0));
+                b.drain(k..k + 2);
+            }
+            k += 1;
+        }
+    }
+    go(body, cx, keep, &seen);
+}
+
+/// `a[i].x = a[i].x + y` as `a[i].x += y`.
+fn compound(e: E) -> E {
+    if let E::Asg("=", a, b) = &e {
+        if let (false, E::Bin(op @ ("+" | "-" | "|" | "&" | "^"), x, y)) = (matches!(**a, E::Id(_)), &**b) {
+            if x == a && pure(a) {
+                let op = match *op {
+                    "+" => "+=",
+                    "-" => "-=",
+                    "|" => "|=",
+                    "&" => "&=",
+                    _ => "^=",
+                };
+                return E::Asg(op, a.clone(), y.clone());
+            }
+        }
+    }
+    e
+}
+
+/// The statement with its inner bodies emptied, for a rewrite of its own expressions.
+fn shallow(s: &S) -> S {
+    match s {
+        S::If(c, ..) => S::If(c.clone(), vec![], vec![]),
+        S::Switch(e, _) => S::Switch(e.clone(), vec![]),
+        s => s.clone(),
+    }
+}
+fn put_shallow(s: &mut S, by: S) {
+    match (s, by) {
+        (S::If(c, ..), S::If(d, ..)) => *c = d,
+        (S::Switch(e, _), S::Switch(d, _)) => *e = d,
+        (s, by) => *s = by,
+    }
+}
+/// `a = b` or `a += b` without a call.
+fn step_pure(s: &S) -> bool {
+    own(s).iter().all(|e| match e {
+        E::Asg(_, a, b) => pure(a) && pure(b),
+        e => pure(e),
+    })
+}
+/// Whether what the statement stores to and what `v` reads are different globals.
+fn apart(s: &S, v: &E, cx: &Cx) -> bool {
+    let none = BTreeSet::new();
+    let root = |e: &E| match split(&cx.address(e)?.0, cx, &none)?.0 {
+        E::Un("&", a) => match *a {
+            E::Id(n) if !cx.is_local(&n) => Some(n),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut good = true;
+    let mut stored = Names::new();
+    each_expr(std::slice::from_ref(s), &mut |e| match e {
+        E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) if !matches!(&**a, E::Id(n) if cx.is_local(n)) => match root(a) {
+            Some(n) => {
+                stored.insert(n);
+            }
+            None => good = false,
+        },
+        E::Call(..) => good = false,
+        _ => {}
+    });
+    fn seen(e: &E, cx: &Cx, root: &dyn Fn(&E) -> Option<String>, f: &mut dyn FnMut(Option<String>)) {
+        if matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..)) || matches!(e, E::Id(n) if !cx.is_local(n)) {
+            f(root(e));
+            if let Some((l, _)) = cx.address(e) {
+                l.t.iter().filter(|t| !matches!(t.0, E::Un("&", _))).for_each(|t| seen(&t.0, cx, root, f));
+            }
+            return;
+        }
+        kids(e).into_iter().for_each(|k| seen(k, cx, root, f));
+    }
+    seen(v, cx, &root, &mut |n| good &= n.map_or(false, |n| !stored.contains(&n)));
+    good
+}
+fn pure_own(s: &S) -> bool {
+    own(s).iter().all(|e| match e {
+        E::Asg("=", a, b) => pure(a) && pure(b),
+        e => pure(e),
+    })
+}
+/// Whether nothing with an effect in `e` runs before `n` is read (its own store and the call it is an argument of run after).
+fn pure_but_last(e: &E, n: &str) -> bool {
+    match e {
+        E::Asg("=", a, b) => pure(a) && pure_but_last(b, n),
+        E::Call(f, args) => pure(f) && args.iter().all(|a| if uses(a, n) { pure_but_last(a, n) } else { pure(a) }),
+        e if pure(e) => true,
+        e => kids(e).iter().all(|k| if uses(k, n) { pure_but_last(k, n) } else { pure(k) }),
+    }
+}
+/// Whether the local's type keeps the value as it is.
+fn narrow_kept(v: &E, n: &str, cx: &Cx) -> bool {
+    let (Some(a), Some(b)) = (cx.ty(v), cx.name_type(n)) else { return false };
+    if a.ptr > 0 && b.ptr > 0 {
+        return a.base == b.base && a.ptr == b.ptr;
+    }
+    a.base == b.base && a.ptr == b.ptr || (a.ptr == 0 && b.ptr == 0 && b.base == "s32" && matches!(a.base.as_str(), "s8" | "u8" | "s16" | "u16" | "s32"))
+}
+
+/// The addresses of the globals the source names: from the name itself, or from the words of the target's `lui` and the
+/// instruction with the `%lo` of a renamed one.
+fn addresses(cx: &Cx, asm: &str) -> BTreeMap<String, i64> {
+    let mut out: BTreeMap<String, i64> = cx.unit.globals.keys().filter_map(|n| Some((n.clone(), address_of_name(n)?))).collect();
+    let mut high: BTreeMap<String, i64> = BTreeMap::new();
+    for line in asm.lines() {
+        // /* offset address word */  lw $v0, %lo(name + 0x4)($v0)
+        let part = |tag: &str| {
+            let at = line.find(tag)? + tag.len();
+            let inside = &line[at..at + line[at..].find(')')?];
+            let (name, plus) = inside.split_once('+').map_or((inside, 0), |(n, k)| (n, number(k.trim()).unwrap_or(0)));
+            let word = line.strip_prefix("/*")?.split("*/").next()?.split_whitespace().last()?;
+            Some((inside.to_string(), name.trim().to_string(), plus, i64::from_str_radix(word, 16).ok()? & 0xFFFF))
+        };
+        if let Some((inside, _, _, hi)) = part("%hi(") {
+            high.insert(inside, hi);
+        } else if let Some((inside, name, plus, lo)) = part("%lo(") {
+            if let Some(hi) = high.get(&inside) {
+                out.entry(name).or_insert((hi << 16) + (lo as u16 as i16 as i64) - plus);
+            }
+        }
+    }
+    out
+}
+
+/// Steps by the function called: those the target takes in the call's delay slot, or in the slot of the branch on its
+/// result, and never ahead of a call of that function. The call's arguments were read before them.
+fn slot_steps(asm: &str) -> BTreeSet<(String, i64)> {
+    let (mut slot, mut other) = (BTreeSet::new(), BTreeSet::new());
+    let mut ahead: Vec<i64> = vec![];
+    let mut callee = String::new();
+    // lines since the call, and whether the last one was a branch on its result
+    let (mut since, mut branch) = (9, false);
+    for line in asm.lines() {
+        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        if t.is_empty() {
+            continue;
+        }
+        if t.ends_with(':') {
+            ahead.clear();
+            since = 9;
+            continue;
+        }
+        let mut w = t.splitn(2, char::is_whitespace);
+        let (op, rest) = (w.next().unwrap_or(""), w.next().unwrap_or("").trim());
+        let parts: Vec<&str> = rest.split(',').map(|x| x.trim()).collect();
+        since += 1;
+        if let ("addiu", [a, b, k]) = (op, &parts[..]) {
+            if let (true, Some(k)) = (a == b && *a != "$sp", k.strip_prefix('-').map_or(number(k), |k| number(k).map(|k| -k))) {
+                if since == 1 || since == 3 && branch {
+                    slot.insert((callee.clone(), k));
+                } else {
+                    ahead.push(k);
+                }
+            }
+        }
+        branch = since == 2 && op.starts_with('b') && rest.starts_with("$v0");
+        if op == "jal" {
+            callee = rest.to_string();
+            other.extend(ahead.drain(..).map(|k| (callee.clone(), k)));
+            since = 0;
+        }
+    }
+    slot.difference(&other).cloned().collect()
+}
+
+/// `p += 8; f(*p);` as `f(*p); p += 8;` for those steps: m2c writes the delay slot before the call it belongs to.
+fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<(String, i64)>) {
+    if steps.is_empty() {
+        return;
+    }
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            after_call(b, cx, steps);
+        }
+    }
+    let mut k = 0;
+    while k + 1 < body.len() {
+        if let Some((x, by)) = step_of(&body[k], cx).filter(|s| steps.iter().any(|t| t.1 == s.1)) {
+            // the step's own call: the next statement, or the one after others that leave the local alone
+            let next = (k + 1..body.len()).find(|&j| {
+                let mut hit = false;
+                each_expr(std::slice::from_ref(&body[j]), &mut |e| hit |= *e == id(&x) || matches!(e, E::Call(..)));
+                hit || !bodies(&body[j]).is_empty() || matches!(body[j], S::Label(_))
+            });
+            let Some(j) = next else {
+                k += 1;
+                continue;
+            };
+            let mut reads = false;
+            for e in own(&body[j]) {
+                walk(e, &mut |e| {
+                    if let E::Call(f, a) = e {
+                        let named = matches!(&**f, E::Id(f) if steps.contains(&(f.clone(), by)));
+                        reads |= named && a.iter().any(|a| uses(a, &x));
+                    }
+                });
+            }
+            if reads {
+                match &mut body[j] {
+                    S::Expr(_) => {
+                        let s = body.remove(k);
+                        body.insert(j, s);
+                    }
+                    S::If(_, a, b) => {
+                        let (mut a2, mut b2) = (std::mem::take(a), std::mem::take(b));
+                        let s = body[k].clone();
+                        a2.insert(0, s.clone());
+                        b2.insert(0, s);
+                        if let S::If(_, a, b) = &mut body[j] {
+                            (*a, *b) = (a2, b2);
+                        }
+                        body.remove(k);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        k += 1;
+    }
+}
+
+pub struct Prepared {
+    /// What the source reads in memory, which locals are there, and what it does.
+    shared: Vec<i64>,
+    arrays: Names,
+    traces: Vec<(u64, tree_run::Trace)>,
+    /// Locals that hold the address of one element, and stay.
+    held: Names,
+    /// Symbols the target reads by their own address.
+    named: Names,
+    pub cx: Cx,
+    pub func: Func,
+    /// The body in plain C, blocks opened, before any rewrite.
+    pub original: Vec<S>,
+    pub body: Vec<S>,
+    pub keep: Names,
+    pub taken: Names,
+    pub places: BTreeMap<String, i64>,
+    /// The constants the target compares with, and whether as unsigned.
+    pub bounds: BTreeSet<(bool, i64)>,
+}
+
+/// Locals of inner blocks are left there; every top-level one is known by type.
+pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Option<Prepared> {
+    let (unit, func) = read(source, header, name)?;
+    let mut vars = BTreeMap::new();
+    for p in &func.params {
+        vars.insert(p.name.clone(), p.ty.clone());
+    }
+    let mut twice = false;
+    let mut raw = false;
+    each(&func.body, &mut |s| {
+        if let S::Decl(v) = s {
+            for v in v {
+                twice |= vars.insert(v.name.clone(), v.ty.clone()).is_some();
+            }
+        }
+        raw |= matches!(s, S::Raw(_));
+    });
+    if twice || raw || size(&func.body) > 2500 {
+        return None;
+    }
+    let cx = Cx { unit, vars, func_params: func.params.iter().map(|p| p.name.clone()).collect() };
+    // the declarations go to the top; what they set becomes a statement
+    let mut body = vec![];
+    let mut decls = vec![];
+    fn lift(b: Vec<S>, decls: &mut Vec<Var>) -> Option<Vec<S>> {
+        let mut out = vec![];
+        for mut s in b {
+            if let S::Decl(v) = s {
+                for mut v in v {
+                    if v.storage != "static" && !matches!(v.init, Some(E::Init(_))) {
+                        if !v.ty.dims.is_empty() && v.init.is_some() {
+                            return None;
+                        }
+                        if let Some(e) = v.init.take() {
+                            out.push(asg(id(&v.name), e));
+                        }
+                    }
+                    decls.push(v);
+                }
+                continue;
+            }
+            for x in bodies_mut(&mut s) {
+                *x = lift(std::mem::take(x), decls)?;
+            }
+            out.push(s);
+        }
+        Some(out)
+    }
+    body.extend(lift(func.body.clone(), &mut decls)?);
+    let mut body = plain_loops(body);
+    settle(&mut body, &cx);
+    say_bytes(&mut body, &cx, &immediates(asm));
+    after_call(&mut body, &cx, &slot_steps(asm));
+    let original = body.clone();
+    let mut func = func;
+    func.body = vec![S::Decl(decls)];
+    let mut taken: Names = lex(source)?.into_iter().filter_map(|t| if let T::Id(n) = t.0 { Some(n) } else { None }).collect();
+    taken.extend(cx.unit.globals.keys().cloned());
+    taken.extend(cx.unit.typedefs.keys().cloned());
+    let mut keep = addressed(&body);
+    // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array
+    let lowest = keep.iter().filter(|n| cx.vars.get(*n).map_or(false, |t| t.dims.is_empty())).filter_map(|n| stack_offset(n)).min();
+    if let Some(low) = lowest {
+        keep.extend(cx.vars.keys().filter(|n| stack_offset(n).map_or(false, |at| at > low)).cloned());
+    }
+    let places = addresses(&cx, asm);
+    let mut bounds = BTreeSet::new();
+    let named = asm.split("%lo(").skip(1).filter_map(|x| x.split(')').next()).map(|x| x.to_string()).collect();
+    for line in asm.lines() {
+        if let Some(at) = line.find("slti") {
+            if let Some(v) = line.rsplit(',').next().and_then(|t| number(t.trim())) {
+                bounds.insert((line[at..].starts_with("sltiu"), v));
+            }
+        }
+    }
+    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
+}
+
+/// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
+fn carried(cx: &Cx, x: &str, e: &E, keep: &Names) -> bool {
+    let Some(t) = cx.vars.get(x) else { return false };
+    let t = cx.unit.plain(t);
+    if keep.contains(x) || !t.dims.is_empty() || t.is_float() || cx.loads(e) {
+        return false;
+    }
+    if t.ptr == 0 && cx.unit.size(&t) != Some(4) && !matches!(e, E::Num(..)) {
+        return false;
+    }
+    let l = cx.lin(e);
+    l.t.iter().all(|(a, _)| match a {
+        E::Id(n) => !keep.contains(n) && cx.name_type(n).map_or(false, |t| !t.is_float()),
+        E::Un("&", _) => true,
+        E::Cast(_, a) => matches!(**a, E::Id(_)),
+        _ => false,
+    })
+}
+
+/// The value as the local's type reads it.
+fn as_type(cx: &Cx, x: &str, e: &E) -> E {
+    let t = cx.unit.plain(&cx.vars[x]);
+    match cx.promoted(e) {
+        Some(f) if f.base == t.base && f.ptr == t.ptr => e.clone(),
+        _ if matches!(e, E::Num(..)) && t.ptr == 0 => e.clone(),
+        _ => cast(t, e.clone()),
+    }
+}
+
+/// A local set once, to an address of a global or a constant, is that wherever it is read.
+fn carry_fixed(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut set: BTreeMap<String, (usize, Option<E>)> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(op, a, _) | E::Post(op, a) | E::Un(op @ ("++" | "--"), a) = e {
+            if let E::Id(n) = &**a {
+                let v = match e {
+                    E::Asg("=", _, v) if *op == "=" => Some((**v).clone()),
+                    _ => None,
+                };
+                let c = set.entry(n.clone()).or_insert((0, None));
+                *c = (c.0 + 1, v);
+            }
+        }
+    });
+    for (n, (k, v)) in set {
+        let (1, Some(v)) = (k, v) else { continue };
+        let l = cx.lin(&v);
+        let symbol = l.t.len() == 1 && l.t[0].1 == 1 && matches!(&l.t[0].0, E::Un("&", x) if matches!(&**x, E::Id(g) if !cx.is_local(g)));
+        if !symbol || !carried(cx, &n, &v, keep) || cx.func_params.contains(&n) {
+            continue;
+        }
+        let by = as_type(cx, &n, &v);
+        map_body(body, &mut |e| match e {
+            E::Asg("=", ref a, ref b) if **a == id(&n) && **b == v => e,
+            e => subst(e, &n, &by),
+        });
+    }
+}
+
+/// `i < 0x20U` where the target compares with `sltiu` only.
+fn unsigned_bounds(body: &mut Vec<S>, p: &Prepared) {
+    for s in body.iter_mut() {
+        if let S::For(_, Some(c), ..) | S::Do(_, c) | S::While(c, _) = s {
+            if let E::Bin("<", a, b) = c {
+                if let (E::Id(x), E::Num(v, t)) = (&**a, &**b) {
+                    let (signed, unsigned) = (p.bounds.contains(&(false, *v)), p.bounds.contains(&(true, *v)));
+                    if unsigned && !signed && *v > 0 && !t.ends_with('U') && p.cx.vars.get(x).map_or(false, |t| *t == Ty::of("s32")) {
+                        **b = E::Num(*v, format!("{t}U"));
+                    }
+                }
+            }
+        }
+        for b in bodies_mut(s) {
+            unsigned_bounds(b, p);
+        }
+    }
+}
+
+/// Whether the target has a loop that ends in a plain jump to its top.
+fn jumps_back(asm: &str) -> bool {
+    let mut at: BTreeMap<String, usize> = BTreeMap::new();
+    for (k, line) in asm.lines().enumerate() {
+        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        if let Some(l) = t.strip_suffix(':') {
+            at.insert(l.rsplit(' ').next().unwrap_or(l).to_string(), k);
+        }
+        let mut w = t.split_whitespace();
+        if matches!(w.next(), Some("j" | "b")) && w.next().map_or(false, |l| at.contains_key(l)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Marks the loops tested at the top so that they stay as they are.
+fn open_loops(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            open_loops(b);
+        }
+        if let S::Loop(b) = s {
+            if matches!(b.first(), Some(S::If(_, a, e)) if e.is_empty() && matches!(a.last(), Some(S::Break | S::Return(_)))) {
+                *s = S::While(num(1), std::mem::take(b));
+            }
+        }
+    }
+}
+
+/// `f(x = v)` where nothing reads `x`.
+fn drop_unread(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut read = Names::new();
+    fn see(e: &E, read: &mut Names) {
+        match e {
+            E::Asg("=", a, b) if matches!(**a, E::Id(_)) => see(b, read),
+            E::Id(n) => {
+                read.insert(n.clone());
+            }
+            e => kids(e).into_iter().for_each(|k| see(k, read)),
+        }
+    }
+    each(body, &mut |s| {
+        for e in own(s) {
+            see(e, &mut read);
+        }
+    });
+    fn go(e: E, gone: &dyn Fn(&str) -> bool) -> E {
+        match e {
+            E::Asg("=", a, b) if matches!(&*a, E::Id(n) if gone(n)) => go(*b, gone),
+            e => map_kids(e, &mut |k| go(k, gone)),
+        }
+    }
+    let gone = |n: &str| cx.is_local(n) && !keep.contains(n) && !read.contains(n);
+    map_body(body, &mut |e| match e {
+        E::Asg("=", a, b) => E::Asg("=", a, Box::new(go(*b, &gone))),
+        e => map_kids(e, &mut |k| go(k, &gone)),
+    });
+}
+
+/// `x + 0` and `x * 1`, which carrying a constant leaves behind.
+fn no_shift(e: E, cx: &Cx) -> E {
+    // (i << 16) >> 16
+    if let E::Bin(">>", a, n) = &e {
+        if **n == num(16) && cx.promoted(a).map_or(false, |t| t.base == "s32" && t.ptr == 0) {
+            let l = cx.lin(a);
+            if !l.t.is_empty() && l.c % 65536 == 0 && l.t.iter().all(|t| t.1 % 65536 == 0) {
+                let part = Lin { t: l.t.into_iter().map(|(a, k)| (a, k / 65536)).collect(), c: l.c / 65536 };
+                return cast(Ty::of("s16"), part.show());
+            }
+        }
+    }
+    e
+}
+
+fn no_zero(e: E) -> E {
+    match map_kids(e, &mut no_zero) {
+        E::Bin("+" | "-", a, b) if *b == num(0) => *a,
+        E::Bin("+", a, b) if *a == num(0) => *b,
+        E::Bin("*", a, b) if *b == num(1) => *a,
+        E::Bin("*", a, b) if *a == num(0) || *b == num(0) && pure(&a) => num(0),
+        e => e,
+    }
+}
+
+/// The tree with loops over one counter, before any type is made.
+fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool) -> (Vec<S>, Names) {
+    // `p = &t[n]` with several reads of it stays a local when `locals` says so
+    let mut held = Names::new();
+    if locals {
+        let mut sets: BTreeMap<String, (usize, bool, usize)> = BTreeMap::new();
+        each_expr(&p.body, &mut |e| match e {
+            E::Asg(_, a, v) if matches!(**a, E::Id(_)) => {
+                let l = p.cx.lin(v);
+                let c = sets.entry(show(a)).or_default();
+                c.0 += 1;
+                c.1 = matches!(&l.t[..], [(E::Id(_), 1)] if l.c > 0) || l.t.len() > 1 && l.t.iter().any(|t| t.1 == 1 && matches!(t.0, E::Un("&", _))) && l.t.iter().any(|t| t.1.abs() > 1 && matches!(t.0, E::Id(_)));
+            }
+            E::Id(n) => sets.entry(n.clone()).or_default().2 += 1,
+            _ => {}
+        });
+        held.extend(sets.into_iter().filter(|x| x.1 .0 == 1 && x.1 .1 && x.1 .2 > 2).map(|x| x.0));
+    }
+    let mut body = p.body.clone();
+    join_tests(&mut body);
+    let mut body = structure(body);
+    for _ in 0..3 {
+        let keep = p.keep.clone();
+        let cx = &p.cx;
+        drop_unread(&mut body, cx, &keep);
+        past_loop(&mut body, cx, &keep);
+        carry_fixed(&mut body, cx, &keep);
+        carry(&mut body, &|x, e| (!held.contains(x) && carried(cx, x, e, &keep)).then(|| as_type(cx, x, e)));
+        drop_dead(&mut body, &p.cx.vars, &p.keep);
+        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, cursors, elements, made: Names::new(), jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
+        l.all(&mut body);
+        let changed = l.changed;
+        p.taken = std::mem::take(&mut l.taken);
+        held.append(&mut l.made);
+        settle(&mut body, &p.cx);
+        if changed == 0 {
+            break;
+        }
+    }
+    let keep = p.keep.clone();
+    let cx = &p.cx;
+    carry(&mut body, &|x, e| (!held.contains(x) && carried(cx, x, e, &keep)).then(|| as_type(cx, x, e)));
+    settle(&mut body, &p.cx);
+    drop_unread(&mut body, &p.cx, &p.keep);
+    drop_dead(&mut body, &p.cx.vars, &p.keep);
+    map_body(&mut body, &mut no_zero);
+    map_body(&mut body, &mut |e| no_shift(e, &p.cx));
+    sink_starts(&mut body, &p.cx, &p.keep);
+    unnest(&mut body);
+    sink_starts(&mut body, &p.cx, &p.keep);
+    drop_dead(&mut body, &p.cx.vars, &p.keep);
+    (body, held)
+}
+
+/// `x = 0` in every pass of a loop that doesn't read it: a start for later code, from the delay slot of the loop's test.
+fn past_loop(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            past_loop(b, cx, keep);
+        }
+        let mut moved = vec![];
+        if let S::Loop(b) = &mut body[k] {
+            let one_way = matches!(b.last(), Some(S::If(_, a, e)) if *a == [S::Break] && e.is_empty()) && count_breaks(b) == 1;
+            let mut jumps = false;
+            each(b, &mut |s| jumps |= matches!(s, S::Goto(_) | S::Label(_)));
+            if one_way && !jumps && !has_continue(b) {
+                let mut j = 0;
+                while j < b.len() {
+                    let mut go = false;
+                    if let S::Expr(E::Asg("=", x, v)) = &b[j] {
+                        if let E::Id(n) = &**x {
+                            let mut seen = 0;
+                            each_expr(b, &mut |e| seen += (*e == id(n)) as usize);
+                            go = seen == 1 && matches!(**v, E::Num(..)) && cx.is_local(n) && !keep.contains(n);
+                        }
+                    }
+                    if go {
+                        moved.push(b.remove(j));
+                    } else {
+                        j += 1;
+                    }
+                }
+            }
+        }
+        let n = moved.len();
+        body.splice(k + 1..k + 1, moved);
+        k += 1 + n;
+    }
+}
+
+/// `if (c) { A; if (c) { B } }` as two ifs: m2c nests the second, whose test the first's jump goes past.
+fn unnest(body: &mut Vec<S>) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            unnest(b);
+        }
+        if let S::If(c, a, b) = &mut body[k] {
+            if b.is_empty() && a.len() > 1 && pure(c) && matches!(a.last(), Some(S::If(d, _, e)) if d == c && e.is_empty()) {
+                let inner = a.pop().unwrap();
+                body.insert(k + 1, inner);
+                k += 1;
+            }
+        }
+        k += 1;
+    }
+}
+
+/// `x = 0; if (c) { ... loop over x }`: the start moves to the arms that read it, where the loop takes it.
+fn sink_starts(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut k = 0;
+    while k < body.len() {
+        let mut found = None;
+        if let S::Expr(E::Asg("=", x, v)) = &body[k] {
+            if let E::Id(n) = &**x {
+                if cx.is_local(n) && !keep.contains(n) && pure(v) && !cx.loads(v) {
+                    for j in k + 1..body.len() {
+                        let one = std::slice::from_ref(&body[j]);
+                        if let S::If(c, a, b) = &body[j] {
+                            let mut looped = false;
+                            each(one, &mut |s| looped |= matches!(s, S::Loop(b) if writes(b).0.contains(n)));
+                            if looped && !uses(c, n) && !own_reads_later(&body[j + 1..], n) {
+                                let reads = |b: &Vec<S>| {
+                                    let mut y = false;
+                                    each_expr(b, &mut |e| y |= *e == id(n));
+                                    y
+                                };
+                                found = Some((j, reads(a), reads(b)));
+                            }
+                            if found.is_some() {
+                                break;
+                            }
+                        }
+                        let w = writes(one).0;
+                        let mut stop = w.contains(n) || !bodies(&body[j]).is_empty() || matches!(body[j], S::Label(_) | S::Case(_) | S::Default);
+                        each_expr(one, &mut |e| stop |= *e == id(n));
+                        walk(v, &mut |e| stop |= matches!(e, E::Id(m) if w.contains(m)));
+                        if stop {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((j, first, second)) = found {
+            let s = body.remove(k);
+            if let S::If(_, a, b) = &mut body[j - 1] {
+                if first {
+                    a.insert(0, s.clone());
+                }
+                if second {
+                    b.insert(0, s);
+                }
+            }
+            continue;
+        }
+        k += 1;
+    }
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            sink_starts(b, cx, keep);
+        }
+    }
+}
+
+/// Whether `n` is read in these statements before one of them sets it.
+fn own_reads_later(rest: &[S], n: &str) -> bool {
+    for s in rest {
+        if let S::Expr(E::Asg("=", x, v)) = s {
+            if **x == id(n) {
+                return uses(v, n);
+            }
+        }
+        let mut y = matches!(s, S::Label(_) | S::Goto(_) | S::Continue | S::Break);
+        each_expr(std::slice::from_ref(s), &mut |e| y |= *e == id(n));
+        if y {
+            return true;
+        }
+    }
+    false
+}
+
+/// Puts each run of stores to members of one record element in the members' order. False when that changes nothing.
+fn order_stores(body: &mut Vec<S>, cx: &Cx, layout: &Layout, counters: &Names) -> bool {
+    let mut any = false;
+    let place = |s: &S| -> Option<(String, i64)> {
+        let S::Expr(E::Asg("=", a, v)) = s else { return None };
+        if !pure(v) || matches!(**a, E::Id(_)) {
+            return None;
+        }
+        let (base, rest) = split(&cx.address(a)?.0, cx, counters)?;
+        let t = layout.typed.get(&key(&base, cx))?;
+        let mut index: Vec<String> = rest.t.iter().map(|(a, k)| format!("{}{k}", show(a))).collect();
+        index.sort();
+        Some((format!("{}{}", t.name, index.join(" ")), rest.c + t.shift))
+    };
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            any |= order_stores(b, cx, layout, counters);
+        }
+        let mut run = vec![];
+        while let Some((r, at)) = body.get(k + run.len()).and_then(&place) {
+            // a value read from the record itself holds the stores back
+            let S::Expr(E::Asg(_, _, v)) = &body[k + run.len()] else { break };
+            let mut itself = false;
+            walk(v, &mut |e| itself |= place(&asg(e.clone(), num(0))).map_or(false, |p| p.0 == r));
+            if itself || run.first().map_or(false, |x: &(String, i64)| x.0 != r) {
+                break;
+            }
+            run.push((r, at));
+        }
+        if run.len() > 1 && !run.windows(2).all(|w| w[0].1 <= w[1].1) {
+            let mut part: Vec<(i64, S)> = run.iter().map(|r| r.1).zip(body[k..k + run.len()].iter().cloned()).collect();
+            part.sort_by_key(|p| p.0);
+            body.splice(k..k + run.len(), part.into_iter().map(|p| p.1));
+            any = true;
+        }
+        k += run.len().max(1);
+    }
+    any
+}
+
+fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(Text, Vec<S>, Layout)> {
+    let mut body = body.to_vec();
+    let records = p.cx.unit.records.clone();
+    let typedefs = p.cx.unit.typedefs.clone();
+    if o.open {
+        open_loops(&mut body);
+    }
+    let mut body = write_loops(body, &p.cx, None);
+    unsigned_bounds(&mut body, p);
+    if o.inlined {
+        count_in_place(&mut body, &p.cx, &p.keep);
+        read_again(&mut body, &p.cx, &p.keep);
+        let keep = p.keep.union(&p.held).cloned().collect();
+        inline_single(&mut body, &p.cx, &keep);
+    }
+    if o.shared {
+        share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
+    }
+    let count = counters(&body, &p.cx, o.cursors);
+    let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
+    found.list(&body);
+    let acc = found.out;
+    // what is read through `p = &t[i]` is a member of `t`
+    let element = elements(&body, &p.cx, &p.held);
+    let mut more = vec![];
+    for a in &acc {
+        if let E::Id(n) = &a.base {
+            if let Some((base, rest)) = element.get(n) {
+                let sum = rest.clone().add(&a.rest, 1);
+                more.push(Access { base: base.clone(), trips: vec![None; sum.t.len()], rest: sum, ty: a.ty.clone(), stored: a.stored });
+            }
+        }
+    }
+    let mut acc = acc;
+    acc.extend(more);
+    let places = p.places.clone();
+    // the pointers that step, with how far when it is always the same
+    let mut stepped: BTreeMap<String, Option<i64>> = BTreeMap::new();
+    let cx = &p.cx;
+    each_expr(&body, &mut |e| {
+        let (n, by) = match e {
+            E::Asg(..) => match (step_of(&S::Expr(e.clone()), cx), e) {
+                (Some((n, c)), _) => (n, Some(c)),
+                (None, E::Asg(op, a, _)) if *op != "=" => (show(a), None),
+                _ => return,
+            },
+            E::Post(_, a) | E::Un("++" | "--", a) => (show(a), cx.unit_of(a)),
+            _ => return,
+        };
+        stepped.entry(n).and_modify(|x| *x = x.filter(|x| Some(*x) == by)).or_insert(by.filter(|_| o.cursors));
+    });
+    let mut m = Maker::new(&mut p.cx, p.taken.clone());
+    m.named = p.named.clone();
+    m.solve(&acc, &places, o.flat, &stepped);
+    let mut layout = std::mem::take(&mut m.out);
+    for (n, (base, rest)) in &element {
+        // the pointer is to the table's own record
+        let Some(t) = layout.typed.get(&key(base, &p.cx)).cloned() else { continue };
+        let row = if !t.ty.dims.is_empty() { Ty { dims: t.ty.dims[1..].to_vec(), ..t.ty.clone() } } else { t.ty.inner().unwrap_or(t.ty.clone()) };
+        let size = p.cx.unit.size(&row).unwrap_or(0);
+        if row.dims.is_empty() && size > 0 && (rest.c + t.shift) % size == 0 && rest.t.iter().all(|x| x.1 % size == 0) {
+            layout.typed.insert(n.clone(), Typed { name: n.clone(), ty: row.pointer(), shift: 0, loaded: false });
+        }
+    }
+    if o.ordered && !order_stores(&mut body, &p.cx, &layout, &count) {
+        p.cx.unit.records = records;
+        p.cx.unit.typedefs = typedefs;
+        return None;
+    }
+    let emit = Emit { cx: &p.cx, layout: &layout, counters: &count, failed: false.into() };
+    map_body(&mut body, &mut |e| emit.expr(e, Use::Read));
+    map_body(&mut body, &mut compound);
+    if emit.failed.get() {
+        p.cx.unit.records = records;
+        p.cx.unit.typedefs = typedefs;
+        return None;
+    }
+    let text = write(source, p, &body, &layout);
+    let good = text.is_some() && agrees(p, &body, &layout);
+    p.cx.unit.records = records;
+    p.cx.unit.typedefs = typedefs;
+    good.then_some((text?, body, layout))
+}
+
+/// Globals where their names say, the others and the locals in memory far apart.
+fn placed(p: &Prepared, n: &str) -> i64 {
+    p.places.get(n).copied().or(address_of_name(n)).unwrap_or_else(|| {
+        if let (Some(at), true) = (stack_offset(n), p.cx.vars.contains_key(n)) {
+            return 0x7000_0000 + at;
+        }
+        let h = n.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ b as u64);
+        0x1000_0000 + (h % 0x7FFF) as i64 * 0x8000
+    })
+}
+
+/// What the source does on each made-up memory. False when that can't be told: then no child can be checked.
+fn trace(p: &mut Prepared) -> bool {
+    let mut shared: Vec<i64> = vec![];
+    each_expr(&p.original, &mut |e| {
+        if let E::Id(n) = e {
+            if !p.cx.is_local(n) && p.cx.name_type(n).map_or(false, |t| t.func.is_none()) && !shared.contains(&placed(p, n)) {
+                shared.push(placed(p, n));
+            }
+        }
+    });
+    let mut arrays: BTreeSet<String> = p.keep.clone();
+    arrays.extend(p.cx.vars.iter().filter(|v| !v.1.dims.is_empty() || p.cx.unit.record(v.1).is_some()).map(|v| v.0.clone()));
+    let place = |n: &str| placed(p, n);
+    let in_memory = |n: &str| arrays.contains(n);
+    let old = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
+    let mut traces = vec![];
+    let mut left = STEPS;
+    let mut most = STEPS / 3;
+    let mut ended = 0;
+    for seed in 0..SEEDS * 4 {
+        let Some(t) = tree_run::run(&old, seed, &shared, left.min(most)) else { return false };
+        left -= t.steps;
+        if t.end.is_some() {
+            ended += 1;
+        } else {
+            // it may well never end from others either
+            most = 10_000;
+        }
+        traces.push((seed, t));
+        if left < 1_000 || traces.len() as u64 >= SEEDS && ended > 1 {
+            break;
+        }
+    }
+    // a source that never comes to its end can't be compared with anything
+    if ended == 0 {
+        return false;
+    }
+    if traces.len() as u64 > SEEDS {
+        traces.retain(|t| t.1.end.is_some());
+    }
+    (p.shared, p.arrays, p.traces) = (shared, arrays, traces);
+    true
+}
+
+/// How many made-up memories a child is tried on.
+const SEEDS: u64 = 8;
+/// How many steps the source may take on all of them.
+const STEPS: usize = 300_000;
+
+/// Whether the child does what the source does on a few made-up memories. False too when that can't be told.
+fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
+    let mut vars = p.cx.vars.clone();
+    let mut unit = p.cx.unit.clone();
+    for (n, t) in &layout.typed {
+        if !n.starts_with('&') {
+            if let Some(v) = vars.get_mut(n) {
+                *v = t.ty.clone();
+            } else {
+                unit.globals.insert(n.clone(), t.ty.clone());
+            }
+        }
+    }
+    for (n, t) in &layout.typed {
+        if let Some(v) = n.strip_prefix('&').filter(|n| *n == t.name).and_then(|n| vars.get_mut(n)) {
+            *v = t.ty.clone();
+        }
+    }
+    for (n, t) in &layout.externs {
+        unit.globals.insert(n.clone(), t.clone());
+    }
+    let new = Cx { unit, vars, func_params: p.cx.func_params.clone() };
+    let place = |n: &str| placed(p, n);
+    let shared = &p.shared;
+    let in_memory = |n: &str| p.arrays.contains(n);
+    let new = tree_run::Setting { cx: &new, params: &p.func.params, body, addresses: &place, in_memory: &in_memory };
+    let mut ended = 0;
+    for (seed, a) in &p.traces {
+        let most = if a.end.is_some() { a.steps * 3 / 2 + 200 } else { a.steps.min(10_000) };
+        let b = tree_run::run(&new, *seed, shared, most);
+        let Some(b) = b else { return false };
+        if !tree_run::same(a, &b) {
+            return false;
+        }
+        if a.end.is_some() {
+            // the child has more steps to come to the same end
+            if b.end.is_none() {
+                return false;
+            }
+            ended += 1;
+        }
+    }
+    ended > 0
+}
+
+/// The source with the function and the declarations of its symbols replaced.
+fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<Text> {
+    let s = |a: usize, b: usize| source[a..b].iter().collect::<String>();
+    // the header's declaration stays, and so does what the other functions read
+    if layout.externs.iter().any(|(n, t)| p.cx.unit.given.get(n).map_or(false, |g| g != t)) {
+        return None;
+    }
+    let ours = |at: usize| (p.func.start..p.func.end).contains(&at) || p.cx.unit.tops.iter().any(|t| t.is_extern && (t.start..t.end).contains(&at));
+    if lex(source)?.iter().any(|(t, at, _)| matches!(t, T::Id(w) if layout.merged.contains(w)) && !ours(*at)) {
+        return None;
+    }
+    let mut used = Names::new();
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            used.insert(n.clone());
+        }
+    });
+    let mut decl = String::new();
+    for (_, t) in &layout.records {
+        decl.push_str(t);
+        decl.push('\n');
+    }
+    for (n, t) in &layout.externs {
+        decl.push_str(&format!("extern {};\n", t.declare(n)));
+    }
+    let mut out = String::new();
+    let mut at = 0;
+    let mut placed = decl.is_empty();
+    for t in &p.cx.unit.tops {
+        if !t.is_extern || t.start < at || !t.vars.iter().any(|v| layout.merged.contains(&v.name)) {
+            continue;
+        }
+        out.push_str(&s(at, t.start));
+        let mut one = vec![];
+        if !placed {
+            one.push(decl.trim_end().to_string());
+            placed = true;
+        }
+        for v in t.vars.iter().filter(|v| !layout.merged.contains(&v.name)) {
+            one.push(format!("extern {};", v.ty.declare(&v.name)));
+        }
+        out.push_str(&one.join("\n"));
+        at = t.end;
+        if one.is_empty() && source.get(at) == Some(&'\n') {
+            at += 1;
+        }
+    }
+    out.push_str(&s(at, p.func.start));
+    if !placed {
+        out.push_str(&decl);
+        out.push('\n');
+    }
+    for t in &p.cx.unit.local {
+        out.push_str(t);
+        out.push('\n');
+    }
+    let from = out.len();
+    let typed = |v: &Var| layout.typed.get(&v.name).or_else(|| layout.typed.get(&format!("&{}", v.name)).filter(|t| t.name == v.name)).map_or(v.ty.clone(), |t| t.ty.clone());
+    let f = &p.func;
+    let params = f.params.iter().map(|v| typed(v).declare(&v.name)).collect::<Vec<_>>().join(", ");
+    let params = if params.is_empty() && f.void_params { "void".to_string() } else { params };
+    let head = if f.storage.is_empty() { String::new() } else { format!("{} ", f.storage) };
+    out.push_str(&format!("{head}{}({params}) {{\n", f.ret.declare(&f.name)));
+    let mut any = false;
+    let declared: BTreeSet<String> = f.params.iter().map(|v| v.name.clone()).collect();
+    let mut names = BTreeSet::new();
+    let S::Decl(decls) = &f.body[0] else { return None };
+    for v in decls {
+        names.insert(v.name.clone());
+        if used.contains(&v.name) || !v.ty.dims.is_empty() || v.storage == "static" || v.init.is_some() {
+            let v = Var { ty: typed(v), ..v.clone() };
+            print(&[S::Decl(vec![v])], 1, &mut out);
+            any = true;
+        }
+    }
+    for (n, t) in &p.cx.vars {
+        if used.contains(n) && !names.contains(n) && !declared.contains(n) {
+            out.push_str(&format!("    {};\n", t.declare(n)));
+            any = true;
+        }
+    }
+    if any {
+        out.push('\n');
+    }
+    print(body, 1, &mut out);
+    out.push('}');
+    // a record without a tag that a local or a cast names now
+    let text = out.split_off(from);
+    for (n, t) in &p.cx.unit.unnamed {
+        if text.contains(&format!("{n} ")) {
+            out.push_str(t);
+            out.push('\n');
+        }
+    }
+    out.push_str(&text);
+    out.push_str(&s(f.end, source.len()));
+    // a read or a store the source asks for by name stays one
+    if out.matches("volatile").count() < source.iter().collect::<String>().matches("volatile").count() {
+        return None;
+    }
+    Some(cs(&out))
+}
+
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let name: String = name.iter().collect();
+    let asm: String = asm.iter().collect();
+    let mut out: Vec<(Text, Text)> = vec![];
+    let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
+    let mut nested = 0;
+    each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
+    // the work grows with both: a big function gets the likeliest forms only, a huge one none
+    let work = nested * size(&p.body);
+    let forms = if work > 8_000 { 6 } else { 13 };
+    if nested == 0 || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
+        return out;
+    }
+    let body = loops(&mut p, false, false, false);
+    let walked = loops(&mut p, true, true, false);
+    let held = loops(&mut p, false, true, false);
+    // without a pointer that walks the third is the second
+    let elements = if walked.0 == held.0 { walked.clone() } else { loops(&mut p, true, true, true) };
+    let mut any = false;
+    each(&body.0, &mut |s| any |= matches!(s, S::Loop(_)));
+    let open = jumps_back(&asm);
+    if !any {
+        return out;
+    }
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false };
+    for o in [
+        with(true, false),
+        Options { open: true, ..with(true, false) },
+        Options { open: true, ..with(false, false) },
+        Options { held: true, ..with(true, false) },
+        Options { elements: true, ..with(true, true) },
+        with(true, true),
+        Options { ordered: true, ..with(true, false) },
+        Options { flat: true, ..with(true, false) },
+        Options { shared: false, ..with(true, false) },
+        with(false, true),
+        with(false, false),
+        Options { shared: false, ..with(false, false) },
+        Options { flat: true, ..with(false, false) },
+    ]
+    .into_iter()
+    .take(forms)
+    {
+        if o.open && !open || o.elements && elements.0 == walked.0 || o.cursors && walked.0 == body.0 || o.held && held.0 == body.0 || out.len() > 5 {
+            continue;
+        }
+        let (body, own) = if o.elements { &elements } else if o.cursors { &walked } else if o.held { &held } else { &body };
+        p.held = own.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, body, o) {
+            if layout.typed.is_empty() {
+                continue;
+            }
+            if !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    out
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "typed_record_loops.variants" => {
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3]));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str, header: &str) -> Vec<String> {
+        variants(&cs(source), &cs("func_1"), &cs(header), &[]).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    /// Three symbols of one record and a walking pointer.
+    #[test]
+    fn a_goto_loop_over_fields_becomes_one_over_records() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"for (var_v0 = 0; var_v0 < 0x10; var_v0++) {
+        D_80200000[var_v0].unk0 = 0;
+        D_80200000[var_v0].unk4 = -1;
+        D_80200000[var_v0].unk6 = 3;
+    }"#), "{}", made[0]);
+        assert!(made[0].contains(r#"extern Rec_D_80200000 D_80200000[];"#), "{}", made[0]);
+    }
+
+    #[test]
+    fn a_search_keeps_its_return() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(s32 arg0) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+loop_1:
+    if (*(s32 *)(D_80200000 + var_v1) == arg0) {
+        return *(s16 *)(D_80200004 + var_v1);
+    }
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    return -1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"for (var_v0 = 0; var_v0 < 0x10; var_v0++) {
+        if (D_80200000[var_v0].unk0 == arg0) {
+            return D_80200000[var_v0].unk4;
+        }
+    }
+    return -1;"#), "{}", made[0]);
+    }
+
+    #[test]
+    fn rows_inside_records() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_a0;
+    s32 var_a1;
+    u8 *var_v1;
+
+    var_a0 = 0;
+    do {
+        *(s32 *)(D_80200000 + var_a0 * 0x14) = 0;
+        var_a1 = 0;
+        var_v1 = D_80200004 + var_a0 * 0x14;
+        do {
+            *(s32 *)var_v1 = -1;
+            var_a1 += 1;
+            var_v1 += 4;
+        } while (var_a1 < 4);
+        var_a0 += 1;
+    } while (var_a0 < 0x20);
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"s32 unk4[4];"#), "{}", made[0]);
+        assert!(made[0].contains(r#"D_80200000[var_a0].unk4[var_a1] = -1;"#), "{}", made[0]);
+    }
+
+    /// The bound is a global: nothing says it is above zero.
+    #[test]
+    fn a_loop_that_always_runs_once_is_no_for() {
+        let made = run(r#"extern s32 D_80200100;
+void func_2(s32);
+extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        func_2(*(s32 *)(D_80200000 + var_v1));
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < D_80200100);
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"do {"#), "{}", made[0]);
+        assert!(made[0].contains(r#"} while (var_v0 < D_80200100);"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"for ("#)), "{made:?}");
+    }
+
+    #[test]
+    fn a_guard_is_the_first_test_of_the_for() {
+        let made = run(r#"extern s32 D_80200100;
+void func_2(s32);
+extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    if (D_80200100 > 0) {
+    do {
+        func_2(*(s32 *)(D_80200000 + var_v1));
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < D_80200100);
+    }
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"for (var_v0 = 0; var_v0 < D_80200100; var_v0++) {"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"if ("#)), "{made:?}");
+    }
+
+    #[test]
+    fn an_offset_read_after_the_loop_is_worked_out_there() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(s32 arg0) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        if (*(s32 *)(D_80200000 + var_v1) == arg0) {
+            break;
+        }
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < 0x10);
+    return var_v1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"return var_v0 * 8;"#), "{}", made[0]);
+    }
+
+    /// The loop writes over it.
+    #[test]
+    fn a_value_read_before_the_loop_stays_before_it() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(void) {
+    s32 temp_a0;
+    s32 var_v0;
+    s32 var_v1;
+
+    temp_a0 = *(s32 *)(D_80200000 + 8);
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        *(s32 *)(D_80200000 + var_v1) = 7;
+        *(s16 *)(D_80200004 + var_v1) = 0;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while (var_v0 < 0x10);
+    return temp_a0;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"temp_a0 = D_80200000[1].unk0;
+    for ("#), "{}", made[0]);
+        assert!(made[0].contains(r#"return temp_a0;"#), "{}", made[0]);
+    }
+
+    #[test]
+    fn a_loop_without_end_has_nothing_to_compare() {
+        assert_eq!(run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_1(void) {
+    s32 var_v1;
+
+    var_v1 = 0;
+loop_1:
+    *(s32 *)(D_80200000 + var_v1) = 0;
+    *(s16 *)(D_80200004 + var_v1) = 0;
+    var_v1 += 8;
+    goto loop_1;
+}
+"#, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn volatile_accesses_stay() {
+        assert_eq!(run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(volatile s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn statements_it_cannot_read_are_left() {
+        assert_eq!(run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+s32 func_1(s32 arg0) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+loop_1:
+    if (*(s32 *)(D_80200000 + var_v1) == arg0) {
+        asm("nop");
+        return *(s16 *)(D_80200004 + var_v1);
+    }
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    return -1;
+}
+"#, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_symbol_another_function_reads_keeps_its_type() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+u8 func_3(void) {
+    return D_80200000[3];
+}
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, r#""#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"extern u8 D_80200000[];"#), "{}", made[0]);
+        assert!(made[0].contains(r#"return D_80200000[3];"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"extern Rec_D_80200000 D_80200000[];"#)), "{made:?}");
+    }
+
+    #[test]
+    fn a_symbol_the_header_declares_keeps_its_type() {
+        let made = run(r#"extern u8 D_80200004[];
+extern u8 D_80200006[];
+extern s32 D_80200100;
+void func_1(void) {
+    s32 var_v0;
+    u8 *var_v1;
+
+    var_v0 = 0;
+    var_v1 = D_80200000;
+loop_1:
+    *(s32 *)var_v1 = 0;
+    *(s16 *)(D_80200004 + var_v0 * 8) = -1;
+    *(u8 *)(D_80200006 + var_v0 * 8) = 3;
+    var_v0 += 1;
+    var_v1 += 8;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+    D_80200100 = 1;
+}
+"#, r#"extern u8 D_80200000[];
+"#);
+        assert!(!made.is_empty() && made.len() <= 6);
+        assert!(made[0].contains(r#"(Rec_var_v1 *) D_80200000;"#), "{}", made[0]);
+        assert!(made.iter().all(|t| !t.contains(r#"extern Rec_D_80200000 D_80200000[];"#)), "{made:?}");
+    }
+}
