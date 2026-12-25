@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_global_row_address_inline_accessor",
+  "description": "The address of a table's row, the row number read from a global record, plus an element or byte offset: `D[G->slot] + i`, `&D[G->slot][i]`, `(u8 *) D[G->slot] + 0x5FFA`. Written in one expression GCC 2.96 folds the two products together (`((slot * 3 << 8) + i) << 5`) or adds the offset to the table's address first; a pointer local for the row keeps them apart but takes other registers. Through a static inline accessor (`static __inline__ T *D_row(void) { return D[G->slot]; }`) the row's address is a value of its own and the target's code comes out: `slot * 0x6000`, `+ D`, then `+ (i << 5)`. The helper goes under the table's declaration. The row number must come from memory at a fixed place, a member of a global's record or of one at a literal address. Case: a 40-instruction GBA save-file writer and its copy (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork): 690 -> 0; a pointer local 645, integer casts 455.",
+  "families": [
+    "thumb_global_row_address_inline_accessor"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<amp>&?)(?P<tab>@IDENT@)\\[(?P<row>(?:\\(\\*\\([ \\t]*\\w+[ \\t]*\\*\\*[ \\t]*\\)[ \\t]*0x[0-9A-Fa-f]+\\)|@IDENT@)->\\w+)\\](?:(?<=\\])(?=[ \\t]*\\+)|(?=\\[))",
+      "replace": "{amp}{tab}_row()"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<tab>@SAME:tab@)\\[(?P<row>@SAME:row@)\\](?![ \\t]*[\\[.+])",
+      "replace": "{tab}_row()",
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<all>extern[ \\t]+(?P<elem>@IDENT@)[ \\t]+(?P<tab>@SAME:tab@)\\[\\w*\\]\\[\\w+\\];)",
+      "replace": "{all}\nstatic __inline__ {elem} *{tab}_row(void) { return {tab}[{same:row}]; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_row_address_inline_accessor"
+  }
+}
