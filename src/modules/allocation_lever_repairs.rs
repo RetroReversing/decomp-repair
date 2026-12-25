@@ -1,7 +1,7 @@
 //! allocation_lever_repairs.py: small rewrites that change only which registers gcc chooses (operand order, independent
 //! statement order, compound assignments written out, declaration order, field-store swaps). `variants(source, name)` and
 //! `field_store_swaps(source, name)`; `None`: Python raises (`int(offset, 0)` of a leading-zero decimal offset).
-use super::csource::{blank, find};
+use super::csource::{blank, find, unbraced_body};
 use super::pattern_repairs::{close, close_paren, re, re_m};
 use super::statement_slide::{effects, Key as Dependency};
 use super::wave3_m_util::{finditer, fullmatch, grp, int0, rstrip, strip};
@@ -176,7 +176,7 @@ fn field_swaps(source: &[char], clean: &[char], statements: &[Stmt], decl: &[boo
     let mut out: Vec<Text> = vec![];
     for k in 0..statements.len().saturating_sub(1) {
         let (first, second) = (&statements[k], &statements[k + 1]);
-        if decl[k] || decl[k + 1] || !strip(sl(clean, first.end, second.start)).is_empty() {
+        if decl[k] || decl[k + 1] || !strip(sl(clean, first.end, second.start)).is_empty() || unbraced_body(clean, first.body.0) {
             continue;
         }
         let a = field_store(strip(sl(clean, first.body.0, first.body.1)))?;
@@ -264,7 +264,8 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     if !ordered_accesses {
         for k in 0..statements.len().saturating_sub(1) {
             let (first, second) = (&statements[k], &statements[k + 1]);
-            if decl[k] || decl[k + 1] || !strip(sl(&clean, first.end, second.start)).is_empty() {
+            // an unbraced body stays under its `if`: only the first of a pair can be one
+            if decl[k] || decl[k + 1] || !strip(sl(&clean, first.end, second.start)).is_empty() || unbraced_body(&clean, first.body.0) {
                 continue;
             }
             let first_stmt = strip(sl(&clean, first.body.0, first.body.1));
@@ -341,6 +342,18 @@ void f(Command *cursor) {
             let children = children(&source);
             assert!(!children.is_empty());
             assert!(children.iter().all(|s| s.contains(&format!("{first}\n    {second}"))), "{rhs}");
+        }
+    }
+
+    #[test]
+    fn an_unbraced_body_is_not_swapped_with_the_statement_after_it() {
+        for (first, second) in [("a = 1;", "b = 2;"), ("p->x = 1;", "p->y = 2;")] {
+            for head in ["if (c)", "if (c)\n        g();\n    else", "while (g())"] {
+                let source = format!("void f(R *p, int c) {{\n    int a;\n    int b;\n    {head}\n        {first}\n    {second}\n}}\n");
+                assert!(children(&source).iter().all(|s| s.find(first) < s.find(second)), "{source}");
+            }
+            let source = format!("void f(R *p, int c) {{\n    int a;\n    int b;\n    if (c) {{\n        {first}\n        {second}\n    }}\n}}\n");
+            assert!(children(&source).iter().any(|s| s.find(first) > s.find(second)), "{source}");
         }
     }
 

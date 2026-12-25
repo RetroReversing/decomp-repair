@@ -3,7 +3,7 @@
 //! `arm_scoped_scratch`, `reassociation_temp`, `arm_handle_copy`, `store_run_move`, `chain`, `variants`. The kernel
 //! `_scan.enclosing_open` (same answers as its Python loop) is the Python loop here. Sets Python iterates in hash order
 //! (the pointers of one rewrite) are visited in order of appearance; their effects do not interact.
-use super::csource::{sub, sub_with};
+use super::csource::{sub, sub_with, unbraced_body};
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::local_inline_repairs::volatile_read;
 use super::pattern_repairs::{close, close_paren, finditer, group, re, re_m, rstrip, slice, slice_from};
@@ -792,8 +792,9 @@ fn runs_of(clean: &[char], start: usize, end: usize) -> Vec<Vec<(usize, usize, E
         let text = slice(clean, cursor, s[1].unwrap());
         let eff = if jump.match_at(ft(clean, cursor), 0).is_some() || hardware(clean, text) { None } else { effects(text) };
         match eff {
-            None => runs.push(std::mem::take(&mut run)),
-            Some(e) => run.push((cursor, s[1].unwrap(), e)),
+            // a statement that is the whole body of an `if`, an `else` or a loop belongs to no run: its place is taken
+            Some(e) if !unbraced_body(clean, cursor) => run.push((cursor, s[1].unwrap(), e)),
+            _ => runs.push(std::mem::take(&mut run)),
         }
         cursor = s[1].unwrap();
     }
@@ -951,6 +952,20 @@ mod tests {
             ("s32 *q;", "REG_DMA3CNT = 5;"),
         ] {
             assert_eq!(moves(dma, start), 0, "{dma} {start}");
+        }
+    }
+
+    #[test]
+    fn an_unbraced_body_and_the_statement_after_it_keep_their_places() {
+        let moves = |head: &str, tail: &str| {
+            let source = format!("void f(s32 *o, s32 c) {{\n    {head}\n        o[1] = 4;{tail}\n    o[2] = 5;\n}}\n");
+            store_run_move(&ch(&source), &ch("f")).len()
+        };
+        assert!(moves("g();", "") > 0);
+        for head in ["if (c)", "if (c)\n        g();\n    else", "for (; c < 3; c++)", "while (g())"] {
+            assert_eq!(moves(head, ""), 0, "{head}");
+            // the statements after it still move among themselves
+            assert!(moves(head, "\n    o[3] = 6;") > 0, "{head}");
         }
     }
 

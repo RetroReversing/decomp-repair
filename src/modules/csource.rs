@@ -934,6 +934,33 @@ pub fn surely_compiled(text: &[char], pos: isize, undefined: &BTreeSet<Vec<char>
     Some(branches(text, pos as usize, undefined)?.iter().all(|b| b.1 == Some(true)))
 }
 
+/// True when the statement that starts at `at` is the unbraced body of an `if (..)`, `for (..)`, `while (..)`, `switch (..)`,
+/// `else` or `do`: only that one statement is controlled, so a rewrite may neither join the next statement to it, nor move it,
+/// nor put a second one beside it without braces. `clean` is blanked text (`blank`).
+pub fn unbraced_body(clean: &[char], at: usize) -> bool {
+    let Some(last) = clean[..at].iter().rposition(|&c| !py_isspace(c)) else { return false };
+    let mut end = last + 1;
+    if clean[last] == ')' {
+        let mut depth = 0i64;
+        let Some(open) = (0..=last).rev().find(|&i| {
+            depth += (clean[i] == ')') as i64 - (clean[i] == '(') as i64;
+            depth == 0
+        }) else {
+            return false;
+        };
+        end = open;
+        while end > 0 && py_isspace(clean[end - 1]) {
+            end -= 1;
+        }
+    }
+    let start = clean[..end].iter().rposition(|&c| !(py_isalnum(c) || c == '_')).map_or(0, |i| i + 1);
+    let word: String = clean[start..end].iter().collect();
+    match clean[last] {
+        ')' => matches!(word.as_str(), "if" | "for" | "while" | "switch"),
+        _ => matches!(word.as_str(), "else" | "do"),
+    }
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     let set = |x: &str| -> BTreeSet<Vec<char>> { items(x).into_iter().map(text).collect() };

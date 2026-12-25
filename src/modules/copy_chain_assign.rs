@@ -8,7 +8,7 @@
 //! `X + ((~(Y + K)) + 1)` in that expression also gives A extra sets that raise its allocation priority; the combined
 //! child writes it as `a = X; { s32 h = Y; s32 w = h + K; b = a = a - w; }` (a separate `h` keeps the widened `Y`
 //! for cse to share), which matched that function together with the chain.
-use super::csource::{blank, find};
+use super::csource::{blank, find, unbraced_body};
 use super::pattern_repairs::{close, finditer, group, re};
 use super::{cs, RustRepairMeta};
 
@@ -59,7 +59,14 @@ fn sites(source: &[char], clean: &[char], open: usize, end: usize) -> Vec<Site> 
     let mut out = vec![];
     for m in finditer(&rx, clean, open, end) {
         let (s, e) = (m[0].unwrap(), m[1].unwrap());
-        if s > 0 && (clean[s - 1].is_alphanumeric() || clean[s - 1] == '_' || clean[s - 1] == '.' || clean[s - 1] == '>') {
+        // `a = e;` has to be a statement of its own. As the unbraced body of an `if` (`if (t < 0) t = -t; d = t;`) it would take
+        // the copy under the test with it, and `*a = e;` or `s32 a = e;` is not an assignment to the local `a`.
+        let own = match clean[..s].iter().rev().find(|c| !c.is_whitespace()) {
+            Some(')') => !unbraced_body(clean, s),
+            Some(c) => matches!(c, ';' | '{' | '}' | ':'),
+            None => false,
+        };
+        if !own {
             continue;
         }
         let gi = |k: &str| rx.names[k];
@@ -155,6 +162,27 @@ mod tests {
     fn plain_copy_after_blank_lines_is_chained() {
         let out = kids("void f(void) {\n  x = G - 0x20;\n\n\n  y = x;\n  use(x, y);\n}\n");
         assert!(out.iter().any(|(_, t)| t.contains("y = x = G - 0x20;")));
+    }
+
+    #[test]
+    fn an_unbraced_controlled_assignment_is_not_joined_to_the_copy_after_it() {
+        for head in ["if (t < 0)", "if (g(t, (s32) p))", "if (t < 0) t = 1; else", "for (i = 0; i < 3; i++)", "while (g())"] {
+            for value in ["-t", "G + ((~(k + 0x20)) + 1)"] {
+                let line = format!("void f(void) {{\n    {head} t = {value};\n    d = t;\n    use(d);\n}}\n");
+                assert!(kids(&line).is_empty(), "{line}");
+                assert!(kids(&line.replace(&format!("{head} "), &format!("{head}\n        "))).is_empty(), "{line}");
+            }
+        }
+        // in a block of its own, or after the whole `if`, both statements run together
+        assert!(kids("void f(void) {\n    if (t < 0) { t = -t; d = t; }\n}\n").iter().any(|(_, t)| t.contains("{ d = t = -t; }")));
+        assert!(kids("void f(void) {\n    if (t < 0) t = 1;\n    t = -t;\n    d = t;\n}\n").iter().any(|(_, t)| t.contains("\n    d = t = -t;\n")));
+        assert!(kids("void f(void) {\n    TRACE(1)\n    t = -t;\n    d = t;\n}\n").iter().any(|(_, t)| t.contains("\n    d = t = -t;\n")));
+    }
+
+    #[test]
+    fn only_an_assignment_to_the_local_itself_is_a_link() {
+        assert!(kids("void f(s32 *t) {\n    *t = 3;\n    d = t;\n}\n").is_empty());
+        assert!(kids("void f(void) {\n    s32 t = 3;\n    d = t;\n}\n").is_empty());
     }
 
     #[test]
