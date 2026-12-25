@@ -47,6 +47,8 @@ pub struct Options {
     pub inlined: bool,
     /// Pointers with constant offsets only get a record too.
     pub flat: bool,
+    /// Stores to one record's members in a row stand in the members' order.
+    pub ordered: bool,
 }
 
 struct Emit<'a> {
@@ -103,11 +105,22 @@ impl Emit<'_> {
                 let ty = self.cx.promoted(&e);
                 if !(rest == Lin::default() && t.ty.ptr > 0 && t.ty.dims.is_empty()) {
                     let place = self.place(t, &on, &rest, None);
+                    let near = || {
+                        // a byte inside a member: that member's address and what is left
+                        (1..8).find_map(|d| {
+                            let less = Lin { t: rest.t.clone(), c: rest.c - d };
+                            let p = self.place(t, &on, &less, None).filter(|_| less.c >= 0)?;
+                            Some(match &ty {
+                                Some(ty) if ty.ptr == 0 => bin("+", cast(ty.clone(), un("&", p)), num(d)),
+                                _ => bin("+", cast(Ty::to("u8"), un("&", p)), num(d)),
+                            })
+                        })
+                    };
                     let at = match place {
                         Some(E::Index(a, k)) if *k == num(0) => *a,
                         Some(p) if self.layout.typed.values().any(|t| p == id(&t.name) && !t.ty.dims.is_empty()) => p,
                         Some(p) => un("&", p),
-                        None => self.raw(&on, &rest, &Ty::of("u8")),
+                        None => near().unwrap_or_else(|| self.raw(&on, &rest, &Ty::of("u8"))),
                     };
                     return match ty {
                         Some(ty) if ty.ptr > 0 => cast(ty, at),
@@ -323,7 +336,8 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
             let mut done = false;
             if let S::Expr(E::Asg("=", a, v)) = &b[k] {
                 if let E::Id(n) = &**a {
-                    if cx.is_local(n) && !keep.contains(n) && count.get(n) == Some(&(1, 1)) {
+                    if cx.is_local(n) && !keep.contains(n) && count.get(n).map_or(false, |c| c.0 == 1 && (c.1 == 1 || c.1 > 1 && c.1 < 5 && cx.lin(v).t.len() > 1 && cx.promoted(v).map_or(false, |t| t.ptr > 0 || t.base == "s32"))) {
+                        let all = count[n].1;
                         let v = (**v).clone();
                         let n = n.clone();
                         let call = !pure(&v);
@@ -334,10 +348,10 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                             for e in own(&b[j]) {
                                 walk(e, &mut |e| own_reads += (*e == id(&n)) as usize);
                             }
-                            if own_reads == 1 && !matches!(b[j], S::For(..) | S::Loop(_) | S::While(..) | S::Do(..) | S::Decl(_)) {
+                            if own_reads == all && !matches!(b[j], S::For(..) | S::Loop(_) | S::While(..) | S::Do(..) | S::Decl(_)) {
                                 let others: Vec<bool> = own(&b[j]).iter().map(|e| pure_but_last(e, &n)).collect();
                                 let same = narrow_kept(&v, &n, cx);
-                                if (!call || others.iter().all(|x| *x)) && same && (pure_own(&b[j]) || !cx.loads(&v) || others.iter().all(|x| *x)) {
+                                if (!call || others.iter().all(|x| *x)) && same && (pure_own(&b[j]) || all > 1 && step_pure(&b[j]) || !cx.loads(&v) || others.iter().all(|x| *x)) {
                                     let mut one = vec![shallow(&b[j])];
                                     let by = v.clone();
                                     map_body(&mut one, &mut |e| subst(e, &n, &by));
@@ -347,7 +361,7 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                                 break;
                             }
                             let (w, memory) = writes(std::slice::from_ref(&b[j]));
-                            let mut touched = memory && cx.loads(&v);
+                            let mut touched = memory && cx.loads(&v) && !apart(&b[j], &v, cx);
                             walk(&v, &mut |e| touched |= matches!(e, E::Id(x) if w.contains(x)));
                             let mut reads = false;
                             each_expr(std::slice::from_ref(&b[j]), &mut |e| reads |= *e == id(&n));
@@ -384,6 +398,48 @@ fn put_shallow(s: &mut S, by: S) {
         (S::Switch(e, _), S::Switch(d, _)) => *e = d,
         (s, by) => *s = by,
     }
+}
+/// `a = b` or `a += b` without a call.
+fn step_pure(s: &S) -> bool {
+    own(s).iter().all(|e| match e {
+        E::Asg(_, a, b) => pure(a) && pure(b),
+        e => pure(e),
+    })
+}
+/// Whether what the statement stores to and what `v` reads are different globals.
+fn apart(s: &S, v: &E, cx: &Cx) -> bool {
+    let none = BTreeSet::new();
+    let root = |e: &E| match split(&cx.address(e)?.0, cx, &none)?.0 {
+        E::Un("&", a) => match *a {
+            E::Id(n) if !cx.is_local(&n) => Some(n),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut good = true;
+    let mut stored = Names::new();
+    each_expr(std::slice::from_ref(s), &mut |e| match e {
+        E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) if !matches!(&**a, E::Id(n) if cx.is_local(n)) => match root(a) {
+            Some(n) => {
+                stored.insert(n);
+            }
+            None => good = false,
+        },
+        E::Call(..) => good = false,
+        _ => {}
+    });
+    fn seen(e: &E, cx: &Cx, root: &dyn Fn(&E) -> Option<String>, f: &mut dyn FnMut(Option<String>)) {
+        if matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..)) || matches!(e, E::Id(n) if !cx.is_local(n)) {
+            f(root(e));
+            if let Some((l, _)) = cx.address(e) {
+                l.t.iter().filter(|t| !matches!(t.0, E::Un("&", _))).for_each(|t| seen(&t.0, cx, root, f));
+            }
+            return;
+        }
+        kids(e).into_iter().for_each(|k| seen(k, cx, root, f));
+    }
+    seen(v, cx, &root, &mut |n| good &= n.map_or(false, |n| !stored.contains(&n)));
+    good
 }
 fn pure_own(s: &S) -> bool {
     own(s).iter().all(|e| match e {
@@ -677,6 +733,47 @@ fn loops(p: &mut Prepared) -> Vec<S> {
     body
 }
 
+/// Puts each run of stores to members of one record element in the members' order. False when that changes nothing.
+fn order_stores(body: &mut Vec<S>, cx: &Cx, layout: &Layout, counters: &Names) -> bool {
+    let mut any = false;
+    let place = |s: &S| -> Option<(String, i64)> {
+        let S::Expr(E::Asg("=", a, v)) = s else { return None };
+        if !pure(v) || matches!(**a, E::Id(_)) {
+            return None;
+        }
+        let (base, rest) = split(&cx.address(a)?.0, cx, counters)?;
+        let t = layout.typed.get(&key(&base, cx))?;
+        let mut index: Vec<String> = rest.t.iter().map(|(a, k)| format!("{}{k}", show(a))).collect();
+        index.sort();
+        Some((format!("{}{}", t.name, index.join(" ")), rest.c + t.shift))
+    };
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            any |= order_stores(b, cx, layout, counters);
+        }
+        let mut run = vec![];
+        while let Some((r, at)) = body.get(k + run.len()).and_then(&place) {
+            // a value read from the record itself holds the stores back
+            let S::Expr(E::Asg(_, _, v)) = &body[k + run.len()] else { break };
+            let mut itself = false;
+            walk(v, &mut |e| itself |= place(&asg(e.clone(), num(0))).map_or(false, |p| p.0 == r));
+            if itself || run.first().map_or(false, |x: &(String, i64)| x.0 != r) {
+                break;
+            }
+            run.push((r, at));
+        }
+        if run.len() > 1 && !run.windows(2).all(|w| w[0].1 <= w[1].1) {
+            let mut part: Vec<(i64, S)> = run.iter().map(|r| r.1).zip(body[k..k + run.len()].iter().cloned()).collect();
+            part.sort_by_key(|p| p.0);
+            body.splice(k..k + run.len(), part.into_iter().map(|p| p.1));
+            any = true;
+        }
+        k += run.len().max(1);
+    }
+    any
+}
+
 fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(Text, Vec<S>, Layout)> {
     let mut body = body.to_vec();
     let records = p.cx.unit.records.clone();
@@ -703,6 +800,11 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     });
     m.solve(&acc, &places, o.flat, &stepped);
     let layout = std::mem::take(&mut m.out);
+    if o.ordered && !order_stores(&mut body, &p.cx, &layout, &count) {
+        p.cx.unit.records = records;
+        p.cx.unit.typedefs = typedefs;
+        return None;
+    }
     let emit = Emit { cx: &p.cx, layout: &layout, counters: &count, failed: false.into() };
     map_body(&mut body, &mut |e| emit.expr(e, Use::Read));
     if emit.failed.get() {
@@ -854,12 +956,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         return out;
     }
     for o in [
-        Options { shared: true, inlined: true, flat: false },
-        Options { shared: true, inlined: true, flat: true },
-        Options { shared: false, inlined: true, flat: false },
-        Options { shared: true, inlined: false, flat: false },
-        Options { shared: false, inlined: false, flat: false },
-        Options { shared: true, inlined: false, flat: true },
+        Options { shared: true, inlined: true, flat: false, ordered: false },
+        Options { shared: true, inlined: true, flat: false, ordered: true },
+        Options { shared: true, inlined: true, flat: true, ordered: false },
+        Options { shared: false, inlined: true, flat: false, ordered: false },
+        Options { shared: true, inlined: false, flat: false, ordered: false },
+        Options { shared: false, inlined: false, flat: false, ordered: false },
+        Options { shared: true, inlined: false, flat: true, ordered: false },
     ] {
         if let Some((t, _, layout)) = child(source, &mut p, &body, o) {
             if layout.typed.is_empty() {

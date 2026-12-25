@@ -1054,7 +1054,24 @@ fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> Optio
                 };
             }
             S::Loop(b) | S::Do(b, _) => {
+                // x = t * 8 before the loop and again in it, where t stays: x is that all along
+                let mut sets: BTreeMap<String, Vec<E>> = BTreeMap::new();
+                each_expr(b, &mut |e| match e {
+                    E::Asg("=", a, v) => {
+                        if let E::Id(x) = &**a {
+                            sets.entry(x.clone()).or_default().push((**v).clone());
+                        }
+                    }
+                    E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) => {
+                        if let E::Id(x) = &**a {
+                            sets.entry(x.clone()).or_default().push(E::Num(0, String::new()));
+                        }
+                    }
+                    _ => {}
+                });
+                let held: Env = env.iter().filter(|(x, e)| written.contains(*x) && !written.iter().any(|w| uses(e, w)) && sets.get(*x).map_or(false, |v| v.iter().all(|v| strip_casts(v) == strip_casts(e)))).map(|(x, e)| (x.clone(), e.clone())).collect();
                 kill(env, &written);
+                env.extend(held);
                 let mut x = env.clone();
                 carry_list(b, &mut x, want);
                 // only what held all along is known at a `break`

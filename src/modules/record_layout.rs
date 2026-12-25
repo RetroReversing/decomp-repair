@@ -318,6 +318,7 @@ impl<'a> Maker<'a> {
                 plain.push(n.clone());
             }
         }
+        if std::env::var("DBG").is_ok() { eprintln!("SYM {symbols:X?}"); }
         symbols.sort_by_key(|s| (s.2, s.1, s.0.clone()));
         let mut k = 0;
         while k < symbols.len() {
@@ -327,7 +328,7 @@ impl<'a> Maker<'a> {
             let mut group = vec![(first.clone(), 0)];
             let mut j = k + 1;
             if let (Some(at), true) = (at, s > 0) {
-                let start = at + lowest(&first).min(0);
+                let start = at + lowest(&first).div_euclid(s) * s;
                 while j < symbols.len() && symbols[j].2 == s && symbols[j].1.map_or(false, |b| b + lowest(&symbols[j].0) < start + s) {
                     group.push((symbols[j].0.clone(), symbols[j].1.unwrap() - at));
                     j += 1;
