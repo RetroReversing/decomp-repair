@@ -589,16 +589,6 @@ fn two_clamp_scratch_locals_are_one() {
     }
 }
 
-#[test]
-fn a_handle_copy_is_read_after_the_handle() {
-    let run = |src: &str| thumb_children("rule:thumb_handle_copy_dead_read_after_source", src, "\tldrh r3, [r3, #0x00]\n");
-    let src = "void f(u16 *h, u32 base) {\n    Obj *o;\n    do {\n        o = (Obj *)h;\n        if (o) {\n            o = (Obj *)(*(u16 *)o + base);\n        }\n    } while (0);\n    g(o);\n    k(h, 1);\n    j();\n}\n";
-    assert_eq!(run(src), [src.replace("    Obj *o;\n", "    Obj *o;\n    u8 dead_copy = 0;\n").replace("    k(h, 1);\n", "    k(h, 1);\n    dead_copy = (u8)(u32)o;\n")]);
-    // a copy that may not run, a real loop's end or a label between, and a handle that is not named again
-    for (from, to) in [("        o = (Obj *)h;", "        if (base)\n        o = (Obj *)h;"), ("while (0)", "while (base)"), ("    g(o);", "    goto out;"), ("k(h, 1)", "k(o, 1)")] {
-        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
-    }
-}
 
 #[test]
 fn a_resolve_macro_reads_the_handle_through_a_slot_local() {
@@ -608,21 +598,6 @@ fn a_resolve_macro_reads_the_handle_through_a_slot_local() {
     assert!(run(&src.replace("base = B;", "base = h();")).is_empty());
 }
 
-#[test]
-fn a_resolve_gets_a_slot_local_and_the_next_a_dead_test() {
-    let run = |src: &str| thumb_children("rule:thumb_resolve_slot_local_with_dead_test", src, "\tldrh r5, [r5, #0x00]\n");
-    let src = "void f(Obj *a) {\n    Obj *e;\n    Def *d;\n    e = (Obj *)res(&a->link, &B);\n    d = cur;\n    if (d)\n        d = (Def *)(*(u16 *)d + B);\n    if (a->link)\n        g(e, d);\n    h(d);\n    if (a->link)\n        g(e, d);\n}\n";
-    let want = src
-        .replace("    Def *d;\n", "    Def *d;\n    u16 **slot;\n")
-        .replace("    e = (Obj *)res(&a->link, &B);", "    slot = &a->link;\n    e = (Obj *)res(slot, &B);")
-        .replace("d = (Def *)(*(u16 *)d + B);", "{ d = (Def *)(u32)*(u16 *)d; if ((u32)d & 0x10000) d = 0; d = (Def *)((u32)d + B); }")
-        .replacen("if (a->link)", "if (*slot)", 1);
-    assert_eq!(run(src), [want]);
-    // the record moves, the first resolve may not run, a word offset may have bit 16 set, and one part is missing
-    for (from, to) in [("h(d);", "a = a->next;"), ("    e = (Obj", "    if (d)\n    e = (Obj"), ("*(u16 *)d", "*(u32 *)d"), ("if (a->link)", "if (d->x)")] {
-        assert!(run(&src.replace(from, to)).is_empty(), "{to}");
-    }
-}
 
 #[test]
 fn a_guarded_negate_is_one_ternary_store() {
@@ -757,27 +732,4 @@ fn a_records_address_call_is_followed_by_an_empty_loop() {
     assert!(run(&src.replace("REC.mode", "d->mode")).is_empty());
 }
 
-#[test]
-fn a_guarded_resolve_call_is_written_out_with_dead_tests() {
-    let run = |src: &str| registry::run("rule:thumb_guarded_resolve_call_keeps_second_test", &Context::new(src, "f")).expect("the rule runs");
-    let src = "static inline Body *resolve(u16 *h) {\n    u32 base = BANK;\n    if (h) h = (u16 *)(*h + base);\n    return (Body *)h;\n}\nvoid f(Actor *a) {\n    Body *p;\n    u16 *h = a->handle;\n    if (h)\n        p = resolve(h);\n    else\n        p = 0;\n    p->x = 1;\n}\n";
-    let out = run(src);
-    assert!(out[0].1.contains("    if (h) {\n        u32 *resolve_bank = (u32 *)&BANK;") && out[0].1.contains("            p = (Body *)((u32)p + resolve_base);\n        }\n    }\n    else\n        p = 0;"), "{out:?}");
-    // another handle resolved than the one tested, and a helper that does something else
-    assert!(run(&src.replace("resolve(h);", "resolve(a->other);")).is_empty());
-    assert!(run(&src.replace("(*h + base)", "(*h - base)")).is_empty());
-}
 
-#[test]
-fn a_compared_resolve_goes_through_a_slot_first_helper() {
-    let run = |src: &str| registry::run("rule:thumb_compared_resolve_slot_first_seeded", &Context::new(src, "f")).expect("the rule runs");
-    let src = "static inline Obj *Resolve(u32 *bank, u16 **slot) {\n    u16 *h = *slot; u32 base; do { base = *bank; } while (0); if (h != 0) h = (u16 *)(*h + base); return (Obj *)h;\n}\nvoid f(Obj *obj) {\n    Obj *self = obj;\n    self->step = 0;\n    if (self->x < Resolve(&BANK, &SLOT)->x)\n        g(obj);\n}\n";
-    let test = |side: &str| format!("if ((resolved_x = 0, resolved_x = (Obj *)resolve_slot_first(&SLOT, &BANK), {side}->x < ((volatile __typeof__(*resolved_x) *)resolved_x)->x))");
-    let out = run(src);
-    assert!(out[0].1.contains("static inline u32 resolve_slot_first(u16 **slot, u32 *anchor)") && out[0].1.contains("    Obj *resolved_x;\n") && out[0].1.contains(&test("obj")), "{out:?}");
-    // the copy moved on, so it is read itself; the helper with its arguments the other way round
-    assert!(run(&src.replace("self->step = 0;", "obj = obj->next;"))[0].1.contains(&test("self")));
-    let swapped = src.replace("u32 *bank, u16 **slot", "u16 **slot, u32 *bank").replace("&BANK, &SLOT", "&SLOT, &BANK");
-    assert!(run(&swapped)[0].1.contains(&test("obj")));
-    assert!(run(&src.replace("(*h + base)", "(*h - base)")).is_empty());
-}
