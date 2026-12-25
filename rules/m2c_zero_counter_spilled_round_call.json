@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_counter_spilled_round_call",
+  "description": "A loop counter IDO -O2 zeroes in `$a3` before a test whose arm calls a function, saved round that call: m2c writes `i = 0; if (c) { sp60 = 0; f(a, b, c, 0); i = sp60; }`, taking the live register for a fourth argument. Written `if (c) { f(a, b, c); }` with the counter, and m2c's other `var_a3` webs, named after its home, `sp60`; the zero is the following `for`'s own. Taken only where the target stores zero to that slot and reloads `$a3` from it. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 1864 -> 1350.",
+  "families": [
+    "m2c_zero_counter_spilled_round_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>var_a3(?:_\\d+)?) = 0;\\s*if \\((?P<c>[^;{}]*)\\) \\{\\s*(?P<h>sp(?P<hx>[0-9A-F]+)) = 0;\\s*(?P<cp>(?:sp[0-9A-F]+ = @IDENT@;\\s*)?)(?P<f>@IDENT@)\\((?P<args>[^;{}(),]+, [^;{}(),]+, [^;{}(),]+), 0\\);\\s*(?P=i) = (?P=h);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, 0x{hx}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$a3, 0x{hx}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{ind}if ({c}) {\n{ind}    {cp}{f}({args});\n{ind}}"
+    },
+    {
+      "match": "^[ \\t]*s32 var_a3(?:_\\d+)?;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\bvar_a3(?:_\\d+)?\\b",
+      "replace": "{same:h}"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_counter_spilled_round_call",
+    "require_all_sites": true
+  }
+}

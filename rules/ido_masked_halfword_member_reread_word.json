@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ido_masked_halfword_member_reread_word",
+  "description": "A record's halfword member m2c reads once, `t = F(p, u16 *, K); x = t & 0xFFF;` with `u16 x`, read at both places, and the masked value a word: `t = F(p, u16 *, K); x = F(p, u16 *, K) & 0xFFF;` with `s32 x`. IDO -O2 shares the load; from the local it copies the value and masks it again. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 1350 -> 64.",
+  "families": [
+    "ido_masked_halfword_member_reread_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<f>M2C_FIELD\\(@IDENT@, u16 \\*, \\w+\\));\\s*(?P<x>@IDENT@) = (?P=t) & (?P<m>0x[0-9A-F]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$(?:a\\d|v\\d|s\\d), \\$\\w+, {m}$"
+        }
+      ],
+      "replace": "{ind}{t} = {f};\n{ind}{x} = {f} & {m};"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)u16 @SAME:x@;",
+      "replace": "{d}s32 {same:x};"
+    }
+  ],
+  "children": {
+    "all": "ido_masked_halfword_member_reread_word",
+    "require_all_sites": true
+  }
+}

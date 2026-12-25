@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_physical_address_table_unsigned",
+  "description": "An address taken from a global table and made physical, m2c's word sums `x = *(s32 *)(G + (i * 4)); .. x + 0x80000000 .. *(s32 *)(G + (j * 4)) + 0x80000000`, written on an unsigned table, `extern u32 *G; u32 x; x = G[i]; .. G[j] + 0x80000000`. IDO holds the unsigned constant in one register across the uses; from the signed sums it builds it at each. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 2552 -> 1869.",
+  "families": [
+    "m2c_physical_address_table_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?P<g>@IDENT@) \\+ \\((?P<i>(?:@IDENT@@PARENS@|@IDENT@)) \\* 4\\)\\) \\+ 0x80000000",
+      "replace": "{g}[{i}] + 0x80000000"
+    },
+    {
+      "match": "\\b(?P<x>@IDENT@) = \\*\\(s32 \\*\\)\\(@SAME:g@ \\+ \\((?P<j>(?:@IDENT@@PARENS@|@IDENT@)) \\* 4\\)\\);",
+      "replace": "{x} = {same:g}[{j}];"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)s32 @SAME:x@;",
+      "replace": "{d}u32 {same:x};"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern s32 @SAME:g@;",
+      "replace": "extern u32 *{same:g};"
+    }
+  ],
+  "children": {
+    "all": "m2c_physical_address_table_unsigned",
+    "require_all_sites": true
+  }
+}

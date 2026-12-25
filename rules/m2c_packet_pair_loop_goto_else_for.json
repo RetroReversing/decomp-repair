@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_packet_pair_loop_goto_else_for",
+  "description": "m2c's draft of a `for` over eight-byte packets that IDO -O2 unrolled by two: the odd pass first, with a `goto` into the else arm's do-while, `if (n > 0) { if (n & 1) { i = 1; if (F(b, u8 *, 0) == K) {..} if (n != 1) goto block; } else { block: do { p = (i * 8) + b; if (F(p, u8 *, 0) == K) {..} q = ((i + 1) * 8) + b; if (F(q, u8 *, 0) == K) {..} i += 2; } while (i != n); } }`. Written as the one loop, each access through the packet's address, `((u8 *) &b[i])[0]` and `((s32 *) &b[i])[1]` with `b` an `s64 *` (a Gfx's size), and a word or-ed in place as `|=`. A pointer local for the packet unrolled by four instead, and members of a two-word struct stepped a cursor. unrolled_pair_loop_for takes the shape that ends in `return` with a stepped pointer. Case: an N64 texture expander that patches a display list, 302 instructions (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's untouched draft 13549 -> 0 with its companions of the same pull request, equal_arm_run_with_blocks_after_if, m2c_record_pointer_frame_copy_one_name, m2c_shared_values_named_once_unnamed and ido_sp_frame_gaps; this step 13549 -> 7094, the first.",
+  "families": [
+    "m2c_packet_pair_loop_goto_else_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>@IDENT@) > 0\\) \\{\\s*if \\((?P=n) & 1\\) \\{\\s*(?P<i>@IDENT@) = 1;\\s*if \\(@BODY@\\{@BODY@\\}\\s*if \\((?P=n) != 1\\) \\{\\s*goto (?P<l>block_\\d+);\\s*\\}\\s*\\} else \\{\\s*(?P=l):\\s*do \\{\\s*(?P<p>@IDENT@) = \\((?P=i) \\* 8\\) \\+ (?P<b>@IDENT@);\\s*(?P<body>if \\(M2C_FIELD\\((?P=p), (?P<ct>[us]8) \\*, 0\\) == (?P<k>\\w+)\\) \\{@BODY@\\})\\s*(?P<q>@IDENT@) = \\(\\((?P=i) \\+ 1\\) \\* 8\\) \\+ (?P=b);\\s*if \\(M2C_FIELD\\((?P=q), (?P=ct) \\*, 0\\) == (?P=k)\\) \\{@BODY@\\}\\s*(?P=i) \\+= 2;\\s*\\} while \\((?P=i) != (?P=n)\\);\\s*\\}\\s*\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({p}, (?P<t3>[us]32) \\*, 4\\) = (?:\\(s32\\) )?\\(M2C_FIELD\\({p}, (?P=t3) \\*, 4\\) \\| (?P<ee>\\([^;\\n]*\\))\\);",
+          "replace": "(({t3} *) &{b}[{i}])[1] |= {ee};",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({p}, (?P<t1>[us]8) \\*, 0\\)",
+          "replace": "(({t1} *) &{b}[{i}])[0]"
+        },
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({p}, (?P<t2>[us]32) \\*, 4\\)(?! = (?:\\(s32\\) )?\\(M2C_FIELD\\({p}, | \\| )",
+          "replace": "(({t2} *) &{b}[{i}])[1]",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "^    ",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {body}\n{ind}}",
+      "drop_unused": [
+        "p",
+        "q"
+      ],
+      "must_vanish": [
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)(?:[us](?:8|32) \\*?|void \\*)@SAME:b@;",
+      "replace": "{d}s64 *{same:b};"
+    }
+  ],
+  "children": {
+    "all": "m2c_packet_pair_loop_goto_else_for",
+    "require_all_sites": true
+  }
+}
