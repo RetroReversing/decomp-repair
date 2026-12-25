@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_literal_pointer_locals_as_globals",
+  "description": "Locals holding a fixed RAM address (`u16 *cnt = (u16 *)0x03004A28;`), read and written only through `*cnt`, written as the global itself (`extern u16 D_03004A28;` ... `D_03004A28`); the pointer's declaration goes (any other use of it is then undeclared and does not compile). A stack halfword whose address is stored as a DMA source (`(u32)&t`) becomes `vu16` in the same child. GBA countdown that refills the screen by DMA, agbcc -O2, 64 instructions: 650 -> 0 with both (the globals alone score 1520).",
+  "families": [
+    "thumb_literal_pointer_locals_as_globals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![A-Za-z0-9_\\]\\)] )(?<![A-Za-z0-9_\\]\\)])\\*(?P<p>@IDENT@)\\b(?![ \\t]*[\\[(.]|[ \\t]*->)",
+      "nearest": "^[ \\t]*(?P<t>[us](?:8|16|32))[ \\t]*\\*[ \\t]*{p}[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6});",
+      "declare": "extern {t} D_{a};",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "^[ \\t]*(?P<dt>[us](?:8|16|32))[ \\t]*\\*[ \\t]*(?P<dp>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=dt)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[23][0-9A-F]{6};[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "=[ \\t]*\\(u32\\)[ \\t]*&(?P<s>@IDENT@);",
+      "present": true,
+      "replace": "= (u32)&{s};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?:u16|s16)[ \\t]+(?P<n>@SAME:s@);",
+      "replace": "{i}vu16 {n};"
+    }
+  ],
+  "children": {
+    "all": "thumb_literal_pointer_locals_as_globals"
+  }
+}
