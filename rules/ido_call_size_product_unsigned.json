@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ido_call_size_product_unsigned",
+  "description": "A size passed to a call, `alloc(M2C_FIELD(p, u16 *, 6) * 0xC, 4)`, multiplied by an unsigned literal as `count * sizeof(T)` is. In a function that keeps 12 in a register for signed products (`multu $s3, $fp`), IDO -O2 multiplies the signed size by that register too, where the target shifts (`sll $t, $a0, 2; subu $t, $t, $a0; sll $a0, $t, 2`): the unsigned constant is another value to uopt. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2).",
+  "families": [
+    "ido_call_size_product_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<h>\\b@IDENT@\\((?:\\(s32\\) )?M2C_FIELD\\(@IDENT@, u16 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) \\* )(?P<k>0x[0-9A-F]+|\\d+)(?=, (?:0x[0-9A-Fa-f]+|\\d+)\\))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<t>\\$\\w+), (?P<a>\\$a0), 2\\nsubu (?P=t), (?P=t), (?P=a)\\n(?:jal \\w+\\n)?sll \\$a0, (?P=t), 2$"
+        },
+        {
+          "asm_matches": "^multu \\$\\w+, \\$(?:fp|s\\d)$"
+        }
+      ],
+      "replace": "{h}{k}U"
+    }
+  ],
+  "children": {
+    "all": "ido_call_size_product_unsigned"
+  }
+}

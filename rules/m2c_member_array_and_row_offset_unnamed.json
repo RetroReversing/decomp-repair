@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_member_array_and_row_offset_unnamed",
+  "description": "m2c's names for a member array's pointer (`t = M2C_FIELD(p, s32 *, 0x10); if (t != 0) { .. *(f32 *)(t + o)`) and for the row offsets added to it (`o = i * 0xC;`), written out at every read, all in one child, with the declarations nothing names any more. IDO -O2 shares the values itself; a declared local has a frame home whether or not it is used, so the names make the frame too large and move the slots. One name at a time changes no score. ido_sp_declaration_order then finds the order. m2c_ido_unnamed_temps_frame_fold does the same for part addresses, compared members and cursors. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2), eleven names, 36 -> 24, then 0.",
+  "families": [
+    "m2c_member_array_and_row_offset_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=if \\()(?P<t>temp_\\w+)(?= != (?:0|NULL)\\) \\{)",
+      "nearest": "^[ \\t]*{t} = (?P<e>M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "replace": "{e}"
+    },
+    {
+      "match": "(?<=\\()(?P<t>temp_\\w+)(?= \\+ )",
+      "nearest": "^[ \\t]*{t} = (?P<e>M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "replace": "{e}"
+    },
+    {
+      "match": "(?<= \\+ )(?P<t>temp_\\w+)(?=\\)|,| \\+ )",
+      "nearest": "^[ \\t]*{t} = (?P<e>@IDENT@ (?:\\*|<<) (?:0x[0-9A-Fa-f]+|\\d+));",
+      "replace": "({e})"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\);\\n(?=(?:[ \\t]*@IDENT@ = @IDENT@ (?:\\*|<<) (?:0x[0-9A-Fa-f]+|\\d+);\\n)?[ \\t]*if \\((?P=t) != )",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = @IDENT@ (?:\\*|<<) (?:0x[0-9A-Fa-f]+|\\d+);\\n",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]*\\**(?P<v>(?:unset|temp|var)_\\w+);[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_member_array_and_row_offset_unnamed"
+  }
+}

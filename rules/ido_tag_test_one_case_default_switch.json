@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_tag_test_one_case_default_switch",
+  "description": "`if (tag == K) { ..; }` in a loop that then reads the next tag, `tag = next(..); } while (tag != 0);`, written as `switch (tag) { case K: ..; break; default: break; }`. The target jumps from the end of the body over a second copy of the load that starts the next statement (`b L; lw $a0, X($sp); lw $a0, X($sp)`): the case's `break` and the default each have a block of their own. The case alone is not enough (600 for the `if`'s 615; with the default 400). ido_equal_test_one_case_switch writes the case without a default. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2), a loop over IFF chunks.",
+  "families": [
+    "ido_tag_test_one_case_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{[ \\t]*\\n(?P<body>@BODY@)(?P=l)\\}\\n(?=[ \\t]*(?P=v) = @IDENT@\\([^;{}\\n]*\\);\\n[ \\t]*\\} while \\((?P=v) != 0\\);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^b \\S+\\nlw (?P<a>\\$\\w+), (?P<o>\\w+)\\(\\$sp\\)\\n(?:\\S+:\\n)?lw (?P=a), (?P=o)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}switch ({v}) {\n{l}case {k}:\n{body}{l}    break;\n{l}default:\n{l}    break;\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_tag_test_one_case_default_switch"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_member_array_store_target_width",
+  "description": "m2c's store into an array a record member points at, `*(s32 *)(M2C_FIELD(p, s32 *, 0xC) + i) = v;` (also with the array read into a temporary and tested first, `t = M2C_FIELD(p, s32 *, 0x1C); if (t != 0) { *(s32 *)(t + i) = v;`), written with the width of the target's store: the member's `lw`, the `addu` of the index and an `sb` or `sh` at 0 through that sum. m2c does not know what the member points at and types the store as a word, four bytes where the target writes one or two. integer_address_store and unknown_symbol_indexed_width do this for symbols and plain addresses. Float stores are left to float_word_access_type. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2 -G 0 -non_shared), three stores.",
+  "families": [
+    "m2c_member_array_store_target_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\((?:s32|M2C_UNK) \\*\\)\\((?P<e>M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?:@IDENT@|\\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)))\\) = (?![^;\\n]*\\d\\.\\d*f)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)$[\\s\\S]*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$[\\s\\S]*?^sb \\$\\w+, 0x0\\((?P=x)\\)$"
+        }
+      ],
+      "replace": "{l}*(u8 *)({e}) = "
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*if \\((?P=t) != (?:0|NULL)\\) \\{\\n[ \\t]*)\\*\\((?:s32|M2C_UNK) \\*\\)\\((?P<e>(?P=t) \\+ (?:@IDENT@|\\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)))\\) = (?![^;\\n]*\\d\\.\\d*f)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)$[\\s\\S]*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$[\\s\\S]*?^sb \\$\\w+, 0x0\\((?P=x)\\)$"
+        }
+      ],
+      "replace": "{h}*(u8 *)({e}) = "
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\((?:s32|M2C_UNK) \\*\\)\\((?P<e>M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?:@IDENT@|\\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)))\\) = (?![^;\\n]*\\d\\.\\d*f)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)$[\\s\\S]*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$[\\s\\S]*?^sh \\$\\w+, 0x0\\((?P=x)\\)$"
+        }
+      ],
+      "replace": "{l}*(u16 *)({e}) = "
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\(@IDENT@, (?:s32|M2C_UNK) \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*if \\((?P=t) != (?:0|NULL)\\) \\{\\n[ \\t]*)\\*\\((?:s32|M2C_UNK) \\*\\)\\((?P<e>(?P=t) \\+ (?:@IDENT@|\\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)))\\) = (?![^;\\n]*\\d\\.\\d*f)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)$[\\s\\S]*?^addu (?P<x>\\$\\w+), (?P=b), \\$\\w+$[\\s\\S]*?^sh \\$\\w+, 0x0\\((?P=x)\\)$"
+        }
+      ],
+      "replace": "{h}*(u16 *)({e}) = "
+    }
+  ],
+  "children": {
+    "all": "m2c_member_array_store_target_width"
+  }
+}

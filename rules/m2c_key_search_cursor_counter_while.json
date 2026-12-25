@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_key_search_cursor_counter_while",
+  "description": "m2c's draft of the loop that gives each frame the key it falls in, `for (f = 0, k = 0; f < n; f++) { while (f >= q->times[k + 1] && k + 1 < q->count) { k++; continue; } map[f] = k; }`: a guarded do/while with an offset, a cursor into the key array, a copy of `k + 1` and a `goto` for the inner loop. Written back as those loops, on the first-named counter (`var_s3_2` is `var_s3`) and with every read through the record pointer the inner loop's own test uses. The shared counter and pointer decide the saved registers. The `continue` ends uopt's block between the step and the test and orders two values of equal priority (without it 50 is left). Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2).",
+  "families": [
+    "m2c_key_search_cursor_counter_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<j>@IDENT@) = 0;\\n[ \\t]*(?P<c>[A-Za-z]\\w*?)(?P<x>_\\d+) = 0;\\n[ \\t]*if \\((?P<bound>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{\\n[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), (?P<bt>\\w+ \\*), (?P<bk>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P=o);\\n[ \\t]*if \\((?P=j) >= (?P<cast>(?:\\(s32\\) )?)M2C_FIELD\\((?P=v), (?P<t>\\w+ \\*), (?P<d>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\) \\{\\n[ \\t]*(?P<n>@IDENT@) = (?P=c)(?P=x) \\+ 1;\\n[ \\t]*if \\((?P=n) < (?:\\(s32\\) )?M2C_FIELD\\((?P=p), (?P<ct>\\w+ \\*), (?P<ck>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\) \\{\\n(?P<lab>\\w+):\\n[ \\t]*(?P=c)(?P=x) = (?P=n);\\n[ \\t]*(?P=o) \\+= (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=v) \\+= (?P=s);\\n[ \\t]*if \\((?P=j) >= (?:\\(s32\\) )?M2C_FIELD\\((?P=v), (?P=t), (?:0x[0-9A-Fa-f]+|\\d+)\\)\\) \\{\\n[ \\t]*(?P=n) \\+= 1;\\n[ \\t]*if \\((?P=n) < (?P<lim>(?:\\(s32\\) )?M2C_FIELD\\((?P<q>@IDENT@), (?P=ct), (?P=ck)\\))\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P<st>[^;{}\\n]*\\b(?P=j)\\)) = (?P=c)(?P=x);\\n[ \\t]*(?P=j) \\+= 1;\\n[ \\t]*\\} while \\((?P=j) < (?P=bound)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "o",
+        "v",
+        "n"
+      ],
+      "must_vanish": [
+        "o",
+        "v",
+        "n"
+      ],
+      "replace": "{l}for ({j} = 0, {c} = 0; {j} < {bound}; {j}++) {\n{l}    while ({j} >= {cast}M2C_FIELD(M2C_FIELD({q}, {bt}, {bk}) + {c} * {s}, {t}, {d}) && {c} + 1 < {lim}) {\n{l}        {c}++;\n{l}        continue;\n{l}    }\n{l}    {st} = {c};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_key_search_cursor_counter_while"
+  }
+}
