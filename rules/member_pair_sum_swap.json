@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "member_pair_sum_swap",
+  "description": "A bracketed sum of two members read through one pointer, written in the other order: `(p->h + p->y)` as `(p->y + p->h)`. SN GCC 2.8.1 loads the two in source order, so a draft that names them the other way round differs only in which register holds which (a display-list rectangle's `y + h - 1`, 20 -> 0).",
+  "families": [
+    "member_pair_sum_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 190,
+  "sites": [
+    {
+      "match": "(?P<open>\\()(?P<base>\\(\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)|(?<![\\w.>)\\]])@IDENT@)(?P<first>(?:->|\\.)@IDENT@)(?P<plus>\\s*\\+\\s*)(?P=base)(?P<second>(?:->|\\.)@IDENT@)(?=\\s*\\))",
+      "replace": "{open}{base}{second}{plus}{base}{first}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "member_pair_sum_swap",
+      "max": 8
+    }
+  }
+}
