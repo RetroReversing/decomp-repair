@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_ne_ladder_goto_arm_default_first_switch",
+  "description": "m2c's ladder over one value whose three arms are one store each, `if (e != A) { if (e != B) { d } else { L: b } } else { a }`, laid out as the target has it, the arm for every other value straight after the tests: a `switch` with its `default` written first, then `case A`, then `case B` (`beq A; beql B; b; sw; b; sw; sw`). NCC tests the cases one after another and keeps the arms in source order. When another branch shares the last arm through `goto L;` followed by its own store to the same place, that branch gets the store as an if/else of its own and the label goes. nested_ne_default_switch is the ladder with an `==` inside and the default last (GCC). Case: a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3900 -> 1962 in the chain from m2c's draft to 0.",
+  "families": [
+    "m2c_ne_ladder_goto_arm_default_first_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>\\*?\\w+) != (?P<a>\\w+)\\) \\{\\s*if \\((?P=e) != (?P<b>\\w+)\\) \\{\\s*(?P<d>[^;{}\\n]+;)\\s*\\} else \\{\\n(?P<l>\\w+):\\n\\s*(?P<bs>(?P<bl>[^;{}\\n=]+) = [^;{}\\n]+;)\\s*\\}\\s*\\} else \\{\\s*(?P<as>[^;{}\\n]+;)\\s*\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:addiu \\$\\w+, \\$zero, \\S+\\n)?beql? (?P=s), \\$\\w+, \\S+\\n[^\\n]*\\nb \\S+\\nsw [^\\n]*\\n(?:\\S+:\\n)?b \\S+\\nsw [^\\n]*$"
+        }
+      ],
+      "required": true,
+      "replace": "{i}switch ({e}) {\n{i}default:\n{i}    {d}\n{i}    break;\n{i}case {a}:\n{i}    {as}\n{i}    break;\n{i}case {b}:\n{i}    {bs}\n{i}    break;\n{i}}\n"
+    },
+    {
+      "match": "^(?P<j>[ \\t]*)(?P<h>if @PARENS@ \\{\\n)[ \\t]*goto @SAME:l@;\\n[ \\t]*\\}\\n[ \\t]*(?P<o>@SAME:bl@ = [^;{}\\n]+;)\\n",
+      "replace": "{j}{h}{j}    {same:bs}\n{j}} else {\n{j}    {o}\n{j}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_ne_ladder_goto_arm_default_first_switch"
+  }
+}
