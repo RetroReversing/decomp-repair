@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "zero_compare_as_null_pointer_local",
+  "description": "m2c folds a saved register that only ever holds zero into the literal test `(0 != 0)`: the source tested a pointer local set to NULL, which GCC 2.7.2's cse does not carry across a loop label, so it stays a register (`sltu rd, $zero, $sN`). The test reads that local again. Case: an N64 racing game function (KMC GCC 2.7.2 -O2), 9563 -> 7230.",
+  "families": ["zero_compare_as_null_pointer_local"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(0 != 0\\)",
+      "where": [{"asm_matches": "^(?:addu|move) (?P<r>\\$s\\d), \\$zero(?:, \\$zero)?$[\\s\\S]*?^sltu \\$\\w+, \\$zero, (?P=r)$"}],
+      "declare": "s8 *null_local = 0;",
+      "replace": "(null_local != 0)"
+    }
+  ],
+  "children": {"all": "zero_compare_as_null_pointer_local"}
+}

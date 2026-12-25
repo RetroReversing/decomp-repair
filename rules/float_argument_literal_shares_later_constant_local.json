@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_argument_literal_shares_later_constant_local",
+  "description": "A float literal passed to several calls and a different constant set in a local later, when the target loads both into one call-saved FP register: the source kept them in one variable, `c = 1.0f;` before the first call, `c` passed to every call, `c = 30.0f;` later. Two literals are two pseudos, and the later one lands in a caller-saved register. Case: an N64 racing game car update (KMC GCC 2.7.2 -O2), 560 -> 220.",
+  "families": [
+    "float_argument_literal_shares_later_constant_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>@IDENT@\\([^;{}]*, )(?P<k>\\d+\\.\\d+f)\\);(?P<mid>[\\s\\S]*?)\\n(?P<lead2>[ \\t]*)(?P<c>@IDENT@) = (?P<k2>\\d+\\.\\d+f);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "k2"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{c}\\b\\s*="
+          }
+        },
+        {
+          "asm_matches": "^lui \\$at, [^\\n]+\\nmtc1 \\$at, (?P<r>\\$f(?:s|2)\\d*)$[\\s\\S]*?^lui \\$at, [^\\n]+\\nmtc1 \\$at, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}{c} = {k};\n{lead}{first}{c});{mid}\n{lead2}{c} = {k2};",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.]){k}",
+          "replace": "{c}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_argument_literal_shares_later_constant_local"
+  }
+}

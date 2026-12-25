@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "reused_first_call_result_copy_after_stores",
+  "description": "A chain of calls of one callee, each given the last result, where a later call takes the first result again: the first call assigns the chain's variable, its stores use it, and the first result is copied to its own local only after them (`cur = f(..); A[cur] = ..; first = cur; cur = f(cur);`). The chain is then one register. Case: an N64 game's player slot setup (KMC GCC 2.7.2 -O2), 1315 -> 960.",
+  "families": [
+    "reused_first_call_result_copy_after_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\);\\n(?P<mid>[^{}]*?)(?P<lead2>[ \\t]*)(?P<b>@IDENT@) = (?P=f)\\((?P<pre>[^;{}\\n]*?)\\b(?P=a)\\b(?P<post>[^;{}\\n]*)\\);(?=[\\s\\S]*?\\n[ \\t]*(?P=b) = (?P=f)\\([^;{}\\n]*\\b(?P=a)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {f}({args});\n{mid}{lead2}{a} = {b};\n{lead2}{b} = {f}({pre}{b}{post});",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{b}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "reused_first_call_result_copy_after_stores"
+  }
+}
