@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_quotient_pair_arguments_divided_in_place",
+  "description": "Two float locals divided by one length in a call's arguments, `r = atan2(y / len, x / len) - K;`, neither read again: written as a vector normalised in place first, `x /= len; y /= len; r = atan2(y, x) - K;` (the divisions in the order the target makes them, the last argument's first). The code of the call is the same, but each vector component is then written twice and lives across the call before it (the square root): IDO -O2 spills both to the frame and gives the saved float register to the squared length (`swc1 $fv1, 0x60($sp); jal sqrt; swc1 $ft4, 0x5C($sp); lwc1; lwc1; div.s $fa1; jal; div.s $fa0`), where the one-line form keeps x in `$f20`. m2c_float_parameter_pair_quotients_in_place has two parameters divided into locals. Case: a 171-instruction N64 thick line drawer (ido-7.1 -O2 -mips2 -G 0 -non_shared; exact under ido-5.3 too): 5630 -> 1237 on the way from m2c's draft to 0; 3255 -> 183 in the source written by hand.",
+  "families": [
+    "m2c_quotient_pair_arguments_divided_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@ = )(?P<f>@IDENT@)\\((?P<y>@IDENT@) / (?P<v>@IDENT@), (?P<x>@IDENT@) / (?P=v)\\)(?P<rest>[^;\\n]*;)(?![\\s\\S]*\\b(?:(?P=x)|(?P=y))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<p>\\$f\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlwc1 (?P<q>\\$f\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\ndiv\\.s \\$fa1, (?:(?P=p)|(?P=q)), (?P<d>\\$f\\w+)\\njal \\w+\\ndiv\\.s \\$fa0, (?:(?P=p)|(?P=q)), (?P=d)$"
+        }
+      ],
+      "replace": "{lead}{x} /= {v};\n{lead}{y} /= {v};\n{lead}{r}{f}({y}, {x}){rest}"
+    }
+  ],
+  "children": {
+    "all": "m2c_quotient_pair_arguments_divided_in_place"
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "m2c_rounded_coordinate_on_its_own_local",
+  "description": "Integer coordinates moved by a float and cut back to integers, which m2c names anew (`temp_ft1 = (s32) ((f32) arg0 - half);`, every later read `temp_ft1`), written on the coordinate itself, `arg0 = (s32) ((f32) arg0 - half);`, when nothing reads its old value again. All of them in one child: a drawer moves two or four corners at once, and one alone leaves the others' saved registers wrong. The target converts and writes back one saved register (`mtc1 $s0, $ft3; .. mfc1 $s0, $ft1`); the new locals take registers of their own. Case: a 171-instruction N64 thick line drawer (ido-7.1 -O2 -mips2 -G 0 -non_shared; exact under ido-5.3 too), four corners: 9881 -> 5630, the first step from m2c's draft to 0.",
+  "families": [
+    "m2c_rounded_coordinate_on_its_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>temp_\\w+) = (?P<c>\\(s32\\) \\(\\(f32\\) )(?P<p1>arg\\d+|var_\\w+)(?P<rest> [-+] [^;\\n]*\\);)(?![\\s\\S]*(?:\\b(?P=p1)\\b|\\b(?P=t1) = ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t1",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_\\w+ = \\(s32\\) \\(\\(f32\\) (?:arg\\d+|var_\\w+) [-+] |\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 (?P<r>\\$s\\d), \\$f\\w+$[\\s\\S]*?^mfc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "t1"
+      ],
+      "must_vanish": [
+        "t1"
+      ],
+      "replace": "{lead}{p1} = {c}{p1}{rest}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:t1@\\b",
+      "replace": "{same:p1}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t2>temp_\\w+) = (?P<c>\\(s32\\) \\(\\(f32\\) )(?P<p2>arg\\d+|var_\\w+)(?P<rest> [-+] [^;\\n]*\\);)(?![\\s\\S]*(?:\\b(?P=p2)\\b|\\b(?P=t2) = ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t2",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_\\w+ = \\(s32\\) \\(\\(f32\\) (?:arg\\d+|var_\\w+) [-+] |\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 (?P<r>\\$s\\d), \\$f\\w+$[\\s\\S]*?^mfc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "t2"
+      ],
+      "must_vanish": [
+        "t2"
+      ],
+      "replace": "{lead}{p2} = {c}{p2}{rest}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:t2@\\b",
+      "replace": "{same:p2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t3>temp_\\w+) = (?P<c>\\(s32\\) \\(\\(f32\\) )(?P<p3>arg\\d+|var_\\w+)(?P<rest> [-+] [^;\\n]*\\);)(?![\\s\\S]*(?:\\b(?P=p3)\\b|\\b(?P=t3) = ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t3",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p3",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_\\w+ = \\(s32\\) \\(\\(f32\\) (?:arg\\d+|var_\\w+) [-+] |\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 (?P<r>\\$s\\d), \\$f\\w+$[\\s\\S]*?^mfc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "t3"
+      ],
+      "must_vanish": [
+        "t3"
+      ],
+      "replace": "{lead}{p3} = {c}{p3}{rest}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:t3@\\b",
+      "replace": "{same:p3}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t4>temp_\\w+) = (?P<c>\\(s32\\) \\(\\(f32\\) )(?P<p4>arg\\d+|var_\\w+)(?P<rest> [-+] [^;\\n]*\\);)(?![\\s\\S]*(?:\\b(?P=p4)\\b|\\b(?P=t4) = ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t4",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p4",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_\\w+ = \\(s32\\) \\(\\(f32\\) (?:arg\\d+|var_\\w+) [-+] |\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 (?P<r>\\$s\\d), \\$f\\w+$[\\s\\S]*?^mfc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "drop_unused": [
+        "t4"
+      ],
+      "must_vanish": [
+        "t4"
+      ],
+      "replace": "{lead}{p4} = {c}{p4}{rest}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:t4@\\b",
+      "replace": "{same:p4}"
+    }
+  ],
+  "children": {
+    "all": "m2c_rounded_coordinate_on_its_own_local"
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "id": "m2c_xor_exchange_copies_on_parameters",
+  "description": "m2c's draft of two parameters exchanged by XOR: each parameter copied to a local that the exchange writes (`var_s0 = arg0; var_s7 = arg2; .. temp_s0 = arg0 ^ arg2; var_s7 = arg2 ^ temp_s0; var_s0 = temp_s0 ^ var_s7;`) and that the rest of the function reads. Written as the source had it, on the parameters themselves, `arg0 ^= arg2; arg2 ^= arg0; arg0 ^= arg2;`, every read of the copies as the parameter; both pairs of a coordinate exchange go in one child, each where its last xor stands for the first pair and where its first stands for the second, which is the order that gives the target's interleaving. The two copies must be set from the parameters before the exchange, so both spellings do the same. IDO -O2 puts the parameters in their saved registers at entry (`or $s0, $a0, $zero`) and exchanges them there; with m2c's locals it has more values than the target and other registers through the whole function. xor_swap_temp_inline has the same exchange when it is already written in place through one temporary. Case: a 171-instruction N64 thick line drawer (ido-7.1 -O2 -mips2 -G 0 -non_shared; exact under ido-5.3 too), two pairs: 1237 -> 24 on the way from m2c's draft to 0.",
+  "families": [
+    "m2c_xor_exchange_copies_on_parameters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "xor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>temp_\\w+) = (?P<a1>arg\\d+) \\^ (?P<b1>arg\\d+);[ \\t]*\\n(?=(?:(?!^\\})[\\s\\S])*?^[ \\t]*(?P<vb1>var_\\w+) = (?P=b1) \\^ (?P=t1);(?:(?!^\\})[\\s\\S])*?^[ \\t]*(?P<va1>var_\\w+) = (?P=t1) \\^ (?P=vb1);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a1",
+            "from": [
+              "b1"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{va1} = {a1};[\\s\\S]*^[ \\t]*{vb1} = {b1};|^[ \\t]*{vb1} = {b1};[\\s\\S]*^[ \\t]*{va1} = {a1};"
+          }
+        },
+        {
+          "asm_matches": "^xor (?P<x>\\$\\w+), (?P<p>\\$\\w+), (?P<q>\\$\\w+)$[\\s\\S]{0,90}?^xor (?P<y>\\$\\w+), (?P=q), (?P=x)$[\\s\\S]{0,90}?^xor (?P=x), (?P=x), (?P=y)$"
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*temp_\\w+ = arg\\d+ \\^ arg\\d+;"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t1",
+        "va1",
+        "vb1"
+      ],
+      "must_vanish": [
+        "t1",
+        "va1",
+        "vb1"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead1>[ \\t]*)@SAME:va1@ = @SAME:t1@ \\^ @SAME:vb1@;[ \\t]*$",
+      "replace": "{lead1}{same:a1} ^= {same:b1};\n{lead1}{same:b1} ^= {same:a1};\n{lead1}{same:a1} ^= {same:b1};"
+    },
+    {
+      "match": "^[ \\t]*(?:@SAME:va1@ = @SAME:a1@|@SAME:vb1@ = @SAME:b1@|@SAME:vb1@ = @SAME:b1@ \\^ @SAME:t1@|@SAME:va1@ = @SAME:t1@ \\^ @SAME:vb1@);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:va1@\\b",
+      "replace": "{same:a1}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:vb1@\\b",
+      "replace": "{same:b1}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t2>temp_\\w+) = (?P<a2>arg\\d+) \\^ (?P<b2>arg\\d+);[ \\t]*\\n(?=(?:(?!^\\})[\\s\\S])*?^[ \\t]*(?P<vb2>var_\\w+) = (?P=b2) \\^ (?P=t2);(?:(?!^\\})[\\s\\S])*?^[ \\t]*(?P<va2>var_\\w+) = (?P=t2) \\^ (?P=vb2);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a2",
+            "from": [
+              "b2"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{va2} = {a2};[\\s\\S]*^[ \\t]*{vb2} = {b2};|^[ \\t]*{vb2} = {b2};[\\s\\S]*^[ \\t]*{va2} = {a2};"
+          }
+        },
+        {
+          "asm_matches": "^xor (?P<x>\\$\\w+), (?P<p>\\$\\w+), (?P<q>\\$\\w+)$[\\s\\S]{0,90}?^xor (?P<y>\\$\\w+), (?P=q), (?P=x)$[\\s\\S]{0,90}?^xor (?P=x), (?P=x), (?P=y)$"
+        }
+      ],
+      "drop_unused": [
+        "t2",
+        "va2",
+        "vb2"
+      ],
+      "must_vanish": [
+        "t2",
+        "va2",
+        "vb2"
+      ],
+      "replace": "{lead}{a2} ^= {b2};\n{lead}{b2} ^= {a2};\n{lead}{a2} ^= {b2};\n"
+    },
+    {
+      "match": "^[ \\t]*(?:@SAME:va2@ = @SAME:a2@|@SAME:vb2@ = @SAME:b2@|@SAME:vb2@ = @SAME:b2@ \\^ @SAME:t2@|@SAME:va2@ = @SAME:t2@ \\^ @SAME:vb2@);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:va2@\\b",
+      "replace": "{same:a2}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:vb2@\\b",
+      "replace": "{same:b2}"
+    }
+  ],
+  "children": {
+    "all": "m2c_xor_exchange_copies_on_parameters"
+  }
+}
