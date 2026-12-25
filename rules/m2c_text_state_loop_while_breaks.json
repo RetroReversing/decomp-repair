@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "m2c_text_state_loop_while_breaks",
+  "description": "m2c's draft of a text scanner: `if (c != 0) { a = sp78; b = sp74; w = sp7C; loop_N: if (state == 0) { .. goto next; } .. if (c != 0) { .. if (c != 0) { .. next: c = s[++i]; if (c == 0) { sp78 = a; .. } else { goto loop_N; } } } }`, written as `while (c != 0) { if (state == 0) { .. } else { .. if (c == 0) { break; } .. } i += 1; c = *(s + i); }`. The three saved locals with a stack home each (IDO -O2 loads them before the loop and stores them after it because nothing sets them first) are the homes under their own names, the cursor `s + i` m2c keeps for the next character is folded, and the first character is read once the index is set. For four tests of the character on the way through an iteration (two flags, a width, a precision). Case: an N64 flight game's on-screen printf (277 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared), 1939 -> 658, and its sibling that formats into a buffer, 3425 -> 1611.",
+  "families": [
+    "m2c_text_state_loop_while_breaks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>@IDENT@) != 0\\) \\{\\s*(?P<ra>var_\\w+) = (?P<ha>sp[0-9A-F]+);\\s*(?P<rb>var_\\w+) = (?P<hb>sp[0-9A-F]+);\\s*(?P<rc>var_\\w+) = (?P<hc>sp[0-9A-F]+);\\s*(?P<lab>@IDENT@):\\s*(?P<st>if \\(@IDENT@ == 0\\) \\{)(?=[\\s\\S]*?(?P=c) = \\*\\((?P<s>@IDENT@) \\+ (?P<i>@IDENT@)\\);)",
+      "replace": "{lead}while ({c} != 0) {\n{lead}    {st}",
+      "required": true
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?P<end>@IDENT@):\\s*(?:@SAME:c@ = (?:M2C_FIELD\\(@IDENT@, u8 \\*, 1\\)|\\(\\*\\(u8 \\*\\) ?\\(\\(s8 \\*\\) ?@IDENT@ \\+ 1\\)\\));\\s*@SAME:i@ \\+= 1;|@SAME:i@ \\+= 1;\\s*@SAME:c@ = \\*\\(@SAME:s@ \\+ @SAME:i@\\);)\\s*if \\(@SAME:c@ == 0\\) \\{\\s*sp[0-9A-F]+ = var_\\w+;\\s*sp[0-9A-F]+ = var_\\w+;\\s*sp[0-9A-F]+ = var_\\w+;\\s*\\} else \\{\\s*goto @SAME:lab@;\\s*\\}\\s*\\}\\s*\\}\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "}\n        {same:i} += 1;\n        {same:c} = *({same:s} + {same:i});\n    }",
+      "required": true
+    },
+    {
+      "match": "goto @SAME:end@;\\s*\\}",
+      "replace": "} else {",
+      "required": true
+    },
+    {
+      "match": "if \\(@SAME:c@ != 0\\) \\{",
+      "replace": "if ({same:c} == 0) {\nbreak;\n}",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<q>var_\\w+) = @SAME:s@ \\+ @SAME:i@;[ \\t]*\\n(?![ \\t]*(?:@IDENT@:|@SAME:c@ = \\*))",
+      "replace": "",
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ]
+    },
+    {
+      "match": "^[ \\t]*s32 (?:@SAME:ra@|@SAME:rb@|@SAME:rc@);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:ra@\\b",
+      "replace": "{same:ha}"
+    },
+    {
+      "match": "\\b@SAME:rb@\\b",
+      "replace": "{same:hb}"
+    },
+    {
+      "match": "\\b@SAME:rc@\\b",
+      "replace": "{same:hc}"
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)@SAME:c@ = \\*@SAME:s@;[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*@SAME:i@ = 0;[ \\t]*\\n",
+      "replace": "{mid}{l3}{same:i} = 0;\n{l3}{same:c} = *({same:s} + {same:i});\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_text_state_loop_while_breaks"
+  }
+}

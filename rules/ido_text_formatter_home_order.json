@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_text_formatter_home_order",
+  "description": "The locals of a printf-style formatter in the order of their homes, once the draft has its shape from m2c_text_state_loop_while_breaks and m2c_string_append_index_loop: IDO -O2 gives every declared scalar a home in declaration order, those in registers too. The text buffer first (when it is a local), the digit counter and the text index, the output position, the string's index in the word above the digit buffer (which m2c counted into it, so the buffer gives up four bytes), the state and the string, the three flags' own homes, then the character, the argument cursor and the converted value. Only declarations move, and the target must take the digit buffer's address. Case: an N64 flight game's on-screen printf (ido-5.3 -O2 -mips2 -G 0 -non_shared), 190 -> 0, and its sibling that formats into a buffer, 171 -> 0.",
+  "families": [
+    "ido_text_formatter_home_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<buf>(?:[ \\t]*[su]8 sp[0-9A-F]+\\[\\w+\\];\\n)?)(?P<pos>[ \\t]*s32 sp[0-9A-F]+;\\n)(?P<l>[ \\t]*)(?P<t>[su]8) sp(?P<h>[0-9A-F]+)\\[(?P<k>[^\\]\\n]+)\\];\\n(?P<w>[ \\t]*s32 sp[0-9A-F]+;\\n[ \\t]*s32 sp[0-9A-F]+;\\n[ \\t]*s32 sp[0-9A-F]+;\\n)(?P<ap>[ \\t]*char \\*var_\\w+;\\n[ \\t]*s32 temp_\\w+;\\n)(?P<ij>[ \\t]*s32 var_\\w+;\\n[ \\t]*s32 var_\\w+;\\n)(?P<st>[ \\t]*s32 var_\\w+;\\n[ \\t]*u8 \\*temp_\\w+;\\n)(?P<c>[ \\t]*u8 var_\\w+;\\n)\\s*(?P<x>s32 __at_\\w+;\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{h}$"
+        }
+      ],
+      "replace": "{buf}{ij}{pos}{l}{x}{l}{t} sp{h}[{k} - 4];\n{st}{w}{c}{ap}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_text_formatter_home_order"
+  }
+}
