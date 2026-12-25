@@ -9,7 +9,7 @@
 //! whose cases start above the table's first value compiles to a shorter table, or to compares below five cases:
 //! a 100-instruction GBA function with cases 2 to 15 of a table from 0 (old_agbcc -mthumb-interwork -O2), 5875 -> 0.
 //! A Thumb switch with no `default:` gets them as an empty arm at its end (`case 1: break;`): with four of the five values
-//! of a table from 0 to 4 named, agbcc writes compares (a 1,010-instruction GBA function, 621 halfwords differ -> 0).
+//! of a table from 0 to 4 named, agbcc writes compares (a 930-line GBA text page, 18145 -> 0).
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
