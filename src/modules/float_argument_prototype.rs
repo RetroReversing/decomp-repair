@@ -15,6 +15,8 @@ type R<T> = Result<T, ()>;
 const FAMILY: &str = "float_argument_prototype";
 pub const LIMIT: usize = 8;
 const IDENT: &str = r"[A-Za-z_]\w*";
+/// The last argument position read: past `$a3` they are words on the stack, at `16($sp)` and up.
+const POSITIONS: i64 = 8;
 const TYPE_WORDS: [&str; 9] = ["signed", "unsigned", "const", "s32", "u32", "int", "long", "M2C_UNK", "M2C_UNK32"];
 const STORES: [&str; 9] = ["sw", "sb", "sh", "sd", "swc1", "sdc1", "swl", "swr", "sc"];
 const ENDS_BLOCK: [&str; 18] =
@@ -89,6 +91,87 @@ impl State {
     }
 }
 
+/// A huge "no limit" sentinel, `1e37f` or `1e30f`, which `float_text` leaves alone: one significant digit, at or above
+/// 2^24, and only trusted when the target loads exactly these bits for the call.
+fn sentinel_text(bits: u128) -> Option<String> {
+    let exponent = (bits >> 23) & 0xFF;
+    if bits > 0xFFFF_FFFF || bits >> 31 != 0 || !(0x97..0xFF).contains(&exponent) {
+        return None;
+    }
+    let text = format!("{:.0e}", f32::from_bits(bits as u32));
+    (text.parse::<f32>().ok()?.to_bits() == bits as u32).then(|| format!("{text}f"))
+}
+
+/// The constants a call passes on the stack: `lui`/`ori` into any register, then `sw $r, N($sp)` for the argument at
+/// position `N / 4` before the `jal` (its delay slot included). A label or a branch forgets them.
+fn stack_evidence(code: &[(String, Text)], found: &mut Evidence) {
+    let lui = re(r"\$(\w+)\s*,\s*\(?\s*(0[xX][0-9a-fA-F]+)\s*(>>\s*16\s*)?\)?");
+    let ori = re(r"\$(\w+)\s*,\s*\$(\w+)\s*,\s*\(?\s*(0[xX][0-9a-fA-F]+)");
+    let store = re(r"\$(\w+)\s*,\s*(0[xX][0-9a-fA-F]+|\d+)\s*\(\s*\$sp\s*\)");
+    let written = re(r"\s*\$(\w+)");
+    let mut registers: BTreeMap<Text, u128> = BTreeMap::new();
+    let mut slots: BTreeMap<i64, u128> = BTreeMap::new();
+    let step = |op: &str, args: &[char], registers: &mut BTreeMap<Text, u128>, slots: &mut BTreeMap<i64, u128>| {
+        if op == "sw" {
+            if let Some(h) = store.match_at(args, 0) {
+                let n = group(args, &h, 2);
+                let offset = if n.len() > 2 && (n[1] == 'x' || n[1] == 'X') { hex(&n[2..]) } else { n.iter().fold(0, |a, c| a * 10 + c.to_digit(10).unwrap_or(0) as u128) };
+                let position = (offset / 4) as i64;
+                match registers.get(group(args, &h, 1)) {
+                    Some(&v) if offset % 4 == 0 && (4..POSITIONS).contains(&position) => {
+                        slots.insert(position, v);
+                    }
+                    _ => {
+                        slots.remove(&position);
+                    }
+                }
+            }
+            return;
+        }
+        if op == "lui" {
+            if let Some(h) = lui.match_at(args, 0) {
+                let value = hex(&group(args, &h, 2)[2..]);
+                let shifted = if value > 0xFFFF { value >> 16 } else { value };
+                registers.insert(group(args, &h, 1).to_vec(), shifted.wrapping_shl(16));
+                return;
+            }
+        }
+        if op == "ori" {
+            if let Some(h) = ori.match_at(args, 0) {
+                if group(args, &h, 1) == group(args, &h, 2) {
+                    if let Some(v) = registers.get_mut(group(args, &h, 1)) {
+                        *v |= hex(&group(args, &h, 3)[2..]) & 0xFFFF;
+                        return;
+                    }
+                }
+            }
+        }
+        if !STORES.contains(&op) {
+            if let Some(h) = written.match_at(args, 0) {
+                registers.remove(group(args, &h, 1));
+            }
+        }
+    };
+    for at in 0..code.len() {
+        let (op, args) = (code[at].0.as_str(), &code[at].1);
+        if op == "jal" || op == "jalr" {
+            if let (true, Some((o2, a2))) = (op == "jal", code.get(at + 1)) {
+                step(o2, a2, &mut registers, &mut slots);
+                for (&position, &v) in &slots {
+                    found.entry(args.clone()).or_default().entry(position).or_default().insert(v);
+                }
+            }
+            registers.clear();
+            slots.clear();
+        } else if op == "label" || ENDS_BLOCK.contains(&op) || ENDS_BLOCK2.contains(&op) {
+            registers.clear();
+            slots.clear();
+        } else {
+            step(op, args, &mut registers, &mut slots);
+        }
+    }
+}
+
 /// `evidence(asm, copies)`.
 pub fn evidence(asm: &[char], mut copies: Option<&mut Copies>) -> Evidence {
     let mut code: Vec<(String, Text)> = vec![];
@@ -139,6 +222,7 @@ pub fn evidence(asm: &[char], mut copies: Option<&mut Copies>) -> Evidence {
             st.step(&o, &a);
         }
     }
+    stack_evidence(&code, &mut found);
     found
 }
 
@@ -260,7 +344,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
             continue;
         }
         let (mut positions, mut zeros) = (vec![], vec![]);
-        for index in 1..=3i64 {
+        for index in 1..POSITIONS {
             let iu = index as usize;
             if iu >= texts.len() || (index == 1 && floating.search(&texts[0], 0).is_some()) {
                 continue;
@@ -273,7 +357,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
             for args in &calls {
                 let (a, b) = args[iu];
                 let bits = bits_of(slice(&clean, a, b))?;
-                let text = bits.and_then(float_text);
+                let text = bits.and_then(|b| {
+                    let loaded = seen.get(&callee).and_then(|m| m.get(&index)).map_or(false, |s| s.contains(&b));
+                    float_text(b).or_else(|| if loaded { sentinel_text(b) } else { None })
+                });
                 let ok_bits = match (bits, &text) {
                     (Some(bv), Some(_)) => !(bv != 0 && !seen.is_empty() && !seen.get(&callee).and_then(|m| m.get(&index)).map_or(false, |s| s.contains(&bv))),
                     _ => false,
@@ -347,6 +434,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_sentinel_the_target_loads_is_written_as_its_literal() {
+        let source = cs("void begin(void *, s32, u32);\n\nvoid f(void *o) {\n    begin(o, 1, 0x7CF0BDC2);\n}\n");
+        let asm = cs("glabel f\n/* 0 */  lui     $a2, (0x7CF0BDC2 >> 16)\n/* 4 */  ori     $a2, $a2, (0x7CF0BDC2 & 0xFFFF)\n/* 8 */  jal     begin\n/* C */  nop\n");
+        let found = variants(&source, &cs("f"), &cs(""), Some(&cs("mips")), &asm, &[cs("-mgp32")]).unwrap();
+        let first: String = found[0].1.iter().collect();
+        assert!(first.contains("begin(void *, s32, f32);"), "{first}");
+        assert!(first.contains("begin(o, 1, 1e37f);"), "{first}");
+    }
+
+    #[test]
+    fn a_float_constant_stored_to_the_stack_argument_becomes_float() {
+        let source = cs("void draw(s32 *, s32, s32, s32, u32);\n\nvoid f(s32 *o) {\n    draw(o, 1, 2, 3, 0x40200000);\n}\n");
+        let asm = cs("glabel f\n/* 0 */  lui     $t6, 0x4020\n/* 4 */  jal     draw\n/* 8 */   sw      $t6, 0x10($sp)\n");
+        let found = variants(&source, &cs("f"), &cs(""), Some(&cs("mips")), &asm, &[cs("-mgp32")]).unwrap();
+        let first: String = found[0].1.iter().collect();
+        assert!(first.contains("draw(s32 *, s32, s32, s32, f32);"), "{first}");
+        assert!(first.contains("draw(o, 1, 2, 3, 2.5f);"), "{first}");
+    }
 
     #[test]
     fn zeros_beside_a_float_argument_become_float_too() {
