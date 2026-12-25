@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "goto_guards_fallback_test_after_body",
+  "description": "m2c nests a function's second test inside the first one's failure: `t = A; if (t != B) { goto alt; } if (t != C) { goto alt; } if ((t != K1) && (t != K2)) { alt: if (TEST) { S1; r = V; } else { goto none; } goto end; } BODY none: r = 0; S0; end: D = r; }`. Written as the source had it, the guards positive and the second test after the body: `if (A == B && A == C && (A == K1 || A == K2)) { BODY goto none; } if (TEST) { S1; D = V; return; } none: S0; D = 0; }`. Only at the end of a void function, for a test word and results that nothing else names. Case: a GBA cartridge save-size probe that falls back on a chip's id bytes (old_agbcc -mthumb-interwork -O2), 6775 -> 0 as the last step.",
+  "families": [
+    "goto_guards_fallback_test_after_body"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>[^;{}\\n]+);\\n[ \\t]*if \\((?P=t) != (?P<b>[^;{}\\n]+)\\) \\{\\n[ \\t]*goto (?P<alt>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=t) != (?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*goto (?P=alt);\\n[ \\t]*\\}\\n[ \\t]*if \\(\\((?P=t) != (?P<k1>[^;(){}\\n]+)\\) && \\((?P=t) != (?P<k2>[^;(){}\\n]+)\\)\\) \\{\\n(?P=alt):\\n[ \\t]*if \\((?P<test>[^;{}\\n]+)\\) \\{\\n(?P<s1>[^{}]*?)[ \\t]*(?P<r>@IDENT@) = (?P<v>[^;{}\\n]+);\\n[ \\t]*\\} else \\{\\n[ \\t]*goto (?P<none>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<end>@IDENT@);\\n[ \\t]*\\}\\n(?P<body>[\\s\\S]*?)^(?P=none):\\n[ \\t]*(?P=r) = 0;\\n(?P<s0>[^{}:]*?)(?P=end):\\n[ \\t]*(?P<d>[^;{}\\n]+?) = (?P=r);\\n(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{alt}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{end}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({a} == {b} && {a} == {c} && ({a} == {k1} || {a} == {k2})) {\n{body}{lead}goto {none};\n{lead}}\n{lead}if ({test}) {\n{s1}{lead}    {d} = {v};\n{lead}    return;\n{lead}}\n{none}:\n{s0}{lead}{d} = 0;\n",
+      "drop_unused": [
+        "t",
+        "r"
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_guards_fallback_test_after_body"
+  }
+}

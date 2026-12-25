@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "goto_doubling_probe_for_break",
+  "description": "m2c's goto loop that doubles its variable until a probe succeeds or the bound is passed, `n = A; loop: BODY if (i != K) { n *= 2; if (n <= M) { goto loop; } }`, written as the loop it came from, `for (n = A; n <= M; n *= 2) { BODY if (i == K) { break; } }`. A, K and M are constants and A is not above M, so the first test is known. Case: a GBA cartridge save-size probe (old_agbcc -mthumb-interwork -O2), 1950 -> 0 as the last step.",
+  "families": [
+    "goto_doubling_probe_for_break"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<a>0x[0-9A-Fa-f]+|\\d+);\\n(?P<top>@IDENT@):\\n(?P<body>[\\s\\S]*?\\n)[ \\t]*if \\((?P<i>@IDENT@) != (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\n[ \\t]*(?P=n) \\*= 2;\\n[ \\t]*if \\((?P=n) <= (?P<m>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\n[ \\t]*goto (?P=top);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n(?![\\s\\S]*\\bgoto (?P=top);)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "m",
+            "op": ">=",
+            "than": "a"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {top};"
+          }
+        }
+      ],
+      "replace": "{lead}for ({n} = {a}; {n} <= {m}; {n} *= 2) {\n{body}{lead}    if ({i} == {k}) {\n{lead}        break;\n{lead}    }\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "goto_doubling_probe_for_break"
+  }
+}
