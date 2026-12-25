@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "unset_compare_local_reads_tested_field",
+  "description": "A local compared with a function's or symbol's address (`if (v == &callback)`) that nothing in the function sets, where the last test before it compared a field itself (`if (M2C_FIELD(p, s32 *, 8) == other) { ... }`): the draft lost `v = M2C_FIELD(p, s32 *, 8);`. The target reads the field again just before the compare (`lw $v1, 0x8($s4); lui $v0, %hi(callback); addiu; bne $v1, $v0`). Every later compare of the local reads the restored value. It repairs a wrong program, so the score alone may rise.",
+  "families": [
+    "unset_compare_local_reads_tested_field"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*==[ \\t]*&?[ \\t]*(?P<sym>@IDENT@)[ \\t]*\\)(?![\\s\\S]*\\b(?P=v)[ \\t]*=(?!=))",
+      "nearest": "\\bif[ \\t]*\\([ \\t]*(?P<field>M2C_FIELD\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*[su]32[ \\t]*\\*+[ \\t]*,[ \\t]*[0-9A-Fa-fx]+[ \\t]*\\))[ \\t]*==",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\b(?=[ \\t]*=(?!=))"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*\\nlui (?P<c>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P=c), (?P=c), %lo\\({sym}\\)\\nbnel? (?P=r), (?P=c), "
+        }
+      ],
+      "replace": "{ind}{v} = {field};\n{ind}if ({v} == &{sym})"
+    }
+  ],
+  "children": {
+    "all": "unset_compare_local_reads_tested_field"
+  }
+}
