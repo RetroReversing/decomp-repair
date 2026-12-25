@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "element_address_pointer_loaded_then_stepped",
+  "description": "An index loaded from a table and an element address formed from it at once, `i = q->tab[k]; p = &m->arr[i];`, written with the pointer loaded first and stepped by the index: `p = m->arr; i = q->tab[k]; p += i;`. A pointer that lives across blocks can't be tied to the block-local register the array's address is loaded into, so the one-statement form loads it in a scratch register (`lw $v1, 0x20($s4); addu $s1, $v1, $v0`) where the target loads and steps the pointer's own (`lw $t6, 0x20($s4); addu $t6, $t6, $v0`). SN GCC 2.8.1 -O2 -mfp32, the triangle loop's set-up of a 1301-instruction N64 display-list builder: 1395 -> 0 when the block's other assignments already stand before the pair.",
+  "families": [
+    "element_address_pointer_loaded_then_stepped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<load>(?P<lm>@IDENT@)->@IDENT@\\[(?P<lk>@IDENT@)\\]);[ \\t]*\\n[ \\t]*(?!(?:(?P=i)|(?P=lm)|(?P=lk))\\b)(?P<p>@IDENT@)\\s*=\\s*&(?!(?:(?P=i)|(?P=p))\\b)(?P<m>@IDENT@)->(?P<arr>@IDENT@)\\[(?P=i)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?!(?:void|char|s8|u8) )\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]*?^addu (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{p} = {m}->{arr};\n{lead}{i} = {load};\n{lead}{p} += {i};"
+    }
+  ],
+  "children": {
+    "all": "element_address_pointer_loaded_then_stepped"
+  }
+}
