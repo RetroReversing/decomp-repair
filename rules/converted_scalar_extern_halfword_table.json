@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "converted_scalar_extern_halfword_table",
+  "description": "m2c's read of a halfword table it declared as one scalar and typed `f32` because the value goes straight into a float: `extern M2C_UNK T; .. x = *(f32 *)(&T + (i * 2));` as `extern s16 T[]; .. x = T[i];` (`u16` for `lhu`). The draft's sum is m2c's byte arithmetic printed on a word pointer, so as C it reads 8 bytes a step and a float; the target scales the index by two and loads a halfword at the table's own address (`lui $at, %hi(T); addu $at, $at, $v0; lh $v0, %lo(T)($at)`), then converts it. converted_table_read_type retypes the cast of the `(i + T)` spelling; this is the `&T + (i * 2)` spelling, where the extern has to become the array. Case: a 338-instruction N64 HUD view draw (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 4227 -> 3832 in the library's chain from m2c's draft (after ladder_trace_switch, typed_record_loops and m2c_repeated_flag_test_inline), one of the steps to the typed form the library closes.",
+  "families": [
+    "converted_scalar_extern_halfword_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*\\(\\s*&(?P<sym>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<idx>@IDENT@(?:@PARENS@)?|@PARENS@)\\s*\\*\\s*2\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({sym}\\)\\naddu (?P=a), (?P=a), \\$\\w+\\nlh \\$\\w+, %lo\\({sym}\\)\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{sym}[{idx}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:M2C_UNK|M2C_UNK32|s32|u32|int)[ \\t]+@SAME:sym@[ \\t]*;",
+      "replace": "extern s16 {same:sym}[];"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\)\\s*\\(\\s*&(?P<usym>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<uidx>@IDENT@(?:@PARENS@)?|@PARENS@)\\s*\\*\\s*2\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({usym}\\)\\naddu (?P=a), (?P=a), \\$\\w+\\nlhu \\$\\w+, %lo\\({usym}\\)\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{usym}[{uidx}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:M2C_UNK|M2C_UNK32|s32|u32|int)[ \\t]+@SAME:usym@[ \\t]*;",
+      "replace": "extern u16 {same:usym}[];"
+    }
+  ],
+  "children": {
+    "all": "converted_scalar_extern_halfword_table"
+  }
+}
