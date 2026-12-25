@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "stepped_local_start_into_arms",
+  "description": "A local set to a constant right after an `if`/`else` and stepped under a later guard, `if (c) { x = A; } else { x = B; } y = K; if (.. || ..) { y -= S; }`, where the target steps the register (`addiu $a2, $a2, -0x10`) and ours loads the folded sum: the start is written at the end of each arm. Set after the join, the constant is still known to cse at the guarded step (it follows the branch round the second test) and is folded; set in the arms, the join's label hides it, and the last jump pass merges the two equal sets back below the join. SN GCC 2.8.1 (-G0 -mips3 -O2), a 32-instruction N64 counter drawer: 355 -> 0; twenty spellings of the guard all kept the fold.",
+  "families": ["stepped_local_start_into_arms"],
+  "archs": ["mips"],
+  "order": 75,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\} else \\{(?P<arm>[^{}]*\\n)(?P=lead)\\}[ \\t]*\\n\\s*(?P<v>@IDENT@) = (?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+));(?=[\\s\\S]*?\\bif\\b[^;]*\\{\\s*(?P=v) (?:[-+]= |= (?P=v) [-+] )(?:0[xX][0-9a-fA-F]+|\\d+);)",
+      "replace": "{lead}    {v} = {k};\n{lead}} else {{arm}{lead}    {v} = {k};\n{lead}}"
+    }
+  ],
+  "children": { "all": "stepped_local_start_into_arms" }
+}
