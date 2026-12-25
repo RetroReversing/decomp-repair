@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counter_extern_volatile",
-  "description": "Plain word globals the target increments one whole load-add-store at a time declared volatile: back-to-back `A++; B++;` otherwise interleaves the two, and a following volatile read moves in between.",
+  "description": "Plain word globals the target increments one whole load-add-store at a time declared volatile: back-to-back `A++; B++;` otherwise interleaves the two, and a following volatile read moves in between. The second site takes the same step with one other instruction in the load's delay (`lw a0, %lo(G)(s0); sw v1, D; addiu a0, a0, -1; sw a0, %lo(G)(s0)`), only where G's %hi stays in a saved register. Case: an N64 scheduler thread of 103 instructions (SN GCC 2.8.1, -G0 -mips3 -O2), 735 -> 295 with its frame counter.",
   "families": [
     "counter_extern_volatile",
     "counter_extern_volatile_one"
@@ -16,6 +16,16 @@
       "where": [
         {
           "asm_matches": "^lw (?P<r>\\$[a-z0-9]+), %lo\\({g}\\)\\(\\$[a-z0-9]+\\)\\naddiu (?P=r), (?P=r), [0-9a-fA-Fx]+\\nsw (?P=r), %lo\\({g}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}volatile {type} {g};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>s32|u32|int)[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$[a-z0-9]+), %lo\\({g}\\)\\((?P<h>\\$s[0-7])\\)\\n(?!(?:lw|addiu) (?P=r)\\b)(?!j)[a-z]+ [^\\n]*\\naddiu (?P=r), (?P=r), [-0-9a-fA-Fx]+\\nsw (?P=r), %lo\\({g}\\)\\((?P=h)\\)$"
         }
       ],
       "replace": "{lead}volatile {type} {g};"
