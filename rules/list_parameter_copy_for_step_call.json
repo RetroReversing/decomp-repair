@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "id": "list_parameter_copy_for_step_call",
+  "description": "A list parameter handed to the call that gives the first node, `first = firstNode(obj);`, and later to the call that steps a cursor, `node = nextNode(obj, node)`, where the target copies the parameter's register after the first call and passes the copy to the step call (`move $fp, $s5` .. `move $a0, $fp`): the step call reads a second local set right after the first call, `list = obj;` .. `node = nextNode(list, node)`. The copy takes the parameter's own type; only the step calls read it, the parameter's other uses stay. parameter_second_copy copies at entry for every use, which is another allocation. Case: a 204-instruction N64 cell query that walks an object's node list after two counted searches (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 721 -> 70.",
+  "families": [
+    "list_parameter_copy_for_step_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>@IDENT@) = (?P<f>@IDENT@)\\((?P<p>@PARAM0@)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>(?:struct )?\\w+ \\*)"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}(?![\\w\\[.]|->)[^;\\n]*;"
+          }
+        }
+      ],
+      "declare": "{type_of:t}{p}_list;",
+      "replace": "{lead}{first} = {f}({p});\n{lead}{p}_list = {p};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b(?P<n>@IDENT@) = (?P<g>@IDENT@)\\({p}, (?P=n)\\)",
+          "replace": "{n} = {g}({p}_list, {n})"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>@IDENT@) = (?P<f>@IDENT@)\\((?P<p>@PARAM1@)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>(?:struct )?\\w+ \\*)"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}(?![\\w\\[.]|->)[^;\\n]*;"
+          }
+        }
+      ],
+      "declare": "{type_of:t}{p}_list;",
+      "replace": "{lead}{first} = {f}({p});\n{lead}{p}_list = {p};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b(?P<n>@IDENT@) = (?P<g>@IDENT@)\\({p}, (?P=n)\\)",
+          "replace": "{n} = {g}({p}_list, {n})"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>@IDENT@) = (?P<f>@IDENT@)\\((?P<p>@PARAM2@)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>(?:struct )?\\w+ \\*)"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}(?![\\w\\[.]|->)[^;\\n]*;"
+          }
+        }
+      ],
+      "declare": "{type_of:t}{p}_list;",
+      "replace": "{lead}{first} = {f}({p});\n{lead}{p}_list = {p};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b(?P<n>@IDENT@) = (?P<g>@IDENT@)\\({p}, (?P=n)\\)",
+          "replace": "{n} = {g}({p}_list, {n})"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>@IDENT@) = (?P<f>@IDENT@)\\((?P<p>@PARAM3@)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>(?:struct )?\\w+ \\*)"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}(?![\\w\\[.]|->)[^;\\n]*;"
+          }
+        }
+      ],
+      "declare": "{type_of:t}{p}_list;",
+      "replace": "{lead}{first} = {f}({p});\n{lead}{p}_list = {p};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b(?P<n>@IDENT@) = (?P<g>@IDENT@)\\({p}, (?P=n)\\)",
+          "replace": "{n} = {g}({p}_list, {n})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "list_parameter_copy_for_step_call"
+  }
+}
