@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "m2c_xor_swap_temp_in_place",
+  "description": "m2c writes an XOR swap through a temporary (`t = a ^ b; b ^= t; a = t ^ b;`) where the source exchanged the two in place, `a ^= b; b ^= a; a ^= b;`. KMC GCC 2.7.2 -O2; reported 170 points on a free-slot routine with two swaps.",
+  "families": ["m2c_xor_swap_temp_in_place"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>@IDENT@) \\^ (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*(?P=b) \\^= (?P=t);[ \\t]*\\n[ \\t]*(?P=a) = (?P=t) \\^ (?P=b);",
+      "where": [
+        {"group_differs": {"group": "t", "from": ["a", "b"]}},
+        {"never_read_after": "t"}
+      ],
+      "replace": "{lead}{a} ^= {b};\n{lead}{b} ^= {a};\n{lead}{a} ^= {b};"
+    }
+  ],
+  "children": {"all": "m2c_xor_swap_temp_in_place"}
+}
