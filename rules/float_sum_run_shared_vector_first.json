@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "float_sum_run_shared_vector_first",
+  "description": "The reverse of float_sum_run_shared_vector_second: float sums on three or more lines in a row with the shared vector's element last (`a[0] = p[0] + v[0]; a[1] = p[1] + v[1];`) written with it first, `a[0] = v[0] + p[0];`. Case: a 1222-instruction N64 ribbon-trail drawer, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul: nine vertex sums at the end of a loop, where the other direction was the source's. The symptom is register rows only, every float temporary ($f4 $f6 $f8 $f10) off by one step of its rotation through the whole function, with the first row at the top and the cause at the bottom, so it is offered wherever the rows are. All of a run in one child.",
+  "families": [
+    "float_sum_run_shared_vector_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 902,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*[^=;\\n]+ = )(?P<e>(?:@IDENT@[^\\s()+;=]*|@PARENS@)) \\+ (?P<x>(?P<v>@IDENT@)\\[\\w+\\]);(?=[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?:@IDENT@[^\\s()+;=]*|@PARENS@) \\+ (?P=v)\\[\\w+\\];[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?:@IDENT@[^\\s()+;=]*|@PARENS@) \\+ (?P=v)\\[\\w+\\];)",
+      "replace": "{l}{x} + {e};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float) (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "= (?:@IDENT@[^\\s()+;=]*|@PARENS@) \\+ {v}\\[\\w+\\];"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<l2> = )(?P<e2>(?:@IDENT@[^\\s()+;=]*|@PARENS@)) \\+ (?P<x2>{v}\\[\\w+\\]);",
+          "replace": "{l2}{x2} + {e2};"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*[^=;\\n]+ = )(?P<e>(?:@IDENT@[^\\s()+;=]*|@PARENS@)) \\+ (?P<x>(?P<v>@IDENT@)(?:\\.|->)(?P<m>@IDENT@));(?=[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?:@IDENT@[^\\s()+;=]*|@PARENS@) \\+ (?P=v)(?:\\.|->)@IDENT@;[ \\t]*\\n[ \\t]*[^=;\\n]+ = (?:@IDENT@[^\\s()+;=]*|@PARENS@) \\+ (?P=v)(?:\\.|->)@IDENT@;)",
+      "replace": "{l}{x} + {e};",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "m",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "= (?:@IDENT@[^\\s()+;=]*|@PARENS@) \\+ {v}(?:\\.|->)@IDENT@;"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<l2> = )(?P<e2>(?:@IDENT@[^\\s()+;=]*|@PARENS@)) \\+ (?P<x2>{v}(?:\\.|->)@IDENT@);",
+          "replace": "{l2}{x2} + {e2};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_sum_run_shared_vector_first"
+  }
+}

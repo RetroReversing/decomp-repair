@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "condition_call_argument_spare_pointer",
+  "description": "A pointer read from a record as a call's last argument in a condition, `if (mode == 2 && in_range(p, w->a[i])) {`, put on the way in a pointer local the function has and no longer needs there: `(obj = w->a[i], in_range(p, obj))`. uopt then computes it in that local's register (`$a2` in the target, the argument's own `$a1` in the draft). All of them in one child, and each alone. Case: a 1351-instruction N64 HUD marker drawer, ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, beside compared_element_into_shared_pointer: 50 -> 30 for two calls, 30 being what the hand-written C they were undone from scores.",
+  "families": [
+    "condition_call_argument_spare_pointer",
+    "condition_call_argument_spare_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 905,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&& (?P<f>@IDENT@)\\((?P<a>[^()\\n;{}]*, )?(?:\\([^()\\n]*\\) ?)?(?P<p>&?@IDENT@(?:->|\\.|\\[)[^;{}()\\n,&|=]*)\\)\\) \\{",
+      "spare_local": {
+        "as": "n",
+        "type": "\\w+ \\*"
+      },
+      "replace": "&& ({n} = {p}, {f}({a}{n}))) {"
+    }
+  ],
+  "children": {
+    "all": "condition_call_argument_spare_pointer",
+    "each": {
+      "family": "condition_call_argument_spare_pointer_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

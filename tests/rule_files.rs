@@ -1372,6 +1372,49 @@ fn a_spare_local_carries_a_loaded_argument() {
     assert!(applied("ido_global_load_argument_spare_local", source, &STAGED.replace("lui $a2, %hi(D_10)\nlui $a1, %hi(D_20)", "lui $a1, %hi(D_20)\nlui $a2, %hi(D_10)")).is_empty());
 }
 
+const TINTS: &str = "void f(s32 k, f32 *out, f32 r, f32 b) {\n    f32 x;\n    f32 kr;\n    f32 kb;\n    s32 n;\n\n    switch (k) {\n    case 4:\n        kr = 1.0f - r;\n        kb = 1.0f - b;\n        n = 2;\n        out[0] = kr + kb;\n        break;\n    case 2:\n        out[1] = r * b + x;\n        break;\n    }\n}\n";
+
+#[test]
+fn an_unset_local_is_each_local_another_arm_sets() {
+    let run = |source: &str| applied("uninitialized_float_from_other_arm", source, "glabel f\nlwc1 $ft4, 0x84($sp)\n");
+    // one child for each float the function sets (never `n`), the read renamed and the stand-in's declaration gone
+    let out = run(TINTS);
+    let named = |k: &str| TINTS.replace("    f32 x;\n", "").replace("r * b + x;", &format!("r * b + {k};"));
+    assert_eq!(out.iter().map(|c| c.1.clone()).collect::<Vec<_>>(), [named("kr"), named("kb")]);
+    // a local something sets, steps or hands out by address is no stand-in, nor is one nothing reads
+    for set in ["x = 0.0f;", "x += b;", "x++;", "g(&x);"] {
+        assert!(run(&TINTS.replace("n = 2;", set)).is_empty(), "{set}");
+    }
+    assert!(run(&TINTS.replace(" + x;", ";")).is_empty());
+    // a comparison sets nothing, and a member of that name is not the local
+    assert_eq!(run(&TINTS.replace("n = 2;", "n = x == b;")).len(), 2);
+    assert_eq!(run(&TINTS.replace("n = 2;", "p->x = b;")).len(), 2);
+    let has = |found: Vec<String>, words: &str| assert!(found.iter().any(|p| p.contains(words)), "{found:?}");
+    assert_eq!(site_sentences(r#"{"unset_local": {"as": "n", "type": "s32"}, "replace": "{lead}{n} = {v};"}"#, ""), Vec::<String>::new());
+    has(site_sentences(r#"{"unset_local": {"as": "v", "type": "s32"}}"#, ""), "\"unset_local\" is");
+    has(site_sentences(r#"{"unset_local": "s32"}"#, ""), "\"unset_local\" is");
+    has(site_sentences(r#"{"unset_local": {"as": "n", "type": "s32"}, "in": "signature"}"#, ""), "in the body");
+}
+
+#[test]
+fn a_spare_local_no_loop_has_named_yet_is_lent_inside_it() {
+    let asm = "glabel f\nlw $a2, 0x20($t0)\n";
+    let run = |source: &str| applied("tested_element_spare_pointer", source, asm);
+    let source = "void f(W *w) {\n    s32 i;\n    void *obj;\n\n    obj = w->top;\n    g(obj);\n    for (i = 0; i < 4; i++) {\n        if (w->a[i] != 0 && h(w, w->a[i], &i)) {\n            g(w->a[i]);\n        }\n    }\n}\n";
+    let out = run(source);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].1, source.replace("        if (w->a[i] != 0 && h(w, w->a[i], &i)) {", "        obj = (void *) w->a[i];\n        if (obj != 0 && h(w, obj, &i)) {"));
+    // a pass that reads it before the site, or a read after it, would see the new value
+    assert!(run(&source.replace("        if (w->a[i] != 0", "        g(obj);\n        if (w->a[i] != 0")).is_empty());
+    assert!(run(&source.replace("i < 4;", "i < 4 && obj;")).is_empty());
+    assert!(run(&source.replace("            g(w->a[i]);", "            g(obj);")).is_empty());
+    assert!(run(&source.replace("    }\n}\n", "    }\n    g(obj);\n}\n")).is_empty());
+    // the same in a loop around the loop
+    let nested = source.replace("    for (i = 0;", "    while (k(w)) {\n    for (i = 0;").replace("    }\n}\n", "    }\n    }\n}\n");
+    assert_eq!(run(&nested).len(), 1);
+    assert!(run(&nested.replace("while (k(w)) {", "while (k(w)) {\n    g(obj);")).is_empty());
+}
+
 #[test]
 fn a_cross_takes_one_edit_of_every_site() {
     let asm = "glabel f\nlui $fp, (0x80000 >> 16)\naddiu $s6, $zero, 0x1\nlui $s5, (0x80000 >> 16)\n";
