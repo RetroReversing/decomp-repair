@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "rgba5551_swap_red_blue_inline",
+  "description": "m2c's reading of an RGBA5551 pixel with its red and blue fields exchanged, `c = *p; w = c & 0xFFFF; *p = (u16) ((c & 1) | (((w << 0xA) & 0xF800) | (w & 0x7C0) | ((w >> 0xB) * 2)));`: the source took the four 5-bit fields into int locals and packed them the other way round, in an inline function with a halfword argument and result. Written as m2c has it, GCC narrows the masks to halfwords (`-0x800` in a register) or shifts the red field late; as fields it gives `andi 0xFFFF; srl 11; sll 10; andi 1; andi 0xF800; andi 0x7C0`. A counter's step m2c put between the read and the store goes after the store. Case: a 256-entry palette in an N64 screen loader (SN GCC 2.8.1 -O2).",
+  "families": [
+    "rgba5551_swap_red_blue_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "__repair_swap_5551\\s*\\(u16 color\\)",
+    "text": "static __inline__ u16 __repair_swap_5551(u16 color) { s32 r = (color >> 11) & 0x1F; s32 g = (color >> 6) & 0x1F; s32 b = (color >> 1) & 0x1F; s32 a = color & 1; u16 out = a; out |= (b << 11) | (g << 6) | (r << 1); return out; }\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<e>\\*(?:\\([us]16 \\*\\) ?)?(?P<p>@IDENT@)|(?P<q>@IDENT@)\\[(?P<n>@IDENT@)\\]);\\n(?P<step>(?:[ \\t]*(?!(?:(?P=p)|(?P=q)|(?P=n))\\b)@IDENT@ \\+= 1;\\n)?)[ \\t]*(?P<w>@IDENT@) = (?P=c) & 0xFFFF;\\n[ \\t]*(?P=e) = (?:\\(u16\\) ?)?\\(\\((?P=c) & 1\\) \\| \\(\\(\\((?P=w) << (?:0xA|10)\\) & 0xF800\\) \\| \\((?P=w) & 0x7C0\\) \\| \\(\\((?P=w) >> (?:0xB|11)\\) (?:\\* 2|<< 1)\\)\\)\\);\\n",
+      "where": [
+        {
+          "never_read_after": "c"
+        },
+        {
+          "never_read_after": "w"
+        }
+      ],
+      "replace": "{lead}{e} = __repair_swap_5551({e});\n{step}"
+    }
+  ],
+  "children": {
+    "all": "rgba5551_swap_red_blue_inline"
+  }
+}

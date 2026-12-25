@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_word_access_halfword_cursor",
+  "description": "m2c names no type for a halfword cursor held in a plain word, so its compilable draft reads and writes through it as a word: `if (*(s32 *) p == 1) { *(s32 *) p = 0U; } t = *(u16 *) p; ..; *(s32 *) p = (u16) (..); p += 2;`. A pointer that steps by two bytes cannot be read a word at a time (every other `lw` would fault), and the target has `lhu`/`sh` at each place: every access through it is written with the halfword type the draft has for its one typed read. Case: an N64 palette swap loop (SN GCC 2.8.1 -O2).",
+  "families": [
+    "m2c_word_access_halfword_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\)[ ]?(?P<p>@IDENT@)\\b(?=(?:\\s*[=!<>&|;)+-]))(?=[\\s\\S]*\\*\\((?P<t>[us]16) \\*\\)[ ]?(?P=p)\\b)(?=[\\s\\S]*^[ \\t]*(?P=p) (?:\\+= 2|= (?P=p) \\+ 2);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "*({t} *){p}"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)[ ]?(?P<p>@IDENT@)\\b(?=(?:\\s*[=!<>&|;)+-]))(?=[\\s\\S]*^[ \\t]*(?P=p) (?:\\+= 2|= (?P=p) \\+ 2);)",
+      "nearest": "\\*\\((?P<t>[us]16) \\*\\)[ ]?{p}\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "*({t} *){p}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_access_halfword_cursor"
+  }
+}
