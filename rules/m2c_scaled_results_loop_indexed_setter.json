@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_results_loop_indexed_setter",
+  "description": "m2c's draft of a counted loop over records whose cursor steps before the pass's last three stores, `c = 0; do { x = f(..); ..; c += 1; M(p, 0x17A) = K; M(p, 0x17C) = L; p += 0x258; M(p, s16, -0xF0) = (s16) (s32) (y * 255.0f); M(p, -0xEE) = .. z ..; M(p, -0xF2) = .. x ..; } while (c != N);`, written as the `for` it was: the record formed from the counter at each use, and the three results stored by an inline method of a C++ colour, in member order, before the constants. IDO strength-reduces the index itself and gives the counter and the cursor the saved registers the other way round from a cursor written in C; as1 moves the first store into the branch's slot, which is why m2c shows it last. Only for a source that is C++ already. Case: a 144-instruction N64 colour setter of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3075 -> 2860, then 180 and 0 with its companions; with a cursor local instead of the index 5810 for the otherwise exact source.",
+  "families": [
+    "m2c_scaled_results_loop_indexed_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<pre>[^{}]*?)(?P<in>[ \\t]*)(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), (?P<k1>[^;\\n]*;)[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p), (?P<k2>[^;\\n]*;)[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<s>0x[0-9A-F]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p), s16 \\*, -(?P<g>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<y>@IDENT@) \\* 255\\.0f\\);\\n[ \\t]*M2C_FIELD\\((?P=p), s16 \\*, -(?P<b>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<z>@IDENT@) \\* 255\\.0f\\);\\n[ \\t]*M2C_FIELD\\((?P=p), s16 \\*, -(?P<r>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<x>@IDENT@) \\* 255\\.0f\\);\\n[ \\t]*\\} while \\((?P=c) (?:!=|<) (?P<n>0x[0-9A-F]+|\\d+)\\);(?![\\s\\S]*\\b(?P=p)\\b)",
+      "nearest": "^[ \\t]*(?P<own>{p}) = (?:\\(u8 \\*\\) )?(?P<base>@IDENT@);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "r",
+            "op": "==",
+            "than": "g",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "g",
+            "op": "==",
+            "than": "b",
+            "plus": 2
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{c}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({c} = 0; {c} < {n}; {c}++) {\n{pre}{in}((__ScaledColour3 *) ((u8 *) {base} + {c} * {s} + {=s - r:x}))->set({x}, {y}, {z});\n{in}M2C_FIELD(((u8 *) {base} + {c} * {s}), {k1}\n{in}M2C_FIELD(((u8 *) {base} + {c} * {s}), {k2}\n{lead}}",
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern\\b(?=[^\\n\\w]{4})[^\\n]*)",
+      "required": true,
+      "replace": "struct __ScaledColour3 {\n    s16 r, g, b;\n    void set(f32 x, f32 y, f32 z) { r = (s16) (s32) (x * 255.0f); g = (s16) (s32) (y * 255.0f); b = (s16) (s32) (z * 255.0f); }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_results_loop_indexed_setter"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_delay_slot_step_before_parity_for",
+  "description": "m2c's draft of a counted loop that tests its counter's parity first, `i = 0; ..; do { i += 1; if ((i % 2) == 0) { .. } else { .. } .. } while (i < N);`, where the target takes the remainder of the counter before the step (`andi $t3, $s1, 0x1; ..; bnez $t3, L; addiu $s1, $s1, 0x1`, the step in the branch's slot): m2c writes the slot's step ahead of the test, which turns the arms round. Written as the `for (i = 0; i < N; i++)` it was, the test on the counter of the pass. The rest of the body must not mention the counter. Case: a 144-instruction N64 colour setter of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 3075 -> 2625 alone and 180 -> 0 as the last step; a 76-instruction sibling, 815 -> 125 from its own draft.",
+  "families": [
+    "m2c_delay_slot_step_before_parity_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=c)\\b)[^{}])*?)[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n(?P<in>[ \\t]*)if \\(\\((?P=c) % 2\\) == 0\\) \\{(?P<body>(?:(?!\\b(?:(?P=c)|continue|do|while|for|goto)\\b)[\\s\\S])*?)\\} while \\((?P=c) (?:<|!=) (?P<n>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P<s>\\$\\w+), 0x1\\n(?:(?!^(?:jr|jal|b) )[^\\n]*\\n)?(?:(?!^(?:jr|jal|b) )[^\\n]*\\n)?(?:(?!^(?:jr|jal|b) )[^\\n]*\\n)?(?:(?!^(?:jr|jal|b) )[^\\n]*\\n)?bnez (?P=r), \\S+\\naddiu (?P=s), (?P=s), 0x1$"
+        }
+      ],
+      "replace": "{mid}{lead}for ({c} = 0; {c} < {n}; {c}++) {\n{in}if (({c} % 2) == 0) {{body}}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_delay_slot_step_before_parity_for"
+  }
+}
