@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "global_record_test_through_block_pointer",
+  "description": "In a loop, `if (G.a != 0) { ... G.b ... }` of a global record reads it through a pointer set just before: `p = &G; if (p->a != 0) { ... p->b ... }`. The target keeps the record's address in a register for the second read, where ours builds it again. SN GCC 2.8.1 -O2, an N64 bowling game's score sheet: 190 -> 0.",
+  "families": [
+    "global_record_test_through_block_pointer",
+    "global_record_test_through_block_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>@IDENT@)\\.(?P<test>[^(){}\\n]*)\\) \\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<record>[A-Za-z_]\\w*)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){g}\\.",
+          "replace": "{g}__rec->"
+        }
+      ],
+      "declare": "{type_of:record} *{g}__rec;",
+      "replace": "{lead}{g}__rec = &{g};\n{lead}if ({g}__rec->{test}) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "global_record_test_through_block_pointer",
+    "each": {
+      "family": "global_record_test_through_block_pointer_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

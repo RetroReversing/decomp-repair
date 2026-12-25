@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "block_loop_counter_as_function_local",
+  "description": "A block's own loop counter (`s32 j; for (j = 0; ...) { ... }`) is dropped for an integer local of the function that nothing reads any more, as when the source used one counter for all of its loops. KMC GCC 2.7.2 -O2 -g, an N64 racing game's command reader: 205 -> 100, and 11662 -> 8630 for its second loop.",
+  "families": [
+    "block_loop_counter_as_function_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:s32|u32|int) (?P<j>@IDENT@);\\s*\\n(?P<loop>[ \\t]*for \\((?P=j) = [^{}\\n]*\\) \\{@BODY@\\})",
+      "spare_local": {
+        "as": "n",
+        "type": "s32|u32|int"
+      },
+      "substitute": [
+        {
+          "group": "loop",
+          "match": "(?<![\\w.>]){j}\\b",
+          "replace": "{n}"
+        }
+      ],
+      "must_vanish": [
+        "j"
+      ],
+      "replace": "{loop}"
+    }
+  ],
+  "children": {
+    "all": "block_loop_counter_as_function_local"
+  }
+}

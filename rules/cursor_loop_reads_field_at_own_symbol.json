@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "cursor_loop_reads_field_at_own_symbol",
+  "description": "A cursor over records at an address-named symbol set before a counted `do` loop and stepped at its end becomes `p = D_X + k * SIZE;` after the body's first statement, and a read written as `((D_X + C)-C) + k * SIZE` (an offset cancelled by a source search, so the wrong address) names the field's own symbol, D_<X + C>. Each half alone is worse, so both are one child. KMC GCC 2.7.2 -O2, an N64 racing game's menu setup: 395 -> 70.",
+  "families": [
+    "cursor_loop_reads_field_at_own_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>@IDENT@) = 0;\\n[ \\t]*(?P<p>@IDENT@) = D_(?P<a>[0-9A-F]{8});\\n(?P<head>[ \\t]*do \\{\\n)(?P<in>[ \\t]*)(?P<first>[^\\n]*;\\n)(?=[\\s\\S]*?\\b(?P=p) \\+= (?P<step>\\w+);)(?P<body>@BODY@)\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\(\\(D_{a} \\+ (?P<o>0x[0-9A-Fa-f]+)\\) ?- ?\\w+\\) \\+ {k} \\*",
+          "replace": "D_{=hex(a) + o:08X} + {k} *"
+        },
+        {
+          "group": "body",
+          "match": "^[ \\t]*{p} \\+= {step};\\n",
+          "replace": ""
+        }
+      ],
+      "replace": "{lead}{k} = 0;\n{head}{in}{first}{in}{p} = D_{a} + {k} * {step};\n{body}}"
+    }
+  ],
+  "children": {
+    "all": "cursor_loop_reads_field_at_own_symbol"
+  }
+}

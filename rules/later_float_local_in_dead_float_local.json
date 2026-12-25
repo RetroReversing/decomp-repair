@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "later_float_local_in_dead_float_local",
+  "description": "A sum of two products assigned to an `f32` local of its own (`side = a * b + c * d;`) and read in the rest of the block is written in the `f32` local that held an earlier difference (`dx = p->x - q->x;`): the source reused it, so both share a register. Every such place in one child. KMC GCC 2.7.2 -O2 -g, an N64 racing game's marker drawer: 370 -> 0.",
+  "families": [
+    "later_float_local_in_dead_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = (?P<e>[^;{}=\\n]* \\* [^;{}=\\n]* \\+ [^;{}=\\n]* \\* [^;{}=\\n]*);",
+      "nearest": "^[ \\t]*(?P<n>\\w+) = [\\w.>\\[\\]-]+ - [\\w.>\\[\\]-]+;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{n}"
+        }
+      ],
+      "must_vanish": [
+        "b"
+      ],
+      "replace": "{lead}{n} = {e};"
+    }
+  ],
+  "children": {
+    "all": "later_float_local_in_dead_float_local"
+  }
+}

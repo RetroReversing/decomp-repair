@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "big_endian_pair_read_in_one_expression",
+  "description": "`x = *p++ << 8; x |= *p++;` read in one expression, `x = (p[0] << 8) | p[1]; p += 2;`: one pointer step instead of two. KMC GCC 2.7.2 -O2 -g, an N64 racing game's command reader: 11662 -> 10067.",
+  "families": [
+    "big_endian_pair_read_in_one_expression",
+    "big_endian_pair_read_in_one_expression_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<x>@IDENT@) = \\*(?P<p>@IDENT@)\\+\\+ << 8;(?P<gap>\\s*)(?P=x) \\|= \\*(?P=p)\\+\\+;",
+      "replace": "{x} = ({p}[0] << 8) | {p}[1];{gap}{p} += 2;"
+    }
+  ],
+  "children": {
+    "all": "big_endian_pair_read_in_one_expression",
+    "each": {
+      "family": "big_endian_pair_read_in_one_expression_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
