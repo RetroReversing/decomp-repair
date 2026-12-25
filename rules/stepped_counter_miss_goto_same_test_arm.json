@@ -19,7 +19,14 @@
           }
         }
       ],
-      "replace": "{i1}if ({op}{x} == {k}) {\n{i1}    goto {m}_same_test;\n{i1}}\n{s}{i0}}\n{i0}if ({x} == {k}) {\n{i0}{m}_same_test:\n"
+      "replace": "{i1}if ({op}{x} == {k}) {\n{i1}    goto {m}_same_test;\n{i1}}\n{s}{i0}}\n{i0}if ({x} == {k}) {\n{i0}{m}_same_test:\n",
+      "substitute": [
+        {
+          "group": "s",
+          "match": "^(?:    |\\t)(?P<rest>[ \\t]*\\S)",
+          "replace": "{rest}"
+        }
+      ]
     }
   ],
   "children": {
