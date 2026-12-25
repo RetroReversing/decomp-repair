@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "aligned_word_copy_macro_memcpy_staged",
+  "description": "A block copy written as a function-like macro of the file that walks two word pointers four words a turn, `#define COPY(d, s) do { s32 *dd = (d); s32 *ss = (s); s32 *end = ss + K; do { dd[0] = ss[0]; dd[1] = ss[1]; dd[2] = ss[2]; dd[3] = ss[3]; ss += 4; dd += 4; } while (ss != end); } while (0)`, used as `COPY(D, S);`: each use written as the `memcpy(D, S, K * 4);` GCC expands the target's copy from. Its builtin copy of an unknown alignment tests the two addresses at run time and has an `lwl`/`lwr`/`swl`/`swr` loop beside the `lw`/`sw` one; the macro has only the aligned loop. Gated on the target's unaligned path. GCC 2.7.2 leaves the test out while both arguments are word pointers (a `(void *)` cast changes nothing), so one argument must be a `void *` itself: here the source is staged in a `void *` local of a block around the call, `{ void *__copy_from = S; memcpy(D, __copy_from, K * 4); }`, which needs no declaration retyped (`rules/aligned_word_copy_macro_memcpy.json` retypes a source local instead). The first site only reads the macro, which stays in the file; `rules/alignment_tested_copy_memcpy.json` is the sibling for loops written with their alignment test. Case: an N64 routine that copies one 0x200-byte block six times, 323 instructions (KMC GCC 2.7.2 -O2): 26358 with the macro, 2043 with this edit alone too (16893 with `memcpy` on the word pointers as they were).",
+  "families": [
+    "aligned_word_copy_macro_memcpy_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^(?P<all>[ \\t]*#[ \\t]*define[ \\t]+(?P<m>@IDENT@)\\([ \\t]*(?P<pd>@IDENT@)[ \\t]*,[ \\t]*(?P<ps>@IDENT@)[ \\t]*\\)(?:\\s|\\\\)*do(?:\\s|\\\\)*\\{(?:\\s|\\\\)*(?:s32|u32|int|unsigned\\s+int|long|unsigned\\s+long)(?:\\s|\\\\)*\\*(?:\\s|\\\\)*(?P<dd>@IDENT@)(?:\\s|\\\\)*=(?:\\s|\\\\)*\\(?(?:\\s|\\\\)*(?P=pd)(?:\\s|\\\\)*\\)?(?:\\s|\\\\)*;(?:\\s|\\\\)*(?:s32|u32|int|unsigned\\s+int|long|unsigned\\s+long)(?:\\s|\\\\)*\\*(?:\\s|\\\\)*(?P<ss>@IDENT@)(?:\\s|\\\\)*=(?:\\s|\\\\)*\\(?(?:\\s|\\\\)*(?P=ps)(?:\\s|\\\\)*\\)?(?:\\s|\\\\)*;(?:\\s|\\\\)*(?:s32|u32|int|unsigned\\s+int|long|unsigned\\s+long)(?:\\s|\\\\)*\\*(?:\\s|\\\\)*(?P<end>@IDENT@)(?:\\s|\\\\)*=(?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*\\+(?:\\s|\\\\)*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))(?:\\s|\\\\)*;(?:\\s|\\\\)*do(?:\\s|\\\\)*\\{(?:\\s|\\\\)*(?P=dd)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*0(?:\\s|\\\\)*\\](?:\\s|\\\\)*=(?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*0(?:\\s|\\\\)*\\](?:\\s|\\\\)*;(?:\\s|\\\\)*(?P=dd)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*1(?:\\s|\\\\)*\\](?:\\s|\\\\)*=(?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*1(?:\\s|\\\\)*\\](?:\\s|\\\\)*;(?:\\s|\\\\)*(?P=dd)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*2(?:\\s|\\\\)*\\](?:\\s|\\\\)*=(?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*2(?:\\s|\\\\)*\\](?:\\s|\\\\)*;(?:\\s|\\\\)*(?P=dd)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*3(?:\\s|\\\\)*\\](?:\\s|\\\\)*=(?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*\\[(?:\\s|\\\\)*3(?:\\s|\\\\)*\\](?:\\s|\\\\)*;(?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*\\+=(?:\\s|\\\\)*4(?:\\s|\\\\)*;(?:\\s|\\\\)*(?P=dd)(?:\\s|\\\\)*\\+=(?:\\s|\\\\)*4(?:\\s|\\\\)*;(?:\\s|\\\\)*\\}(?:\\s|\\\\)*while(?:\\s|\\\\)*\\((?:\\s|\\\\)*(?P=ss)(?:\\s|\\\\)*!=(?:\\s|\\\\)*(?P=end)(?:\\s|\\\\)*\\)(?:\\s|\\\\)*;(?:\\s|\\\\)*\\}(?:\\s|\\\\)*while(?:\\s|\\\\)*\\((?:\\s|\\\\)*0(?:\\s|\\\\)*\\))[ \\t]*$",
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:m@\\s*\\(\\s*(?P<to>(?:[^(),;{}]|@PARENS@)+?)\\s*,\\s*(?P<from>(?:[^(),;{}]|@PARENS@)+?)\\s*\\)\\s*;",
+      "replace": "{lead}{ void *__copy_from = {from}; memcpy({to}, __copy_from, {={same:k} * 4:x}); }"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bmemcpy\\s*\\(",
+    "text": "void *memcpy(void *, const void *, u32);\n"
+  },
+  "children": {
+    "all": "aligned_word_copy_macro_memcpy_staged"
+  }
+}
