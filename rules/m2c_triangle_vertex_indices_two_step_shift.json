@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_triangle_vertex_indices_two_step_shift",
+  "description": "The three vertex numbers of a triangle command, which m2c folds into one division each, `a = (&T[0])[(s32) (w & 0xFF0000) / 655360]; b = (&T[0])[(s32) (w & 0xFF00) / 2560]; c = (&T[0])[(s32) (w & 0xFF) / 10];`, where the target divides by 10 in a register and shifts after it (`div; mflo; sra 16`): `a = T[((w & 0xFF0000) / 10) >> 16]; b = T[((w & 0xFF00) / 10) >> 8];` on one source line, the third on its own. The third must not share their line: with all three on one the finished source scores 150 instead of 0 (three lines are as good as two). Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step 25172 -> 18478.",
+  "families": [
+    "m2c_triangle_vertex_indices_two_step_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = \\(&(?P<r>\\w+)\\[0\\]\\)\\[\\(s32\\) \\((?P<w>\\w+) & 0xFF0000\\) / (?P<x>\\d+)\\];\\n[ \\t]*(?P<b>\\w+) = \\(&(?P=r)\\[0\\]\\)\\[\\(s32\\) \\((?P=w) & 0xFF00\\) / (?P<y>\\d+)\\];\\n[ \\t]*(?P<c>\\w+) = \\(&(?P=r)\\[0\\]\\)\\[\\(s32\\) \\((?P=w) & 0xFF\\) / (?P<z>\\d+)\\];",
+      "where": [
+        {
+          "number_holds": "x == z * 65536 && y == z * 256"
+        },
+        {
+          "asm_matches": "^mflo (?P<q>\\$\\w+)\\n(?:.*\\n)?(?:.*\\n)?sra \\$\\w+, (?P=q), 16$"
+        }
+      ],
+      "replace": "{l}{a} = {r}[(({w} & 0xFF0000) / {z}) >> 16]; {b} = {r}[(({w} & 0xFF00) / {z}) >> 8];\n{l}{c} = {r}[({w} & 0xFF) / {z}];"
+    }
+  ],
+  "children": {
+    "all": "m2c_triangle_vertex_indices_two_step_shift"
+  }
+}

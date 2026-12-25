@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_call_result_over_address_spill_unnamed",
+  "description": "Two names m2c gives what the compiler keeps by itself, taken out in one child so the frame loses their homes together: a call's result set before a frame-spilled address, `r = g(K, 0); p = o + 0x1BF8; spA = p; v = f(a, p, 0x25, r, 0x30);`, is read once, by the call, so it goes in the argument, and `spA = p;` is the compiler's own spill of p over that call, read by nothing. Each alone leaves the locals below at the wrong words. Taken when the result has no other use. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change (and two hand-written tests): 53 -> 7.",
+  "families": [
+    "m2c_call_result_over_address_spill_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<r>temp_v0(?:_\\d+)?) = (?P<c>@IDENT@\\((?:[^;{}\\n()]|@PARENS@)*\\));[ \\t]*\\n(?P<a>(?P<l>[ \\t]*)(?P<p>(?:temp|var)_\\w+) = \\w+ \\+ 0x[0-9A-F]+;[ \\t]*\\n)[ \\t]*(?P<s>sp(?P<k>[0-9A-F]+)) = (?P=p);[ \\t]*\\n(?P<u>[^;{}\\n]*\\((?:[^;{}\\n]*, )?)(?P=r)(?P<z>[,)][^;{}\\n]*;)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{a}{u}{c}{z}",
+      "must_vanish": [
+        "r",
+        "s"
+      ],
+      "drop_unused": [
+        "r",
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_call_result_over_address_spill_unnamed"
+  }
+}

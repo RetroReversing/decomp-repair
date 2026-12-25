@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_else_if_literal_stores_own_block",
+  "description": "`} else if (c) { x = A; } else { x = B; }`, one constant stored in either arm, written as an `if` inside a block of its own, `} else { if (c) { x = A; } else { x = B; } }`, inside a longer chain. The compiler then joins the two arms before it leaves the chain: `bnel L; sw B; b L; sw A; sw B; L: b END; nop`, where `else if` jumps to END from each arm. Case: a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 815 -> 245 in the chain from m2c's draft to 0.",
+  "families": [
+    "m2c_else_if_literal_stores_own_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)\\} else if (?P<c>@PARENS@) \\{\\s*(?P<s1>(?P<p>[^;{}\\n=]+?) = \\w+;)\\s*\\} else \\{\\s*(?P<s2>(?P=p) = \\w+;)\\s*\\}\\n(?=[ \\t]*\\} else)",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$\\w+, \\S+\\n(?P<op>s[wbh]) (?P<b>\\$\\w+), (?P<m>\\S+)\\nb (?P<l>\\S+)\\n(?P=op) (?P<a>\\$\\w+), (?P=m)\\n(?P=op) (?P=b), (?P=m)\\n(?:\\S+:\\n)?b \\S+\\nnop$"
+        }
+      ],
+      "replace": "{i}} else {\n{i}    if {c} {\n{i}        {s1}\n{i}    } else {\n{i}        {s2}\n{i}    }\n{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_else_if_literal_stores_own_block"
+  }
+}

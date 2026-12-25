@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_slot_frame_matrix_array",
+  "description": "A 4x4 float matrix in the frame that m2c declares as one byte, `u8 spB4;`, because the function only passes its address: written `u8 spB4[0x40];` and passed by name. The room up to the next slot must be exactly 64 bytes, or up to 92 when a function named for a matrix takes it, and the target must take the slot's address with `addiu`. m2c_address_only_frame_matrix_slots does it for slots declared as a word or a float. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 59 -> 3 in one step with m2c_same_definition_float_webs_one_local and m2c_word_locals_above_slots.",
+  "families": [
+    "m2c_byte_slot_frame_matrix_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u8 (?P<w>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*\\b\\w*(?:[mM]atrix|[mM]tx)\\w*\\([^;\\n]*&(?P=w)\\b)(?![\\s\\S]*(?<![&\\w])(?P=w)\\b)",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "replace": "{l}u8 {w}[0x40];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "&{w}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "where": [
+        {
+          "number_holds": "hex(hi) - hex(lo) >= 64"
+        },
+        {
+          "number_holds": "hex(hi) - hex(lo) < 96"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)u8 (?P<w>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=w)\\b)(?![\\s\\S]*(?<![&\\w])(?P=w)\\b)",
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "replace": "{l}u8 {w}[0x40];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "&{w}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "where": [
+        {
+          "number_holds": "hex(hi) - hex(lo) == 64"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{lo}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_slot_frame_matrix_array"
+  }
+}

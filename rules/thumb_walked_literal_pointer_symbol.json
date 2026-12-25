@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_walked_literal_pointer_symbol",
+  "description": "A pointer local set to a literal work-RAM address and then stepped (`p = (void *)0x02010030; n = f(..); .. p += 0x24;`), set from that address's own symbol (`extern u8 D_02010030[]; p = D_02010030;`). With the literal, GCC 3.0's second scheduler finds nothing that ties the pool load to the call and sinks it below the `bl`, beside the counter's zero; with the symbol the load stays above the call, where the target has it. Taken only where the target loads that address into a saved register before its first `bl`. thumb_pointer_global_literal_as_symbol has a pointer read at such an address, thumb_constant_address_casts_as_externs one that is only subscripted; this is the local that walks a table. A 36-instruction table search of a GBA cartridge (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 235 -> 25, then 0 with thumb_untouched_parameter_into_empty_first_call; typed C: 210 with the literal, 0 with the symbol.",
+  "families": [
+    "thumb_walked_literal_pointer_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldr",
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})(?=[ \\t]*;[\\s\\S]*?\\b(?P=p)[ \\t]*\\+=)",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!^bl )[\\s\\S])*?^ldr r[4-7], \\S+ @ =0x(?P<sym>{a})$"
+        }
+      ],
+      "replace": "{p} = D_{a}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:sym}\\b",
+    "text": "extern u8 D_{asm:sym}[];\n"
+  },
+  "children": {
+    "all": "thumb_walked_literal_pointer_symbol"
+  }
+}

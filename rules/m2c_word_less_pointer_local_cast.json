@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_word_less_pointer_local_cast",
+  "description": "m2c's difference of an address word and a pointer temporary, `(temp_t0 - temp_t1)` with `s32 temp_t0; u8 *temp_t1;`, which C refuses (an integer less a pointer): the pointer is cast to a word, `(temp_t0 - (s32) temp_t1)`. The draft compiles after it and the judge can score the next steps. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step does not compile -> 25172.",
+  "families": [
+    "m2c_word_less_pointer_local_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\((?P<w>temp_\\w+) - (?P<p>temp_\\w+)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32|u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[\\w ]+ \\*+"
+          }
+        }
+      ],
+      "replace": "({w} - (s32) {p})"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_less_pointer_local_cast"
+  }
+}

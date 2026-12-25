@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "arm_byte_pair_locals_in_each_arm_loop",
+  "description": "Two byte locals declared at the head of the function and used only in the row loops of an `if` and its `else`, declared in each loop's body. As one pair they live across both loops, and their combined uses put them before the pointers in GCC 3.0's global allocation; a pair for each loop has half the priority and the source pointer gets the lower register (`mov r1, r3`, the bytes in `ip` and `r2`). The program is the same. gcc-3.0-gba -O2 -mthumb-interwork -mcpu=arm7tdmi, a 136-instruction ARM glyph blitter: 60 -> 60 alone, then arm_buffer_parameter_stepped_in_place 60 -> 0 (225 -> 0 when applied after it).",
+  "families": [
+    "arm_byte_pair_locals_in_each_arm_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^[ \\t]*u8 (?P<a>@IDENT@);[ \\t]*\\n[ \\t]*u8 (?P<b>@IDENT@);[ \\t]*\\n(?P<mid>[^{}]*\\bif \\([^{}\\n]*\\) \\{[ \\t]*\\n)(?P<lead>[ \\t]*)while \\((?P<c>[^{}\\n]*)\\) \\{[ \\t]*\\n(?=@BODY@\\}\\s*\\} else \\{\\s*while \\((?P=c)\\) \\{@BODY@\\}\\s*\\}\\s*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}while ({c}) {\n{lead}    u8 {a};\n{lead}    u8 {b};\n\n"
+    },
+    {
+      "required": true,
+      "match": "(?P<el>\\} else \\{\\s*?\\n)(?P<lead2>[ \\t]*)while \\((?P<c2>@SAME:c@)\\) \\{[ \\t]*\\n",
+      "replace": "{el}{lead2}while ({c2}) {\n{lead2}    u8 {same:a};\n{lead2}    u8 {same:b};\n\n"
+    }
+  ],
+  "children": {
+    "all": "arm_byte_pair_locals_in_each_arm_loop",
+    "require_all_sites": true
+  }
+}

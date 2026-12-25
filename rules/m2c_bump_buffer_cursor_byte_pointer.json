@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_bump_buffer_cursor_byte_pointer",
+  "description": "A bump allocation from a static buffer whose cursor is a global, which m2c types as a word: `p->data = G; t = G + (n * 2); G = t; if (t >= (u32) &L) { .. }`, written on a byte pointer, `extern u8 *G; .. G += (n * 2); if (G >= (u8 *) &L) { .. }`, every allocation in one child. The bound must be a pointer too: IDO -O2 treats the cast `(u32) &L` as an expression of its own, shares it between the tests and spills it to the frame at every call, where the target writes the address out again with `lui; addiu` at each test. The guard asks for the cursor loaded and stored through one saved register, with the sum compared and stored back in the branch's slot. When m2c names the cursor's own address as the bound (`>= &G`), the bound is really the end of the buffer that lies just before the cursor, `&buf[SIZE]`, which has the same value but is another symbol, so the target does not take it from the cursor's register; this rule keeps the bound m2c wrote and that name still has to be put in. Case: a 300-instruction N64 resource loader that copies ten counted lists into a 2,000-byte scratch buffer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft: 29426 -> 25155, then 0 with the bound named as the buffer's end.",
+  "families": [
+    "m2c_bump_buffer_cursor_byte_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>M2C_FIELD@PARENS@|[\\w>.\\[\\]-]+) = (?:\\(u32\\) )?(?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<t>(?:temp|var)_\\w+) = (?P=g) \\+ (?P<n>@PARENS@);[ \\t]*\\n[ \\t]*(?P=g) = (?P=t);[ \\t]*\\n(?P<i>[ \\t]*if \\()(?:\\(u32\\) )?(?P=t) (?P<o>[<>]=?) \\(u32\\) &(?P<e>[^;{}\\n]+)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), 0x0\\((?P<s>\\$s\\d)\\)\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), (?P=b), \\$\\w+\\nsltu \\$at, (?P=r), \\$\\w+\\nb(?:ne|eq)zl? \\$at, [^\\n]*\\nsw (?P=r), 0x0\\((?P=s)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{d} = (u32) {g};\n{l}{g} += {n};\n{i}{g} {o} (u8 *) &{e}) {"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>[ \\t]*extern )[us]32 (?P<h>@SAME:g@);",
+      "required": true,
+      "replace": "{x}u8 *{h};"
+    }
+  ],
+  "children": {
+    "all": "m2c_bump_buffer_cursor_byte_pointer"
+  }
+}

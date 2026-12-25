@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_slot_copy_temp_fold",
-  "description": "m2c's register copy of a value it also puts in a named stack slot, `temp_t7 = E; sp104 = temp_t7; ..; temp_t7 ..`, written with the slot alone, `sp104 = E; ..; sp104 ..`, and the temporary's declaration dropped. IDO -O1 gives every declared local a home in the frame, so each such temporary (one a packet or a quotient) makes the frame larger and moves every slot; the reads that come from a register in the target are ugen's own reuse of the value just stored. Taken only where the temporary (m2c's `temp_*` are set once) is read exactly once after the copy and the slot is neither set nor addressed before that read. All of them in one child. Case: a 1786-instruction N64 texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared) from its m2c draft: 31 copies, 28999 -> 19881.",
+  "description": "m2c's register copy of a value it also puts in a named stack slot, `temp_t7 = E; sp104 = temp_t7; ..; temp_t7 ..`, written with the slot alone, `sp104 = E; ..; sp104 ..`, and the temporary's declaration dropped. IDO -O1 gives every declared local a home in the frame, so each such temporary (one a packet or a quotient) makes the frame larger and moves every slot; the reads that come from a register in the target are ugen's own reuse of the value just stored. Taken only where the temporary (m2c's `temp_*` are set once) is read exactly once after the copy and the slot is neither set nor addressed before that read. All of them in one child. Case: a 1786-instruction N64 texture-tile image drawer (IDO 5.3 -O1 -mips1 -G 0 -non_shared) from its m2c draft: 31 copies, 28999 -> 19881. The register's name may be an untyped pointer (`void *temp_v0;`): a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without the widening the chain ends at 80; seven other drafts of the game change by -15 to +2.",
   "families": [
     "m2c_slot_copy_temp_fold"
   ],
@@ -11,7 +11,7 @@
   "order": 61,
   "sites": [
     {
-      "match": "^[ \\t]*[su](?:8|16|32) \\*?(?P<v>temp_\\w+);[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v) = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P<s>sp\\w+) = (?P=v);(?:(?!\\b(?P=v)\\b|&(?P=s)\\b|[^*\\w](?P=s) ?(?:\\+\\+|--|<<=|>>=|[-+*/%|&^]?=(?!=)))[\\s\\S])*\\b(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b))",
+      "match": "^[ \\t]*(?:[su](?:8|16|32) \\*?|void \\*)(?P<v>temp_\\w+);[ \\t]*\\n(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v) = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?P<s>sp\\w+) = (?P=v);(?:(?!\\b(?P=v)\\b|&(?P=s)\\b|[^*\\w](?P=s) ?(?:\\+\\+|--|<<=|>>=|[-+*/%|&^]?=(?!=)))[\\s\\S])*\\b(?P=v)\\b(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b))",
       "replace": ""
     },
     {

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "repair_entry_copy_before_set_as_null",
+  "description": "A search's leftover `__repair_entry_x = x;` taken before `x` is ever set, so what reads the copy gets an unset value and the store to `x` on the other path is dead: the copy becomes `x = NULL;` and the reads of the copy read `x`. Case: SN GCC 2.8.1 -G0 -mips3 -O2, a menu's text picked in one arm and passed after the join (the target zeroes the saved register in the branch's slot). It gives nothing alone on the saved best it was found in; the steps after it need it.",
+  "families": [
+    "repair_entry_copy_before_set_as_null"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)__repair_entry_(?P<x>\\w+)[ \\t]*=[ \\t]*(?P=x);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{x}[ \\t]*=[^=]"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = NULL;"
+    },
+    {
+      "match": "(?P<lead>(?:[^=!<>]=|\\(|,|\\breturn)[ \\t]*)__repair_entry_(?P<y>\\w+)\\b(?![ \\t]*=[^=])",
+      "where": [
+        {
+          "body_before": {
+            "has": "__repair_entry_{y}[ \\t]*=[ \\t]*{y};"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{y}[ \\t]*=[^=][\\s\\S]*__repair_entry_{y}[ \\t]*=[ \\t]*{y};"
+          }
+        }
+      ],
+      "replace": "{lead}{y}"
+    }
+  ],
+  "children": {
+    "all": "repair_entry_copy_before_set_as_null"
+  }
+}

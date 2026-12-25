@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "id": "thumb_element_address_as_base_then_step",
+ "description": "A record pointer set to an element of a global array in one step (`row = &gRows[i];` or `row = gRows + i;`), written as the base and then the step, `row = gRows; row += i;`. Same address. GCC 3.0 -O2 -mthumb then adds the scaled index into the register that holds the base (`ldr r1, =gRows; adds r1, r1, r0`), where the one-step form makes the sum of the scaled index and the base in the other operand order. thumb_scaled_index_added_into_base_pointer does it for a byte offset. A 91-instruction GBA text-editor panel drawer (GCC 3.0, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): the last two rows, 20 -> 0.",
+ "families": [
+  "thumb_element_address_as_base_then_step",
+  "thumb_element_address_as_base_then_step_one"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&(?P<base>@IDENT@)\\[(?P<i>@IDENT@)\\][ \\t]*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "base",
+       "i"
+      ]
+     }
+    }
+   ],
+   "replace": "{lead}{p} = {base};\n{lead}{p} += {i};"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "base",
+       "i"
+      ]
+     }
+    },
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "\\w+ \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "i",
+      "type": "(?:s8|u8|s16|u16|s32|u32|int)"
+     }
+    }
+   ],
+   "replace": "{lead}{p} = {base};\n{lead}{p} += {i};"
+  }
+ ],
+ "children": {
+  "all": "thumb_element_address_as_base_then_step",
+  "each": {
+   "family": "thumb_element_address_as_base_then_step_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}

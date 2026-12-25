@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_row_copied_above_branch",
+  "description": "The translation row of a frame matrix copied to three locals, which m2c writes inside the arm that needs it in memory, between the differences taken from it: `if (c) { d.x = m[12] - a; d.y = m[13] - b; z = m[14]; y = m[13]; x = m[12]; d.z = m[14] - e; ..`. The target loads the three words before the branch, so the source copied the row above the test and took the differences from the copies: `x = m[12]; y = m[13]; z = m[14]; if (c) { d.x = x - a; ..`. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 2150.",
+  "families": [
+    "m2c_matrix_row_copied_above_branch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>if \\([^;{}\\n]*\\) \\{\\n)(?P<a>[^;{}\\n]* = )(?P<M>sp[0-9A-F]+)\\[(?P<i>\\d+)\\](?P<a1> - [^;\\n]*;\\n)(?P<b>[^;{}\\n]* = )(?P=M)\\[(?P<j>\\d+)\\](?P<b1> - [^;\\n]*;\\n)[ \\t]*(?P<z>sp[0-9A-F]+) = (?P=M)\\[(?P<k>\\d+)\\];\\n[ \\t]*(?P<y>sp[0-9A-F]+) = (?P=M)\\[(?P=j)\\];\\n[ \\t]*(?P<x>sp[0-9A-F]+) = (?P=M)\\[(?P=i)\\];\\n(?P<e>[^;{}\\n]* = )(?P=M)\\[(?P=k)\\](?= - )",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x\\w+\\(\\$sp\\)\\nlwc1 \\$\\w+, 0x\\w+\\(\\$sp\\)\\nlwc1 \\$\\w+, 0x\\w+\\(\\$sp\\)\\n[^.:]*?^beqz "
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{x} = {M}[{i}];\n{l}{y} = {M}[{j}];\n{l}{z} = {M}[{k}];\n{l}{h}{a}{x}{a1}{b}{y}{b1}{e}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_row_copied_above_branch"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "ncc_out_floats_declared_in_block",
+  "description": "Two or more float slots, declared one after another at the head of the function, that only one block uses: the block starts with the call that fills them, `f(m, &sp48, &sp44, &sp40, ..);`. Declared in that block instead. NCC lays out a block's locals below the function's own, so the byte flags and compiler temporaries come out above them as in the target. ncc_call_result_slot_declared_in_block is the single float set from a call's result. Case: a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 10 -> 0, the last step from m2c's draft.",
+  "families": [
+    "ncc_out_floats_declared_in_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<d>    f32 (?P<a>sp[0-9A-F]+);\\n    f32 (?P<b>sp[0-9A-F]+);\\n(?:    f32 sp[0-9A-F][0-9A-F];\\n)*)(?=[\\s\\S]*?\\{\\n[ \\t]*\\w+\\((?:\\w+, )?&(?P=a), &(?P=b)\\b[^;\\n]*\\);\\n)",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "(?P<h>\\{\\n)(?P<c>[ \\t]+@IDENT@\\((?:\\w+, )?&@SAME:a@, [^;\\n]*\\);\\n)(?=@BODY@\\n[ \\t]*\\}(?![\\s\\S]*\\b@SAME:a@\\b))",
+      "replace": "{h}    {same:d}\n{c}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ncc_out_floats_declared_in_block"
+  }
+}

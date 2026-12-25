@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "cpp_tested_element_virtual_call_read_in_place",
+  "description": "An element of an array of objects tested and then called, `t = E; if ((t != NULL) && (f(t) != 0)) { u = E; ((__Virtual_V *) u)->vN(x);` (what cpp_vtable_slot_calls_as_virtual leaves), read in place each time: `if ((E != NULL) && (f(E) != 0)) { ((__Virtual_V *) E)->vN(x);`. m2c also passes the object as the call's last argument, which goes. IDO's C++ front end reads the member again at every use, so neither local exists. For NCC profiles only. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 385 -> 170.",
+  "families": [
+    "cpp_tested_element_virtual_call_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>M2C_FIELD\\(\\w+(?: \\+ \\(\\w+ \\* \\w+\\))?, M2C_UNK \\*\\*, \\w+\\));\\n(?P<l2>[ \\t]*)if \\(\\((?P=t) != NULL\\) && \\((?P<f>@IDENT@)\\((?P=t)\\) != 0\\)\\) \\{\\n[ \\t]*(?P<u>@IDENT@) = (?:\\(u8 \\*\\) )?(?P=e);\\n(?P<l3>[ \\t]*)\\(\\((?P<c>__Virtual\\w*) \\*\\) (?P=u)\\)->(?P<m>v[0-9A-F]+)\\((?P<a>[^;{}\\n]*?)(?:, (?P=u))?\\);",
+      "replace": "{l2}if (({e} != NULL) && ({f}({e}) != 0)) {\n{l3}(({c} *) {e})->{m}({a});",
+      "must_vanish": [
+        "t",
+        "u"
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "cpp_tested_element_virtual_call_read_in_place"
+  }
+}

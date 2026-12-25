@@ -1,0 +1,26 @@
+{
+ "schema": 1,
+ "id": "thumb_loop_counter_plus_constant_own_counter",
+ "description": "A counted loop whose last statement passes the counter plus a constant to a call (`for (i = 0; i < 4; i++) { .. f(.., i + 0xB); }`), with the value kept in a counter of its own set before the loop and stepped in the argument: `icon = 0xB; for (..) { .. f(.., icon++); }`. Same value on every pass. As `i + 0xB` GCC 3.0's loop pass keeps one counter and adds the constant at the call; as its own local it is a second register stepped with the loop, which moves every saved register of the function. A 100-instruction GBA save-slot screen (GCC 3.0, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 3540 -> 0.",
+ "families": [
+  "thumb_loop_counter_plus_constant_own_counter"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<type>s32|int)[ \\t]+(?P<n>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\n[ \\t]*for \\([ \\t]*(?P=n)[ \\t]*=[ \\t]*0[ \\t]*;[^;{}\\n]*;[ \\t]*(?P=n)\\+\\+[ \\t]*\\)[ \\t]*\\{(?:(?:(?!\\bcontinue\\b|\\b(?P=n) ?(?:=[^=]|\\+\\+|--|[-+]=))[^{}])*?,[ \\t]*)(?P=n)[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;(?:\\s*\\}))",
+   "replace": "{lead}{type} {n};\n{lead}{type} {n}_value;"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<head>for \\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[^;{}\\n]*;[ \\t]*(?P=i)\\+\\+[ \\t]*\\)[ \\t]*\\{)(?P<body>(?:(?!\\bcontinue\\b|\\b(?P=i) ?(?:=[^=]|\\+\\+|--|[-+]=))[^{}])*?,[ \\t]*)(?P=i)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;(?P<end>\\s*\\})",
+   "replace": "{lead}{i}_value = {k};\n{lead}{head}{body}{i}_value++);{end}"
+  }
+ ],
+ "children": {
+  "all": "thumb_loop_counter_plus_constant_own_counter",
+  "require_all_sites": true
+ }
+}

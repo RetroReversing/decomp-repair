@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_command_walk_goto_loop_for_continue",
+  "description": "m2c's goto loop over a list of commands up to its end command, `c = X | (s32) b; loop_N: HEAD if (op != END) { if (op == V) { A } else { B } c += 8; goto loop_N; }`, with the segment constant kept in a register variable b that each arm sets again: `c = X; c |= 0x80000000; for (;; c += 8) { HEAD if (op == END) { break; } if (op == V) { A continue; } B }`. Both the `continue` and the step in the `for` header matter: the finished source scores 90 with an `else` in place of the `continue`, 10 with a `while (1)` that steps before the `continue` and at its end, and 0 as written here. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step 9659 -> 9104.",
+  "families": [
+    "m2c_command_walk_goto_loop_for_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>\\w+) = (?P<x>[^;\\n]+) \\| \\(s32\\) ?(?P<b>\\w+);\\n(?P<n>loop_\\d+):\\n(?P<h>[ \\t]*\\w+ = [^;{}\\n]+;\\n[ \\t]*\\w+ = [^;{}\\n]+;\\n(?:[ \\t]*\\w+ = [^;{}\\n]+;\\n)?)[ \\t]*if \\((?P<o>\\w+) != (?P<e>0x[0-9A-F]+)\\) \\{\\n(?P<p>[ \\t]*\\w+ = [^;{}\\n]+;\\n)?(?P<m>[ \\t]*)if \\((?P=o) == (?P<v>0x[0-9A-F]+)\\) \\{\\n(?P<y>@BODY@)\\} else \\{\\n(?P<t>@BODY@\\n)[ \\t]*\\}\\n[ \\t]*(?P=c) \\+= (?P<k>\\w+);\\n[ \\t]*goto (?P=n);\\n[ \\t]*\\}\\n",
+      "required": true,
+      "must_vanish": [
+        "b"
+      ],
+      "drop_unused": [
+        "b"
+      ],
+      "where": [
+        {
+          "asm_matches": "^or (?P<s>\\$s\\d), (?P=s), \\$\\w+$"
+        }
+      ],
+      "replace": "{l}{c} = {x};\n{l}{c} |= 0x80000000;\n{l}for (;; {c} += {k}) {\n{h}{m}if ({o} == {e}) {\n{m}    break;\n{m}}\n{p}{m}if ({o} == {v}) {\n{y}    continue;\n{m}}\n{t}{l}}\n",
+      "substitute": [
+        {
+          "group": "y",
+          "match": " else \\{\\n[ \\t]*goto block_\\d+;\\n[ \\t]*\\}",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "y",
+          "match": "^[ \\t]*{b} = [^;\\n]*0x80000000;\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "t",
+          "match": "^(?:block_\\d+:\\n)?[ \\t]*{b} = [^;\\n]*0x80000000;\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{b} = [^;\\n]*(?:0x80000000|&D_80000000);\\n",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_command_walk_goto_loop_for_continue"
+  }
+}

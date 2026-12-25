@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "returns_through_one_result_local_at_exit",
+  "description": "A function with several `return`s, two of them of the same constant, written with every exit setting one result local and jumping to a single `ret_exit: return ret_value;`. Returns of equal constants are cross-jumped into one block; where the target keeps a `movs`/`adds r0` block and a branch of its own for each, the source set a variable on each path. A GBA file-adding function of 350 instructions: 5200 -> 0 (GCC 3.0 -O2).",
+  "families": [
+    "returns_through_one_result_local_at_exit"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "(?P<t>\\b(?:s32|u32|int)\\b)(?!\\s*\\*)",
+      "replace": "{t}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<e>[^;{}]+?)[ \\t]*;(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:ret_value|ret_exit)\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\breturn[ \\t]+(?P<k>-?\\d+)[ \\t]*;[\\s\\S]*\\breturn[ \\t]+(?P=k)[ \\t]*;"
+          }
+        }
+      ],
+      "declare": "s32 ret_value;",
+      "replace": "{lead}ret_value = {e:strip};\nret_exit:\n{lead}return ret_value;",
+      "required": true
+    },
+    {
+      "match": "\\breturn[ \\t]+(?P<e>[^;{}]+?)[ \\t]*;(?!\\s*\\}\\s*\\Z)",
+      "declare": "s32 ret_value;",
+      "replace": "{ ret_value = {e:strip}; goto ret_exit; }",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "returns_through_one_result_local_at_exit"
+  }
+}

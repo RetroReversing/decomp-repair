@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_first_append_counter_step",
+  "description": "The first of several appends, where m2c knows the counter is still 0 and writes `n = 1; *p = x; *q = y; *r = z; if (!(m > 1))`, written like the others: `p[n] = x; q[n] = y; r[n] = z; n++; if (!(n < m))`. Only where the function sets `n = 0;` before it. IDO folds the known 0 and 1 itself, and compares with `slti` as the target does. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 6738 -> 6153.",
+  "families": [
+    "m2c_first_append_counter_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@) = 1;\\n[ \\t]*\\*(?P<p>@IDENT@) = (?P<x>[^;\\n]+);\\n[ \\t]*\\*(?P<q>@IDENT@) = (?P<y>[^;\\n]+);\\n(?P<z>(?:[ \\t]*\\*(?P<r>@IDENT@) = (?P<w>[^;\\n]+);\\n))(?P<i>[ \\t]*)if \\(!\\((?P<m>@IDENT@) > 1\\)\\) \\{",
+      "replace": "{l}{p}[{n}] = {x};\n{l}{q}[{n}] = {y};\n{l}{r}[{n}] = {w};\n{l}{n}++;\n{i}if (!({n} < {m})) {",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{n} = 0;"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_first_append_counter_step"
+  }
+}

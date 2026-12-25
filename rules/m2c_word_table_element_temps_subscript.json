@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "id": "m2c_word_table_element_temps_subscript",
+  "description": "m2c's names for the steps to an element of a word table, taken out in one child: the index times four, `t = i * 4; .. *(s32 *)(M2C_FIELD(&G, s32 *, K) + t)`, as `M2C_FIELD(&G, s32 **, K)[i]`; the element's address in a table a global word points to, `q = G + t; if (*q == 0) { .. *q = v; }`, as `((s32 *) G)[i]`; and an element tested and then passed on in the else arm, read again there. A sum written in place, `*(s32 *)(G + (i * 4))`, too when the target adds the base first. IDO -O2 shares the product and the address itself, and each name is a frame word the source did not have, so the frame comes out right without filler (ido_spill_home_order then orders it). m2c_word_global_scaled_temp_subscripts takes `*(s32 *)(G + t)` alone. Case: a 479-instruction N64 level loader with a dozen tables (ido-7.1 -O2 -mips2 -G 0 -non_shared), 10 -> 5, then 0. On five other drafts of that game it changes no score.",
+  "families": [
+    "m2c_word_table_element_temps_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<q>temp_\\w+) = (?P<g>@IDENT@) \\+ (?P<t>temp_\\w+);\\n(?=[ \\t]*if \\(\\*(?P=q) [!=]= 0\\) \\{)",
+      "nearest": "^[ \\t]*{t} = (?P<i>\\w+) \\* 4;\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "s32 \\*"
+          }
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*(?P<q>temp_\\w+)\\b",
+      "nearest": "^[ \\t]*(?P<t>temp_\\w+) = (?P<i>\\w+) \\* 4;\\n[ \\t]*{q} = (?P<g>\\w+) \\+ (?P=t);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]32"
+          }
+        }
+      ],
+      "replace": "((s32 *) {g})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<e>temp_\\w+) = \\*\\(s32 \\*\\)\\(M2C_FIELD\\(&?@IDENT@, s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) \\+ temp_\\w+\\);\\n(?=[ \\t]*if \\((?P=e) == 0\\) \\{\\n(?P<arm>[^{}]*)\\} else \\{\\n[^{};]*\\b(?P=e)\\b[^{};]*;\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?P=e)\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "{e}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "e"
+      ],
+      "must_vanish": [
+        "e"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>])(?P<e>temp_\\w+)(?=(?: == 0\\) \\{|\\);))",
+      "nearest": "^[ \\t]*(?P<t>temp_\\w+) = (?P<i>\\w+) \\* 4;\\n[ \\t]*{e} = \\*\\(s32 \\*\\)\\(M2C_FIELD\\((?P<o>&?\\w+), s32 \\*, (?P<k>\\w+)\\) \\+ (?P=t)\\);\\n",
+      "replace": "M2C_FIELD({o}, s32 **, {k})[{i}]"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)\\(M2C_FIELD\\((?P<o>&?@IDENT@), s32 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P<t>temp_\\w+)\\)",
+      "nearest": "^[ \\t]*{t} = (?P<i>\\w+) \\* 4;\\n",
+      "replace": "M2C_FIELD({o}, s32 **, {k})[{i}]"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?P<g>@IDENT@) \\+ (?P<t>temp_\\w+)\\)",
+      "nearest": "^[ \\t]*{t} = (?P<i>\\w+) \\* 4;\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]32"
+          }
+        }
+      ],
+      "replace": "((s32 *) {g})[{i}]"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?P<g>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]32"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)\\n[\\s\\S]*?^sll (?P<q>\\$\\w+), \\$\\w+, 2\\naddu \\$\\w+, (?P=r), (?P=q)$"
+        }
+      ],
+      "replace": "((s32 *) {g})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = @IDENT@ \\* 4;\\n",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_word_table_element_temps_subscript"
+  }
+}

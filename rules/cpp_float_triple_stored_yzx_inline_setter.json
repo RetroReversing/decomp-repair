@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "cpp_float_triple_stored_yzx_inline_setter",
+  "description": "A record's three neighbouring floats stored y, z, x from three frame words, `M2C_FIELD(p, f32 *, 0x1850) = m[13]; M2C_FIELD(p, f32 *, 0x1854) = m[14]; M2C_FIELD(p, f32 *, 0x184C) = m[12];`, y and z loaded into $f0 and $f2 first and x into a temporary, written as a vector's inline method, `((__FloatTriple *) (p + 0x184C))->set(m[12], m[13], m[14]);`: ncc names the second and third argument of an inlined method and puts the first one in place. A cursor m2c steps ahead of the stores (`p += 0xC; M2C_FIELD(p, f32 *, 0x1808) = ..`) is stepped after them, with the other steps before it. For a C++ unit (`extern \"C\"`) only. Case: a 258-instruction N64 per-frame update of an effect object with five emitters and five trails, in a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), a step from m2c's untouched draft to 0.",
+  "families": [
+    "cpp_float_triple_stored_yzx_inline_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<st>(?:[ \\t]*\\w+ \\+= \\w+;\\n)?(?:[ \\t]*\\w+ \\+= \\w+;\\n)?)(?P<i>[ \\t]*)(?P<p>\\w+) \\+= 0x(?P<s>[0-9A-F]+);\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<y>[0-9A-F]+)\\) = (?P<vy>(?P<fm>sp[0-9A-F]+)\\[\\d+\\]);\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<z>[0-9A-F]+)\\) = (?P<vz>(?P=fm)\\[\\d+\\]);\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<x>[0-9A-F]+)\\) = (?P<vx>(?P=fm)\\[\\d+\\]);",
+      "where": [
+        {
+          "number_holds": "hex(y) == hex(x) + 4 && hex(z) == hex(x) + 8"
+        },
+        {
+          "asm_matches": "^swc1 \\$fv0, 0x{y}\\((?P<r>\\$\\w+)\\)\\nswc1 \\$fv1, 0x{z}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}((__FloatTriple *) ({p} + 0x{=hex(x) + hex(s):X}))->set({vx}, {vy}, {vz});\n{st}{i}{p} += 0x{s};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?=M2C_FIELD\\((?P<p>\\w+), )M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<y>[0-9A-F]+)\\) = (?P<vy>(?P<fm>sp[0-9A-F]+)\\[\\d+\\]);\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<z>[0-9A-F]+)\\) = (?P<vz>(?P=fm)\\[\\d+\\]);\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 0x(?P<x>[0-9A-F]+)\\) = (?P<vx>(?P=fm)\\[\\d+\\]);",
+      "where": [
+        {
+          "number_holds": "hex(y) == hex(x) + 4 && hex(z) == hex(x) + 8"
+        },
+        {
+          "asm_matches": "^swc1 \\$fv0, 0x{y}\\((?P<r>\\$\\w+)\\)\\nswc1 \\$fv1, 0x{z}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}((__FloatTriple *) ({p} + 0x{x}))->set({vx}, {vy}, {vz});"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern     [^\\n]*)",
+      "companion": true,
+      "replace": "struct __FloatTriple {\n    f32 x, y, z;\n    void set(f32 __x, f32 __y, f32 __z) { x = __x; y = __y; z = __z; }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "cpp_float_triple_stored_yzx_inline_setter"
+  }
+}

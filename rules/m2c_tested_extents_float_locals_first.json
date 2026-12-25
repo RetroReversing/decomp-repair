@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_extents_float_locals_first",
+  "description": "Two integer differences m2c names, tests against zero and then converts (`w = x1 - x0; if (w > 0) { h = y1 - y0; if (h > 0) { .. (f32) w .. (f32) h ..`): the source tested the differences and held them again as two float locals, set first in the block. IDO -O2 gives the float set first the first register, so three float registers rotate otherwise (setting them after the other values, or converting an s32 local at each use, leaves 55). Case: a 279-instruction N64 drawer of one clipped screen rectangle (ido-5.3 -O2 -mips2 -G 0), 186 -> 86, the rest the frame.",
+  "families": [
+    "m2c_tested_extents_float_locals_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<w>temp_\\w+) = (?P<we>\\w+ - \\w+);\\n(?P<m0>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?)[ \\t]*if \\((?P=w) > 0\\) \\{\\n(?P<l1>[ \\t]*)(?P<h>temp_\\w+) = (?P<he>\\w+ - \\w+);\\n[ \\t]*if \\((?P=h) > 0\\) \\{\\n(?P<open>(?:[ \\t]*if \\([^{}\\n]*\\) \\{\\n)?)(?P<l2>[ \\t]*)(?=[^{}]*\\(f32\\) (?:(?P=w)|(?P=h))\\b)(?=[^{}]*\\(f32\\) (?P=w)\\b)(?=[^{}]*\\(f32\\) (?P=h)\\b)",
+      "replace": "{m0}{l0}if ({we} > 0) {\n{l1}if ({he} > 0) {\n{open}{l2}__extent_w = {we};\n{l2}__extent_h = {he};\n{l2}",
+      "declare": "f32 __extent_w, __extent_h;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(f32\\) {w}\\b",
+          "replace": "__extent_w"
+        },
+        {
+          "region": "after",
+          "match": "\\(f32\\) {h}\\b",
+          "replace": "__extent_h"
+        }
+      ],
+      "drop_unused": [
+        "w",
+        "h"
+      ],
+      "must_vanish": [
+        "w",
+        "h"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_extents_float_locals_first"
+  }
+}

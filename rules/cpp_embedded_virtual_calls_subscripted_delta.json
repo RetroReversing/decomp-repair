@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "cpp_embedded_virtual_calls_subscripted_delta",
+  "description": "m2c's virtual calls with one float argument on parts embedded in a record of bytes, the table's delta written as the record's subscript: `t = M2C_FIELD(p, M2C_UNK **, 0x1A0); M2C_FIELD(t, M2C_UNK (**)(u8 *, f32), 0x1C)(&p[M2C_FIELD(t, s16 *, 0x18)] + 0xF0, x);`, written `((__VirtualP_B0 *) (p + 0xF0))->v18(x);`, every one of them in one child. All the parts have their table at the same place (0x1A0 - 0xF0), so one class serves them. An argument m2c gives as the integer `0` is the float zero the target moves out of a float register (`mtc1 $zero, $fs1; mfc1 $a1, $fs1`). For NCC profiles only: cpp_embedded_virtual_call_float_arguments does it for the sum spelling, `M2C_FIELD(t, s16 *, N) + p + K`. Case: a 258-instruction N64 per-frame update of an effect object with five emitters and five trails, in a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), a step from m2c's untouched draft to 0. It scores worse alone, so count the loops first (m2c_record_cursors_do_while_rows_for): 7622 -> 510.",
+  "families": [
+    "cpp_embedded_virtual_calls_subscripted_delta"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+|@PARENS@), M2C_UNK \\*\\*, 0x(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), \\w+ \\(\\*\\*\\)\\([us]8 \\*, f32\\), 0x(?P<f>[0-9A-F]+)\\)\\(&(?P=o)\\[M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\)\\] \\+ 0x(?P<k>[0-9A-F]+), (?P<a>[^;{}\\n]*)\\);",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 256 && hex(v) > hex(k)"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{i}((__VirtualP_{=hex(v) - hex(k):X} *) ({o} + 0x{k}))->v{n}({a});",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+|@PARENS@), M2C_UNK \\*\\*, 0x(?P<v>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), \\w+ \\(\\*\\*\\)\\([us]8 \\*, (?:M2C_UNK|s32)\\), 0x(?P<f>[0-9A-F]+)\\)\\(&(?P=o)\\[M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\)\\] \\+ 0x(?P<k>[0-9A-F]+), 0\\);",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 256 && hex(v) > hex(k)"
+        },
+        {
+          "number_holds": "hex(v) - hex(k) == hex({same:v}) - hex({same:k})"
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)$[\\s\\S]*?^mfc1 \\$a1, (?P=z)$"
+        }
+      ],
+      "replace": "{i}((__VirtualP_{=hex(v) - hex(k):X} *) ({o} + 0x{k}))->v{n}(0.0f);",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern     [^\\n]*)",
+      "required": true,
+      "replace": "struct __VirtualP_{=hex({same:v}) - hex({same:k}):X} {\n    u8 pad[0x{=hex({same:v}) - hex({same:k}):X}];\n    virtual void v8(f32); virtual void v10(f32); virtual void v18(f32); virtual void v20(f32);\n    virtual void v28(f32); virtual void v30(f32); virtual void v38(f32); virtual void v40(f32);\n    virtual void v48(f32); virtual void v50(f32); virtual void v58(f32); virtual void v60(f32);\n    virtual void v68(f32); virtual void v70(f32); virtual void v78(f32); virtual void v80(f32);\n    virtual void v88(f32); virtual void v90(f32); virtual void v98(f32); virtual void vA0(f32);\n    virtual void vA8(f32); virtual void vB0(f32); virtual void vB8(f32); virtual void vC0(f32);\n    virtual void vC8(f32); virtual void vD0(f32); virtual void vD8(f32); virtual void vE0(f32);\n    virtual void vE8(f32); virtual void vF0(f32); virtual void vF8(f32); virtual void v100(f32);\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "cpp_embedded_virtual_calls_subscripted_delta"
+  }
+}

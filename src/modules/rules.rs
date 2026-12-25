@@ -34,6 +34,8 @@
 //! longer needs there (`spare_local`), the guard `{"inside_loop": true}` asks that the site is in a loop's body, and
 //! `"children": {"cross": {"family", "max"}}` is one child for each choice of one edit of every site, for halves that
 //! only pay off together and stand at one of many places.
+//! Also: a site's `"unset_local": {"as": name, "type": regex}` lends the site a local the function reads and nothing sets
+//! (`unset_local`), so a rule can say which local that read was in the source.
 //! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
 //! file with that parameter list and body, so a site can write the body out where it is called; and `"steady": true` in
 //! `inline_reads`, a value read from a member that nothing between the statement and the last use can have changed.
@@ -50,7 +52,7 @@
 //! WRAPPERS build the real `Rule` from the same fields. A pattern pyre cannot compile hands the call back (`None`).
 use super::csource::{blank, find, hidden, Hidden};
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{finditer, re, re_m, slice, Edit};
+use super::pattern_repairs::{close, finditer, re, re_m, slice, Edit};
 use super::wave3_m_util::strip;
 use super::{cs, escape};
 use crate::pyre::{Regex, MULTILINE};
@@ -558,6 +560,9 @@ pub struct SiteSpec {
     /// `"spare_local"`: (the group it is lent as, how its declaration reads), a local of the function that holds nothing
     /// anybody reads at the site (`spare_local`).
     pub spare_local: Option<(String, String)>,
+    /// `"unset_local"`: (the group it is lent as, how its declaration reads), a local of the function that is read and
+    /// that nothing ever sets (`unset_local`).
+    pub unset_local: Option<(String, String)>,
     /// `"must_vanish"`: groups naming locals the rule takes apart; no child while the function still uses one.
     pub must_vanish: Vec<String>,
     /// `"inline_reads"`: (local group, value group). The site is the statement assigning the local; every later read of
@@ -633,7 +638,8 @@ struct RowRead {
 }
 
 /// `nearest`: the last match of `pattern` in `clean[opening..site]` that every path to the site has passed: no block it
-/// stands in closes before the site, and no label lies between. None when something it captured is assigned in between.
+/// stands in closes before the site, no case label lies between, and no label a `goto` can reach without passing the match.
+/// None when something it captured is assigned in between (or before a later `goto` back to such a label).
 pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Regex) -> Option<Vec<Option<usize>>> {
     let hit = finditer(pattern, clean, opening, site).pop()?;
     let (start, end) = (hit[0]?, hit[1]?);
@@ -645,8 +651,33 @@ pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Reg
             return None;
         }
     }
-    if re_m(r"\b(?:case|default)\b|^[ \t]*[A-Za-z_]\w*[ \t]*:(?!:)").search(between, 0).is_some() {
+    if re(r"\b(?:case|default)\b").search(between, 0).is_some() {
         return None;
+    }
+    // A label is passed when every `goto` to it comes after the capture, in the capture's own block: each path to the
+    // label has then been through the capture too (the label a call moved into both arms leaves above a loop's steps).
+    let mut reach = site;
+    let close_of = close(clean, opening, '{', '}').filter(|&e| e != 0).unwrap_or(clean.len());
+    for label in finditer(&re_m(r"^[ \t]*([A-Za-z_]\w*)[ \t]*:(?!:)"), between, 0, between.len()) {
+        let name: String = between[label[2]?..label[3]?].iter().collect();
+        let jumps = finditer(&re(&format!(r"\bgoto\s+{name}\s*;")), clean, opening, close_of);
+        if jumps.is_empty() {
+            return None;
+        }
+        for jump in jumps {
+            let at = jump[0]?;
+            if at < end {
+                return None;
+            }
+            let mut depth = 0i64;
+            for &c in &clean[end..at] {
+                depth += i64::from(c == '{') - i64::from(c == '}');
+                if depth < 0 {
+                    return None;
+                }
+            }
+            reach = reach.max(at);
+        }
     }
     let word = re(r"(?<![\w.>])[A-Za-z_]\w*");
     let captured = (1..hit.len() / 2).filter_map(|k| Some((hit[2 * k]?, hit[2 * k + 1]?)));
@@ -662,7 +693,7 @@ pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Reg
     let assigned = |name: &[char]| {
         let n: String = escape(name).iter().collect();
         let write = format!(r"(?<![\w.>]){n}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}(?!\w)");
-        super::rx(&[&cs(&write)], 0).search(between, 0).is_some()
+        super::rx(&[&cs(&write)], 0).search(slice(clean, end, reach), 0).is_some()
     };
     (!names.into_iter().any(assigned)).then_some(hit)
 }
@@ -933,7 +964,7 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
         let n: String = escape(name).iter().collect();
         let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
         let address = super::rx(&[&cs(&format!(r"(?:[^&\w)\]\s]|\breturn)\s*&\s*\(?\s*{n}(?!\w)"))], 0);
-        if word.search(slice(clean, from, to), 0).is_some() || address.search(body, 0).is_some() || !never_read_after(clean, opening, end, to, name) {
+        if word.search(slice(clean, from, to), 0).is_some() || address.search(body, 0).is_some() || !(never_read_after(clean, opening, end, to, name) || unnamed_before_in_loops(clean, opening, from, &word) && set_before_read(clean, opening, end, to, name)) {
             continue;
         }
         if finditer(&word, body, 0, body.len()).len() > 1 {
@@ -944,6 +975,41 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
     unused
 }
 
+/// `unset_local`: where the name stands of the first local declared at the head of the body, whose declaration reads as
+/// `wanted` (`declared_as`'s spelling), that the body reads and nothing in it ever sets: no assignment, no step, no
+/// address taken. Such a read is a draft's name for a word it could not follow, often a local that only another path
+/// sets. Paths are not looked at: a local set anywhere is not lent.
+fn unset_local(clean: &[char], opening: usize, end: usize, wanted: &str) -> Option<(usize, usize)> {
+    let head = (opening + 1, body_head(clean, opening, end));
+    let declarations = slice(clean, head.0, head.1);
+    let body = slice(clean, opening, end);
+    let mut seen: Vec<&[char]> = vec![];
+    for m in finditer(&re(r"(?<![\w.>])[A-Za-z_]\w*"), clean, head.0, head.1) {
+        let (a, b) = (m[0]?, m[1]?);
+        let name = &clean[a..b];
+        if seen.contains(&name) {
+            continue;
+        }
+        seen.push(name);
+        if declared_type_text(declarations, name).and_then(|reads| reads_as(wanted, &reads)).is_none() {
+            continue;
+        }
+        let statement = &declarations[declarations[..a - head.0].iter().rposition(|&c| c == ';').map_or(0, |i| i + 1)..a - head.0];
+        if re(r"\b(?:static|extern)\b").search(statement, 0).is_some() {
+            continue;
+        }
+        let n: String = escape(name).iter().collect();
+        let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+        let set = super::rx(&[&cs(&format!(
+            r"(?<![\w.])(?<!->){n}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}(?!\w)|(?:[^&\w)\]\s]|\breturn)\s*&\s*\(?\s*{n}(?!\w)"
+        ))], 0);
+        if set.search(body, 0).is_none() && finditer(&word, body, 0, body.len()).len() > 1 {
+            return Some((a, b));
+        }
+    }
+    None
+}
+
 /// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
 /// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
 /// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
@@ -952,12 +1018,44 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
     if name.is_empty() || from > end || opening > from {
         return false;
     }
-    let rest = &clean[from..end];
-    if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
-        return false;
-    }
     // Inside a loop the next pass starts over at the body: it too must set the local before it reads it.
     if inside_loop(clean, opening, from) && !set_first_in_every_loop(clean, opening, from, name) {
+        return false;
+    }
+    set_before_read(clean, opening, end, from, name)
+}
+
+/// `spare_local` in a loop that has not set the local yet: whether no loop around `from` mentions `word` before it, in
+/// its header or its body. The next pass then reaches the site without having read the local, so what the site leaves in
+/// it is never seen there; the reads after the site are `set_before_read`'s.
+fn unnamed_before_in_loops(clean: &[char], opening: usize, from: usize, word: &Regex) -> bool {
+    let mut open: Vec<usize> = vec![];
+    for at in opening..from {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let looped = re(r"(?:\bdo\s*|\b(?:for|while)\s*\(.*\)\s*)$");
+    // the outermost loop's text up to the site holds the inner loops' too
+    for &brace in &open {
+        let start = clean[opening..brace].iter().rposition(|&c| c == '{' || c == '}').map_or(opening, |i| opening + i + 1);
+        let head = cs(clean[start..brace].iter().collect::<String>().trim_end());
+        if let Some(found) = looped.search(&head, 0) {
+            return word.search(&head[found[0].unwrap()..], 0).is_none() && word.search(&clean[brace..from], 0).is_none();
+        }
+    }
+    false
+}
+
+/// The straight-line half of `never_read_after`: what follows `from` sets `name` before it reads it.
+fn set_before_read(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    let rest = &clean[from..end];
+    if re_m(r"\bgoto\b|^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(rest, 0).is_some() {
         return false;
     }
     let n: String = escape(name).iter().collect();
@@ -1712,6 +1810,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             Place::Helpers => helper_spans(&part, name),
         };
         // `literals`: the pattern reads the literals themselves, as only the comments are blanked in `code_text`
+        // One site offered only match by match: no child holds two of its edits, so two of them may rewrite the same text
+        // around them (one unset read as each local it could have been).
+        let alternatives = rule.sites.len() == 1 && rule.all_family.is_empty() && rule.cross.is_none();
         let read: &[char] = if site.literals { &code_text } else { &part.clean };
         for mut hit in spans.iter().flat_map(|&(from, to)| finditer(pattern, read, from, to)) {
             let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
@@ -1736,6 +1837,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             if let Some((name, wanted)) = &site.spare_local {
                 let Some((a, b)) = spare_local(&part.clean, part.opening, part.end, (start, end), wanted) else { continue };
+                names.to_mut().insert(name.clone(), hit.len() / 2);
+                hit.extend([Some(a), Some(b)]);
+            }
+            if let Some((name, wanted)) = &site.unset_local {
+                let Some((a, b)) = unset_local(&part.clean, part.opening, part.end, wanted) else { continue };
                 names.to_mut().insert(name.clone(), hit.len() / 2);
                 hit.extend([Some(a), Some(b)]);
             }
@@ -2024,7 +2130,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 continue;
             }
             // a site whose replacement is the text already there is no change: `; a++, a++)` with its two steps swapped
-            if !site.present && out.as_slice() == &source[start..hit[1].unwrap()] {
+            // (unless `substitute` rewrites the body around it: looked at again there)
+            let unchanged = !site.present && out.as_slice() == &source[start..hit[1].unwrap()];
+            if unchanged && site.substitute.iter().all(|entry| matches!(entry.reach, Reach::Group(_))) {
                 continue;
             }
             if let Some(rows) = &site.row_table {
@@ -2053,7 +2161,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     }
                 }
             }
-            if refused || around.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
+            if refused || unchanged && around.is_empty() || !alternatives && around.iter().any(|r| taken.iter().any(|&(a, b)| r.0 < b && a < r.1)) {
                 continue;
             }
             if let Some((local, value)) = &site.inline_reads {
@@ -2089,7 +2197,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 followers.push((start, reads));
             }
             if !around.is_empty() {
-                taken.extend(around.iter().map(|r| (r.0, r.1)));
+                if !alternatives {
+                    taken.extend(around.iter().map(|r| (r.0, r.1)));
+                }
                 followers.push((start, around));
             }
             taken_by.push((start, number));
@@ -2386,6 +2496,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     present: false,
                     nearest: None,
                     spare_local: None,
+                    unset_local: None,
                     must_vanish: vec![],
                     inline_reads: None,
                     steady: false,

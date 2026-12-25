@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "uninitialized_float_from_other_arm",
+  "description": "A float local that nothing ever sets (`f32 x; .. fb * c + x`) is not a local of its own: the source read, in one arm, a local that only another arm sets, and the draft gave the read a name. Every read of it becomes each float local the function assigns, one child each, and its declaration goes. The symptom is stack rows only: the target loads the read from the frame word of the other arm's local (`lwc1 $f12, 0x84($sp)`), ours from a word of its own that also pushes the others down. Case: a 1636-instruction N64 texture tint switch, ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul: 19 -> 0, the third of three products set before the first arm's loop. Declaration order is left alone: with the products declared last the same step leaves the slots one word low.",
+  "families": [
+    "uninitialized_float_from_other_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 903,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>@IDENT@) = (?P<e>[^;=\\n]+);",
+      "unset_local": {
+        "as": "x",
+        "type": "f32|float"
+      },
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{k} = "
+          }
+        }
+      ],
+      "replace": "{l}{k} = {e};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<!f32 )(?<!float )(?<![\\w.>]){x}\\b",
+          "replace": "{k}"
+        }
+      ],
+      "drop_unused": [
+        "x"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "uninitialized_float_from_other_arm",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}

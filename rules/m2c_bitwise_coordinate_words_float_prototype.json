@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_bitwise_coordinate_words_float_prototype",
+  "description": "The three coordinates of a call m2c passes as words because the callee's matched C takes words, some as they stand and some through M2C_BITWISE, `f(p, x, y, M2C_BITWISE(s32, (z + 1.0f)));` and `f(p, M2C_BITWISE(s32, (x + 3.0f)), y, M2C_BITWISE(s32, z));`: the prototype's three become `f32` and every call passes the floats themselves. m2c_bitwise_float_call_arguments retypes only the last parameters that are casts in all calls. Taken when one call passes the first and the last of the three through the cast; the middle one is never computed. The words must be floats already (a matrix's elements: m2c_unset_words_inside_float_matrix first). Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change (and two hand-written tests): 12821 -> 8950.",
+  "families": [
+    "m2c_bitwise_coordinate_words_float_prototype"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>(?:[^;{}\\n(),]|@PARENS@)+), M2C_BITWISE\\(s32, (?P<x>(?:[^;{}\\n(),]|@PARENS@)+)\\), (?P<y>(?:[^;{}\\n(),]|@PARENS@)+), M2C_BITWISE\\(s32, (?P<z>(?:[^;{}\\n(),]|@PARENS@)+)\\)\\);",
+      "required": true,
+      "replace": "{l}{f}({a}, {x}, {y}, {z});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<n>\\b@SAME:f@\\([^;()]*?), (?:s32|u32), (?:s32|u32), (?:s32|u32)(?=\\);)",
+      "required": true,
+      "replace": "{n}, f32, f32, f32"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:f@\\((?P<a>(?:[^;{}\\n(),]|@PARENS@)+), (?P<x>(?!M2C_BITWISE)(?:[^;{}\\n(),]|@PARENS@)+), (?P<y>(?:[^;{}\\n(),]|@PARENS@)+), M2C_BITWISE\\(s32, (?P<z>(?:[^;{}\\n(),]|@PARENS@)+)\\)\\);",
+      "replace": "{l}{same:f}({a}, {x}, {y}, {z});"
+    }
+  ],
+  "children": {
+    "all": "m2c_bitwise_coordinate_words_float_prototype"
+  }
+}

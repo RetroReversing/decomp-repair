@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_converted_member_after_float_members",
+  "description": "Two or three members of one record read into locals at a function's start, the one that is converted from a word listed first: `a = (f32) M2C_FIELD(p, s32 *, 0x4C); b = M2C_FIELD(p, f32 *, 0x40); c = M2C_FIELD(p, f32 *, 0x48);`. The scheduler starts the long conversion first, but the float temporaries are numbered in the source's order: where the target gives `$ft0` to a plain load and `$ft2` or later to the word, the conversion was written last. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 35.",
+  "families": [
+    "m2c_converted_member_after_float_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<v>[ \\t]*(?P<a>@IDENT@) = \\(f32\\) M2C_FIELD\\((?P<p>@IDENT@|\\([^;\\n]*?\\)), s32 \\*, 0x[0-9A-F]+\\);\\n)(?P<r>[ \\t]*@IDENT@ = (?:M2C_FIELD\\((?P=p), f32 \\*, (?P<k>0x[0-9A-F]+)\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) (?P=p) \\+ (?P<k2>0x[0-9A-F]+)\\)\\)->v);\\n(?:[ \\t]*@IDENT@ = (?:M2C_FIELD\\((?P=p), f32 \\*, 0x[0-9A-F]+\\)|\\(\\(F32Member \\*\\) \\(\\(u8 \\*\\) (?P=p) \\+ 0x[0-9A-F]+\\)\\)->v);\\n)?)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$\\w+, (?P<w>\\$ft[1-5])\\n[\\s\\S]*?^cvt\\.s\\.w \\$\\w+, (?P=w)\\n[\\s\\S]*?^lwc1 \\$ft0, 0x\\w+\\("
+        }
+      ],
+      "replace": "{r}{v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_converted_member_after_float_members"
+  }
+}

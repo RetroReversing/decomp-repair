@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tested_element_spare_pointer",
+  "description": "A pointer read from a record, tested and passed on in one condition, `if (w->a[i] != 0 && f(p, w->a[i], &x)) {`, read once into a pointer local the function has and no longer needs there: `obj = (void *) w->a[i]; if (obj != 0 && f(p, obj, &x)) {`. The reads after the condition stay reads of memory, as the target has them. The symptom is the element in the register the shared local has elsewhere (`$a2`), in the draft in one of its own. Case: a 1351-instruction N64 HUD marker drawer, ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul: 435 -> 30 for the one loop, 30 being what the hand-written C it was undone from scores; the same edit on two other loops there costs 210 each, so each site is offered alone as well as all together.",
+  "families": [
+    "tested_element_spare_pointer",
+    "tested_element_spare_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 906,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<p>&?@IDENT@(?:->|\\.|\\[)[^;{}()\\n,&|=]*?) != (?P<z>NULL|0) && (?P<r>[^;{}\\n]*(?P=p)[^;{}\\n]*)\\) \\{",
+      "spare_local": {
+        "as": "n",
+        "type": "void \\*"
+      },
+      "replace": "{l}{n} = (void *) {p};\n{l}if ({n} != {z} && {r}) {",
+      "substitute": [
+        {
+          "group": "r",
+          "match": "(?<![\\w.>]){p}(?!\\w|\\[|\\.|->)",
+          "replace": "{n}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "tested_element_spare_pointer",
+    "each": {
+      "family": "tested_element_spare_pointer_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

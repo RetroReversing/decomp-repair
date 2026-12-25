@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_picked_argument_call_result_in_arms",
+  "description": "`if (c) { a = g(1); k = 2; } else { a = g(3); k = 4; } if (f(a, g(k), 1, 1) == 0)` with the second call made in each arm too: `k = g(2);` and `k = g(4);`, then `f(a, k, 1, 1)`. GCC's jump pass shares the arms' equal `bl g; adds r1, r0, #0`, so the target looks as if only the argument were picked, but its copies come right after the call and before the constant arguments (`adds r1, r0, #0; adds r0, r4, #0; movs r2, #1; movs r3, #1`), where the nested call loads a constant first. m2c drafts the nested form. The picked local must be an integer that nothing after the call reads. Case: a GBA delete-or-copy menu, 232 instructions (gcc-3.0-gba -O2 -mthumb -mthumb-interwork): 4025 -> 3615, then thumb_flag_mask_local_before_filling_call 390.",
+  "families": ["thumb_picked_argument_call_result_in_arms"],
+  "archs": ["arm"],
+  "order": 70,
+  "gate": [{"asm_has": ["bl"]}],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<k>@IDENT@) = (?P<a>\\w+);(?P<mid>\\s*\\}\\s*else\\s*\\{[^{}]*?^[ \\t]*)(?P=k) = (?P<b>\\w+);(?P<end>\\s*\\}\\s*(?:if \\()?(?:@IDENT@ = )?@IDENT@\\([^;(){}]*, )(?P<g>@IDENT@)\\((?P=k)\\)(?P<rest>[,)])(?![^\\0]*\\b(?P=k)\\b)",
+      "where": [
+        {"declared_type": {"group": "k", "kind": "integer"}},
+        {"group_lacks": {"group": "mid", "word": "{k}"}},
+        {"asm_matches": "^\\s*bl \\S+\\n\\s*adds r1, r0, #(?:0x)?0+\\n\\s*adds r0, r\\d, #(?:0x)?0+\\n\\s*movs r2, #\\w+$"}
+      ],
+      "replace": "{i}{k} = {g}({a});{mid}{k} = {g}({b});{end}{k}{rest}"
+    }
+  ],
+  "children": {"all": "thumb_picked_argument_call_result_in_arms"}
+}

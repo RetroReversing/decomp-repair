@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_parallel_arrays_append_subscripts",
+  "description": "One element appended to three parallel arrays through a shared byte offset, `t = n * 4; *(p + t) = x; n += 1; *(q + t) = y; *(r + t) = z;`, written `p[n] = x; q[n] = y; r[n] = z; n++;`. m2c's `*(p + t)` on a typed pointer scales the offset once more, and the counter's step stands between the stores only because IDO scheduled it there. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 7219 -> 6912 and 5945 -> 5845.",
+  "families": [
+    "m2c_parallel_arrays_append_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) \\* 4;\\n(?P<g>(?:[ \\t]*if \\([^;{}\\n]+\\) \\{\\n)?)(?P<l1>[ \\t]*)\\*\\((?P<p>@IDENT@) \\+ (?P=t)\\) = (?P<x1>[^;\\n]+);\\n[ \\t]*(?P=n) \\+= 1;\\n(?P<l2>[ \\t]*)\\*\\((?P<q>@IDENT@) \\+ (?P=t)\\) = (?P<x2>[^;\\n]+);\\n(?P<l3>[ \\t]*)\\*\\((?P<r>@IDENT@) \\+ (?P=t)\\) = (?P<x3>[^;\\n]+);\\n",
+      "replace": "{g}{l1}{p}[{n}] = {x1};\n{l1}{q}[{n}] = {x2};\n{l1}{r}[{n}] = {x3};\n{l1}{n}++;\n",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:f32|s32|u32|\\w+ \\*) \\*"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_parallel_arrays_append_subscripts"
+  }
+}

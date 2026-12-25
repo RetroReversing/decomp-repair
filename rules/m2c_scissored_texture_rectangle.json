@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_scissored_texture_rectangle",
+  "description": "m2c's expansion of the SDK's gSPScisTextureRectangle written as the macro: a texture rectangle packet whose four corners go through `if (t > 0) { v = t; } else { v = 0; }`, then an 0xB4 word whose S and T are corrected by `(corner * step) >> 7` when the corner is negative, then an 0xB3 word with the two steps. The macro is defined before the function when the file does not have it. The right corner is `(x + K) * 4` in the draft and becomes the parameter's own step `x += K;` before the packet (written inside the macro's argument, IDO keeps x in the frame instead of its register). Only the form with a negated dtdy, where m2c reads the sign test of the top corner as `& 0x20000000`, is taken. Case: a 279-instruction N64 drawer of one clipped screen rectangle (ido-5.3 -O2 -mips2 -G 0), m2c's untouched draft 10511 -> 4477 in this one child.",
+  "families": [
+    "m2c_scissored_texture_rectangle"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<c>\\w+);\\s*(?P<xh>\\w+) = \\((?P<xv>\\w+) \\+ (?P<xk>\\w+)\\) \\* 4;\\s*(?P<step>(?:\\w+ [-+]= \\w+;)?)\\s*(?P=c) = (?P=p) \\+ 8;\\s*if \\((?P=xh) > 0\\) \\{\\s*(?P<a>\\w+) = (?P=xh);\\s*\\} else \\{\\s*(?P=a) = 0;\\s*\\}\\s*(?P<yh>\\w+) = (?P<yhe>[^;=\\n]+) \\* 4;\\s*if \\((?P=yh) > 0\\) \\{\\s*(?P<b>\\w+) = (?P=yh);\\s*\\} else \\{\\s*(?P=b) = 0;\\s*\\}\\s*M2C_FIELD\\((?P=p), [su]32 \\*, 0\\) = \\([su]32\\) \\(\\((?P=b) & 0xFFF\\) \\| 0xE4000000 \\| \\(\\((?P=a) & 0xFFF\\) << 0xC\\)\\);\\s*(?P<xl>\\w+) = (?P<xle>[^;=\\n]+) \\* 4;\\s*if \\((?P=xl) > 0\\) \\{\\s*(?P<a2>\\w+) = (?P=xl);\\s*\\} else \\{\\s*(?P=a2) = 0;\\s*\\}\\s*(?P<d>\\w+) = (?P<yle>[^;=\\n]+);\\s*(?P<yl>\\w+) = (?P=d) \\* 4;\\s*if \\((?P=yl) > 0\\) \\{\\s*(?P<b2>\\w+) = (?P=yl);\\s*\\} else \\{\\s*(?P=b2) = 0;\\s*\\}\\s*M2C_FIELD\\((?P=p), [su]32 \\*, 4\\) = \\([su]32\\) \\(\\((?P=b2) & 0xFFF\\) \\| 0x0(?P<tile>[1-7])000000 \\| \\(\\((?P=a2) & 0xFFF\\) << 0xC\\)\\);\\s*(?P<q>\\w+) = (?P=c);\\s*(?P<o>\\w+) = 0;\\s*(?P=c) = (?P=q) \\+ 8;\\s*M2C_FIELD\\((?P=q), [su]32 \\*, 0\\) = 0xB4000000;\\s*if \\((?P=xl) < 0\\) \\{\\s*if \\((?P<dx>\\w+) < 0\\) \\{@BODY@\\} else \\{@BODY@\\}\\s*\\}\\s*(?P<vy>\\w+) = 0;\\s*if \\((?P=d) & 0x20000000\\) \\{\\s*(?P<n>\\w+) = -(?P<dy>\\w+);@BODY@\\} else \\{\\s*(?P=n) = -(?P=dy);\\s*\\}\\s*M2C_FIELD\\((?P=q), [su]32 \\*, 4\\) = \\([su]32\\) \\(\\(\\((?P<t>\\w+) - (?P=vy)\\) & 0xFFFF\\) \\| \\(\\((?P<s>\\w+) - (?P=o)\\) << 0x10\\)\\);\\s*(?P<r>\\w+) = (?P=c);\\s*(?P=c) = (?P=r) \\+ 8;\\s*M2C_FIELD\\((?P=r), [su]32 \\*, 0\\) = 0xB3000000;\\s*M2C_FIELD\\((?P=r), [su]32 \\*, 4\\) = \\([su]32\\) \\(\\((?P=dx) << 0x10\\) \\| \\((?P=n) & 0xFFFF\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0xE4000000 >> 16\\)$"
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0xB4000000 >> 16\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$(?P<w>\\w+), \\$\\w+, 18\\nsra \\$\\w+, \\$(?P=w), 16$"
+        }
+      ],
+      "replace": "{lead}{xv} += {xk};\n{lead}{step}\n{lead}gSPScisTextureRectangle((*(GfxWords **) &{c})++, {xle} << 2, ({yle}) << 2, {xv} << 2, {yhe} << 2, {tile}, {s}, {t}, {dx}, -{dy});",
+      "drop_unused": [
+        "p",
+        "xh",
+        "a",
+        "yh",
+        "b",
+        "xl",
+        "a2",
+        "d",
+        "yl",
+        "b2",
+        "q",
+        "o",
+        "vy",
+        "n",
+        "r"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*#define gSPScisTextureRectangle\\(",
+    "text": "typedef struct { u32 w0; u32 w1; } GfxWords;\n#define TR_MAX(a, b) (((a) > (b)) ? (a) : (b))\n#define TR_MIN(a, b) (((a) < (b)) ? (a) : (b))\n#define TR_SHIFTL(v, s, w) ((u32) (((u32) (v) & ((0x01 << (w)) - 1)) << (s)))\n#define TR_IMMP1(pkt, c, p0) { GfxWords *_g = (GfxWords *) (pkt); _g->w0 = TR_SHIFTL((c), 24, 8); _g->w1 = (u32) (p0); }\n#define TR_CLIP(p, d) (((s16) (d) < 0) ? (TR_MAX((((s16) (p) * (s16) (d)) >> 7), 0)) : (TR_MIN((((s16) (p) * (s16) (d)) >> 7), 0)))\n#define gSPScisTextureRectangle(pkt, xl, yl, xh, yh, tile, s, t, dsdx, dtdy) { \\\n    GfxWords *_g = (GfxWords *) (pkt); \\\n    _g->w0 = (TR_SHIFTL(0xE4, 24, 8) | TR_SHIFTL(TR_MAX((s16) (xh), 0), 12, 12) | TR_SHIFTL(TR_MAX((s16) (yh), 0), 0, 12)); \\\n    _g->w1 = (TR_SHIFTL((tile), 24, 3) | TR_SHIFTL(TR_MAX((s16) (xl), 0), 12, 12) | TR_SHIFTL(TR_MAX((s16) (yl), 0), 0, 12)); \\\n    TR_IMMP1(pkt, 0xB4, (TR_SHIFTL(((s) - (((s16) (xl) < 0) ? TR_CLIP(xl, dsdx) : 0)), 16, 16) | TR_SHIFTL(((t) - (((yl) < 0) ? TR_CLIP(yl, dtdy) : 0)), 0, 16))); \\\n    TR_IMMP1(pkt, 0xB3, (TR_SHIFTL((dsdx), 16, 16) | TR_SHIFTL((dtdy), 0, 16))); }\n"
+  },
+  "children": {
+    "all": "m2c_scissored_texture_rectangle"
+  }
+}

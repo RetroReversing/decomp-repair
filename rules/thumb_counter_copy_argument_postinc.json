@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_counter_copy_argument_postinc",
+  "description": "A local counter copied for a call and stepped before it (`t = n; n += 1; i += 1; f(.., t);`, m2c's names for a call argument's register), written as the source had it: `f(.., n++); i += 1;`, the copy gone and the other counter's step behind the call. Thumb has no three-address step of a high register, so the target copies the old value to the argument register itself (`mov r3, r9; add r9, r2`), where the draft's copy lives in a register of its own. Taken only when the call's other arguments read neither counter and nothing else names the copy. Case: a 140-instruction GBA screen drawer (GCC 3.0, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi), 823 -> 73 alone once its callees are void.",
+  "families": [
+    "thumb_counter_copy_argument_postinc"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@);\\n[ \\t]*(?P=n)(?: \\+= 1|\\+\\+);\\n(?P<step>(?:[ \\t]*(?P<i>@IDENT@)(?: \\+= 1|\\+\\+);\\n)?)[ \\t]*(?P<f>@IDENT@)\\((?P<a>(?:(?!\\b(?:(?P=t)|(?P=n))\\b)[^;{}\\n])*?)\\b(?P=t)\\b(?P<b>(?:(?!\\b(?:(?P=t)|(?P=n))\\b)[^;{}\\n])*)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{i}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{f}({a}{n}++{b});\n{step}"
+    }
+  ],
+  "children": {
+    "all": "thumb_counter_copy_argument_postinc"
+  }
+}

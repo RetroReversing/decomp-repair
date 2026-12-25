@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_counter_fills_frame_hole",
+  "description": "IDO -O2, only stack rows left: a hole of one halfword between two halfword homes (`s16 spE4; s16 spE0;`), or below the last one, where the draft declares a halfword counter that lives in a register elsewhere. IDO gives such a local a home too, in declaration order, so the counter is declared in the hole. One counter a child; ido_sp_declaration_order first. On five other stored drafts of the game two scores improve and one stays; two do not compile either way. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step with ido_sp_declaration_order, m2c_saved_local_takes_home_type and m2c_frame_top_matrix_declared_first 58 -> 0, twice.",
+  "families": [
+    "m2c_halfword_counter_fills_frame_hole"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 112,
+  "sites": [
+    {
+      "match": "^(?P<q>[ \\t]*s16 (?P<v>var_\\w+);\\n)(?P<mid>[^{}()=]*?)^(?P<p>[ \\t]*s16 sp(?P<h>[0-9A-F]+)(?:4(?=;\\n[ \\t]*s16 sp(?P=h)0;)|8(?=;\\n[ \\t]*s16 sp(?P=h)4;)|C(?=;\\n[ \\t]*s16 sp(?P=h)8;));\\n)",
+      "replace": "{mid}{p}{q}"
+    },
+    {
+      "match": "^(?P<p>[ \\t]*s16 sp(?P<h>[0-9A-F]+)(?:4(?=;\\n[ \\t]*s16 sp(?P=h)0;)|8(?=;\\n[ \\t]*s16 sp(?P=h)4;)|C(?=;\\n[ \\t]*s16 sp(?P=h)8;));\\n)(?P<mid>[^{}()=]*?)^(?P<q>[ \\t]*s16 (?P<v>var_\\w+);\\n)",
+      "replace": "{p}{q}{mid}"
+    },
+    {
+      "match": "^(?P<q>[ \\t]*s16 (?P<v>var_\\w+);\\n)(?P<mid>[^{}()=]*?)^(?P<p>[ \\t]*s16 sp[0-9A-F]*[26AE];\\n)(?![ \\t]*s16 )",
+      "replace": "{mid}{p}{q}"
+    },
+    {
+      "match": "^(?P<p>[ \\t]*s16 sp[0-9A-F]*[26AE];\\n)(?![ \\t]*s16 )(?P<mid>[^{}()=]*?)^(?P<q>[ \\t]*s16 (?P<v>var_\\w+);\\n)",
+      "replace": "{p}{q}{mid}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_halfword_counter_fills_frame_hole",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

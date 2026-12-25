@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_call_missing_frame_matrix_argument",
+  "description": "A second argument m2c drops because the callee's matched C takes one: the target makes a frame matrix's address in $a1 for the call, `addiu $a1, $sp, 0x98; jal f; addiu $a0, $a0, 0x10`, and the draft has `f(p + 0x10);`. The matrix is passed and the prototype takes it. The highest declared `f32 spXX[16]` only. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change (and two hand-written tests): 2068 -> 1969.",
+  "families": [
+    "m2c_call_missing_frame_matrix_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<k>[0-9A-F]+)\\[16\\];",
+      "present": true,
+      "required": true,
+      "replace": "{l}f32 sp{k}[16];"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\([^,;()]+)(?=\\);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$sp, 0x{same:k}\\njal {f}$"
+        }
+      ],
+      "replace": "{h}, f32 *"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:f@\\((?P<a>(?:[^;{}\\n(),]|@PARENS@)+)\\);",
+      "required": true,
+      "replace": "{l}{same:f}({a}, sp{same:k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_missing_frame_matrix_argument"
+  }
+}

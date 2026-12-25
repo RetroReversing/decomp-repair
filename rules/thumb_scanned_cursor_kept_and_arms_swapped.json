@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_scanned_cursor_kept_and_arms_swapped",
+  "description": "A cursor read once through a fixed offset, `p = BUF; p += H; .. *p ..; p += K;`, then `if (E != -1) { q = p; for (..) { .. } w = q; .. } else { .. }`, where the loop walks a copy q. The target keeps `ldrh r3, [r0]; adds r0, #4` on p's own register while ours reads `[r5, #H]` off the buffer's: GCC's cse makes p stand for its value only when p's last use lies past the block it is working through. So p gets the walked cursor back (`p = q; w = p;`) and the arms change places (`if (E == -1) { .. } else { .. }`), in one child: alone the read stays folded, 1970 and 1935 (GCC 3.0 -O2 -mthumb: 1970 -> 0 together).",
+  "families": [
+    "thumb_scanned_cursor_kept_and_arms_swapped"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<e>[^;{}()&|=!]+?)\\s*!=\\s*(?P<k>-1)\\s*\\)\\s*\\{[ \\t]*\\n(?P<copy>[ \\t]*(?P<q>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\s*;[ \\t]*\\n)(?P<loop>[ \\t]*(?:for|while)\\s*\\([^{}]*\\)\\s*\\{@BODY@\\}[ \\t]*\\n)(?P<l2>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*(?P=q)\\s*;(?P<rest>@BODY@)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<other>@BODY@)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q",
+              "w"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "loop",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{p}\\s*\\+=[^;]+;"
+          }
+        }
+      ],
+      "replace": "{lead}if ({e} == {k}) {\n{other}} else {\n{copy}{loop}{l2}{p} = {q};\n{l2}{w} = {p};{rest}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_scanned_cursor_kept_and_arms_swapped"
+  }
+}

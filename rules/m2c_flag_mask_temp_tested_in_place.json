@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_mask_temp_tested_in_place",
+  "description": "A flag m2c masks into a temporary, perhaps with a second name for its spill slot, and only tests: `t = f & 2; sp20 = t; .. if (t != 0) .. if (sp20 != 0)`, written as the test at each place, `if (f & 2)`. IDO -O2 shares the mask and spills it to a word of its own below the declared locals; a declared local puts it among them and takes a register earlier. Only where the flag word is a local that nothing sets again and every use is such a test. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 88; 4881 -> 4893 in another draft of the game.",
+  "families": [
+    "m2c_flag_mask_temp_tested_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>(?:temp_|sp)\\w+) = (?P<f>(?:temp_|var_|sp)\\w+) & (?P<k>0x[0-9A-F]+|\\d+);\\n(?:[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n)(?![\\s\\S]*\\b(?P=f) [-+|&^]?= )",
+      "replace": "",
+      "must_vanish": [
+        "t",
+        "s"
+      ],
+      "drop_unused": [
+        "t",
+        "s"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b(?:{t}|{s}) != 0(?=\\))",
+          "replace": "{f} & {k}"
+        },
+        {
+          "region": "after",
+          "match": "\\b(?:{t}|{s}) == 0(?=\\))",
+          "replace": "!({f} & {k})",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>(?:temp_|sp)\\w+) = (?P<f>(?:temp_|var_|sp)\\w+) & (?P<k>0x[0-9A-F]+|\\d+);\\n(?![ \\t]*sp\\w+ = (?P=t);)(?![\\s\\S]*\\b(?P=f) [-+|&^]?= )",
+      "replace": "",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t} != 0(?=\\))",
+          "replace": "{f} & {k}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{t} == 0(?=\\))",
+          "replace": "!({f} & {k})",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_mask_temp_tested_in_place"
+  }
+}

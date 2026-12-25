@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_float_call_result_scaled_in_place",
+  "description": "A call's float result that m2c gives one name for `$fv0` and another for the register it is moved to before a test, `t = f(..); [S;] v = t; if (c) { v = t * E; }`: one local, scaled in place, `v = f(..); [S;] if (c) { v *= E; }`. IDO -O2 makes the `mov.s` itself, and the second name takes a frame home. Case: a 322-instruction N64 sound-emitter update (volume, pan and pitch from a listener's distance; exact under ido-5.3 and ido-7.1 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 13536 -> 0 with its siblings of the same pull request; without it the chain ends at 93.",
+  "families": [
+    "m2c_float_call_result_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>\\w+\\([^;\\n]*\\));\\n(?P<s>(?:(?![^\\n]*\\b(?P=t)\\b)[ \\t]*[^;{}\\n]+;\\n)?(?:(?![^\\n]*\\b(?P=t)\\b)[ \\t]*[^;{}\\n]+;\\n)?)[ \\t]*(?P<v>var_\\w+) = (?P=t);\\n(?P<i>[ \\t]*if \\([^;{}\\n]*\\) \\{\\n[ \\t]*)(?P=v) = (?P=t) \\* (?P<e>[^;\\n]+);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "i",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {f};\n{s}{i}{v} *= {e};",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_call_result_scaled_in_place"
+  }
+}

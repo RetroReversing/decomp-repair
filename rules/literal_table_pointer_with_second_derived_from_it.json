@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "literal_table_pointer_with_second_derived_from_it",
+  "description": "A pointer set once, late, to a literal work-RAM address, while the body reads a higher address through a cast literal: both declared at the top, the second derived from the first (`u32 *t = (u32 *)A; u32 *t_next = t + N;`). update_equiv_regs moves a constant pointer that is set and used once down to its use; with another pointer derived from it the set stays where it is, gets no hard register, and reload makes the constant again where it is read. A GBA loader of 218 instructions: 205 -> 0 (GCC 3.0 -O2 -mthumb).",
+  "families": [
+    "literal_table_pointer_with_second_derived_from_it"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>u32|s32)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;(?=[\\s\\S]*?^[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<a>0x0[23][0-9A-Fa-f]{6})\\b[ \\t]*;)(?![\\s\\S]*\\b(?P=p)[ \\t]*=(?!=)[\\s\\S]*\\b(?P=p)[ \\t]*=(?!=))(?![\\s\\S]*(?:&[ \\t]*(?P=p)\\b|\\b(?P=p)[ \\t]*(?:\\+\\+|--|[-+]=)|(?:\\+\\+|--)[ \\t]*(?P=p)\\b|\\b(?P=p)_next\\b))(?=[\\s\\S]*?\\([ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<b>0x0[23][0-9A-Fa-f]{6})\\b[ \\t]*\\))",
+      "where": [
+        {
+          "number_holds": "(b - a) / 4 > 0 && b - a <= 0x4000"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{p}[ \\t]*=[ \\t]*\\([ \\t]*{t}[ \\t]*\\*[ \\t]*\\)[ \\t]*{a}[ \\t]*;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "\\([ \\t]*\\([ \\t]*{t}[ \\t]*\\*[ \\t]*\\)[ \\t]*{b}[ \\t]*\\)",
+          "replace": "{p}_next"
+        },
+        {
+          "region": "after",
+          "match": "\\([ \\t]*{t}[ \\t]*\\*[ \\t]*\\)[ \\t]*{b}\\b",
+          "replace": "{p}_next",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{t} *{p} = ({t} *){a};\n{lead}{t} *{p}_next = {p} + 0x{=(b - a) / 4:X};"
+    }
+  ],
+  "children": {
+    "all": "literal_table_pointer_with_second_derived_from_it"
+  }
+}

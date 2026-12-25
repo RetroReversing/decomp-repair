@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "cpp_embedded_vtable_call_own_class",
+  "description": "A virtual method with one argument called on an object embedded at K of its record, `t = M2C_FIELD(o, M2C_UNK **, W); M2C_FIELD(t, M2C_UNK (**)(void *, T), N + 4)(M2C_FIELD(t, s16 *, N) + o + K, x);`, as the C++ call it was, `((__Virtual_V *) (o + K))->vN(x);`, on a class of its own whose table pointer stands at V = W - K. The methods take a T: cpp_vtable_slot_calls_as_virtual, which writes a file's other calls, declares them `(...)`, where a float would go as a double, and its class has the pointer at one offset. A float zero m2c drafts as the word 0 gets its type from vtable_unprototyped_float_zero_arg first. The delta comes first in the sum of the object's address, as the target has it (`addu $a0, $t2, $s0; addiu $a0, $a0, 0x1B00`). For NCC profiles only. Case: a 545-instruction N64 select-screen update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft on the way to 0 with the other rules of this change.",
+  "families": [
+    "cpp_embedded_vtable_call_own_class"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<w>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?:void|u8) \\*, (?P<ty>f32|s32|M2C_UNK|f32 \\*|M2C_UNK \\*)\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+), (?P<x>(?:[^;{}\\n(),]|@PARENS@)+)\\);",
+      "required": true,
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320 && hex(w) > hex(k)"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\((?P<r>\\$\\w+)\\)$"
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$a0, 0x{k}$"
+        }
+      ],
+      "replace": "{lead}((__Virtual_{=hex(w) - hex(k):x} *) ({o} + 0x{k}))->v{n}({x});",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "required": true,
+      "replace": "struct __Virtual_{=hex({same:w}) - hex({same:k}):x} {\n    u8 pad[{=hex({same:w}) - hex({same:k}):x}];\n    virtual void v8({same:ty}); virtual void v10({same:ty}); virtual void v18({same:ty}); virtual void v20({same:ty}); virtual void v28({same:ty});\n    virtual void v30({same:ty}); virtual void v38({same:ty}); virtual void v40({same:ty}); virtual void v48({same:ty}); virtual void v50({same:ty});\n    virtual void v58({same:ty}); virtual void v60({same:ty}); virtual void v68({same:ty}); virtual void v70({same:ty}); virtual void v78({same:ty});\n    virtual void v80({same:ty}); virtual void v88({same:ty}); virtual void v90({same:ty}); virtual void v98({same:ty}); virtual void vA0({same:ty});\n    virtual void vA8({same:ty}); virtual void vB0({same:ty}); virtual void vB8({same:ty}); virtual void vC0({same:ty}); virtual void vC8({same:ty});\n    virtual void vD0({same:ty}); virtual void vD8({same:ty}); virtual void vE0({same:ty}); virtual void vE8({same:ty}); virtual void vF0({same:ty});\n    virtual void vF8({same:ty}); virtual void v100({same:ty}); virtual void v108({same:ty}); virtual void v110({same:ty}); virtual void v118({same:ty});\n    virtual void v120({same:ty}); virtual void v128({same:ty}); virtual void v130({same:ty}); virtual void v138({same:ty}); virtual void v140({same:ty});\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "cpp_embedded_vtable_call_own_class"
+  }
+}

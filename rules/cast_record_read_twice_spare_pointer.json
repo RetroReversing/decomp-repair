@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "cast_record_read_twice_spare_pointer",
+  "description": "A call through a method table that reads the table's pointer twice, `((VTab *) p->vt)->fn(((VTab *) p->vt)->adj + (u8 *) p, m);`, with the pointer put first in a pointer local the function has and no longer needs there: `obj = p->vt; ((VTab *) obj)->fn(((VTab *) obj)->adj + (u8 *) p, m);`. Both reads were one load already; the local decides its register (`$a2` in the target). Case: a 1351-instruction N64 HUD marker drawer, ido-7.1 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul: 45 -> 30, 30 being what the hand-written C it was undone from scores.",
+  "families": [
+    "cast_record_read_twice_spare_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 907,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>\\(\\((?P<t>@IDENT@) \\*\\) ?(?P<p>&?@IDENT@(?:->|\\.|\\[)[^;{}()\\n,&|=]*?)\\)->@IDENT@\\([^;{}\\n]*\\((?P=t) \\*\\) ?(?P=p)\\)->[^;{}\\n]*;)",
+      "spare_local": {
+        "as": "n",
+        "type": "void \\*"
+      },
+      "replace": "{l}{n} = {p};\n{l}{s}",
+      "substitute": [
+        {
+          "group": "s",
+          "match": "\\* ?\\) ?{p}\\)",
+          "replace": "*) {n})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "cast_record_read_twice_spare_pointer"
+  }
+}

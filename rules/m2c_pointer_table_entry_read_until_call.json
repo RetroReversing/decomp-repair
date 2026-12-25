@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_table_entry_read_until_call",
+  "description": "A pointer table's entry held in a local, `p = M2C_FIELD(t, void ***, K)[i];`, with its fields read before a call and again after it, where the target loads the entry in one register and copies it to another (`lw $v0, 0($t8); .. or $a2, $v0, $zero`): the source read the table entry in full at each use before the call and the local only after it. The reads up to and in the test that guards the call are written out; the assembly guard asks for the copy. m2c_pointer_table_sum_subscript makes the subscript this rule reads. Case: a 279-instruction N64 drawer of one clipped screen rectangle (ido-5.3 -O2 -mips2 -G 0), 1399 -> 26 after the size locals, 1629 -> 186 before them.",
+  "families": [
+    "m2c_pointer_table_entry_read_until_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<e>M2C_FIELD\\((?P<g>@IDENT@), void \\*\\*\\*, \\w+\\)\\[(?P<i>@IDENT@)\\]);\\n(?P<run>(?:(?!\\b(?:(?P=i)|(?P=g)|(?P=p)) = )[^{}])*\\bif \\([^{}\\n]*\\) \\{\\n)(?=[^{}]*?^[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n[\\s\\S]*?\\bM2C_FIELD\\((?P=p),)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$(?P<r>v0|v1|a0|a1), 0x0\\(\\$\\w+\\)\\n[\\s\\S]{0,140}?^or \\$\\w+, \\$(?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{p} = {e};\n{run}",
+      "substitute": [
+        {
+          "group": "run",
+          "match": "\\bM2C_FIELD\\({p},",
+          "replace": "M2C_FIELD({e},"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_table_entry_read_until_call"
+  }
+}

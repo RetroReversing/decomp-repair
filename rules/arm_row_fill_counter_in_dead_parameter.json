@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "arm_row_fill_counter_in_dead_parameter",
+  "description": "A row fill's inner loop counted by a local, `n = width; while (n != 0) { *p++ = v; n--; }` with the row pointer stepped after it, where the second parameter was read only for the start address: the parameter is the counter and the row step stands before the inner loop. The step fills the pointer copy's slot (`mov r2, r0; subs r1, r3, #0; add r0, r2, #0xf0; beq`) and the counter's register is the parameter's (`r1`), so the address before it is built in another. The same stores in the same order. gcc-3.0-gba -O2 -mthumb-interwork -mcpu=arm7tdmi, a 22-instruction ARM rectangle fill: 430 -> 0; the step alone 40.",
+  "families": [
+    "arm_row_fill_counter_in_dead_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)while \\((?P<rows>@IDENT@)(?P<rt> != 0)?\\) \\{[ \\t]*\\n(?P<i>[ \\t]*)(?P<pt>(?:s16|u16) \\*)?(?P<p>@IDENT@) = (?P<row>@IDENT@);[ \\t]*\\n[ \\t]*(?P<nt>(?:s32|u32|int) )?(?P<n>@IDENT@) = (?P<w>[^;\\n]+);\\s*\\n[ \\t]*while \\((?P=n)(?: != 0)?\\) \\{\\s*\\*(?P=p)\\+\\+ = (?P<v>@IDENT@);\\s*(?P=n)--;\\s*\\}\\s*(?P=row) \\+= (?P<k>\\w+(?: / 2)?);\\s*(?P=rows)--;\\s*\\}(?![\\s\\S]*\\b@PARAM1@\\b)",
+      "where": [
+        {
+          "asm_matches": "^mov (?P<c>r\\d+), r0\\nsubs r1, r\\d+, #0\\nadd r0, (?P=c), "
+        }
+      ],
+      "replace": "{lead}while ({rows}{rt}) {\n{i}{pt}{p} = {row};\n\n{i}@PARAM1@ = {w};\n{i}{row} += {k};\n{i}while (@PARAM1@ != 0) {\n{i}    *{p}++ = {v};\n{i}    @PARAM1@--;\n{i}}\n{i}{rows}--;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_row_fill_counter_in_dead_parameter",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_member_tested_then_set_from_call_reread",
+  "description": "A member m2c keeps in a local through a test, a refill from a call and a second test, `if (c || (v = M, (v == 0))) { t = f(x); v = t; M = t; } if (v == 0) {`, written on the member itself: `if (c || (M == 0)) { M = f(x); } if (M == 0) {`. The compiler keeps the value in a register, and the two locals' frame words go. Case: a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 80 -> 35 in the chain from m2c's draft to 0.",
+  "families": [
+    "m2c_member_tested_then_set_from_call_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\((?P<v>\\w+) = (?P<m>M2C_FIELD\\([^;()]*\\)), \\((?P=v) == 0\\)\\)(?P<h>\\) \\{\\n[ \\t]*)(?P<t>\\w+) = (?P<f>@IDENT@@PARENS@);\\s*(?P=v) = (?P=t);\\s*(?P=m) = (?P=t);(?P<z>\\s*\\}\\s*if \\()(?P=v)(?= == 0\\) \\{)",
+      "replace": "({m} == 0){h}{m} = {f};{z}{m}",
+      "drop_unused": [
+        "v",
+        "t"
+      ],
+      "must_vanish": [
+        "v",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_tested_then_set_from_call_reread"
+  }
+}
