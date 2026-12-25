@@ -400,6 +400,40 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
     go(body, cx, keep, &count);
 }
 
+/// `t = x; if (y < t) y = t;` as `if (y < x) y = x;`
+fn read_again(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            *seen.entry(n.clone()).or_default() += 1;
+        }
+    });
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, seen: &BTreeMap<String, usize>) {
+        for s in b.iter_mut() {
+            bodies_mut(s).into_iter().for_each(|x| go(x, cx, keep, seen));
+        }
+        let mut k = 0;
+        while k + 1 < b.len() {
+            let found = (|| {
+                let (S::Expr(E::Asg("=", t, v)), S::If(c, a, e)) = (&b[k], &b[k + 1]) else { return None };
+                let E::Id(n) = &**t else { return None };
+                let ([S::Expr(E::Asg("=", y, w))], true) = (&a[..], e.is_empty()) else { return None };
+                let all = pure(v) && pure(c) && pure(y) && **w == **t && uses(c, n) && !uses(y, n);
+                let mut reads = 0;
+                walk(c, &mut |e| reads += (*e == **t) as usize);
+                (all && cx.is_local(n) && !keep.contains(n) && seen.get(n) == Some(&(2 + reads)) && narrow_kept(v, n, cx)).then(|| (n.clone(), (**v).clone()))
+            })();
+            if let Some((n, v)) = found {
+                let mut one = vec![b.remove(k + 1)];
+                map_body(&mut one, &mut |e| subst(e, &n, &v));
+                b[k] = one.remove(0);
+            }
+            k += 1;
+        }
+    }
+    go(body, cx, keep, &seen);
+}
+
 /// `t = g; g = t + 1; use(t);` is `use(g++);`
 fn count_in_place(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -815,6 +849,7 @@ fn loops(p: &mut Prepared) -> Vec<S> {
     for _ in 0..3 {
         let keep = p.keep.clone();
         let cx = &p.cx;
+        drop_unread(&mut body, cx, &keep);
         carry_fixed(&mut body, cx, &keep);
         carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
         drop_dead(&mut body, &p.cx.vars, &p.keep);
@@ -986,6 +1021,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     unsigned_bounds(&mut body, p);
     if o.inlined {
         count_in_place(&mut body, &p.cx, &p.keep);
+        read_again(&mut body, &p.cx, &p.keep);
         inline_single(&mut body, &p.cx, &p.keep);
     }
     if o.shared {
