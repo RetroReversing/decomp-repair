@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "call_argument_bit_test_word_local",
+  "description": "A call argument that tests one bit of a byte local, `f(a, x, (ang & 0x80) == 0, ..)`, where the target has `andi $v1, $s0, 0x80; sltiu $v1, $v1, 1` and ours `srl 7; xori 1` off the byte's own `andi 0xff`: the masked bit is a word local set on the line before the call, `s32 bit = ang & 0x80;` then `bit == 0`. Folded into the argument, GCC turns a one-bit test into a shift. SN GCC 2.8.1 (-G0 -mips3 -O2), a 125-instruction N64 sprite ring drawer: 415 -> 0.",
+  "families": ["call_argument_bit_test_word_local"],
+  "archs": ["mips"],
+  "order": 75,
+  "gate": [{ "asm_has": ["sltiu"] }],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@[ \\t]*\\((?:[^;{}=]*,)?[ \\t]*)\\([ \\t]*(?P<v>@IDENT@)[ \\t]*&[ \\t]*(?P<k>0[xX](?:80|40|20|10|0?8|0?4|0?2)|128|64|32|16|8|4|2)[ \\t]*\\)[ \\t]*==[ \\t]*0(?=[ \\t]*[,)])",
+      "replace": "{lead}masked_bit_arg = {v} & {k};\n{lead}{head}masked_bit_arg == 0",
+      "declare": "s32 masked_bit_arg;",
+      "where": [
+        { "declared_type": { "group": "v", "kind": "integer" } },
+        { "asm_matches": "^sltiu \\$\\w+, \\$\\w+, (?:0x)?1$" }
+      ]
+    }
+  ],
+  "children": { "all": "call_argument_bit_test_word_local" }
+}
