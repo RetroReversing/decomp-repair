@@ -352,8 +352,17 @@ fn loose_loop(clean: &[char], opening: usize, at: usize, end: usize) -> Option<L
     let scale = 16 / step(&left.to_vec())?;
     let mut bound = strip(right).to_vec();
     if full(ID, &bound).is_some() { bound = set_before(clean, opening, at, &bound)?.0; }
-    let m = full(&format!(r"\(*[^;]*?\+\s*({NUM})\s*\)*"), &bound)?;
-    let bytes = num(g(&bound, &m, 1)).ok()? * scale;
+    let m = full(&format!(r"\(*([^;]*?)\+\s*({NUM})\s*\)*"), &bound)?;
+    let mut length = num(g(&bound, &m, 2)).ok()?;
+    // an end written `BASE + K` with the source cursor set to `BASE + C` is `K - C` bytes away, not `K`
+    if let Some((init, ..)) = set_before(clean, opening, at, &src) {
+        if let Some(from) = full(&format!(r"\(*([^;]*?)\+\s*({NUM})\s*\)*"), &init) {
+            if plain(g(&init, &from, 1)) == plain(g(&bound, &m, 1)) {
+                length -= num(g(&init, &from, 2)).ok()?;
+            }
+        }
+    }
+    let bytes = length * scale;
     (bytes >= 16 && bytes % 16 == 0).then_some(Loop { dst, src, bytes, stop, scratch })
 }
 
@@ -602,6 +611,13 @@ mod loose_tests {
         let source = format!("void f(void) {{\n    s32 w;\n    s32 *d;\n    s32 *s;\n    d = &gD;\n    s = &gS;\n    if (((s32) d | (s32) s) & 3) {{\n do {{\n {} s += 0x10;\n d += 0x10;\n }} while (s != (&gS + 0x40));\n }} else {{\n do {{\n {} s += 0x10;\n d += 0x10;\n }} while (s != (&gS + 0x40));\n }}\n    g(1, w, (void *) s, d);\n}}\n", last(arm(unaligned())), last(arm(WORDS.into())));
         assert!(children(&source)[0].contains("    *(__repair_block40 *)d = *(__repair_block40 *)s;\n    g(1, w, (void *) s, d);\n"), "{:?}", children(&source));
         assert!(children(&source.replace("g(1, w, (void *) s, d)", "g(w)")).is_empty(), "the scratch word is read");
+    }
+
+    #[test]
+    fn an_end_and_a_start_off_one_base_give_their_difference() {
+        let source = format!("void f(s32 a) {{\n    s32 s;\n    s32 d;\n    s32 e;\n    d = a + 0x96C;\n    s = a + 0x20;\n    e = a + 0x960;\n    do {{\n {WORDS} s += 0x10;\n d += 0x10;\n }} while (s != e);\n    g(1);\n}}\n");
+        let out = children(&source);
+        assert!(out[0].contains("s32 data[0x250];"), "{:?}", out);
     }
 
     #[test]

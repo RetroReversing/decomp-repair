@@ -41,6 +41,13 @@ fn macros(source: &[char]) -> Vec<Macro> {
     found
 }
 
+/// Whether `before` ends in a `case`, `default` or plain label's colon (not a `?:` one): a statement starts there.
+fn after_label(before: &[char]) -> bool {
+    let start = before[..before.len() - 1].iter().rposition(|&c| ";{}".contains(c)).map_or(0, |p| p + 1);
+    let text = strip(&before[start..]);
+    re(r"^(?:case\b[^?]*|default\s*|[A-Za-z_]\w*\s*):$").match_at(text, 0).is_some()
+}
+
 /// `uses(clean, name, definition)`: `None` when any use is part of something larger.
 pub fn uses(clean: &[char], name: &[char], definition: (usize, usize)) -> Option<Vec<(usize, usize)>> {
     let mut found = vec![];
@@ -51,7 +58,7 @@ pub fn uses(clean: &[char], name: &[char], definition: (usize, usize)) -> Option
         let (s, e) = (hit[0].unwrap(), hit[1].unwrap());
         if definition.0 <= s && s < definition.1 { continue; }
         let before = rstrip(&clean[..s]);
-        match before.last() { Some(c) if ";{}\\".contains(*c) => {} _ => return None }
+        match before.last() { Some(c) if ";{}\\".contains(*c) => {} Some(':') if after_label(before) => {} _ => return None }
         let arguments = args.match_at(slice(clean, e, clean.len()), 0);
         let closing = arguments.and_then(|a| close(clean, e + a[1].unwrap() - 1, '(', ')'));
         let tail = closing.and_then(|c| tail_re.match_at(slice(clean, c, clean.len()), 0));
@@ -144,5 +151,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "macro_scope_weight.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_use_after_a_case_label_is_a_statement() {
+        let source = "#define PUTC(c) do { if (--n == 0) flush(c); else *p++ = (c); } while (0)\nvoid f(s32 c) {\n    switch (c) {\n    case 1:\n        PUTC(c);\n        break;\n    default:\n        PUTC(c);\n    }\n}\n";
+        let out = variants(&cs(source), &cs("f"), &[]);
+        assert!(out.iter().any(|(f, t)| g(f) == "macro_one_shot_unwrap" && g(t).starts_with("#define PUTC(c) { if")), "{}", out.len());
+        // a `?:` colon is not a boundary
+        let ternary = source.replace("    default:\n        PUTC(c);", "    default:\n        x = c ? 1 : PUTC(c);");
+        assert!(variants(&cs(&ternary), &cs("f"), &[]).iter().all(|(f, _)| g(f) != "macro_one_shot_unwrap"));
     }
 }

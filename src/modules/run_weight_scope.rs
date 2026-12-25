@@ -92,9 +92,16 @@ pub fn block_statements(clean: &[char], start: usize, end: usize) -> Vec<Stmt> {
     let mut found = vec![];
     let mut at = start;
     let head = head_re();
+    // A label is no statement of its own: left on the front, `lbl: if (c) { a; b; }` was not seen as an `if` and was
+    // cut at its body's first `;`, so swaps and one-shot scopes crossed its braces.
+    let label = re(r"(?:case\b[^;{}?]*?:(?!:)|default\s*:(?!:)|[A-Za-z_]\w*\s*:(?!:))");
     while at < end {
         while at < end && (py_isspace(clean[at]) || clean[at] == ';') {
             at += 1;
+        }
+        if let Some(m) = label.match_at(slice(clean, at, end), 0) {
+            at += m[1].unwrap();
+            continue;
         }
         if at >= end {
             break;
@@ -495,5 +502,17 @@ mod indexed_byte_weight_tests {
         let wider = src.replace("u8 *table", "u16 *table");
         let wide_candidate = wider.replace(before, after);
         assert!(!variants(&cs(&wider), &cs("f")).iter().any(|(_, candidate)| candidate == &cs(&wide_candidate)));
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn a_labelled_if_is_one_statement() {
+        let text = cs("loop:\n    if (c) {\n        a = 1;\n        b = 2;\n    }\n    d += 1;\ncase 3:\n    e = 0;\n");
+        let got: Vec<String> = block_statements(&text, 0, text.len()).iter().map(|&(a, b, _)| text[a..b].iter().collect()).collect();
+        assert_eq!(got, ["if (c) {\n        a = 1;\n        b = 2;\n    }", "d += 1;", "e = 0;"]);
     }
 }

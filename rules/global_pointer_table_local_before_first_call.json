@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "global_pointer_table_local_before_first_call",
+  "description": "A global array of pointers indexed once after the first call, held in a local set before that call: the target loads the table's address into a saved register in the prologue. Case: an SN GCC 2.8.1 -O2 114-instruction N64 function, 3006 -> 1910.",
+  "families": [
+    "global_pointer_table_local_before_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<first>@IDENT@[ \\t]*\\([^;{}\\n]*\\);)(?P<mid>[^{}]*?)(?<![\\w.>&])(?P<g>@IDENT@)(?=\\[)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[\\w ]+\\*+ ?\\[\\]"
+          }
+        }
+      ],
+      "declare": "__typeof__({g}[0]) *__repair_table;",
+      "replace": "{ind}__repair_table = {g};\n{ind}{first}{mid}__repair_table"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_table_local_before_first_call"
+  }
+}
