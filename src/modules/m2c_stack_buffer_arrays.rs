@@ -219,7 +219,7 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
     let save = save_area(asm);
     let body = part.body();
     let only_read = |n: &str| {
-        let set = re(&format!(r"&\s*{n}\b|\b{n}\s*(?:=(?!=)|\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?:\+\+|--)\s*{n}\b"));
+        let set = re(&format!(r"(?&)\s*{n}\b|\b{n}\s*(?:=(?!=)|\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?:\+\+|--)\s*{n}\b"));
         set.search(body, 0).is_none()
     };
     let mut absorbed: BTreeMap<i64, i64> = BTreeMap::new();

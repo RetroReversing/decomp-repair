@@ -368,10 +368,10 @@ fn split_aggregates(read: &mut [Text], before: &[char]) {
         // address is never slid across anyway
         let mut rest: Text = before[declared[1].unwrap()..].to_vec();
         for text in read.iter().filter(|t| call_re().search(t, 0).is_none()) {
-            rest.push(' ');
+            rest.push(';'); // not a space: after a name, a `&` that starts the next piece would read as a bitwise and
             rest.extend_from_slice(text);
         }
-        if re(&format!(r"&\s*\(?\s*{x}\b|(?<![\w.>]){x}\b(?!\s*[.\[])")).search(&rest, 0).is_some() {
+        if re(&format!(r"(?&)\s*\(?\s*{x}\b|(?<![\w.>]){x}\b(?!\s*[.\[])")).search(&rest, 0).is_some() {
             continue;
         }
         let one = re(&format!(r"(?<![\w.>]){x}\s*(?:\.\s*({IDENT})|\[\s*(\d+|0[xX][0-9a-fA-F]+)\s*\])"));
@@ -479,6 +479,18 @@ mod bare_block_tests {
         assert!(got.iter().any(|(_, t)| st(t).contains("cfg.c = 3;\n    cfg.a = 1;")), "{}", got.len());
         let aliased = cs("void f(void) {\n    Cfg cfg;\n    p = &cfg;\n    cfg.a = 1;\n    M2C_FIELD(p, s32 *, 0) = 2;\n    cfg.c = 3;\n}\n");
         assert!(variants(&aliased, &cs("f"), &[]).unwrap().iter().all(|(_, t)| !st(t).contains("cfg.c = 3;\n    cfg.a")));
+    }
+
+    #[test]
+    fn a_member_is_split_unless_the_record_has_its_address_taken() {
+        let split = |read: &[&str]| {
+            let mut read: Vec<Text> = read.iter().map(|t| cs(t)).collect();
+            split_aggregates(&mut read, &cs("{ Cfg cfg;"));
+            read.iter().any(|t| st(t).contains("__part_"))
+        };
+        assert!(split(&["flags & cfg.a", "ok && cfg.b"])); // a bitwise and a logical and, not addresses
+        assert!(!split(&["p = &cfg.a", "cfg.b"]));
+        assert!(!split(&["x", "&cfg.a", "cfg.b"])); // an address that starts its own piece, after a name
     }
 
     #[test]
