@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "if_arm_goto_into_switch_case_tail",
+  "description": "m2c's `goto` from the arm of an `if` into the tail of a `switch` case that follows it, with the shared call's two arguments staged in locals on both sides (`if (C) { A; v0 = X; v1 = Y; goto L; } .. switch (s) { .. case K: B; v0 = X2; v1 = Y2; L: f(v0, v1); n = 2; break; .. }`), written as the source had it: the call and the tail's statements whole in the arm, the rest under `else`, and the case with its own whole call (`if (C) { A; f(X, Y); n = 2; } else { .. switch (s) { .. case K: B; f(X2, Y2); n = 2; break; .. } }`). GCC cross-jumps the two equal tails, which is what m2c read back as the goto; with the staging locals the arguments are set in another order and the arm's jump lands elsewhere. Taken when the `switch` ends the block the `if` stands in (so leaving the case by `break` and leaving the arm are the same place), the tail is at most three plain statements before the `break`, and the label and both locals are gone afterwards. Case: a 160-instruction menu builder of an N64 game, SN GCC 2.8.1 -O2: 35 -> 15 from this step alone.",
+  "families": [
+    "if_arm_goto_into_switch_case_tail"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{(?P<arm>[^{}]*?)\\n[ \\t]*(?P<v0>@IDENT@) = (?P<x0>[^;{}\\n]+);\\n[ \\t]*(?P<v1>@IDENT@) = (?P<x1>[^;{}\\n]+);\\n[ \\t]*goto (?P<L>@IDENT@);\\n[ \\t]*\\}(?P<mid>@BODY@)(?P<sw>switch[ \\t]*\\([^{};]*\\)[ \\t]*\\{)(?P<cases>@BODY@)\\n[ \\t]*(?P=v0) = (?P<y0>[^;{}\\n]+);\\n[ \\t]*(?P=v1) = (?P<y1>[^;{}\\n]+);\\n[ \\t]*(?P=L):[ \\t]*\\n(?P<ilead>[ \\t]*)(?P<f>@IDENT@)\\((?P=v0), (?P=v1)\\);(?P<tail>(?:\\n[ \\t]*(?!case\\b|default\\b|goto\\b|return\\b|break\\b|if\\b|for\\b|while\\b|do\\b|switch\\b)[^;{}:\\n]+;)?(?:\\n[ \\t]*(?!case\\b|default\\b|goto\\b|return\\b|break\\b|if\\b|for\\b|while\\b|do\\b|switch\\b)[^;{}:\\n]+;)?(?:\\n[ \\t]*(?!case\\b|default\\b|goto\\b|return\\b|break\\b|if\\b|for\\b|while\\b|do\\b|switch\\b)[^;{}:\\n]+;)?)\\n[ \\t]*break;(?P<rest>@BODY@)\\}(?P<gap>[ \\t]*\\n)(?P<clead>[ \\t]*)\\}",
+      "must_vanish": [
+        "v0",
+        "v1",
+        "L"
+      ],
+      "drop_unused": [
+        "v0",
+        "v1"
+      ],
+      "replace": "{lead}if ({c}) {{arm}\n{ilead}{f}({x0}, {x1});{tail}\n{lead}} else {{mid}{sw}{cases}\n{ilead}{f}({y0}, {y1});{tail}\n{ilead}break;{rest}}\n{lead}}{gap}{clead}}"
+    }
+  ],
+  "children": {
+    "all": "if_arm_goto_into_switch_case_tail"
+  }
+}
