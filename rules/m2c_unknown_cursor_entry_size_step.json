@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_cursor_entry_size_step",
+  "description": "m2c declares a cursor whose pointee it does not know `M2C_UNK *var_s1;` (a word) and steps it by a byte count read from the list being walked, `temp_t7 = M2C_FIELD(p, s32 *, 4); p += 8; var_s1 += temp_t7;`: C then steps it by four times the count (an extra `sll 2`), and the temporary takes a frame word. The cursor becomes `char *` and each count is read in the step, `var_s1 += M2C_FIELD(p, s32 *, 4); p += 8;`. The two only pay off together: the type alone 826 -> 1050 (IDO 5.3 -O2). Taken only when the target adds the loaded word to the cursor's register with no shift between, and the cursor is never dereferenced as itself. m2c_unknown_cursor_byte_type takes a cursor stepped by a constant. Case: an N64 flight game's resource table scan (ido-5.3 -O2 -mips2, 362 instructions, two loops over tag and size pairs): 826 -> 317.",
+  "families": [
+    "m2c_unknown_cursor_entry_size_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*)M2C_UNK \\*(?P<c>var_(?P<r>[astv]\\d)(?:_\\d+)?);(?![\\s\\S]*(?:(?<![A-Za-z0-9_\\)]\\s)\\*\\s*(?P=c)\\b|\\b(?P=c)\\s*(?:\\[|->)))",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<n>\\$\\w+), 0x[0-9A-F]+\\((?P<b>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?addiu (?P=b), (?P=b), [^\\n]+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\${r}, \\${r}, (?P=n)$"
+        }
+      ],
+      "replace": "{h}char *{c};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?:0[xX])?[0-9A-Fa-f]+\\));[ \\t]*\\n(?P<s>[ \\t]*(?P=p) \\+= (?:0[xX])?[0-9A-Fa-f]+;)[ \\t]*\\n[ \\t]*@SAME:c@ \\+= (?P=t);",
+      "replace": "{l}{same:c} += {e};\n{s}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_cursor_entry_size_step",
+    "require_all_sites": true
+  }
+}
