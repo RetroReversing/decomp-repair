@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_sum_temp_into_scaled_product",
+  "description": "`t = a * a + b * b; k = t * 18.4;` written as `k = (a * a + b * b) * 18.4;` where the next statement that names `t` sets it again, in the same block: a local that a later statement reuses is one value to the register allocator, so the sum and the products it is made of change places in `$f0` and `$f2`; written in the product the sum is a temporary of its own block (55 -> 25, SN GCC 2.8.1 -O2 -mfp32; the same with a call or macro for the sum).",
+  "families": [
+    "float_sum_temp_into_scaled_product",
+    "float_sum_temp_into_scaled_product_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=\\n]*(?:\\+|\\w\\()[^;{}=\\n]*);[ \\t]*\\n[ \\t]*(?P<k>@IDENT@)[ \\t]*=[ \\t]*(?P<o>\\(?)(?P=t)[ \\t]*\\*[ \\t]*(?P<c>[\\w.+-]+)(?P<q>\\)?);(?=(?:(?!\\b(?:(?P=t)|goto)\\b)[^{}])*\\n[ \\t]*(?P=t)[ \\t]*=(?!=)(?:(?!\\b(?P=t)\\b)[^;{}])*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "k",
+              "c"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f64|f32|double|float)"
+          }
+        }
+      ],
+      "replace": "{lead}{k} = ({e:strip}) * {c};"
+    }
+  ],
+  "children": {
+    "all": "float_sum_temp_into_scaled_product",
+    "each": {
+      "family": "float_sum_temp_into_scaled_product_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
