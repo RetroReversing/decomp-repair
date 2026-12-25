@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_ne_ladder_empty_arm_two_case_switch",
+  "description": "m2c's ladder for a switch of two cases, `v = E; if (v != A) { if (v != B) { } else { b } } else { a }`, where neither value has work of its own in the innermost arm: `switch (E) { case A: a break; case B: b break; }`. The target tests A and B one after the other with `beq` and jumps past both arms, a's first. An arm that still reads `v` keeps its local. nested_ne_three_case_switch takes a third case there and nested_ne_default_switch a default. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_ne_ladder_empty_arm_two_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}\\n]+);\\n(?P=l)if \\((?P=v) != (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<m>[ \\t]+)if \\((?P=v) != (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t\\n]*\\} else \\{\\n(?P<bb>@BODY@)^(?P=m)\\}\\n(?P=l)\\} else \\{\\n(?P<ab>@BODY@)^(?P=l)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bb",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^beql? (?P<s>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:[^\\n]*\\n)?beql? (?P=s), \\$\\w+, \\S+\\n[^\\n]*\\nb \\S+$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "ab",
+          "match": "(?<![\\w.>]){v}\\b(?! = )",
+          "replace": "{e}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{l}switch ({e}) {\n{l}case {a}:\n{ab}{m}break;\n{l}case {b}:\n{bb}{m}break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ne_ladder_empty_arm_two_case_switch"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_home_copies_of_saved_value_dropped",
+  "description": "m2c's name for the home of a register that crosses calls, `sp24`, set only from the value it saves: `sp24 = temp_s0;` in each arm (`sp24 = (s32) temp_s0;` before a call), then read after the join. The value itself is used instead, `temp_s0`, and every copy and the slot's name go, when each write of the slot is that copy. IDO -O2 makes the copy and the home by itself, and a declared one is a second local in the frame and in the registers. m2c_saved_webs_named_by_home first joins the registers m2c split the slot into. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_home_copies_of_saved_value_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<h>sp[0-9A-F]+) = (?:\\([su]\\d+\\) )?(?P<v>temp_\\w+);\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w&]){h} = "
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{h} = (?:\\([su]\\d+\\) )?{v};\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w&]){h}\\b(?! = )",
+          "replace": "{v}"
+        }
+      ],
+      "drop_unused": [
+        "h"
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_home_copies_of_saved_value_dropped"
+  }
+}
