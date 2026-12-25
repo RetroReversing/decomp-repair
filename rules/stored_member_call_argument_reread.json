@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "stored_member_call_argument_reread",
+  "description": "A word member copied to another member and passed to the call that follows (`p->last = p->n; f(q, p->n, x);`, or m2c's `v = p->n; p->last = v; f(q, v, x);`), written with the argument read back from the member just stored, `p->last = p->n; f(q, p->last, x);`, at every such call in one child. Taken only when the target loads a word into an argument register and stores that same register (`lw $a1, ..` then `sw $a1, ..` within five instructions); that is also what shows a word store, since the member's type is not read. GCC 2.8.1's cse gives the re-read source and the stored value separate registers (`move $v0, $a1; sw $v0`), where the target loads the argument register and stores that (`lw $a1; sw $a1`) because the call's argument is the stored value itself. Case: an N64 bowling game's turn-end handler (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64, 256 instructions, three calls): 215 -> 0 after default_override_call_argument_ternary; alone 3330 -> 3200.",
+  "families": [
+    "stored_member_call_argument_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<place>(?!return\\b)[^;{}=\\n?]*->[ \\t]*(?P<m>@IDENT@))[ \\t]*=[ \\t]*(?:\\((?:s32|u32|int)\\)[ \\t]*)?(?P<e>\\(*[^;{}=\\n?,()\\s][^;{}=\\n?,]*->[ \\t]*@IDENT@\\)?|\\(*\\([^;{}=\\n?,]*->[ \\t]*@IDENT@\\)?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*(?:\\{[ \\t]*)?@IDENT@[ \\t]*\\((?:[^;{}\\n]*,)?[ \\t]*)(?P=e)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$a[0-3]), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=r), "
+        }
+      ],
+      "replace": "{lead}{place} = {e};{mid}{place}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=\\n?,]*->[ \\t]*@IDENT@\\)?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<place>[^;{}=\\n?]*->[ \\t]*(?P<m>@IDENT@))[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*\\((?:[^;{}\\n]*,)?[ \\t]*)(?P=v)(?P<post>[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$a[0-3]), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=r), "
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{place} = {e};{mid}{place}{post}"
+    }
+  ],
+  "children": {
+    "all": "stored_member_call_argument_reread"
+  }
+}

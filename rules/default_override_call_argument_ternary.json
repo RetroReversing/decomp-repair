@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "default_override_call_argument_ternary",
+  "description": "m2c's default-then-override of a call's last argument, `v = 0; [up to five plain statements;] if (n >= 2) { v = 0x73; } f(.., n, v);` (v read nowhere after), written as the choice in the argument itself, `f(.., n, (n >= 2) ? 0x73 : 0);`, at every such call in one child (a plural's `%c`, 's' or nothing). The local is set before the call's address arguments are worked out, so GCC computes the other arguments after the choice; a conditional argument is evaluated in its place, after them, and the default falls into the branch's delay slot as in the target. The local's test may not call, step or assign, and neither the statements between nor the other arguments may name the local. Case: an N64 bowling game's turn-end handler with four such messages (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64, 256 instructions): all four 3330 -> 215, then stored_member_call_argument_reread 0. Engines before never_read_after read a set right after the site (0.6.1169 is one) take three at once: 980, then that rule 850, then the fourth 0.",
+  "families": [
+    "default_override_call_argument_ternary",
+    "default_override_call_argument_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?:return|goto|break|continue)\\b)[^;{}:\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?!(?:return|goto|break|continue)\\b)[^;{}:\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?!(?:return|goto|break|continue)\\b)[^;{}:\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?!(?:return|goto|break|continue)\\b)[^;{}:\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?!(?:return|goto|break|continue)\\b)[^;{}:\\n]*;[ \\t]*\\n)?)[ \\t]*if[ \\t]*\\((?P<test>(?![^;{}\\n]*(?:\\+\\+|--|[^=!<>]=(?!=)|\\b[A-Za-z_]\\w*[ \\t]*\\((?<!M2C_FIELD\\()))[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\}[ \\t]*\\n(?P<call>[ \\t]*[^;{}\\n]*?\\([^;{}\\n]*?)(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{mid}{call}({test}) ? {k1} : {k0});"
+    }
+  ],
+  "children": {
+    "all": "default_override_call_argument_ternary",
+    "each": {
+      "family": "default_override_call_argument_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
