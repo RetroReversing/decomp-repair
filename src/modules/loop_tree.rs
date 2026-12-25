@@ -1,6 +1,8 @@
 //! Loops on a `c_tree` body: `goto` loops and every other kind become one form (`while (1)` with `break`), copies of
 //! address arithmetic are carried to where they are read, and what nothing reads is dropped. For `typed_record_loops`.
 use super::c_tree::*;
+use super::loop_inductions::decide;
+use super::loop_types::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Names = BTreeSet<String>;
@@ -191,8 +193,10 @@ pub fn statements(e: E) -> Vec<S> {
 
 /// Turns the gotos of `body` into loops, `else` arms, `break` and copies of short endings, as far as they go.
 pub fn structure(mut body: Vec<S>) -> Vec<S> {
+    let mut named = 0;
     for _ in 0..40 {
         let before = body.clone();
+        name_jumps(&mut body, &mut named);
         goto_loops(&mut body);
         let none = Falls::default();
         tidy(&mut body, &none);
@@ -203,6 +207,68 @@ pub fn structure(mut body: Vec<S>) -> Vec<S> {
         }
     }
     body
+}
+
+/// Where a loop holds a label jumped back to, its own `break` and `continue` become gotos: that label is a loop soon.
+fn name_jumps(body: &mut Vec<S>, named: &mut usize) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            name_jumps(b, named);
+        }
+        if let S::Loop(b) = &mut body[k] {
+            if turns_back(b) && (breaks(b) || continues(b)) && *named < 40 {
+                *named += 1;
+                let (next, past) = (format!("__next_{named}"), format!("__past_{named}"));
+                to_gotos(b, &next, &past);
+                b.push(S::Label(next));
+                body.insert(k + 1, S::Label(past));
+            }
+        }
+        k += 1;
+    }
+}
+
+fn turns_back(body: &[S]) -> bool {
+    body.iter().enumerate().any(|(k, s)| match s {
+        S::Label(l) => gotos(&body[k + 1..], l) > 0,
+        S::If(_, a, b) => turns_back(a) || turns_back(b),
+        S::Block(b) => turns_back(b),
+        _ => false,
+    })
+}
+
+/// `break` and `continue` of the loop with this body as gotos.
+fn to_gotos(body: &mut Vec<S>, next: &str, past: &str) {
+    for s in body.iter_mut() {
+        match s {
+            S::Break => *s = S::Goto(past.into()),
+            S::Continue => *s = S::Goto(next.into()),
+            S::If(_, a, b) => {
+                to_gotos(a, next, past);
+                to_gotos(b, next, past);
+            }
+            S::Block(b) => to_gotos(b, next, past),
+            S::Switch(_, b) if continues(b) => {
+                each_continue(b, next);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn each_continue(body: &mut Vec<S>, next: &str) {
+    for s in body.iter_mut() {
+        match s {
+            S::Continue => *s = S::Goto(next.into()),
+            S::If(_, a, b) => {
+                each_continue(a, next);
+                each_continue(b, next);
+            }
+            S::Block(b) | S::Switch(_, b) => each_continue(b, next),
+            _ => {}
+        }
+    }
 }
 
 /// A label jumped back to becomes a loop, the last (innermost) label first.
@@ -222,6 +288,9 @@ fn goto_loops(body: &mut Vec<S>) {
             continue; // also jumped into from above
         }
         let mut inside: Vec<S> = body[p + 1..=q].to_vec();
+        if breaks(&inside) || continues(&inside) {
+            continue; // those of a loop around this one
+        }
         if !to_continue(&mut inside, &l) {
             continue;
         }
@@ -307,7 +376,7 @@ fn tidy(body: &mut Vec<S>, f: &Falls) {
                 tidy(b, &inner);
             }
             S::Block(b) => tidy(b, &inner),
-            S::Loop(b) => tidy(b, &Falls { end: Names::new(), brk: end.clone(), cont: Names::new(), may_break: true, may_continue: true, tail: true }),
+            S::Loop(b) => tidy(b, &Falls { end: Names::new(), brk: end.clone(), cont: b.iter().rev().map_while(|s| if let S::Label(l) = s { Some(l.clone()) } else { None }).collect(), may_break: true, may_continue: true, tail: true }),
             S::Switch(_, b) => tidy(b, &Falls { end: end.clone(), brk: end.clone(), cont: f.cont.clone(), may_break: true, may_continue: f.may_continue, tail: false }),
             S::Goto(l) => {
                 if end.contains(l) {
@@ -316,6 +385,8 @@ fn tidy(body: &mut Vec<S>, f: &Falls) {
                 }
                 if f.may_break && f.brk.contains(l) {
                     body[k] = S::Break;
+                } else if f.may_continue && f.cont.contains(l) {
+                    body[k] = S::Continue;
                 }
             }
             S::Continue if last && f.tail => {
@@ -578,30 +649,82 @@ pub fn pure(e: &E) -> bool {
     y
 }
 
-/// Whether the value can change with memory: it reads something other than plain locals.
-pub fn loads(e: &E, locals: &BTreeMap<String, Ty>) -> bool {
-    match e {
-        E::Un("&", a) => match &**a {
-            E::Id(_) => false,
-            E::Index(b, k) => address_loads(b, locals) || loads(k, locals),
-            E::Mem(b, _, false) => loads(&un("&", (**b).clone()), locals),
-            E::Mem(b, _, true) => loads(b, locals),
-            E::Un("*", p) => loads(p, locals),
-            _ => true,
-        },
-        E::Id(n) => match locals.get(n) {
-            Some(_) => false,
-            None => !n.starts_with('&'),
-        },
-        E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Call(..) => true,
-        e => kids(e).iter().any(|k| loads(k, locals)),
+/// Conditions that are known, and assignments of plain sums inside a test: `if ((x = i * 4) < n)` is `x = i * 4; if (x < n)`.
+pub fn settle(body: &mut Vec<S>, cx: &Cx) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            settle(b, cx);
+        }
+        if let S::If(c, ..) = &mut body[k] {
+            if let Some(s) = lift_first(c, cx) {
+                body.insert(k, s);
+                k += 1;
+            }
+        }
+        // x = 0; if (x) ...
+        let known = match (k.checked_sub(1).map(|p| &body[p]), &body[k]) {
+            (Some(S::Expr(E::Asg("=", x, v))), S::If(c, ..)) if matches!((&**x, &**v), (E::Id(_), E::Num(..))) => match (&**x, c) {
+                (E::Id(n), c) if uses(c, n) && pure(c) => Some(subst(c.clone(), n, v)),
+                _ => None,
+            },
+            (_, S::If(c, ..)) => Some(c.clone()),
+            _ => None,
+        };
+        let truth = known.and_then(|c| match c {
+            E::Num(v, _) => Some(v != 0),
+            E::Un("!", a) => match *a {
+                E::Num(v, _) => Some(v == 0),
+                _ => None,
+            },
+            c => decide(&c, cx),
+        });
+        if let Some(y) = truth {
+            let S::If(_, a, b) = body.remove(k) else { unreachable!() };
+            let arm = if y { a } else { b };
+            let n = arm.len();
+            let leaves = ends(&arm);
+            body.splice(k..k, arm);
+            if leaves && !body[k + n..].iter().any(|s| matches!(s, S::Label(_) | S::Case(_) | S::Default | S::Decl(_))) {
+                body.truncate(k + n);
+            }
+            k += n;
+            continue;
+        }
+        // a loop left at the end of its first pass
+        if let S::Loop(b) = &body[k] {
+            if b.last() == Some(&S::Break) && count_breaks(b) == 1 && !continues(b) {
+                let mut b = b.clone();
+                b.pop();
+                let n = b.len();
+                body.splice(k..=k, b);
+                k += n;
+                continue;
+            }
+        }
+        k += 1;
     }
 }
 
-fn address_loads(e: &E, locals: &BTreeMap<String, Ty>) -> bool {
-    match e {
-        E::Id(_) => false,
-        e => loads(e, locals),
+/// Takes `x = sum` out of the front of a test.
+fn lift_first(c: &mut E, cx: &Cx) -> Option<S> {
+    match c {
+        E::Asg("=", a, b) if matches!(**a, E::Id(_)) && pure(b) && !cx.loads(b) => {
+            let a = (**a).clone();
+            let s = S::Expr(std::mem::replace(c, a));
+            Some(s)
+        }
+        E::Bin(op, a, b) => {
+            if let Some(s) = lift_first(a, cx) {
+                return Some(s);
+            }
+            if matches!(*op, "&&" | "||") || !matches!(**a, E::Num(..)) {
+                return None;
+            }
+            lift_first(b, cx)
+        }
+        E::Un("!" | "-", a) | E::Cast(_, a) => lift_first(a, cx),
+        _ => None,
     }
 }
 
@@ -614,6 +737,8 @@ pub struct Live {
     pub loops: Vec<(S, Names)>,
     /// Assignments whose value nothing reads, by number in order of `each`.
     pub dead: BTreeSet<usize>,
+    /// Pairs of names where the second still holds a value that is read later when the first is written.
+    pub clash: BTreeSet<(String, String)>,
 }
 
 fn reads(e: &E, out: &mut Names) {
@@ -659,6 +784,7 @@ impl Live {
             S::Expr(E::Asg("=", a, b)) if matches!(**a, E::Id(_)) => {
                 let E::Id(n) = &**a else { unreachable!() };
                 let mut l = out;
+                self.clash.extend(l.iter().filter(|x| *x != n && **b != id(x)).map(|x| (n.clone(), x.clone())));
                 if !l.remove(n) {
                     self.dead.insert(at);
                 }
@@ -666,6 +792,7 @@ impl Live {
             }
             S::Expr(E::Asg(_, a, b)) if matches!(**a, E::Id(_)) => {
                 let E::Id(n) = &**a else { unreachable!() };
+                self.clash.extend(out.iter().filter(|x| *x != n).map(|x| (n.clone(), x.clone())));
                 if !out.contains(n) {
                     self.dead.insert(at);
                     return read(b, out);
@@ -827,9 +954,16 @@ pub fn writes(body: &[S]) -> (Names, bool) {
 }
 
 /// Carries `x = e` to the reads of x while nothing in `e` changes, for each assignment `want` picks.
-pub fn carry(body: &mut Vec<S>, want: &dyn Fn(&str, &E) -> bool) {
+pub fn carry(body: &mut Vec<S>, want: &dyn Fn(&str, &E) -> Option<E>) {
     let mut env = BTreeMap::new();
     carry_list(body, &mut env, want);
+}
+
+fn strip_casts(mut e: &E) -> &E {
+    while let E::Cast(_, a) = e {
+        e = a;
+    }
+    e
 }
 
 type Env = BTreeMap<String, E>;
@@ -858,7 +992,7 @@ fn put_in(e: &mut E, env: &Env) {
     *e = put(was, env);
 }
 
-fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> bool) {
+fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> Option<E>) {
     for s in body.iter_mut() {
         let written = writes(std::slice::from_ref(s)).0;
         match s {
@@ -868,7 +1002,7 @@ fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> bool)
                 let mut same = None;
                 if let E::Asg("=", a, b) = e {
                     if let E::Id(x) = &**a {
-                        same = env.iter().find(|(t, v)| *t != x && **b == **v && uses(v, x)).map(|(t, _)| (t.clone(), id(x)));
+                        same = env.iter().find(|(t, v)| *t != x && strip_casts(b) == strip_casts(v) && uses(v, x)).map(|(t, _)| (t.clone(), id(x)));
                     }
                 }
                 kill(env, &written);
@@ -877,8 +1011,8 @@ fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> bool)
                 }
                 if let E::Asg("=", a, b) = e {
                     if let E::Id(x) = &**a {
-                        if pure(b) && !uses(b, x) && want(x, b) {
-                            env.insert(x.clone(), (**b).clone());
+                        if let (true, Some(v)) = (pure(b) && !uses(b, x), want(x, b)) {
+                            env.insert(x.clone(), v);
                         }
                     }
                 }
@@ -890,8 +1024,8 @@ fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> bool)
                     }
                     kill(env, &[v.name.clone()].into());
                     if let Some(b) = &v.init {
-                        if pure(b) && v.storage != "static" && !uses(b, &v.name) && want(&v.name, b) {
-                            env.insert(v.name.clone(), b.clone());
+                        if let (true, Some(e)) = (pure(b) && v.storage != "static" && !uses(b, &v.name), want(&v.name, b)) {
+                            env.insert(v.name.clone(), e);
                         }
                     }
                 }

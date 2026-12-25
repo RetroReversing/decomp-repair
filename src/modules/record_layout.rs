@@ -156,7 +156,21 @@ impl<'a> Maker<'a> {
                 k += 1; // inside the member before: read through a cast, or as an element of its array
                 continue;
             }
-            let (ty, len) = if let Some(&(s, _)) = a.k.first() {
+            let (ty, len) = if let Some(&(s, trip)) = a.k.first() {
+                // m[i][i]: the stride is a row and one element more, and the rows end where the next member starts
+                let next = accs[k..].iter().filter(|b| b.low > a.low && b.k.first().map(|x| x.0) != Some(s)).map(|b| b.low).min().or(extent);
+                let mut s = s;
+                if let (Some(n), Some(next), Some(t)) = (trip, next, &a.ty) {
+                    let (room, z) = (next - a.low, self.size(t));
+                    if n > 1 && z > 0 && a.k.len() == 1 && room % n == 0 && s == room / n + z {
+                        s -= z;
+                        for b in accs.iter_mut() {
+                            if b.low == a.low && b.k.len() == 1 && b.k[0].0 == s + z {
+                                b.k = vec![(s, trip), (z, trip)];
+                            }
+                        }
+                    }
+                }
                 // an array of s-byte elements
                 let fits = |b: &Acc| b.k.first().map(|x| x.0) == Some(s) && b.low < a.low + s;
                 let mut group: Vec<Acc> = accs[k..].iter().filter(|b| fits(b)).cloned().collect();
@@ -373,6 +387,14 @@ impl<'a> Maker<'a> {
                 // a pointer to rows: `T (*p)[4]` isn't in the subset, so it stays as it is
                 continue;
             }
+            if !self.cx.is_local(name) {
+                // a pointer variable of the game: declared again
+                if self.cx.name_type(name).map_or(true, |t| t.ptr != 1 || !t.dims.is_empty()) {
+                    continue;
+                }
+                self.out.externs.push((name.clone(), t.pointer()));
+                self.out.merged.insert(name.clone());
+            }
             self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t.pointer(), shift: 0 });
         }
     }
@@ -401,7 +423,13 @@ pub fn navigate(cx: &Cx, place: E, cur: &Ty, rest: &Lin, want: Option<(&Ty, Use)
     if !cur.dims.is_empty() {
         let inner = cur.inner()?;
         let z = u.size(&inner).filter(|z| *z > 0)?;
-        let (mine, left): (Vec<_>, Vec<_>) = rest.t.iter().cloned().partition(|t| t.1 % z == 0);
+        let (mut mine, mut left): (Vec<_>, Vec<_>) = rest.t.iter().cloned().partition(|t| t.1 % z == 0);
+        if let ([(a, k)], true) = (&left[..], mine.is_empty() && !inner.dims.is_empty()) {
+            // m[i][i]
+            if *k > z {
+                (mine, left) = (vec![(a.clone(), k / z * z)], vec![(a.clone(), k % z)]);
+            }
+        }
         let n = rest.c.div_euclid(z);
         let bound = cur.dims[0];
         if mine.is_empty() && bound >= 0 && !(0..bound).contains(&n) {

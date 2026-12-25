@@ -1346,6 +1346,7 @@ pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)
     }
     let t = lex(source)?;
     let mut p = Parser::new(&t, unit);
-    let f = p.file(Some(name))?;
-    Some((p.unit, f))
+    let f = p.file(Some(name));
+    if f.is_none() && std::env::var("DBG").is_ok() { eprintln!("WHY parse {:?}", &p.t[p.i.saturating_sub(6)..(p.i + 3).min(p.t.len())].iter().map(|t| format!("{:?}", t.0)).collect::<Vec<_>>()); }
+    Some((p.unit, f?))
 }

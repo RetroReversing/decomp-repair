@@ -157,6 +157,24 @@ struct Finder<'a> {
 
 impl Finder<'_> {
     fn expr(&mut self, e: &E) {
+        // a constant only one of the signed and unsigned types holds says which the member is
+        if let E::Asg("=", a, v) = e {
+            if let (Some((l, ty)), E::Num(v, _)) = (self.cx.address(a), &**v) {
+                let to = match (ty.base.as_str(), *v) {
+                    ("s16" | "u16", 0x8000..=0xFFFF) => "u16",
+                    ("s8" | "u8", 0x80..=0xFF) => "u8",
+                    ("s16" | "u16", -0x8000..=-1) => "s16",
+                    ("s8" | "u8", -0x80..=-1) => "s8",
+                    _ => "",
+                };
+                if let (Some((base, rest)), true) = (split(&l, self.cx, self.counters), !to.is_empty() && ty.ptr == 0) {
+                    let trips = rest.t.iter().map(|_| None).collect::<Vec<_>>();
+                    for _ in 0..6 {
+                        self.out.push(Access { base: base.clone(), rest: rest.clone(), ty: Some(Ty::of(to)), trips: trips.clone() });
+                    }
+                }
+            }
+        }
         let place = matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Id(_));
         let found = if place {
             self.cx.address(e).map(|(l, ty)| (l, ty.dims.is_empty().then_some(ty)))
@@ -226,13 +244,18 @@ fn counters(body: &[S]) -> BTreeSet<String> {
     out
 }
 
-/// Each reference to a `for` counter under one name a depth, where the loops' uses don't meet.
-fn share_counters(body: &mut Vec<S>, cx: &Cx) {
+/// Loops that aren't inside one another count with one variable, where the values don't meet.
+fn share_counters(body: &mut Vec<S>, cx: &Cx, params: &[Var], keep: &Names) {
     let mut depth: Vec<(String, usize)> = vec![];
     fn find(b: &[S], d: usize, out: &mut Vec<(String, usize)>) {
         for s in b {
+            let step = match s {
+                S::For(_, _, Some(e), _) => Some(e),
+                S::Do(b, _) => b.last().and_then(|s| if let S::Expr(e) = s { Some(e) } else { None }),
+                _ => None,
+            };
             let mut inner = d;
-            if let S::For(Some(E::Asg("=", a, _)), _, Some(_), _) = s {
+            if let Some(E::Post(_, a)) = step {
                 if let E::Id(n) = &**a {
                     out.push((n.clone(), d));
                     inner += 1;
@@ -244,52 +267,22 @@ fn share_counters(body: &mut Vec<S>, cx: &Cx) {
         }
     }
     find(body, 0, &mut depth);
-    let mut first: BTreeMap<(usize, String), String> = BTreeMap::new();
-    let mut to: BTreeMap<String, String> = BTreeMap::new();
+    let mut lead: BTreeMap<(usize, String), String> = BTreeMap::new();
     for (n, d) in &depth {
         let Some(t) = cx.vars.get(n) else { continue };
-        let lead = first.entry((*d, t.declare(""))).or_insert_with(|| n.clone()).clone();
-        if lead != *n && depth.iter().all(|(m, e)| m != n || e == d) && !to.contains_key(&lead) && to.get(n).map_or(true, |x| *x == lead) {
-            // every use of n must be under loops that set it
-            let mut whole = 0;
-            each_expr(body, &mut |e| whole += matches!(e, E::Id(x) if x == n) as usize);
-            let mut under = 0;
-            let mut clear = true;
-            each(body, &mut |s| {
-                if let S::For(Some(E::Asg("=", a, v)), ..) = s {
-                    if **a == id(n) {
-                        each_expr(std::slice::from_ref(s), &mut |e| {
-                            under += matches!(e, E::Id(x) if x == n) as usize;
-                            clear &= *e != id(&lead);
-                        });
-                        clear &= !uses(v, n);
-                    }
-                }
-            });
-            if whole == under && clear {
-                to.insert(n.clone(), lead);
-            }
+        if keep.contains(n) || params.iter().any(|p| p.name == *n) {
+            continue;
         }
-    }
-    // the lead must not be read after a loop that now overwrites it
-    for (from, lead) in to {
-        let mut trial = body.clone();
-        map_body(&mut trial, &mut |e| subst(e, &from, &id(&lead)));
-        let live = Live::of(&with_plain_loops(&trial));
-        let before = Live::of(&with_plain_loops(body));
-        let _ = before;
-        if live.loops.iter().all(|(s, after)| !matches!(s, S::Loop(_)) || !after.contains(&lead) || !writes(std::slice::from_ref(s)).0.contains(&lead) || reads_own(s, &lead)) {
-            *body = trial;
+        let to = lead.entry((*d, t.declare(""))).or_insert_with(|| n.clone()).clone();
+        if to == *n {
+            continue;
         }
+        let live = Live::of(&plain_loops(body.clone()));
+        if live.clash.contains(&(n.clone(), to.clone())) || live.clash.contains(&(to.clone(), n.clone())) {
+            continue;
+        }
+        map_body(body, &mut |e| subst(e, n, &id(&to)));
     }
-}
-
-fn reads_own(_: &S, _: &str) -> bool {
-    false
-}
-
-fn with_plain_loops(body: &[S]) -> Vec<S> {
-    plain_loops(body.to_vec())
 }
 
 /// `x = value;` read once, in the next statements, with nothing between that could change the value: read in place.
@@ -334,7 +327,7 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                             if own_reads == 1 && !matches!(b[j], S::For(..) | S::Loop(_) | S::While(..) | S::Do(..) | S::Decl(_)) {
                                 let others: Vec<bool> = own(&b[j]).iter().map(|e| pure_but_last(e, &n)).collect();
                                 let same = narrow_kept(&v, &n, cx);
-                                if (!call || others.iter().all(|x| *x)) && same && (pure_own(&b[j]) || !loads(&v, &cx.vars) || others.iter().all(|x| *x)) {
+                                if (!call || others.iter().all(|x| *x)) && same && (pure_own(&b[j]) || !cx.loads(&v) || others.iter().all(|x| *x)) {
                                     let mut one = vec![shallow(&b[j])];
                                     let by = v.clone();
                                     map_body(&mut one, &mut |e| subst(e, &n, &by));
@@ -344,7 +337,7 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                                 break;
                             }
                             let (w, memory) = writes(std::slice::from_ref(&b[j]));
-                            let mut touched = memory && loads(&v, &cx.vars);
+                            let mut touched = memory && cx.loads(&v);
                             walk(&v, &mut |e| touched |= matches!(e, E::Id(x) if w.contains(x)));
                             let mut reads = false;
                             each_expr(std::slice::from_ref(&b[j]), &mut |e| reads |= *e == id(&n));
@@ -459,10 +452,11 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
         }
         raw |= matches!(s, S::Raw(_));
     });
+    if std::env::var("DBG").is_ok() { eprintln!("WHY twice {twice} raw {raw}"); }
     if twice || raw || size(&func.body) > 2500 {
         return None;
     }
-    let cx = Cx { unit, vars };
+    let cx = Cx { unit, vars, func_params: func.params.iter().map(|p| p.name.clone()).collect() };
     // the declarations go to the top; what they set becomes a statement
     let mut body = vec![];
     let mut decls = vec![];
@@ -492,6 +486,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     }
     body.extend(lift(func.body.clone(), &mut decls)?);
     let mut body = plain_loops(body);
+    settle(&mut body, &cx);
     say_bytes(&mut body, &cx, &immediates(asm));
     let original = body.clone();
     let mut func = func;
@@ -508,7 +503,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
 fn carried(cx: &Cx, x: &str, e: &E, keep: &Names) -> bool {
     let Some(t) = cx.vars.get(x) else { return false };
     let t = cx.unit.plain(t);
-    if keep.contains(x) || !t.dims.is_empty() || t.is_float() || loads(e, &cx.vars) {
+    if keep.contains(x) || !t.dims.is_empty() || t.is_float() || cx.loads(e) {
         return false;
     }
     if t.ptr == 0 && cx.unit.size(&t) != Some(4) && !matches!(e, E::Num(..)) {
@@ -523,26 +518,82 @@ fn carried(cx: &Cx, x: &str, e: &E, keep: &Names) -> bool {
     })
 }
 
+/// The value as the local's type reads it.
+fn as_type(cx: &Cx, x: &str, e: &E) -> E {
+    let t = cx.unit.plain(&cx.vars[x]);
+    match cx.promoted(e) {
+        Some(f) if f.base == t.base && f.ptr == t.ptr => e.clone(),
+        _ if matches!(e, E::Num(..)) && t.ptr == 0 => e.clone(),
+        _ => cast(t, e.clone()),
+    }
+}
+
+/// A local set once, to an address of a global or a constant, is that wherever it is read.
+fn carry_fixed(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut set: BTreeMap<String, (usize, Option<E>)> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(op, a, _) | E::Post(op, a) | E::Un(op @ ("++" | "--"), a) = e {
+            if let E::Id(n) = &**a {
+                let v = match e {
+                    E::Asg("=", _, v) if *op == "=" => Some((**v).clone()),
+                    _ => None,
+                };
+                let c = set.entry(n.clone()).or_insert((0, None));
+                *c = (c.0 + 1, v);
+            }
+        }
+    });
+    for (n, (k, v)) in set {
+        let (1, Some(v)) = (k, v) else { continue };
+        let l = cx.lin(&v);
+        let symbol = l.t.len() == 1 && l.t[0].1 == 1 && matches!(&l.t[0].0, E::Un("&", x) if matches!(&**x, E::Id(g) if !cx.is_local(g)));
+        if !symbol || !carried(cx, &n, &v, keep) || cx.func_params.contains(&n) {
+            continue;
+        }
+        let by = as_type(cx, &n, &v);
+        map_body(body, &mut |e| match e {
+            E::Asg("=", ref a, ref b) if **a == id(&n) && **b == v => e,
+            e => subst(e, &n, &by),
+        });
+    }
+}
+
+/// `x + 0` and `x * 1`, which carrying a constant leaves behind.
+fn no_zero(e: E) -> E {
+    match map_kids(e, &mut no_zero) {
+        E::Bin("+" | "-", a, b) if *b == num(0) => *a,
+        E::Bin("+", a, b) if *a == num(0) => *b,
+        E::Bin("*", a, b) if *b == num(1) => *a,
+        E::Bin("*", a, b) if *a == num(0) || *b == num(0) && pure(&a) => num(0),
+        e => e,
+    }
+}
+
 /// The tree with loops over one counter, before any type is made.
 fn loops(p: &mut Prepared) -> Vec<S> {
     let mut body = structure(p.body.clone());
     for _ in 0..3 {
         let keep = p.keep.clone();
         let cx = &p.cx;
-        carry(&mut body, &|x, e| carried(cx, x, e, &keep));
+        carry_fixed(&mut body, cx, &keep);
+        carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
         drop_dead(&mut body, &p.cx.vars, &p.keep);
-        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, taken: std::mem::take(&mut p.taken) };
+        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
         l.all(&mut body);
-        let changed = l.changed; if std::env::var("DBG").is_ok() { let mut o = String::new(); print(&body, 1, &mut o); eprintln!("{o}-----"); }
+        let changed = l.changed;
         p.taken = std::mem::take(&mut l.taken);
+        settle(&mut body, &p.cx);
+        if std::env::var("DBG").is_ok() { let mut o = String::new(); print(&body, 1, &mut o); eprintln!("{o}-----"); }
         if changed == 0 {
             break;
         }
     }
     let keep = p.keep.clone();
     let cx = &p.cx;
-    carry(&mut body, &|x, e| carried(cx, x, e, &keep));
+    carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
+    settle(&mut body, &p.cx);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
+    map_body(&mut body, &mut no_zero);
     write_loops(body, &p.cx, None)
 }
 
@@ -554,7 +605,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         inline_single(&mut body, &p.cx, &p.keep);
     }
     if o.shared {
-        share_counters(&mut body, &p.cx);
+        share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
     }
     let count = counters(&body);
     let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![] };
@@ -592,7 +643,7 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
     for (n, t) in &layout.externs {
         unit.globals.insert(n.clone(), t.clone());
     }
-    let new = Cx { unit, vars };
+    let new = Cx { unit, vars, func_params: p.cx.func_params.clone() };
     // globals where their names say, the others and the locals in memory far apart
     let place = |n: &str| {
         p.places.get(n).copied().or(address_of_name(n)).unwrap_or_else(|| {

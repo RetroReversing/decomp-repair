@@ -148,15 +148,49 @@ struct Walk<'a> {
     vars: BTreeSet<String>,
     bad: BTreeSet<String>,
     out: Exits,
+    /// Labels behind the walk: a jump to one is a loop it doesn't follow.
+    passed: BTreeSet<String>,
+    /// Something it can't follow.
     label: bool,
 }
 
 impl Walk<'_> {
-    fn list(&mut self, body: &[S], mut st: Steps) -> Option<Steps> {
+    fn list(&mut self, body: &[S], st: Steps) -> Option<Steps> {
+        let mut now = Some(st);
         for s in body {
-            st = self.one(s, st)?;
+            now = match (now, s) {
+                (now, S::Label(l)) => self.meet(l, now),
+                (Some(st), s) => self.one(s, st),
+                (None, s) => {
+                    // only a label inside brings control here
+                    let mut inside = false;
+                    each(std::slice::from_ref(s), &mut |s| inside |= matches!(s, S::Label(_)));
+                    self.label |= inside;
+                    None
+                }
+            };
         }
-        Some(st)
+        now
+    }
+    /// The jumps down to a label, and what falls into it.
+    fn meet(&mut self, l: &str, now: Option<Steps>) -> Option<Steps> {
+        self.passed.insert(l.into());
+        let (here, on): (Vec<_>, Vec<_>) = std::mem::take(&mut self.out.gone).into_iter().partition(|g| g.0 == l);
+        self.out.gone = on;
+        let mut all = here.into_iter().map(|g| g.1).chain(now);
+        let first = all.next()?;
+        for o in all {
+            self.differ(&first, &o);
+        }
+        Some(first)
+    }
+    fn differ(&mut self, x: &Steps, y: &Steps) {
+        let names: BTreeSet<_> = x.keys().chain(y.keys()).cloned().collect();
+        for n in names {
+            if x.get(&n).unwrap_or(&0) != y.get(&n).unwrap_or(&0) {
+                self.bad.insert(n);
+            }
+        }
     }
     fn one(&mut self, s: &S, mut st: Steps) -> Option<Steps> {
         if let Some((x, c)) = step_of(s, self.cx) {
@@ -176,6 +210,7 @@ impl Walk<'_> {
             }
             S::Return(_) => None,
             S::Goto(l) => {
+                self.label |= self.passed.contains(l);
                 self.out.gone.push((l.clone(), st));
                 None
             }
@@ -183,12 +218,7 @@ impl Walk<'_> {
                 let (x, y) = (self.list(a, st.clone()), self.list(b, st));
                 match (x, y) {
                     (Some(x), Some(y)) => {
-                        let names: BTreeSet<_> = x.keys().chain(y.keys()).cloned().collect();
-                        for n in names {
-                            if x.get(&n).unwrap_or(&0) != y.get(&n).unwrap_or(&0) {
-                                self.bad.insert(n);
-                            }
-                        }
+                        self.differ(&x, &y);
                         Some(x)
                     }
                     (x, y) => x.or(y),
@@ -198,6 +228,7 @@ impl Walk<'_> {
             S::Loop(b) | S::Do(b, _) => {
                 self.bad.extend(writes(b).0);
                 self.jumps(b, &st);
+                each(b, &mut |s| self.label |= matches!(s, S::Label(_)));
                 if matches!(s, S::Loop(_)) && !breaks(b) {
                     return None;
                 }
@@ -205,6 +236,7 @@ impl Walk<'_> {
             }
             S::Switch(_, b) => {
                 self.bad.extend(writes(b).0);
+                each(b, &mut |s| self.label |= matches!(s, S::Label(_)));
                 let out = std::mem::take(&mut self.out);
                 let _ = self.list(b, st.clone());
                 let inner = std::mem::replace(&mut self.out, out);
@@ -235,6 +267,14 @@ pub struct Loops<'a> {
     /// Loops left to look at.
     pub left: usize,
     pub taken: Names,
+    /// How many gotos the function has to each label.
+    pub jumped: BTreeMap<String, usize>,
+}
+
+fn jumps(body: &[S], l: &str) -> usize {
+    let mut n = 0;
+    each(body, &mut |s| n += matches!(s, S::Goto(g) if g == l) as usize);
+    n
 }
 
 struct Rewrite<'a> {
@@ -243,6 +283,8 @@ struct Rewrite<'a> {
     counter: &'a str,
     /// The iteration index as a sum over the counter.
     k: Lin,
+    /// The steps taken at each `goto`.
+    at: std::cell::RefCell<BTreeMap<String, Steps>>,
 }
 
 impl Rewrite<'_> {
@@ -293,6 +335,14 @@ impl Rewrite<'_> {
                 continue;
             }
             match &mut one[0] {
+                S::Goto(l) => {
+                    self.at.borrow_mut().insert(l.clone(), st.clone());
+                }
+                S::Label(l) => {
+                    if let Some(s) = self.at.borrow().get(l) {
+                        *st = s.clone();
+                    }
+                }
                 S::If(c, a, b) => {
                     let e = std::mem::replace(c, num(0));
                     *c = self.expr(e, st, false);
@@ -344,6 +394,12 @@ impl Loops<'_> {
     pub fn all(&mut self, body: &mut Vec<S>) {
         for n in 0..self.left {
             let live = Live::of(body);
+            self.jumped.clear();
+            each(body, &mut |s| {
+                if let S::Goto(l) = s {
+                    *self.jumped.entry(l.clone()).or_default() += 1;
+                }
+            });
             let mut at = n as i64;
             self.list(body, &BTreeMap::new(), &live, &mut at);
             if at >= 0 {
@@ -420,9 +476,11 @@ impl Loops<'_> {
                 }
             }
         });
-        let mut w = Walk { cx: self.cx, vars: vars.difference(&other).cloned().collect(), bad: BTreeSet::new(), out: Exits::default(), label: false };
+        let mut w = Walk { cx: self.cx, vars: vars.difference(&other).cloned().collect(), bad: BTreeSet::new(), out: Exits::default(), passed: BTreeSet::new(), label: false };
         let end = w.list(body, Steps::new());
-        if w.label {
+        // a label jumped to from outside
+        let outside = w.passed.iter().any(|l| self.jumped.get(l).map_or(false, |n| *n > jumps(body, l)));
+        if w.label || outside {
             return None;
         }
         let falls = end.is_some();
@@ -449,7 +507,7 @@ impl Loops<'_> {
             _ => None,
         };
         // the counter: an integer that steps by one from a known start, the one the test reads first
-        let start = |x: &str| known.get(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !loads(&t.0, &self.cx.vars))).cloned();
+        let start = |x: &str| known.get(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !self.cx.loads(&t.0))).cloned();
         let mut pick: Vec<(i32, String)> = vec![];
         for (x, c) in &steps {
             if self.cx.vars[x].ptr > 0 || c.abs() != 1 || start(x).is_none() {
@@ -522,7 +580,7 @@ impl Loops<'_> {
                 later.push(x.clone());
             }
         }
-        let r = Rewrite { cx: self.cx, steps: &steps, counter: &counter, k };
+        let r = Rewrite { cx: self.cx, steps: &steps, counter: &counter, k, at: Default::default() };
         let mut st = Steps::new();
         let mut new = r.list(body.clone(), &mut st, tail);
         if falls && !tail {
@@ -659,7 +717,7 @@ fn plain(e: &E, cx: &Cx) -> String {
 }
 
 /// The value of a comparison between constants.
-fn decide(e: &E, cx: &Cx) -> Option<bool> {
+pub fn decide(e: &E, cx: &Cx) -> Option<bool> {
     match e {
         E::Bin("&&", a, b) => Some(decide(a, cx)? && decide(b, cx)?),
         E::Bin("||", a, b) => Some(decide(a, cx)? || decide(b, cx)?),
@@ -695,9 +753,23 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
     let mut out: Vec<S> = vec![];
     for s in body {
         match s {
-            S::Loop(b) => {
+            S::Loop(mut b) => {
+                // while (1) { if (c) return 0; ... } with no other way on: the return follows the loop
+                let mut past = vec![];
+                if !has_break(&b) {
+                    let n = b.len();
+                    for k in [0, n.saturating_sub(1)] {
+                        if let Some(S::If(_, a, e)) = b.get_mut(k) {
+                            if e.is_empty() && matches!(a[..], [S::Return(_)] | [_, S::Return(_)] | [_, _, S::Return(_)]) {
+                                past = std::mem::replace(a, vec![S::Break]);
+                                break;
+                            }
+                        }
+                    }
+                }
                 let made = one_loop(b, cx, guard, &mut out);
                 out.push(made);
+                out.extend(past);
             }
             S::If(c, mut a, b) => {
                 let g = canon(&c, cx);
@@ -723,7 +795,7 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
                 // if (0 < n) { for (i = 0; i < n; i++) ... }: the loop has the test
                 if b.is_empty() {
                     if let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() {
-                        let pure_before = a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !loads(v, &cx.vars)));
+                        let pure_before = a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)));
                         if let E::Id(n) = &**x {
                             if pure_before && canon(&subst(t.clone(), n, v), cx) == g {
                                 out.extend(a);
@@ -754,7 +826,7 @@ fn start_above(x: &str, above: &[S], cx: &Cx) -> Option<(usize, E)> {
                     each_expr(std::slice::from_ref(s), &mut |e| y &= *e != id(x));
                     walk(v, &mut |e| y &= !matches!(e, E::Id(n) if w.0.contains(n)));
                     y
-                }) && !loads(v, &cx.vars);
+                }) && !cx.loads(v);
                 return safe.then(|| (k, (**v).clone()));
             }
         }
@@ -821,6 +893,15 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
         }
     }
     S::Loop(write_loops(b, cx, None))
+}
+
+fn has_break(b: &[S]) -> bool {
+    b.iter().any(|s| match s {
+        S::Break => true,
+        S::If(_, a, b) => has_break(a) || has_break(b),
+        S::Block(b) => has_break(b),
+        _ => false,
+    })
 }
 
 fn has_continue(b: &[S]) -> bool {

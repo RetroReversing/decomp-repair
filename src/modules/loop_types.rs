@@ -7,6 +7,7 @@ pub struct Cx {
     pub unit: Unit,
     /// Locals and parameters.
     pub vars: BTreeMap<String, Ty>,
+    pub func_params: Vec<String>,
 }
 
 /// A sum in bytes (or units, for integers): each atom's coefficient, and the constant. An address atom is `&symbol`.
@@ -89,6 +90,23 @@ impl Cx {
         self.vars.contains_key(n)
     }
 
+    /// Whether the value can change with memory: it reads something other than plain locals.
+    pub fn loads(&self, e: &E) -> bool {
+        match e {
+            E::Un("&", a) => match &**a {
+                E::Id(_) => false,
+                E::Index(b, k) => self.loads(b) || self.loads(k),
+                E::Mem(b, _, false) => self.loads(&un("&", (**b).clone())),
+                E::Mem(b, _, true) => self.loads(b),
+                E::Un("*", p) => self.loads(p),
+                _ => true,
+            },
+            E::Id(n) => !self.is_local(n) && self.name_type(n).map_or(true, |t| t.dims.is_empty() && t.func.is_none()),
+            E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Call(..) => true,
+            e => kids(e).iter().any(|k| self.loads(k)),
+        }
+    }
+
     pub fn name_type(&self, n: &str) -> Option<Ty> {
         self.vars.get(n).or_else(|| self.unit.globals.get(n)).map(|t| self.unit.plain(t))
     }
@@ -99,6 +117,7 @@ impl Cx {
             E::Num(_, s) => Ty::of(if s.ends_with(['u', 'U']) { "u32" } else { "s32" }),
             E::Flt(s) => Ty::of(if s.ends_with(['f', 'F']) { "f32" } else { "f64" }),
             E::Str(_) => Ty::to("s8"),
+            E::Id(n) if n == "NULL" => Ty::to("void"),
             E::Id(n) => {
                 let mut t = self.name_type(n)?;
                 t.quals.clear();
