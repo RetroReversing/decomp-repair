@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "guarded_selector_two_switches",
+  "description": "m2c's ladder over a selector tested behind a guard, followed by a second ladder over the same member (`if (F > 0) { s = M; switch (s) { case 0: .. case 2: .. case 3: return; default: goto L; } } L: switch (M) { case 0: case 1: case 2: break; case 3: .. }`, as ladder_trace_switch leaves it): the source tests guard and range together and has one switch per side, `if (F > 0 && M <= 3) { switch (M) { case 0: .. case 2: .. } } else switch (M) { case 2: break; case 3: .. }`. Of the second switch's empty first cases only the last is kept: it is what a compiler leaves of an empty case the source names (the others are its range test).",
+  "families": [
+    "guarded_selector_two_switches"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 705,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<cond>\\((?P<test>[^\\n]*)\\)) \\{\\s*\\n(?P<in>[ \\t]*)(?P<s>@IDENT@) = (?P<m>M2C_FIELD\\(\\w+, ?\\w+ ?\\*, ?\\w+\\)|@IDENT@(?:(?:->|\\.)[\\w.>-]+)?);\\s*\\n[ \\t]*switch \\((?:\\(\\w+\\) ?)?(?P=s)\\) \\{(?P<body>@BODY@)\\n[ \\t]*case (?P<k>\\w+):\\s*(?:return|break);\\s*default:\\s*goto (?P<L>\\w+);\\s*\\}\\s*\\}\\s*(?P=L):\\s*switch \\((?P<c>\\(\\w+\\) ?|)(?P<m2>M2C_FIELD\\(\\w+, ?\\w+ ?\\*, ?\\w+\\)|@IDENT@(?:(?:->|\\.)[\\w.>-]+)?)\\) \\{(?:[\\s\\w:]*?(?P<keep>\\n[ \\t]*case \\w+:\\s*break;))?",
+      "replace": "{lead}if ({test} && {m} <= {k}) {\n{in}switch ({m}) {{body}\n{in}}\n{lead}} else switch ({m}) {{keep}",
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_selector_two_switches"
+  }
+}
