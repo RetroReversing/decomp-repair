@@ -80,7 +80,7 @@ pub fn split(source: &[char], name: &[char]) -> Option<Text> {
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(plain) = split(source, name) else { return vec![] };
-    let mut children: Vec<Text> = disjoint_local_merge_repairs::variants(&plain, name).into_iter().map(|(_, c)| c).collect();
+    let mut children: Vec<Text> = disjoint_local_merge_repairs::text_order(&plain, name).into_iter().map(|(_, c)| c).collect();
     children.extend(disjoint_scalar_merge::variants(&plain, name).into_iter().map(|(_, c)| c));
     let mut seen: Vec<Text> = vec![];
     for c in children {
