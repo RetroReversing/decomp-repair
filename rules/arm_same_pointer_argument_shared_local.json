@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "arm_same_pointer_argument_shared_local",
+  "description": "The same pointer sum passed to a call or macro in both arms of an `if`/`else` (`if (c) { f(a, p + ((h - n) * w) / 2); .. } else { .. g(p + ((h - n) * w) / 2, b); }`), held in one function-level local of the pointer's own type that each arm sets before its call (`T *__arm_arg_p; .. if (c) { __arm_arg_p = p + ((h - n) * w) / 2; f(a, __arm_arg_p); .. } else { .. __arm_arg_p = p + ((h - n) * w) / 2; g(__arm_arg_p, b); }`). Set in two places, the local is a pseudo of the whole function, so local-alloc does not tie the sum to the division's result and the address is stored before the next branch. The two arms' expressions are one text (a backreference), the arms hold no nested block, and the local's type is the pointer's declared one. KMC GCC 2.7.2 -O2 -g, a 560-instruction N64 display-list builder: 1605 -> 480 (a local in one arm only: no change).",
+  "families": [
+    "arm_same_pointer_argument_shared_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^{};\\n]+\\)[ \\t]*\\{)(?P<pre1>(?:[^{}]*\\n)?)(?P<l1>[ \\t]*)(?P<c1>@IDENT@\\((?:[^;{}\\n]*, )?)(?P<e>(?P<p>@IDENT@) \\+ @PARENS@(?: [*/] (?:0x[0-9A-Fa-f]+|\\d+))?)(?P<r1>(?:, [^;{}\\n]*)?\\);[^{}]*)(?P<els>\\}[ \\t]*else[ \\t]*\\{)(?P<pre2>(?:[^{}]*\\n)?)(?P<l2>[ \\t]*)(?P<c2>@IDENT@\\((?:[^;{}\\n]*, )?)(?P=e)(?P<r2>(?:, [^;{}\\n]*)?\\);[^{}]*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>\\w+ \\*+)"
+          }
+        }
+      ],
+      "declare": "{type_of:pt}__arm_arg_{p};",
+      "replace": "{lead}{head}{pre1}{l1}__arm_arg_{p} = {e};\n{l1}{c1}__arm_arg_{p}{r1}{els}{pre2}{l2}__arm_arg_{p} = {e};\n{l2}{c2}__arm_arg_{p}{r2}}"
+    }
+  ],
+  "children": {
+    "all": "arm_same_pointer_argument_shared_local"
+  }
+}

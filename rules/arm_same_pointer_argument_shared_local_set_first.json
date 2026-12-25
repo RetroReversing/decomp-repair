@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "arm_same_pointer_argument_shared_local_set_first",
+  "description": "arm_same_pointer_argument_shared_local's rewrite (the pointer sum both arms of an `if`/`else` pass, held in one function-level local each arm sets before its call) where the first arm ends by copying a local that the other arm sets first (`if (c) { f(a, p + E); ..; n = s; } else { n = m; g(p + E, b); }`): that copy moved to the head of its arm as well (`if (c) { n = s; __arm_arg_p = p + E; f(a, __arm_arg_p); .. } else { n = m; __arm_arg_p = p + E; g(__arm_arg_p, b); }`). With the address in a function-level local its store leaves the branch's delay slot, which the copy then takes, as the target has it; the move alone is worse (1605 -> 1655). KMC GCC 2.7.2 -O2 -g, a 560-instruction N64 display-list builder: 1605 -> 220 (the shared local alone: 480).",
+  "families": [
+    "arm_same_pointer_argument_shared_local_set_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^{};\\n]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<pre1>(?:[^{}]*\\n)?)(?P<l1>[ \\t]*)(?P<c1>@IDENT@\\((?:[^;{}\\n]*, )?)(?P<e>(?P<p>@IDENT@) \\+ @PARENS@(?: [*/] (?:0x[0-9A-Fa-f]+|\\d+))?)(?P<r1>(?:, [^;{}\\n]*)?\\);(?:[^{}]*?\\n)?)(?P<mv>[ \\t]*(?P<w>@IDENT@) = @IDENT@;[ \\t]*\\n)(?P<els>[ \\t]*\\}[ \\t]*else[ \\t]*\\{)(?P<w2>\\s*(?P=w) = @IDENT@;[ \\t]*\\n)(?P<pre2>(?:[^{}]*\\n)?)(?P<l2>[ \\t]*)(?P<c2>@IDENT@\\((?:[^;{}\\n]*, )?)(?P=e)(?P<r2>(?:, [^;{}\\n]*)?\\);[^{}]*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>\\w+ \\*+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre1",
+            "word": "{w}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r1",
+            "word": "{w}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c1",
+            "word": "{w}"
+          }
+        }
+      ],
+      "declare": "{type_of:pt}__arm_arg_{p};",
+      "replace": "{lead}{head}{mv}{pre1}{l1}__arm_arg_{p} = {e};\n{l1}{c1}__arm_arg_{p}{r1}{els}{w2}{pre2}{l2}__arm_arg_{p} = {e};\n{l2}{c2}__arm_arg_{p}{r2}}"
+    }
+  ],
+  "children": {
+    "all": "arm_same_pointer_argument_shared_local_set_first"
+  }
+}

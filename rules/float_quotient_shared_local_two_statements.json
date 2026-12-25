@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_quotient_shared_local_two_statements",
+  "description": "Two statements outside every loop that each divide a parenthesised difference by the same float local, in different blocks (`dl = (b->x - a->x) / dy * 65536.0f; .. if (..) { .. } dr = FX((d->x - c->x) / dy);`), with both quotients put in one function-level float local first (`__quot_dy = (b->x - a->x) / dy; dl = __quot_dy * 65536.0f; .. __quot_dy = (d->x - c->x) / dy; dr = FX(__quot_dy);`). Set twice, the local is a pseudo of the whole function, so the product that follows is not tied to the quotient's register. The same divisor at both statements is a backreference; the statements between may hold blocks. SN GCC 2.8.1 -O2 (-mips3 -mhard-float -mfp32), an N64 triangle rasteriser: 25 -> 0, register rows only before.",
+  "families": [
+    "float_quotient_shared_local_two_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<s1>[;{}]\\s*)(?P<v1>@IDENT@) = (?P<p1>[^;{}=\\n]*?)(?P<q1>\\([^;(){}\\n]+\\) / (?P<d>@IDENT@))(?![\\w.]| */)(?P<t1>[^;{}\\n]+;)(?P<mid>[\\s\\S]*?[;{}]\\s*)(?P<v2>@IDENT@) = (?P<p2>[^;{}=\\n]*?)(?P<q2>\\([^;(){}\\n]+\\) / (?P=d))(?![\\w.]| */)(?P<t2>[^;{}\\n]+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32|float"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "for"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "while"
+          }
+        }
+      ],
+      "declare": "f32 __quot_{d};",
+      "replace": "{s1}__quot_{d} = {q1}; {v1} = {p1}__quot_{d}{t1}{mid}__quot_{d} = {q2}; {v2} = {p2}__quot_{d}{t2}"
+    }
+  ],
+  "children": {
+    "all": "float_quotient_shared_local_two_statements"
+  }
+}
