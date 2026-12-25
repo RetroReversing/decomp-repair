@@ -137,6 +137,10 @@ fn scalar_size(ty: &str) -> Option<usize> {
     let words: Vec<&str> =
         ty.split_whitespace().filter(|w| !matches!(*w, "const" | "volatile" | "register" | "signed")).collect();
     match words.as_slice() {
+        // m2c's name for a type it could not tell: a word, or the width its suffix says.
+        ["M2C_UNK"] | ["M2C_UNK32"] => Some(4),
+        ["M2C_UNK16"] => Some(2),
+        ["M2C_UNK8"] => Some(1),
         ["s8"] | ["u8"] | ["char"] | ["unsigned", "char"] => Some(1),
         ["s16"] | ["u16"] | ["short"] | ["unsigned", "short"] => Some(2),
         ["s32"] | ["u32"] | ["f32"] | ["int"] | ["float"] | ["long"] | ["unsigned"] | ["unsigned", "int"]
@@ -147,7 +151,7 @@ fn scalar_size(ty: &str) -> Option<usize> {
 }
 
 /// (size, alignment, is a struct) of the typedef names the source and header define simply enough to lay out.
-type Types = HashMap<String, (usize, usize, bool)>;
+pub(super) type Types = HashMap<String, (usize, usize, bool)>;
 
 fn type_shape(ty: &str, types: &Types) -> Option<(usize, usize, bool)> {
     if let Some(size) = scalar_size(ty) {
@@ -286,6 +290,19 @@ pub(super) fn parse_local(line: &str, types: &Types) -> Option<Local> {
     if let Some(local) = parse_inline_struct(line, body, types) {
         return Some(local);
     }
+    if let Some(name) = function_pointer(body) {
+        return Some(Local {
+            line: line.to_string(),
+            indent: line.chars().take_while(|c| c.is_whitespace() && *c != '\n').collect(),
+            ty: body.to_string(),
+            name,
+            count: None,
+            elem: Some(4),
+            elem_align: 4,
+            aggregate: false,
+            offset: None,
+        });
+    }
     if body.contains(['=', ',', '(', '{', '}'])
         || ["static ", "extern ", "typedef ", "struct {", "union "].iter().any(|p| body.starts_with(p))
     {
@@ -321,6 +338,26 @@ pub(super) fn parse_local(line: &str, types: &Types) -> Option<Local> {
         aggregate: type_shape(ty, types).is_some_and(|t| t.2),
         offset: parse_hex_offset(name),
     })
+}
+
+/// The name `T (*name)(args)` declares: a function pointer takes a word of the frame like any other scalar.
+fn function_pointer(body: &str) -> Option<String> {
+    let text = cs(body);
+    let shape = re(r"^[A-Za-z_][\w ]*?[\s*]+\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\([^(){};=]*\)$");
+    let found = shape.search(&text, 0)?;
+    Some(text[found[2]?..found[3]?].iter().collect())
+}
+
+/// A `static` or `extern` line among the locals: it declares nothing in the frame, so the layout is the others'.
+pub(super) fn frameless(line: &str) -> bool {
+    let t = line.trim();
+    (t.starts_with("static ") || t.starts_with("extern ")) && t.ends_with(';')
+}
+
+/// A line of the leading declarations as the frame modules read them: a plain one, a function pointer, or a
+/// `static`/`extern` (which may have an initializer).
+pub(super) fn frame_line(line: &str) -> bool {
+    is_declaration(line) || frameless(line) || line.trim().strip_suffix(';').is_some_and(|b| function_pointer(b).is_some())
 }
 
 fn align_down(value: usize, align: usize) -> usize {
@@ -554,11 +591,32 @@ fn saved_register(name: &str) -> usize {
         .unwrap_or(8)
 }
 
+/// While `cursor` is inside a word, takes the next `u16`/`u8` filler that goes there and still leaves room (`keeps`).
+fn pack(block: &mut String, left: &mut Vec<&Local>, mut cursor: usize, mut beside: usize, keeps: impl Fn(usize) -> bool) {
+    while cursor % 4 != 0 {
+        let first = |want: &dyn Fn(usize) -> bool| {
+            left.iter().enumerate().find_map(|(k, filler)| {
+                let (size, align) = (filler.size().filter(|&bytes| bytes < 4 && want(bytes))?, filler.align()?);
+                let low = place(cursor, size, align)?;
+                (low >= cursor / 4 * 4 && keeps(low)).then_some((k, low))
+            })
+        };
+        // a local of the size just declared first: two `u16`s make the word a `u16` and two `u8`s would break
+        let Some((k, low)) = first(&|bytes| bytes == beside).or_else(|| first(&|_| true)) else { break };
+        beside = left[k].size().unwrap_or(4);
+        block.push_str(&left.remove(k).line);
+        cursor = low;
+    }
+}
+
 /// The declarations with every hole above a local's home (`offset`, highest first) filled from the top down by
 /// `fillers`, by a pad where none fits, and how many fillers took one. The fillers left over follow.
 pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: &Pads) -> Option<(String, usize)> {
     let mut left: Vec<&Local> = fillers.iter().collect();
     let (mut block, mut above) = (String::new(), top);
+    // The size of the local declared just above the hole being filled.
+    let mut beside = 4;
+    let paired: Vec<usize> = sp.iter().filter_map(Local::size).filter(|&bytes| bytes < 4).collect();
     for local in sp {
         let home = local.offset?;
         if let (Some(mut cursor), Some(size), Some(align)) = (above, local.size(), local.align()) {
@@ -567,7 +625,20 @@ pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: 
                     let low = place(cursor, filler.size()?, filler.align()?)?;
                     (place(low, size, align)? >= home).then_some(low)
                 };
-                if let Some((k, low)) = left.iter().enumerate().find_map(|(k, filler)| Some((k, fits(filler)?))) {
+                let first = |want: &dyn Fn(usize) -> bool| {
+                    left.iter()
+                        .enumerate()
+                        .filter(|(_, filler)| filler.size().is_some_and(want))
+                        .find_map(|(k, filler)| Some((k, fits(filler)?)))
+                };
+                // IDO packs a `u16` or `u8` into the word of the one declared just before it, so those go beside a
+                // home of their size; a word hole elsewhere takes a word, not one halfword that costs the whole word.
+                let found = (beside < 4).then(|| first(&|bytes| bytes == beside)).flatten()
+                    // one that pairs with a home further down is kept for it
+                    .or_else(|| first(&|bytes| bytes >= 4 || !paired.contains(&bytes)))
+                    .or_else(|| first(&|_| true));
+                if let Some((k, low)) = found {
+                    beside = left[k].size().unwrap_or(4);
                     block.push_str(&left.remove(k).line);
                     cursor = low;
                     continue;
@@ -579,11 +650,19 @@ pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: 
                 }
                 break;
             }
+            // The rest of a word a smaller filler opened goes to its like.
+            pack(&mut block, &mut left, cursor, beside, |low| place(low, size, align).is_some_and(|at| at >= home));
         }
         block.push_str(&local.line);
         above = Some(home);
+        beside = local.size().unwrap_or(4);
+    }
+    // Under the last home its word is shared too; what is left over goes smallest first, so it packs.
+    if let Some(cursor) = above {
+        pack(&mut block, &mut left, cursor, beside, |_| true);
     }
     let used = fillers.len() - left.len();
+    left.sort_by_key(|filler| filler.size().is_some_and(|bytes| bytes >= 4));
     left.iter().for_each(|local| block.push_str(&local.line));
     Some((block, used))
 }
@@ -662,14 +741,19 @@ fn homes(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(
         typedefs(&text)
     };
     let declares = |line: &str| {
-        is_declaration(line) || line.trim().strip_suffix(';').is_some_and(|b| parse_inline_struct(line, b, &types).is_some())
+        frame_line(line) || line.trim().strip_suffix(';').is_some_and(|b| parse_inline_struct(line, b, &types).is_some())
     };
     let Some((lines, decl_start, decl_end)) = declaration_block_of(&body, declares) else { return vec![] };
     if decl_end <= decl_start {
         return vec![];
     }
     let mut locals = Vec::new();
+    let mut statics = String::new();
     for line in &lines[decl_start..decl_end] {
+        if frameless(line) {
+            statics.push_str(line);
+            continue;
+        }
         if line.trim().is_empty() {
             continue;
         }
@@ -692,7 +776,7 @@ fn homes(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(
     };
     let prefix: String = source[..start].iter().collect();
     let suffix: String = source[end..].iter().collect();
-    let head: String = lines[..decl_start].concat();
+    let head: String = lines[..decl_start].concat() + &statics;
     let tail: String = lines[decl_end..].concat();
     let original: String = lines[decl_start..decl_end].concat();
 
@@ -1079,6 +1163,20 @@ void f(s32 arg0) {
         // A second local of the name in another block stays, and so does this one.
         let twice = src.replace("    }\n}\n", "    }\n    { register u8 temp_s1; temp_s1 = 1; h(temp_s1); }\n}\n");
         assert!(with_asm(&twice, "addiu $sp, $sp, -0x48\n").iter().all(|c| c.matches("register u8 temp_s1;").count() == 2));
+    }
+
+    #[test]
+    fn two_halfword_locals_share_the_word_under_a_halfword_home() {
+        let mut taken = HashSet::new();
+        taken.insert("x".to_string());
+        let types = typedefs("");
+        let local = |line: &str| parse_local(line, &types).unwrap();
+        let mut named = [local("    u16 sp16C;\n"), local("    void *sp164;\n")];
+        named[0].offset = Some(0x16C);
+        named[1].offset = Some(0x164);
+        let fillers = [local("    s32 word;\n"), local("    u16 a;\n"), local("    u16 b;\n")];
+        let (block, _) = filled(&named, &fillers, Some(0x16E), &Pads { taken: &taken }).unwrap();
+        assert!(block.starts_with("    u16 sp16C;\n    u16 a;\n    u16 b;\n    void *sp164;\n"), "{block}");
     }
 
     #[test]
