@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_coordinate_sums_staged_s16_locals",
-  "description": "Two neighbouring arguments of a call, each a sum that ends in a record's member, `f(q, X + dx + p[i].x, Y + dy + p[i].y, ..)`, passed to parameters the file declares `s16`, staged in two halfword locals with the member added in its own statement: `x = X + dx; x += p[i].x; y = Y + dy; y += p[i].y; f(q, x, y, ..)`. The parameters keep the low 16 bits either way, so the program is the same. SN GCC 2.8.1 -O2 gives the member the argument's own register when the sum stands in the call and adds the rest to it; staged, the sum is built in the argument register and the member stays in a scratch one. Case: two N64 menu sprite loops of 104 and 113 instructions (SN GCC 2.8.1 -O2 -mfp64): 545 -> 295, and moving the second offset's load below the first sum (statement_slide) -> 0; `s32` locals scored 1230.",
+  "description": "Two neighbouring arguments of a call, each a sum that ends in a record's member, `f(q, X + dx + p[i].x, Y + dy + p[i].y, ..)`, passed to parameters the file declares `s16`, staged in two halfword locals with the member added in its own statement: `x = X + dx; x += p[i].x; y = Y + dy; y += p[i].y; f(q, x, y, ..)`. The parameters keep the low 16 bits either way, so the program is the same. SN GCC 2.8.1 -O2 gives the member the argument's own register when the sum stands in the call and adds the rest to it; staged, the sum is built in the argument register and the member stays in a scratch one. Case: two N64 menu sprite loops of 104 and 113 instructions (SN GCC 2.8.1 -O2 -mfp64): 545 -> 295, and moving the second offset's load below the first sum (store_run_move) -> 0; `s32` locals scored 1230.",
   "families": [
     "call_coordinate_sums_staged_s16_locals"
   ],
@@ -25,8 +25,9 @@
       "replace": "{decl}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?![^;]*(?:\\+\\+|--))(?P<call>@SAME:f@)\\s*\\(\\s*(?P<first>[^,;{}()]+?)\\s*,\\s*(?P<xs>[^,;{}=()\\n&|^<>?:!]+?)\\s*\\+\\s*(?P<xm>@IDENT@(?:\\[@IDENT@\\])?(?:\\.|->)@IDENT@)\\s*,\\s*(?P<ys>[^,;{}=()\\n&|^<>?:!]+?)\\s*\\+\\s*(?P<ym>@IDENT@(?:\\[@IDENT@\\])?(?:\\.|->)@IDENT@)\\s*(?P<rest>[,)][^;{}]*;)",
-      "replace": "{lead}{\n{lead}    s16 staged_x;\n{lead}    s16 staged_y;\n{lead}    staged_x = {xs};\n{lead}    staged_x += {xm};\n{lead}    staged_y = {ys};\n{lead}    staged_y += {ym};\n{lead}    {call}({first}, staged_x, staged_y{rest}\n{lead}}"
+      "match": "(?<=[;{}]\\n)^(?P<lead>[ \\t]*)(?![^;]*(?:\\+\\+|--))(?P<call>@SAME:f@)\\s*\\(\\s*(?P<first>[^,;{}()]+?)\\s*,\\s*(?P<xs>[^,;{}=()\\n&|^<>?:!]+?)\\s*\\+\\s*(?P<xm>@IDENT@(?:\\[@IDENT@\\])?(?:\\.|->)@IDENT@)\\s*,\\s*(?P<ys>[^,;{}=()\\n&|^<>?:!]+?)\\s*\\+\\s*(?P<ym>@IDENT@(?:\\[@IDENT@\\])?(?:\\.|->)@IDENT@)\\s*(?P<rest>[,)][^;{}]*;)",
+      "replace": "{lead}staged_x = {xs};\n{lead}staged_x += {xm};\n{lead}staged_y = {ys};\n{lead}staged_y += {ym};\n{lead}{call}({first}, staged_x, staged_y{rest}",
+      "declare": "s16 staged_x, staged_y;"
     }
   ],
   "children": {
