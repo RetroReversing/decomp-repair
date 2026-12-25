@@ -45,6 +45,10 @@
 //! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
 //! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
 //! and `{"inside_loop": false}`, a site outside every loop.
+//! Also: the guard `{"offset_of_member": {"base", "member", "as"}}`: the record `base` is (or points at, or is an array
+//! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
+//! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
+//! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -269,6 +273,8 @@ pub struct Guard {
     /// `every_call`, beside `per_call`: each `bl` to that function must end a match of its own, so a function that is
     /// also called plainly is left alone.
     pub every_call: bool,
+    /// `offset_of_member`: the groups naming a record variable and its member, and the name the offset is lent under.
+    pub offset_of: Option<OffsetOf>,
 }
 
 /// `body_before` (the function's body up to the site) or `body_through` (up to the site's end): whether a pattern,
@@ -290,6 +296,19 @@ pub struct MemberOffset {
     pub from: String,
     pub offset: String,
     /// The group with the type the read is made at, which must be the member's own.
+    pub kind: Option<String>,
+}
+
+/// `offset_of_member`: the record that the variable `base` names is, points at or is an array of declares `member`
+/// at a place that can be worked out. The bytes it starts at are lent as the number `name`, for `{=...}` in the site's
+/// templates and its later `number_holds` and `asm_matches`: `D_80151C00[0].fixed` is the byte at `D_{=hex(a) + k:08X}`.
+#[derive(Clone, Debug)]
+pub struct OffsetOf {
+    pub base: String,
+    pub member: String,
+    pub name: String,
+    /// How the member's declaration must read with its name taken out (`s8`, `u8 \[4\]`), as `member_declared_as` reads
+    /// it; its named groups are lent as `{type_of:name}`.
     pub kind: Option<String>,
 }
 
@@ -1381,6 +1400,24 @@ fn record_member(text: &[char], record: &[char], member: &[char]) -> Option<Stri
     })
 }
 
+/// `offset_of_member`: where `member` starts in the record the variable `base` is, points at or is an array of (`R v`,
+/// `R *v`, `R v[]`), a `typedef struct` of the file or its header with members of known size, and what the named groups
+/// of `kind` read in the member's declaration (`reads_as`, as for `member_declared_as`). None when the record or the
+/// member is not found, a member before it has no known size, or `kind` is given and the declaration reads otherwise.
+fn offset_of_member(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], kind: Option<&str>) -> Option<(u64, Vec<(String, Text)>)> {
+    if base.is_empty() || member.is_empty() {
+        return None;
+    }
+    let owner = cs(&declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?);
+    let record = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].to_vec())?;
+    let place = member_place(clean, header, &record, member, None)?;
+    let lent = match kind {
+        Some(wanted) => reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &record, member))?)?,
+        None => vec![],
+    };
+    Some((place, lent))
+}
+
 /// The offset of `member` in the record type `record`, a `typedef struct` of the file or its header with members of known
 /// size; none when `kind` is given and is not the member's type.
 fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char], kind: Option<&[char]>) -> Option<u64> {
@@ -1854,6 +1891,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let filled = fill_asm_slots(&wanted, |n| {
                         strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
+                    // `{=expression}`: a number worked out from the site's groups and what its earlier guards lent
+                    let lent = |n: &str| match types.iter().find(|(name, _)| name == n) {
+                        Some((_, read)) => Some(read.iter().collect()),
+                        None => same_value(n, &bound).unwrap_or_else(|| group_text(&code_text, &hit, names, n).map(|t| t.iter().collect())),
+                    };
+                    let Some(filled) = fill_computed(&filled, &lent) else { return false };
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let body = slice(&code_text, part.opening, part.end);
                     let fits = |m: &Vec<Option<usize>>| {
@@ -1895,7 +1938,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 if let Some(condition) = &g.number {
-                    return crate::int_expr::holds(condition, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
+                    // (a number an earlier guard lent, as `offset_of_member`'s, too)
+                    return crate::int_expr::holds(condition, &|n: &str| match types.iter().find(|(name, _)| name == n) {
+                        Some((_, read)) => Some(read.iter().collect()),
+                        None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
+                    });
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
@@ -1947,6 +1994,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
                     let place = member_place(&part.clean, header, text(&m.record), text(&m.member), m.kind.as_deref().map(text));
                     return literal(text(&m.from)).zip(literal(text(&m.offset))).zip(place).is_some_and(|((from, offset), place)| from + place == offset);
+                }
+                if let Some(of) = &g.offset_of {
+                    let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                    let Some((place, lent)) = offset_of_member(&part.clean, header, (top, part.end), text(&of.base), text(&of.member), of.kind.as_deref()) else { return false };
+                    types.push((of.name.clone(), cs(&place.to_string())));
+                    types.extend(lent);
+                    return true;
                 }
                 if g.product {
                     let of = |n: usize| g.others.get(n).and_then(|o| float_value(strip(group_text(&code_text, &hit, names, o).unwrap_or(&[]))));

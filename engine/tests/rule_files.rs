@@ -431,6 +431,60 @@ fn an_asm_matches_guard_that_cannot_work_is_refused_with_a_sentence() {
     refused(&with(r#""a*""#), "\"asm_matches\" matches the empty text");
 }
 
+// `offset_of_member`: where a member starts in the record a variable is, points at or is an array of, lent as a number
+#[test]
+fn offset_of_member_lends_the_bytes_a_member_starts_at() {
+    let site = |guards: &str| format!(r#"{{"match": "\\b(?P<v>\\w+)(?:\\[0\\]\\.|->|\\.)(?P<m>\\w+) = 1;", "where": [{guards}], "replace": "at({{=k:x}});"}}"#);
+    let run = |guards: &str, body: &str| {
+        let source = format!("typedef struct {{ u8 pad0; u8 id; s8 fixed; u8 pad3; f32 time; u8 *p; u8 tail[4]; }} R;\ntypedef struct {{ s32 a : 3; s32 b; }} B;\nextern R T[];\nextern R one;\nextern B bits;\nvoid f(R *r) {{\n    {body}\n}}\n");
+        only_child(&with_sites(&site(guards)), &source, "").map(|c| c.rsplit_once("{\n    ").unwrap().1.strip_suffix("\n}\n").unwrap().to_string())
+    };
+    let plain = r#"{"offset_of_member": {"base": "v", "member": "m", "as": "k"}}"#;
+    // an array of records, one record, a pointer to one
+    assert_eq!(run(plain, "T[0].fixed = 1;").unwrap(), "at(0x2);");
+    assert_eq!(run(plain, "one.time = 1;").unwrap(), "at(0x4);");
+    assert_eq!(run(plain, "r->p = 1;").unwrap(), "at(0x8);");
+    assert_eq!(run(plain, "r->pad0 = 1;").unwrap(), "at(0x0);");
+    // no such member, no such variable, a record whose members cannot be placed
+    assert!(run(plain, "T[0].gone = 1;").is_none() && run(plain, "U[0].id = 1;").is_none() && run(plain, "bits.b = 1;").is_none());
+    // "type": how the member's declaration reads; its groups are lent, and the number is one for `number_holds`
+    let typed = r#"{"offset_of_member": {"base": "v", "member": "m", "as": "k", "type": "(?P<ty>[su]8|f32)"}}, {"number_holds": "k > 1"}"#;
+    assert_eq!(run(typed, "T[0].fixed = 1;").unwrap(), "at(0x2);");
+    assert!(run(typed, "T[0].id = 1;").is_none() && run(typed, "T[0].tail = 1;").is_none() && run(typed, "r->p = 1;").is_none());
+    let lends = with_sites(r#"{"match": "\\b(?P<v>\\w+)\\[0\\]\\.(?P<m>\\w+)", "where": [{"offset_of_member": {"base": "v", "member": "m", "as": "k", "type": "(?P<ty>\\w+)"}}], "declare_above": "extern {type_of:ty} at_{=k};", "replace": "at_{=k}"}"#);
+    let child = only_child(&lends, "typedef struct { u8 a; s8 b; } R;\nextern R T[];\nvoid f(void) {\n    T[0].b = 1;\n}\n", "").unwrap();
+    assert!(child.ends_with("extern s8 at_1;\nvoid f(void) {\n    at_1 = 1;\n}\n"), "{child}");
+    let guard = |spec: &str| with_site(&format!(r#"{{"where": [{{"offset_of_member": {spec}}}]}}"#));
+    assert_eq!(rf::problems(&guard(r#"{"base": "v", "member": "v", "as": "k"}"#)), Vec::<String>::new());
+    refused(&guard(r#"{"base": "nope", "member": "v", "as": "k"}"#), "\"offset_of_member\" is");
+    refused(&guard(r#"{"base": "v", "member": "v"}"#), "\"offset_of_member\" is");
+    // a name the pattern already has would hide the number
+    refused(&guard(r#"{"base": "v", "member": "v", "as": "v"}"#), "\"offset_of_member\" is");
+    refused(&guard(r#"{"base": "v", "member": "v", "as": "k", "type": "("}"#), "\"offset_of_member\" is");
+    refused(&guard(r#"{"base": "v", "member": "v", "as": "k", "more": 1}"#), "\"offset_of_member\" is");
+}
+
+// `{=expression}` in `asm_matches`: the target names a symbol whose address the site works out
+#[test]
+fn asm_matches_takes_a_number_worked_out_from_the_site() {
+    let rule = shipped("first_record_member_as_address_extern");
+    let asm = "glabel f\n/* 0 80001000 3C028015 */  lui        $v0, %hi(D_80151C02)\n/* 4 80001004 80421C02 */  lb         $v0, %lo(D_80151C02)($v0)\n/* 8 80001008 3C018015 */  lui        $at, %hi(D_80151C01)\n/* C 8000100C A0241C01 */  sb         $a0, %lo(D_80151C01)($at)\nendlabel f\n";
+    let source = "typedef struct { u8 pad0; u8 id; s8 fixed; u8 pad3; f32 time; u8 pad8[0x2C0]; } Racer;\nextern Racer D_80151C00[];\nvoid f(s32 i) {\n    if (i == 0 && D_80151C00[0].fixed == 0) {\n        D_80151C00[0].id = 7;\n    }\n    g(D_80151C00[i].id, D_80151C00[0].time, D_80151C00[0].pad0);\n}\n";
+    let out = rule.apply(source, "f", asm, "");
+    let all = &out.iter().find(|c| c.0 == "first_record_member_as_address_extern").unwrap().1;
+    // the indexed read, the member the target does not name and the one at the array's own address stay
+    assert!(all.contains("extern s8 D_80151C02;\n") && all.contains("extern u8 D_80151C01;\n"), "{all}");
+    assert!(all.ends_with("void f(s32 i) {\n    if (i == 0 && D_80151C02 == 0) {\n        D_80151C01 = 7;\n    }\n    g(D_80151C00[i].id, D_80151C00[0].time, D_80151C00[0].pad0);\n}\n"), "{all}");
+    assert_eq!(out.iter().filter(|c| c.0 == "first_record_member_as_address_extern_one").count(), 2);
+    // a target that names neither address, a member that is an array, and a rewritten function: no child
+    assert!(rule.apply(source, "f", ASM, "").is_empty());
+    assert!(rule.apply(&source.replace("s8 fixed", "s8 fixed[1]").replace("u8 id", "u8 id[1]"), "f", asm, "").is_empty());
+    assert!(rule.apply(all, "f", asm, "").is_empty());
+    let with = |pattern: &str| with_site(&format!(r#"{{"where": [{{"asm_matches": "{pattern}"}}]}}"#));
+    assert_eq!(rf::problems(&with("%lo\\\\(D_{=hex(v) + 4:08X}\\\\)")), Vec::<String>::new());
+    refused(&with("%lo\\\\(D_{=hex(nope) + 4:08X}\\\\)"), "\"asm_matches\" has {=hex(nope) + 4}");
+}
+
 const UNALIGNED: &str = "void f(s32 arg0, s32 arg1) {\n    s32 sp0;\n    s32 temp;\n\n    sp0 = M2C_UNALIGNED32(M2C_FIELD(arg1, M2C_UNK *, 0));\n    M2C_FIELD(arg0, M2C_UNK *, 0x334) = M2C_UNALIGNED32(M2C_FIELD(((arg1 * 0x10) + D_800BD0A8), M2C_UNK *, 8));\n    temp = M2C_UNALIGNED32(arg1) + g(arg0);\n    if ((arg0 != arg1) || (M2C_FIELD(arg0, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(arg1, u16 *, 0)), temp)) {\n        g(temp);\n    }\n}\n";
 const UNALIGNED_ASM: &str = "glabel f\n/* 0 80001000 88A20000 */  lwl        $v0, 0x0($a1)\n/* 4 80001004 98A20003 */  lwr        $v0, 0x3($a1)\n/* 8 80001008 A8820000 */  swl        $v0, 0x0($a0)\n/* C 8000100C B8820003 */  swr        $v0, 0x3($a0)\nendlabel f\n";
 

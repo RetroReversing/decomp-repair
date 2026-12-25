@@ -408,7 +408,8 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     }
     let typed = |name: &str| {
         guards.iter().any(|g| {
-            ["declared_as", "member_declared_as"].iter().any(|k| g.get(k).and_then(|spec| spec.get("type")).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
+            ["declared_as", "member_declared_as", "offset_of_member"].iter().any(|k| g.get(k).and_then(|spec| spec.get("type")).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
+                || g.get("offset_of_member").and_then(|spec| spec.get("as")).and_then(Json::as_str) == Some(name)
         })
     };
     let number = |name: &str| {
@@ -419,7 +420,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     };
     for condition in guards.iter().filter_map(|g| g.get("number_holds").and_then(Json::as_str)) {
         for name in crate::int_expr::names(condition, true).unwrap_or_default() {
-            if !number(&name) {
+            if !number(&name) && !typed(&name) {
                 out.push(format!("\"number_holds\" names {name}, which the site does not capture"));
             }
         }
@@ -447,6 +448,16 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             let known = |n: &String| number(n) || typed(n) || own.contains(&format!("(?P<{n}>"));
             if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(known)) {
                 out.push(format!("\"{key}\" has {{={expression}}}, which is not arithmetic on groups the site captures"));
+            }
+        }
+    }
+    // `{=expression}` in an `asm_matches` pattern: arithmetic on the site's groups and what its guards lend
+    for pattern in guards.iter().filter_map(|g| g.get("asm_matches").and_then(Json::as_str)) {
+        let text = &rules::same_as_ones(&self::chars(pattern));
+        for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), text, 0, text.len()) {
+            let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+            if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(|n| compiled.names.contains_key(n.as_str()) || n.starts_with("same:") || typed(n))) {
+                out.push(format!("\"asm_matches\" has {{={expression}}}, which is not arithmetic on groups the site captures or its guards lend"));
             }
         }
     }
@@ -794,6 +805,21 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         let good = matches!(spec, Json::Object(_)) && keys(spec) == parts && parts.iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)));
         return Some(if good { vec![] } else { vec!["\"member_offset\" is {\"record\": g, \"member\": g, \"from\": g, \"offset\": g} with groups the pattern has: a record type, its member and two integer literals, and optionally \"type\": g, the type of the read".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["offset_of_member"]) {
+        let spec = guard.get("offset_of_member").unwrap();
+        let mut parts = BTreeSet::from(["as", "base", "member"]);
+        if spec.get("type").is_some() {
+            parts.insert("type");
+        }
+        // the name is one a template's `{=...}` can say, and no group of the pattern: that one would hide it
+        let name = spec.get("as").and_then(Json::as_str).is_some_and(|n| compile(&format!("(?P<{n}>.)")).is_ok() && !compiled.names.contains_key(n));
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == parts
+            && ["base", "member"].iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)))
+            && name
+            && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
+        return Some(if good { vec![] } else { vec!["\"offset_of_member\" is {\"base\": g, \"member\": g, \"as\": name} with groups the pattern has: a record, a pointer to one or an array of them, and its member, whose offset in bytes is lent as the number `name` (a new name) for {=...}; optionally \"type\": regex, the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
+    }
     for key in ["body_before", "body_through"] {
         if matches!(guard, Json::Object(_)) && k == BTreeSet::from([key]) {
             let spec = guard.get(key).unwrap();
@@ -1077,6 +1103,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         let member = Some(MemberOffset { record: text("record"), member: text("member"), from: text("from"), offset: text("offset"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
                         return Guard { member, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("offset_of_member") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        let offset_of = Some(rules::OffsetOf { base: text("base"), member: text("member"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
+                        return Guard { offset_of, ..Guard::default() };
                     }
                     if let Some(inside) = g.get("inside_loop") {
                         let looped = matches!(inside, Json::Bool(true));
