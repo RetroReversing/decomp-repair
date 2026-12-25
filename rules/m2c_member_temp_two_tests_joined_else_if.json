@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_member_temp_two_tests_joined_else_if",
+  "description": "`} else { t = M2C_FIELD(p, s32 *, K); if (t == A) { .. } else if (t == B) { .. } }` as two more arms of the chain that read the member, `} else if (M2C_FIELD(p, s32 *, K) == A) { .. } else if (.. == B) { .. }`: the temporary, which has a frame home in IDO, goes. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_member_temp_two_tests_joined_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 42,
+  "sites": [
+    {
+      "match": "(?P<h>\\} else )\\{[ \\t]*\\n(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<m>M2C_FIELD@PARENS@);[ \\t]*\\n[ \\t]*if \\((?P=t) == (?P<a>\\w+)\\) \\{(?P<x>@BODY@)\\} else if \\((?P=t) == (?P<b>\\w+)\\) \\{(?P<y>@BODY@)\\}[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{h}if ({m} == {a}) {{x}} else if ({m} == {b}) {{y}}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_temp_two_tests_joined_else_if"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "ido_switch_virtual_calls_one_vtable_local",
+  "description": "Virtual calls in different cases of a `switch`, whose vtable pointers m2c keeps in a temporary each, all written on one local where the target has the table in $v0. uopt then colours the one web; m2c_virtual_calls_one_vtable_local joins calls of one straight run. The other calls' tables are left for m2c_temps_written_in_place, so run this first. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "ido_switch_virtual_calls_one_vtable_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>temp_v\\d(?:_\\d+)?) = M2C_FIELD\\((?P<o>@PARAM0@|temp_v1(?:_\\d+)?), M2C_UNK \\*\\*, (?P<k>0x[0-9A-F]+)\\);[ \\t]*\\n(?P<c>[ \\t]*M2C_FIELD\\((?P=v), [^;{}\\n]*;)(?![\\s\\S]*\\b(?P=v) = )",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, {k}\\(\\$\\w+\\)$"
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*switch \\("
+          }
+        }
+      ],
+      "replace": "{l}__vtable = M2C_FIELD({o}, M2C_UNK **, {k});\n{c}",
+      "substitute": [
+        {
+          "group": "c",
+          "match": "\\b{v}\\b",
+          "replace": "__vtable"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "declare": "void *__vtable;"
+    }
+  ],
+  "children": {
+    "all": "ido_switch_virtual_calls_one_vtable_local"
+  }
+}

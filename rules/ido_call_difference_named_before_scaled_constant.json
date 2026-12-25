@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ido_call_difference_named_before_scaled_constant",
+  "description": "`t = f(a); x = K - (c * (t - g(a)));` with both results and their difference in locals before the scaled subtraction, `t = f(a); o = g(a); d = t - o; x = K - c * d;`: IDO loads the constants after the call and the subtraction in the target, before them for the one expression. Differing instructions 237 -> 187 with two such statements. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "ido_call_difference_named_before_scaled_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>sp[0-9A-F]+) = (?P<f>\\w+\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<x>\\w+) = (?P<k>-?[0-9][\\w.]*f|D_[0-9A-F]{8}) - \\((?P<c>[0-9.]+f) \\* \\((?P=a) - (?P<g>\\w+\\([^;{}\\n]*\\))\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{l}{a} = {f};\n{l}__other = {g};\n{l}__diff = {a} - __other;\n{l}{x} = {k} - {c} * __diff;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)f32 (?P<n>@SAME:a@);[ \\t]*\\n",
+      "replace": "{i}f32 __diff;\n{i}f32 {n};\n{i}f32 __other;\n"
+    }
+  ],
+  "children": {
+    "all": "ido_call_difference_named_before_scaled_constant"
+  }
+}

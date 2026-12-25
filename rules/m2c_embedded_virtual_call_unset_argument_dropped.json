@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_embedded_virtual_call_unset_argument_dropped",
+  "description": "A virtual call on an object embedded in another, `t = M2C_FIELD(o, M2C_UNK **, K); x = -M2C_FIELD(t, f32 (**)(void *, M2C_UNK), k)(M2C_FIELD(t, s16 *, j) + o + D, 0) * c;`, for which m2c reads a zero left in $a1 as an argument: the argument dropped and the table read in place. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_embedded_virtual_call_unset_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>temp_\\w+) = (?P<o>M2C_FIELD\\((?P<b>\\w+), M2C_UNK \\*\\*, \\w+\\));[ \\t]*\\n(?P<x>(?:[ \\t]*\\w+ = \\w+;[ \\t]*\\n)?[ \\t]*[^;{}\\n]*?M2C_FIELD\\()(?P=v), (?P<f>\\w+ \\(\\*\\*\\)\\(void \\*), M2C_UNK\\), (?P<k>\\w+)\\)\\(M2C_FIELD\\((?P=v), s16 \\*, (?P<j>\\w+)\\) \\+ (?P<t>(?P=b) \\+ \\w+), 0\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{x}{o}, {f}), {k})(M2C_FIELD({o}, s16 *, {j}) + {t})",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_embedded_virtual_call_unset_argument_dropped"
+  }
+}

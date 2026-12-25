@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_word_local_passed_as_pointer_retyped",
+  "description": "A word local `s32 spFC;` that is only ever a pointer in the code (passed as `(void *) spFC`, read as `M2C_FIELD(spFC, ..)`), declared `void *`. IDO schedules the loads round a virtual call differently for the integer: 12 -> 3 differing instructions by hand at the end. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_word_local_passed_as_pointer_retyped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>sp[0-9A-F]+);(?=[\\s\\S]*\\(\\(void \\*\\) (?P=v)\\))(?=[\\s\\S]*M2C_FIELD\\((?P=v), )(?![\\s\\S]*\\b(?P=v) [-+*/&|<>] )",
+      "replace": "{l}void *{v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_local_passed_as_pointer_retyped"
+  }
+}

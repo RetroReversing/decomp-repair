@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_callee_result_compared_with_pointer_retyped",
+  "description": "m2c's prototype `s32 f(..)` of a callee whose result the function compares with its own pointer parameter (`if (f(G, 1) == arg0)`), which cfe refuses (\"Unacceptable operand of == or !=\"), with `void *` as the return type. Without it the draft does not compile and nothing can be scored. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_callee_result_compared_with_pointer_retyped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 20,
+  "sites": [
+    {
+      "match": "\\b(?P<f>\\w+)(?P<a>@PARENS@) == (?P<p>@PARAM0@)\\b(?=\\))",
+      "present": true,
+      "replace": "{f}{a} == {p}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<ty>\\w+) \\*(?P<q>@PARAM0@)\\b",
+      "present": true,
+      "required": true,
+      "replace": "{ty} *{q}"
+    },
+    {
+      "in": "declarations",
+      "match": "^s32 (?P<g>@SAME:f@)(?=\\()",
+      "required": true,
+      "replace": "void *{g}"
+    }
+  ],
+  "children": {
+    "all": "m2c_callee_result_compared_with_pointer_retyped"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_float_zero_set_again_nested_tests_conjunction",
+  "description": "A float cleared before three nested tests that m2c clears again, with its stack home, inside each (`v = 0.0f; if (a) { spCC = 0.0f; v = 0.0f; if (b) { spCC = 0.0f; v = 0.0f; if (c) { v = f(..); } } }`): one assignment and one `&&` condition, on the home's name, so that ido_sp_frame_gaps can place it. Changes little by itself. Case: a 546-instruction N64 vehicle camera update with a 13-entry switch (ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared), one step of its way from m2c's draft to a single leftover instruction.",
+  "families": [
+    "m2c_float_zero_set_again_nested_tests_conjunction"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>var_f\\w+) = 0\\.0f;[ \\t]*\\n[ \\t]*if \\((?P<a>[^{}|\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P<h>sp[0-9A-F]+) = 0\\.0f;[ \\t]*\\n[ \\t]*(?P=v) = 0\\.0f;[ \\t]*\\n[ \\t]*if \\((?P<b>[^{}|\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P=h) = 0\\.0f;[ \\t]*\\n[ \\t]*(?P=v) = 0\\.0f;[ \\t]*\\n[ \\t]*if \\((?P<c>[^{}|\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<s>[^;{}\\n]+;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{v} = "
+          }
+        }
+      ],
+      "replace": "{l}{h} = 0.0f;\n{l}if ({a} && {b} && {c}) {\n{l}    {h} = {s}\n{l}}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "{h}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_zero_set_again_nested_tests_conjunction"
+  }
+}
