@@ -609,13 +609,16 @@ fn field_cursor_variants(source: &[char], part: &View) -> Vec<(String, Text)> {
         names.sort();
         names.dedup();
         let at = inc.map_or(hi, |x| x.0);
-        let cursors: Vec<FieldCursor> = names.iter().filter_map(|p| field_cursor(source, part, &lp, p, at)).collect();
+        let mut cursors: Vec<FieldCursor> = names.iter().filter_map(|p| field_cursor(source, part, &lp, p, at)).collect();
         if cursors.is_empty() {
             continue;
         }
         // a counter nothing else in the body reads can move into a `for` header from anywhere
         let alone = re(&format!(r"(?<![\w.>]){c}\b")).find_all(inner).len() == 1;
-        if cursors.iter().any(|x| x.late) && !(alone && inc.is_some()) {
+        if !(alone && inc.is_some()) {
+            cursors.retain(|x| !x.late);
+        }
+        if cursors.is_empty() {
             continue;
         }
         if let Some(inc) = inc {
@@ -623,11 +626,22 @@ fn field_cursor_variants(source: &[char], part: &View) -> Vec<(String, Text)> {
                 out.push((FOR_FAMILY.to_string(), text));
             }
         }
-        if cursors.iter().any(|x| x.late) {
-            continue;
+        // a read after the counter's step: the step goes to the end of the body
+        let mut last: Vec<Edit> = vec![];
+        if let Some(inc) = inc.filter(|_| cursors.iter().any(|x| x.late)) {
+            let (a, b) = line_cut(source, inc.0, inc.1);
+            let end = source[..hi].iter().rposition(|&c| c == '\n').map_or(hi, |p| p + 1).max(b);
+            last.push((a, b, vec![]));
+            last.push((end, end, chars(&format!("        {} += 1;\n", string(&counter)))));
         }
         for moved in [false, true] {
-            out.push((FAMILY.to_string(), edit(source, &field_edits(source, &cursors, &counter, moved))));
+            let mut edits = field_edits(source, &cursors, &counter, moved);
+            edits.extend(last.iter().cloned());
+            edits.sort_by_key(|e| (e.0, e.1));
+            out.push((FAMILY.to_string(), edit(source, &edits)));
+        }
+        if !last.is_empty() {
+            continue;
         }
         if let Some(condition) = &lp.goto {
             let mut edits = field_edits(source, &cursors, &counter, false);
