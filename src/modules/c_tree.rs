@@ -100,6 +100,8 @@ pub struct Unit {
     /// Every name declared above, with its type.
     pub globals: BTreeMap<String, Ty>,
     pub tops: Vec<Top>,
+    /// Records declared inside the function.
+    pub local: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -701,7 +703,7 @@ impl<'a> Parser<'a> {
                     self.need(")")?;
                     let address = E::Bin("+", Box::new(E::Cast(Ty::to("s8"), Box::new(base))), Box::new(k));
                     E::Un("*", Box::new(E::Cast(ty, Box::new(address))))
-                } else if w == "M2C_BITWISE" || w.starts_with("__builtin") || w == "asm" || w == "__asm__" || w == "M2C_ERROR" {
+                } else if w == "M2C_BITWISE" || w.starts_with("__builtin") && w != "__builtin_memcpy" || w == "asm" || w == "__asm__" || w == "M2C_ERROR" {
                     return None;
                 } else {
                     E::Id(w)
@@ -879,10 +881,18 @@ impl<'a> Parser<'a> {
                 _ if self.unit.is_type(&w) => {
                     let from = self.i;
                     if matches!(w.as_str(), "struct" | "union") && self.is_at(2, "{") {
-                        // a record declared on its own: kept as text
+                        // a record of a block's own: declared above the function, when no other has its name
                         self.base_type()?;
                         self.need(";")?;
-                        return Some(vec![S::Raw(self.raw(from, self.i))]);
+                        let text = self.raw(from, self.i);
+                        let tag = |t: &str| t.split_whitespace().take(2).map(|x| x.to_string()).collect::<Vec<_>>();
+                        if self.unit.local.iter().any(|t| tag(t) == tag(&text) && *t != text) {
+                            return None;
+                        }
+                        if !self.unit.local.contains(&text) {
+                            self.unit.local.push(text);
+                        }
+                        return Some(vec![]);
                     }
                     return Some(vec![S::Decl(self.variables(String::new())?)]);
                 }

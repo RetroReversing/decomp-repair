@@ -1427,6 +1427,10 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
         out.push_str(&decl);
         out.push('\n');
     }
+    for t in &p.cx.unit.local {
+        out.push_str(t);
+        out.push('\n');
+    }
     let typed = |v: &Var| layout.typed.get(&v.name).or_else(|| layout.typed.get(&format!("&{}", v.name)).filter(|t| t.name == v.name)).map_or(v.ty.clone(), |t| t.ty.clone());
     let f = &p.func;
     let params = f.params.iter().map(|v| typed(v).declare(&v.name)).collect::<Vec<_>>().join(", ");
