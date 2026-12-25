@@ -133,6 +133,17 @@ fn has_call(t: &[char]) -> bool { rx(&[&cs(ID), &cs(r"\s*\(")], 0).search(t, 0).
 fn word_operand(o: &[char], name: &[char]) -> bool {
     !o.is_empty() && !has_word(o, name) && !has_call(o) && rx(&[&cs(r"[=?]|&&|\|\||\+\+|--")], 0).search(o, 0).is_none()
 }
+/// One call and nothing beside it (`f(a, b)`), which may stand alone as the first statement of the split: it is still
+/// evaluated once, and before the other operand's reads only when those have no call of their own (`word_operand`).
+fn lone_call(o: &[char], name: &[char]) -> bool {
+    let Some(open) = o.iter().position(|&c| c == '(') else { return false };
+    if fullmatch(&[&cs(ID)], 0, strip(&o[..open])).is_none() || has_word(o, name) { return false; }
+    let mut depth = 0i64;
+    for (i, &c) in o.iter().enumerate().skip(open) {
+        if c == '(' { depth += 1; } else if c == ')' { depth -= 1; if depth == 0 { return i + 1 == o.len() && rx(&[&cs(r"[=?]|&&|\|\||\+\+|--")], 0).search(o, 0).is_none(); } }
+    }
+    false
+}
 pub fn simple(o: &[char], name: &[char]) -> bool {
     !o.is_empty() && !has_word(o, name) && !has_call(o) && rx(&[&cs(r"[=<!&|?]|(?<!-)>|\+\+|--")], 0).search(o, 0).is_none()
 }
@@ -141,15 +152,17 @@ pub fn paren(t: &[char]) -> Vec<char> {
     if fullmatch(&[&cs(r"-?[\w.]+")], 0, t).is_some() { t.to_vec() } else { join(&[&cs("("), t, &cs(")")]) }
 }
 
-struct Child { start: usize, end: usize, forms: Vec<Vec<char>> }
+struct Child { start: usize, end: usize, forms: Vec<Vec<char>>, called: Option<Vec<char>> }
 
-fn children(clean: &[char], lo: usize, hi: usize, floats: &[Vec<char>], words: &[Vec<char>], symbols: &(Vec<Vec<char>>, Vec<Vec<char>>)) -> Vec<Child> {
+fn children(clean: &[char], lo: usize, hi: usize, floats: &[Vec<char>], words: &[Vec<char>], symbols: &(Vec<Vec<char>>, Vec<Vec<char>>), volatile: &[Vec<char>]) -> Vec<Child> {
     let statement = rx(&[&cs(&format!(r"(?<=[;{{}}])(\s*)({ID})\s*=\s*([^;{{}}=]+);"))], 0);
     let paren_one = rx(&[&cs(r"^\(\s*(-?\s*[\w.]+)\s*\)$")], 0);
     let mut out: Vec<Child> = vec![];
     for hit in finditer(&statement, clean, lo, hi) {
         let name = grp(clean, &hit, 2).unwrap();
         let rhs = strip(grp(clean, &hit, 3).unwrap());
+        // a volatile local or operand is read as often as it is written; anything else volatile in the function is not this statement's
+        if volatile.iter().any(|v| v == name || has_word(rhs, v)) || has_word(rhs, &cs("volatile")) { continue; }
         let is_float = floats.iter().any(|f| f == name);
         let is_word_ = words.iter().any(|f| f == name);
         let parts = if is_float { split(rhs) } else if is_word_ { split_bits(rhs) } else { continue };
@@ -157,13 +170,15 @@ fn children(clean: &[char], lo: usize, hi: usize, floats: &[Vec<char>], words: &
         let Some((left, op, right)) = parts else { continue };
         let left = match paren_one.search(&left, 0) { Some(m) => grp(&left, &m, 1).unwrap().to_vec(), None => left };
         let ok = |o: &[char]| if is_float { simple(o, name) } else { word_operand(o, name) };
-        if !ok(&left) || !ok(&right) { continue; }
+        // `v = f() & M;`: the call first, alone (#1797905027 of the request list); never the other order
+        let called = is_word_ && lone_call(&left, name) && word_operand(&right, name);
+        if !called && (!ok(&left) || !ok(&right)) { continue; }
         let ws = grp(clean, &hit, 1).unwrap();
         let indent = match ws.iter().rposition(|&c| c == '\n') { Some(p) => &ws[p + 1..], None => ws };
         let mut pairs = vec![(&left, &right)];
-        if "+*&|^".contains(op) { pairs.push((&right, &left)); }
+        if !called && "+*&|^".contains(op) { pairs.push((&right, &left)); }
         let forms = pairs.iter().map(|(a, b)| join(&[name, &cs(" = "), a, &cs(";\n"), indent, name, &cs(" "), &[op], &cs("= "), &paren(b), &cs(";")])).collect();
-        out.push(Child { start: hit[4].unwrap(), end: hit[1].unwrap(), forms });
+        out.push(Child { start: hit[4].unwrap(), end: hit[1].unwrap(), forms, called: called.then(|| name.to_vec()) });
     }
     let load = rx(&[&cs(r"->|\[|\*\s*\(")], 0);
     out.sort_by_key(|c| {
@@ -180,15 +195,28 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(span) = find(source, name) else { return vec![] };
     let clean = blank(source);
     let Some(opening) = find_ch(&clean, '{', span.0, span.1) else { return vec![] };
-    if rx(&[&cs(r"\bvolatile\b")], 0).search(&clean[span.0..span.1], 0).is_some() { return vec![]; }
     let body = &clean[span.0..span.1];
+    // every word of a declaration that says `volatile` (its type's too: they name no operand)
+    let word = rx(&[&cs(r"\w+")], 0);
+    let mut volatile: Vec<Vec<char>> = vec![];
+    for hit in rx(&[&cs(r"\bvolatile\b[^;(){}]*;")], 0).find_all(body) {
+        let line = &body[hit[0].unwrap()..hit[1].unwrap()];
+        volatile.extend(word.find_all(line).iter().map(|w| line[w[0].unwrap()..w[1].unwrap()].to_vec()));
+    }
     let ty = rx(&[&cs(r"\b(?:f32|float|f64|double)\b([^;(){}]*);")], 0);
     let wty = rx(&[&cs(r"\b(?:unsigned\s+int|u32|s32|int)\b([^;(){}]*);")], 0);
-    let found = children(&clean, opening, span.1, &declared(body, &ty), &declared(body, &wty), &byte_symbols(&clean));
+    let found = children(&clean, opening, span.1, &declared(body, &ty), &declared(body, &wty), &byte_symbols(&clean), &volatile);
     let fam = cs(FAMILY);
     let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
     for c in &found {
         for t in &c.forms { out.push((fam.clone(), join(&[&source[..c.start], t, &source[c.end..]]))); }
+        // the split local then has one more use, and a compare that reads it second reads it first in the target
+        let Some(name) = &c.called else { continue };
+        let compare = rx(&[&cs(&format!(r"\(\s*({ID})\s*([!=]=)\s*")), name, &cs(r"\s*\)")], 0);
+        if let Some(m) = compare.search(&clean[..span.1], c.end) {
+            let swapped = join(&[&cs("("), name, &cs(" "), grp(&clean, &m, 2).unwrap(), &cs(" "), grp(&clean, &m, 1).unwrap(), &cs(")")]);
+            out.push((fam.clone(), join(&[&source[..c.start], &c.forms[0], &source[c.end..m[0].unwrap()], &swapped, &source[m[1].unwrap()..]])));
+        }
     }
     if found.len() > 1 {
         let mut order: Vec<&Child> = found.iter().collect();
@@ -209,5 +237,35 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(source: &str) -> Vec<String> {
+        variants(&cs(source), &['f']).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    const SOURCE: &str = "s32 f(void) {\n    volatile u64 pad;\n    u32 v;\n    u32 acc;\n\n    v = g() & ((1 << gN) - 1);\n    acc = h();\n    if (acc != v) {\n        return 1;\n    }\n    return 0;\n}\n";
+
+    #[test]
+    fn a_call_as_the_left_operand_is_split_off_first() {
+        let out = all(SOURCE);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[0].contains("    v = g();\n    v &= (((1 << gN) - 1));\n    acc = h();\n    if (acc != v) {"), "{}", out[0]);
+        assert!(out[1].contains("    v &= (((1 << gN) - 1));\n    acc = h();\n    if (v != acc) {"), "{}", out[1]);
+        assert!(all(&SOURCE.replace("g() & ((1 << gN) - 1)", "((1 << gN) - 1) & g()")).is_empty(), "a call on the right");
+        assert!(all(&SOURCE.replace("((1 << gN) - 1);", "k();")).is_empty(), "two calls");
+        assert!(all(&SOURCE.replace("g() &", "g(v) &")).is_empty(), "the call reads the local");
+    }
+
+    #[test]
+    fn only_a_volatile_operand_declines() {
+        assert!(all(&SOURCE.replace("    u32 v;", "    volatile u32 v;")).is_empty());
+        assert!(all(&SOURCE.replace("g() & ((1 << gN) - 1)", "acc & pad")).is_empty());
+        assert!(all(&SOURCE.replace("g() & ((1 << gN) - 1)", "acc & *(volatile u32 *)p")).is_empty());
+        assert_eq!(all(&SOURCE.replace("g() & ((1 << gN) - 1)", "acc & gN")).len(), 2);
     }
 }
