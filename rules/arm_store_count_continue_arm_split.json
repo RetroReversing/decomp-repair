@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "arm_store_count_continue_arm_split",
+  "description": "ARM-mode GCC 2.96 (camelot-gcc without -mthumb): a loop arm that stores through a stepped pointer, counts and continues, `if (a != b) { *p++ = v; n++; continue; }`, whose target runs it as `strbne`, `addne`, `bne`, while a second arm of the loop ends in the same store and count. As one block the two arms are merged by jump's cross-jumping. Written as three `if`s on the same unchanged test the first arm keeps its own conditional instructions. sub_080ACEEC (-O2 -mthumb-interwork -mcpu=arm7tdmi): 910 -> 0. Same behaviour: the store and the step change neither side of the test; the store must not alias either operand, which holds for locals whose address is not taken.",
+  "families": [
+    "arm_store_count_continue_arm_split"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>@IDENT@) != (?P<b>@IDENT@|@INTEGER@)\\) \\{\\s*\\*(?P<p>@IDENT@)\\+\\+ = (?P<v>@IDENT@);\\s*(?P<n>@IDENT@)(?P<step>\\+\\+|--|[ ]?[+-]= (?:@IDENT@|@INTEGER@));\\s*continue;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^str[bh]?ne .*\\n(?:add|sub)ne .*\\nbne "
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({a} != {b}) *{p}++ = {v};\n{lead}if ({a} != {b}) {n}{step};\n{lead}if ({a} != {b}) continue;"
+    }
+  ],
+  "children": {
+    "all": "arm_store_count_continue_arm_split"
+  }
+}

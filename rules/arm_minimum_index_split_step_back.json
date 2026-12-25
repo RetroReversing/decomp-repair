@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "arm_minimum_index_split_step_back",
+  "description": "ARM-mode GCC 2.96 (camelot-gcc without -mthumb): a scan for the smallest entry, `if (v < min) { best = i; min = v; } p++;`. As one arm it is a branch over two moves; split into two `if`s on the same test cse shares the compare and both moves are conditional, and the pointer step written `p += 2; p--;` keeps the step where the target has it. Only together: sub_080ACF6C (-O2 -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-strength-reduce) 120 -> 0; the split alone gives 250, the step alone 120. Same behaviour: the first assignment changes neither side of the test, and the pointer ends one step on.",
+  "families": [
+    "arm_minimum_index_split_step_back"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) < (?P<min>@IDENT@)\\) \\{\\s*(?P<best>@IDENT@) = (?P<i>@IDENT@);\\s*(?P=min) = (?P=v);\\s*\\}(?!\\s*else\\b)\\s*(?P<p>@IDENT@)\\+\\+;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "best",
+            "from": [
+              "v",
+              "min",
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "min",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^mov(?:lo|cc) .*\\n(?:.*\\n)?mov(?:lo|cc) .*\\n"
+        }
+      ],
+      "replace": "{lead}if ({v} < {min}) {best} = {i};\n{lead}if ({v} < {min}) {min} = {v};\n{lead}{p} += 2;\n{lead}{p}--;"
+    }
+  ],
+  "children": {
+    "all": "arm_minimum_index_split_step_back"
+  }
+}
