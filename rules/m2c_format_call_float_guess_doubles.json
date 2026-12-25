@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_format_call_float_guess_doubles",
+  "description": "m2c's guess at a call of an undeclared printf-like function whose format is a data symbol and whose arguments are doubles, when a float register happens to be live: the leftover $f12 value and a stray constant in front of the format (`f(x, 5.36e-315, &D_fmt, 0.0, (f64) a, (f64) b)`), or the format as a float's bits with the first double, which travels in $a2:$a3, left out (`f(M2C_BITS_F32(&D_fmt), (f64) b)`, `f(x, M2C_BITWISE(f64, &D_fmt))`). The format first, then every double; the lost one is the stack float the target converts and moves to $a3 (`lwc1 $ft2, 0x54($sp); cvt.d.s $ft0, $ft2; mfc1 $a3, $ft0`). m2c's draft of a 302-instruction N64 landing check compiled no way before it (IDO -O2 -mips2: no score -> 10116). m2c_address_argument_float_guess is the same guess where every argument is an address.",
+  "families": [
+    "m2c_format_call_float_guess_doubles"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?:\\w+, )?\\d\\.\\d+e-3\\d\\d, &(?P<d>D_\\w+)(?:, 0\\.0(?P<doubles>, \\(f64\\) \\w+(?:, \\(f64\\) \\w+)?(?:, \\(f64\\) \\w+)?))?\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\({d}\\)$"
+        }
+      ],
+      "replace": "{callee}(&{d}{doubles});"
+    },
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?:\\w+, )?(?:M2C_BITS_F32\\(|M2C_BITWISE\\(f64, )&(?P<d>D_\\w+)\\)(?P<two>, \\(f64\\) \\w+)?(?:(?P<sep>, )M2C_BITWISE\\(M2C_UNK \\*, (?P<three>\\(f64\\) \\w+)\\))?\\);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$\\w+), 0x(?P<slot>[0-9A-F]+)\\(\\$sp\\)\\n(?:(?!jal |mfc1 )[^\\n]*\\n)?(?:(?!jal |mfc1 )[^\\n]*\\n)?(?:(?!jal |mfc1 )[^\\n]*\\n)?(?:lui \\$a0, %hi\\({d}\\)\\n(?:(?!jal |mfc1 )[^\\n]*\\n)?(?:(?!jal |mfc1 )[^\\n]*\\n)?cvt\\.d\\.s (?P<v>\\$\\w+), (?P=r)\\n(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?mfc1 \\$a3, (?P=v)|cvt\\.d\\.s (?P<w>\\$\\w+), (?P=r)\\n(?:(?!jal )[^\\n]*\\n)?mfc1 \\$a3, (?P=w)\\n(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?lui \\$a0, %hi\\({d}\\))$"
+        }
+      ],
+      "replace": "{callee}(&{d}, (f64) sp{asm:slot}{two}{sep}{three});"
+    }
+  ],
+  "children": {
+    "all": "m2c_format_call_float_guess_doubles"
+  }
+}

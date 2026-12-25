@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_product_split_test_chain",
+  "description": "Five tests in one `&&` chain that m2c cuts in two, because the compiler computes a product two of them share between the tests: `t = p * q; if ((a < t) && (b < t)) { u = r * q; if ((c < u) && (d < u) && ..) { S } }` written `if ((a < (p * q)) && (b < (p * q)) && (c < (r * q)) && (d < (r * q)) && ..) { S }`. The same program, with neither temporary: IDO finds the shared products itself, and a constant tested both in and after the chain gets its register from the chain's shape. Neither block may have an else, and nothing may read the temporaries later. Case: a 302-instruction N64 landing check of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1646 -> 59, with the factors in locals (ido_unfolded_literal_product_limits_in_locals).",
+  "families": [
+    "m2c_shared_product_split_test_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>[\\w.]+ \\* [\\w.]+);\\s*if \\(\\((?P<a>\\w+ [<>]=?) (?P=t)\\) && \\((?P<b>\\w+ [<>]=?) (?P=t)\\)\\) \\{\\s*(?P<u>@IDENT@) = (?P<q>[\\w.]+ \\* [\\w.]+);\\s*if \\(\\((?P<c>\\w+ [<>]=?) (?P=u)\\) && \\((?P<d>\\w+ [<>]=?) (?P=u)\\)(?P<rest>[^\\n{}]*)\\) \\{(?P<body>@BODY@)\\}\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{u}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ],
+      "replace": "{lead}if (({a} ({p})) && ({b} ({p})) && ({c} ({q})) && ({d} ({q})){rest}) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_product_split_test_chain"
+  }
+}

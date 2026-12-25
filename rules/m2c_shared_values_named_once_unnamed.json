@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_shared_values_named_once_unnamed",
-  "description": "What m2c names because the target keeps it in a register, written without the name, all at once: a value also kept in its frame slot (`t = E; sp168 = t; .. / t` with any number of reads, and `t = E; if (t != NULL) { spC8 = t; ..`), a global counter's sum (`t = G + 1; G = t; if (t >= N)` as `G++; if (G >= N)`) and a difference divided by and then tested. IDO -O2 shares each itself and keeps the slot's value in the register; a declared local has a home in the frame whether or not it is used, so the names make the frame larger and move the slots below them. m2c_slot_copy_temp_fold and m2c_slot_copy_temp_reads take the copies read once or twice. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 773 -> 600 near the end of the way.",
+  "description": "What m2c names because the target keeps it in a register, written without the name, all at once: a value also kept in its frame slot (`t = E; sp168 = t; .. / t` with any number of reads, and `t = E; if (t != NULL) { spC8 = t; ..`), a global counter's sum (`t = G + 1; G = t; if (t >= N)` as `G++; if (G >= N)`) and a difference divided by and then tested. IDO -O2 shares each itself and keeps the slot's value in the register; a declared local has a home in the frame whether or not it is used, so the names make the frame larger and move the slots below them. m2c_slot_copy_temp_fold and m2c_slot_copy_temp_reads take the copies read once or twice. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 773 -> 600 near the end of the way. The same for a conditional's value (`var_fa0 = c ? A : B; sp68 = var_fa0;`), for a second slot m2c names for a float already in one (`sp48 = sp4C; .. sp48`), and for the object of a C++ virtual call (`o = f(x); ((__Virtual_V *) o)->vN(y);` as `((__Virtual_V *) f(x))->vN(y);`, after cpp_vtable_slot_calls_as_virtual): a 302-instruction N64 docking check (ido-7.1-ncc -O2 -mips2), 59 -> 54, the frame down from 0x118 to the target's 0x100. The same for a conditional's value (`var_fa0 = c ? A : B; sp68 = var_fa0;`), for a second slot m2c names for a float already in one (`sp48 = sp4C; .. sp48`), and for the object of a C++ virtual call (`o = f(x); ((__Virtual_V *) o)->vN(y);` as `((__Virtual_V *) f(x))->vN(y);`, after cpp_vtable_slot_calls_as_virtual): a 302-instruction N64 landing check (ido-7.1-ncc -O2 -mips2), 59 -> 54, the frame down from 0x118 to the target's 0x100.",
   "families": [
     "m2c_shared_values_named_once_unnamed"
   ],
@@ -40,6 +40,66 @@
       "replace": "{a}({e}){b}({e}){c}",
       "drop_unused": [
         "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>var_f\\w+) = (?P<e>[^;{}\\n?]+\\?[^;{}\\n?]+);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{l}{s} = {e};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>var_f\\w+) = (?P<e>[^;{}\\n?]+\\?[^;{}\\n?]+);\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);",
+      "replace": "{l}{s} = {e};",
+      "inline_reads": {
+        "local": "t",
+        "value": "s"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<d>sp[0-9A-F]+) = (?P<s>sp[0-9A-F]+);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "d",
+        "value": "s"
+      },
+      "replace": "",
+      "drop_unused": [
+        "d"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>temp_\\w+) = (?:\\(u8 \\*\\) )?(?P<f>@IDENT@)(?P<a>\\([^;{}\\n]*\\));\\n[ \\t]*\\(\\((?P<c>__Virtual_\\w+ \\*)\\) (?P=o)\\)->(?P<m>\\w+)\\((?P<r>[^;{}\\n]*)\\);",
+      "where": [
+        {
+          "never_read_after": "o"
+        }
+      ],
+      "replace": "{l}(({c}) {f}{a})->{m}({r});",
+      "drop_unused": [
+        "o"
       ]
     }
   ],

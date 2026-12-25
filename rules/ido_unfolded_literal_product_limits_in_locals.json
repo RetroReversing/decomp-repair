@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_unfolded_literal_product_limits_in_locals",
+  "description": "A product of two float literals that the target computes (`t = 6.0f * 5.0f; if ((a < t) && (b < t))`) comes from source that held the numbers in locals: IDO's front ends (cfe and NCC) fold a product of literals, uopt only copies a local's constant to its uses. So every limit of the function is a local: each compared value's limit (`f32 __limit_a = 6.0f;`), used in the product and in the later plain test `a < 6.0f`, the factor (`__slack_5_0`), and the goal of each distance `(x < K) ? K - x : -(K - x)` (`__goal_x`). One local per compared value, as each has a frame home of its own. Taken only where a shared product is a statement and its first factor is a limit of the same value later on. Case: a 302-instruction N64 landing check of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 4974 -> 1646 after branch_choice_ternary, twelve locals, the number the target's frame has room for; then m2c_shared_product_split_test_chain 59.",
+  "families": [
+    "ido_unfolded_literal_product_limits_in_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<x>@IDENT@) < (?P<k>-?\\d+\\.\\d+f)\\) \\? (?P<po>\\(?)(?P=k) - (?P=x)(?P<pc>\\)?) : -\\((?P=k) - (?P=x)\\)",
+      "declare": "f32 __goal_{x} = {k};",
+      "replace": "{x} < __goal_{x}) ? {po}__goal_{x} - {x}{pc} : -(__goal_{x} - {x})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>\\d+\\.\\d+f) \\* (?P<w>\\d+)\\.(?P<d>\\d+)f;(?=[\\s\\S]*?\\b(?P<x>@IDENT@) < (?P=t)\\b[\\s\\S]*?\\b(?P=x) < (?P=a)\\))",
+      "declare": "f32 __slack_{w}_{d} = {w}.{d}f;",
+      "replace": "{lead}{t} = __limit_{x} * __slack_{w}_{d};",
+      "required": true
+    },
+    {
+      "match": "\\b(?P<x>@IDENT@) < \\((?P<a>\\d+\\.\\d+f) \\* (?P<w>\\d+)\\.(?P<d>\\d+)f\\)(?=[\\s\\S]*?\\b(?P=x) < (?P=a)\\))",
+      "declare": "f32 __slack_{w}_{d} = {w}.{d}f;",
+      "replace": "{x} < (__limit_{x} * __slack_{w}_{d})"
+    },
+    {
+      "match": "\\b(?P<x>@IDENT@) (?P<op>[<>]) (?P<k>-?\\d+\\.\\d+f)\\)",
+      "declare": "f32 __limit_{x} = {k};",
+      "replace": "{x} {op} __limit_{x})"
+    }
+  ],
+  "children": {
+    "all": "ido_unfolded_literal_product_limits_in_locals"
+  }
+}

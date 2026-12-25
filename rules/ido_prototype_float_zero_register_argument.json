@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_prototype_float_zero_register_argument",
-  "description": "A prototype that declares an integer parameter where the target passes the float 0.0f in an argument register: `void f(s32, s32, f32, f32, ...);` called `f(1, 0, 100.0f, ...)` becomes `void f(s32, f32, f32, f32, ...);`. Under the O32 convention a float after an integer first argument goes in `$a1`..`$a3`, and IDO builds 0.0f's bits there with `addiu $a1, $zero, 0x0`, where an integer 0 is `move $a1, $zero` (an integer 1 is `addiu $a0, $zero, 0x1`, so only the zero tells them apart). m2c types such parameters `?`, and drafts often turn them into `s32`. Several such parameters of one prototype are retyped together. Taken only when the target sets that register with `addiu ..., $zero, 0x0` before a `jal` to the declared function. One N64 menu fade (IDO 7.1 -g3 -O1 -mips1, 2231 instructions): 200 -> 0 as the last step. An N64 camera setup call with two of them (IDO 5.3 -g3 -O1): 400 -> 0.",
+  "description": "A prototype that declares an integer parameter where the target passes the float 0.0f in an argument register: `void f(s32, s32, f32, f32, ...);` called `f(1, 0, 100.0f, ...)` becomes `void f(s32, f32, f32, f32, ...);`. Under the O32 convention a float after an integer first argument goes in `$a1`..`$a3`, and IDO builds 0.0f's bits there with `addiu $a1, $zero, 0x0`, where an integer 0 is `move $a1, $zero` (an integer 1 is `addiu $a0, $zero, 0x1`, so only the zero tells them apart). m2c types such parameters `?`, and drafts often turn them into `s32`. Several such parameters of one prototype are retyped together. Taken only when the target sets that register with `addiu ..., $zero, 0x0` before a `jal` to the declared function. One N64 menu fade (IDO 7.1 -g3 -O1 -mips1, 2231 instructions): 200 -> 0 as the last step. An N64 camera setup call with two of them (IDO 5.3 -g3 -O1): 400 -> 0. Two zeros the target builds once in a float register and moves over (`mtc1 $zero, $fv1; .. mfc1 $a1, $fv1; mfc1 $a2, $fv1; jal f`), where integer zeros are `or $a1, $zero, $zero`, are the same with `f(T *, s32, s32)`: a 302-instruction N64 function, 8004 -> 7034 (ido-7.1-ncc -O2).",
   "families": [
     "ido_prototype_float_zero_register_argument",
     "ido_prototype_float_zero_register_argument_one"
@@ -19,6 +19,19 @@
     }
   ],
   "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+(?:\\\"C\\\"[ \\t]+)?)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<m0>[ \\t]*,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$a1, (?P<z>\\$\\w+)\\nmfc1 \\$a2, (?P=z)\\n(?:nop\\n)?jal {fn}$"
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$\\w+)\\n(?:(?!jal |mtc1 )[^\\n]*\\n)?(?:(?!jal |mtc1 )[^\\n]*\\n)?mfc1 \\$a1, (?P=z)$"
+        }
+      ],
+      "replace": "{head}f32{m0}f32{tail}"
+    },
     {
       "in": "declarations",
       "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<m0>[ \\t]*,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<m1>[ \\t]*,\\s*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
