@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "zeroed_counter_guard_as_counter_test",
+  "description": "A counter zeroed just before a guard that tests its loop's bound against zero, `i = 0; if (E != 0) { while (1) { ..; i++; if (i == E) goto out; } }` (m2c's loop with a second exit), with the guard written on the counter, `i = 0; if (i != E) { .. }`. `i` is zero there, so it is the same test and the same single read of `E`. agbcc keeps the source's operands: the target compares the zeroed register with the loaded bound (`cmp r4, r0`), where the constant guard compares the bound with `#0`. A guard with `else` is taken too, since the condition is equal. Case: a 56-instruction GBA pairwise check over a record array counted by a halfword at a literal address (agbcc -mthumb-interwork -O2): 210 -> 150 through goto_backward_loop, then this rule 150 -> 0.",
+  "families": [
+    "zeroed_counter_guard_as_counter_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<e>[^\\n;{}=!<>&|?]+?)[ \\t]*!=[ \\t]*0[ \\t]*\\)(?=[ \\t]*\\{[^;]*?\\b(?:while|for|do)\\b[\\s\\S]*?\\b(?P=c)[ \\t]*(?:==|!=)[ \\t]*(?P=e)[ \\t]*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{c} = 0;\n{lead2}if ({c} != {e})"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "zeroed_counter_guard_as_counter_test",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
