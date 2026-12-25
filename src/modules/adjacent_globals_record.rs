@@ -16,11 +16,16 @@
 //! global boxed in a one-member record (`typedef struct { T *p; } Ref;`), a spelling agents use to get the same effect
 //! for one global.
 //!
-//! One child per run of neighbours (at most `LIMIT`), and one with all of them when there are several.
+//! Globals that the target reaches off another one's address (`addiu $v1, $v0, %lo(gCamera)` then `ldc1 $f0, 0x10($v1)`,
+//! `lw $a0, 0x90($v1)`) are that one's members whatever lies between them, and need neither the second load nor the
+//! store: SN GCC 2.8.1 and GCC 2.7.2 only address a global that way when it is a member of the record at the base.
+//!
+//! One child per record (at most `LIMIT`), and one with all of them when there are several.
 use super::csource::find;
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{re, re_m, Edit};
 use super::{cs, RustRepairMeta};
+use std::collections::BTreeSet;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -53,6 +58,7 @@ fn size_of(kind: &str) -> Option<i64> {
         "s8" | "u8" | "char" | "signed char" | "unsigned char" => 1,
         "s16" | "u16" | "short" | "signed short" | "unsigned short" => 2,
         "s32" | "u32" | "int" | "long" | "signed int" | "unsigned int" | "unsigned long" | "f32" | "float" => 4,
+        "s64" | "u64" | "f64" | "double" => 8,
         _ => return None,
     })
 }
@@ -162,6 +168,65 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
     found
 }
 
+/// The `(symbol, offset)` pairs of the target: it forms the symbol's address in a register (`addiu $v1, $v0,
+/// %lo(SYMBOL)`) and loads or stores `offset` bytes off that register while it holds it.
+fn reached(asm: &str) -> BTreeSet<(String, i64)> {
+    let mut held: Vec<(String, String)> = vec![];
+    let mut found = BTreeSet::new();
+    for line in asm.lines() {
+        let code = line.rsplit_once("*/").map_or(line, |(_, code)| code);
+        let mut words = code.split_whitespace();
+        let Some(op) = words.next() else { continue };
+        let rest: String = words.collect::<Vec<_>>().join("");
+        let args: Vec<&str> = rest.split(',').collect();
+        if op == "addiu" && args.len() == 3 {
+            if let Some(symbol) = args[2].strip_prefix("%lo(").and_then(|t| t.strip_suffix(')')) {
+                held.retain(|h| h.0 != args[0]);
+                if symbol.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    held.push((args[0].to_string(), symbol.to_string()));
+                }
+                continue;
+            }
+        }
+        let access = matches!(op, "lb" | "lbu" | "lh" | "lhu" | "lw" | "lwc1" | "ldc1" | "sb" | "sh" | "sw" | "swc1" | "sdc1");
+        if access && args.len() == 2 {
+            if let Some((offset, register)) = args[1].strip_suffix(')').and_then(|t| t.split_once('(')) {
+                let value = match offset.strip_prefix('-') {
+                    Some(_) => None,
+                    None => offset.strip_prefix("0x").map_or_else(|| offset.parse().ok(), |h| i64::from_str_radix(h, 16).ok()),
+                };
+                if let (Some(value), Some(h)) = (value, held.iter().find(|h| h.0 == register)) {
+                    if value > 0 {
+                        found.insert((h.1.clone(), value));
+                    }
+                }
+            }
+        }
+        // anything but a store, a branch or a jump writes its first register
+        let writes = !matches!(op, "sb" | "sh" | "sw" | "sd" | "swc1" | "sdc1" | "j" | "jr" | "nop") && !op.starts_with('b');
+        if writes && !args.is_empty() {
+            held.retain(|h| h.0 != args[0]);
+        }
+    }
+    found
+}
+
+/// The globals the target reaches off another one's address, with that one first.
+fn based<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
+    let links = reached(asm);
+    found
+        .iter()
+        .filter_map(|base| {
+            let mut run: Vec<&Global> = found.iter().filter(|m| m.at > base.at && links.contains(&(base.name.clone(), m.at - base.at))).collect();
+            if run.is_empty() || base.at % run.iter().chain(std::iter::once(&base)).map(|m| m.size).max()? != 0 {
+                return None;
+            }
+            run.insert(0, base);
+            Some(run)
+        })
+        .collect()
+}
+
 /// The runs of two or more neighbours, one of which the target loads twice.
 fn runs<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
     let mut out: Vec<Vec<&Global>> = vec![];
@@ -233,14 +298,31 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         return vec![];
     }
     let (Some(part), Some(span)) = (view(source, name), find(source, name)) else { return vec![] };
-    // the stores that make the difference: through a pointer or into an element's member
-    let through = r"(?:(?:->|\]\s*\.)\s*[A-Za-z_]\w*(?:\s*\[[^\];]*\])*|\bM2C_FIELD\s*\([^;{}]*\))\s*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=)|\+\+|--)";
-    if matches(through, &part.clean[part.opening..part.end], false).is_empty() {
-        return vec![];
-    }
     let listing = st(asm);
     let found = globals(&part.clean, (span.0, part.end), part.opening, header, asm);
-    let chosen: Vec<Vec<Edit>> = runs(&found, &listing).iter().filter_map(|run| record(source, &part.clean, header, run)).take(LIMIT).collect();
+    // what the target reaches off one register is a record whatever lies between
+    let mut groups = based(&found, &listing);
+    // the stores that make the difference to neighbours: through a pointer or into an element's member
+    let through = r"(?:(?:->|\]\s*\.)\s*[A-Za-z_]\w*(?:\s*\[[^\];]*\])*|\bM2C_FIELD\s*\([^;{}]*\))\s*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=)|\+\+|--)";
+    if !matches(through, &part.clean[part.opening..part.end], false).is_empty() {
+        for run in runs(&found, &listing) {
+            if !groups.iter().flatten().any(|taken| run.iter().any(|m| m.name == taken.name)) {
+                groups.push(run);
+            }
+        }
+    }
+    let mut chosen: Vec<Vec<Edit>> = vec![];
+    let mut taken: BTreeSet<&str> = BTreeSet::new();
+    for run in &groups {
+        if run.iter().any(|m| taken.contains(m.name.as_str())) {
+            continue;
+        }
+        if let Some(edits) = record(source, &part.clean, header, run) {
+            taken.extend(run.iter().map(|m| m.name.as_str()));
+            chosen.push(edits);
+        }
+    }
+    chosen.truncate(LIMIT);
     let mut out: Vec<(Text, Text)> = chosen.iter().map(|e| (cs(FAMILY), edit(source, e))).collect();
     if chosen.len() > 1 {
         let all: Vec<Edit> = chosen.iter().flatten().cloned().collect();
@@ -307,6 +389,18 @@ mod tests {
         assert_eq!(kids(&SOURCE.replace("rec->sum += gItems.items[i];", "M2C_FIELD(rec, s32 *, 0) += gItems.items[i];").replace("rec->flag = 1;", "g(1);"), ASM).len(), 1);
         // one global alone
         assert!(kids(&SOURCE.replace("extern u16 gTotal;\n", "extern u16 gTotal[];\n").replace("extern ItemsRef gItems; /* boxed */\n", "extern ItemsRef gItems[];\n"), ASM).is_empty());
+    }
+
+    #[test]
+    fn globals_reached_off_a_base_register_are_its_members() {
+        // gCamera 0x80012000 (double), D_80012010 (double), D_80012090 (int); nothing loaded twice, no store through a pointer
+        let asm = "    /* 100 80000100 3C028001 */  lui        $v0, %hi(gCamera)\n    /* 104 80000104 24432000 */  addiu      $v1, $v0, %lo(gCamera)\n    /* 108 80000108 D4620010 */  ldc1       $fv1, 0x10($v1)\n    /* 10C 8000010C 8C640090 */  lw         $a0, 0x90($v1)\n    /* 110 80000110 D4402000 */  ldc1       $fv0, %lo(gCamera)($v0)\n";
+        let source = "extern double D_80012010;\nextern int D_80012090;\nextern double gCamera;\nvoid f(void) {\n    if (D_80012090 != 0 && gCamera < D_80012010) {\n        g();\n    }\n}\n";
+        let k = kids(source, asm);
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(k[0].contains("typedef struct {\n    double unk0;\n    u8 pad8[0x8];\n    double unk10;\n    u8 pad18[0x78];\n    int unk90;\n} Record_gCamera;\nextern Record_gCamera gCamera;\nvoid f(") && k[0].contains("if (gCamera.unk90 != 0 && gCamera.unk0 < gCamera.unk10)"), "{}", k[0]);
+        // the register no longer holds the base
+        assert!(kids(source, &asm.replace("ldc1       $fv1, 0x10($v1)", "addu       $v1, $v1, $a0")).is_empty());
     }
 
     #[test]
