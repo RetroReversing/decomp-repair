@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_test_quotient_staged_in_quotient_local",
+  "description": "A float test on a quotient written inline, `if (-a / b < 1.0f) {`, in a function that elsewhere keeps its quotients in one float local (`s = -p / d;`): the quotient staged in that local, `s = -a / b; if (s < 1.0f) {`. The target computes every quotient into one register, a variable of the source; inline, the `div.s` result ties to its dying operand. The first site only reads the quotient local. The rule only proposes: it does not prove the lent local dead there, the compiler and the judge decide. Case: an N64 wheel-against-polygon contact test, 434 instructions (KMC GCC 2.7.2 -O2), left at 205 with float-register rows only: 140 alone, 0 with the three sibling rules (`float_product_abs_into_dying_factor`, `float_test_operand_staged_in_tested_local`, `float_divisor_local_into_quotient_local`).",
+  "families": [
+    "float_test_quotient_staged_in_quotient_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "^(?P<all>[ \\t]*(?P<s>@IDENT@)\\s*=\\s*[^;{}()]+?\\s/\\s[^;{}()]+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?![^;{}()]*\\b@SAME:s@\\b)(?P<e>[^;{}()]+?\\s/\\s[^;{}()]+?)\\s*(?P<op>[<>]=?)\\s*(?P<k>-?\\d+\\.\\d*f?|-?\\d+)\\s*\\)\\s*\\{",
+      "replace": "{lead}{same:s} = {e};\n{lead}if ({same:s} {op} {k}) {"
+    }
+  ],
+  "children": {
+    "all": "float_test_quotient_staged_in_quotient_local"
+  }
+}
