@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::csource::find;
 use super::declaration_front::declaration_block_of;
-use super::ido_sp_frame_gaps::{filled, frame_line, frameless, is_ident, parse_local, place, plain_declarations, typedefs, Local, Pads, Types};
+use super::ido_sp_frame_gaps::{filled_to, frame_line, frameless, is_ident, parse_local, place, plain_declarations, typedefs, Local, Pads, Types};
 use super::pattern_repairs::{finditer, group, re};
 use super::wave6m_util::decode_rows;
 use super::{cs, RustRepairMeta};
@@ -343,8 +343,16 @@ fn children(source: &[char], name: &[char], rows: &[Row], header: &[char], hoist
         }
         fillers = kept;
     }
-    let (block, _) = filled(&named, &fillers, Some(target_top), &pads)?;
-    Some(vec![done(&block, &code)])
+    let mut out: Vec<Text> = vec![];
+    // the homes the compiler made lie under the declared ones: with a hole a 64-bit local's alignment leaves both filled
+    // and open, one of the two puts them where the target has them
+    for dense in [false, true] {
+        let child = done(&filled_to(&named, &fillers, Some(target_top), &pads, dense)?.0, &code);
+        if !out.contains(&child) {
+            out.push(child);
+        }
+    }
+    Some(out)
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -395,6 +403,20 @@ mod tests {
         let mut shared = rows.to_vec();
         shared[3] = row("sw $t5, 0x30($sp)", "sw $t5, 0x44($sp)");
         assert!(one(SOURCE, &shared).is_none());
+    }
+
+    #[test]
+    fn a_word_goes_into_the_hole_over_an_aligned_local_too() {
+        // Ours (frame 0x38): t 0x30, a 0x2C, b 0x28, k 0x26; the target has k at 0x36 and t at 0x28, so a word over t is free.
+        let src = "void f(void) {\n    u64 t;\n    s32 a;\n    s32 b;\n    u16 k;\n    u8 c;\n\n    g(&t, a, b, &k, c);\n}\n";
+        let rows = [
+            row("addiu $sp, $sp, -0x38", "addiu $sp, $sp, -0x38"),
+            row("addiu $a0, $sp, 0x28", "addiu $a0, $sp, 0x30"),
+            row("addiu $a3, $sp, 0x36", "addiu $a3, $sp, 0x26"),
+        ];
+        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(all[0].contains("{\n    u16 k;\n    u8 c;\n    u64 t;\n    s32 a;\n    s32 b;\n"), "{all:#?}");
+        assert!(all[1].contains("{\n    u16 k;\n    u8 c;\n    s32 a;\n    u64 t;\n    s32 b;\n"), "{all:#?}");
     }
 
     #[test]
