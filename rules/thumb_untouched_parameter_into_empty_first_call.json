@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_untouched_parameter_into_empty_first_call",
+  "description": "m2c drops the argument of a function's first call when it is the function's own first parameter, still in r0 (`s32 f(s32 arg0) { .. n = sub_08000BB0(); .. sub_08000BB0(p) .. }`): `n = sub_08000BB0(arg0);`. Taken only where the callee is called with an argument elsewhere in the body, and where no instruction from the function's start to that `bl` writes, stores or compares r0 (a copy out of it, `adds r6, r0, #0x0`, is expected). The code is the same but for registers: the parameter has one reference more, so it is allocated before a counter used as often. thumb_untouched_first_parameter_into_first_call is the case where m2c lost the parameter from the signature as well. A 36-instruction table search of a GBA cartridge (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 25 -> 0, r6 and r7 exchanged in five rows; 235 -> 210 before thumb_walked_literal_pointer_symbol.",
+  "families": [
+    "thumb_untouched_parameter_into_empty_first_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<type>[^,()]*?[ *])arg0\\b",
+      "replace": "{type}arg0",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "\\b(?P<callee>(?:sub|func)_[0-9A-Fa-f]+)\\(\\)(?=[ \\t]*;[\\s\\S]*?\\b(?P=callee)\\([^()])",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!^bl |(?<=[a-z]) r0[,!])[\\s\\S])*?^bl {callee}$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\barg0[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)"
+          }
+        }
+      ],
+      "replace": "{callee}(arg0)"
+    }
+  ],
+  "children": {
+    "all": "thumb_untouched_parameter_into_empty_first_call"
+  }
+}

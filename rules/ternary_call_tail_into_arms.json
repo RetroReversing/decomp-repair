@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "id": "ternary_call_tail_into_arms",
-  "description": "A call whose first argument is a `?:` of two names, followed by one to three plain call statements (`x = f(c ? A : B, r); y = g(x); h(..); T;`), with the call and those statements written whole in both arms (`if (c) { x = f(A, r); y = g(x); h(..); } else { x = f(B, r); y = g(x); h(..); } T;`). GCC cross-jumps the equal tails back together, so only one argument load differs, but the join label now stands after them: cse starts afresh there, and the addresses and float constants used after it are loaded again (`lui $s0; addiu $s0; lh $a0, 0($s0)`) where the `?:` keeps them in saved registers across the whole block. The longest run of up to three statements moves; where the target reloads after it is where the arms ended. ternary_call_arms moves the call alone. The program is the same: each path runs the same statements in the same order. KMC GCC 2.7.2 -O2, an N64 menu setup of 3,483 instructions: 18715 -> 10940 with three statements.",
+  "description": "A call whose first argument is a `?:` of two names, followed by one to three plain call statements (`x = f(c ? A : B, r); y = g(x); h(..); T;`), with the call and those statements written whole in both arms (`if (c) { x = f(A, r); y = g(x); h(..); } else { x = f(B, r); y = g(x); h(..); } T;`). GCC cross-jumps the equal tails back together, so only one argument load differs, but the join label now stands after them: cse starts afresh there, and the addresses and float constants used after it are loaded again (`lui $s0; addiu $s0; lh $a0, 0($s0)`) where the `?:` keeps them in saved registers across the whole block. The longest run of up to three statements moves; where the target reloads after it is where the arms ended. ternary_call_arms moves the call alone. The program is the same: each path runs the same statements in the same order. KMC GCC 2.7.2 -O2, an N64 menu setup of 3,483 instructions: 18715 -> 10940 with three statements. Thumb too, for another pass's reason: GCC 3.0's block reordering puts the second arm's load after the join (`bhi B; ldr A; JOIN: bl f; bl g; b TOP; B: ldr B; b JOIN`), where the target has it between (`bhi B; ldr A; b JOIN; B: ldr B; JOIN:`), because its second jump pass merged two whole arms after the blocks were placed. A 188-instruction packet loop of a GBA cartridge, `default: log(c <= K ? A : B, c, v); reply();` (gcc-3.0-gba -O2): 440 -> 200, then 0 with the test turned round (branch_orientation).",
   "families": [
     "ternary_call_tail_into_arms"
   ],
   "archs": [
-    "mips"
+    "mips",
+    "arm"
   ],
   "order": 101,
   "sites": [
