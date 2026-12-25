@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "named_record_sibling_store_and_element_read_members",
+  "description": "A named byte array that holds a record (`extern char SYM[];`): one arm reads an element of it at a byte offset, `*(s32 *) ((u32) (base = SYM) + (u32) i * 4U + 0x6CU)` (or with SYM itself), passes it to a call and stores a member that the draft names by its own address symbol, `D_X = v;`. The target keeps SYM's address in a saved register and stores through it (`addiu $s2, $s2, %lo(SYM)` ... `sw $s0, 8($s2)`), where the address symbol compiles to `lui; sw %lo(D_X)`. The store taken is the one right after a call that is handed a name. Both become members of record views of SYM, `((struct { char pad[0x6C]; s32 m[1]; } *) SYM)->m[i]` and `((struct { char pad[8]; s32 m; } *) SYM)->m = v;` (the store's offset read from the target), in one child: either alone is worse. The pointer local of the read goes. Case: a 60-instruction N64 controller-pak state step (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 665 -> 0 (the read alone 605, the stores alone 815).",
+  "families": [
+    "named_record_sibling_store_and_element_read_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\((?P<t>s32|u32|int|unsigned int)[ \\t]*\\*\\)[ \\t]*\\((?:\\(u32\\)[ \\t]*)?\\((?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)\\)[ \\t]*\\+[ \\t]*(?:\\(u32\\)[ \\t]*)?(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4U?[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)U?[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8|unsigned char) \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:char|u8|s8|unsigned char|void) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { char pad[{k}]; {t} m[1]; } *) {sym})->m[{i}]",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){b}\\b(?![ \\t]*=(?!=))",
+          "replace": "{sym}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "b"
+      ],
+      "drop_unused": [
+        "b"
+      ]
+    },
+    {
+      "match": "\\*[ \\t]*\\((?P<t>s32|u32|int|unsigned int)[ \\t]*\\*\\)[ \\t]*\\((?:\\(u32\\)[ \\t]*)?(?P<sym>@IDENT@)[ \\t]*\\+[ \\t]*(?:\\(u32\\)[ \\t]*)?(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4U?[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)U?[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8|unsigned char) \\[\\]"
+          }
+        }
+      ],
+      "replace": "((struct { char pad[{k}]; {t} m[1]; } *) {sym})->m[{i}]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>D_[0-9A-F]{8})[ \\t]*=[ \\t]*(?P<v>[^;=\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?P<dt>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\({same:sym}\\)\n(?:[\\s\\S]*?\n)?sw \\$\\w+, (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\((?P=r)\\)$"
+        },
+        {
+          "body_before": {
+            "has": "\\b\\w+\\([ \\t]*[A-Za-z_]\\w*[ \\t]*[,)][^;{}]*;\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}((struct { char pad[{asm:k2}]; {type_of:dt} m; } *) {same:sym})->m = {v};"
+    }
+  ],
+  "children": {
+    "all": "named_record_sibling_store_and_element_read_members"
+  }
+}
