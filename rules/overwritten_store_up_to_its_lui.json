@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "overwritten_store_up_to_its_lui",
+  "description": "A straight run of constant stores to globals in which one global is stored twice, `.. E = 0; F = 0; .. X = -1; .. X = 0;`, where the target has X's `lui` far above X's first store, between `lui %hi(E)` and E's own store: the first `X = ..;` stands right after `E = ..;` in the source. The second store depends on the first, so GCC's first scheduler gives the pair a higher priority than the independent stores and sinks the first store to the end of the run, while the `lui` stays where the statement was. The best has the statement where the store is, which is the same value order in the output but the `lui` too late. Only constant stores may lie between. SN GCC 2.8.1 (-G0 -mips3 -O2), an 87-instruction N64 stage reset: 180 -> 0 with two such stores moved in one child; one alone 80 to 210.",
+  "families": [
+    "overwritten_store_up_to_its_lui"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@) = (?P<ev>-?(?:0[xX][0-9a-fA-F]+|\\d+));[ \\t]*\\n(?=(?:(?!= ?[A-Za-z_])[ \\t\\n\\w=;-])*?^[ \\t]*(?P<x>@IDENT@) = (?P<xv>-?(?:0[xX][0-9a-fA-F]+|\\d+));[ \\t]*\\n[\\s\\S]*?^[ \\t]*(?P=x) = )",
+      "replace": "{lead}{e} = {ev};\n{lead}{x} = {xv};\n",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({e}\\)\\nlui \\$\\w+, %hi\\({x}\\)\\n(?:addiu [^\\n]*\\n)?s[bhw] [^\\n]*%lo\\({e}\\)"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@) = (?P<ev>-?(?:0[xX][0-9a-fA-F]+|\\d+));[ \\t]*\\n(?=(?:(?!= ?[A-Za-z_])[ \\t\\n\\w=;-])*?^[ \\t]*(?P<w>@IDENT@) = -?(?:0[xX][0-9a-fA-F]+|\\d+);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P<xv>-?(?:0[xX][0-9a-fA-F]+|\\d+));[ \\t]*\\n[\\s\\S]*?^[ \\t]*(?P=w) = [\\s\\S]*?^[ \\t]*(?P=x) = )",
+      "replace": "{lead}{e} = {ev};\n{lead}{x} = {xv};\n",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({e}\\)\\nlui \\$\\w+, %hi\\({x}\\)\\n(?:addiu [^\\n]*\\n)?s[bhw] [^\\n]*%lo\\({e}\\)"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<x>@IDENT@) = -?(?:0[xX][0-9a-fA-F]+|\\d+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=x) = )",
+      "replace": "",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\((?!{x}\\))[^\\n]*\\nlui \\$\\w+, %hi\\({x}\\)\\n(?:addiu [^\\n]*\\n)?s[bhw] (?![^\\n]*%lo\\({x}\\))"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "overwritten_store_up_to_its_lui",
+    "require_all_sites": true
+  }
+}
