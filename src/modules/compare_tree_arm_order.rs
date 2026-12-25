@@ -196,6 +196,21 @@ fn land(rows: &[Text], labels: &HashMap<String, usize>, start: usize, selector: 
     Ok(None)
 }
 
+/// Whether a delay slot's instruction has nothing to do with the dispatch: it is no branch and writes none of `regs`.
+/// The first register operand is taken as the one written; a store writes none.
+fn unrelated(row: &[char], regs: &[&str]) -> bool {
+    let row = s(row);
+    let (op, operands) = row.split_once(' ').unwrap_or((row.as_str(), ""));
+    if op.starts_with('b') || op.starts_with('j') {
+        return false;
+    }
+    if matches!(op, "sb" | "sh" | "sw" | "sd" | "swl" | "swr" | "sdl" | "sdr" | "swc1" | "sdc1") {
+        return true;
+    }
+    let written = operands.split(',').next().unwrap_or("").trim().trim_start_matches('$');
+    !regs.contains(&written)
+}
+
 /// `_dispatches(rows)`: `(start index, selector register)` of every compare tree that could dispatch a switch.
 fn dispatches(rows: &[Text]) -> Vec<(usize, String)> {
     let p = pats();
@@ -210,11 +225,13 @@ fn dispatches(rows: &[Text]) -> Vec<(usize, String)> {
         let register = s(either(&rows[i - 1], &constant, 1, 3));
         let (a, b) = (s(grp(row, &hit, 2).unwrap()), s(grp(row, &hit, 3).unwrap()));
         let selector = if a == register { Some(b) } else if b == register { Some(a) } else { None };
-        let slot = p.slti.match_at(&rows[i + 1], 0);
-        if let (Some(sel), Some(slot)) = (selector, slot) {
-            if !sel.is_empty() && s(grp(&rows[i + 1], &slot, 3).unwrap()) == sel {
-                out.push((i - 1, sel));
-            }
+        // The pivot test on the selector: in the first branch's slot, or right after it when the compiler filled the
+        // slot with an unrelated instruction (a copy made before the switch), which then runs on both paths.
+        let Some(sel) = selector.filter(|sel| !sel.is_empty()) else { continue };
+        let tests = |row: &[char]| p.slti.match_at(row, 0).is_some_and(|hit| s(grp(row, &hit, 3).unwrap()) == sel);
+        let after_filler = unrelated(&rows[i + 1], &[&sel, &register]) && rows.get(i + 2).is_some_and(|row| tests(row));
+        if tests(&rows[i + 1]) || after_filler {
+            out.push((i - 1, sel));
         }
     }
     out.truncate(4);
@@ -369,4 +386,39 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 fn s_(f: &str) -> String {
     super::fmt::s(&f.chars().collect::<Vec<_>>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "void f(s32 v, s32 a) {\n    s32 b;\n    b = a;\n    switch (v) {\n    case 0x200:\n        g(b);\n        break;\n    case 0x380:\n        h(b);\n        break;\n    case 0x7FE0:\n        i(b);\n        break;\n    }\n}\n";
+
+    fn listing(slot: &str) -> String {
+        format!(
+            "addiu $v0, $zero, 0x380\nbeq $v1, $v0, .L3\n {slot}\nslti $v0, $v1, 0x381\nbeqz $v0, .L1\n addiu $v0, $zero, 0x200\n\
+             beq $v1, $v0, .L2\n nop\nj .L9\n nop\n.L1:\naddiu $v0, $zero, 0x7FE0\nbeq $v1, $v0, .L4\n nop\nj .L9\n nop\n\
+             .L4:\njal i\n move $a0, $s6\nj .L9\n nop\n.L2:\njal g\n move $a0, $s6\nj .L9\n nop\n\
+             .L3:\njal h\n move $a0, $s6\n.L9:\njr $ra\n nop\n"
+        )
+    }
+
+    fn children(slot: &str) -> Vec<String> {
+        let chars = |t: &str| t.chars().collect::<Vec<_>>();
+        variants(&chars(SOURCE), &chars("f"), &chars(&listing(slot))).unwrap().iter().map(|(_, t)| s(t)).collect()
+    }
+
+    #[test]
+    fn a_pivot_test_after_an_unrelated_slot_is_a_dispatch() {
+        let out = children("addu $s6, $s0, $zero");
+        assert_eq!(out.len(), 1);
+        let at = |label: &str| out[0].find(label).unwrap();
+        assert!(at("case 0x7FE0") < at("case 0x200") && at("case 0x200") < at("case 0x380"));
+    }
+
+    #[test]
+    fn a_slot_that_writes_the_selector_or_the_constant_declines() {
+        assert!(children("addu $v1, $s0, $zero").is_empty());
+        assert!(children("lw $v0, 0x10($sp)").is_empty());
+    }
 }
