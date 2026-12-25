@@ -15,11 +15,11 @@
       ]
     }
   ],
-  "description": "m2c's draft of a list insert through iterator locals, with the list head read into an `s32` slot between the slot stores and the call: `sp18 = x; sp30 = x; sp28 = x; sp38 = head; insert(x, &sp38); sp20 = sp28;`. The source kept one-word records, 8 bytes each, in the frame (the head one too), and copied the first record into a slot below them that m2c drops because nobody reads it. Written as two-word records, that lowest slot declared first and copied last. Case: an N64 SN GCC 2.8.1 tempo handler (frame 0x20 -> 0x50).",
+  "description": "m2c's draft of a list insert through iterator locals, with the list head read into an `s32` slot between the slot stores and the call: `sp18 = x; sp30 = x; sp28 = x; sp38 = head; insert(x, &sp38); sp20 = sp28;`. The source kept one-word records, 8 bytes each, in the frame (the head one too), and copied the first record into a slot below them that m2c drops because nobody reads it. Written as two-word records, that lowest slot declared first and copied last. Case: an N64 SN GCC 2.8.1 tempo handler (frame 0x20 -> 0x50). The head's slot may be drafted `void *sp40;` too (a second N64 SN GCC 2.8.1 function, a panel set-up, whose head is a global's address plus 8).",
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]+)(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<a>sp[0-9A-F]+);\\s*(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<b>sp[0-9A-F]+);\\s*(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<c>sp[0-9A-F]+);\\s*(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<d>sp[0-9A-F]+);\\s*s32[ \\t]+(?P<h>sp[0-9A-F]+);",
-      "replace": "{i}struct { void *p; s32 pad; } slot_copy, {a}, {b}, {c}, {d};\n{i}struct { s32 v; s32 pad; } {h};"
+      "match": "^(?P<i>[ \\t]+)(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<a>sp[0-9A-F]+);\\s*(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<b>sp[0-9A-F]+);\\s*(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<c>sp[0-9A-F]+);\\s*(?:void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<d>sp[0-9A-F]+);\\s*(?P<ht>void[ \\t]*\\*|s32[ \\t])[ \\t]*(?P<h>sp[0-9A-F]+);",
+      "replace": "{i}struct { void *p; s32 pad; } slot_copy, {a}, {b}, {c}, {d};\n{i}struct { {ht:strip} v; s32 pad; } {h};"
     },
     {
       "match": "^(?P<j>[ \\t]+)@SAME:a@[ \\t]*=[ \\t]*(?P<v>@IDENT@);\\s*@SAME:d@[ \\t]*=[ \\t]*(?P=v);\\s*@SAME:c@[ \\t]*=[ \\t]*(?P=v);\\s*@SAME:h@[ \\t]*=[ \\t]*(?P<g>[^;{}]+);\\s*(?P<f>@IDENT@)\\((?P=v),[ \\t]*&@SAME:h@\\);\\s*@SAME:b@[ \\t]*=[ \\t]*@SAME:c@;",

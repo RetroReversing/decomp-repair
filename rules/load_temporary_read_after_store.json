@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "load_temporary_read_after_store",
+  "description": "A word that a draft or a search loads into a temporary above one unrelated store and stores right after it, `t = *(s32 *)((s8 *)&G + 0xA0); p->owner = q; p->saved = t;`, where the target does that store first and loads after it (`sw $s0, 0x14($s1); lw $v0, 0xA0($a2); ..; sw $v0, 0x320($s1)`): the load is written where its value is stored, `p->owner = q; p->saved = *(s32 *)((s8 *)&G + 0xA0);`, and the temporary goes. While the temporary stays the load comes first, the value takes another register and the loads after it move (hypothesis: the scheduler cannot take a load below a store through a pointer). The three offsets are matched against the listing's three instructions, so the order is the target's own. SN GCC 2.8.1 -G0 -mips3 -O2, a 119-instruction N64 panel set-up that saves a flag beside its owner pointer: 565 -> 0. reload_temp_inline makes no child for it.",
+  "families": [
+    "load_temporary_read_after_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?(?P<e>\\([^\\n=]*\\b(?P<ke>0x[0-9A-Fa-f]+)\\b[^\\n=]*\\));[ \\t]*\\n(?=[^\\n=]*\\b(?P<ks>0x[0-9A-Fa-f]+)\\b[^\\n=]*=[^\\n=]*;[ \\t]*\\n[^\\n=]*\\b(?P<kd>0x[0-9A-Fa-f]+)\\b[^\\n=]*=[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?(?P=t);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, (?i:{ks})\\(\\$\\w+\\)\\nlw (?P<v>\\$\\w+), (?i:{ke})\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=v), (?i:{kd})\\("
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "load_temporary_read_after_store"
+  }
+}

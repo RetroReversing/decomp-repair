@@ -1,20 +1,35 @@
 {
   "schema": 1,
   "id": "symbol_offset_inline_accessor",
-  "families": ["symbol_offset_inline_accessor"],
-  "description": "A byte array's address plus a constant passed or used as `SYM + K` where the target keeps the addition apart from the symbol (`lui; addiu $a0, $a0, %lo(SYM); addiu $a0, $a0, K`): written through a static inline accessor, `__repair_at_K(SYM)`. GCC 2.8.1 folds the constant into `%lo(SYM + K)` for the direct form and for a pointer local, but not once the address has been an inline function's parameter, which is what an original accessor of a global record (`static inline u8 *Buf_data(void)`) gives. The guard asks the target for the unfolded pair with this symbol and constant, which also proves the element size is one byte. Case: a 75-instruction N64 view setup passing a buffer inside a global twice (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32): 885 -> 0.",
+  "families": [
+    "symbol_offset_inline_accessor"
+  ],
+  "description": "A byte array's address plus a constant passed or used as `SYM + K` where the target keeps the addition apart from the symbol (`lui; addiu $a0, $a0, %lo(SYM); addiu $a0, $a0, K`): written through a static inline accessor, `__repair_at_K(SYM)`. GCC 2.8.1 folds the constant into `%lo(SYM + K)` for the direct form and for a pointer local, but not once the address has been an inline function's parameter, which is what an original accessor of a global record (`static inline u8 *Buf_data(void)`) gives. The guard asks the target for the unfolded pair with this symbol and constant, which also proves the element size is one byte. Case: a 75-instruction N64 view setup passing a buffer inside a global twice (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp32): 885 -> 0. A single-digit constant is written in decimal by m2c (`G + 8`) and in hexadecimal by the listing (`0x8`): the second site takes it, with G named by its address, since a saved draft may declare G a scalar (`extern s32 G; sp40 = G + 8;`), which reads the word where the target forms the address.",
   "sites": [
     {
       "match": "(?<![\\w.&*>)\\]])(?P<sym>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*)(?![\\w.]| *[*/%])",
       "where": [
-        {"asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\naddiu \\$\\w+, (?P=r), (?P<off>(?i:{k}))$"}
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\naddiu \\$\\w+, (?P=r), (?P<off>(?i:{k}))$"
+        }
       ],
       "replace": "__repair_at_{asm:off}({sym})"
+    },
+    {
+      "match": "(?<![\\w.&*>)\\]])(?P<cast>\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*&?[ \\t]*)?(?P<sym>@IDENT@) \\+ (?P<k>[1-9])(?![\\w.]| *[*/%])",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({sym}\\)\\naddiu \\$\\w+, (?P=r), (?P<off>0x{k})$"
+        }
+      ],
+      "replace": "__repair_at_{asm:off}((unsigned char *) &{sym})"
     }
   ],
   "prepend_unless_declared": {
     "pattern": "__repair_at_{asm:off}\\s*\\(unsigned char \\*p\\)",
     "text": "static __inline__ unsigned char *__repair_at_{asm:off}(unsigned char *p) { return p + {asm:off}; }\n"
   },
-  "children": {"all": "symbol_offset_inline_accessor"}
+  "children": {
+    "all": "symbol_offset_inline_accessor"
+  }
 }
