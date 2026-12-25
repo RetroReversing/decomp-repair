@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_product_plus_grouped_sum_group_first",
+  "description": "A float product added to a parenthesised sum of two float locals, `z * c[k] + (first + second)` (m2c's order for a three-term dot product whose first two terms it kept in temporaries), written with the sum first, `(first + second) + z * c[k]`, when the target's second `add.s` takes the first one's result as its first operand (`add.s $ft0, $ft0, $ft1; add.s $ft0, $ft0, $fv1`). GCC keeps the operand order of a float add, so the order decides which register the total lands in and every register after it. The follow-up of typed_record_loops' child on a counted goto loop over a plane table. Case: a 57-instruction N64 view-volume test (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), m2c's draft 780 -> typed_record_loops 35 -> 0.",
+  "families": [
+    "float_product_plus_grouped_sum_group_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<o>[(<>=,]\\s*)(?P<p>(?P<z>@IDENT@)\\s*\\*\\s*@IDENT@(?:\\[[^\\[\\]]*\\])?)\\s*\\+\\s*(?P<s>\\(\\s*(?P<a>@IDENT@)\\s*\\+\\s*(?P<b>@IDENT@)\\s*\\))(?=\\s*[);,])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^add\\.s (?P<x>\\$f\\w+), \\$f\\w+, \\$f\\w+\\nadd\\.s \\$f\\w+, (?P=x), \\$f\\w+$"
+        }
+      ],
+      "replace": "{o}{s} + {p}"
+    }
+  ],
+  "children": {
+    "all": "float_product_plus_grouped_sum_group_first"
+  }
+}
