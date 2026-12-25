@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "or_guard_retest_flag_dead_backedge",
+  "description": "After a store, `if (A >= N || B) { if (A >= N) {...} ... }` whose body retests the first operand: the test kept in a flag (`f = A < N; if (!f || B)`), the block's start labelled and kept alive by a dead back edge (`do { once = 0; } while (0); if (once) goto top;`), and the store repeated under the flag at the label. cse ends its block at the label, so the body reloads A instead of reusing the outer compare (GCC 2.7.2 KMC -O2 -g: 620 -> 0; the label alone left one register, the flag alone 220).",
+  "families": [
+    "or_guard_retest_flag_dead_backedge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 174,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>[^;{}=\\n]+?[ \\t]*=[ \\t]*[^;{}=\\n]+;)[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<a>[^;{}|&()]+?)\\s*>=\\s*(?P<n>\\d+)\\s*\\|\\|\\s*(?P<b>[^;{}|&()]+?)\\s*\\)\\s*\\{(?P<body>\\s*if\\s*\\(\\s*(?P=a)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{@BODY@\\}@BODY@)\\}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b__retest_top\\b"
+          }
+        }
+      ],
+      "declare": "s32 __retest, __retest_once;",
+      "replace": "{lead}{store}\n{lead}__retest = {a} < {n};\n{lead}if (!__retest || {b}) {\n{lead}__retest_top:\n{lead}    if (__retest) {\n{lead}        {store}\n{lead}    }{body}    do {\n{lead}        __retest_once = 0;\n{lead}    } while (0);\n{lead}    if (__retest_once) goto __retest_top;\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "or_guard_retest_flag_dead_backedge",
+      "when_sites_over": 0,
+      "max": 1
+    }
+  }
+}
