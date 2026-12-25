@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_crossed_float_parameters_empty_test",
+  "description": "IDO -O2: two float parameters that arrive in $a1 and $a2 (the first one is an integer or a pointer) are moved crosswise in the target (`mtc1 $a1, $fa1; mtc1 $a2, $fa0`) where ours takes them in order, and every later row that reads one names the other register. uopt gives $f12 to the parameter with more uses; an empty `if (p) {}` on the second one before the first statement is one more use and writes no instruction. Case: an 804-instruction N64 damage handler (ido-7.1 -O2 -mips2, two floats passed on to four calls), 705 -> 610, all its float register rows.",
+  "families": [
+    "ido_crossed_float_parameters_empty_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?P<two>\\b(?:f32|float)[ \\t]+@PARAM1@[ \\t]*,\\s*(?:f32|float)[ \\t]+@PARAM2@\\b)",
+      "present": true,
+      "required": true,
+      "replace": "{two}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?!if \\(@PARAM2@\\) \\{\\})(?P<stmt>(?:if|switch|for|while)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|switch|for|while|do|goto|return)\\b|\\w[ \\t]*\\("
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$a1, \\$(?:fa1|f14)$"
+        },
+        {
+          "asm_matches": "^mtc1 \\$a2, \\$(?:fa0|f12)$"
+        }
+      ],
+      "replace": "{ind}if (@PARAM2@) {}\n{ind}{stmt}"
+    }
+  ],
+  "children": {
+    "all": "ido_crossed_float_parameters_empty_test"
+  }
+}
