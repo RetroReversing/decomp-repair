@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "nonzero_guarded_switch_default_takes_zero",
+  "description": "m2c's guard around a `switch` whose `default` returns what the function returns after the guard, `if (v != 0) { switch (v) { case 1: ..; break; default: return K; } REST } return K;`, written as the switch alone with zero among the default's labels, `switch (v) { case 1: ..; break; case 0: default: return K; } REST return K;`. The target's compare tree tests zero first and jumps to the default's block; m2c shows that test as a guard, and the compiler then tests the value twice. Only when the switch is the guard's first statement on the guard's own value, its `default` is last and only returns, and the statement after the guard returns the same (an N64 two-racer zone test, IDO 5.3 -O1, 160 instructions: 850 -> 350).",
+  "families": [
+    "nonzero_guarded_switch_default_takes_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>[^(){};=!<>]+?) != 0\\) \\{\\s*switch \\((?P=v)\\) \\{(?P<arms>@BODY@)\\}(?P<rest>@BODY@)\\}\\s*return (?P<k>[^;{}]+);",
+      "substitute": [
+        {
+          "group": "arms",
+          "match": "(?P<ind>[ \\t]*)default:(?=\\s*return {k};\\s*\\Z)",
+          "replace": "{ind}case 0:\n{ind}default:"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {{arms}}{rest}return {k};"
+    }
+  ],
+  "children": {
+    "all": "nonzero_guarded_switch_default_takes_zero"
+  }
+}
