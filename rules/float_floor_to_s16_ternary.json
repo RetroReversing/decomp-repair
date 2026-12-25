@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "float_floor_to_s16_ternary",
+  "description": "m2c's float to s16 conversion biased for negatives, spelled with shifts (`(s32) (x - 0.99f) << 0x10` against `(s32) x << 0x10`, then `>> 0x10`), written as the source's two-arm `(x < 0.0f) ? (s16) (x - 0.99f) : (s16) x`. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2); one step of an N64 racing game match.",
+  "families": [
+    "float_floor_to_s16_ternary",
+    "float_floor_to_s16_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\((?P<x>[A-Za-z_]\\w*) < 0\\.0f\\) \\? \\(s32\\) \\(\\(s32\\) \\((?P=x) - (?P<c>\\d+\\.\\d+f?)\\) << 0x10\\) : \\(s32\\) \\(\\(s32\\) (?P=x) << 0x10\\) >> 0x10",
+      "replace": "({x} < 0.0f) ? (s16) ({x} - {c}) : (s16) {x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>[A-Za-z_]\\w*) < 0\\.0f\\) \\{\\s*(?P<v>[A-Za-z_]\\w*) = \\(s32\\) \\((?P=x) - (?P<c>\\d+\\.\\d+f?)\\) << 0x10;\\s*\\} else \\{\\s*(?P=v) = \\(s16\\) \\(s32\\) (?P=x);\\s*\\}",
+      "replace": "{lead}{v} = ({x} < 0.0f) ? (s16) ({x} - {c}) : (s16) {x};"
+    }
+  ],
+  "children": {
+    "all": "float_floor_to_s16_ternary",
+    "each": {
+      "family": "float_floor_to_s16_ternary_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
