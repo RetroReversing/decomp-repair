@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "record_copy_through_assigned_pointer",
+  "description": "A record stored through a pointer set on the line above (`p = &a[i]; *p = v;`), written as one statement that assigns the pointer inside the store's left side: `*(p = &a[i]) = v;`. Hypothesis from the output, not read in the compiler: cfe then keeps the address in a temporary of its own, evaluated before the record's source, and the block copy's address registers are the target's; with two statements uopt replaces p by its expression. Only a block copy shows it, so the stored value must be a dereference. Case: a 1222-instruction N64 ribbon-trail drawer (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm), 20 -> 0 on the finished source, exact judge.",
+  "families": [
+    "record_copy_through_assigned_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<a>&[^;={}\\n]+);\\n[ \\t]*\\*(?P=p) = (?P<v>\\*[^;={}\\n]+);",
+      "replace": "{lead}*({p} = {a}) = {v};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "record_copy_through_assigned_pointer"
+    }
+  }
+}
