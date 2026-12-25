@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_flag_local_u16_rewritten_after_toggle",
+  "description": "A member read into an int local, compared, and written back toggled through it (`u32 d = o->bit; ... o->bit = d ^ one;`) where only registers differ: two locals sit in each other's (r5 and r6). Both halves together: the local is a u16, and it takes the toggling value again right after the store, a dead write. The local is named nowhere after the store, and no label stands between the two statements (a jump back there would read the dead write). A GBA input handler (old_agbcc -mthumb-interwork -O2): 30 -> 0; the u16 alone 205, the dead write alone 30.",
+  "families": [
+    "thumb_flag_local_u16_rewritten_after_toggle"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "eors"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w])(?:u32|s32|int)(?P<gap>[ \\t]+)(?P<v>@IDENT@)(?P<init>[ \\t]*=[ \\t]*(?P<src>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;)(?P<mid>[^:]*?)\\n(?P<lead>[ \\t]*)(?P=src)[ \\t]*=[ \\t]*(?P=v)[ \\t]*\\^[ \\t]*(?P<k>@IDENT@)[ \\t]*;(?![\\s\\S]*?(?<![\\w.>])(?P=v)(?![\\w]))",
+      "replace": "u16{gap}{v}{init}{mid}\n{lead}{src} = {v} ^ {k};\n{lead}{v} = {k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_flag_local_u16_rewritten_after_toggle",
+      "max": 4
+    }
+  }
+}
