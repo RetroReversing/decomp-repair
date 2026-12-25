@@ -575,6 +575,117 @@ fn variants_inner(source: &[char], name: &[char], asm: &[char], clean: &[char], 
     Some(result)
 }
 
+/// The most argument registers any call of `name` sets in its own block (the delay slot included): a self-call often
+/// stands after loops that used `$a2` and `$a3` as scratch, which counting every write since the last call takes for
+/// arguments.
+fn block_arguments(asm: &[char], name: &[char]) -> usize {
+    let text: String = asm.iter().collect();
+    let lines: Vec<&str> = text.lines().map(|l| l.rsplit("*/").next().unwrap_or("").trim()).filter(|l| !l.is_empty()).collect();
+    let target: String = name.iter().collect();
+    let sets = |line: &str| -> usize {
+        let mut words = line.split_whitespace();
+        let op = words.next().unwrap_or("");
+        if op.starts_with('s') && matches!(op, "sw" | "sh" | "sb" | "sd" | "swc1" | "sdc1" | "swl" | "swr") {
+            return 0;
+        }
+        match words.next().map(|w| w.trim_end_matches(',')) {
+            Some("$a0") => 1,
+            Some("$a1") => 2,
+            Some("$a2") => 3,
+            Some("$a3") => 4,
+            _ => 0,
+        }
+    };
+    let branch = |line: &str| line.starts_with('b') && !line.starts_with("break") || line.starts_with('j');
+    let mut most = 0;
+    for (at, line) in lines.iter().enumerate() {
+        if line.split_whitespace().collect::<Vec<_>>() != ["jal", target.as_str()] {
+            continue;
+        }
+        most = most.max(lines.get(at + 1).map_or(0, |l| sets(l)));
+        for before in lines[..at].iter().rev() {
+            if before.ends_with(':') || before.starts_with("glabel") || branch(before) {
+                break;
+            }
+            most = most.max(sets(before));
+        }
+    }
+    most
+}
+
+/// A call of the function to itself that passes more than the target sets: the definition loses the same parameters
+/// as the calls, or the trimmed calls do not compile. The count is the most any self-call sets, as a register that
+/// already holds its argument is not set again. A dropped parameter may only have been copied to a local that the
+/// dropped arguments passed.
+fn own_arity(source: &[char], name: &[char], clean: &[char], opening: usize, end: usize, asm: &[char]) -> Option<Text> {
+    let count = block_arguments(asm, name);
+    let head = re(&format!(r"\b{}\s*\(", st(&escape(name)))).find_all(&clean[..opening]).last()?[1]?;
+    let shut = close_paren(clean, head - 1)?.checked_sub(1)?;
+    let params = split_args(slice(clean, head, shut));
+    if count == 0 || count > 4 || params.len() <= count || params.len() > 4 {
+        return None;
+    }
+    let mut edits: Edits = vec![(head + offset(slice(clean, head, shut), count), shut, vec![])];
+    let body = slice(clean, opening, end);
+    let mut gone: Vec<(usize, usize)> = vec![];
+    for m in re(&format!(r"\b{}\s*\(", st(&escape(name)))).find_all(body) {
+        let from = opening + m[1]?;
+        let to = close_paren(clean, from - 1)?.checked_sub(1)?;
+        let args = split_args(slice(clean, from, to));
+        if args.len() < count {
+            return None;
+        }
+        if args.len() > count {
+            let cut = from + offset(slice(clean, from, to), count);
+            edits.push((cut, to, vec![]));
+            gone.push((cut, to));
+        }
+    }
+    let uses = |word: &[char], gone: &[(usize, usize)]| -> Vec<usize> {
+        re(&format!(r"(?<![\w.>]){}\b", st(&escape(word))))
+            .find_all(body)
+            .iter()
+            .filter_map(|m| Some(opening + m[0]?))
+            .filter(|&at| !gone.iter().any(|&(a, b)| a <= at && at < b))
+            .collect()
+    };
+    for param in &params[count..] {
+        let parameter: Text = param.iter().rev().take_while(|c| c.is_alphanumeric() || **c == '_').copied().collect::<Vec<_>>().into_iter().rev().collect();
+        let mut copies: Vec<Text> = vec![];
+        for at in uses(&parameter, &gone) {
+            let line = clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+            let stop = clean[at..].iter().position(|&c| c == '\n').map_or(clean.len(), |p| at + p + 1);
+            let text = slice(clean, line, stop);
+            let copy = full(&format!(r"\s*({IDENT})\s*=\s*{}\s*;\s*", st(&escape(&parameter))), text)?;
+            copies.push(group(text, &copy, 1).to_vec());
+            edits.push((line, stop, vec![]));
+            gone.push((line, stop));
+        }
+        for copy in copies {
+            let left = uses(&copy, &gone);
+            let [declared] = left[..] else { return None };
+            let line = clean[..declared].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+            let stop = clean[declared..].iter().position(|&c| c == '\n').map_or(clean.len(), |p| declared + p + 1);
+            full(&format!(r"\s*{IDENT}[\w \t*]*[ \t*]{}\s*;\s*", st(&escape(&copy))), slice(clean, line, stop))?;
+            edits.push((line, stop, vec![]));
+        }
+    }
+    // A prototype above the definition says the same.
+    for m in re(&format!(r"\b{}\s*\(", st(&escape(name)))).find_all(&clean[..head - 1]) {
+        let from = m[1]?;
+        let to = close_paren(clean, from - 1)?.checked_sub(1)?;
+        if split_args(slice(clean, from, to)).len() > count {
+            edits.push((from + offset(slice(clean, from, to), count), to, vec![]));
+        }
+    }
+    edits.sort_by_key(|e| e.0);
+    let mut text = source.to_vec();
+    for (a, b, _) in edits.iter().rev() {
+        text.drain(*a..*b);
+    }
+    Some(text)
+}
+
 fn leading_pointer(source: &[char], name: &[char], clean: &[char], opening: usize, end: usize, prepared: &[(Text, Written)]) -> R<Out> {
     let sp = find(source, name)?;
     let region = slice(clean, sp.0, opening);
@@ -666,6 +777,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Out> {
     let (Some(opening), Some(end)) = (opening, end) else { return Some(vec![]) };
     let prepared = calls(asm, false, false)?;
     let mut result = leading_pointer(source, name, &clean, opening, end, &prepared)?;
+    if let Some(text) = own_arity(source, name, &clean, opening, end, asm) {
+        result.insert(0, (FAMILY.to_string(), text));
+    }
     result.extend(variants_inner(source, name, asm, &clean, opening, end, &prepared)?);
     for (consumed, through) in [(true, false), (false, true)] {
         for item in variants_inner(source, name, asm, &clean, opening, end, &calls(asm, consumed, through)?)? {
@@ -857,4 +971,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[allow(dead_code)]
 fn unused() {
     let _ = (sub, finditer, lstrip, rstrip, find_text);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_self_call_trims_the_definition_too() {
+        let c = |s: &str| s.chars().collect::<Vec<char>>();
+        let source = "int f(int *a, int *b, int n) {\n    int held;\n    held = n;\n    if (*a) {\n        f(a, b + 1, held);\n    }\n    return f(a, b, n);\n}\n";
+        let asm = "addiu $a3, $zero, 0x20\n.L1:\nlw $a0, 0($s0)\njal f\naddiu $a1, $a1, 0x1\njal f\nlw $a0, 0($s0)\n";
+        let out = super::variants(&c(source), &c("f"), &c(asm)).unwrap();
+        let text: String = out[0].1.iter().collect();
+        assert_eq!(text, "int f(int *a, int *b) {\n    if (*a) {\n        f(a, b + 1);\n    }\n    return f(a, b);\n}\n");
+    }
 }
