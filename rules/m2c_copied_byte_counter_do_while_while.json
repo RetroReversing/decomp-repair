@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_copied_byte_counter_do_while_while",
+  "description": "m2c's counted do-while on a byte counter whose masked step went through a register of its own, with a constant bound and no guard (`v = 0; do { t = (v + 1) & 0xFF; BODY v = t; } while (t < 9);`), written as `v = 0; while (v < 9) { BODY v++; }` with `v` a `u8` and `t` gone. IDO 5.3 -O2 steps a `u8` counter as `addiu $v0, 1; andi $t9, $v0, 0xFF; slti; bnez; move $v0, $t9`, which is where the copy comes from; it drops the guard because the bound is a constant. A `for` leaves the body's store in the branch's delay slot (180), the step on a line of its own gives the target's order (60). The bound fits a byte, so the count is the same. m2c_guarded_copied_byte_counter_do_while_for is the guarded loop on a variable bound. Case: a 194-instruction N64 stage object set-up (ido-5.3 -O2 -mips2 -G 0), from m2c's draft: 1245 -> 1015 alone.",
+  "families": [
+    "m2c_copied_byte_counter_do_while_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\((?P=v)[ \\t]*\\+[ \\t]*1\\)[ \\t]*&[ \\t]*0xFF;[ \\t]*\\n(?P<body>[^{}&]*?;[ \\t]*\\n)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?:\\(s32\\)[ \\t]*)?(?P=t)[ \\t]*<[ \\t]*(?P<n>0[xX][0-9A-Fa-f]{1,2}|[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-5])\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{t}"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<m>\\$\\w+), (?P<c>\\$\\w+), 0xFF\\n[^\\0]{0,160}?^(?:or (?P=c), (?P=m), \\$zero|move (?P=c), (?P=m))$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{v} = 0;\n{lead}while ({v} < {n}) {\n{body}{in}{v}++;\n{lead}}"
+    },
+    {
+      "match": "(?P<ty>\\b(?:s32|u32|int))[ \\t]+@SAME:v@[ \\t]*;",
+      "replace": "u8 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_copied_byte_counter_do_while_while",
+    "require_all_sites": true
+  }
+}

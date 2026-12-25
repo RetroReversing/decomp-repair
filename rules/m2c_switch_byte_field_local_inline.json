@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_byte_field_local_inline",
+  "description": "m2c's local for a record's byte that only a `switch` reads, loaded above constant stores to other fields of the same record (`t = M2C_FIELD(p, u8 *, 4); M2C_FIELD(p, s32 *, 8) = 0; switch (t) {`), written with the field in the `switch` itself. IDO -O2 gives the local a register of its own (`lbu $v0`), the expression the next temporary (`lbu $t0`), and every `$tN` after it moves by one. The stores between are to other offsets of the record, so the byte read is the same; taken only where the target loads that offset into a `$tN` before a `sltiu` range test. switch_call_result_direct is the same for a call's result. Case: a 194-instruction N64 stage object set-up (ido-5.3 -O2 -mips2 -G 0), from m2c's draft: 347 -> 9 after the other three steps.",
+  "families": [
+    "m2c_switch_byte_field_local_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, (?!(?P=k)\\))\\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, (?!(?P=k)\\))\\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, (?!(?P=k)\\))\\w+\\) = [\\w.]+;[ \\t]*\\n)?(?:[ \\t]*M2C_FIELD\\((?P=p), \\w+ \\*, (?!(?P=k)\\))\\w+\\) = [\\w.]+;[ \\t]*\\n)?)(?P<sw>[ \\t]*switch[ \\t]*\\()(?P=t)\\)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$t\\d), (?:0x)?{k}\\(\\$\\w+\\)\\n[^\\0]{0,200}?^sltiu "
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{mid}{sw}M2C_FIELD({p}, u8 *, {k}))"
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_byte_field_local_inline"
+  }
+}
