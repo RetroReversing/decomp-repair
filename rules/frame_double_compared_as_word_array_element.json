@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "frame_double_compared_as_word_array_element",
+  "description": "Two frame locals of an m2c draft that are one array of doubles: the lower one's address is given to a call (`f(&G, &sp10);`) and the higher one, declared a word, is compared with a double (`if (sp20 < limit)`), where the target loads a double from that frame offset (`ldc1 $f0, 0x20($sp)`) and passes the lower one's address in an argument register (`addiu $a1, $sp, 0x10`). m2c types a frame word it never sees written as `s32`, so the draft converts an integer where the target reads the double the callee stored. Written as `f64 sp10[3];`, passed as `sp10` and read as `sp10[2]`, the element counted from the two offsets in the names. Case: a 66-instruction N64 pin-animation catch-up loop (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), m2c's draft 1161 -> 1055, the first of four steps to 20.",
+  "families": [
+    "frame_double_compared_as_word_array_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?:s32|M2C_UNK|int|u32) (?P<nb>sp(?P<b>[0-9A-F]+));\\n[ \\t]*(?:s32|M2C_UNK|int|u32|f64|double) sp(?P<a>[0-9A-F]+);[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "(?i)^ldc1 \\$f\\w+, 0x{b}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "(?i)^addiu \\$a[0-3], \\$sp, 0x{a}$"
+        }
+      ],
+      "replace": "{i}f64 sp{a}[{=(hex(b) - hex(a)) / 8 + 1}];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "&sp{a}\\b(?!\\s*\\[)",
+          "replace": "sp{a}"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w&.>])sp{b}\\b(?=\\s*(?:<|>|<=|>=|==|!=)\\s*(?P<d>@IDENT@))",
+          "replace": "sp{a}[{=(hex(b) - hex(a)) / 8}]"
+        }
+      ],
+      "must_vanish": [
+        "nb"
+      ]
+    }
+  ],
+  "children": {
+    "all": "frame_double_compared_as_word_array_element"
+  }
+}

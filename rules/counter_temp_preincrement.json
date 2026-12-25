@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counter_temp_preincrement",
-  "description": "A loop counter kept as a temporary and copied back, `do { n = c + 1; f(x, n & 0xFFFF); ...; c = n; if (!(cond)) break; } while ((s16) n < end);` (m2c's two names for one register pair), written as the s16 counter stepped in the call: `do { f(x, (u16) ++c); ... } while (cond && c < end);`, with later uses of n reading c. SN GCC 2.8.1 keeps the old and new count in two saved registers and narrows only at the compare only in this form (N64, -G0 -mips3 -O2: 341 -> 0; the temporary form keeps the counter in a caller-saved register).",
+  "description": "A loop counter kept as a temporary and copied back, `do { n = c + 1; f(x, n & 0xFFFF); ...; c = n; if (!(cond)) break; } while ((s16) n < end);` (m2c's two names for one register pair), written as the s16 counter stepped in the call: `do { f(x, (u16) ++c); ... } while (cond && c < end);`, with later uses of n reading c. SN GCC 2.8.1 keeps the old and new count in two saved registers and narrows only at the compare only in this form (N64, -G0 -mips3 -O2: 341 -> 0; the temporary form keeps the counter in a caller-saved register). The loop test may also read the temporary without the cast, `while (n < end);`, as m2c writes it when it typed both names s16 (the same game's draft after m2c_goto_loop_nested_tests_do_while_break: 605 -> 20).",
   "families": [
     "counter_temp_preincrement"
   ],
@@ -17,7 +17,7 @@
   ],
   "sites": [
     {
-      "match": "do[ \\t]*\\{[ \\t]*\\n(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<c>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<pre>[ \\t]*@IDENT@\\s*\\([^;{}]*?)\\b(?P=n)(?P<mask>\\s*&\\s*0xFFFF)(?P<post>[^;{}]*\\)\\s*;[ \\t]*\\n)(?P<mid>[^{}]*?)(?:[ \\t]*(?P=c)\\s*=\\s*(?P=n)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\)\\s*break\\s*;|[ \\t]*if\\s*\\(\\s*!\\s*\\((?P<cond2>[^;{}]+?)\\)\\s*\\)\\s*break\\s*;[ \\t]*\\n[ \\t]*(?P=c)\\s*=\\s*(?P=n)\\s*;)[ \\t]*\\n(?P<close>[ \\t]*)\\}\\s*while\\s*\\(\\s*\\(\\s*s16\\s*\\)\\s*(?P=n)\\s*<\\s*(?P<end>@IDENT@)\\s*\\)\\s*;",
+      "match": "do[ \\t]*\\{[ \\t]*\\n(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<c>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<pre>[ \\t]*@IDENT@\\s*\\([^;{}]*?)\\b(?P=n)(?P<mask>\\s*&\\s*0xFFFF)(?P<post>[^;{}]*\\)\\s*;[ \\t]*\\n)(?P<mid>[^{}]*?)(?:[ \\t]*(?P=c)\\s*=\\s*(?P=n)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*!\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\)\\s*break\\s*;|[ \\t]*if\\s*\\(\\s*!\\s*\\((?P<cond2>[^;{}]+?)\\)\\s*\\)\\s*break\\s*;[ \\t]*\\n[ \\t]*(?P=c)\\s*=\\s*(?P=n)\\s*;)[ \\t]*\\n(?P<close>[ \\t]*)\\}\\s*while\\s*\\(\\s*(?:\\(\\s*s16\\s*\\)\\s*)?(?P=n)\\s*<\\s*(?P<end>@IDENT@)\\s*\\)\\s*;",
       "where": [
         {
           "group_differs": {
