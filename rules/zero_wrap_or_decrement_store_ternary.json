@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "zero_wrap_or_decrement_store_ternary",
+  "description": "A global counter wrapped at zero in two arms, `if (T[0] == 0) { T[0] = 0x14; } else { T[0]--; }`, written as one store of a conditional value, `T[0] = (T[0] == 0) ? 0x14 : T[0] - 1;`: the one store's address is worked out before the test (`addiu $a0, $v0, %lo(T); lh; lhu; bnez; addiu -1; .. sh $v0, 0x0($a0)`), where two stores give one address each (SN GCC 2.8.1, the ring of rows of a scrolling list: 275 -> 0).",
+  "families": [
+    "zero_wrap_or_decrement_store_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@(?:\\[\\w+\\])?) == 0\\) \\{\\s*(?P=t) = (?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*);\\s*\\} else \\{\\s*(?:(?P=t)--|(?P=t) -= 1|(?P=t) = (?P=t) - 1);\\s*\\}",
+      "replace": "{lead}{t} = ({t} == 0) ? {k} : {t} - 1;"
+    }
+  ],
+  "children": {
+    "all": "zero_wrap_or_decrement_store_ternary"
+  }
+}

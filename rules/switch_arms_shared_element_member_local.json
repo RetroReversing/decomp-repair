@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "switch_arms_shared_element_member_local",
+  "description": "An element's halfword member read as the subscript in every arm of a switch on the same index, `switch (i) { case 0: f(A[T[i].n], ..); .. case 1: f(B[T[i].n], ..); .. }`, loaded once into an `s16` local before the switch: the target has one `lhu` before the compares and extends it in each arm (`sll 16; sra 14`), where the arms' own reads each load the member (SN GCC 2.8.1, three animated palettes: 3430 -> 0; an `s32` local gives 950).",
+  "families": [
+    "switch_arms_shared_element_member_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>switch \\((?P<i>@IDENT@)\\) \\{)(?=[\\s\\S]*?\\[(?P<e>@IDENT@\\[(?P=i)\\]\\.@IDENT@)\\][\\s\\S]*?\\bcase\\b[\\s\\S]*?\\[(?P=e)\\])",
+      "declare": "s16 __arm_index;",
+      "replace": "{lead}__arm_index = {e};\n{lead}{head}"
+    },
+    {
+      "match": "\\[@SAME:e@\\]",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch \\("
+          }
+        }
+      ],
+      "replace": "[__arm_index]"
+    }
+  ],
+  "children": {
+    "all": "switch_arms_shared_element_member_local"
+  }
+}
