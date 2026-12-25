@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "guarded_quotient_numerators_staged_before_test",
+  "description": "m2c writes the sums a guarded arm divides inside the arm: `t = W; if (t != 0.0f) { *px = (X) / t; *py = ((Y) / t) * k + c; return; }`. Where the target computes every numerator above the branch (all loads and multiplies before `c.eq.s`/`bc1t`, only the divides in the arm), the source staged them in locals before the divisor's own statement: `__numerator_px = X; __numerator_py = Y; t = W; if (t != 0.0f) { *px = __numerator_px / t; .. }`. One local per quotient, named after the statement's destination; each statement is put before the line that sets the divisor (`stage_before_nearest`), in the order of the quotients. All quotients of the arm go together. Case: a float projection leaf on N64, SN64 GCC 2.8.1 -O2: 8315 -> 595, and float_literal_global takes that to 0.",
+  "families": [
+    "guarded_quotient_numerators_staged_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>\\*?(?P<d>@IDENT@))[ \\t]*=[ \\t]*(?P<pre>\\(*)(?P<num>@PARENS@)[ \\t]*/[ \\t]*(?P<t>@IDENT@)\\b",
+      "nearest": "^[ \\t]*{t}[ \\t]*=[ \\t]*(?P<w>[^;{}=]+);(?=\\s*if[ \\t]*\\([ \\t]*{t}[ \\t]*!=[ \\t]*0(?:\\.0?f?)?[ \\t]*\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([ \\t]*{t}[ \\t]*!=[ \\t]*0(?:\\.0?f?)?[ \\t]*\\)[ \\t]*\\{[^{}]*\\Z"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "num",
+            "word": "{t}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b__numerator_{d}\\b"
+          }
+        }
+      ],
+      "declare": "f32 __numerator_{d};",
+      "stage_before_nearest": "__numerator_{d} = {num};",
+      "replace": "{lead}{dst} = {pre}__numerator_{d} / {t}"
+    }
+  ],
+  "children": {
+    "all": "guarded_quotient_numerators_staged_before_test"
+  }
+}

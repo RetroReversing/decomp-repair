@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "first_record_member_as_address_extern",
+  "description": "A member of element 0 of a global record array, `D_80151C00[0].fixed`, written as a scalar extern named by its own address, `extern s8 D_80151C02;`, when the target names that address. Beside `D_80151C00[i].id` in a loop GCC's loop pass gives the element-0 members one hoisted base register (`lb $v0, ($a0)`, `sb $a1, -1($a0)`, and a `beql`); a symbol of its own is addressed where it is used (`lui $v0, %hi(D_80151C02)` / `lb $v0, %lo(D_80151C02)($v0)`). The offset is the member's place in the array's record type (`offset_of_member`). Case: a 623-instruction N64 function, KMC GCC 2.7.2 -O2: 5185 -> 4180.",
+  "families": [
+    "first_record_member_as_address_extern",
+    "first_record_member_as_address_extern_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_(?P<a>[0-9A-F]{8}))\\[\\s*0\\s*\\]\\s*\\.\\s*(?P<m>@IDENT@)(?![\\w\\[(]|\\s*(?:\\.|->|\\(|\\[))",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "sym",
+            "member": "m",
+            "as": "k",
+            "type": "(?P<ty>(?:(?:unsigned|signed) )?\\w+(?: \\*+)?)"
+          }
+        },
+        {
+          "number_holds": "k > 0"
+        },
+        {
+          "asm_matches": "%(?:hi|lo)\\(D_{=hex(a) + k:08X}\\)"
+        }
+      ],
+      "declare_above": "extern {type_of:ty} D_{=hex(a) + k:08X};",
+      "replace": "D_{=hex(a) + k:08X}"
+    }
+  ],
+  "children": {
+    "all": "first_record_member_as_address_extern",
+    "each": {
+      "family": "first_record_member_as_address_extern_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

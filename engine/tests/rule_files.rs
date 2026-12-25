@@ -431,6 +431,126 @@ fn an_asm_matches_guard_that_cannot_work_is_refused_with_a_sentence() {
     refused(&with(r#""a*""#), "\"asm_matches\" matches the empty text");
 }
 
+// `offset_of_member`: where a member starts in the record a variable is, points at or is an array of, lent as a number
+#[test]
+fn offset_of_member_lends_the_bytes_a_member_starts_at() {
+    let site = |guards: &str| format!(r#"{{"match": "\\b(?P<v>\\w+)(?:\\[0\\]\\.|->|\\.)(?P<m>\\w+) = 1;", "where": [{guards}], "replace": "at({{=k:x}});"}}"#);
+    let run = |guards: &str, body: &str| {
+        let source = format!("typedef struct {{ u8 pad0; u8 id; s8 fixed; u8 pad3; f32 time; u8 *p; u8 tail[4]; }} R;\ntypedef struct {{ s32 a : 3; s32 b; }} B;\nextern R T[];\nextern R one;\nextern B bits;\nvoid f(R *r) {{\n    {body}\n}}\n");
+        only_child(&with_sites(&site(guards)), &source, "").map(|c| c.rsplit_once("{\n    ").unwrap().1.strip_suffix("\n}\n").unwrap().to_string())
+    };
+    let plain = r#"{"offset_of_member": {"base": "v", "member": "m", "as": "k"}}"#;
+    // an array of records, one record, a pointer to one
+    assert_eq!(run(plain, "T[0].fixed = 1;").unwrap(), "at(0x2);");
+    assert_eq!(run(plain, "one.time = 1;").unwrap(), "at(0x4);");
+    assert_eq!(run(plain, "r->p = 1;").unwrap(), "at(0x8);");
+    assert_eq!(run(plain, "r->pad0 = 1;").unwrap(), "at(0x0);");
+    // no such member, no such variable, a record whose members cannot be placed
+    assert!(run(plain, "T[0].gone = 1;").is_none() && run(plain, "U[0].id = 1;").is_none() && run(plain, "bits.b = 1;").is_none());
+    // "type": how the member's declaration reads; its groups are lent, and the number is one for `number_holds`
+    let typed = r#"{"offset_of_member": {"base": "v", "member": "m", "as": "k", "type": "(?P<ty>[su]8|f32)"}}, {"number_holds": "k > 1"}"#;
+    assert_eq!(run(typed, "T[0].fixed = 1;").unwrap(), "at(0x2);");
+    assert!(run(typed, "T[0].id = 1;").is_none() && run(typed, "T[0].tail = 1;").is_none() && run(typed, "r->p = 1;").is_none());
+    let lends = with_sites(r#"{"match": "\\b(?P<v>\\w+)\\[0\\]\\.(?P<m>\\w+)", "where": [{"offset_of_member": {"base": "v", "member": "m", "as": "k", "type": "(?P<ty>\\w+)"}}], "declare_above": "extern {type_of:ty} at_{=k};", "replace": "at_{=k}"}"#);
+    let child = only_child(&lends, "typedef struct { u8 a; s8 b; } R;\nextern R T[];\nvoid f(void) {\n    T[0].b = 1;\n}\n", "").unwrap();
+    assert!(child.ends_with("extern s8 at_1;\nvoid f(void) {\n    at_1 = 1;\n}\n"), "{child}");
+    let guard = |spec: &str| with_site(&format!(r#"{{"where": [{{"offset_of_member": {spec}}}]}}"#));
+    assert_eq!(rf::problems(&guard(r#"{"base": "v", "member": "v", "as": "k"}"#)), Vec::<String>::new());
+    refused(&guard(r#"{"base": "nope", "member": "v", "as": "k"}"#), "\"offset_of_member\" is");
+    refused(&guard(r#"{"base": "v", "member": "v"}"#), "\"offset_of_member\" is");
+    // a name the pattern already has would hide the number
+    refused(&guard(r#"{"base": "v", "member": "v", "as": "v"}"#), "\"offset_of_member\" is");
+    refused(&guard(r#"{"base": "v", "member": "v", "as": "k", "type": "("}"#), "\"offset_of_member\" is");
+    refused(&guard(r#"{"base": "v", "member": "v", "as": "k", "more": 1}"#), "\"offset_of_member\" is");
+}
+
+// `member_declared_as` with a chain of members as its base: the record the last of them is or points at
+#[test]
+fn member_declared_as_follows_a_chain_of_members() {
+    let rule = with_sites(r#"{"match": "\\bR\\((?P<b>[\\w.> -]+), (?P<m>\\w+)\\);", "where": [{"member_declared_as": {"base": "b", "member": "m", "type": "(?P<t>f32|\\w+ \\*)"}}], "replace": "ok({type_of:t});"}"#);
+    let run = |call: &str| {
+        let source = format!("typedef struct {{ u8 pad[0x3C]; f32 length; }} Motion;\ntypedef struct {{ Motion *motion; Motion own; s32 n; }} Hull;\ntypedef struct {{ Hull *hull; Hull **far; }} Craft;\nextern Craft *craft;\nvoid f(Craft one) {{\n    {call}\n}}\n");
+        only_child(&rule, &source, "").map(|c| c.rsplit_once("{\n    ").unwrap().1.strip_suffix("\n}\n").unwrap().to_string())
+    };
+    assert_eq!(run("R(craft, hull);").unwrap(), "ok(Hull *);");
+    assert_eq!(run("R(craft->hull, motion);").unwrap(), "ok(Motion *);");
+    assert_eq!(run("R(craft->hull->motion, length);").unwrap(), "ok(f32);");
+    assert_eq!(run("R(one.hull->own, length);").unwrap(), "ok(f32);");
+    assert_eq!(run("R(craft -> hull, motion);").unwrap(), "ok(Motion *);");
+    // a link that is no record (an integer, a pointer to a pointer), one the record lacks, a type that reads otherwise
+    assert!(run("R(craft->hull->n, length);").is_none() && run("R(craft->far, motion);").is_none() && run("R(craft->gone, motion);").is_none());
+    assert!(run("R(craft->hull, n);").is_none() && run("R(gone->hull, motion);").is_none());
+}
+
+#[test]
+fn a_quotients_operands_are_staged_before_the_vector_copies() {
+    let rule = shipped("quotient_operands_staged_before_vector_copies");
+    let asm = "glabel f\n/* 0 80001000 46020003 */  div.s      $f0, $f0, $f2\nendlabel f\n";
+    let source = "typedef struct { u8 pad0[0x3C]; f32 length; } Motion;\ntypedef struct { f32 x; f32 speed; f32 z; } Body;\ntypedef struct { Motion *motion; } Hull;\ntypedef struct { Hull *hull; Body *body; } Craft;\nextern Craft *D;\nf32 f(void) {\n    f32 a[2];\n    f32 c[2];\n    f32 rate;\n\n    rate = D->hull->motion->length / (2.0f * D->body->speed);\n    a[0] = D->body->x;\n    a[1] = D->body->z;\n    c[0] = D->body->x;\n    c[1] = D->body->z;\n    return rate + g(a, c);\n}\n";
+    let child = only_child(&rule, source, asm).unwrap();
+    assert!(child.ends_with("    f32 rate;\n\n    Motion *__operand_motion; f32 __divisor_speed;\n    __operand_motion = D->hull->motion;\n    __divisor_speed = D->body->speed;\n    a[0] = D->body->x;\n    a[1] = D->body->z;\n    c[0] = D->body->x;\n    rate = __operand_motion->length / (2.0f * __divisor_speed);\n    c[1] = D->body->z;\n    return rate + g(a, c);\n}\n"), "{child}");
+    // done already, three stores only, a divisor that is no float, a target that never divides: no child
+    assert!(only_child(&rule, &child, asm).is_none());
+    assert!(only_child(&rule, &source.replace("    c[1] = D->body->z;\n", ""), asm).is_none());
+    assert!(only_child(&rule, &source.replace("f32 speed", "s32 speed"), asm).is_none());
+    assert!(only_child(&rule, source, ASM).is_none());
+}
+
+// `stage_before_nearest`: a statement on a line of its own before the line the site's `nearest` match starts
+#[test]
+fn stage_before_nearest_puts_a_statement_before_the_nearest_match() {
+    let rule = with_sites(r#"{"match": "\\bg\\((?P<e>[^;()]+), (?P<v>@IDENT@)\\);", "nearest": "^[ \\t]*{v} = (?P<load>[^;=]+);", "declare": "s32 __{v};", "stage_before_nearest": "__{v} = {e};", "replace": "g(__{v}, {v});"}"#);
+    let run = |body: &str| only_child(&rule, &format!("void f(S *p, S *q) {{\n    s32 v;\n    s32 w;\n\n{body}}}\n"), "").map(|c| c.split_once("s32 w;\n").unwrap().1.strip_suffix("}\n").unwrap().to_string());
+    // before the line that set the local, with that line's indentation, however deep the site stands
+    assert_eq!(run("    h();\n    v = p->a;\n    if (v) {\n        g(q->x + 1, v);\n    }\n").unwrap(), "\n    s32 __v;\n    h();\n    __v = q->x + 1;\n    v = p->a;\n    if (v) {\n        g(__v, v);\n    }\n");
+    assert_eq!(run("    if (p) {\n        v = p->a;\n        g(q->x, v);\n    }\n").unwrap(), "\n    s32 __v;\n    if (p) {\n        __v = q->x;\n        v = p->a;\n        g(__v, v);\n    }\n");
+    // two sites at one nearest match: both lines, in the order of the sites, and the same text once
+    assert_eq!(run("    v = p->a;\n    g(q->x, v);\n    g(q->y, v);\n    g(q->x, v);\n").unwrap(), "\n    s32 __v;\n    __v = q->x;\n    __v = q->y;\n    v = p->a;\n    g(__v, v);\n    g(__v, v);\n    g(__v, v);\n");
+    // no nearest match on every path, or one that does not start its line: the site is left alone
+    assert!(run("    if (p) {\n        v = p->a;\n    }\n    g(q->x, v);\n").is_none());
+    assert!(run("    h(); v = p->a;\n    g(q->x, v);\n").is_none());
+    refused(&with_site(r#"{"stage_before_nearest": "x = 1;"}"#), "\"stage_before_nearest\" is one statement");
+    refused(&with_site(r#"{"nearest": "^{v} = 1;", "stage_before_nearest": "x = 1"}"#), "\"stage_before_nearest\" is one statement");
+    refused(&with_site(r#"{"nearest": "^{v} = 1;", "stage_before_nearest": "{nope} = 1;"}"#), "\"stage_before_nearest\" names {nope}");
+    assert_eq!(rf::problems(&with_site(r#"{"nearest": "^{v} = (?P<k>1);", "stage_before_nearest": "x = {k};"}"#)), Vec::<String>::new());
+}
+
+#[test]
+fn a_guarded_arms_numerators_are_staged_before_the_test() {
+    let rule = shipped("guarded_quotient_numerators_staged_before_test");
+    let asm = "glabel f\n/* 0 80001000 46020003 */  div.s      $f0, $f0, $f2\nendlabel f\n";
+    let source = "void f(f32 a, f32 b, f32 *px, f32 *py) {\n    f32 t;\n\n    t = (M[3] * a) + M[7];\n    if (t != 0.0f) {\n        *py = ((M[1] * a) + (M[5] * b)) / t;\n        *px = ((((M[0] * a) + M[4]) / t) * K) + C;\n        return;\n    }\n    *px = 10.0f;\n}\n";
+    let child = only_child(&rule, source, asm).unwrap();
+    assert!(child.ends_with("    f32 t;\n\n    f32 __numerator_py;\n    f32 __numerator_px;\n    __numerator_py = ((M[1] * a) + (M[5] * b));\n    __numerator_px = ((M[0] * a) + M[4]);\n    t = (M[3] * a) + M[7];\n    if (t != 0.0f) {\n        *py = __numerator_py / t;\n        *px = ((__numerator_px / t) * K) + C;\n        return;\n    }\n    *px = 10.0f;\n}\n"), "{child}");
+    // done already, a quotient outside the arm, a numerator that reads the divisor, an integer divisor, no divide: no child
+    assert!(only_child(&rule, &child, asm).is_none());
+    assert!(only_child(&rule, &source.replace("    if (t != 0.0f) {\n", "    if (t != 0.0f) {\n    }\n    {\n"), asm).is_none());
+    assert!(only_child(&rule, &source.replace("(M[1] * a)", "(t * a)").replace("(M[0] * a)", "(t * a)"), asm).is_none());
+    assert!(only_child(&rule, &source.replace("    f32 t;", "    s32 t;"), asm).is_none());
+    assert!(only_child(&rule, source, ASM).is_none());
+}
+
+// `{=expression}` in `asm_matches`: the target names a symbol whose address the site works out
+#[test]
+fn asm_matches_takes_a_number_worked_out_from_the_site() {
+    let rule = shipped("first_record_member_as_address_extern");
+    let asm = "glabel f\n/* 0 80001000 3C028015 */  lui        $v0, %hi(D_80151C02)\n/* 4 80001004 80421C02 */  lb         $v0, %lo(D_80151C02)($v0)\n/* 8 80001008 3C018015 */  lui        $at, %hi(D_80151C01)\n/* C 8000100C A0241C01 */  sb         $a0, %lo(D_80151C01)($at)\nendlabel f\n";
+    let source = "typedef struct { u8 pad0; u8 id; s8 fixed; u8 pad3; f32 time; u8 pad8[0x2C0]; } Racer;\nextern Racer D_80151C00[];\nvoid f(s32 i) {\n    if (i == 0 && D_80151C00[0].fixed == 0) {\n        D_80151C00[0].id = 7;\n    }\n    g(D_80151C00[i].id, D_80151C00[0].time, D_80151C00[0].pad0);\n}\n";
+    let out = rule.apply(source, "f", asm, "");
+    let all = &out.iter().find(|c| c.0 == "first_record_member_as_address_extern").unwrap().1;
+    // the indexed read, the member the target does not name and the one at the array's own address stay
+    assert!(all.contains("extern s8 D_80151C02;\n") && all.contains("extern u8 D_80151C01;\n"), "{all}");
+    assert!(all.ends_with("void f(s32 i) {\n    if (i == 0 && D_80151C02 == 0) {\n        D_80151C01 = 7;\n    }\n    g(D_80151C00[i].id, D_80151C00[0].time, D_80151C00[0].pad0);\n}\n"), "{all}");
+    assert_eq!(out.iter().filter(|c| c.0 == "first_record_member_as_address_extern_one").count(), 2);
+    // a target that names neither address, a member that is an array, and a rewritten function: no child
+    assert!(rule.apply(source, "f", ASM, "").is_empty());
+    assert!(rule.apply(&source.replace("s8 fixed", "s8 fixed[1]").replace("u8 id", "u8 id[1]"), "f", asm, "").is_empty());
+    assert!(rule.apply(all, "f", asm, "").is_empty());
+    let with = |pattern: &str| with_site(&format!(r#"{{"where": [{{"asm_matches": "{pattern}"}}]}}"#));
+    assert_eq!(rf::problems(&with("%lo\\\\(D_{=hex(v) + 4:08X}\\\\)")), Vec::<String>::new());
+    refused(&with("%lo\\\\(D_{=hex(nope) + 4:08X}\\\\)"), "\"asm_matches\" has {=hex(nope) + 4}");
+}
+
 const UNALIGNED: &str = "void f(s32 arg0, s32 arg1) {\n    s32 sp0;\n    s32 temp;\n\n    sp0 = M2C_UNALIGNED32(M2C_FIELD(arg1, M2C_UNK *, 0));\n    M2C_FIELD(arg0, M2C_UNK *, 0x334) = M2C_UNALIGNED32(M2C_FIELD(((arg1 * 0x10) + D_800BD0A8), M2C_UNK *, 8));\n    temp = M2C_UNALIGNED32(arg1) + g(arg0);\n    if ((arg0 != arg1) || (M2C_FIELD(arg0, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(arg1, u16 *, 0)), temp)) {\n        g(temp);\n    }\n}\n";
 const UNALIGNED_ASM: &str = "glabel f\n/* 0 80001000 88A20000 */  lwl        $v0, 0x0($a1)\n/* 4 80001004 98A20003 */  lwr        $v0, 0x3($a1)\n/* 8 80001008 A8820000 */  swl        $v0, 0x0($a0)\n/* C 8000100C B8820003 */  swr        $v0, 0x3($a0)\nendlabel f\n";
 

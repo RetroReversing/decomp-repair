@@ -27,6 +27,13 @@
 //! symbol that lies at the captured base symbol plus offset.
 //! Also: the guard `{"float_product": {"group", "of": [a, b]}}`, an integer literal that is the f32 product of two float
 //! literals, and `{same:name}` in `prepend_unless_declared`, the text the sites captured.
+//! Also: the guard `{"offset_of_member": {"base", "member", "as"}}`: the record `base` is (or points at, or is an array
+//! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
+//! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
+//! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
+//! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
+//! Also: a site's `"stage_before_nearest": text` puts a statement, filled as `declare` is, on a line of its own before
+//! the line its `nearest` match starts: a value the site names computed above the test that guards the site.
 //! Also: arithmetic on captured numbers (`int_expr`): the guard `{"number_holds": "k0 - j0 == s / 2"}`, `"holds"` beside
 //! `"asm_matches"` (`"hex(symbol) == hex(base) + offset"`, which picks the match), and `{=expression}` / `{=expression:x}`
 //! in a template.
@@ -292,6 +299,8 @@ pub struct Guard {
     /// `every_call`, beside `per_call`: each `bl` to that function must end a match of its own, so a function that is
     /// also called plainly is left alone.
     pub every_call: bool,
+    /// `offset_of_member`: the groups naming a record variable and its member, and the name the offset is lent under.
+    pub offset_of: Option<OffsetOf>,
 }
 
 /// `body_before` (the function's body up to the site), `body_through` (up to the site's end) or `body_around` (all of it
@@ -329,6 +338,19 @@ pub struct MemberOffset {
     pub from: String,
     pub offset: String,
     /// The group with the type the read is made at, which must be the member's own.
+    pub kind: Option<String>,
+}
+
+/// `offset_of_member`: the record that the variable `base` names is, points at or is an array of declares `member`
+/// at a place that can be worked out. The bytes it starts at are lent as the number `name`, for `{=...}` in the site's
+/// templates and its later `number_holds` and `asm_matches`: `D_80151C00[0].fixed` is the byte at `D_{=hex(a) + k:08X}`.
+#[derive(Clone, Debug)]
+pub struct OffsetOf {
+    pub base: String,
+    pub member: String,
+    pub name: String,
+    /// How the member's declaration must read with its name taken out (`s8`, `u8 \[4\]`), as `member_declared_as` reads
+    /// it; its named groups are lent as `{type_of:name}`.
     pub kind: Option<String>,
 }
 
@@ -660,6 +682,10 @@ pub struct SiteSpec {
     /// `"declare_above"`: a line, filled as `declare` is, put before the function's definition (once for each text, and
     /// not when the file or its header already has it): the `extern` of a name the replacement made.
     pub declare_above: Option<Text>,
+    /// `"stage_before_nearest"`: a statement, filled as `declare` is, put on a line of its own before the line the
+    /// site's `nearest` match starts (once for each text there, the sites' lines in the order of their edits): what the
+    /// site reads computed before the statement that every path to it has passed.
+    pub stage: Option<Text>,
 }
 
 /// Where a `substitute` entry looks.
@@ -1398,14 +1424,25 @@ pub fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
 
 /// `member_declared_as`: whether the record that `base` points at (or is) declares `member` with a type that reads as
 /// `wanted`. `None` when the record's definition is in neither the file nor its header, or declares no such member itself.
+/// `base` is a variable, or a variable followed by members (`craft->hull`, `o.body`): the record the last of them is or
+/// points at, each one looked up in the record before it.
 fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], wanted: &str) -> Option<Vec<(String, Text)>> {
     if base.is_empty() || member.is_empty() {
         return None;
     }
+    // `v->a->b` or `v.a`: a chain of members, each a record or a pointer to one, is the record its last member is
+    let spaceless: Text = base.iter().copied().filter(|c| !c.is_whitespace()).collect();
+    let chain = re(r"^([A-Za-z_]\w*)((?:(?:->|\.)[A-Za-z_]\w*)*)\Z").search(&spaceless, 0)?;
+    let (base, links) = (&spaceless[chain[2]?..chain[3]?], &spaceless[chain[4]?..chain[5]?]);
     let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
     // `R *` or `struct R`: one record, not an array of them or a pointer to a pointer
-    let owner = re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(&owner), 0).map(|m| cs(&owner)[m[2].unwrap()..m[3].unwrap()].to_vec())?;
-    reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &owner, member).or_else(|| bit_field(text, &owner, member)))?)
+    let record = |reads: &str| re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(reads), 0).map(|m| cs(reads)[m[2].unwrap()..m[3].unwrap()].to_vec());
+    let texts = [clean.to_vec(), blank(header)];
+    let mut owner = record(&owner)?;
+    for link in re(r"[A-Za-z_]\w*").find_all(links) {
+        owner = record(&texts.iter().find_map(|text| record_member(text, &owner, &links[link[0]?..link[1]?]))?)?;
+    }
+    reads_as(wanted, &texts.iter().find_map(|text| record_member(text, &owner, member).or_else(|| bit_field(text, &owner, member)))?)
 }
 
 /// How `member_declared_as` reads a bit-field: `u8 : 1 at 0x28 bit 5 mask 0x20`, its unit's type, its width, and (when the record's
@@ -1556,6 +1593,24 @@ fn record_member(text: &[char], record: &[char], member: &[char]) -> Option<Stri
             .collect();
         declared_type_text(&own, member)
     })
+}
+
+/// `offset_of_member`: where `member` starts in the record the variable `base` is, points at or is an array of (`R v`,
+/// `R *v`, `R v[]`), a `typedef struct` of the file or its header with members of known size, and what the named groups
+/// of `kind` read in the member's declaration (`reads_as`, as for `member_declared_as`). None when the record or the
+/// member is not found, a member before it has no known size, or `kind` is given and the declaration reads otherwise.
+fn offset_of_member(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], kind: Option<&str>) -> Option<(u64, Vec<(String, Text)>)> {
+    if base.is_empty() || member.is_empty() {
+        return None;
+    }
+    let owner = cs(&declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?);
+    let record = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].to_vec())?;
+    let place = member_place(clean, header, &record, member, None)?;
+    let lent = match kind {
+        Some(wanted) => reads_as(wanted, &[clean.to_vec(), blank(header)].iter().find_map(|text| record_member(text, &record, member))?)?,
+        None => vec![],
+    };
+    Some((place, lent))
 }
 
 /// The offset of `member` in the record type `record`, a `typedef struct` of the file or its header with members of known
@@ -1981,6 +2036,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut declared: Vec<(usize, Text)> = vec![];
     // (the edit's start, the line its site puts before the function)
     let mut above: Vec<(usize, Text)> = vec![];
+    // (the edit's start, where the line of its site's `nearest` match starts, the statement its site puts before it)
+    let mut staged: Vec<(usize, usize, Text)> = vec![];
     // (the edit's start, a local the function must not use afterwards)
     let mut vanishing: Vec<(usize, Text)> = vec![];
     // what each group of the edits made so far captured, the first one of a name: `@SAME:name@` and `{same:name}`
@@ -2033,12 +2090,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             }
             // the groups the site can name: its own, and those of its `nearest` match
             let mut names = std::borrow::Cow::Borrowed(&pattern.names);
+            let mut nearest_at = None;
             if let Some(nearest) = &site.nearest {
                 let filled = fill_asm_slots(&cs(nearest), |n| strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec());
                 let Ok(p) = Regex::new(&cs(&expand(&filled.iter().collect::<String>())), MULTILINE) else { continue };
                 let Some(found) = nearest_before(&part.clean, part.opening, start, &p) else { continue };
                 let own = hit.len() / 2;
                 names.to_mut().extend(p.names.iter().map(|(name, &k)| (name.clone(), own + k)));
+                nearest_at = found[0];
                 hit.extend(found);
             }
             if let Some((name, wanted)) = &site.spare_local {
@@ -2063,6 +2122,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let filled = fill_asm_slots(&wanted, |n| {
                         strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec()
                     });
+                    // `{=expression}`: a number worked out from the site's groups and what its earlier guards lent
+                    let lent = |n: &str| match types.iter().find(|(name, _)| name == n) {
+                        Some((_, read)) => Some(read.iter().collect()),
+                        None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
+                    };
+                    let Some(filled) = fill_computed(&filled, &lent) else { return false };
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
                     let body = slice(&code_text, part.opening, part.end);
                     let fits = |m: &Vec<Option<usize>>| {
@@ -2178,6 +2243,14 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let place = member_place(&part.clean, header, text(&m.record), text(&m.member), m.kind.as_deref().map(text));
                     return literal(text(&m.from)).zip(literal(text(&m.offset))).zip(place).is_some_and(|((from, offset), place)| from + place == offset);
                 }
+                if let Some(of) = &g.offset_of {
+                    let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                    let Some((place, lent)) = offset_of_member(&part.clean, header, (top, part.end), text(&of.base), text(&of.member), of.kind.as_deref()) else { return false };
+                    // (the number goes where an `asm_matches` capture would: `number_holds` and `{=...}` read it there)
+                    captured.push((of.name.clone(), cs(&place.to_string())));
+                    types.extend(lent);
+                    return true;
+                }
                 if g.product {
                     let of = |n: usize| g.others.get(n).and_then(|o| float_value(strip(group_text(&code_text, &hit, names, o).unwrap_or(&[]))));
                     let whole: Text = value.iter().copied().filter(|&c| c != 'u' && c != 'U').collect();
@@ -2243,6 +2316,15 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 Some(None) => continue,
                 filled => filled.flatten(),
             };
+            // `stage_before_nearest`: the line the `nearest` match starts must hold nothing before it
+            let stage = match site.stage.as_ref().map(line) {
+                Some(None) => continue,
+                filled => filled.flatten(),
+            };
+            let stage_at = nearest_at.map(|at| part.clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1));
+            if stage.is_some() && !stage_at.zip(nearest_at).is_some_and(|(line, at)| line > part.opening && part.clean[line..at].iter().all(|c| c.is_whitespace())) {
+                continue;
+            }
             // `substitute`: the edits of one entry in `clean[from..to]`, at the source's positions. None when the pattern
             // cannot be built, a match would drop a literal, or nothing matched and the entry is not optional.
             let substitutions = |entry: &Substitute, spans: &[(usize, usize)]| -> Option<Vec<Edit>> {
@@ -2472,6 +2554,20 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 text.extend_from_slice(&line[at..]);
                 above.push((start, text));
             }
+            if let Some((line, to)) = stage.as_ref().zip(stage_at) {
+                let mut text: Text = vec![];
+                let mut at = 0;
+                for t in finditer(&template_re, line, 0, line.len()) {
+                    text.extend_from_slice(&line[at..t[0].unwrap()]);
+                    let gname: String = line[t[2].unwrap()..t[3].unwrap()].iter().collect();
+                    if let Some((a, b)) = names.get(&gname).and_then(|&k| Some((hit[2 * k]?, hit[2 * k + 1]?))) {
+                        text.extend_from_slice(strip(&carried(source, &part.clean, &marks, a, b)));
+                    }
+                    at = t[1].unwrap();
+                }
+                text.extend_from_slice(&line[at..]);
+                staged.push((start, to, text));
+            }
             for (name, &k) in names {
                 if let Some((a, b)) = hit[2 * k].zip(hit[2 * k + 1]) {
                     let value = strip(&code_text[a..b]);
@@ -2613,11 +2709,49 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         }
         if lines.is_empty() { vec![] } else { vec![(top, top, lines)] }
     };
+    // The statements a set of edits stages, each text once at its place, with the indentation of the line it goes before;
+    // none (and so no child) when a place lies inside one of the edits, whose text it would cut in two.
+    let stages = |edits: &[Edit]| -> Option<Vec<Edit>> {
+        let mut lines: Vec<(usize, Vec<&Text>)> = vec![];
+        for (start, to, text) in &staged {
+            if !edits.iter().any(|e| e.0 == *start) {
+                continue;
+            }
+            if edits.iter().any(|e| e.0 < *to && *to < e.1) {
+                return None;
+            }
+            match lines.iter_mut().find(|(at, _)| at == to) {
+                Some((_, texts)) if texts.contains(&text) => {}
+                Some((_, texts)) => texts.push(text),
+                None => lines.push((*to, vec![text])),
+            }
+        }
+        Some(lines.into_iter().map(|(at, texts)| {
+            let indent: Text = part.clean[at..].iter().take_while(|&&c| c == ' ' || c == '\t').copied().collect();
+            let mut out: Text = vec![];
+            for text in texts {
+                out.extend_from_slice(&indent);
+                out.extend_from_slice(text);
+                out.push('\n');
+            }
+            (at, at, out)
+        }).collect())
+    };
+    // (a declaration that goes where a staged statement goes stands before it: one insertion, the declaration first)
+    let after_heads = |mut lines: Vec<Edit>, heads: Vec<Edit>| -> Vec<Edit> {
+        for head in heads {
+            match lines.iter_mut().find(|line| line.0 == head.0) {
+                Some(line) => drop(line.2.splice(0..0, head.2)),
+                None => lines.push(head),
+            }
+        }
+        lines
+    };
     let family = |t: &Text| t.iter().collect::<String>();
     let mut out = vec![];
-    if !rule.all_family.is_empty() {
+    if let Some(lines) = stages(&found).filter(|_| !rule.all_family.is_empty()) {
         let mut edits = found.clone();
-        edits.extend(heads(&found));
+        edits.extend(after_heads(lines, heads(&found)));
         edits.extend(aboves(&found));
         edits.extend(proto.iter().cloned());
         edits.extend(retyped.iter().cloned());
@@ -2634,8 +2768,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     if let Some((fam, over, most)) = &rule.each {
         if found.len() > *over {
             for site in found.iter().take(*most) {
+                let Some(lines) = stages(std::slice::from_ref(site)) else { continue };
                 let mut edits = vec![site.clone()];
-                edits.extend(heads(std::slice::from_ref(site)));
+                edits.extend(after_heads(lines, heads(std::slice::from_ref(site))));
                 edits.extend(aboves(std::slice::from_ref(site)));
                 edits.extend(proto.iter().cloned());
                 edits.extend(followers.iter().filter(|f| f.0 == site.0).flat_map(|f| f.1.iter().cloned()));
@@ -2657,8 +2792,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 chosen.push(list[left % list.len()].clone());
                 left /= list.len();
             }
+            let Some(lines) = stages(&chosen) else { continue };
             let mut edits = chosen.clone();
-            edits.extend(heads(&chosen));
+            edits.extend(after_heads(lines, heads(&chosen)));
             edits.extend(aboves(&chosen));
             edits.extend(proto.iter().cloned());
             edits.extend(followers.iter().filter(|f| chosen.iter().any(|e| e.0 == f.0)).flat_map(|f| f.1.iter().cloned()));
@@ -2735,6 +2871,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
                     substitute: vec![],
                     literals: false,
                     declare_above: None,
+                    stage: None,
                 }
             })
             .collect(),
