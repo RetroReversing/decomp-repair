@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_vector_first_element_dropped",
+  "description": "m2c takes a frame vector's first element, stored at 0x10($sp) (where outgoing stack arguments would go) in a function with a call, for an argument and inlines its value where it is read: only elements 1 and 2 are stored (`v[2] = k * p->z; v[1] = k * p->y;`), and `(k * p->x)` stands in a later expression. The source filled all three, `v[0] = k * p->x; v[1] = ..; v[2] = ..;` in index order, and read v[0] back. The elements are the same expression on three consecutive floats. KMC GCC 2.7.2 -O2; reported 126 -> 0.",
+  "families": [
+    "m2c_frame_vector_first_element_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>sp[0-9A-F]+)\\[2\\] = (?P<k>(?:[0-9]+\\.[0-9]*f? \\*)?) ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P<b>\\w+) \\+ (?P<oa>0x[0-9A-F]+)\\)\\);[ \\t]*\\n[ \\t]*(?P=v)\\[1\\] = (?P=k) ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=b) \\+ (?P<ob>0x[0-9A-F]+)\\)\\);(?=(?:(?!^\\})[\\s\\S])*?\\((?P=k) ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=b) \\+ (?P<oz>0x[0-9A-F]+)\\)\\)\\))",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x10\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^jal "
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\[0\\]"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "ob",
+            "op": "==",
+            "than": "oz",
+            "plus": 4
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({k} ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\){b} \\+ {oz}\\)\\)\\)",
+          "replace": "{v}[0]"
+        }
+      ],
+      "replace": "{lead}{v}[0] = {k} (*(f32 *)((s8 *){b} + {oz}));\n{lead}{v}[1] = {k} (*(f32 *)((s8 *){b} + {ob}));\n{lead}{v}[2] = {k} (*(f32 *)((s8 *){b} + {oa}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>sp[0-9A-F]+)\\[1\\] = (?P<k>(?:[0-9]+\\.[0-9]*f? \\*)?) ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P<b>\\w+) \\+ (?P<oa>0x[0-9A-F]+)\\)\\);[ \\t]*\\n[ \\t]*(?P=v)\\[2\\] = (?P=k) ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=b) \\+ (?P<ob>0x[0-9A-F]+)\\)\\);(?=(?:(?!^\\})[\\s\\S])*?\\((?P=k) ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=b) \\+ (?P<oz>0x[0-9A-F]+)\\)\\)\\))",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x10\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^jal "
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\[0\\]"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "oa",
+            "op": "==",
+            "than": "oz",
+            "plus": 4
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({k} ?\\(\\*\\(f32 \\*\\)\\(\\(s8 \\*\\){b} \\+ {oz}\\)\\)\\)",
+          "replace": "{v}[0]"
+        }
+      ],
+      "replace": "{lead}{v}[0] = {k} (*(f32 *)((s8 *){b} + {oz}));\n{lead}{v}[1] = {k} (*(f32 *)((s8 *){b} + {oa}));\n{lead}{v}[2] = {k} (*(f32 *)((s8 *){b} + {ob}));"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_vector_first_element_dropped"
+  }
+}
