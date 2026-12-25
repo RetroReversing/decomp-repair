@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "thumb_buffer_pointer_set_before_previous_call",
+  "description": "`copy(..); p = work.buf; read(.., p);` with the pointer local set one call earlier: `p = work.buf; copy(..); read(.., p);`. Only for the address of a record's array member, which the call cannot change, and a call that does not name the pointer. Set earlier the pointer conflicts with an address that dies in the first call, so GCC gives it another call-saved register, and the constant is loaded above the call as the target has it. Case: a GBA delete-or-copy menu, 232 instructions (gcc-3.0-gba -O2 -mthumb -mthumb-interwork): 390 -> 0.",
+  "families": ["thumb_buffer_pointer_set_before_previous_call", "thumb_buffer_pointer_set_before_previous_call_one"],
+  "archs": ["arm"],
+  "order": 70,
+  "gate": [{"asm_has": ["bl"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([^;{}\\n]*\\);)[ \\t]*\\n(?P=lead)(?P<p>@IDENT@) = (?P<g>@IDENT@)\\.(?P<m>@IDENT@);[ \\t]*\\n(?P<use>(?P=lead)@IDENT@\\((?:[^;{}\\n]*, )?(?P=p)(?:, [^;{}\\n]*)?\\);)",
+      "where": [
+        {"member_declared_as": {"base": "g", "member": "m", "type": "\\w+ \\[[^\\]]*\\]"}},
+        {"group_lacks": {"group": "call", "word": "{p}"}}
+      ],
+      "replace": "{lead}{p} = {g}.{m};\n{lead}{call}\n{use}"
+    }
+  ],
+  "children": {"all": "thumb_buffer_pointer_set_before_previous_call", "each": {"family": "thumb_buffer_pointer_set_before_previous_call_one", "when_sites_over": 1, "max": 7}}
+}
