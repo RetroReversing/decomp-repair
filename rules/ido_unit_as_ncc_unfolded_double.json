@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_unit_as_ncc_unfolded_double",
-  "description": "A C draft written as valid C++ for IDO's C++ front end (NCC): its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, a call's result cast to its pointer local's type. IDO's C front end folds `2.0f * x` to `x + x` (`add.s`), NCC keeps the product, so a target that multiplies by a 2.0 it loaded (`lui $at, 0x4000; mtc1 $at, $f24; ..; mul.s $f20, $f24, $f18`) where the C has a literal `2.0f *` may be C++. The same for a product of two literals, `1.0f * 255.0f`, which m2c writes only where the target multiplies a loaded 1.0 by a loaded 255.0: an inline function's float parameter, given 1.0. A `void *` parameter copied to a typed cursor gets its cast too. Useful under an ido-*-ncc profile, where m2c's draft otherwise does not compile; the C compiler refuses the child. unit_as_cplusplus is the same rewrite for another sign (SN GCC 2.8.1, an address kept in a saved register) and adds no casts. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft from no compile to 5372, then 0 with its companions. And a 144-instruction colour setter with `1.0f * 255.0f`: no compile -> 19305, then 0 with m2c_scaled_colour_quad_inline_setter and its companions.",
+  "description": "A C draft written as valid C++ for IDO's C++ front end (NCC): its function and every prototype of the file declared `extern \"C\"`, `()` as `(...)`, a call's result cast to its pointer local's type. IDO's C front end folds `2.0f * x` to `x + x` (`add.s`), NCC keeps the product, so a target that multiplies by a 2.0 it loaded (`lui $at, 0x4000; mtc1 $at, $f24; ..; mul.s $f20, $f24, $f18`) where the C has a literal `2.0f *` may be C++. The same for a product of two literals, `1.0f * 255.0f`, which m2c writes only where the target multiplies a loaded 1.0 by a loaded 255.0: an inline function's float parameter, given 1.0. Or of a literal and a local m2c sets to a constant, `50.0f * var_f`, where the target multiplies a constant built with `mtc1` by a rodata word loaded on the line before: two constant locals. A `void *` parameter copied to a typed cursor gets its cast too, and so does an address `t = arg0 + 0x2C;` of a byte pointer set to another pointer type. Useful under an ido-*-ncc profile, where m2c's draft otherwise does not compile; the C compiler refuses the child. unit_as_cplusplus is the same rewrite for another sign (SN GCC 2.8.1, an address kept in a saved register) and adds no casts. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft from no compile to 5372, then 0 with its companions. And a 144-instruction colour setter with `1.0f * 255.0f`: no compile -> 19305, then 0 with m2c_scaled_colour_quad_inline_setter and its companions.",
   "families": [
     "ido_unit_as_ncc_unfolded_double"
   ],
@@ -24,7 +24,7 @@
       "replace": "extern \"C\" {type}",
       "where": [
         {
-          "asm_matches": "^lui \\$at, \\(0x(?:40000000|3F800000) >> 16\\)\\n(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?mtc1 \\$at, (?P<two>\\$f\\w+)\\n(?:(?!^mtc1 \\$(?:\\w\\w|zero) (?P=two)$)[\\s\\S])*?^mul\\.s \\$f\\w+, (?:(?P=two), \\$f\\w+|\\$f\\w+, (?P=two))$"
+          "asm_matches": "^lui \\$at, \\(0x(?:40000000|3F800000) >> 16\\)\\n(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?(?:(?!^lui )[^\\n]*\\n)?mtc1 \\$at, (?P<two>\\$f\\w+)\\n(?:(?!^mtc1 \\$(?:\\w\\w|zero) (?P=two)$)[\\s\\S])*?^mul\\.s \\$f\\w+, (?:(?P=two), \\$f\\w+|\\$f\\w+, (?P=two))$|^mtc1 \\$at, (?P<k>\\$f\\w+)\\n(?:(?!^jal |^mtc1 \\$(?:\\w\\w|zero), (?P=k)$)[\\s\\S])*?^lwc1 (?P<c>\\$f\\w+), %lo\\(\\w+\\)\\(\\$at\\)\\nmul\\.s \\$f\\w+, (?P=k), (?P=c)$"
         }
       ]
     },
@@ -41,7 +41,7 @@
       "replace": "extern \"C\" {type}{fn}({args});"
     },
     {
-      "match": "(?P<two>(?<![\\w.])2\\.0f \\* |\\* 2\\.0f\\b|(?<![\\w.])1\\.0f \\* \\d+\\.\\d+f\\b)",
+      "match": "(?P<two>(?<![\\w.])2\\.0f \\* |\\* 2\\.0f\\b|(?<![\\w.])1\\.0f \\* \\d+\\.\\d+f\\b|(?<![\\w.])\\d+\\.\\d+f \\* var_f\\w+)",
       "present": true,
       "required": true,
       "replace": "{two}"
@@ -58,6 +58,25 @@
         }
       ],
       "replace": "{lead}{v} = ({type_of:ty}) {f}("
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>(?P<p>@IDENT@) \\+ (?:0x[0-9A-Fa-f]+|\\d+));",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<ty>(?!void\\b|[us]8 \\*)\\w+ \\*)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({type_of:ty}) ({e});"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<p>@IDENT@);",

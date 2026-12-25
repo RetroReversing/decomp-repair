@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_vector_difference_terms_named_first",
+  "description": "Three neighbouring frame floats that m2c writes one after the other as `sp48 = (K * (C - p->x)) - p->vx;`, where the target works out all three products before the first subtraction is finished (a spring's wanted velocity, then the difference from the current one): the products become locals of their own, set on three lines first, and the differences are taken from them. The locals are declared above the three frame words, last one first, as a vector's members lie. Case: a 247-instruction N64 drifting effect update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft: 5619 -> 5301, the first step of the chain to 0.",
+  "families": [
+    "m2c_vector_difference_terms_named_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>sp\\w+) = \\((?P<ea>(?:\\d+\\.\\d+f|D_\\w+) \\* \\((?:\\d+\\.\\d+f|D_\\w+) [-+] M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)\\))\\) - (?P<fa>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*(?P<b>sp\\w+) = \\((?P<eb>(?:\\d+\\.\\d+f|D_\\w+) \\* \\((?:\\d+\\.\\d+f|D_\\w+) [-+] M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)\\))\\) - (?P<fb>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*(?P<c>sp\\w+) = \\((?P<ec>(?:\\d+\\.\\d+f|D_\\w+) \\* \\((?:\\d+\\.\\d+f|D_\\w+) [-+] M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)\\))\\) - (?P<fc>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "replace": "{l}{a}_term = {ea};\n{l}{b}_term = {eb};\n{l}{c}_term = {ec};\n{l}{a} = {a}_term - {fa};\n{l}{b} = {b}_term - {fb};\n{l}{c} = {c}_term - {fc};",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$f\\w+, 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?P<d>f32 @SAME:c@;[ \\t]*\\n[ \\t]*f32 @SAME:b@;[ \\t]*\\n[ \\t]*f32 @SAME:a@;)",
+      "replace": "{dl}f32 {same:c}_term;\n{dl}f32 {same:b}_term;\n{dl}f32 {same:a}_term;\n{dl}{d}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vector_difference_terms_named_first"
+  }
+}
