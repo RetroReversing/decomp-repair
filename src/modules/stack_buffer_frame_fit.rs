@@ -51,7 +51,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Result<Vec<(&'s
     }
     let Some((low, area)) = room(asm).map_err(|_| Bail)? else { return Ok(vec![]) };
     let body = &part.clean[part.opening..part.end];
-    let array = re_m(r"^([ \t]*)((?:unsigned\s+)?(?:char|u8|s8|s16|u16|s32|u32|f32|int))\s+(sp[0-9A-Fa-f]+)\[(0x[0-9A-Fa-f]+|\d+)\]\s*;");
+    let array = re_m(r"^([ \t]*)((?:unsigned\s+)?(?:char|u8|s8|s16|u16|s32|u32|f32|int))\s+([A-Za-z_]\w*)\[(0x[0-9A-Fa-f]+|\d+)\]\s*;");
     let arrays = finditer(&array, &part.clean, part.opening, part.end);
     let mut passed = vec![];
     for a in &arrays {
@@ -71,7 +71,20 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Result<Vec<(&'s
     let n_value = num(n_text).ok_or(Bail)?;
     let (ns, ne) = span(buf, 4);
     let mut out: Vec<(&'static str, Text)> = vec![];
-    for taken in [scalars, 0] {
+    // A buffer a rewrite has named (`char buf[16]`) stands among named scalars, and a name does not say which of them
+    // has a home on the stack as `spXX` does: also try one and two words of them above the buffer.
+    let drafted = re(r"^sp[0-9A-Fa-f]+$").search(group(&part.clean, buf, 3), 0).is_some();
+    let room_taken: Vec<i128> = if drafted { vec![scalars, 0] } else { vec![scalars, 0, 4, 8] };
+    // The target reads the buffer's bytes unsigned where the draft's element is signed: the same sizes as `unsigned`.
+    let kind: String = group(&part.clean, buf, 2).iter().collect();
+    let unsigned = match kind.as_str() {
+        "char" => Some("unsigned char"),
+        "s8" => Some("u8"),
+        _ => None,
+    }
+    .filter(|_| !drafted && byte_loads(asm, low, "lbu").is_some_and(|n| n > 0) && byte_loads(asm, low, "lb") == Some(0));
+    let (ks, ke) = span(buf, 2);
+    for taken in room_taken {
         let bytes = (low - area - taken).div_euclid(8) * 8;
         let count = bytes.div_euclid(unit);
         if bytes <= 0 || count == n_value {
@@ -83,8 +96,27 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Result<Vec<(&'s
         if !out.iter().any(|(_, t)| *t == text) {
             out.push((FAMILY, text));
         }
+        if let Some(word) = unsigned {
+            let text = edit(source, &[(ks, ke, cs(word)), (ns, ne, cs(&spelling))]);
+            if !out.iter().any(|(_, t)| *t == text) {
+                out.push((FAMILY, text));
+            }
+        }
     }
     Ok(out)
+}
+
+/// How many `op` byte loads (`lbu`, `lb`) the target makes from its own frame below the saved registers.
+fn byte_loads(asm: &[char], low: i128, op: &str) -> Option<usize> {
+    let load = re(&format!(r"\b{op}\s+\$\w+\s*,\s*{NUMBER}\(\$sp\)"));
+    let mut count = 0;
+    for m in finditer(&load, asm, 0, asm.len()) {
+        let at = num(group(asm, &m, 1))?;
+        if 16 <= at && at < low {
+            count += 1;
+        }
+    }
+    Some(count)
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -96,5 +128,44 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }),
         "stack_buffer_frame_fit.variants" => Some(variants(&text(a[0]), &text(a[1]), &text(a[2])).map_or("ni".to_string(), |r| encode(&r))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASM: &str = "addiu $sp, $sp, -0x40\nsw $ra, 0x3C($sp)\nsw $s0, 0x38($sp)\njal status\nnop\nsw $v0, 0x34($sp)\naddiu $a0, $sp, 0x10\njal fill\nmove $a1, $s0\nlbu $v1, 0x10($sp)\nlw $v0, 0x34($sp)\nlw $ra, 0x3C($sp)\nlw $s0, 0x38($sp)\njr $ra\naddiu $sp, $sp, 0x40\n";
+
+    fn kids(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs(ASM)).ok().unwrap().into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_named_buffer_is_sized_to_the_frame_too() {
+        let src = "s32 f(u8 *p) {\n    char buf[16];\n    s32 status;\n\n    status = status_of();\n    fill(buf, p);\n    if (buf[0] != 0x20) {\n        g(p);\n    }\n    return status;\n}\n";
+        let out = kids(src);
+        // 0x38 - 0x10 is 40 bytes; with the word the target keeps at 0x34 above it, 32
+        assert!(out.iter().any(|c| c.contains("    char buf[40];\n")), "{out:#?}");
+        assert!(out.iter().any(|c| c.contains("    char buf[32];\n")), "{out:#?}");
+        // the target loads its byte with lbu: the same sizes with an unsigned element
+        assert!(out.iter().any(|c| c.contains("    unsigned char buf[32];\n")), "{out:#?}");
+        assert_eq!(out.len(), 4, "{out:#?}");
+        // already unsigned: sizes only
+        let unsigned = kids(&src.replace("char buf[16]", "u8 buf[16]"));
+        assert_eq!(unsigned.len(), 2, "{unsigned:#?}");
+        assert!(unsigned.iter().any(|c| c.contains("    u8 buf[32];\n")), "{unsigned:#?}");
+        // the size the frame has: nothing to say
+        assert!(kids(&src.replace("char buf[16]", "u8 buf[32]")).iter().all(|c| c.contains("u8 buf[40]")));
+    }
+
+    #[test]
+    fn a_draft_buffer_keeps_its_two_sizes_and_its_element() {
+        let src = "s32 f(u8 *p) {\n    char sp10[16];\n    s32 sp34;\n\n    sp34 = status_of();\n    fill(sp10, p);\n    return sp34;\n}\n";
+        let out = kids(src);
+        assert_eq!(out.len(), 2, "{out:#?}");
+        assert!(out[0].contains("    char sp10[32];\n") && out[1].contains("    char sp10[40];\n"), "{out:#?}");
+        // a buffer no call is handed is left alone, named or not
+        assert!(kids("s32 f(u8 *p) {\n    char buf[16];\n\n    buf[0] = *p;\n    return buf[0];\n}\n").is_empty());
     }
 }
