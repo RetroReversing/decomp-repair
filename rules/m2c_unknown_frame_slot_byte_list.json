@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_frame_slot_byte_list",
+  "families": [
+    "m2c_unknown_frame_slot_byte_list"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "description": "A frame slot m2c could not type, `M2C_UNK sp10;`, that the body only uses by address as the base of a byte pointer (`u8 *p; .. p = &sp10 + n; *p = v;`, `p = n + &sp10;`): a byte list, written `u8 sp10[N];` and used by name, N reaching the slot of the lowest saved register (`sw $s0, K($sp)`). As a word the draft is a wrong program: `&sp10 + n` steps four bytes for each element and the frame is one word long. Only when it is the function's only `spXX` local (so nothing else lies in that range), a `u8 *` or `s8 *` local is assigned its address plus an index, and the target forms the address (`addiu $r, $sp, 0x10`). Case: a 130-instruction N64 routine that collects ids into a frame list and copies them out backwards (SN GCC 2.8.1 -G0 -mips3 -O2), m2c's draft 4782 -> 4580 with the target's frame size.",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_UNK (?P<v>sp(?P<h>[0-9A-F]{2,3}));\\n(?=[\\s\\S]*?\\n[ \\t]*[us]8 \\*(?P<p>@IDENT@);[\\s\\S]*?\\b(?P=p) = (?:&(?P=v) \\+ @IDENT@|@IDENT@ \\+ &(?P=v));)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)(?![\\s\\S]*\\bsp(?!(?P=h)\\b)[0-9A-F]{2,3}\\b)",
+      "replace": "{l}u8 {v}[{=sv - hex(h)}];\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bsp[0-9A-F]{2,3}\\b"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$s0, (?P<sv>0x[0-9A-F]+)\\(\\$sp\\)$"
+        },
+        {
+          "number_holds": "sv - hex(h) > 4 && sv - hex(h) <= 0x400"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{h}$"
+        }
+      ]
+    },
+    {
+      "match": "&(?P<u>@SAME:v@)\\b",
+      "replace": "{u}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_frame_slot_byte_list"
+  }
+}
