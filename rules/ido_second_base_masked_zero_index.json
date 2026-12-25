@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "ido_second_base_masked_zero_index",
+  "description": "IDO -O2: one global record written through two base registers. The target has `lui`/`addiu` for `G` and again for `G + 0x2C`, with the byte loads scheduled above the first stores: ugen writes no `.noalias` between two bases of one symbol, so as1 keeps the second base's stores after the first's. With a symbol of its own for the second address the `.noalias` is there and the order is wrong; with `&G[0x2C]` uopt folds both into one base. `&G[0x2C - (a & 0)]` is the same address and keeps both bases (hypothesis: it is folded only after uopt has chosen its bases) (`+ (a & 0)` folds like the plain constant). `a` is the value the first store writes, so nothing new is read. First site: the second base is already an offset of `G`. Second site: `G` holds a word, three bytes and a byte (`*(s32 *)(p + 0x28) = a; *(u8 *)(p + 0x2F) = t; D[0] = r; D[1] = g; D[2] = b;`) and the three bytes were given a symbol of their own, which becomes the hole in the record just before the last byte. All sites go in one child: each switch arm has its own pair. Case: an N64 menu cursor setter, IDO 7.1 -O2 -mips2, 480 -> 0.",
+  "families": [
+    "ido_second_base_masked_zero_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?:\\(u8 \\*\\)[ \\t]*)?(?P<g>@IDENT@);[ \\t]*\\n(?P<first>[ \\t]*\\*\\(\\w+ \\*\\)\\((?P=p) \\+ (?P<w>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v>@IDENT@);[ \\t]*\\n[^{}]*?\\n[ \\t]*(?P<q>@IDENT@) = )(?:&(?P=g)\\[(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\]|(?P=g) \\+ (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)));",
+      "where": [
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {g};\n{first}&{g}[{k}{k2} - ({v} & 0)];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?:(?:\\(u8 \\*\\)[ \\t]*)?\\((?:0 \\+ )?\\([su]32\\)[ \\t]*)?(?P<g>@IDENT@)\\)?;[ \\t]*\\n(?P<first>[ \\t]*\\*\\(\\w+ \\*\\)\\((?P=p) \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P<v>@IDENT@);[ \\t]*\\n[ \\t]*\\*\\([su]8 \\*\\)\\((?P=p) \\+ (?P<last>(?:0x[0-9A-Fa-f]+|\\d+))\\) = @IDENT@;[ \\t]*\\n)[ \\t]*(?P<d>@IDENT@)\\[0\\] = (?P<b0>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=d)\\[1\\] = (?P<b1>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=d)\\[2\\] = (?P<b2>[^;{}]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "g",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "d",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({d}\\)$"
+        }
+      ],
+      "declare": "u8 *__second_{p};",
+      "replace": "{lead}{p} = {g};\n{first}{lead}__second_{p} = &{g}[{=last - 3:x} - ({v} & 0)];\n{lead}__second_{p}[0] = {b0};\n{lead}__second_{p}[1] = {b1};\n{lead}__second_{p}[2] = {b2};"
+    }
+  ],
+  "children": {
+    "all": "ido_second_base_masked_zero_index"
+  }
+}
