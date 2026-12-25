@@ -787,6 +787,21 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && pattern.is_some_and(|p| compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
         return Some(if good { vec![] } else { vec!["\"member_declared_as\" is {\"base\": g, \"member\": g, \"type\": regex} with groups the pattern has: a record or a pointer to one, its member, and the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["offset_of_member"]) {
+        let spec = guard.get("offset_of_member").unwrap();
+        let mut parts = BTreeSet::from(["as", "base", "member"]);
+        if spec.get("type").is_some() {
+            parts.insert("type");
+        }
+        // the name is one a template's `{=...}` can say, and no group of the pattern: that one would hide it
+        let name = spec.get("as").and_then(Json::as_str).is_some_and(|n| compile(&format!("(?P<{n}>.)")).is_ok() && !compiled.names.contains_key(n));
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == parts
+            && ["base", "member"].iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)))
+            && name
+            && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
+        return Some(if good { vec![] } else { vec!["\"offset_of_member\" is {\"base\": g, \"member\": g, \"as\": name} with groups the pattern has: a record, a pointer to one or an array of them, and its member, whose offset in bytes is lent as the number `name` (a new name) for {=...}; optionally \"type\": regex, the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["helper_like"]) {
         let spec = guard.get("helper_like").unwrap();
         let pattern = spec.get("definition").and_then(Json::as_str).filter(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN);
@@ -813,21 +828,6 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         }
         let good = matches!(spec, Json::Object(_)) && keys(spec) == parts && parts.iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)));
         return Some(if good { vec![] } else { vec!["\"member_offset\" is {\"record\": g, \"member\": g, \"from\": g, \"offset\": g} with groups the pattern has: a record type, its member and two integer literals, and optionally \"type\": g, the type of the read".to_string()] });
-    }
-    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["offset_of_member"]) {
-        let spec = guard.get("offset_of_member").unwrap();
-        let mut parts = BTreeSet::from(["as", "base", "member"]);
-        if spec.get("type").is_some() {
-            parts.insert("type");
-        }
-        // the name is one a template's `{=...}` can say, and no group of the pattern: that one would hide it
-        let name = spec.get("as").and_then(Json::as_str).is_some_and(|n| compile(&format!("(?P<{n}>.)")).is_ok() && !compiled.names.contains_key(n));
-        let good = matches!(spec, Json::Object(_))
-            && keys(spec) == parts
-            && ["base", "member"].iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)))
-            && name
-            && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
-        return Some(if good { vec![] } else { vec!["\"offset_of_member\" is {\"base\": g, \"member\": g, \"as\": name} with groups the pattern has: a record, a pointer to one or an array of them, and its member, whose offset in bytes is lent as the number `name` (a new name) for {=...}; optionally \"type\": regex, the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
     }
     for key in ["body_before", "body_through"] {
         if matches!(guard, Json::Object(_)) && k == BTreeSet::from([key]) {
@@ -1100,6 +1100,11 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { member_declared: Some((text("base"), text("member"), text("type"))), ..Guard::default() };
                     }
+                    if let Some(spec) = g.get("offset_of_member") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        let offset_of = Some(rules::OffsetOf { base: text("base"), member: text("member"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
+                        return Guard { offset_of, ..Guard::default() };
+                    }
                     if let Some(spec) = g.get("helper_like") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { group: text("group"), helper: Some(text("definition")), ..Guard::default() };
@@ -1112,11 +1117,6 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         let member = Some(MemberOffset { record: text("record"), member: text("member"), from: text("from"), offset: text("offset"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
                         return Guard { member, ..Guard::default() };
-                    }
-                    if let Some(spec) = g.get("offset_of_member") {
-                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
-                        let offset_of = Some(rules::OffsetOf { base: text("base"), member: text("member"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
-                        return Guard { offset_of, ..Guard::default() };
                     }
                     if let Some(inside) = g.get("inside_loop") {
                         let looped = matches!(inside, Json::Bool(true));

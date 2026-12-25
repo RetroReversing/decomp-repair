@@ -27,6 +27,13 @@
 //! symbol that lies at the captured base symbol plus offset.
 //! Also: the guard `{"float_product": {"group", "of": [a, b]}}`, an integer literal that is the f32 product of two float
 //! literals, and `{same:name}` in `prepend_unless_declared`, the text the sites captured.
+//! Also: the guard `{"offset_of_member": {"base", "member", "as"}}`: the record `base` is (or points at, or is an array
+//! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
+//! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
+//! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
+//! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
+//! Also: a site's `"stage_before_nearest": text` puts a statement, filled as `declare` is, on a line of its own before
+//! the line its `nearest` match starts: a value the site names computed above the test that guards the site.
 //! Also: arithmetic on captured numbers (`int_expr`): the guard `{"number_holds": "k0 - j0 == s / 2"}`, `"holds"` beside
 //! `"asm_matches"` (`"hex(symbol) == hex(base) + offset"`, which picks the match), and `{=expression}` / `{=expression:x}`
 //! in a template.
@@ -45,13 +52,6 @@
 //! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
 //! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
 //! and `{"inside_loop": false}`, a site outside every loop.
-//! Also: the guard `{"offset_of_member": {"base", "member", "as"}}`: the record `base` is (or points at, or is an array
-//! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
-//! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
-//! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
-//! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
-//! Also: a site's `"stage_before_nearest": text` puts a statement, filled as `declare` is, on a line of its own before
-//! the line its `nearest` match starts: a value the site names computed above the test that guards the site.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -1916,7 +1916,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     // `{=expression}`: a number worked out from the site's groups and what its earlier guards lent
                     let lent = |n: &str| match types.iter().find(|(name, _)| name == n) {
                         Some((_, read)) => Some(read.iter().collect()),
-                        None => same_value(n, &bound).unwrap_or_else(|| group_text(&code_text, &hit, names, n).map(|t| t.iter().collect())),
+                        None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
                     };
                     let Some(filled) = fill_computed(&filled, &lent) else { return false };
                     let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
@@ -1960,11 +1960,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return true;
                 }
                 if let Some(condition) = &g.number {
-                    // (a number an earlier guard lent, as `offset_of_member`'s, too)
-                    return crate::int_expr::holds(condition, &|n: &str| match types.iter().find(|(name, _)| name == n) {
-                        Some((_, read)) => Some(read.iter().collect()),
-                        None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
-                    });
+                    return crate::int_expr::holds(condition, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
@@ -2020,7 +2016,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 if let Some(of) = &g.offset_of {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
                     let Some((place, lent)) = offset_of_member(&part.clean, header, (top, part.end), text(&of.base), text(&of.member), of.kind.as_deref()) else { return false };
-                    types.push((of.name.clone(), cs(&place.to_string())));
+                    // (the number goes where an `asm_matches` capture would: `number_holds` and `{=...}` read it there)
+                    captured.push((of.name.clone(), cs(&place.to_string())));
                     types.extend(lent);
                     return true;
                 }
