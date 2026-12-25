@@ -519,7 +519,7 @@ fn run(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Result<
 fn typed_subscripts(source: &[char], name: &[char]) -> Option<Text> {
     let span = find(source, name)?;
     let clean = blank(source);
-    let declared = pr_m(r"^[ \t]*extern[ \t]+([suf](?:8|16|32))[ \t]+(D_[0-9A-Fa-f]{8})[ \t]*\[[ \t]*\][ \t]*;");
+    let declared = pr_m(r"^[ \t]*extern[ \t]+(char|[suf](?:8|16|32))[ \t]+(D_[0-9A-Fa-f]{8})[ \t]*\[[ \t]*\][ \t]*;");
     let mut text = source[span.0..span.1].to_vec();
     let mut changed = false;
     for m in declared.find_all(&clean[..span.0]) {
@@ -534,6 +534,23 @@ fn typed_subscripts(source: &[char], name: &[char]) -> Option<Text> {
                 address.push_str(&format!(" + {} * 0x{:X}", st(&index), value(&g(&text, &hit, 4)?).ok()?.checked_mul(each)?));
             }
             let written = cs(&format!("*({kind} *)({address})"));
+            text = join(&[&text[..hit[0]?], &written, &text[hit[1]?..]]);
+            changed = true;
+        }
+        // a byte table subscripted by a local that carries the row's byte offset (`s0 = i * 0x10; D_8025EDF9[s0]`,
+        // #1798059808 of the request list): the same read the byte way, when the local is set to a product
+        if each != 1 { continue; }
+        let carried = pr(&format!(r"(?<![\w.>&]){symbol}\[[ \t]*($ID)[ \t]*\]"));
+        let mut from = 0;
+        loop {
+            let hidden = blank(&text);
+            let Some(hit) = carried.search(&hidden, from) else { break };
+            let local = st(&g(&text, &hit, 1)?);
+            if pr_m(&format!(r"^[ \t]*{local}[ \t]*=[ \t]*\(?[ \t]*$ID[ \t]*\)?[ \t]*\*[ \t]*(?:0[xX][0-9A-Fa-f]+|\d+)[ \t]*;")).search(&hidden, 0).is_none() {
+                from = hit[1]?;
+                continue;
+            }
+            let written = cs(&format!("*({kind} *)((u8 *)&{symbol} + {local})"));
             text = join(&[&text[..hit[0]?], &written, &text[hit[1]?..]]);
             changed = true;
         }
@@ -583,5 +600,15 @@ mod tests {
         let byte = source.replace("h(D_8026926C[i * 0x53 + v * 3]);", "h(0.0f);");
         assert_eq!(typed_subscripts(&cs(&byte), &['f']), None);
         assert!(!children(&byte).is_empty());
+    }
+
+    #[test]
+    fn a_byte_table_subscripted_by_the_rows_offset_local_joins_the_records() {
+        let source = "extern char D_80300004[];\nextern char D_80300008[];\nextern char D_80300009[];\nextern char D_8030000C[];\nvoid f(s32 i) {\n    s32 off;\n\n    off = i * 0x10;\n    if (D_80300009[off] & 1) {\n        g(D_80300008[off]);\n        *(s32 *)(D_8030000C + off) += 1;\n    }\n}\n";
+        let all = children(source);
+        assert!(all.iter().any(|c| c.contains("IndexedRow D_80300008[];") && c.contains("if (D_80300008[i].m1 & 1) {\n        g(D_80300008[i].m0);\n        D_80300008[i].m4 += 1;") && !c.contains("off")), "{all:?}");
+        // a subscript that is no row offset is left to the reads the module already knew
+        assert!(children(&source.replace("off = i * 0x10;", "off = h(i);")).is_empty());
+        assert_eq!(typed_subscripts(&cs(&source.replace("off = i * 0x10;", "off = h(i);")), &['f']), None);
     }
 }
