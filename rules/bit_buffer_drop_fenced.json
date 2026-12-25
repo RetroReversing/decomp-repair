@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "bit_buffer_drop_fenced",
+  "description": "A bit reader's drop, `b >>= n; k -= n;` (inflate's DUMPBITS), at every place at once as the one-shot loop its macro was: `do { b >>= n; k -= n; } while (0);`. The loop notes stop the first scheduler, so the value read from the buffer just before is finished and stored ahead of the drop (`andi; addiu 0x101; sw; addiu $s1, -5`), where the plain pair is moved up between them. A site needs the count to be the shift of an earlier refill (`<< k`). One place alone need not pay. Case: gzip's inflate_dynamic under SN GCC 2.8.1 -G0 -mips3 -O2 (505 instructions, eight drops): 805 -> 0 as the last edit, 1005 -> 200 in a typed rewrite.",
+  "families": [
+    "bit_buffer_drop_fenced",
+    "bit_buffer_drop_fenced_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "srl",
+        "srlv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) (?:= (?P=b) >>|>>=) (?P<n>\\w+);\\s*(?:do \\{ |\\{ )?(?P<k>@IDENT@) (?:-= (?P=n)|= (?P=k) - (?P=n));(?: \\} while \\(0\\);| \\})?[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "<< {k}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}do { {b} >>= {n}; {k} -= {n}; } while (0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ |\\{ )?(?P<k>@IDENT@) -= (?P<n>\\w+);(?: \\} while \\(0\\);| \\})?\\s*(?P<b>@IDENT@) (?:= (?P=b) >>|>>=) (?P=n);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "<< {k}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}do { {b} >>= {n}; {k} -= {n}; } while (0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ |\\{ )?(?P<k>@IDENT@) = (?P=k) - (?P<n>\\w+);(?: \\} while \\(0\\);| \\})?\\s*(?P<b>@IDENT@) (?:= (?P=b) >>|>>=) (?P=n);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "has": "<< {k}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}do { {b} >>= {n}; {k} -= {n}; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "bit_buffer_drop_fenced",
+    "each": {
+      "family": "bit_buffer_drop_fenced_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

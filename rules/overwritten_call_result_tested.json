@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "overwritten_call_result_tested",
+  "description": "A call result nobody reads that the target still moves to a saved register, in the next call's delay slot (`jal f; ..; lw $a3; jal g; move $s3, $v0`), and then overwrites with g's result: `f(..); v = g(..);`, or `v = f(..); v = g(..);`, where flow deletes the first value. The game tested it and the tests went away late: `v = f(..); if (v != 0) { if (v == 1) { v = 0; } } v = g(..);` (gzip's inflate has it as `if ((i = huft_build(..)) != 0) { if (i == 1) { i = 0; } }` under PKZIP_BUG_WORKAROUND). One test alone (`if (v != 0) { v = 0; }`, `if (v == 2) ..`) compiles without the move, two nested ones keep it. Hypothesis, not read in the compiler: the branches are only deleted after register allocation, and deleting the one where the value dies deletes its move too. The literal 1 is a guess: no instruction shows it. Case: gzip's inflate_dynamic under SN GCC 2.8.1 -G0 -mips3 -O2 (505 instructions): 200 -> 0.",
+  "families": [
+    "overwritten_call_result_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@) = (?P<f>@IDENT@)(?P<a>@PARENS@);\\s*\\n(?P<mid>[ \\t]*)(?=(?P=w) =)(?P<v>@IDENT@) = (?P<g>@IDENT@)(?P<args>@PARENS@);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?jal {g}\\n(?:addu|or) \\$s\\d, \\$v0, \\$zero$"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "args",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {f}{a};\n{lead}if ({v} != 0) { if ({v} == 1) { {v} = 0; } }\n{mid}{v} = {g}{args};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<a>@PARENS@);\\s*\\n(?P<mid>[ \\t]*(?:\\{\\s*(?:[\\w \\t*]+=[^;{}()]*;\\s*)?)?)(?P<v>@IDENT@) = (?P<g>@IDENT@)(?P<args>@PARENS@);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?jal {g}\\n(?:addu|or) \\$s\\d, \\$v0, \\$zero$"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "args",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {f}{a};\n{lead}if ({v} != 0) { if ({v} == 1) { {v} = 0; } }\n{mid}{v} = {g}{args};"
+    }
+  ],
+  "children": {
+    "all": "overwritten_call_result_tested"
+  }
+}

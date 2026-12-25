@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "comma_postdec_test_fold",
-  "description": "A post-decrement test spelled out with a temporary inside a condition, `((t = G), (G = t - 1, t > 0))` or `(t = G, G = t - 1, t > 0)`, written `(G-- > 0)` (also `++`, any comparison with a literal). Same program. SN N64 GCC 2.8.1 -O2 copies the loaded value for `G-- > 0` (`lw $v0; move $v1, $v0; addiu $v0, $v0, -1; blez $v1`), while the temporary spelling loads straight into $v1 and has no move. Case: an N64 stored-block decompressor of 159 instructions whose three byte refills each had it: 330 -> 0.",
+  "description": "A post-decrement test spelled out with a temporary inside a condition, `((t = G), (G = t - 1, t > 0))` or `(t = G, G = t - 1, t > 0)`, written `(G-- > 0)` (also `++`, any comparison with a literal). Same program. SN N64 GCC 2.8.1 -O2 copies the loaded value for `G-- > 0` (`lw $v0; move $v1, $v0; addiu $v0, $v0, -1; blez $v1`), while the temporary spelling loads straight into $v1 and has no move. Case: an N64 stored-block decompressor of 159 instructions whose three byte refills each had it: 330 -> 0. The last two sites are the draft that lost the old value, `(G -= 1, (G > 0))`, which tests the new one: taken only when the target tests the copy of the word it loaded before the `addiu -1`. Case: gzip's inflate_dynamic (505 instructions, eight byte refills): 5115 -> 4135 alone, and 840 -> 0 as the last edit.",
   "families": [
     "comma_postdec_test_fold"
   ],
@@ -45,6 +45,24 @@
       "must_vanish": [
         "t"
       ]
+    },
+    {
+      "match": "\\(\\s*(?P<x>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*(?:-=\\s*1|=(?!=)\\s*(?P=x)\\s*-\\s*1)\\s*,\\s*\\(\\s*(?P=x)\\s*(?P<op>>=|<=|>|<)\\s*0U?\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({x}\\)\\(\\$\\w+\\)\\n(?:addu|or) (?P<o>\\$\\w+), (?P=r), \\$zero\\naddiu (?P=r), (?P=r), -0x1\\n(?:blez|bgtz|bltz|bgez)l? (?P=o), "
+        }
+      ],
+      "replace": "({x}-- {op} 0)"
+    },
+    {
+      "match": "\\(\\s*(?P<x>[A-Za-z_][\\w.>\\[\\]-]*?)\\s*(?:-=\\s*1|=(?!=)\\s*(?P=x)\\s*-\\s*1)\\s*,\\s*(?P=x)\\s*(?P<op>>=|<=|>|<)\\s*0U?\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({x}\\)\\(\\$\\w+\\)\\n(?:addu|or) (?P<o>\\$\\w+), (?P=r), \\$zero\\naddiu (?P=r), (?P=r), -0x1\\n(?:blez|bgtz|bltz|bgez)l? (?P=o), "
+        }
+      ],
+      "replace": "({x}-- {op} 0)"
     }
   ],
   "children": {
