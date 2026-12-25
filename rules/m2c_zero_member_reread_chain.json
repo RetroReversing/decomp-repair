@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_member_reread_chain",
+  "description": "m2c's draft of a chained zero assignment to halfword or byte members, `F(p, 0xE) = 0; t = F(p, 0xE); .. F(p, 6) = t; F(p, 4) = t;` (the target stores zero, loads it back with `lh` and stores that twice), written as the chain, `F(p, 4) = F(p, 6) = F(p, 0xE) = 0;`. The instructions are the same; the temporary's frame home goes. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand, one of the steps that leave only stack rows.",
+  "families": [
+    "m2c_zero_member_reread_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>M2C_FIELD\\((?P<p>@IDENT@), (?P<t>[su](?:8|16)) \\*, \\w+\\)) = 0;\\s*(?P<v>temp_\\w+) = (?P=a);\\n(?P<mid>[^{}]*?)[ \\t]*(?P<b>M2C_FIELD\\((?P=p), (?P=t) \\*, \\w+\\)) = (?P=v);\\s*(?P<c>M2C_FIELD\\((?P=p), (?P=t) \\*, \\w+\\)) = (?P=v);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{mid}{i}{c} = {b} = {a} = 0;",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_member_reread_chain"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ido_last_pass_test_bound_less_one",
+  "description": "A test for a loop's last pass that m2c writes as the target computes it, `n == (i + 1)`, written on the bound: `i == (n - 1)`. IDO -O2's uopt turns either spelling round when `n - 1` is computed elsewhere in the loop: from `n == i + 1` it makes the compare with the shared `n - 1`, and from `i == n - 1` the target's `addiu $t6, $a2, 1; bne $t0, $t6`. Every such test in the loop, and each alone. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand: 5778 -> 2298 (the typed C 5104 -> 571).",
+  "families": [
+    "ido_last_pass_test_bound_less_one",
+    "ido_last_pass_test_bound_less_one_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<h>(?:&&|\\|\\||\\bif \\()[ \\t]*\\(?)(?P<n>@IDENT@) == \\((?P<i>@IDENT@) \\+ 1\\)",
+      "replace": "{h}{i} == ({n} - 1)",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_last_pass_test_bound_less_one",
+    "each": {
+      "family": "ido_last_pass_test_bound_less_one_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

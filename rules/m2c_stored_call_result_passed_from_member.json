@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_stored_call_result_passed_from_member",
-  "description": "m2c's local for a call's result that is stored in a record's member and handed to the very next call as its first argument, `t = alloc(n, 8); p->m = t; copy(t, from, n);`, written without it: `p->m = alloc(n, 8); copy(p->m, from, n);`. IDO -O2 forwards $v0 to the argument by itself, and each such local costs a frame word. Every one in the function is taken in one child, since the frame grows in steps of eight bytes. m2c_stored_call_result_member_reread takes a result read again by tests and later arms. Case: an N64 flight game's font loader (IDO 7.1 -O2 -mips2, 155 instructions), three buffers: 2 -> 0 with ido_sp_declaration_order, the last step of the route from m2c's draft at 18214.",
+  "description": "m2c's local for a call's result that is stored in a record's member and handed to the very next call as its first argument, `t = alloc(n, 8); p->m = t; copy(t, from, n);`, written without it: `p->m = alloc(n, 8); copy(p->m, from, n);`. IDO -O2 forwards $v0 to the argument by itself, and each such local costs a frame word. Every one in the function is taken in one child, since the frame grows in steps of eight bytes. m2c_stored_call_result_member_reread takes a result read again by tests and later arms. Case: an N64 flight game's font loader (IDO 7.1 -O2 -mips2, 155 instructions), three buffers: 2 -> 0 with ido_sp_declaration_order, the last step of the route from m2c's draft at 18214. The argument may be moved before the `jal` as well as in its delay slot, and a second site drops the unset local a `void` callee's draft leaves, `unset_v0 = alloc(n); p->m = (s32) unset_v0;` as `p->m = (s32) alloc(n);`, when nothing reads it again. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2), both sites, on a route whose last step (the declaration order) was by hand. The argument may be moved before the `jal` as well as in its delay slot, and a second site drops the unset local a `void` callee's draft leaves, `unset_v0 = alloc(n); p->m = (s32) unset_v0;` as `p->m = (s32) alloc(n);`, when nothing reads it again. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2), both sites, on a route whose last step (the declaration order) was by hand.",
   "families": [
     "m2c_stored_call_result_passed_from_member"
   ],
@@ -14,7 +14,7 @@
       "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>@IDENT@@PARENS@);\\n(?P<l2>[ \\t]*)(?P<m>M2C_FIELD@PARENS@|@PARENS@(?:->@IDENT@)?\\[[^;{}=\\n\\]]+\\]|@IDENT@->@IDENT@(?:\\[@IDENT@\\])?) = (?P=t);\\n(?P<l3>[ \\t]*)(?P<g>@IDENT@\\((?:\\([us]?\\w+ ?\\**\\) ?)?)(?P=t)(?P<rest>[,)][^;{}\\n]*;\\n)(?![\\s\\S]*(?<![\\w.>])(?P=t)\\b)",
       "where": [
         {
-          "asm_matches": "^sw \\$v0, [^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?jal [^\\n]+\\n(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?$"
+          "asm_matches": "^sw \\$v0, [^\\n]+\\n(?:(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?jal [^\\n]+\\n(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?$|(?:or|move|addu) \\$a0, \\$v0(?:, \\$zero)?\\njal )"
         },
         {
           "group_lacks": {
@@ -32,6 +32,20 @@
         "t"
       ],
       "replace": "{l}{m} = {f};\n{l3}{g}{m}{rest}"
+    },
+    {
+      "match": "^(?P<k>[ \\t]*)(?P<u>unset_v0(?:_\\d+)?) = (?P<h>@IDENT@@PARENS@);\\n[ \\t]*(?P<w>M2C_FIELD@PARENS@) = (?P<c>(?:\\([^();]*\\) ?)?)(?P=u);(?![^\\0]*\\b(?P=u)\\b)",
+      "replace": "{k}{w} = {c}{h};",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<k>[ \\t]*)(?P<u>unset_v0(?:_\\d+)?) = (?P<h>@IDENT@@PARENS@);\\n[ \\t]*(?P<w>M2C_FIELD@PARENS@) = (?P<c>(?:\\([^();]*\\) ?)?)(?P=u);(?![^\\0]*\\b(?P=u)\\b)",
+      "replace": "{k}{w} = {c}{h};",
+      "drop_unused": [
+        "u"
+      ]
     }
   ],
   "children": {

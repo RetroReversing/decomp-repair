@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_unrolled_pair_row_index_for",
+  "description": "m2c's draft of an inner loop over one row of a table that IDO -O2 unrolled by two, the odd pass first and a `goto` into the pair's do-while, with running indices: `i = 0; if (n > 0) { r = y * n; if (n & 1) { ODD if (n != 1) goto block; } else { block: a = i + r; b = a + 1; do { p = T + (a * K); BODY j = i + 2; q = T + (b * K); c2 = c + STEP; COPY i = j; .. c = c2 + STEP; } while (j != n); } }`. Written as the one loop, `for (i = 0; i < n; i++) { p = &((Rec *) T)[i + (y * n)]; BODY c += STEP; }`, with BODY the pair's first copy, the only one that still reads the counter. The subscript of a K-byte record is needed: `T + ((i + y * n) * K)` is strength-reduced (15955 against 8651). m2c_unrolled_pair_odd_pass_for takes a loop over an array parameter whose body does not read the counter. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand: 7960 -> 5778.",
+  "families": [
+    "m2c_unrolled_pair_row_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>@IDENT@) > 0\\) \\{\\s*(?P<r>temp_\\w+) = (?P<row>@IDENT@ \\* (?P=n));\\s*if \\((?P=n) & 1\\) \\{\\s*(?P<o>@IDENT@) = @BODY@if \\((?P=n) != 1\\) \\{\\s*goto (?P<l>block_\\d+);\\s*\\}\\s*\\} else \\{\\s*(?P=l):\\s*(?P<a>@IDENT@) = (?P=i) \\+ (?P=r);\\s*(?P<b>@IDENT@) = (?P=a) \\+ 1;\\s*do \\{\\s*(?P<p>@IDENT@) = (?P<base>[^;{}]+?) \\+ \\((?P=a) \\* (?P<k>\\w+)\\);(?P<body>@BODY@)\\n[ \\t]*(?P<j>@IDENT@) = (?P=i) \\+ 2;\\s*(?P<q>@IDENT@) = (?P=base) \\+ \\((?P=b) \\* (?P=k)\\);\\s*(?P<c2>@IDENT@) = (?P<c>@IDENT@) \\+ (?P<step>[^;{}]+);@BODY@\\n[ \\t]*(?P=i) = (?P=j);@BODY@\\n[ \\t]*(?P=c) = (?P=c2) \\+ [^;{}]+;\\s*\\} while \\((?P=j) != (?P=n)\\);\\s*\\}\\s*\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "^        ",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {p} = &((M2cStride{k} *) {base})[{i} + ({row})];{body}\n{ind}    {c} += {step};\n{ind}}",
+      "drop_unused": [
+        "r",
+        "a",
+        "b",
+        "q",
+        "c2",
+        "j",
+        "o"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*M2cStride{same:k}\\s*;",
+    "text": "typedef struct {\n    u8 bytes[{same:k}];\n} M2cStride{same:k};\n"
+  },
+  "children": {
+    "all": "m2c_unrolled_pair_row_index_for"
+  }
+}

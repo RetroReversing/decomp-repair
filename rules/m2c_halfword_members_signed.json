@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_members_signed",
+  "description": "Halfword members m2c types `u16 *` because a `u16` local is stored there, `M2C_FIELD(p, u16 *, 6) = sp96;`, in a function that also reads one of them back as `(s16) M2C_FIELD(p, u16 *, 0xC)` (the target's `lh`): the record's members are `s16`. Under IDO -O2 a `u16` local stored to an `s16` member goes through the same widened value its arithmetic uses, so one register holds it; to a `u16` member it is a second value (register, spill and order rows). All in one child. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand: 18955 -> 7960.",
+  "families": [
+    "m2c_halfword_members_signed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<c>\\(s16\\) )M2C_FIELD\\((?P<p>@IDENT@), u16 \\*, (?P<k>\\w+)\\)(?! = )",
+      "replace": "M2C_FIELD({p}, s16 *, {k})"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), u16 \\*, (?P<k>\\w+)\\) = (?:\\(u16\\) )?(?P<v>[^;{}=]+);",
+      "replace": "{i}M2C_FIELD({p}, s16 *, {k}) = {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_members_signed",
+    "require_all_sites": true
+  }
+}
