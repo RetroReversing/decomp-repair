@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_parameter_mask_copy_inline",
+  "description": "m2c's word copy of a `u8` parameter's mask, `t = p & 0xFF;`, read all through the function, written as the parameter itself. IDO makes the `andi` on entry from the declaration alone, so the copy is a second value with registers of its own. A second pass takes the copy of a copy (`n = p;`). Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2), from m2c's draft with the callees' prototypes; alone it is level or worse (2486 -> 3306), and the zero test then written `!p` takes it to 1552.",
+  "families": [
+    "m2c_byte_parameter_mask_copy_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@)(?:[ \\t]*&[ \\t]*0xFF)?[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?:u8|unsigned char)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_parameter_mask_copy_inline"
+  }
+}

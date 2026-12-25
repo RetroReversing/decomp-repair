@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_byte_pointer_stride_row_address",
+  "description": "A byte pointer's element address worked out with a product, `q = p + (i * 0x90);` (m2c's draft of `&list->e[i]`), written as a row of that many bytes: `q = (u8 *) &((u8 (*)[0x90]) p)[i];`. The same address, but IDO adds a subscript with the base first (`addu $s2, $s5, $t9`), where the byte sum has the product first, and `&p[i * K]` and the commuted sum give the byte sum's code. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2): 390 -> 5, the last row being a frame home.",
+  "families": [
+    "ido_byte_pointer_stride_row_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "multu",
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|unsigned char|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?P<t>(?:u8|s8|unsigned char|char)) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{q} = ({type_of:t} *) &((u8 (*)[{k}]) {p})[{i}];"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_pointer_stride_row_address"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_tested_value_trailing_argument",
+  "description": "m2c's extra last argument to a varargs call that opens the block of a zero test, `if (n == 0) { print(&fmt, n); return; }`: the register still held the value just tested, and the format has nothing to print. The argument goes, `print(&fmt);`. Kept where the target sets that register again before the call (then it is a real argument). Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2), an error message in a guard: 1108 -> 334, because the kept argument makes the compiler copy the parameter.",
+  "families": [
+    "m2c_zero_tested_value_trailing_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\bif[ \\t]*\\([ \\t]*(?:![ \\t]*(?P<n>@IDENT@)|(?P<m>@IDENT@)[ \\t]*==[ \\t]*0)[ \\t]*\\)[ \\t]*\\{\\s*)(?P<f>@IDENT@)\\((?P<fmt>[ \\t]*&?[ \\t]*(?P<g>@IDENT@))[ \\t]*,[ \\t]*(?:(?P=n)|(?P=m))[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\({g}\\)\\njal (?:{f}|func_\\w+)\\naddiu \\$a0, \\$a0, %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{h}{f}({fmt});"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_tested_value_trailing_argument"
+  }
+}

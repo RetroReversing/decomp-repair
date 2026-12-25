@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_retry_goto_copied_byte_counter_for",
+  "description": "m2c's retry loop on a byte counter whose masked step went through a register of its own (`loop_7: ..; if (f(..) != 0) { t = (v + 1) & 0xFF; v = t; if (t < 0xFF) { goto loop_7; } }`), written as the loop it was: `for (v = 0; v < 0xFF; v++) { ..; if (!(f(..) != 0)) { break; } }` with `v` a `u8`. IDO 5.3 -O2 steps a `u8` counter as `andi $t1, $s0, 0xFF; slti; bnez; move $s0, $t1`, which is where the copy comes from. The counter's own `v = 0;` further up stays: it is dead and compiles to nothing. m2c_masked_byte_counter_loops_for has the same loop without the copy. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2), from m2c's draft with the callees' prototypes; 3046 -> 2816.",
+  "families": [
+    "m2c_retry_goto_copied_byte_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>loop_\\w+):[ \\t]*\\n(?P<b>(?:(?!\\bcontinue\\b|\\bgoto\\b)[^{}])*?)(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\((?P<v>@IDENT@)[ \\t]*\\+[ \\t]*1\\)[ \\t]*&[ \\t]*0xFF;\\s*(?P=v)[ \\t]*=[ \\t]*(?P=t);\\s*if[ \\t]*\\((?P=t)[ \\t]*<[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{v}[ \\t]*=[ \\t]*0;"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {k}; {v}++) {\n{b}{lead}if (!({x})) {\n{lead}    break;\n{lead}}\n{lead}}"
+    },
+    {
+      "match": "(?P<ty>\\b(?:s32|u32|int))[ \\t]+@SAME:v@[ \\t]*;",
+      "replace": "u8 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_retry_goto_copied_byte_counter_for",
+    "require_all_sites": true
+  }
+}

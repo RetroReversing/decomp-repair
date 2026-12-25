@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_double_result_unsigned_conversion",
+  "description": "m2c writes the unsigned conversion of a call's double result as two casts, `(u32) (s32) f()`, because the target's sequence tries the signed conversion first (`cfc1; li 1; ctc1; cvt.w.d; .. li $at, 0x41E00000; sub.d ..; lui $at, 0x8000; or`). That sequence is IDO's `(u32)` of a `double`; the signed cast in between gives a plain `trunc.w.d`. Taken only where the call's prototype returns a double and the target has the 2147483648.0 step. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2): 4398 -> 1108.",
+  "families": [
+    "m2c_double_result_unsigned_conversion"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<u>u32|unsigned int)[ \\t]*\\)[ \\t]*\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*(?P<f>@IDENT@)(?P<a>[ \\t]*\\()",
+      "replace": "({u}) {f}{a}"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\b(?P<d>f64|double)[ \\t]+@SAME:f@[ \\t]*\\(",
+      "replace": "{d} {same:f}("
+    }
+  ],
+  "children": {
+    "all": "m2c_double_result_unsigned_conversion"
+  }
+}
