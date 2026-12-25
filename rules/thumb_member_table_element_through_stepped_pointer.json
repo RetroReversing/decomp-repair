@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_member_table_element_through_stepped_pointer",
+  "description": "A field of a table element whose table is a pointer member, `w += p->glyphs[c].width + ext;`, read through a block's pointer stepped to the element, `{ __typeof__(p->glyphs) entry_ = p->glyphs; entry_ += c; w += entry_->width + ext; }`, where the target loads the table's address, scales the index in the index's own register and adds it to the base (`ldr r3, [r3]; lsls r2, r2, #2; adds r3, r3, r2; ldrb r3, [r3, #2]`). The subscript takes a scratch register more, which exchanges two registers through the whole loop. A GBA cartridge's 46-instruction string-width loop (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 80 -> 0, 16 register rows. `(p->glyphs + c)->width` changes nothing.",
+  "families": [
+    "thumb_member_table_element_through_stepped_pointer",
+    "thumb_member_table_element_through_stepped_pointer_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb",
+        "ldrh",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@[ \\t]*(?:[-+|]?=)[ \\t]*(?:[^;{}=\\n]*?[-+][ \\t]*)?)(?P<t>(?:@IDENT@|\\(\\*\\(@IDENT@[ \\t]*\\*\\*\\)[ \\t]*0x[0-9A-Fa-f]+\\))->@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<rest>@IDENT@[^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<b>r\\d), \\[r\\d(?:, [^\\]]+)?\\]\\nlsls (?P<x>r\\d), (?P=x), [^\\n]+\\nadds (?P=b), (?P=b), (?P=x)\\nldr[bh]? r\\d, \\[(?P=b), [^\\]]+\\]$"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({t}) entry_ = {t}; entry_ += {i}; {pre}entry_->{rest}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_table_element_through_stepped_pointer",
+    "each": {
+      "family": "thumb_member_table_element_through_stepped_pointer_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
