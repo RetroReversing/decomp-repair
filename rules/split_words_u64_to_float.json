@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "split_words_u64_to_float",
+  "description": "m2c's draft of 64-bit arithmetic GCC did in word pairs, folded back to C operators in one child: a call's 64-bit result less a pair of globals (`lo = (u32) t; b = lo < L; T = (t - H) - b; T1 = lo - L;`), and the inline u64 to f32 conversion of such a difference, of a pair of globals, of a call's result or of two words of a record (`if (__cmpdi2(h, l, 0, 0) > 0) { r = __floatdisf(h, l); } else { r = 2.0f * __floatdisf((h & 0) | (h >> 1), (l & 1) | ((l >> 1) | (h << 0x1F)), ..); }`, with the same statements after both arms or not, and with a second path that jumps into its arms). `__udivdi3` of `__fixunssfdi(x)` shifted is `((u64) x << n) / K`. u64_to_double_fold reads the forms a search has already joined; KMC and SN GCC 2.7.2.",
+  "families": [
+    "split_words_u64_to_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 704,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<now>@IDENT@) = (?P<call>@IDENT@)\\([^();]*\\);\\s*(?P<lo>@IDENT@) = \\(u32\\) (?P=now);\\s*(?P<b>@IDENT@) = (?P=lo) < (?:\\(u32\\) )?(?P<B1>D_\\w+|@IDENT@);\\s*(?P<T0>@IDENT@) = \\((?P=now) - (?P<B0>@IDENT@)\\) - (?P=b);\\s*(?P<T1>@IDENT@) = (?P=lo) - (?P=B1);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "B0",
+            "from": [
+              "B1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "T0",
+            "from": [
+              "T1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(u64 *) &{T0} = {call}() - *(u64 *) &{B0};",
+      "drop_unused": [
+        "now",
+        "lo",
+        "b"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<now>@IDENT@) = (?P<call>@IDENT@)\\([^();]*\\);\\s*(?P<lo>@IDENT@) = \\(u32\\) (?P=now);\\s*(?P<l>@IDENT@) = (?P=lo) - (?P<B1>@IDENT@);\\s*(?P<h>@IDENT@) = \\((?P=now) - (?P<B0>@IDENT@)\\) - \\((?P=lo) < (?:\\(u32\\) )?(?P=B1)\\);\\s*if \\(\\s*\\w+\\(\\s*(?:\\(s32\\) ?)?(?P=h), (?P=l), 0, 0U?\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@) = (?P<pre>\\w+ / |)(?P<conv>@IDENT@)\\((?P=h), (?P=l)\\);(?P<rest>[^{}]*?)\\s*\\}\\s*else\\s*\\{\\s*(?:(?P<t>@IDENT@) = (?P=h) << 0x1F;\\s*)?(?P=r) = (?P=pre)\\(?2\\.0f \\* (?P=conv)\\(\\(\\s*(?P=h) & 0\\s*\\) \\| \\(\\s*(?:\\(u32\\) ?)?(?P=h) >> 1\\s*\\), \\(\\s*(?P=l) & 1\\s*\\) \\| \\(\\s*\\(\\s*(?P=l) >> 1\\s*\\) \\| (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\))\\s*\\)(?:, (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\)))?\\)\\)?;(?P=rest)\\s*\\}",
+      "replace": "{lead}{r} = {pre}(f32) ({call}() - *(u64 *) &{B0});{rest}",
+      "drop_unused": [
+        "now",
+        "lo",
+        "h",
+        "l",
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@) = (?P<B0>@IDENT@);\\s*(?P<l>@IDENT@) = (?:\\(s32\\) ?&)?(?P<B1>@IDENT@);\\s*if \\(\\s*\\w+\\(\\s*(?:\\(s32\\) ?)?(?P=h), (?P=l), 0, 0U?\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@) = (?P<pre>\\w+ / |)(?P<conv>@IDENT@)\\((?P=h), (?P=l)\\);(?P<rest>[^{}]*?)\\s*\\}\\s*else\\s*\\{\\s*(?:(?P<t>@IDENT@) = (?P=h) << 0x1F;\\s*)?(?P=r) = (?P=pre)\\(?2\\.0f \\* (?P=conv)\\(\\(\\s*(?P=h) & 0\\s*\\) \\| \\(\\s*(?:\\(u32\\) ?)?(?P=h) >> 1\\s*\\), \\(\\s*(?P=l) & 1\\s*\\) \\| \\(\\s*\\(\\s*(?P=l) >> 1\\s*\\) \\| (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\))\\s*\\)(?:, (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\)))?\\)\\)?;(?P=rest)\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "B0",
+            "from": [
+              "B1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{r} = {pre}(f32) *(u64 *) &{B0};{rest}",
+      "drop_unused": [
+        "h",
+        "l",
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<now>@IDENT@) = )(?P<call>@IDENT@)\\([^();]*\\);\\s*(?:(?P<h>@IDENT@) = (?P=now);\\s*)(?:do \\{\\s*)?(?P<l>@IDENT@) = \\(u32\\) (?:\\(u64\\) )?(?P=now);(?:\\s*\\} while \\(0\\);)?\\s*if \\(\\s*\\w+\\(\\s*(?:\\(s32\\) ?)?(?P=h), (?P=l), 0, 0U?\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@) = (?P<pre>\\w+ / |)(?P<conv>@IDENT@)\\((?P=h), (?P=l)\\);(?P<rest>[^{}]*?)\\s*\\}\\s*else\\s*\\{\\s*(?:(?P<t>@IDENT@) = (?P=h) << 0x1F;\\s*)?(?P=r) = (?P=pre)\\(?2\\.0f \\* (?P=conv)\\(\\(\\s*(?P=h) & 0\\s*\\) \\| \\(\\s*(?:\\(u32\\) ?)?(?P=h) >> 1\\s*\\), \\(\\s*(?P=l) & 1\\s*\\) \\| \\(\\s*\\(\\s*(?P=l) >> 1\\s*\\) \\| (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\))\\s*\\)(?:, (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\)))?\\)\\)?;(?P=rest)\\s*\\}",
+      "replace": "{lead}{r} = {pre}(f32) (u64) {call}();{rest}",
+      "drop_unused": [
+        "now",
+        "h",
+        "l",
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), [su]32 \\*, (?P<k>\\w+)\\);\\s*(?P<l>@IDENT@) = M2C_FIELD\\((?P=p), [su]32 \\*, (?P<k4>\\w+)\\);\\s*if \\(\\s*\\w+\\(\\s*(?:\\(s32\\) ?)?(?P=h), (?P=l), 0, 0U?\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@) = (?P<pre>\\w+ / |)(?P<conv>@IDENT@)\\((?P=h), (?P=l)\\);(?P<rest>[^{}]*?)\\s*\\}\\s*else\\s*\\{\\s*(?:(?P<t>@IDENT@) = (?P=h) << 0x1F;\\s*)?(?P=r) = (?P=pre)\\(?2\\.0f \\* (?P=conv)\\(\\(\\s*(?P=h) & 0\\s*\\) \\| \\(\\s*(?:\\(u32\\) ?)?(?P=h) >> 1\\s*\\), \\(\\s*(?P=l) & 1\\s*\\) \\| \\(\\s*\\(\\s*(?P=l) >> 1\\s*\\) \\| (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\))\\s*\\)(?:, (?:(?P=t)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\)))?\\)\\)?;(?P=rest)\\s*\\}",
+      "replace": "{lead}{r} = {pre}(f32) M2C_FIELD({p}, u64 *, {k});{rest}",
+      "drop_unused": [
+        "h",
+        "l",
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<now>@IDENT@) = (?P<fix>@IDENT@)\\((?P<x>@IDENT@|@PARENS@)\\);\\s*(?P<lo>@IDENT@) = \\(u32\\) (?P=now);\\s*(?P<q>@IDENT@) = (?P<div>@IDENT@)\\(\\((?P=now) << (?P<n>\\w+)\\) \\| \\((?P=lo) >> \\w+\\), (?P=lo) << (?P=n), 0, (?P<K>\\w+)\\);",
+      "replace": "{lead}{q} = ((u64) {x} << {n}) / {K};",
+      "drop_unused": [
+        "now",
+        "lo"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@) = \\(u32\\) (?:\\(u64\\) )?(?P<q>@IDENT@);\\s*(?P<a>@IDENT@) = (?P<h>@IDENT@);\\s*if \\(\\s*\\w+\\(\\s*(?:\\(s32\\) ?)?(?P=h), (?P=l), 0, 0U?\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*goto (?P<L1>\\w+);\\s*\\}\\s*(?P<z>@IDENT@) = (?P=h) & 0;\\s*goto (?P<L2>\\w+);",
+      "replace": "{lead}{a} = {h};\n{lead}goto {L1};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@) = \\(u32\\) (?:\\(u64\\) )?(?P<q>@IDENT@);\\s*(?P<a>@IDENT@) = (?P<h>@IDENT@);\\s*if \\(\\s*\\w+\\(\\s*(?:\\(s32\\) ?)?(?P=h), (?P=l), 0, 0U?\\)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<L1>\\w+:)?\\s*(?P<to>[^;={}]+) = (?P<conv>@IDENT@)\\(\\(s32\\) (?P=a), (?P=l)\\);\\s*\\}\\s*else\\s*\\{\\s*(?P<z>@IDENT@) = (?P=h) & 0;\\s*(?:\\w+:)?\\s*(?P=to) = 2\\.0f \\* (?P=conv)\\((?P=z) \\| \\(\\(u32\\) (?P=h) >> 1\\), \\(\\s*(?P=l) & 1\\s*\\) \\| \\(\\s*\\(\\s*(?P=l) >> 1\\s*\\) \\| (?:(?!)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\))\\s*\\)(?:, (?:(?!)|\\(\\s*\\(s32\\) ?\\(\\s*(?P=h) << 0x1F\\s*\\)\\s*\\)|\\(\\s*(?P=h) << 0x1F\\s*\\)))?\\);\\s*\\}",
+      "replace": "{lead}{a} = {h};\n{L1}\n{lead}{to} = (f32) (u64) {a};",
+      "drop_unused": [
+        "l",
+        "z"
+      ]
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int) @SAME:call@\\([^();]*\\);",
+      "replace": "{lead}u64 {same:call}();"
+    }
+  ],
+  "children": {
+    "all": "split_words_u64_to_float"
+  }
+}
