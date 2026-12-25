@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_projection_stages_named_members",
+  "description": "m2c's draft of a point projected through a 4x4 float matrix, the shared denominator first and the quotients folded, `w = (x * M2C_FIELD(m, f32 *, 0xC)) + ..; a = ((x * M2C_FIELD(m, f32 *, 0)) + ..) / w; b = (..) / w; if (.. || (((..) / w) > 1.0f))`, written as the four row sums in the target's order, then the three divisions, then the test, with the matrix read through a record of sixteen named floats and the first product's coordinate cast to its own type, `a = ((f32) x * p->xx) + (y * p->yx) + (z * p->zx) + p->wx;`. IDO's cfe evaluates the last subscripted (or M2C_FIELD) load of an expression first, so `m[12]` goes ahead of the products and every float register after it is the other one; a named member keeps the written order, except that the first product takes the member before a plain local, which the cast stops. The stage locals are declared right below the point's third coordinate, where the target keeps them. Taken only where the target adds the 0x30 word last, as the right operand. The same values. Cases, both from an N64 flight game's m2c drafts: a 401-instruction target marker (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 9631 -> 5850 as its first step and 0 after eight more library steps; its 107-instruction neighbour (ido-7.1-ncc, same flags), 2578 -> 0 alone.",
+  "families": [
+    "m2c_ido_projection_stages_named_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<in>[ \\t]*)(?P<w>@IDENT@) = \\((?P<x>@IDENT@) \\* M2C_FIELD\\((?P<m>@IDENT@), f32 \\*, 0xC\\)\\) \\+ \\((?P<y>@IDENT@) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x1C\\)\\) \\+ \\((?P<z>@IDENT@) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x2C\\)\\) \\+ M2C_FIELD\\((?P=m), f32 \\*, 0x3C\\);\\n[ \\t]*(?P<cx>@IDENT@) = \\(\\((?P=x) \\* M2C_FIELD\\((?P=m), f32 \\*, 0\\)\\) \\+ \\((?P=y) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x10\\)\\) \\+ \\((?P=z) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x20\\)\\) \\+ M2C_FIELD\\((?P=m), f32 \\*, 0x30\\)\\) / (?P=w);\\n[ \\t]*(?P<cy>@IDENT@) = \\(\\((?P=x) \\* M2C_FIELD\\((?P=m), f32 \\*, (?:0x)?4\\)\\) \\+ \\((?P=y) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x14\\)\\) \\+ \\((?P=z) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x24\\)\\) \\+ M2C_FIELD\\((?P=m), f32 \\*, 0x34\\)\\) / (?P=w);\\n(?P<test>[ \\t]*if \\([^\\n]*?)\\(\\(\\((?P=x) \\* M2C_FIELD\\((?P=m), f32 \\*, (?:0x)?8\\)\\) \\+ \\((?P=y) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x18\\)\\) \\+ \\((?P=z) \\* M2C_FIELD\\((?P=m), f32 \\*, 0x28\\)\\) \\+ M2C_FIELD\\((?P=m), f32 \\*, 0x38\\)\\) / (?P=w)\\)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$\\w+), 0x30\\(\\$\\w+\\)\\nadd\\.s \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{w}"
+          }
+        }
+      ],
+      "replace": "{in}{cx} = ((f32) {x} * ((M2cMatrixRows *) {m})->xx) + ({y} * ((M2cMatrixRows *) {m})->yx) + ({z} * ((M2cMatrixRows *) {m})->zx) + ((M2cMatrixRows *) {m})->wx;\n{in}{cy} = ((f32) {x} * ((M2cMatrixRows *) {m})->xy) + ({y} * ((M2cMatrixRows *) {m})->yy) + ({z} * ((M2cMatrixRows *) {m})->zy) + ((M2cMatrixRows *) {m})->wy;\n{in}{cx}_z = ((f32) {x} * ((M2cMatrixRows *) {m})->xz) + ({y} * ((M2cMatrixRows *) {m})->yz) + ({z} * ((M2cMatrixRows *) {m})->zz) + ((M2cMatrixRows *) {m})->wz;\n{in}{w} = ((f32) {x} * ((M2cMatrixRows *) {m})->xw) + ({y} * ((M2cMatrixRows *) {m})->yw) + ({z} * ((M2cMatrixRows *) {m})->zw) + ((M2cMatrixRows *) {m})->ww;\n{in}{cx} = {cx} / {w};\n{in}{cy} = {cy} / {w};\n{in}{cx}_z = {cx}_z / {w};\n{test}{cx}_z"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)f32 @SAME:z@;[ \\t]*$",
+      "replace": "{dl}f32 {same:z};\n{dl}f32 {same:cx};\n{dl}f32 {same:cy};\n{dl}f32 {same:cx}_z;\n{dl}f32 {same:w};"
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:cx@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:cy@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:w@;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bM2cMatrixRows;",
+    "text": "typedef struct { f32 xx, xy, xz, xw, yx, yy, yz, yw, zx, zy, zz, zw, wx, wy, wz, ww; } M2cMatrixRows;\n"
+  },
+  "children": {
+    "all": "m2c_ido_projection_stages_named_members",
+    "require_all_sites": true
+  }
+}
