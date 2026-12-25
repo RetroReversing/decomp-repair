@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_empty_then_arm_returns",
+  "description": "m2c's empty arm before the function's last return, `if (c) { } else { BODY } return R;`, where the target branches to BODY and falls into a jump to the end with the result in its slot (`beqz $t, L; ..; b END; addiu $v0, $zero, 1; L: ..`): the arm was a return, `if (c) { return R; } BODY return R;`. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 1325 -> 715.",
+  "families": [
+    "m2c_empty_then_arm_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "b"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*\\} else \\{\\n(?P<b>@BODY@)\\}\\n(?P<r>[ \\t]*return(?: [^;\\n]+)?;)(?=\\n\\})",
+      "where": [
+        {
+          "asm_matches": "^beqz \\$\\w+, (?P<e>\\.\\w+)\\n[^\\n]+\\nb (?P<j>\\.\\w+)\\n[^\\n]+\\n(?P=e):"
+        }
+      ],
+      "replace": "{l}if ({c}) {\n{l}    {r:strip}\n{l}}\n{b}{r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_empty_then_arm_returns"
+  }
+}

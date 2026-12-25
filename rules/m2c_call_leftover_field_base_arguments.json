@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_call_leftover_field_base_arguments",
+  "description": "m2c passes `&X, &Y` as the third and fourth arguments of a call when `$a2` and `$a3` still hold the bases of field reads made before it (`addiu $a2, $a2, %lo(X)`, later `lbu $t, 0x49($a2)`, then the `jal` with nothing set in either): they are not arguments. Dropped from the call and from the prototype m2c wrote for it. m2c_config_call_leftover_address_arguments is the constructor and config form. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 81723 -> 80408 (a debug print).",
+  "families": [
+    "m2c_call_leftover_field_base_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^,;()\\n]+, [^,;()\\n]+), &(?P<x>@IDENT@), &(?P<y>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a2, \\$a2, %lo\\({x}\\)\\n(?:(?!jal|[a-z] \\$a2,)[^\\0])*?^(?:l[bhw]u?|s[bhw]) \\$\\w+, 0x\\w+\\(\\$a2\\)\\n(?:(?!jal|[a-z] \\$a2,)[^\\0])*?^jal {f}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a3, \\$a3, %lo\\({y}\\)\\n(?:(?!jal|[a-z] \\$a3,)[^\\0])*?^(?:l[bhw]u?|s[bhw]) \\$\\w+, 0x\\w+\\(\\$a3\\)\\n(?:(?!jal|[a-z] \\$a3,)[^\\0])*?^jal {f}$"
+        }
+      ],
+      "replace": "{l}{f}({a});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<t>[^,()\\n]+, [^,()\\n]+), [^()\\n]+\\);",
+      "replace": "{h}{same:f}({t});"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_leftover_field_base_arguments"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_copied_field_read_from_destination",
+  "description": "A field copied to another and then used several times, the first use drafted from the source of the copy and the next from its destination, `F(p, 0x54) = F(p, 4); x = F(p, 4) >> 0x18; y = F(p, 0x54) >> 0x10;`: uopt forwarded the stored value into the first use, which in the source read the destination like the others. Case: a 613-instruction N64 save-record packer (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft: 3695 -> 1325.",
+  "families": [
+    "m2c_copied_field_read_from_destination"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>M2C_FIELD\\(&?@IDENT@, (?P<t>[su](?:8|16|32)) \\*, (?:0x)?[0-9A-F]+\\)) = (?P<c>\\((?P=t)\\) )?(?P<s>M2C_FIELD\\(&?@IDENT@, (?P=t) \\*, (?:0x)?[0-9A-F]+\\));\\n(?P<m>[^=;{}\\n]+ = [^;{}\\n]*?)(?P=s)(?P<e>[^;{}\\n]*;)(?=\\n[^=;{}\\n]+ = [^;{}\\n]*(?P=d))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{d} = {c}{s};\n{m}{d}{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_copied_field_read_from_destination"
+  }
+}
