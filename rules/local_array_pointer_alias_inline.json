@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "local_array_pointer_alias_inline",
-  "description": "A pointer local that only names a local array, `f32 *p; ... p = a;` with `f32 a[3];`, set once and then handed to calls: the array written at each use and the pointer gone (`f(p, b, k)` becomes `f(a, b, k)`). m2c writes such a local for an array address the target keeps in a call-saved register across a loop; the compiler hoists the array's address there by itself, and the extra local changes which register each address takes. No child while the pointer is assigned anywhere else. Case: three such locals above an N64 routine's loop, 147 instructions (KMC GCC 2.7.2 -O2 -g): 992 -> 925.",
+  "description": "A pointer local that only names a local array, `f32 *p; ... p = a;` with `f32 a[3];`, set once and then handed to calls: the array written at each use and the pointer gone (`f(p, b, k)` becomes `f(a, b, k)`). m2c writes such a local for an array address the target keeps in a call-saved register across a loop; the compiler hoists the array's address there by itself, and the extra local changes which register each address takes. No child while the pointer is assigned anywhere else. Case: three such locals above an N64 routine's loop, 175 instructions (KMC GCC 2.7.2 -O2 -g): 992 -> 925.",
   "families": [
     "local_array_pointer_alias_inline"
   ],
