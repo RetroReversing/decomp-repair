@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "signed_cast_of_byte_global_step_as_view",
+  "description": "A switch on an unsigned byte global stepped in place and read signed, `switch ((s8)G--)`, written on a signed view of it, `switch ((*(s8 *)&G)--)`: the step is then an `addiu -1` and not `addiu 0xFF`, while the global's own type still stores `0xFF` as `0xFF` (an `s8` global stores -1). SN GCC 2.8.1, a selection's two wrap-around loops: 900 -> 0.",
+  "families": [
+    "signed_cast_of_byte_global_step_as_view"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bswitch \\(\\((?P<t>s8|signed char)\\)\\(?(?P<g>@IDENT@)(?P<op>--|\\+\\+)\\)?\\)",
+      "replace": "switch ((*({t} *)&{g}){op})"
+    }
+  ],
+  "children": {
+    "all": "signed_cast_of_byte_global_step_as_view"
+  }
+}

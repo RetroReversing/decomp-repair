@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "constant_minuend_member_loaded_first",
+  "description": "An integer local set to a constant less a member, `a = 0xFF - p->alpha;`, written as the load and then the subtraction on the same local, `a = p->alpha; a = 0xFF - a;`: the load and the difference are then one pseudo, and SN GCC 2.8.1 schedules the `li`, the `lbu` and the `subu` before the packet that follows (a fade rectangle's display list: 615 -> 0; one statement before the packet, after it or inline in it all differ).",
+  "families": [
+    "constant_minuend_member_loaded_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*) - (?P<m>@IDENT@(?:->|\\.)@IDENT@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {m};\n{lead}{v} = {k} - {v};"
+    }
+  ],
+  "children": {
+    "all": "constant_minuend_member_loaded_first"
+  }
+}
