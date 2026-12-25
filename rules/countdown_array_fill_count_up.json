@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "id": "countdown_array_fill_count_up",
-  "description": "A one-statement fill over a countdown, `for (v = K; v >= 0; v--) { A[v] = c; }` (also `p->e[i].b[v]`), written counting up, `for (v = 0; v <= K; v++)`. When the body uses the counter as the index, old_agbcc reverses the counting-up loop into a pointer stepped down and sets the counter's start after the other loop set-up, where the hand-written countdown sets it first. countdown_loop_count_up covers a counter the body does not use. Case: a GBA routine clearing a 14x3 table of records (old_agbcc -mthumb-interwork -O2), 60 -> 0. The counter's final value changes, so the rule fires only when nothing but this loop and its declaration names it; the counter is signed (`v >= 0` never ends on an unsigned one).",
+  "description": "A one-statement fill over a countdown, `for (v = K; v >= 0; v--) { A[v] = c; }` (also `p->e[i].b[v]`), written counting up, `for (v = 0; v <= K; v++)`. When the body uses the counter as the index, old_agbcc reverses the counting-up loop into a pointer stepped down and sets the counter's start after the other loop set-up, where the hand-written countdown sets it first. countdown_loop_count_up covers a counter the body does not use. Case: a GBA routine clearing a 14x3 table of records (old_agbcc -mthumb-interwork -O2), 60 -> 0. GCC 2.7.2 does the same: its check_dbra_loop reverses the counting-up fill and sets the counter after the hoisted constant (KMC, 390 -> 60 on a record unlinker). The counter's final value changes, so the rule fires only when nothing but this loop and its declaration names it, or when it is set again before it is read; the counter is signed (`v >= 0` never ends on an unsigned one).",
   "families": [
     "countdown_array_fill_count_up",
     "countdown_array_fill_count_up_one"
   ],
   "archs": [
-    "arm"
+    "arm",
+    "mips"
   ],
   "order": 98,
   "sites": [
@@ -69,6 +70,64 @@
               "v"
             ]
           }
+        }
+      ],
+      "replace": "for ({v} = 0; {v} <= {k}; {v}++)\n{lhs}[{v}] = {val};"
+    },
+    {
+      "match": "\\bfor[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*(?P=v)[ \\t]*>=[ \\t]*0[ \\t]*;[ \\t]*(?:(?P=v)[ \\t]*--|--[ \\t]*(?P=v)|(?P=v)[ \\t]*-=[ \\t]*1)[ \\t]*\\)\\s*\\{\\s*(?P<lhs>[^;{}=]+?)\\[[ \\t]*(?P=v)[ \\t]*\\][ \\t]*=[ \\t]*(?P<val>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*|@IDENT@)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|long|s16|short|s8|signed[ \\w]*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "val",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "for ({v} = 0; {v} <= {k}; {v}++) {\n{lhs}[{v}] = {val};\n}"
+    },
+    {
+      "match": "\\bfor[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*(?P=v)[ \\t]*>=[ \\t]*0[ \\t]*;[ \\t]*(?:(?P=v)[ \\t]*--|--[ \\t]*(?P=v)|(?P=v)[ \\t]*-=[ \\t]*1)[ \\t]*\\)\\s*(?P<lhs>[^;{}=\\s][^;{}=]*?)\\[[ \\t]*(?P=v)[ \\t]*\\][ \\t]*=[ \\t]*(?P<val>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*|@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|long|s16|short|s8|signed[ \\w]*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "val",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
         }
       ],
       "replace": "for ({v} = 0; {v} <= {k}; {v}++)\n{lhs}[{v}] = {val};"
