@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "thumb_rom_table_const",
+  "description": "A GBA cartridge table the target loads the address of, declared const (`extern s16 D_08034A04[];` -> `extern const s16 D_08034A04[];`, record tables too). agbcc's cse forgets a plain table's entry at the next store through a pointer or into a global, so a second read of the same entry is loaded again; a read from a const object (RTX_UNCHANGING_P, set by the declaration) is kept across stores, and the target loads the entry once. Only a table named after a cartridge address (D_08...... or D_09......), which no store can change, is taken, and only when the target's literal pool holds that address; an array of pointers, a scalar, a table already const or volatile and one the function writes to are left alone. One child with every such table const, and one per table, since a table can be plain in the original. agbcc -mthumb-interwork -O2, two functions of a GBA action game.",
+  "families": ["thumb_rom_table_const", "thumb_rom_table_const_one"],
+  "archs": ["arm"],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>(?!const\\b|volatile\\b)(?:(?:unsigned|signed|struct)[ \\t]+)?(?!const\\b|volatile\\b)@IDENT@)(?P<rest>[ \\t]+(?P<g>D_(?P<addr>0[89][0-9A-F]{6}))[ \\t]*\\[[0-9A-Fa-fxX]{0,10}\\](?:\\[[0-9A-Fa-fxX]{1,10}\\])?[ \\t]*;)",
+      "where": [{"never_written_through": "g"}, {"asm_matches": "^\\s*ldr r\\d, \\S+ @ =0x{addr}$"}],
+      "replace": "{lead}const {type}{rest}"
+    }
+  ],
+  "children": {"all": "thumb_rom_table_const", "each": {"family": "thumb_rom_table_const_one", "when_sites_over": 1, "max": 8}}
+}
