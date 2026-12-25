@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_unnamed_temps_frame_fold",
+  "description": "The temporaries m2c names that the source did not have, taken out in one child so that the frame shrinks by all of them: an address of a record's part read only as call arguments (`t = arg0 + 0x365C; if (f(t) != 0) { g(t); }`), a member compared in one if / else-if chain (`t = M2C_FIELD(..); if ((t == 5) || (t == 9)) .. else if (t != 13)`), a member copied through a temporary into its stack home (`t = M; sp50 = t; if (t >= 0) { f(t`), a condition held as 1 or 0 for the next test (`if (c) { v = 1; } else { v = 0; } if (v != 0)` as `if ((c) ? 1 : 0)`) and a loop's cursor set from its counter at the top of each pass; declarations nothing names go with them. IDO -O2 generates the same instructions either way but gives every declared scalar a frame home, so only stack rows are left and each temporary alone scores the same: a greedy search never starts. ido_sp_declaration_order then puts the remaining locals in the target's order. Runs after m2c_shared_counter_cursor_loops_for and m2c_virtual_call_object_member_reread. Case: a 348-instruction N64 HUD drawer (IDO 7.1 -O2 -mips2 -G 0), frame 0x98 for 0x58: 10 -> 4, then ido_sp_declaration_order 0 (from m2c's draft 22717 -> 660 -> 10 -> 4 -> 0).",
+  "families": [
+    "m2c_ido_unnamed_temps_frame_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?:(?<=\\()|(?<=, )|(?<=\\) ))(?P<t>temp_\\w+)(?=[,)])",
+      "nearest": "^[ \\t]*{t} = (?P<e>\\w+ \\+ (?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{t} = \\w+ \\+ (?:0x[0-9A-Fa-f]+|\\d+);"
+          }
+        }
+      ],
+      "replace": "({e})"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = @PARAM0@ \\+ (?:0x[0-9A-Fa-f]+|\\d+);\\n(?=[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*\\b(?P=t)\\b(?![,)]))",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?:(?<=if \\(\\()|(?<=\\|\\| \\()|(?<=else if \\())(?P<t>temp_\\w+)(?= [!=]= \\w+\\))",
+      "nearest": "^[ \\t]*{t} = (?P<e>M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "replace": "{e}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\);\\n(?=[ \\t]*if \\(\\((?P=t) [!=]= )(?![\\s\\S]*(?<!if \\(\\()(?<!\\|\\| \\()(?<!else if \\()\\b(?P=t)\\b)",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n(?P<m0>[ \\t]*if \\()(?P=t)(?P<m1> [<>=!]=? \\w+\\)\\s*\\{\\s*\\w+\\()(?P=t)\\b(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{l}{s} = {e};\n{m0}{s}{m1}{s}",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<v>var_\\w+) = 1;\\s*\\}\\s*else\\s*\\{\\s*(?P=v) = 0;\\s*\\}\\s*if \\((?P=v) != 0\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{l}if (({c}) ? 1 : 0)",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<=M2C_FIELD\\()(?P<p>@IDENT@)(?=, )",
+      "nearest": "^[ \\t]*{p} = (?P<e>@IDENT@ \\+ \\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\));",
+      "replace": "{e}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = @IDENT@ \\+ \\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\);\\n(?=[\\s\\S]*M2C_FIELD\\((?P=p), )(?![\\s\\S]*(?<!M2C_FIELD\\()\\b(?P=p)\\b(?! = @IDENT@ \\+ \\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)))",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]*\\**(?P<v>(?:unset|temp|var)_\\w+);[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_unnamed_temps_frame_fold"
+  }
+}
