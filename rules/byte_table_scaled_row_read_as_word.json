@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "byte_table_scaled_row_read_as_word",
+  "description": "A draft's read of a byte table at a row scaled by 8 or 4, `T[(id >> 10) * 8] + n` with `extern u8 T[];`, where the target scales the row the same way and loads a word (`sll r, x, 3; lui; addu b, b, r; lw v, %lo(T)(b)`): the table is rows of words (a pointer and a count, say) that the draft's extern typed as bytes, so it loaded one byte (`lbu`). Written as the word at that row, `(*(s32 *) &T[(id >> 10) * 8])`, the declaration left alone; the record (`T[id >> 10].items`) is the form to keep once it matches. Case: a 509-instruction N64 menu screen that looks an item up by bank and index (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), two reads in one child.",
+  "families": [
+    "byte_table_row_word",
+    "byte_table_row_word_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<!&)(?<!& )\\b(?P<tab>@IDENT@)\\[\\s*\\(?\\s*(?P<row>@PARENS@|@IDENT@)\\s*\\*\\s*(?P<k>8|0x8)\\s*\\)?\\s*\\]",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tab",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 3\\n(?:lui .*\\n)?addu (?P<b>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\nlw \\$\\w+, [^\\n(]*(?:\\([^\\n()]*\\))?\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "(*(s32 *) &{tab}[{row} * {k}])"
+    },
+    {
+      "match": "(?<!&)(?<!& )\\b(?P<tab>@IDENT@)\\[\\s*\\(?\\s*(?P<row>@PARENS@|@IDENT@)\\s*\\*\\s*(?P<k>4|0x4)\\s*\\)?\\s*\\]",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tab",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, 2\\n(?:lui .*\\n)?addu (?P<b>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\nlw \\$\\w+, [^\\n(]*(?:\\([^\\n()]*\\))?\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "(*(s32 *) &{tab}[{row} * {k}])"
+    }
+  ],
+  "children": {
+    "all": "byte_table_row_word",
+    "each": {
+      "family": "byte_table_row_word_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
