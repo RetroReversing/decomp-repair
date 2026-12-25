@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "forever_loop_breaks_as_goto_past_loop",
+  "description": "A `for (;;)` or `while (1)` loop left by two or more `break`s, with each one written `goto loop_end;` to a label right after the loop. GCC's expand_end_loop (stmt.c) looks for a jump to the loop's own end label near the top and moves the code before it to the bottom; a jump to another label leaves the blocks in source order. Taken only for a loop with no loop or switch inside, so every `break` is its own. A GBA link-transfer function of 310 instructions: 3945 -> 0 (GCC 3.0 -O2).",
+  "families": [
+    "forever_loop_breaks_as_goto_past_loop"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)|while[ \\t]*\\([ \\t]*1[ \\t]*\\))(?P<sp>\\s*)\\{(?P<body>@BODY@)\\}(?=\\s*[^\\s}])",
+      "where": [
+        {
+          "body_through": {
+            "has": "(?:\\bfor[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)|\\bwhile[ \\t]*\\([ \\t]*1[ \\t]*\\))(?:(?!\\b(?:switch|for|while|do)\\b)[\\s\\S])*?\\bbreak[ \\t]*;(?:(?!\\b(?:switch|for|while|do)\\b)[\\s\\S])*?\\bbreak[ \\t]*;(?:(?!\\b(?:switch|for|while|do)\\b)[\\s\\S])*?\\}\\Z"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bfor[ \\t]*\\([ \\t]*;|\\bwhile[ \\t]*\\([ \\t]*1\\b|\\bloop_end\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\bbreak[ \\t]*;",
+          "replace": "goto loop_end;"
+        }
+      ],
+      "replace": "{lead}{head}{sp}{{body}}\nloop_end:"
+    }
+  ],
+  "children": {
+    "all": "forever_loop_breaks_as_goto_past_loop"
+  }
+}
