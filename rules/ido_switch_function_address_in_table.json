@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ido_switch_function_address_in_table",
+  "description": "A function with a jump-table switch whose own address stands in a data table of the same file (a C++ virtual table, a callback list): `static void *__table_f[] = { (void *) f };` before the definition. IDO's as1 gives a switch's `jr` an edge to every label of the function whose address was taken, its entry label too. With the table the entry is one of those targets, so the whole body reads as a loop (as1's cross-block pass then tries 100 instructions instead of about 11) and $a0 is live at the `jr`. Signs: an unsigned conversion's `lui $at, 0x4F00` hoisted over the branch (`beql; mfc1`) in straight-line code where ours has `beqz; lui`, and a default arm's `lui $a0` left in its arm where ours moves it into the switch's dispatch. The game's data says whether such a table is real: look for the function's address in it. Case: a 367-instruction N64 stage set-up method (ido-5.3 -O2 -mips2 -G 0 -non_shared), the last step, 1450 -> 0.",
+  "families": [
+    "ido_switch_function_address_in_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bswitch(?= *\\()",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\(jtbl_\\w+\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "switch"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^glabel (?P<fn>\\w+)$"
+        }
+      ],
+      "replace": "{type}{asm:fn}();\nstatic void *__table_{asm:fn}[] = { (void *) {asm:fn} };\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "ido_switch_function_address_in_table"
+  }
+}
