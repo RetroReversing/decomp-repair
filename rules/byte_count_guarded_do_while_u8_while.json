@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "byte_count_guarded_do_while_u8_while",
+  "description": "m2c's counted loop over a byte count it read twice: the count masked into two locals, one for the guard and one for the loop's test (`i = 0; ..; a = v & 0xFF; b = v & 0xFF; ..; if (b > 0) { p = BASE; do { *p = ..; i += 1; p += 2; } while (i < a); }`), written with the count as one `u8` local and the loop as the `while` it came from: `{ u8 a_count = v; ..; p = BASE; while (i < a_count) { .. } }`. The same program: the counter is 0 at the guard, so `b > 0` is the loop's own first test. The two masks are the compiler's two reads of one `unsigned char` variable (the guard and the rotated test), which a `u8` local gives back; as `s32` locals each is a masked copy with a register of its own. Taken when the counter is set to 0 earlier in the same straight run of statements and nothing between mentions it, and both mask locals are gone afterwards. Case: a 696-instruction script loader of an N64 game, IDO 5.3 -O2: 3968 -> 3573 from this step alone.",
+  "families": [
+    "byte_count_guarded_do_while_u8_while"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;(?P<pre>[^{}:]*?)\\n(?P<lead2>[ \\t]*)(?P<a>@IDENT@) = (?P<v>@IDENT@) & 0xFF;\\n[ \\t]*(?P<b>@IDENT@) = (?P=v) & 0xFF;(?P<mid>[^{}:]*?)\\n[ \\t]*if[ \\t]*\\((?P=b) > 0\\)[ \\t]*\\{(?P<set>[^{}:]*?)\\n[ \\t]*do[ \\t]*\\{(?P<body>@BODY@)\\}[ \\t]*while[ \\t]*\\((?P=i) < (?P=a)\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "set",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "i",
+              "v"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "b"
+      ],
+      "drop_unused": [
+        "a",
+        "b"
+      ],
+      "replace": "{lead}{i} = 0;{pre}\n{lead2}{\n{lead2}u8 {a}_count = {v};{mid}{set}\n{lead2}while ({i} < {a}_count) {{body}}\n{lead2}}"
+    }
+  ],
+  "children": {
+    "all": "byte_count_guarded_do_while_u8_while"
+  }
+}
