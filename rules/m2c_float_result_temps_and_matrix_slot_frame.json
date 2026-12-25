@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_float_result_temps_and_matrix_slot_frame",
+  "description": "The locals m2c names in a large `switch` that the source did not have, taken out in one child with the matrix they push out of place, for a frame with every other instruction right: a call's float result stored after another store (`t = (f32) now(0); p->arg = (void *) (c + 4); p->start = t;` is `p->start = (f32) now(0); p->arg = ..;`), stored twice (`p->b = p->a = (f32) now(0);`, a zero store between them after it), a spill name never read (`sp3C = t;`), and a vtable read once for a call and its `this` offset. The matrix m2c knows only by address (`M2C_UNK sp6C;`) is `f32 sp6C[16]`, declared below the first three scalars that stay: its slot is 0x4C under the frame's top, so three words stand above it. IDO -O2 gives every declared scalar a frame word in declaration order, whether or not it lives in a register, so each edit alone only moves the same stack rows (3 -> 5) and the last one gives the match. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 3 -> 0 as the last step.",
+  "families": [
+    "m2c_float_result_temps_and_matrix_slot_frame"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>(?:\\(f32\\) )?@IDENT@\\(\\w*\\));[ \\t]*\\n(?P<a>[ \\t]*(?:M2C_FIELD\\([^;{}\\n]*?\\)|\\(\\(\\w+ \\*\\) @IDENT@\\)->@IDENT@|@IDENT@->@IDENT@) = \\(void \\*\\) \\(@IDENT@ \\+ \\w+\\);[ \\t]*\\n)[ \\t]*(?P<b>(?:M2C_FIELD\\([^;{}\\n]*?\\)|\\(\\(\\w+ \\*\\) @IDENT@\\)->@IDENT@|@IDENT@->@IDENT@)) = (?P=t);",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{b} = {g};\n{a}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t2>temp_\\w+) = (?P<g>(?:\\(f32\\) )?@IDENT@\\(\\w*\\));[ \\t]*\\n(?P<z>(?:[ \\t]*(?:M2C_FIELD\\([^;{}\\n]*?\\)|\\(\\(\\w+ \\*\\) @IDENT@\\)->@IDENT@|@IDENT@->@IDENT@) = 0;[ \\t]*\\n)?)[ \\t]*(?P<a>(?:M2C_FIELD\\([^;{}\\n]*?\\)|\\(\\(\\w+ \\*\\) @IDENT@\\)->@IDENT@|@IDENT@->@IDENT@)) = (?P=t2);[ \\t]*\\n[ \\t]*(?P<b>(?:M2C_FIELD\\([^;{}\\n]*?\\)|\\(\\(\\w+ \\*\\) @IDENT@\\)->@IDENT@|@IDENT@->@IDENT@)) = (?P=t2);[ \\t]*\\n",
+      "drop_unused": [
+        "t2"
+      ],
+      "replace": "{l}{b} = {a} = {g};\n{z}"
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp\\w+) = temp_\\w+;[ \\t]*\\n",
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<v>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, \\w+\\));[ \\t]*\\n(?P<l>[ \\t]*)M2C_FIELD\\((?P=v), (?P<fn>M2C_UNK \\(\\*\\*\\)\\([^()\\n]*\\), \\w+\\))\\(M2C_FIELD\\((?P=v), s16 \\*, (?P<k>\\w+)\\)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}M2C_FIELD({e}, {fn}(M2C_FIELD({e}, s16 *, {k})"
+    },
+    {
+      "match": "^ {4}M2C_UNK (?P<m>sp\\w+);\\n(?P<t>(?: {4}(?:void \\*|s32 )sp\\w+;\\n)?(?: {4}f32 temp_\\w+;\\n)?(?: {4}f32 temp_\\w+;\\n)?(?: {4}f32 temp_\\w+;\\n)?(?: {4}f32 temp_\\w+;\\n)?(?: {4}f32 temp_\\w+;\\n)?(?: {4}f32 temp_\\w+;\\n)?)(?P<three> {4}(?:s32 |u32 |s16 |s8 |u8 |void \\*)\\w+;\\n {4}(?:s32 |u32 |s16 |s8 |u8 |void \\*)\\w+;\\n {4}(?:s32 |u32 |s16 |s8 |u8 |void \\*)\\w+;\\n)",
+      "replace": "{t}{three}    f32 {m}[16];\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_result_temps_and_matrix_slot_frame",
+    "require_all_sites": true
+  }
+}

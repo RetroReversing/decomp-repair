@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_selector_reread_in_default",
+  "description": "m2c's local for a record's byte that a `switch` tests and its `default` arm reports, `t = M2C_FIELD(p, u8 *, 0); g = G; switch (t) { .. default: log(&D, t, t); }`: the byte is read in the `switch` and again in the call, with no local, and the second copy of the argument (the register the first came from) goes. IDO -O2 shares the read by itself (`lbu $a2; sltiu; .. or $a1, $a2, $zero`), and the local's frame word and its register round disappear. m2c_switch_byte_field_local_inline takes a local only the `switch` reads. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 2275 -> 2085.",
+  "families": [
+    "m2c_switch_selector_reread_in_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ = @IDENT@;[ \\t]*\\n)?)(?P<sw>[ \\t]*switch \\()(?P=t)\\)",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)\\n[^j]*?^sltiu [^\\n]+\\n[\\s\\S]*^or \\$a1, (?P=r), \\$zero$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{mid}{sw}M2C_FIELD({p}, u8 *, {k}))"
+    },
+    {
+      "match": "(?P<h>\\b@IDENT@\\([^;{}\\n]*?, )@SAME:t@, @SAME:t@\\);",
+      "replace": "{h}M2C_FIELD({same:p}, u8 *, {same:k}));"
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_selector_reread_in_default",
+    "require_all_sites": true
+  }
+}

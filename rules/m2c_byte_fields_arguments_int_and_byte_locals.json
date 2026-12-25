@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_fields_arguments_int_and_byte_locals",
+  "description": "A call that passes three byte fields and m2c's halfword cast on one of them, `f(a, M2C_FIELD(q, u8 *, 0x60), (s16) M2C_FIELD(p, u8 *, 0x1D), M2C_FIELD(p, u8 *, 0x1C), p + 4);`: the count is an `s32` local and the flag after it a `u8` local, both set before the call. IDO 5.3 then loads those two first and narrows the count to the parameter's halfword through a temporary (`lbu $v0; sll $a2, $v0, 16; sra $t9, $a2, 16; or $a2, $t9, $zero`), where the byte passed straight needs no narrowing at all. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 2695 -> 2275.",
+  "families": [
+    "m2c_byte_fields_arguments_int_and_byte_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{},\\n]+, M2C_FIELD\\(@IDENT@, u8 \\*, \\w+\\), )\\(s16\\) (?P<n>M2C_FIELD\\(@IDENT@, u8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)), (?P<m>M2C_FIELD\\(@IDENT@, u8 \\*, (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\))(?P<z>(?:, [^;{}\\n]+)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<v>\\$\\w+), (?:0x)?{k}\\(\\$\\w+\\)\\nlbu \\$a3, (?:0x)?{k2}\\(\\$\\w+\\)\\n[^j]*?^sll \\$\\w+, (?P=v), 16$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __count = {n};\n{lead}    u8 __flag = {m};\n{lead}    {f}({a}__count, __flag{z});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_fields_arguments_int_and_byte_locals"
+  }
+}

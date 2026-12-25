@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "prototype_int_parameter_float_zero_mfc1",
-  "description": "A caller's prototype that declares an integer parameter where the target passes the float 0.0f in `$a1` or `$a2` through the FPU (`mtc1 $zero, $fs0` ... `mfc1 $a1, $fs0`): `void *f(s32 *, s32, f32);` called `f(p, 0, one)` builds the zero as `addu $a1, $zero, $zero`, and `void *f(s32 *, f32, f32);` builds it from the saved float zero. The callee may itself be defined with integer parameters (an 8-byte pair initialiser was): the caller declared its own prototype. The call needs no change, as the literal 0 converts. gcc_prototype_float_zero_fpu_arguments takes only an unprototyped callee given `0, 0`, and float_argument_prototype does not follow the zero through mfc1. One N64 record reset (KMC GCC 2.7.2 -g, 36 instructions): 485 -> 180, then the library's do-while removal reaches 0. The third parameter is retyped whatever the second is (`(void *, s32, M2C_UNK, f32, f32)`: pointer, integer, then a float in $a2), and no other jump may come between the `mfc1` and the call, so a later callee is left alone. The second and fourth parameters are retyped together when the float zero goes to `$a1` and its copy to `$a3` (`(s32 *, s32, f32, s32)` called `f(p, 0, 0.5f, 0)`); one retype alone does not reach this. A 129-instruction N64 pool object setup (KMC GCC 2.7.2 -g): 505 -> 0. A 31-instruction N64 part drawer (KMC GCC 2.7.2 -g): 720 -> 60, then fence_strip reaches 0.",
+  "description": "A caller's prototype that declares an integer parameter where the target passes the float 0.0f in `$a1` or `$a2` through the FPU (`mtc1 $zero, $fs0` ... `mfc1 $a1, $fs0`): `void *f(s32 *, s32, f32);` called `f(p, 0, one)` builds the zero as `addu $a1, $zero, $zero`, and `void *f(s32 *, f32, f32);` builds it from the saved float zero. The callee may itself be defined with integer parameters (an 8-byte pair initialiser was): the caller declared its own prototype. The call needs no change, as the literal 0 converts. gcc_prototype_float_zero_fpu_arguments takes only an unprototyped callee given `0, 0`, and float_argument_prototype does not follow the zero through mfc1. One N64 record reset (KMC GCC 2.7.2 -g, 36 instructions): 485 -> 180, then the library's do-while removal reaches 0. The third parameter is retyped whatever the second is (`(void *, s32, M2C_UNK, f32, f32)`: pointer, integer, then a float in $a2), and no other jump may come between the `mfc1` and the call, so a later callee is left alone. The second and fourth parameters are retyped together when the float zero goes to `$a1` and its copy to `$a3` (`(s32 *, s32, f32, s32)` called `f(p, 0, 0.5f, 0)`); one retype alone does not reach this. A 129-instruction N64 pool object setup (KMC GCC 2.7.2 -g): 505 -> 0. A 31-instruction N64 part drawer (KMC GCC 2.7.2 -g): 720 -> 60, then fence_strip reaches 0. The second and third together when one float zero goes to both `$a1` and `$a2` (`(void *, s32, s32, u8)` called `f(p, 0, 0, 0)`): a 276-instruction N64 stage command interpreter (ido-5.3 -O2), 3690 -> 3185.",
   "families": [
     "prototype_int_parameter_float_zero_mfc1"
   ],
@@ -25,6 +25,16 @@
       "where": [
         {
           "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$[\\s\\S]*?^mfc1 \\$a1, \\$\\1$[^j]*?^addu \\$a3, \\$a1, \\$zero$[^j]*?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}f32{mid}f32{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*[^,;()\\n]+,[ \\t]*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<mid>[ \\t]*,[ \\t]*)(?:s32|int|u32|M2C_UNK|M2C_UNK32)(?P<tail>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(f\\w+)$[\\s\\S]*?^mfc1 \\$a1, \\$\\1$[^j]*?^mfc1 \\$a2, \\$\\1$[^j]*?^jal {fn}$"
         }
       ],
       "replace": "{head}f32{mid}f32{tail}"

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_field_read_as_target_width",
+  "description": "m2c gives a record field one type, so a command's payload it first saw as a halfword is read as `(f32) M2C_FIELD(p, s16 *, 4)`, `M2C_BITWISE(f32, M2C_FIELD(p, s16 *, 4))` or `(s32) M2C_FIELD(p, s16 *, 4)` where the target loads the whole word (`lwc1 $f12, 4($s1)`, `lw $a2, 4($s1)`): the field is a union, and each such read is written at the width the target loads, `M2C_FIELD(p, f32 *, 4)` and `M2C_FIELD(p, s32 *, 4)`. Taken only where the target has a load of that width at that offset; a halfword read it really has can be left by the child of one site. Case: a 276-instruction N64 stage command interpreter (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 11983 -> 8528.",
+  "families": [
+    "m2c_halfword_field_read_as_target_width",
+    "m2c_halfword_field_read_as_target_width_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_BITWISE\\(f32, M2C_FIELD\\((?P<p>@IDENT@), s16 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:lwc1 \\$f\\w+|lw \\$a\\d), (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, f32 *, {k})"
+    },
+    {
+      "match": "\\(f32\\) M2C_FIELD\\((?P<p>@IDENT@), s16 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$f\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, f32 *, {k})"
+    },
+    {
+      "match": "\\(s32\\) M2C_FIELD\\((?P<p>@IDENT@), s16 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, s32 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_field_read_as_target_width",
+    "each": {
+      "family": "m2c_halfword_field_read_as_target_width_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
