@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "table_address_after_bound_test",
+  "families": [
+    "table_address_after_bound_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "description": "An element address m2c takes in front of a search loop's bound test, `t = (u32)(u8 *)&T + (u32)i; if (!(i < N)) { break; }`, taken after it: the target only has the sum in the test's branch slot, where the scheduler put it. The same program: the loop leaves without reading `t`. In front, loop.c lifts the table's address ahead of the bound's load; after the test the bound is loaded first (`lbu` before `lui; addiu`).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*(?P<t>@IDENT@) = \\(u32\\)\\(u8 \\*\\)&@IDENT@ \\+ \\(u32\\)(?P<i>@IDENT@);[ \\t]*\\n)(?P<c>[ \\t]*if \\(!\\((?P=i) < [^;{}\\n]+\\)\\) \\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?=[^\\n]*\\b(?P=t)\\b)",
+      "replace": "{c}{l}"
+    }
+  ],
+  "children": {
+    "all": "table_address_after_bound_test"
+  }
+}

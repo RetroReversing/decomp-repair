@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "equal_arm_run_with_blocks_after_if",
+  "families": [
+    "equal_arm_run_with_blocks_after_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "description": "The run of statements both arms of an `if`/`else` end with, blocks included, written once after the `if`: `if (c) { A R } else { B R }` as `if (c) { A } else { B } R`. The same program. `common_arm_tail_hoist` moves one simple statement at a time and stops at a block (an inlined list append's `{ struct .. slots[6]; .. }`). Cross-jumping shares the code either way, but while there are two copies each has its own registers and stack slots, and the merged tail keeps the order one arm was scheduled in.",
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if (?P<c>@PARENS@) \\{[ \\t]*\\n(?P<a>(?P<n>[ \\t]+)(?=\\S)(?:(?!\\n(?P=i)\\})[\\s\\S])*?[;}][ \\t]*\\n)(?P<tail>(?P=n)@IDENT@(?:(?!\\n(?P=i)\\})[\\s\\S])*?;[ \\t]*\\n(?:(?!\\n(?P=i)\\})[\\s\\S])*?\\n)(?P=i)\\} else \\{[ \\t]*\\n(?P<b>@BODY@)(?P=tail)(?P=i)\\}[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "else"
+          }
+        }
+      ],
+      "replace": "{i}if {c} {\n{a}{i}} else {\n{b}{i}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "equal_arm_run_with_blocks_after_if"
+  }
+}
