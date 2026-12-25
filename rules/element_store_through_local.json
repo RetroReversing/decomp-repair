@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "element_store_through_local",
-  "description": "A flag stored through an element of a record's pointer table that the statements before it already read, `if (p->v[i] != NULL && f(p->v[i])) { p->v[i]->flag = 1; }`: the element goes into a local of its own type first, `e = p->v[i]; e->flag = 1;`, while the tests keep reading the table. IDO then loads the element into the result register (`lw $v0; sb $t, K($v0)`) and the loop's count into the next temporary, where the one-line store rotates both by one. Every such store of one table type shares the local. An N64 vehicle-event switch (IDO 7.1 -O2 -mips2): 230 -> 150, every register row gone (the rest is its four-entry jump table).",
+  "description": "A flag stored through an element of a record's pointer table that the statements before it already read, `if (p->v[i] != NULL && f(p->v[i])) { p->v[i]->flag = 1; }`: the element goes into a local of its own type first, `e = p->v[i]; e->flag = 1;`, while the tests keep reading the table. IDO then loads the element into the result register (`lw $v0; sb $t, K($v0)`) and the loop's count into the next temporary, where the one-line store rotates both by one. Every such store of one table type shares the local. An N64 vehicle-event switch (IDO 7.1 -O2 -mips2): 230 -> 150, every register row gone (the rest is its four-entry jump table). m2c's form of the same store, `M2C_FIELD(M2C_FIELD(s, T **, K), s16 *, M) = 0;` (or `*M2C_FIELD(s, u8 **, K) = 0;`), is taken too where the target loads the pointer at K into $v0 and stores through it, every such store in one child on one byte-pointer local. Case: a 424-instruction N64 updater of sixteen object pools (ido-5.3 -O2 -mips2 -G 0), from m2c's draft after copied_result_fold: 2130 -> 625.",
   "families": [
     "element_store_through_local"
   ],
@@ -28,6 +28,26 @@
       ],
       "declare": "{type_of:elem}__element;",
       "replace": "{lead}__element = {p}->{m}[{i}];\n{lead}__element->{f} = {r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<e>M2C_FIELD\\(@IDENT@, (?:M2C_UNK|void|u8|s8|char) \\*\\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)), (?P<f>\\w+ \\*, \\w+)\\) = (?P<r>\\w+);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, {k}\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?s[bhw] \\$\\w+, \\w+\\(\\$v0\\)$"
+        }
+      ],
+      "declare": "u8 *__element_bytes;",
+      "replace": "{lead}__element_bytes = (u8 *) {e};\n{lead}M2C_FIELD(__element_bytes, {f}) = {r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<e>M2C_FIELD\\(@IDENT@, u8 \\*\\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)) = (?P<r>\\w+);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, {k}\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?s[bhw] \\$\\w+, \\w+\\(\\$v0\\)$"
+        }
+      ],
+      "declare": "u8 *__element_bytes;",
+      "replace": "{lead}__element_bytes = {e};\n{lead}*__element_bytes = {r};"
     }
   ],
   "children": {
