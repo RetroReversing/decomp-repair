@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_field_address_before_call",
+  "description": "A call's result stored in a record's field, `M2C_FIELD(p, s32 *, 0x124) = f(x);`, when the target forms the field's address before the call and keeps it in a saved register (`lsls r2, r2, #1; ...; adds r4, r1, r2; bl f; str r0, [r4]`): the address goes into a block's pointer, `{ s32 *to_ = &M2C_FIELD(p, s32 *, 0x124); *to_ = f(x); }`. GCC expands the call of a plain assignment first and builds the address after it, which also keeps the record's pointer in a saved register across the whole function. Fixed RAM addresses are thumb_call_result_store_through_address_local's. Case: a 94-instruction list-cursor handler of a GBA cartridge with two such stores (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks), from the m2c draft after thumb_pointer_global_literal_as_symbol: 1745 -> 520.",
+  "families": [
+    "thumb_call_result_field_address_before_call",
+    "thumb_call_result_field_address_before_call_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>M2C_FIELD\\([ \\t]*@IDENT@,[ \\t]*(?P<t>u8|s8|u16|s16|u32|s32)[ \\t]*\\*,[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))[ \\t]*=[ \\t]*(?P<call>(?P<f>@IDENT@)@PARENS@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^adds r(?P<d>[4-7]), r\\d+, r\\d+\\n[^:]{0,60}?bl {f}\\nstr[bh]? r0, \\[r(?P=d)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}{ {t} *to_ = &{lv}; *to_ = {call}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_result_field_address_before_call",
+    "each": {
+      "family": "thumb_call_result_field_address_before_call_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
