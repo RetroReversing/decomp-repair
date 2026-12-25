@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_two_case_ladder_empty_second_switch",
+  "description": "m2c's ladder for a two-case switch whose second case does nothing, `if (v != A) { if (v != B) { } } else { a }`, as `switch (v) { case A: a break; case B: break; }`. The target still tests both constants (`beq v, A; beql v, B, L; b L`), the second branch and the jump after it going to the same place. nested_ne_empty_case_switch takes three cases, nested_test_switch a second arm with statements. An arm that holds `break` or `continue` is left alone. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions: IDO generates the same instructions for the ladder, but the switch reads its value in place, so m2c_call_results_and_tests_unnamed_frame can drop the temporary's word of the frame (21 -> 0 together).",
+  "families": [
+    "m2c_two_case_ladder_empty_second_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<a>-?\\w+)\\) \\{\\s*if \\((?P=v) != (?P<b>-?\\w+)\\) \\{\\s*\\}\\s*\\} else \\{[ \\t]*\\n(?P<y>@BODY@)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$at, \\$zero, {b}\\nbeql? \\$\\w+, \\$at, (?P<l>\\S+)\\n[^\\n]+\\nb (?P=l)$"
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{y}{lead}    break;\n{lead}case {b}:\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_case_ladder_empty_second_switch"
+  }
+}

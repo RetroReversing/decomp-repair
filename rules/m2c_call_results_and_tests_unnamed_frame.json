@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_call_results_and_tests_unnamed_frame",
+  "description": "The names m2c gives values IDO -O2 only kept in a register, taken out in one child so that the frame loses them together: a call's result tested and then copied to its spill slot's name (`t = f(..); if (t != 0) { sp58 = t; g(t, ..);` as `sp58 = f(..); if (sp58 != 0) { g(sp58, ..);`, or `t = f(..); sp50 = t; if (t != 0)`), a member read only for a `switch`, and a float member compared and used in the next line. IDO gives every declared scalar a word of the frame, so only stack rows are left and each temporary alone may score the same or worse. m2c_ido_unnamed_temps_frame_fold takes if chains and addresses, m2c_member_read_temps_inlined members with no store before the last read. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, among its last frame steps (0x108 bytes of frame to 0xD8).",
+  "families": [
+    "m2c_call_results_and_tests_unnamed_frame"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<c>@IDENT@@PARENS@);\\n(?P<i>[ \\t]*if \\()(?P=t)(?P<z> != (?:NULL|0)\\) \\{[ \\t]*\\n)[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);[ \\t]*\\n",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{s} = {c};\n{i}{s}{z}"
+    },
+    {
+      "match": "(?<=\\()(?P<r>temp_\\w+)(?=[,)])",
+      "nearest": "^[ \\t]*(?P<rs>sp[0-9A-F]+) = {r};",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{r} = \\w+\\([^\\n]*\\);\\n[ \\t]*if \\({r} != (?:NULL|0)\\) \\{[ \\t]*\\n[ \\t]*sp[0-9A-F]+ = {r};"
+          }
+        }
+      ],
+      "replace": "{rs}"
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)(?P<t3>temp_\\w+) = (?P<c3>@IDENT@@PARENS@);\\n[ \\t]*(?P<x3>sp[0-9A-F]+(?:\\.\\w+)?) = (?P=t3);[ \\t]*\\n(?P<i3>[ \\t]*if \\()(?P=t3)(?= != (?:NULL|0)\\))(?![\\s\\S]*\\b(?P=t3)\\b)",
+      "drop_unused": [
+        "t3"
+      ],
+      "replace": "{l3}{x3} = {c3};\n{i3}{x3}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t4>temp_\\w+) = (?P<e4>M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n(?P<l4>[ \\t]*switch \\()(?P=t4)(?=\\))(?![\\s\\S]*\\b(?P=t4)\\b)",
+      "drop_unused": [
+        "t4"
+      ],
+      "replace": "{l4}{e4}"
+    },
+    {
+      "match": "\\b(?P<t5>temp_f\\w+)\\b(?! = )",
+      "nearest": "^[ \\t]*{t5} = (?P<e5>M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n(?:[ \\t]*temp_\\w+ = [^\\n]*\\n)?[ \\t]*if \\([^\\n]*(?:\\n[^\\n]*)?\\Z",
+      "replace": "{e5}"
+    },
+    {
+      "match": "^[ \\t]*(?P<t6>temp_f\\w+) = M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\);\\n(?=(?:[ \\t]*temp_\\w+ = [^\\n]*\\n)?[ \\t]*if \\([^\\n]*\\b(?P=t6)\\b[^\\n]*\\n[^\\n]* = [^\\n]*\\b(?P=t6)\\b)(?![\\s\\S]*?\\n[^\\n]* = [^\\n]*\\b(?P=t6)\\b[^\\n]*\\n[\\s\\S]*\\b(?P=t6)\\b)",
+      "must_vanish": [
+        "t6"
+      ],
+      "drop_unused": [
+        "t6"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_call_results_and_tests_unnamed_frame"
+  }
+}

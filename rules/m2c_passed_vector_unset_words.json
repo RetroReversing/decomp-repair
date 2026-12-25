@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_vector_unset_words",
+  "description": "A three-float frame vector a callee fills through its address, which m2c splits into the first element (`f32 sp84; .. f(&sp84, ..); .. x + sp84`) and two stack words it never sets (`s32 sp88; s32 sp8C; .. y + sp88; z + sp8C`), as one `f32 sp84[3];` passed by name, the reads its elements. As drafted the two ints are converted (`cvt.s.w`), where the target loads all three with lwc1. m2c_unset_words_inside_float_matrix does it for a matrix's translation row, m2c_passed_float_triple_frame_vector for three floats the function sets. Case: a 371-instruction N64 effect-object update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 13472 -> 0 by library steps with its companions, 2432 -> 1609 in this step.",
+  "families": [
+    "m2c_passed_vector_unset_words"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 sp(?P<y>[0-9A-F]+);[ \\t]*\\n[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32) sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)(?=[\\s\\S]*(?<![&\\w])sp(?P=lo)\\b(?!;))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{lo}$"
+        },
+        {
+          "number_holds": "hex(y) - hex(lo) >= 4 && hex(y) - hex(lo) <= 8 && hex(z) - hex(lo) >= 4 && hex(z) - hex(lo) <= 8"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{y}\\(\\$sp\\)$"
+        },
+        {
+          "body_through": {
+            "lacks": "\\bsp(?:{y}|{z}) ="
+          }
+        }
+      ],
+      "replace": "{mid}{lead}f32 sp{lo}[3];",
+      "required": true
+    },
+    {
+      "match": "&sp(?P<at>@SAME:lo@)\\b",
+      "replace": "sp{at}",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<r0>@SAME:lo@)\\b(?!;)",
+      "replace": "sp{r0}[0]"
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<ry>@SAME:y@)\\b(?!;)",
+      "replace": "sp{same:lo}[(0x{ry} - 0x{same:lo}) / 4]",
+      "required": true
+    },
+    {
+      "match": "(?<![&\\w])sp(?P<rz>@SAME:z@)\\b(?!;)",
+      "replace": "sp{same:lo}[(0x{rz} - 0x{same:lo}) / 4]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_vector_unset_words"
+  }
+}
