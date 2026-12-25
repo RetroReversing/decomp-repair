@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "converted_scalar_extern_halfword_table",
-  "description": "m2c's read of a halfword table it declared as one scalar and typed `f32` because the value goes straight into a float: `extern M2C_UNK T; .. x = *(f32 *)(&T + (i * 2));` as `extern s16 T[]; .. x = T[i];` (`u16` for `lhu`). The draft's sum is m2c's byte arithmetic printed on a word pointer, so as C it reads 8 bytes a step and a float; the target scales the index by two and loads a halfword at the table's own address (`lui $at, %hi(T); addu $at, $at, $v0; lh $v0, %lo(T)($at)`), then converts it. converted_table_read_type retypes the cast of the `(i + T)` spelling; this is the `&T + (i * 2)` spelling, where the extern has to become the array. Case: a 338-instruction N64 HUD view draw (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 4227 -> 3832 in the library's chain from m2c's draft (after ladder_trace_switch, typed_record_loops and m2c_repeated_flag_test_inline), one of the steps to the typed form the library closes.",
+  "description": "m2c's read of a halfword table it declared as one scalar and typed `f32` because the value goes straight into a float: `extern M2C_UNK T; .. x = *(f32 *)(&T + (i * 2));` as `extern s16 T[]; .. x = T[i];` (`u16` for `lhu`). The draft's sum is m2c's byte arithmetic printed on a word pointer, so as C it reads 8 bytes a step and a float; the target scales the index by two and loads a halfword at the table's own address (`lui $at, %hi(T); addu $at, $at, $v0; lh $v0, %lo(T)($at)`), then converts it. converted_table_read_type retypes the cast of the `(i + T)` spelling; this is the `&T + (i * 2)` spelling, where the extern has to become the array. Case: a 338-instruction N64 HUD view draw (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 4227 -> 3832 in the library's chain from m2c's draft (after ladder_trace_switch, typed_record_loops and m2c_repeated_flag_test_inline), one of the steps to the typed form the library closes. The fifth to eighth sites take the same read after typed_record_loops typed the table from the draft's literal meaning (`typedef struct { f32 unk0; u8 pad4[4]; } Rec_T; extern Rec_T T[]; .. x = T[i].unk0;`, the record it invented, `Rec_<table>`, with the float first): `extern s16 T[]; .. x = T[i];` under the same guard, 4227 -> 3832 on the same function at that point of the chain.",
   "families": [
     "converted_scalar_extern_halfword_table"
   ],
@@ -37,6 +37,46 @@
       "in": "declarations",
       "match": "\\bextern[ \\t]+(?:M2C_UNK|M2C_UNK32|s32|u32|int)[ \\t]+@SAME:usym@[ \\t]*;",
       "replace": "extern u16 {same:usym}[];"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<rsym>@IDENT@)\\[(?P<ridx>[^\\[\\];{}]*(?:\\[[^\\[\\];{}]*\\])?[^\\[\\];{}]*(?:\\[[^\\[\\];{}]*\\])?[^\\[\\];{}]*)\\]\\.unk0\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "rsym",
+            "type": "Rec_\\w+ \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({rsym}\\)\\naddu (?P=a), (?P=a), \\$\\w+\\nlh \\$\\w+, %lo\\({rsym}\\)\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{rsym}[{ridx}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+Rec_@SAME:rsym@[ \\t]+@SAME:rsym@\\[\\][ \\t]*;",
+      "replace": "extern s16 {same:rsym}[];"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<rusym>@IDENT@)\\[(?P<ruidx>[^\\[\\];{}]*(?:\\[[^\\[\\];{}]*\\])?[^\\[\\];{}]*(?:\\[[^\\[\\];{}]*\\])?[^\\[\\];{}]*)\\]\\.unk0\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "rusym",
+            "type": "Rec_\\w+ \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({rusym}\\)\\naddu (?P=a), (?P=a), \\$\\w+\\nlhu \\$\\w+, %lo\\({rusym}\\)\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "{rusym}[{ruidx}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+Rec_@SAME:rusym@[ \\t]+@SAME:rusym@\\[\\][ \\t]*;",
+      "replace": "extern u16 {same:rusym}[];"
     }
   ],
   "children": {
