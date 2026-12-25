@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "double_triple_arguments_by_value",
+  "description": "Six neighbouring words of one global passed as six call arguments, after three register arguments and a fourth that is only one more word of the copy left in $a3 (m2c: `f(&O, 0, 0, M2C_FIELD(&Q, s32 *, 0x10), M2C_FIELD(&P, s32 *, 0), .., M2C_FIELD(&P, s32 *, 0x14), M2C_FIELD(&Q, s32 *, 0), .., 0x40)`, or the same with `P[0]..P[5]`), written as the 24-byte record of doubles the call passes by value: `f(&O, 0, 0, P, Q, 0x40)`. The record is 8-aligned, so it starts at 0x10($sp) and $a3 stays empty; that is why m2c sees a stray fourth argument, and the target copies three words at a time from the record's address (`lw; lw; lw; sw 0x10($sp); sw 0x14; sw 0x18`). The callee's guessed word prototype becomes `f()`. Refused when the fourth argument is not a word of the record copied last. Case: a 490-instruction N64 file initialiser making fourteen cameras (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): m2c's draft 54917 -> 0 with this rule alone (48031 -> 0 with the words spelled as subscripts).",
+  "families": [
+    "double_triple_arguments_by_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;(){},]+,\\s*[^;(){},]+,\\s*[^;(){},]+),\\s*M2C_FIELD\\(&(?P<q>@IDENT@), s32 \\*, \\w+\\),\\s*M2C_FIELD\\(&(?P<p>@IDENT@), s32 \\*, 0\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 4\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 8\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 0xC\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 0x10\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 0x14\\),\\s*M2C_FIELD\\(&(?P<r>(?P=q)), s32 \\*, 0\\),\\s*M2C_FIELD\\(&(?P=r), s32 \\*, 4\\),\\s*M2C_FIELD\\(&(?P=r), s32 \\*, 8\\),\\s*M2C_FIELD\\(&(?P=r), s32 \\*, 0xC\\),\\s*M2C_FIELD\\(&(?P=r), s32 \\*, 0x10\\),\\s*M2C_FIELD\\(&(?P=r), s32 \\*, 0x14\\)(?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b_p>\\$\\w+), \\$\\w+, %lo\\({p}\\)\\n(?:lui [^\\n]*\\n)?lw (?P<x_p>\\$\\w+), 0x0\\((?P=b_p)\\)\\nlw (?P<y_p>\\$\\w+), 0x4\\((?P=b_p)\\)\\nlw (?P<z_p>\\$\\w+), 0x8\\((?P=b_p)\\)\\nsw (?P=x_p), 0x10\\(\\$sp\\)\\nsw (?P=y_p), 0x14\\(\\$sp\\)\\nsw (?P=z_p), 0x18\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^addiu (?P<b_r>\\$\\w+), \\$\\w+, %lo\\({r}\\)\\n(?:lui [^\\n]*\\n)?lw (?P<x_r>\\$\\w+), 0x0\\((?P=b_r)\\)\\nlw (?P<y_r>\\$\\w+), 0x4\\((?P=b_r)\\)\\nlw (?P<z_r>\\$\\w+), 0x8\\((?P=b_r)\\)\\nsw (?P=x_r), 0x28\\(\\$sp\\)\\nsw (?P=y_r), 0x2C\\(\\$sp\\)\\nsw (?P=z_r), 0x30\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({a}, *(struct { double v[3]; } *) &{p}, *(struct { double v[3]; } *) &{r}{rest});"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;(){},]+,\\s*[^;(){},]+,\\s*[^;(){},]+),\\s*M2C_FIELD\\(&(?P<q>@IDENT@), s32 \\*, \\w+\\),\\s*M2C_FIELD\\(&(?P<p>(?P=q)), s32 \\*, 0\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 4\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 8\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 0xC\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 0x10\\),\\s*M2C_FIELD\\(&(?P=p), s32 \\*, 0x14\\)(?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b_p>\\$\\w+), \\$\\w+, %lo\\({p}\\)\\n(?:lui [^\\n]*\\n)?lw (?P<x_p>\\$\\w+), 0x0\\((?P=b_p)\\)\\nlw (?P<y_p>\\$\\w+), 0x4\\((?P=b_p)\\)\\nlw (?P<z_p>\\$\\w+), 0x8\\((?P=b_p)\\)\\nsw (?P=x_p), 0x10\\(\\$sp\\)\\nsw (?P=y_p), 0x14\\(\\$sp\\)\\nsw (?P=z_p), 0x18\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({a}, *(struct { double v[3]; } *) &{p}{rest});"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;(){},]+,\\s*[^;(){},]+,\\s*[^;(){},]+),\\s*(?P<q>@IDENT@)\\[\\w+\\],\\s*(?P<p>@IDENT@)\\[0\\],\\s*(?P=p)\\[1\\],\\s*(?P=p)\\[2\\],\\s*(?P=p)\\[3\\],\\s*(?P=p)\\[4\\],\\s*(?P=p)\\[5\\],\\s*(?P<r>(?P=q))\\[0\\],\\s*(?P=r)\\[1\\],\\s*(?P=r)\\[2\\],\\s*(?P=r)\\[3\\],\\s*(?P=r)\\[4\\],\\s*(?P=r)\\[5\\](?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b_p>\\$\\w+), \\$\\w+, %lo\\({p}\\)\\n(?:lui [^\\n]*\\n)?lw (?P<x_p>\\$\\w+), 0x0\\((?P=b_p)\\)\\nlw (?P<y_p>\\$\\w+), 0x4\\((?P=b_p)\\)\\nlw (?P<z_p>\\$\\w+), 0x8\\((?P=b_p)\\)\\nsw (?P=x_p), 0x10\\(\\$sp\\)\\nsw (?P=y_p), 0x14\\(\\$sp\\)\\nsw (?P=z_p), 0x18\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^addiu (?P<b_r>\\$\\w+), \\$\\w+, %lo\\({r}\\)\\n(?:lui [^\\n]*\\n)?lw (?P<x_r>\\$\\w+), 0x0\\((?P=b_r)\\)\\nlw (?P<y_r>\\$\\w+), 0x4\\((?P=b_r)\\)\\nlw (?P<z_r>\\$\\w+), 0x8\\((?P=b_r)\\)\\nsw (?P=x_r), 0x28\\(\\$sp\\)\\nsw (?P=y_r), 0x2C\\(\\$sp\\)\\nsw (?P=z_r), 0x30\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({a}, *(struct { double v[3]; } *) {p}, *(struct { double v[3]; } *) {r}{rest});"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;(){},]+,\\s*[^;(){},]+,\\s*[^;(){},]+),\\s*(?P<q>@IDENT@)\\[\\w+\\],\\s*(?P<p>(?P=q))\\[0\\],\\s*(?P=p)\\[1\\],\\s*(?P=p)\\[2\\],\\s*(?P=p)\\[3\\],\\s*(?P=p)\\[4\\],\\s*(?P=p)\\[5\\](?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b_p>\\$\\w+), \\$\\w+, %lo\\({p}\\)\\n(?:lui [^\\n]*\\n)?lw (?P<x_p>\\$\\w+), 0x0\\((?P=b_p)\\)\\nlw (?P<y_p>\\$\\w+), 0x4\\((?P=b_p)\\)\\nlw (?P<z_p>\\$\\w+), 0x8\\((?P=b_p)\\)\\nsw (?P=x_p), 0x10\\(\\$sp\\)\\nsw (?P=y_p), 0x14\\(\\$sp\\)\\nsw (?P=z_p), 0x18\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({a}, *(struct { double v[3]; } *) {p}{rest});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*)@SAME:f@\\s*\\([^;{}]*,[^;{}]*\\)\\s*;",
+      "replace": "{head}{same:f}();"
+    }
+  ],
+  "children": {
+    "all": "double_triple_arguments_by_value"
+  }
+}
