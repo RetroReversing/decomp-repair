@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_scaled_index_two_symbol_tables",
+  "description": "m2c's one scaled index into two global word tables, `t = g * 4; p = t + &A; *p += x; q = t + &B; *q += y;` (the tables declared `extern M2C_UNK`, so the C scales nothing right), written as the subscripts, `A[g] += x; B[g] += y;` with `extern s32 A[], B[];`. m2c_scaled_symbol_pointer_local_subscript takes a pointer with the scaling in its own statement. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): 4522 -> 4253 beside the other edits.",
+  "families": [
+    "m2c_shared_scaled_index_two_symbol_tables"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>@IDENT@) \\* 4;[ \\t]*\\n[ \\t]*(?P<p>temp_\\w+) = (?P=t) \\+ &(?P<a>@IDENT@);[ \\t]*\\n[ \\t]*\\*(?P=p) (?P<o1>[-+|&^]?=) (?P<x>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<q>temp_\\w+) = (?P=t) \\+ &(?P<b>@IDENT@);[ \\t]*\\n[ \\t]*\\*(?P=q) (?P<o2>[-+|&^]?=) (?P<y>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "s32 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{a}[{g}] {o1} {x};\n{lead}{b}[{g}] {o2} {y};",
+      "required": true,
+      "drop_unused": [
+        "t",
+        "p",
+        "q"
+      ],
+      "must_vanish": [
+        "t",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "^extern (?:M2C_UNK|s32) (?P<n>@SAME:a@);",
+      "replace": "extern s32 {n}[];",
+      "required": true,
+      "in": "declarations"
+    },
+    {
+      "match": "^extern (?:M2C_UNK|s32) (?P<n>@SAME:b@);",
+      "replace": "extern s32 {n}[];",
+      "required": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_scaled_index_two_symbol_tables"
+  }
+}

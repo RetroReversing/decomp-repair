@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "u16_local_or_mask_dropped",
+  "description": "A `u16` local set to a masked `|`, `v = (a | b) & 0xFFFF;`, without the mask the assignment makes anyway: `v = (a | b);`. IDO 5.3 -O2 masks a halfword local once, into a temporary it moves back (`or $t4, $t6, $a3; andi $t7, $t4, 0xFFFF; move $t4, $t7`, which the guard asks for); m2c's written mask is a value of its own beside it. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): left in the exact source it costs 710.",
+  "families": [
+    "u16_local_or_mask_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?=[^;\\n]* \\| )(?P<e>@PARENS@) & 0xFFFF;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "^or (?P<w>\\$\\w+), \\$\\w+, \\$\\w+\\nandi (?P<q>\\$\\w+), (?P=w), 0xFFFF\\nor (?P=w), (?P=q), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{v} = {e};"
+    }
+  ],
+  "children": {
+    "all": "u16_local_or_mask_dropped"
+  }
+}

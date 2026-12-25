@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "halfword_argument_callee_s32",
+  "description": "A halfword or byte local passed to a callee whose first parameter m2c declares unsigned (it takes the type from the callee's matched C, where both are exact) and so casts, `f((u32) v, ..)` with `void f(unsigned long, ..)`: the caller's file saw `f(s32, ..)`. IDO's front end converts a u16 to `s32` as a value uopt can keep in a register across calls and share with the comparisons and other arguments that need the same word, where the conversion to `u32` is none; without that use the halfword stays in memory. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): 7038 with the unsigned prototype, 505 with the signed one, everything else alike.",
+  "families": [
+    "halfword_argument_callee_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\(\\((?:u32|unsigned long|unsigned int)\\) (?P<v>@IDENT@)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16|u8"
+          }
+        }
+      ],
+      "replace": "{f}({v}",
+      "required": true
+    },
+    {
+      "match": "\\b(?P<n>@SAME:f@\\()(?:u32|unsigned long|unsigned int)\\b(?P<arg>[ \\t]*\\w*)(?=[,)])",
+      "replace": "{n}s32{arg}",
+      "required": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "halfword_argument_callee_s32"
+  }
+}

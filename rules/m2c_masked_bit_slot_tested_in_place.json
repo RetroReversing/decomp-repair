@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_bit_slot_tested_in_place",
+  "description": "A masked word m2c keeps in a frame slot, `sp1C = v & 0x80000000;`, only to test it later, `if (sp1C != 0)`, tested in place: `if (v & 0x80000000)`. IDO's uopt works the expression out once where it is first needed on every path and saves it in a slot of its own below the locals, so a declared local for it adds a word to the frame. Taken when nothing assigns `v` after the slot is set and the slot is read once. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): 56 -> 0 with the locals declared by their slots.",
+  "families": [
+    "m2c_masked_bit_slot_tested_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<v>@IDENT@) & (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=s)\\b|\\b(?P=v) (?:[-+*/|&^%]|<<|>>)?= )[^\\0])*?\\bif \\()(?P=s) != 0(?=\\))(?![^\\0]*\\b(?P=s)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{s}\\b(?!;)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{mid}{v} & {k}",
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_bit_slot_tested_in_place"
+  }
+}

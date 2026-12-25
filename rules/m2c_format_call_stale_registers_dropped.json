@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_format_call_stale_registers_dropped",
+  "description": "A message call m2c gives the argument registers that still held earlier values, `f(&Fmt, x, var_a2, (u32) var_a3);`, with the arguments its block sets: the target's block before the `jal` writes `$a0` and `$a1` and never names `$a2` or `$a3`. Read as arguments, they keep two values alive to the call and change which registers the whole function gets. A prototype with the longer list is cut to two parameters with it. m2c_stale_argument_registers_dropped takes a call whose block sets only `$a0`. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): left in the exact source they cost 3820.",
+  "families": [
+    "m2c_format_call_stale_registers_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<fmt>@IDENT@), (?P<x>[^,;{}\\n]+), (?:\\(\\w+ ?\\*?\\) ?)?(?:var_|sp|temp_)\\w+(?:, (?:\\(\\w+ ?\\*?\\) ?)?(?:var_|sp|temp_)\\w+)?\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\({fmt}\\)\\n(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?(?:(?!jal|[^\\n]*\\$a[23])[^\\n]*\\n)?jal {f}\\n(?![^\\n]*\\$a[23])[^\\n]*$"
+        }
+      ],
+      "replace": "{lead}{f}(&{fmt}, {x});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<t>[^,()\\n]+, [^,()\\n]+), (?!\\.\\.\\.)[^,()\\n]+(?:, [^,.()\\n]+)?\\);",
+      "replace": "{h}{same:f}({t});"
+    }
+  ],
+  "children": {
+    "all": "m2c_format_call_stale_registers_dropped"
+  }
+}

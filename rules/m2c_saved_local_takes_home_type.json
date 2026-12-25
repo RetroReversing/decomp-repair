@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_local_takes_home_type",
+  "description": "A local m2c gives another type than the slot the target saves its register in, `sp74 = (s32) var_a2;` with `u8 var_a2; s32 sp74;` or `sp72 = (u16) var_ra;` with `s32 var_ra; u16 sp72;`, named after that slot and with its type: the target saves a word with `sw` and a halfword with `sh`, and masks at each step only what is narrow. The copies go and every use reads the one local. The same for an address m2c keeps in a `temp_` and saves without a cast, `sp68 = temp_a0;` (not into a `void *` slot: m2c steps the address, which IDO refuses on `void *`). m2c_saved_webs_named_by_home does it for `var_` webs whose type is the slot's; one local a child, so a function with several takes the rule again. ido_sp_declaration_order then declares the locals by their slots. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): in the exact source a `u8` for the saved word costs 620.",
+  "families": [
+    "m2c_saved_local_takes_home_type"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<h>sp[0-9A-F]+) = (?:\\((?:s32|u32|u16|s16|u8|s8)\\) (?=var_)|(?=temp_))(?P<v>\\w+);[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*sp[0-9A-F]+ = (?:\\((?:s32|u32|u16|s16|u8|s8)\\) (?=var_)|(?=temp_))(?!{v};)\\w+;"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "(?:s32|u32|u16|s16|u8|s8)|(?!void)\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^[ \\t]*\\w+[ \\t]*\\**[ \\t]*@SAME:v@;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "\\b@SAME:v@\\b",
+      "replace": "{same:h}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_local_takes_home_type"
+  }
+}
