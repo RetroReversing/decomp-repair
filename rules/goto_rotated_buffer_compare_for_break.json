@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "goto_rotated_buffer_compare_for_break",
+  "description": "m2c's rotated comparison of two frame buffers, the first element tested before the loop: `i = 0; if (a[0] == b[0]) { loop: i += 1; if (i <= N) { if (a[i] != b[i]) { goto out; } goto loop; } goto past; } out: if (i <= N) { FAIL; return; } past:` (or `if (a[i] == b[i]) { goto loop; }` with no exit labels), written as the loop it came from, `for (i = 0; i <= N; i++) { if (a[i] != b[i]) { break; } }`. old_agbcc rotates the loop and jumps past the test after it by itself. Case: a GBA cartridge save-size probe (old_agbcc -mthumb-interwork -O2), 2140 -> 0 as the last step.",
+  "families": [
+    "goto_rotated_buffer_compare_for_break"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?:M2C_FIELD\\(&?|\\(?)(?P<a>@IDENT@)(?:, [us]8 \\*, 0\\)|\\)?\\[0\\]) == \\(?(?P<b>@IDENT@)\\)?\\[0\\]\\) \\{\\n(?P<top>@IDENT@):\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\((?P=i) <= (?P<last>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\n[ \\t]*if \\(\\(?(?P=a)\\)?\\[(?P=i)\\] != \\(?(?P=b)\\)?\\[(?P=i)\\]\\) \\{\\n[ \\t]*goto (?P<out>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=top);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<past>@IDENT@);\\n[ \\t]*\\}\\n(?P=out):\\n(?P<fail>[ \\t]*if \\((?P=i) <= (?P=last)\\) \\{\\n@BODY@\\breturn\\b[^;{}\\n]*;\\n[ \\t]*\\}\\n)(?P=past):\\n(?![\\s\\S]*\\bgoto (?:(?P=out)|(?P=past)|(?P=top));)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto (?:{out}|{past}|{top});"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} <= {last}; {i}++) {\n{lead}    if ({a}[{i}] != {b}[{i}]) {\n{lead}        break;\n{lead}    }\n{lead}}\n{fail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?:M2C_FIELD\\(&?|\\(?)(?P<a>@IDENT@)(?:, [us]8 \\*, 0\\)|\\)?\\[0\\]) == \\(?(?P<b>@IDENT@)\\)?\\[0\\]\\) \\{\\n(?P<top>@IDENT@):\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\((?P=i) <= (?P<last>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\n[ \\t]*if \\(\\(?(?P=a)\\)?\\[(?P=i)\\] == \\(?(?P=b)\\)?\\[(?P=i)\\]\\) \\{\\n[ \\t]*goto (?P=top);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n(?![\\s\\S]*\\bgoto (?P=top);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {top};"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} <= {last}; {i}++) {\n{lead}    if ({a}[{i}] != {b}[{i}]) {\n{lead}        break;\n{lead}    }\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "goto_rotated_buffer_compare_for_break"
+  }
+}
