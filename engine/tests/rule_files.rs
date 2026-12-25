@@ -2338,3 +2338,22 @@ fn running_one_rule_sees_every_change_without_reading_all_of_them() {
     assert!(begun.elapsed().as_secs() < 30, "{:?}", begun.elapsed());
     let _ = std::fs::remove_dir_all(&mine);
 }
+
+#[test]
+fn size_of_lends_the_bytes_of_a_record_for_the_step_the_target_makes() {
+    let text = r#"{"schema": 1, "id": "sized", "description": "d", "families": ["sized"], "archs": ["mips"], "order": 100, "children": {"all": "sized"}, "sites": [{"in": "declarations",
+        "match": "^extern (?P<t>@IDENT@) (?P<sym>@IDENT@);",
+        "where": [{"size_of": {"group": "sym", "as": "n"}}, {"asm_matches": "addiu \\$\\w+, \\$\\w+, -0x{=n:X}(?!\\w)"}],
+        "replace": "extern {t} D_{=address(sym) - n:08X}[];"}]}"#;
+    let rule = rf::parse_rule(text, "d/sized.json").unwrap();
+    let source = "typedef struct { u32 flags; s16 x, y; u8 pad8[0x1C]; } Sprite;\nextern Sprite D_800DDC24;\nvoid f(void) {\n    D_800DDC24.x = 0;\n}\n";
+    let children = |asm: &str| rule.apply(source, "f", asm, "");
+    let got = children("addiu $a2, $s1, -0x24\n");
+    assert!(format!("{got:?}").contains("D_800DDC00"), "{got:?}");
+    assert!(children("addiu $a2, $s1, -0x20\n").is_empty());
+
+    let bad = r#"{"schema": 1, "id": "sized", "description": "d", "families": ["sized"], "archs": ["mips"], "order": 100, "children": {"all": "sized"}, "sites": [{"match": "(?P<sym>@IDENT@)",
+        "where": [{"size_of": {"group": "nope", "as": "n"}}], "replace": "x"}]}"#;
+    let problem = rf::parse_rule(bad, "d/sized.json").err().map(|p| format!("{p:?}")).unwrap_or_default();
+    assert!(problem.contains("size_of"), "{problem}");
+}

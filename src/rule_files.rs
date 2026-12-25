@@ -423,7 +423,7 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     let typed = |name: &str| {
         guards.iter().any(|g| {
             ["declared_as", "member_declared_as", "offset_of_member"].iter().any(|k| g.get(k).and_then(|spec| spec.get("type")).and_then(Json::as_str).is_some_and(|p| p.contains(&format!("(?P<{name}>"))))
-                || g.get("offset_of_member").and_then(|spec| spec.get("as")).and_then(Json::as_str) == Some(name)
+                || ["offset_of_member", "size_of"].iter().any(|k| g.get(k).and_then(|spec| spec.get("as")).and_then(Json::as_str) == Some(name))
         })
     };
     let number = |name: &str| {
@@ -920,6 +920,16 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
         return Some(if good { vec![] } else { vec!["\"offset_of_member\" is {\"base\": g, \"member\": g, \"as\": name} with groups the pattern has: a record, a pointer to one or an array of them, and its member, whose offset in bytes is lent as the number `name` (a new name) for {=...}; optionally \"type\": regex, the member's declaration with its name taken out, as `u8 \\[4\\]`".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["size_of"]) {
+        let spec = guard.get("size_of").unwrap();
+        // (a new name, as for `offset_of_member`)
+        let name = spec.get("as").and_then(Json::as_str).is_some_and(|n| compile(&format!("(?P<{n}>.)")).is_ok() && !compiled.names.contains_key(n));
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["as", "group"])
+            && spec.get("group").is_some_and(|g| group_known(g, compiled))
+            && name;
+        return Some(if good { vec![] } else { vec!["\"size_of\" is {\"group\": g, \"as\": name} with a group the pattern has that names a variable: the bytes of the record or scalar it is, points at or is an array of are lent as the number `name` (a new name) for {=...}".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["helper_like"]) {
         let spec = guard.get("helper_like").unwrap();
         let pattern = spec.get("definition").and_then(Json::as_str).filter(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN);
@@ -1291,6 +1301,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         let offset_of = Some(rules::OffsetOf { base: text("base"), member: text("member"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
                         return Guard { offset_of, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("size_of") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { size_of: Some((text("group"), text("as"))), ..Guard::default() };
                     }
                     if let Some(spec) = g.get("helper_like") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();

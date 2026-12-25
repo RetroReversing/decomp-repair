@@ -31,6 +31,8 @@
 //! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
 //! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
 //! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
+//! Also: the guard `{"size_of": {"group", "as"}}`: the bytes of the record (or scalar) the variable the group names is,
+//! points at or is an array of, lent as the number `as`, so a site can ask that the target steps by one record.
 //! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
 //! Also: a site's `"stage_before_nearest": text` puts a statement, filled as `declare` is, on a line of its own before
 //! the line its `nearest` match starts: a value the site names computed above the test that guards the site.
@@ -313,6 +315,8 @@ pub struct Guard {
     pub every_call: bool,
     /// `offset_of_member`: the groups naming a record variable and its member, and the name the offset is lent under.
     pub offset_of: Option<OffsetOf>,
+    /// `size_of`: the group naming a variable, and the name the size of its record (or scalar) is lent under.
+    pub size_of: Option<(String, String)>,
 }
 
 /// `body_before` (the function's body up to the site), `body_through` (up to the site's end) or `body_around` (all of it
@@ -1802,6 +1806,21 @@ fn offset_of_member(clean: &[char], header: &[char], (top, end): (usize, usize),
     Some((place, lent))
 }
 
+/// `size_of`: the bytes one value of what the variable `base` is, points at or is an array of takes: a scalar, or a
+/// record of the file or its header that `record_size` can size (plain members, one of them a word). None for anything
+/// else, so a record nothing can size makes no edit.
+fn size_of(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char]) -> Option<u64> {
+    if base.is_empty() {
+        return None;
+    }
+    let owner = cs(&declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?);
+    let name: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
+    if let Some(size) = super::member_run_pointer_view::scalar_size(&name, "") {
+        return Some(size as u64);
+    }
+    [clean.to_vec(), blank(header)].iter().find_map(|text| record_size(text, &cs(&name)))
+}
+
 /// The offset of `member` in the record type `record`, a `typedef struct` of the file or its header with members of known
 /// size; none when `kind` is given and is not the member's type.
 fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char], kind: Option<&[char]>) -> Option<u64> {
@@ -2712,6 +2731,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     // (the number goes where an `asm_matches` capture would: `number_holds` and `{=...}` read it there)
                     captured.push((of.name.clone(), cs(&place.to_string())));
                     types.extend(lent);
+                    return true;
+                }
+                if let Some((group, lent_as)) = &g.size_of {
+                    let base = strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                    let Some(bytes) = size_of(&part.clean, header, (top, part.end), base) else { return false };
+                    captured.push((lent_as.clone(), cs(&bytes.to_string())));
                     return true;
                 }
                 if g.product {
