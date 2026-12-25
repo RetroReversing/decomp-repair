@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_byte_pointer_stride_row_address",
-  "description": "A byte pointer's element address worked out with a product, `q = p + (i * 0x90);` (m2c's draft of `&list->e[i]`), written as a row of that many bytes: `q = (u8 *) &((u8 (*)[0x90]) p)[i];`. The same address, but IDO adds a subscript with the base first (`addu $s2, $s5, $t9`), where the byte sum has the product first, and `&p[i * K]` and the commuted sum give the byte sum's code. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2): 390 -> 5, the last row being a frame home.",
+  "description": "A byte pointer's element address worked out with a product, `q = p + (i * 0x90);` (m2c's draft of `&list->e[i]`), written as a row of that many bytes: `q = (u8 *) &((u8 (*)[0x90]) p)[i];`. The same address, but IDO adds a subscript with the base first (`addu $s2, $s5, $t9`), where the byte sum has the product first, and `&p[i * K]` and the commuted sum give the byte sum's code. Case: a 160-instruction N64 swarm set-up loop (ido-5.3 -O2 -mips2): 390 -> 5, the last row being a frame home. An array that starts inside the object, `q = p + (i * 0x194) + 0x300;` with the target's `addu $s2, $s3, $t8; addiu $s2, $s2, 0x300`, is a row counted from that offset, `&((u8 (*)[0x194]) (p + 0x300))[i]`; the stride may be built from shifts there. Case: a 309-instruction N64 boss update (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), three such rows: 26 -> 11 on the way from m2c's draft to 0.",
   "families": [
     "ido_byte_pointer_stride_row_address"
   ],
@@ -13,7 +13,8 @@
     {
       "asm_has": [
         "multu",
-        "mult"
+        "mult",
+        "subu"
       ]
     }
   ],
@@ -21,6 +22,9 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*;",
       "where": [
+        {
+          "asm_matches": "^multu? "
+        },
         {
           "declared_as": {
             "group": "p",
@@ -43,6 +47,27 @@
         }
       ],
       "replace": "{lead}{q} = ({type_of:t} *) &((u8 (*)[{k}]) {p})[{i}];"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@) = (?P<b>@IDENT@) \\+ \\((?P<n>@IDENT@) \\* (?P<s>0[xX][0-9A-Fa-f]+|[0-9]+)\\) \\+ (?P<o>0[xX][0-9A-Fa-f]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u8|s8|unsigned char|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:void|u8|s8) \\*"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$s\\d, \\$t\\d\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu (?P=r), (?P=r), {o}$"
+        }
+      ],
+      "replace": "{l}{d} = (void *) &((u8 (*)[{s}]) ({b} + {o}))[{n}];"
     }
   ],
   "children": {

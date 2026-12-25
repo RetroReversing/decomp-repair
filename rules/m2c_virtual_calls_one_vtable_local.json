@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_virtual_calls_one_vtable_local",
-  "description": "Two virtual calls in one straight run of code, `t1 = M2C_FIELD(a, M2C_UNK **, K); M2C_FIELD(t1, fn, N + 4)(M2C_FIELD(t1, s16 *, N) + a, ..);`, whose vtable pointers m2c keeps in a temporary each, written on one local. IDO then colours that local after the reloaded object, which takes $v0 and leaves $v1 to the vtable (`lw $v0, K($sp); lw $v1, 0x1A0($v0)`); with a local each the first vtable pointer takes $v0. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 36 -> 11 after `ido_member_object_store_after_word_call`, then exact with `ido_sp_frame_gaps`.",
+  "description": "Two virtual calls in one straight run of code, `t1 = M2C_FIELD(a, M2C_UNK **, K); M2C_FIELD(t1, fn, N + 4)(M2C_FIELD(t1, s16 *, N) + a, ..);`, whose vtable pointers m2c keeps in a temporary each, written on one local. IDO then colours that local after the reloaded object, which takes $v0 and leaves $v1 to the vtable (`lw $v0, K($sp); lw $v1, 0x1A0($v0)`); with a local each the first vtable pointer takes $v0. Case: an N64 routine that spawns a plane from four constant tables (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 36 -> 11 after `ido_member_object_store_after_word_call`, then exact with `ido_sp_frame_gaps`. The other way round, when the target has the object in $v1 and its table in $v0 (`lw $v1, 0xC($s3); lw $v0, 0xD8($v1)`), every later `temp_v0_N` that holds such a table goes on m2c's first one, `temp_v0`, set again for each call: one local over all the calls takes $v0, a local each gives $v0 to the object. Case: a 309-instruction N64 boss update with nine virtual calls (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared): 126 -> 26 on the way from m2c's draft to 0.",
   "families": [
     "m2c_virtual_calls_one_vtable_local"
   ],
@@ -36,6 +36,29 @@
       "replace": "{lead}{t1} = M2C_FIELD({b}, M2C_UNK **, {vt});\n{lead}M2C_FIELD({t1}, {fn}, {k})(M2C_FIELD({t1}, s16 *, {j}) + {b}{rest}",
       "drop_unused": [
         "t2"
+      ]
+    },
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<v>temp_v0_\\d+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, (?P<w>0x[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=v), (?P<f>M2C_UNK \\(\\*\\*\\)\\([^;{}\\n]*?\\)), (?P<h>\\w+)\\)\\(M2C_FIELD\\((?P=v), s16 \\*, (?P<m>\\w+)\\) \\+ (?P=o)(?P<z>[^;{}\\n]*;)(?![\\s\\S]*\\b(?:(?P=v)|temp_v0)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*temp_v0 = M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, \\w+\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\(temp_v0, M2C_UNK \\(\\*\\*\\)"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$v0, {w}\\(\\$v1\\)\\n(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?(?:(?!jal)[^\\n]+\\n)?lw \\$t9, {h}\\(\\$v0\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "{l0}temp_v0 = M2C_FIELD({o}, M2C_UNK **, {w});\n{l0}M2C_FIELD(temp_v0, {f}, {h})(M2C_FIELD(temp_v0, s16 *, {m}) + {o}{z}",
+      "drop_unused": [
+        "v"
       ]
     }
   ],

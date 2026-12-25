@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_counter_cursor_do_while_for",
-  "description": "m2c's long do/while over an object's parallel arrays, a counter and a byte cursor both stepped at the end and the counter tested against a literal, `i = 0; p = obj; do { .. M2C_FIELD(p, f32 *, 0x1E0) ..; i += 1; p += 4; } while (i != 0x18);`, written as the `for` it was with the cursor formed from the counter in each pass: `for (i = 0; i < 0x18; i++) { p = obj + (i * 4); ..`. The body holds no `continue`, `goto` or write to either. IDO -O2 strength-reduces it to the same cursor, but colours the counter, the cursor and the object by the uses the source had: the object goes back to the target's saved register. Case: a 270-instruction N64 smoke-line update of 24 puffs (IDO 7.1 -O2 -mips2): 2232 -> 1887 in its chain of library steps from m2c's draft, 1862 -> 1633 by hand when compiled as C++.",
+  "description": "m2c's long do/while over an object's parallel arrays, a counter and a byte cursor both stepped at the end and the counter tested against a literal, `i = 0; p = obj; do { .. M2C_FIELD(p, f32 *, 0x1E0) ..; i += 1; p += 4; } while (i != 0x18);`, written as the `for` it was with the cursor formed from the counter in each pass: `for (i = 0; i < 0x18; i++) { p = obj + (i * 4); ..`. The body holds no `continue`, `goto` or write to either. IDO -O2 strength-reduces it to the same cursor, but colours the counter, the cursor and the object by the uses the source had: the object goes back to the target's saved register. Case: a 270-instruction N64 smoke-line update of 24 puffs (IDO 7.1 -O2 -mips2): 2232 -> 1887 in its chain of library steps from m2c's draft, 1862 -> 1633 by hand when compiled as C++. Three more forms of the same draft, the cursor read only as the base of a field: the counter zeroed in front of a guard and the cursor set inside it (`i = 0; if (on) { p = obj; do { ..; } while (i < 6);`), a bound in a local with m2c's guard and trailing reset and the cursor set some lines above (`p = obj; ..; i = 0; if (n > 0) { do { ..; } while (i != n); i = 0; }`), and a loop that starts from the counter another loop left at zero (`p = obj; do { ..; } while (i != 2);`). All in one child. Case: a 309-instruction N64 boss update with three such loops over parallel arrays (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared): 631 -> 126 after m2c_register_counter_suffix_merge made the counters one, on the way from m2c's draft to 0.",
   "families": [
     "m2c_counter_cursor_do_while_for"
   ],
@@ -34,6 +34,80 @@
         }
       ],
       "replace": "{lead}for ({c} = 0; {c} < {n}; {c}++) {\n{in}{p} = {b} + ({c} * {k});\n{in}{body}{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<c1>@IDENT@) = 0;[ \\t]*\\n(?P<guard>[ \\t]*if \\([^;{}\\n]*\\) \\{[ \\t]*\\n)(?P<l1>[ \\t]*)(?P<p1>@IDENT@) = (?P<b1>@IDENT@);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<in1>[ \\t]*)(?P<body1>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?:(?P=p1)|(?P=c1))\\b|(?:\\+\\+|--)(?:(?P=p1)|(?P=c1))\\b|(?<!M2C_FIELD\\()\\b(?P=p1)\\b|\\b(?:(?P=p1)|(?P=c1)|(?P=b1)) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c1) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p1) \\+= (?P<k1>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c1) (?P<o1><|!=) (?P<n1>0[xX][0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b1",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "guard",
+            "word": "{c1}"
+          }
+        },
+        {
+          "never_read_after": "c1"
+        }
+      ],
+      "replace": "{guard}{l1}for ({c1} = 0; {c1} {o1} {n1}; {c1}++) {\n{in1}{p1} = {b1} + ({c1} * {k1});\n{in1}{body1}{l1}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p2>@IDENT@) = (?P<b2>@IDENT@);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?!(?:do|while|for|goto)\\b)[^\\n]*\\n)?(?:[ \\t]*(?!(?:do|while|for|goto)\\b)[^\\n]*\\n)?(?:[ \\t]*(?!(?:do|while|for|goto)\\b)[^\\n]*\\n)?(?:[ \\t]*(?!(?:do|while|for|goto)\\b)[^\\n]*\\n)?)(?P<l2>[ \\t]*)(?P<c2>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n2>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<in2>[ \\t]*)(?P<body2>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?:(?P=p2)|(?P=c2))\\b|(?:\\+\\+|--)(?:(?P=p2)|(?P=c2))\\b|(?<!M2C_FIELD\\()\\b(?P=p2)\\b|\\b(?:(?P=p2)|(?P=c2)|(?P=b2)|(?P=n2)) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c2) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p2) \\+= (?P<k2>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c2) (?:<|!=) (?P=n2)\\);[ \\t]*\\n(?:[ \\t]*(?P=c2) = 0;[ \\t]*\\n)?[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b2",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p2}"
+          }
+        }
+      ],
+      "replace": "{mid}{l2}for ({c2} = 0; {c2} < {n2}; {c2}++) {\n{in2}{p2} = {b2} + ({c2} * {k2});\n{in2}{body2}{l2}}\n{l2}{c2} = 0;"
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)(?P<p3>@IDENT@) = (?P<b3>@IDENT@);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<c3>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p3) \\+= )(?P<in3>[ \\t]*)(?P<body3>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?:(?P=p3)|(?P=c3))\\b|(?:\\+\\+|--)(?:(?P=p3)|(?P=c3))\\b|(?<!M2C_FIELD\\()\\b(?P=p3)\\b|\\b(?:(?P=p3)|(?P=c3)|(?P=b3)) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c3) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p3) \\+= (?P<k3>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\((?P=c3) (?P<o3><|!=) (?P<n3>0[xX][0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b3",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p3",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{c3} = 0;(?:(?!\\b{c3} (?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*\\Z"
+          }
+        }
+      ],
+      "replace": "{l3}for ({c3} = 0; {c3} {o3} {n3}; {c3}++) {\n{in3}{p3} = {b3} + ({c3} * {k3});\n{in3}{body3}{l3}}"
     }
   ],
   "children": {
