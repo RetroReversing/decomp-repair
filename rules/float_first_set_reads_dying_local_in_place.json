@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "float_first_set_reads_dying_local_in_place",
+  "description": "A float local whose first statement reads another float local that nothing reads afterwards, `v0 = E; .. v = v0 * 0.5f + p; .. v ..`: one variable for both, `v0 = v0 * 0.5f + p; .. v0 ..`, every later `v` reading it and `v` gone. The source updated the value in place; as two locals GCC has two pseudos and a copy between two float registers where the target computes into the first one's register. One child per such statement (at most 8); none while the new local is mentioned before the statement. The rule only proposes: `never_read_after` says the old value is dead, the judge says whether one variable is the target's. KMC GCC 2.7.2 -O2 -g on an N64 game: 25 -> 0.",
+  "families": [
+    "float_first_set_reads_dying_local_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<pre>[^;{}=]*?)(?<![\\w.>&])(?P<a>@IDENT@)\\b(?![ \\t]*[\\[(.]|[ \\t]*->)(?P<post>[^;{}=]*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){b}\\b(?![ \\t]*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{a}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{lead}{a} = {pre}{a}{post};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_first_set_reads_dying_local_in_place",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "float_repeated_set_reuses_first_local",
+  "description": "A second float local set as an earlier one was, when the earlier one is dead by then: the same operand scaled by another literal (`t = n * 1.24f; .. t2 = n * 1.29f;`) or the very same expression (`b = t * t * t * t; .. b2 = t * t * t * t;`), both statements in one block. The source reused the first local for the second value (`t = n * 1.29f;`, `b = t * t * t * t;` again), every later read of the second local reading the first, and the second gone. One pseudo set twice is one register for both chains; two locals let GCC give the second chain a register of its own, and the products and the quotient after it come out in other registers. One child per pair (at most 8), so a chain of two such pairs is two steps: KMC GCC 2.7.2 -O2 -g on an N64 game, 380 -> 80 for the scales, then 80 -> 0 for the powers. The rule only proposes (`never_read_after` for the first local after the second statement; the second local not mentioned before its statement).",
+  "families": [
+    "float_repeated_set_reuses_first_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead0>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k1>(?:\\d+\\.\\d*|\\.\\d+)f)[ \\t]*;(?P<mid>(?:[^{}]|\\{@BODY@\\})*?)\\n(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=x)[ \\t]*\\*[ \\t]*(?P<k2>(?:\\d+\\.\\d*|\\.\\d+)f)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){b}\\b(?![ \\t]*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{a}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{lead0}{a} = {x} * {k1};{mid}\n{lead}{a} = {x} * {k2};"
+    },
+    {
+      "match": "^(?P<lead0>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]*[*/+-][^;{}=]*);(?P<mid>(?:[^{}]|\\{@BODY@\\})*?)\\n(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=e);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){b}\\b(?![ \\t]*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{a}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{lead0}{a} = {e};{mid}\n{lead}{a} = {e};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_repeated_set_reuses_first_local",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
