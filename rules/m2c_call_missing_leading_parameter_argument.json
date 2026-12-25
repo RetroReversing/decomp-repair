@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_call_missing_leading_parameter_argument",
-  "description": "A call that passes a part of the first parameter in $a1 and leaves the parameter itself in $a0 (`move $fp, $a0`, `addiu $a1, $fp, 0x2AC`, `jal f` with no write of $a0 between), which m2c writes with the part alone, `f(arg0 + 0x2AC);`: the parameter goes first, `f(arg0, arg0 + 0x2AC);`, and the callee's guessed one-word prototype is opened. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 11563 -> 11558.",
+  "description": "A call that passes a part of the first parameter in $a1 and leaves the parameter itself in $a0 (`move $fp, $a0`, `addiu $a1, $fp, 0x2AC`, `jal f` with no write of $a0 between), which m2c writes with the part alone, `f(arg0 + 0x2AC);`: the parameter goes first, `f(arg0, arg0 + 0x2AC);`, and the callee's guessed one-word prototype is opened. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, 11563 -> 11558. The same for any other address or value m2c left alone in the body's first call (`f(&spAC);`): taken when the target, from its first instruction to that `jal` and in its slot, never writes $a0 and sets $a1. A callee's guessed prototype of one narrow or float parameter keeps it behind the new word (`f(u8)` as `f(s32, u8)`). Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 5372 -> 4770, and m2c's draft to 0 with its companions.",
   "families": [
     "m2c_call_missing_leading_parameter_argument"
   ],
@@ -20,7 +20,6 @@
     {
       "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<p>@PARAM0@) \\+ (?P<k>0x[0-9A-F]+)\\);$",
       "replace": "{l}{f}({p}, {p} + {k});",
-      "required": true,
       "where": [
         {
           "asm_matches": "^(?:or|move) \\$(?P<r>\\w+), \\$a0(?:, \\$zero)?$[\\s\\S]*?^addiu \\$a1, \\$(?P=r), {k}$(?:(?!\\$a0, |^jal )[\\s\\S])*^jal {f}$"
@@ -28,8 +27,28 @@
       ]
     },
     {
-      "match": "^(?P<l>[\\w ]+ )@SAME:f@\\((?:s32|\\w+ \\*)\\);",
+      "match": "^(?P<lead>[ \\t]*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\((?!@PARAM0@\\b)(?P<a>[^();]+)\\);",
+      "replace": "{lead}{f}(@PARAM0@, {a});",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\w\\(|\\b@PARAM0@ ?="
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a0,)[\\s\\S])*?^(?:(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a1, [^\\n]*\\n(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a0,)[\\s\\S])*?^jal {f}\\n(?!(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a0,)|jal {f}\\n(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a1, )"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[\\w ]+ )@SAME:f@\\((?!void\\)|(?:[us](?:8|16)|f32)\\))[^(),;]+\\);",
       "replace": "{l}{same:f}();",
+      "companion": true,
+      "in": "declarations"
+    },
+    {
+      "match": "^(?P<l>[\\w ]+ )@SAME:f@\\((?P<narrow>[us](?:8|16)|f32)\\);",
+      "replace": "{l}{same:f}(s32, {narrow});",
       "companion": true,
       "in": "declarations"
     }
