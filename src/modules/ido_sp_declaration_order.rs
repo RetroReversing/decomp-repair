@@ -29,7 +29,7 @@ use std::collections::HashSet;
 
 use super::csource::find;
 use super::declaration_front::declaration_block_of;
-use super::ido_sp_frame_gaps::{frame_line, frameless};
+use super::ido_sp_frame_gaps::{frame_line, frameless, uncommented};
 use super::integer_repair_support::view;
 use super::{cs, RustRepairMeta};
 
@@ -99,11 +99,13 @@ fn scalar_type_size(ty: &str) -> Option<usize> {
     }
 }
 
-/// Parse a single plain uninitialized local declaration line (`TYPE name;` or `TYPE name[N];`).
+/// Parse a single plain uninitialized local declaration line (`TYPE name;` or `TYPE name[N];`). The line is kept as
+/// it is written, its comment included.
 fn parse_local_decl(line: &str) -> Option<LocalDecl> {
-    let trimmed = line.trim();
+    let code = uncommented(line);
+    let trimmed = code.trim();
     let body = trimmed.strip_suffix(';')?;
-    if body.contains("(*") && !body.contains(['=', '{', '}']) && frame_line(line) {
+    if body.contains("(*") && !body.contains(['=', '{', '}']) && frame_line(&code) {
         return Some(LocalDecl { line: line.to_string(), sp_offset: None, byte_size: Some(4), slot_size: 4 });
     }
     if body.contains('=')
@@ -276,14 +278,14 @@ fn sorted(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
     let body: String = source[start..end].iter().collect();
-    let Some((lines, decl_start, decl_end)) = declaration_block_of(&body, frame_line) else {
+    let Some((lines, decl_start, decl_end)) = declaration_block_of(&body, |line| frame_line(&uncommented(line))) else {
         return vec![];
     };
     // `f32 sp34, sp38;` is two locals: each gets a line of its own before sorting (a 116-instruction N64 rotation
     // matrix builder declared its homes in one list, and no child at all was offered; one a line, 8 -> 0).
     // A `static` among them has no home in the frame: it stays first, out of the order.
     let (statics, block): (Vec<String>, Vec<String>) =
-        lines[decl_start..decl_end].iter().flat_map(|line| one_a_line(line)).partition(|line| frameless(line));
+        lines[decl_start..decl_end].iter().flat_map(|line| one_a_line(line)).partition(|line| frameless(&uncommented(line)));
     if block.len() < 2 {
         return vec![];
     }
@@ -488,6 +490,17 @@ u16 calc_bounds(f32 arg0, f32 arg1, void *arg2)
         let src = "void f(s32 *p)\n{\n    s32 sp30;\n    s32 sp60;\n    u8 sp65;\n    s32 sp70;\n\n    if (p) {\n        s32 sp34;\n\n        sp34 = 1;\n        sp30 = sp34;\n    }\n    g(p, &sp60);\n    sp70 = sp65 + sp30;\n}\n";
         let all: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|(_, c)| c.iter().collect()).collect();
         assert!(all.iter().any(|c| c.contains("Sp60Record sp60;") && c.contains("sp60.unk5") && c.find("sp34;").unwrap() < c.find("sp30;").unwrap()), "{all:#?}");
+    }
+
+    #[test]
+    fn reads_a_declaration_with_a_trailing_comment() {
+        let plain = "void f(void)\n{\n    s32 sp34;\n    u16 sp3A;\n    s32 sp40;\n\n    g(&sp34, &sp3A, &sp40);\n}\n";
+        let want = "    s32 sp40;\n    u16 sp3A;                 /* compiler-managed */\n    s32 sp34; // kept\n";
+        let src = plain.replace("    u16 sp3A;\n", "    u16 sp3A;                 /* compiler-managed */\n").replace("    s32 sp34;\n", "    s32 sp34; // kept\n");
+        let res = variants(&cs(&src), &cs("f"));
+        assert!(!res.is_empty(), "no child for a commented declaration");
+        let first: String = res[0].1.iter().collect();
+        assert!(first.contains(want), "{first}");
     }
 
     #[test]

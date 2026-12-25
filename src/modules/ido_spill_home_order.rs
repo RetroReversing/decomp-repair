@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::csource::find;
 use super::declaration_front::declaration_block_of;
-use super::ido_sp_frame_gaps::{filled, frame_line, frameless, is_ident, parse_local, place, typedefs, Local, Pads, Types};
+use super::ido_sp_frame_gaps::{filled, frame_line, frameless, is_ident, parse_local, place, plain_declarations, typedefs, Local, Pads, Types};
 use super::pattern_repairs::{finditer, group, re};
 use super::wave6m_util::decode_rows;
 use super::{cs, RustRepairMeta};
@@ -95,6 +95,8 @@ fn single(line: &str) -> Vec<String> {
 }
 
 pub fn variants(source: &[char], name: &[char], rows: &[Row], header: &[char]) -> Vec<(Text, Text)> {
+    let plain = plain_declarations(source, name);
+    let source = plain.as_deref().unwrap_or(source);
     let mut out: Vec<Text> = vec![];
     for (hoisted, lean) in [(false, false), (true, false), (false, true), (true, true)] {
         for child in children(source, name, rows, header, hoisted, lean).into_iter().flatten() {
@@ -409,6 +411,15 @@ mod tests {
         let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $t5, 0x24($sp)", "sw $t5, 0x1c($sp)")];
         let text = variants(&cs(src), &cs("g"), &rows, &[])[0].1.iter().collect::<String>();
         assert!(text.contains("    static s32 warned;\n    s32 b;\n    s32 a;\n    void (*f)(s32);\n"), "{text}");
+    }
+
+    #[test]
+    fn reads_declarations_that_have_comments() {
+        // Ours (frame 0x28): a 0x24, b 0x20; the target has `b` at 0x24. m2c's comment used to end the declarations.
+        let src = "void g(void) {\n    s32 a;                 /* compiler-managed */\n    s32 b; // second\n\n    h(a, b);\n}\n";
+        let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $t5, 0x24($sp)", "sw $t5, 0x20($sp)")];
+        let all: Vec<String> = variants(&cs(src), &cs("g"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(all.iter().any(|t| t.contains("{\n    s32 b;\n    s32 a;\n")), "{all:#?}");
     }
 
     #[test]

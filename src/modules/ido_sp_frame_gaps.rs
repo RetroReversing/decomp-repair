@@ -354,6 +354,62 @@ pub(super) fn frameless(line: &str) -> bool {
     (t.starts_with("static ") || t.starts_with("extern ")) && t.ends_with(';')
 }
 
+/// A line without its comments (`u16 sp154;   /* compiler-managed */`, as m2c's own drafts write a local): what the
+/// declaration says. A comment that does not end on the line is left, so the line reads as no declaration.
+pub(super) fn uncommented(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    loop {
+        match (rest.find("/*"), rest.find("//")) {
+            (Some(a), b) if b.is_none_or(|b| a < b) => {
+                let Some(close) = rest[a + 2..].find("*/") else { break };
+                out.push_str(&rest[..a]);
+                rest = &rest[a + 2 + close + 2..];
+            }
+            (_, Some(b)) => {
+                out.push_str(&rest[..b]);
+                rest = &rest[rest.trim_end_matches(['\n', '\r']).len()..];
+                break;
+            }
+            _ => break,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The function with the comments of its leading declarations taken out (m2c writes `u64 sp80;   /* compiler-managed */`),
+/// for the modules that read those lines as they are: with one, the declarations ended at that line and the locals
+/// after it were never laid out. `None` when no declaration has a comment.
+pub(super) fn plain_declarations(source: &[char], name: &[char]) -> Option<Vec<char>> {
+    let (start, end) = find(source, name)?;
+    let body: String = source[start..end].iter().collect();
+    let mut out = String::with_capacity(body.len());
+    let mut lines = body.split_inclusive('\n');
+    for line in lines.by_ref() {
+        out.push_str(line);
+        if line.contains('{') {
+            break;
+        }
+    }
+    let (mut changed, mut declaring) = (false, true);
+    for line in lines {
+        if declaring && !line.trim().is_empty() {
+            let code = uncommented(line);
+            if !frame_line(&code) {
+                declaring = false;
+            } else if code != line {
+                out.push_str(code.trim_end());
+                out.push_str(&line[line.trim_end_matches(['\n', '\r']).len()..]);
+                changed = true;
+                continue;
+            }
+        }
+        out.push_str(line);
+    }
+    changed.then(|| source[..start].iter().copied().chain(out.chars()).chain(source[end..].iter().copied()).collect())
+}
+
 /// A line of the leading declarations as the frame modules read them: a plain one, a function pointer, or a
 /// `static`/`extern` (which may have an initializer).
 pub(super) fn frame_line(line: &str) -> bool {
@@ -719,6 +775,8 @@ fn written_past(body: &str, types: &Types, pads: &Pads) -> Option<String> {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let plain = plain_declarations(source, name);
+    let source = plain.as_deref().unwrap_or(source);
     let mut out = homes(source, name, header, asm);
     let Some((start, end)) = find(source, name) else { return out };
     let types = typedefs(&header.iter().chain(source[..start].iter()).collect::<String>());
@@ -914,6 +972,16 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn takes_the_comments_out_of_the_leading_declarations_only() {
+        assert_eq!(uncommented("    u16 a; /* x */ // y\n"), "    u16 a;  \n");
+        assert_eq!(uncommented("    u16 a; /* open\n"), "    u16 a; /* open\n");
+        let src = "void f(void) {\n    u16 sp1E;        /* compiler-managed */\n    s32 sp18; // word\n\n    g(&sp1E); /* kept */\n    h(&sp18);\n}\n";
+        let plain: String = plain_declarations(&cs(src), &cs("f")).unwrap().iter().collect();
+        assert_eq!(plain, "void f(void) {\n    u16 sp1E;\n    s32 sp18;\n\n    g(&sp1E); /* kept */\n    h(&sp18);\n}\n");
+        assert!(plain_declarations(&cs(&plain), &cs("f")).is_none());
+    }
+
     #[test]
     fn unread_pad_array_replaced_by_pads_from_the_frame() {
         let src = "void f(s32 a0) {\n  s32 pad[0x22];\n  volatile s16 sp7E;\n  sp7E = a0;\n  g(sp7E);\n}\n";
