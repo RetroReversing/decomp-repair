@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "paired_difference_local_order",
+  "description": "Two block-local float differences set side by side and compared straight after, `f64 dy = top - p.y; f64 dz = p.z - K; if (dy < dz)`, written with the second one first. SN GCC 2.8.1 -O2 gives the pair's registers by their order: the coordinate just tested (`p.y < top`) then dies in its own subtraction and shares its register (`ldc1 $f4; c.lt.d $f4, $f8; sub.d $f4, $f8, $f4`) where the other order loads it into `$f0` and exchanges `$f4` and `$f6` in every later use. Both are plain reads with no call or assignment, so the order changes no value. Every such pair in one child, then one at a time (165 -> 0 on a 2601-instruction contact routine with three of them).",
+  "families": [
+    "paired_difference_local_order",
+    "paired_difference_local_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.d",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>f64|f32|double|float)[ \\t]+(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}()=,]+ - [^;{}()=,]+);[ \\t]*\\n[ \\t]*(?P=type)[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?![^;]*\\b(?P=a)\\b)(?P<y>[^;{}()=,]+ - [^;{}()=,]+);(?=[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=a)[ \\t]*<[ \\t]*(?P=b)[ \\t]*\\))",
+      "replace": "{lead}{type} {b} = {y};\n{lead}{type} {a} = {x};"
+    }
+  ],
+  "children": {
+    "all": "paired_difference_local_order",
+    "each": {
+      "family": "paired_difference_local_order_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
