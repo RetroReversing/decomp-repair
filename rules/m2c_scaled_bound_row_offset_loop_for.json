@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_bound_row_offset_loop_for",
+  "description": "m2c's loop over a table of rows whose counter IDO -O2 strength-reduced away, the offset compared with the row count times the row size: `if ((s32) N > 0) { o = 0; do { .. T + o ..; t = o + K; o = t; } while (t < (N * K)); }`, written on the counter: `for (o = 0; o < N; o++) { .. T + (o * K) .. }`. The body may hold loops and blocks of its own. Case: a 748-instruction N64 test of a sphere against one model part (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 47390 -> 0 by library steps and named edits by hand; this step 10823 -> 8911.",
+  "families": [
+    "m2c_scaled_bound_row_offset_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?:\\(s32\\) )?(?P<n>[^;{}\\n]+) > 0\\) \\{\\n[ \\t]*(?P<o>\\w+) = 0;\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<t>temp_\\w+) = (?P=o) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P=o) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < \\((?P=n) \\* (?P=k)\\)\\);\\n[ \\t]*\\}\\n",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{l}for ({o} = 0; {o} < {n}; {o}++) {\n{b}{l}}\n",
+      "substitute": [
+        {
+          "group": "b",
+          "match": "(?<![\\w.>&]){o}\\b",
+          "replace": "({o} * {k})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_bound_row_offset_loop_for"
+  }
+}
