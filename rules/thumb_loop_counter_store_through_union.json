@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_counter_store_through_union",
+  "description": "A word counter stepped at the end of a loop that writes halfword members of records (`o->a = v; o->b = i; ... G->n += 2;`), where only the order of the loop's stores and the arithmetic beside them differs. GCC 3.0 makes the counter's store depend on every record store before it; GCC 2.96 sees types that cannot alias, so those stores have fewer dependents and its second scheduler, which breaks ties by their number, moves an `orrs` or `adds` above them. Written through a union the store aliases everything (GCC gives an access through a union alias set 0) and gets the same dependences; the load stays plain, so it is free to move. Unlike thumb_record_stores_before_counter_store no member is made volatile, any number of record stores is covered and the step may be any constant. A lever for judging 3.0 code under 2.96, not the original's C. GBA, camelot-gcc (GCC 2.96) -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks -fno-gcse -fno-strength-reduce, a 185-instruction window frame of sprites whose typed C is exact under a scratch GCC 3.0: 180 -> 0 with both loops' counters.",
+  "families": [
+    "thumb_loop_counter_store_through_union"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)->(?P<n>@IDENT@)[ \\t]*(?:\\+=|=[ \\t]*(?P=g)->(?P=n)[ \\t]*\\+)[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?=\\s*\\})",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "member_declared_as": {
+            "base": "g",
+            "member": "n",
+            "type": "(?P<word>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<c>r[0-7]), #[^\\n]*\\n(?:adds [^\\n]*\\n)?strh r[0-7], \\[[^\\n]*\\n(?:(?:adds|strh) [^\\n]*\\n)?(?:(?:adds|strh) [^\\n]*\\n)?(?:(?:adds|strh) [^\\n]*\\n)?str (?P=c), \\["
+        }
+      ],
+      "replace": "{lead}((union { {type_of:word} word; u16 halves[2]; } *)&{g}->{n})->word = {g}->{n} + {k};"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_counter_store_through_union",
+    "each": {
+      "family": "thumb_loop_counter_store_through_union",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
