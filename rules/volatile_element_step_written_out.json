@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "volatile_element_step_written_out",
+  "description": "`X[i]++;` on a volatile array element computes the address into a register and reads the element again after the store (`sb; lbu`); the target loads, adds and stores through `%lo` addressing, as `X[i] = X[i] + 1;` does. Case: an N64 game's controller routine (KMC GCC 2.7.2 -G0 -mips3 -O2), 4545 -> 3140.",
+  "families": [
+    "volatile_element_step_written_out",
+    "volatile_element_step_written_out_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?P<a>@IDENT@)\\[[^\\[\\]\\n;=+]*\\](?:\\[[^\\[\\]\\n;=+]*\\])?)\\+\\+;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[us](?:8|16|32) \\[.*"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {x} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?P<a>@IDENT@)\\[[^\\[\\]\\n;=+]*\\](?:\\[[^\\[\\]\\n;=+]*\\])?)--;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[us](?:8|16|32) \\[.*"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {x} - 1;"
+    }
+  ],
+  "children": {
+    "all": "volatile_element_step_written_out",
+    "each": {
+      "family": "volatile_element_step_written_out_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

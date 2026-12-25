@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "search_counter_exit_copy_later_loop_reuses_it",
+  "description": "A search loop's counter used on as the found index, then a later do-while with a counter of its own. The target keeps the search counter in a caller-saved register, copies it after the loop and reuses it for the later loop. The index is copied into a new local, every later use renamed to it, and the later counter renamed to the dead search counter; each half alone is neutral. Case: an N64 game (KMC GCC 2.7.2 -G0 -mips3 -O2), 150 -> 0.",
+  "families": [
+    "search_counter_exit_copy_later_loop_reuses_it"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mid>@IDENT@\\[(?P<i>@IDENT@)\\](?:\\.|->)@IDENT@[ \\t]*=[^=\\n][^\\n]*\\n[^{}]*?\\n)(?P<rest>[ \\t]*(?P<k>@IDENT@) = \\d+;[^{}]*?\\s*do[ \\t]*\\{(?P<body>@BODY@)\\}[ \\t]*while[ \\t]*\\((?P=k) (?:>=|!=|>) -?\\d+\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "for[ \\t]*\\([ \\t]*{i} = 0;[\\s\\S]*?\\bbreak;"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){i}\\b",
+          "replace": "{i}_found"
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){i}\\b",
+          "replace": "{i}_found",
+          "optional": true
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){k}\\b",
+          "replace": "{i}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){i}\\b",
+          "replace": "{i}_found",
+          "optional": true
+        }
+      ],
+      "declare": "s32 {i}_found;",
+      "replace": "{lead}{i}_found = {i};\n{lead}{mid}{rest}",
+      "must_vanish": [
+        "k"
+      ]
+    }
+  ],
+  "children": {
+    "all": "search_counter_exit_copy_later_loop_reuses_it"
+  }
+}

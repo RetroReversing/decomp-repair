@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "stack_pair_loads_first_inline_setter",
+  "description": "Two members of a frame record stored from two loads, where the target loads both before either store (`lh v0; mult; lh v1; sw v0; sw v1`): plain stores keep store then load. Written through a `static inline` setter, both arguments are evaluated first. Case: an N64 puzzle game (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 330 -> 60 on the reported function.",
+  "families": ["stack_pair_loads_first_inline_setter", "stack_pair_loads_first_inline_setter_one"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<first>[^;{}=\\n]*(?:->|\\[)[^;{}=\\n]*);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<second>[^;{}=\\n]*(?:->|\\[)[^;{}=\\n]*);",
+      "where": [
+        {"group_differs": {"group": "a", "from": ["b"]}},
+        {"group_lacks": {"group": "second", "word": "{v}"}},
+        {"declared_as": {"group": "v", "type": "(?P<type>[A-Za-z_]\\w*)"}}
+      ],
+      "replace": "{lead}set_{type_of:type}_{a}_{b}(&{v}, {first:strip}, {second:strip});",
+      "declare_above": "static inline void set_{type_of:type}_{a}_{b}({type_of:type} *pair, s32 first, s32 second) { pair->{a} = first; pair->{b} = second; };"
+    }
+  ],
+  "children": {
+    "all": "stack_pair_loads_first_inline_setter",
+    "each": {"family": "stack_pair_loads_first_inline_setter_one", "when_sites_over": 1, "max": 6}
+  }
+}

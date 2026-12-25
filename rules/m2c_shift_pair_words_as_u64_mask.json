@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_shift_pair_words_as_u64_mask",
+  "description": "m2c's two words of a 64-bit mask under -mgp32 (`hi = (hi * 2) | (lo >> 0x1F); lo *= 2;`, tested as `(hi & w0) || (lo & w1)`, set as `hi = 0; lo = 1;`) written as one u64 local with u64 tests. The target shows `sll; srl ,31; or; sll`. Case: an N64 game (KMC GCC 2.7.2 -G0 -mips3 -O2), 5399 -> 4417 among other fixes.",
+  "families": [
+    "m2c_shift_pair_words_as_u64_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<hi>@IDENT@) = \\((?P=hi) \\* 2\\) \\| \\((?:\\(u32\\) )?(?P<lo>@IDENT@) >> 0x1F\\);[ \\t]*\\n[ \\t]*(?P=lo) \\*= 2;",
+      "declare": "u64 {hi}_{lo};",
+      "replace": "{lead}{hi}_{lo} <<= 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:hi@ = 0;[ \\t]*\\n[ \\t]*@SAME:lo@ = 1;",
+      "replace": "{lead}{same:hi}_{same:lo} = 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(@SAME:hi@ & M2C_FIELD\\((?P<p>[^;{}]+?), s32 \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\)\\) \\|\\| \\((?P<t>@IDENT@) = (?P<e>[^;{}]+?), \\(\\(@SAME:lo@ & M2C_FIELD\\((?P=p), s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)\\) != 0\\)\\)\\)",
+      "replace": "{lead}{t} = {e};\n{lead}if (({same:hi}_{same:lo} & M2C_FIELD({p}, u64 *, {o})) != 0)"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int) @SAME:hi@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int) @SAME:lo@;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_shift_pair_words_as_u64_mask"
+  }
+}
