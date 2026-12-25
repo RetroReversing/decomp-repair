@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "m2c_float_value_word_store",
+  "description": "m2c types a store through a word address as `*(s32 *)(BASE + (i * 4)) = f;` (or `M2C_FIELD(p, s32 *, K) = f;`) though the value is an `f32` local or a float literal: C converts it (`cvt.w.s`/`trunc.w.s`, `mfc1`, `sw`) where the target only has `swc1`. Every such store takes `f32 *`, in one child. Offered only when the target has no float-to-word conversion at all and stores a float. Case: the score store of an N64 sphere query (ido-5.3 -O2 -mips2), 2565 -> 1105.",
+  "families": [
+    "m2c_float_value_word_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\)(?P<a>@PARENS@) = (?P<f>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:cvt\\.w\\.|trunc\\.w\\.|round\\.w\\.|cfc1 ))[\\s\\S]*?^swc1 "
+        }
+      ],
+      "replace": "*(f32 *){a} = {f};"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)(?P<a>@PARENS@) = (?P<k>-?\\d+\\.\\d*f);",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:cvt\\.w\\.|trunc\\.w\\.|round\\.w\\.|cfc1 ))[\\s\\S]*?^swc1 "
+        }
+      ],
+      "replace": "*(f32 *){a} = {k};"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<a>[^;{}\\n]+), s32 \\*, (?P<o>\\w+)\\) = (?P<f>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:cvt\\.w\\.|trunc\\.w\\.|round\\.w\\.|cfc1 ))[\\s\\S]*?^swc1 "
+        }
+      ],
+      "replace": "M2C_FIELD({a}, f32 *, {o}) = {f};"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<a>[^;{}\\n]+), s32 \\*, (?P<o>\\w+)\\) = (?P<k>-?\\d+\\.\\d*f);",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:cvt\\.w\\.|trunc\\.w\\.|round\\.w\\.|cfc1 ))[\\s\\S]*?^swc1 "
+        }
+      ],
+      "replace": "M2C_FIELD({a}, f32 *, {o}) = {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_value_word_store"
+  }
+}

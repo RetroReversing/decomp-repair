@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "goto_halfword_counter_skip_test_for",
+  "description": "m2c's guarded goto loop over a halfword counter whose whole body sits behind one test, `v = 0; if ((s32) LIM > 0) { loop_2: PRE if ((A) && (B) && (t = X, (t != NULL))) { BODY goto block_14; } else { block_14: goto block_15; } } else { block_15: n = (v + 1) & 0xFFFF; v = n; if (n < (s32) LIM) { goto loop_2; } } }`, written as the loop it was: `for (v = 0; v < (s32) LIM; v++)` with a `u16 v`, one `continue` for the plain tests and one for the value just read (`t = X; if (t == NULL) { continue; }`), and the empty arm that falls out of the loop (`if (C) { } else { goto block_14; }`) as `if (C) { break; }`. The `continue`s matter: IDO -O2 then keeps LIM, a member of a global record, in one register over the paths that skip the body (the branch-likely slots hold the counter's step), where a body wrapped in the test reads it again on each of them and every temporary after it is one off. goto_masked_counter_byte_for is the byte counter with its label at the end. Case: a 207-instruction N64 sphere query over an entity table (ido-5.3 -O2 -mips2), from m2c's draft: 2880 -> 2565, then m2c_float_value_word_store 1105, ido_stride_product_typed_record_table 160, global_step_temp_tested_as_global 30, m2c_pointer_table_sum_subscript 0.",
+  "families": [
+    "goto_halfword_counter_skip_test_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\(\\(s32\\) (?P<lim>[^;{}\\n]+) > 0\\) \\{\\n(?P<l>loop_\\d+):\\n(?P<pre>(?:[^{}]*;\\n)?)(?P<in>[ \\t]*)if \\((?P<a>\\([^;{}\\n]+\\)) && \\((?P<t>@IDENT@) = (?P<x>[^;{}\\n]+), \\((?P=t) != NULL\\)\\)\\) \\{\\n(?=(?:(?!\\bcontinue\\b|\\b(?P=v) (?:[-+*/|&^]|<<|>>)?= )[^\\0])*?^[ \\t]*(?:(?P<n>@IDENT@) = \\((?P=v) \\+ 1\\) & 0xFFFF;\\s*(?P=v) = (?P=n);\\s*if \\((?P=n)|(?P=v) = \\((?P=v) \\+ 1\\) & 0xFFFF;\\s*if \\((?P=v)) < \\(s32\\) (?P=lim)\\) \\{\\s*goto (?P=l);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}for ({v} = 0; {v} < (s32) {lim}; {v}++) {\n{pre}{in}if (!({a})) {\n{in}    continue;\n{in}}\n{in}{t} = {x};\n{in}if ({t} == NULL) {\n{in}    continue;\n{in}}\n",
+      "must_vanish": [
+        "l"
+      ]
+    },
+    {
+      "match": "(?P<c>if @PARENS@) \\{\\s*\\} else \\{\\s*goto (?P<j>block_\\d+);\\s*\\}(?=[^\\0]*^(?P=j):\\s*goto block_\\d+;)",
+      "where": [],
+      "replace": "{c} { break; }"
+    },
+    {
+      "match": "^[ \\t]*goto (?P<j>block_\\d+);\\n(?P<e>[ \\t]*\\}\\n[ \\t]*\\}) else \\{\\n(?P=j):\\n[ \\t]*goto (?P<k>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=k):\\s*(?:(?P<n>@IDENT@) = \\(@SAME:v@ \\+ 1\\) & 0xFFFF;\\s*@SAME:v@ = (?P=n);\\s*if \\((?P=n)|@SAME:v@ = \\(@SAME:v@ \\+ 1\\) & 0xFFFF;\\s*if \\(@SAME:v@) < \\(s32\\) @SAME:lim@\\) \\{\\s*goto @SAME:l@;\\s*\\}\\s*\\}(?=\\s*\\})",
+      "drop_unused": [
+        "n"
+      ],
+      "replace": "{e}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s32 @SAME:v@;\\n",
+      "replace": "{i}u16 {same:v};\n"
+    }
+  ],
+  "children": {
+    "all": "goto_halfword_counter_skip_test_for"
+  }
+}

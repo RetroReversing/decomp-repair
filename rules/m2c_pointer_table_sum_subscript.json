@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_table_sum_subscript",
+  "description": "An entry of a pointer table read from a field, m2c's word sum `t = *(s32 *)(M2C_FIELD(p, s32 *, K) + (i * 4));` with `t` a pointer, written as the table's element, `t = M2C_FIELD(p, void ***, K)[i];`. The code of the read is the same, but IDO -O2 colours another value (the bound of the loop round it) in `$a0` with the word sum and in `$v1` with the element. Case: an N64 sphere query (ido-5.3 -O2 -mips2), its last six rows, 30 -> 0.",
+  "families": [
+    "m2c_pointer_table_sum_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<lead>\\b(?P<t>@IDENT@) = )\\*\\((?:s32|void \\*) ?\\*\\)\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>\\w+)\\) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, void ***, {k})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_table_sum_subscript"
+  }
+}
