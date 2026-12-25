@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_byte_reads_walk_parameter",
-  "description": "m2c's chain of pointer copies for bytes read one after another through a parameter (`M2C_FIELD(arg1, u8 *, 0)`; `t = arg1 + 1; .. = M2C_FIELD(arg1, u8 *, 1); t2 = t + 1; .. = M2C_FIELD(t, u8 *, 1); ..`), written as the source had it: every read is `*arg1++` on a `u8 *` parameter. With the copies GCC folds the last steps into the loads' offsets; the target steps the register before each load. A 66-instruction GBA function that stores eight bytes as words (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): m2c's draft 680 -> 175, and 0 with thumb_unread_first_parameter_forwarded.",
+  "description": "m2c's chain of pointer copies for bytes read one after another through a parameter (`M2C_FIELD(arg1, u8 *, 0)`; `t = arg1 + 1; .. = M2C_FIELD(arg1, u8 *, 1); t2 = t + 1; .. = M2C_FIELD(t, u8 *, 1); ..`), written as the source had it: every read is `*arg1++` on a `u8 *` parameter. With the copies GCC folds the last steps into the loads' offsets; the target steps the register before each load. A 66-instruction GBA function that stores eight bytes as words (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): m2c's draft 680 -> 175, and 0 with passthrough_param_gap.",
   "families": [
     "m2c_byte_reads_walk_parameter"
   ],
