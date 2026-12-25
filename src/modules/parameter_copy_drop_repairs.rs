@@ -158,7 +158,7 @@ fn cast_copy(source: &[char], name: &[char]) -> Option<Text> {
         let mut ltype = g(&norm(group(body, declaration, 1)));
         let stars: String = group(body, declaration, 2).iter().filter(|&&c| c == '*').collect();
         if !stars.is_empty() { ltype = format!("{ltype} {stars}"); }
-        let taken = |n: &str| re(&format!(r"(?<!&)&\s*{n}\b")).search(body, 0).is_some();
+        let taken = |n: &str| re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_some();
         if assigned(body, &local, (from, to)) || assigned(body, &param, (from, from)) || taken(&local) || taken(&param) { continue; }
         let word = |n: &str| re(&format!(r"(?<![\w.>])(?<!->){n}\b"));
         if finditer(&word(&local), before, 0, from).iter().any(|m| !(ds..de).contains(&m[0].unwrap())) { continue; }
