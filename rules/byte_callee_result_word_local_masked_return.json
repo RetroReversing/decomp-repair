@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "byte_callee_result_word_local_masked_return",
+  "description": "A call's result tested for zero and returned masked, `t = f(..); if (t != 0) { .. } return t & 0xFF;`, where the target copies `$v0` whole into `$a0` in the branch's slot and masks it only for the return (`beqz $v0; move $a0, $v0; ..; andi $v0, $a0, 0xff`): f returns `u8` and t is a word. A `u8 t` masks before the test's slot (`andi $v1, $v0, 0xff`), an `s32 f(..)` copies into `$v1`. The callee's prototype and the local's declaration are corrected, whichever is wrong. Case: a 188-instruction N64 function, IDO 7.1 -O2 -mips2: `u8 t` 3157 -> 2952, `s32 f(..)` 10 -> 0 on the finished source.",
+  "families": [
+    "byte_callee_result_word_local_masked_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<t>@IDENT@) = (?P<f>@IDENT@)\\([^;{}]*\\);[ \\t]*\\n[ \\t]*if \\((?P=t) != 0\\) \\{[^{}]*\\}\\s*return (?P=t) & 0xFF;)",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]*\\n[^\\n]*\\nbeqz \\$v0, [^\\n]*\\n(?:or|move) (?P<r>\\$a0), \\$v0(?:, \\$zero)?\\n[\\s\\S]*?^andi \\$v0, (?P=r), 0xFF$"
+        }
+      ],
+      "replace": "{all}",
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)(?:s32|int)(?P<gap>[ \\t]+)@SAME:f@(?P<open>[ \\t]*\\()",
+      "replace": "{lead}u8{gap}{same:f}{open}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 @SAME:t@;",
+      "replace": "{lead}s32 {same:t};"
+    }
+  ],
+  "children": {
+    "all": "byte_callee_result_word_local_masked_return"
+  }
+}

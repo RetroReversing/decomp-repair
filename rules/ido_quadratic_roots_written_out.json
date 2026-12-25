@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "ido_quadratic_roots_written_out",
+  "description": "A quadratic's roots from m2c's draft under IDO -O2: `q = b * b; k = 4.0f * a * c; if (q < k) return; .. r = f(q - k); n = -b; d = 2.0f * a; x = (n - r) / d; y = (n + r) / d;` written as the formulas, `if ((b * b) < (4.0f * a * c))`, `f((b * b) - (4.0f * a * c))`, `(-b - r) / (2.0f * a)`, and the four locals dropped. uopt shares the products and the negation either way, so the instructions are the same; each local still takes a home at -O2, and the frame is four words too large with them. Case: a 188-instruction N64 segment-against-sphere test, IDO 7.1 -O2 -mips2, 45 -> 0 (only $sp rows left) once the draft's other locals were right, and 3297 -> 3157 at the start.",
+  "families": [
+    "ido_quadratic_roots_written_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<b>@IDENT@) \\* (?P=b);[ \\t]*\\n[ \\t]*(?P<k>@IDENT@) = 4\\.0f \\* (?P<a>@IDENT@) \\* (?P<c>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=q) < (?P=k)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{lead}if (({b} * {b}) < (4.0f * {a} * {c}))",
+      "must_vanish": [
+        "q",
+        "k"
+      ],
+      "drop_unused": [
+        "q",
+        "k"
+      ]
+    },
+    {
+      "match": "(?P<open>\\(\\(?)@SAME:q@ - @SAME:k@(?P<close>\\)?\\))",
+      "replace": "{open}({same:b} * {same:b}) - (4.0f * {same:a} * {same:c}){close}"
+    },
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@) = -@SAME:b@;[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = 2\\.0f \\* @SAME:a@;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "n",
+        "d"
+      ],
+      "drop_unused": [
+        "n",
+        "d"
+      ]
+    },
+    {
+      "match": "\\(@SAME:n@ - (?P<r>@IDENT@)\\) / @SAME:d@",
+      "replace": "(-{same:b} - {r}) / (2.0f * {same:a})"
+    },
+    {
+      "match": "\\(@SAME:n@ \\+ (?P<r>@IDENT@)\\) / @SAME:d@",
+      "replace": "(-{same:b} + {r}) / (2.0f * {same:a})"
+    }
+  ],
+  "children": {
+    "all": "ido_quadratic_roots_written_out",
+    "require_all_sites": true
+  }
+}
