@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "truth_test_zero_compare_drop",
-  "description": "A truth test spelled with its zero compare, `if (G != 0)` / `if (G == 0)`, `(A != 0) && (B != 0)`, or `if ((X + K) != 0)`, written as `if (G)` / `if (!G)`, `(A) && (B)`, or `if (X + K)`. IDO 5.3 -O1 emits the same instructions for `!= 0` and plain truth tests, but the written compare leaves one expression temporary less taken when the next statement is a struct copy ($t9 vs $t8, 50 -> 0 under ido-5.3 -g3 -O1 -mips1). Similarly, under IDO 5.3 -O2, `if (!sp)` vs `if (sp == 0)` on a narrow `u8` local shifts `uopt`'s `$v0`/`$v1` allocation between the local and a CSE'd `flags` word load (45 -> 0 on `dumpRspLogSlot`, 233 insns, `ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul`). Under IDO 7.1 -O2, `if ((X + 1) != 0)` is folded into `X != -1` (`addiu $at, $zero, -1; beq`), whereas `if (X + 1)` emits `addiu + beqz` (3870 -> 2150 on Aero Fighters Assault `func_802C5974` / `updateMountTargetLock`, 132 insns, `ido-7.1 -O2 -mips2`). Taken only where the value is used as a truth value (a whole `if`/`while` condition or an operand of `&&`/`||`), so the program is the same.",
+  "description": "A truth test spelled with its zero compare, `if (G != 0)` / `if (G == 0)`, `(A != 0) && (B != 0)`, or `if ((X + K) != 0)`, written as `if (G)` / `if (!G)`, `(A) && (B)`, or `if (X + K)`. IDO 5.3 -O1 emits the same instructions for `!= 0` and plain truth tests, but the written compare leaves one expression temporary less taken when the next statement is a struct copy ($t9 vs $t8, 50 -> 0 under ido-5.3 -g3 -O1 -mips1). Similarly, under IDO 5.3 -O2, `if (!sp)` vs `if (sp == 0)` on a narrow `u8` local shifts `uopt`'s `$v0`/`$v1` allocation between the local and a CSE'd `flags` word load (45 -> 0 on `dumpRspLogSlot`, 233 insns, `ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul`). Under IDO 7.1 -O2, `if ((X + 1) != 0)` is folded into `X != -1` (`addiu $at, $zero, -1; beq`), whereas `if (X + 1)` emits `addiu + beqz` (3870 -> 2150 on Aero Fighters Assault `func_802C5974` / `updateMountTargetLock`, 132 insns, `ido-7.1 -O2 -mips2`). A field read through a cast, `if (*(u8 *)((s8 *)p + 0x28) != 0)`, is taken too: under IDO 5.3 -O2 every written compare before a struct copy takes one temporary less from the copy, so the `== 0` guard above and the `!= 0` test of the copies' own arms only pay off together (165 -> 0 on Aero Fighters Assault `func_803106A8`, 131 insns, two block copies in the arms; either alone 165). Taken only where the value is used as a truth value (a whole `if`/`while` condition or an operand of `&&`/`||`), so the program is the same.",
   "families": [
     "truth_test_zero_compare_drop",
     "truth_test_zero_compare_drop_one"
@@ -12,27 +12,27 @@
   "order": 97,
   "sites": [
     {
-      "match": "\\b(?P<kw>if|while)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\))\\s*!=\\s*(?:0|NULL)\\s*\\)",
+      "match": "\\b(?P<kw>if|while)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\)|\\*\\s*\\(\\s*(?:\\w+\\s+)?\\w+\\s*\\*\\s*\\)\\s*(?:\\w+|@PARENS@))\\s*!=\\s*(?:0|NULL)\\s*\\)",
       "replace": "{kw} ({v})"
     },
     {
-      "match": "(?<![\\w\\])])\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\))\\s*!=\\s*(?:0|NULL)\\s*\\)(?=\\s*(?:&&|\\|\\|))",
+      "match": "(?<![\\w\\])])\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\)|\\*\\s*\\(\\s*(?:\\w+\\s+)?\\w+\\s*\\*\\s*\\)\\s*(?:\\w+|@PARENS@))\\s*!=\\s*(?:0|NULL)\\s*\\)(?=\\s*(?:&&|\\|\\|))",
       "replace": "({v})"
     },
     {
-      "match": "(?P<op>&&|\\|\\|)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\))\\s*!=\\s*(?:0|NULL)\\s*\\)",
+      "match": "(?P<op>&&|\\|\\|)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\)|\\*\\s*\\(\\s*(?:\\w+\\s+)?\\w+\\s*\\*\\s*\\)\\s*(?:\\w+|@PARENS@))\\s*!=\\s*(?:0|NULL)\\s*\\)",
       "replace": "{op} ({v})"
     },
     {
-      "match": "\\b(?P<kw>if|while)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\))\\s*==\\s*(?:0|NULL)\\s*\\)",
+      "match": "\\b(?P<kw>if|while)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\)|\\*\\s*\\(\\s*(?:\\w+\\s+)?\\w+\\s*\\*\\s*\\)\\s*(?:\\w+|@PARENS@))\\s*==\\s*(?:0|NULL)\\s*\\)",
       "replace": "{kw} (!{v})"
     },
     {
-      "match": "(?<![\\w\\])])\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\))\\s*==\\s*(?:0|NULL)\\s*\\)(?=\\s*(?:&&|\\|\\|))",
+      "match": "(?<![\\w\\])])\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\)|\\*\\s*\\(\\s*(?:\\w+\\s+)?\\w+\\s*\\*\\s*\\)\\s*(?:\\w+|@PARENS@))\\s*==\\s*(?:0|NULL)\\s*\\)(?=\\s*(?:&&|\\|\\|))",
       "replace": "(!{v})"
     },
     {
-      "match": "(?P<op>&&|\\|\\|)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\))\\s*==\\s*(?:0|NULL)\\s*\\)",
+      "match": "(?P<op>&&|\\|\\|)\\s*\\(\\s*(?P<v>[\\w.*\\[\\]]+(?:->\\w+)?|M2C_FIELD\\([^()=;{}]*\\)|\\*\\s*\\(\\s*(?:\\w+\\s+)?\\w+\\s*\\*\\s*\\)\\s*(?:\\w+|@PARENS@))\\s*==\\s*(?:0|NULL)\\s*\\)",
       "replace": "{op} (!{v})"
     },
     {
