@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_result_member_bound_loop_for",
+  "description": "A call's halfword result m2c masks, copies to its frame slot inside the guard and tests in a loop whose bound is a member: `v = 0; ..; t = f(..) & 0xFFFF; if ((s32) M > 0) { spS = t; do { BODY v += 1; } while (v < (s32) M); }`, written `spS = f(..); for (v = 0; v < M; v++) { BODY }` with `u16 spS`. The mask is the `u16` local's own; with the word IDO -O2 numbers the registers after it differently. The loop as a `for` lets BODY's tail tests become `continue` guards afterwards (loop_nested_tail_guards_continue). Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 6463 -> 0 with its companions, this step 2504 -> 2099.",
+  "families": [
+    "m2c_masked_result_member_bound_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = 0;\\n(?P<s>(?:(?!\\b(?:(?P=v)|do|for|while|goto|break|continue)\\b)[\\s\\S])*?)^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@@PARENS@) & 0xFFFF;\\n[ \\t]*if \\(\\(s32\\) (?P<m>[^;{}&|<>=\\n]+) > 0\\) \\{\\n[ \\t]*(?P<c>@IDENT@) = (?P=t);\\n[ \\t]*do \\{\\n(?P<b>(?:(?!\\b(?:continue|goto)\\b|\\b(?P=v) ?(?:[-+*/%&|^]?=(?!=)|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=v) \\+= 1;\\n[ \\t]*\\} while \\((?P=v) < \\(s32\\) (?P=m)\\);\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{s}{l}{c} = {f};\n{l}for ({v} = 0; {v} < {m}; {v}++) {\n{b}{l}}\n",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)s32 @SAME:c@;\\n",
+      "replace": "{d}u16 {same:c};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_result_member_bound_loop_for"
+  }
+}

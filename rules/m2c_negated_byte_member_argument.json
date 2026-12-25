@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_negated_byte_member_argument",
+  "description": "A byte member m2c negates as a product before narrowing it to a halfword argument, `f((s16) ((s32) M2C_FIELD(p, u8 *, 0x48) * -1), ..)`, written `f(-M2C_FIELD(p, u8 *, 0x48), ..)`. The value is the same (a byte's negation fits a halfword); IDO -O2 loads the byte at the end of a loop's pass for the next one only with the plain negation. Offered only where the target negates (`negu`). Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 6463 -> 0 with its companions, this step, the first, 6463 -> 4571.",
+  "families": [
+    "m2c_negated_byte_member_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\(s16\\) \\(\\(s32\\) (?P<e>M2C_FIELD\\(@IDENT@, [us]8 \\*, \\w+\\)) \\* -1\\)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^negu? "
+        }
+      ],
+      "replace": "-{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_negated_byte_member_argument"
+  }
+}

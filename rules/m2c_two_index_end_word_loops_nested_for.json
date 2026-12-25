@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_two_index_end_word_loops_nested_for",
-  "description": "m2c's walk over a rectangle, each index kept in the frame and stepped through a temporary against an end word of its own (`x = x0; if (x1 >= x0) { ex = x1 + 1; do { y = y0; if (y1 >= y0) { ey = y1 + 1; do { .. t = y + 1; y = t; } while (ey != t); } u = x + 1; x = u; } while (ex != u); }`), as `for (x = x0; x <= x1; x++) { for (y = y0; y <= y1; y++) { .. } }`. IDO -O2 makes the end words itself, as unnamed spills; m2c's are locals with homes and they shift the frame. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, with the empty-arm ladder 2575 -> 1226 at the end of the way.",
+  "description": "m2c's walk over a rectangle, each index kept in the frame and stepped through a temporary against an end word of its own (`x = x0; if (x1 >= x0) { ex = x1 + 1; do { y = y0; if (y1 >= y0) { ey = y1 + 1; do { .. t = y + 1; y = t; } while (ey != t); } u = x + 1; x = u; } while (ex != u); }`), as `for (x = x0; x <= x1; x++) { for (y = y0; y <= y1; y++) { .. } }`. IDO -O2 makes the end words itself, as unnamed spills; m2c's are locals with homes and they shift the frame. Case: a 391-instruction N64 terrain tile culling pass (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 11563 -> 0 with its companions, with the empty-arm ladder 2575 -> 1226 at the end of the way. Also with plain statements set between an index's start and its guard, or before the inner index (`y = y0; h = p->b + g; if (y1 >= y0) {`): they go in front of the `for`. Case: a 392-instruction N64 sphere query over a grid of tiles (same profile), 2099 -> 1654.",
   "families": [
     "m2c_two_index_end_word_loops_nested_for"
   ],
@@ -11,31 +11,31 @@
   "order": 60,
   "sites": [
     {
-      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) = (?P<x0>@IDENT@);\\n[ \\t]*if \\((?P<x1>@IDENT@) >= (?P=x0)\\) \\{\\n[ \\t]*(?P<ex>@IDENT@) = (?P=x1) \\+ 1;\\n[ \\t]*do \\{\\n[ \\t]*(?P<y>@IDENT@) = (?P<y0>@IDENT@);\\n[ \\t]*if \\((?P<y1>@IDENT@) >= (?P=y0)\\) \\{\\n[ \\t]*(?P<ey>@IDENT@) = (?P=y1) \\+ 1;\\n[ \\t]*do \\{\\n(?P<body>[\\s\\S]*?)^[ \\t]*(?P<t>@IDENT@) = (?P=y) \\+ 1;\\n[ \\t]*(?P=y) = (?P=t);\\n[ \\t]*\\} while \\((?P=ey) != (?P=t)\\);\\n[ \\t]*\\}\\n[ \\t]*(?P<u>@IDENT@) = (?P=x) \\+ 1;\\n[ \\t]*(?P=x) = (?P=u);\\n[ \\t]*\\} while \\((?P=ex) != (?P=u)\\);\\n[ \\t]*\\}\\n",
-      "replace": "{l}for ({x} = {x0}; {x} <= {x1}; {x}++) {\n{l}    for ({y} = {y0}; {y} <= {y1}; {y}++) {\n{body}{l}    }\n{l}}\n",
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) = (?P<x0>@IDENT@);\\n(?P<g>(?:(?!\\b(?:if|do|for|while|switch|goto|return|break|continue|(?P=x)|(?P=x0))\\b)[^{}:])*?)[ \\t]*if \\((?P<x1>@IDENT@) >= (?P=x0)\\) \\{\\n[ \\t]*(?P<ex>@IDENT@) = (?P=x1) \\+ 1;\\n[ \\t]*do \\{\\n(?P<h>(?:(?!\\b(?:if|do|for|while|switch|goto|return|break|continue)\\b)[^{}:])*?)[ \\t]*(?P<y>@IDENT@) = (?P<y0>@IDENT@);\\n(?P<q>(?:(?!\\b(?:if|do|for|while|switch|goto|return|break|continue|(?P=y)|(?P=y0))\\b)[^{}:])*?)[ \\t]*if \\((?P<y1>@IDENT@) >= (?P=y0)\\) \\{\\n[ \\t]*(?P<ey>@IDENT@) = (?P=y1) \\+ 1;\\n[ \\t]*do \\{\\n(?P<body>(?:(?!\\b(?:continue|(?P=x1)|(?P=y1)|(?P=y0))\\b)[\\s\\S])*?)^[ \\t]*(?P<t>@IDENT@) = (?P=y) \\+ 1;\\n[ \\t]*(?P=y) = (?P=t);\\n[ \\t]*\\} while \\((?P=ey) != (?P=t)\\);\\n[ \\t]*\\}\\n[ \\t]*(?P<u>@IDENT@) = (?P=x) \\+ 1;\\n[ \\t]*(?P=x) = (?P=u);\\n[ \\t]*\\} while \\((?P=ex) != (?P=u)\\);\\n[ \\t]*\\}\\n",
+      "replace": "{g}{l}for ({x} = {x0}; {x} <= {x1}; {x}++) {\n{h}{q}{l}    for ({y} = {y0}; {y} <= {y1}; {y}++) {\n{body}{l}    }\n{l}}\n",
       "where": [
         {
           "group_lacks": {
-            "group": "body",
+            "group": "g",
             "word": "{x1}"
           }
         },
         {
           "group_lacks": {
-            "group": "body",
+            "group": "h",
+            "word": "{x1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q",
+            "word": "{x1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q",
             "word": "{y1}"
-          }
-        },
-        {
-          "group_lacks": {
-            "group": "body",
-            "word": "{y0}"
-          }
-        },
-        {
-          "group_lacks": {
-            "group": "body",
-            "word": "continue"
           }
         }
       ],

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_offset_pair_argument_loop_for",
+  "description": "m2c's guarded loop over records whose byte offset uopt stepped beside the counter, each pass handing a call the address of a record's first two floats: `o = i * 0xC; if (i < G) { do { p = o + A; f(.., p, p + 4); i += 1; o += 0xC; } while (i < G); }`, written `for (; i < G; i++) { f(.., &p[0], &p[1]) }` with the address made from the counter in the arguments. m2c's `p + 4` on an `f32 *` is 16 bytes further, a wrong address; the target adds 4 (`addiu $a2, $a1, 4`). Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 6463 -> 0 with its companions, this step 334 -> 164.",
+  "families": [
+    "m2c_offset_pair_argument_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = (?P<i>@IDENT@) \\* (?P<k>0x[0-9A-F]+);\\n[ \\t]*if \\((?P=i) < (?P<g>@IDENT@)\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P=o) \\+ (?P<a>@IDENT@);\\n[ \\t]*(?P<f>(?:(?!\\b(?:(?P=p)|(?P=o)|(?P=i))\\b)[^;{}\\n])*, )(?P=p), (?P=p) \\+ 4\\);\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P=k);\\n[ \\t]*\\} while \\((?P=i) < (?P=g)\\);\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?:(?P=o)|(?P=p))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a2, \\$a1, (?:0x)?4$"
+        }
+      ],
+      "replace": "{l}for (; {i} < {g}; {i}++) {\n{l}    {f}(f32 *) (({i} * {k}) + {a}), &((f32 *) (({i} * {k}) + {a}))[1]);\n{l}}\n",
+      "drop_unused": [
+        "o",
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_offset_pair_argument_loop_for"
+  }
+}
