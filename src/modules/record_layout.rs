@@ -1,0 +1,439 @@
+//! Record types worked out from every access a `c_tree` function makes: symbols a stride apart less than one element are
+//! members of one record, coefficients of an address are nested arrays. For `typed_record_loops`.
+use super::c_tree::*;
+use super::loop_types::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One access: `base + sum(coef * index) + c` read or written as `ty`; `None` when only the address is used.
+#[derive(Clone, Debug)]
+pub struct Access {
+    pub base: E,
+    pub rest: Lin,
+    pub ty: Option<Ty>,
+    /// For each term of `rest`, the first value past its index's range when known.
+    pub trips: Vec<Option<i64>>,
+}
+
+/// A base whose accesses are written through a type of its own.
+#[derive(Clone, Debug)]
+pub struct Typed {
+    /// The name the accesses are written on, and its type (an array for a symbol, a pointer for a pointer).
+    pub name: String,
+    pub ty: Ty,
+    /// What to add to an address counted from the old base.
+    pub shift: i64,
+}
+
+#[derive(Default)]
+pub struct Layout {
+    /// By the text of the base expression.
+    pub typed: BTreeMap<String, Typed>,
+    /// The records made, in the order to declare them, with their text.
+    pub records: Vec<(String, String)>,
+    /// Symbols to declare: name, type. And the symbols that are gone.
+    pub externs: Vec<(String, Ty)>,
+    pub merged: BTreeSet<String>,
+}
+
+/// The base of an address and what is left. `counters` are never bases.
+pub fn split(l: &Lin, cx: &Cx, counters: &BTreeSet<String>) -> Option<(E, Lin)> {
+    let mut found: Vec<usize> = vec![];
+    for (k, (a, c)) in l.t.iter().enumerate() {
+        if *c == 1 && matches!(a, E::Un("&", x) if matches!(**x, E::Id(_))) {
+            found.push(k);
+        }
+    }
+    if found.is_empty() {
+        for (k, (a, c)) in l.t.iter().enumerate() {
+            if *c == 1 && cx.ty(a).map_or(false, |t| t.ptr > 0) {
+                found.push(k);
+            }
+        }
+    }
+    if found.is_empty() {
+        for (k, (a, c)) in l.t.iter().enumerate() {
+            if *c == 1 && matches!(a, E::Id(n) if !counters.contains(n)) && l.t.iter().filter(|t| t.1 == 1).count() == 1 {
+                found.push(k);
+            }
+        }
+    }
+    let [k] = found[..] else { return None };
+    let mut rest = l.clone();
+    let (base, _) = rest.t.remove(k);
+    Some((base, rest))
+}
+
+pub fn address_of_name(n: &str) -> Option<i64> {
+    let h = n.strip_prefix("D_")?;
+    let h = h.split('_').next()?;
+    (h.len() == 8).then(|| i64::from_str_radix(h, 16).ok()).flatten()
+}
+
+#[derive(Clone, Debug)]
+struct Acc {
+    /// Lowest offset the access reaches.
+    low: i64,
+    c: i64,
+    /// Coefficients (sizes), largest first, with the passes of the index when known.
+    k: Vec<(i64, Option<i64>)>,
+    ty: Option<Ty>,
+}
+
+pub struct Maker<'a> {
+    pub cx: &'a mut Cx,
+    pub out: Layout,
+    pub taken: BTreeSet<String>,
+    left: usize,
+}
+
+fn type_rank(t: &Ty) -> i32 {
+    // among equal counts: signed words and pointers read best
+    match t.base.as_str() {
+        _ if t.ptr > 0 => 0,
+        "f32" => 1,
+        "s32" | "s16" | "u8" => 2,
+        _ => 3,
+    }
+}
+
+impl<'a> Maker<'a> {
+    pub fn new(cx: &'a mut Cx, taken: BTreeSet<String>) -> Self {
+        Maker { cx, out: Layout::default(), taken, left: 4000 }
+    }
+
+    fn acc(a: &Access, shift: i64) -> Acc {
+        let mut low = a.rest.c + shift;
+        let mut k = vec![];
+        for ((_, c), trip) in a.rest.t.iter().zip(&a.trips) {
+            let trip = *trip;
+            if *c < 0 {
+                if let Some(t) = trip {
+                    low += c * (t - 1);
+                }
+            }
+            k.push((c.abs(), trip));
+        }
+        k.sort_by_key(|x| -x.0);
+        k.dedup_by_key(|x| x.0);
+        Acc { low, c: a.rest.c + shift, k, ty: a.ty.clone() }
+    }
+
+    fn size(&self, t: &Ty) -> i64 {
+        self.cx.unit.size(t).unwrap_or(0)
+    }
+
+    /// The type that most accesses of one place use.
+    fn scalar(&self, v: &[&Acc]) -> Option<Ty> {
+        let mut n: Vec<(usize, Ty)> = vec![];
+        for a in v {
+            let Some(t) = &a.ty else { continue };
+            let mut t = t.clone();
+            t.quals.clear();
+            match n.iter_mut().find(|x| x.1 == t) {
+                Some(x) => x.0 += 1,
+                None => n.push((1, t)),
+            }
+        }
+        n.sort_by_key(|(k, t)| (-self.size(t), -(*k as i64), type_rank(t)));
+        n.first().map(|x| x.1.clone())
+    }
+
+    /// The type of `extent` bytes accessed by `accs` (offsets from its start). `None`: they don't fit one layout.
+    fn build(&mut self, accs: &[Acc], extent: Option<i64>, name: &str) -> Option<Ty> {
+        self.left = self.left.checked_sub(accs.len())?;
+        let mut accs = accs.to_vec();
+        accs.sort_by_key(|a| (a.low, -a.k.first().map_or(0, |k| k.0)));
+        let end = |s: &Self, a: &Acc| a.low + a.ty.as_ref().map_or(1, |t| s.size(t));
+        if accs.iter().any(|a| a.low < 0 || extent.map_or(false, |x| end(self, a) > x)) {
+            return None;
+        }
+        let mut members: Vec<Member> = vec![];
+        let mut at = 0;
+        let mut k = 0;
+        while k < accs.len() {
+            let a = accs[k].clone();
+            if a.low < at {
+                k += 1; // inside the member before: read through a cast, or as an element of its array
+                continue;
+            }
+            let (ty, len) = if let Some(&(s, _)) = a.k.first() {
+                // an array of s-byte elements
+                let fits = |b: &Acc| b.k.first().map(|x| x.0) == Some(s) && b.low < a.low + s;
+                let mut group: Vec<Acc> = accs[k..].iter().filter(|b| fits(b)).cloned().collect();
+                let trip = group.iter().filter_map(|b| b.k[0].1).max();
+                for b in group.iter_mut() {
+                    b.k.remove(0);
+                    b.low -= a.low;
+                    b.c -= a.low;
+                }
+                let next = accs[k..].iter().filter(|b| b.low >= a.low + s && !fits(b)).map(|b| b.low).min();
+                let room = extent.map(|x| (x - a.low) / s);
+                let until = next.map(|n| (n - a.low) / s);
+                let n = trip.or(until).or(room).unwrap_or(1).max(1);
+                let n = room.map_or(n, |r| n.min(r));
+                if n < 1 {
+                    return None;
+                }
+                let mut t = self.build(&group, Some(s), &format!("{name}_{:X}", a.low))?;
+                t.dims.insert(0, n);
+                (t, n * s)
+            } else {
+                let same: Vec<&Acc> = accs[k..].iter().filter(|b| b.low == a.low && b.k.is_empty()).collect();
+                let t = self.scalar(&same);
+                let Some(t) = t else {
+                    k += 1; // only its address is used: no member of its own
+                    continue;
+                };
+                let z = self.size(&t);
+                if z == 0 || a.low % z.min(4) != 0 {
+                    k += 1;
+                    continue;
+                }
+                (t, z)
+            };
+            members.push(Member { name: format!("unk{:X}", a.low), ty, at: a.low });
+            at = a.low + len;
+            k += 1;
+        }
+        if members.is_empty() {
+            // only addresses: bytes
+            let n = extent?;
+            return Some(Ty { dims: vec![n], ..Ty::of("u8") });
+        }
+        if members.len() == 1 && members[0].at == 0 && Some(self.size(&members[0].ty)) == extent {
+            return Some(members[0].ty.clone());
+        }
+        let align = members.iter().map(|m| {
+            let mut t = m.ty.clone();
+            t.dims.clear();
+            if t.ptr > 0 { 4 } else { self.cx.unit.records.get(&t.base).map_or(self.size(&t), |r| r.align) }
+        }).max().unwrap_or(1).max(1);
+        let used = at;
+        let size = extent.unwrap_or((used + align - 1) / align * align);
+        if size % align != 0 {
+            return None;
+        }
+        let mut n = name.to_string();
+        while self.taken.contains(&n) {
+            n.push('_');
+        }
+        self.taken.insert(n.clone());
+        let mut text = String::from("typedef struct {\n");
+        let mut at = 0;
+        let pad = |at: i64, to: i64, text: &mut String| {
+            if to > at {
+                text.push_str(&format!("    u8 pad{at:X}[{}];\n", show(&num(to - at))));
+            }
+        };
+        for m in &members {
+            pad(at, m.at, &mut text);
+            text.push_str(&format!("    {};\n", m.ty.declare(&m.name)));
+            at = m.at + self.size(&m.ty);
+        }
+        if size > (at + align - 1) / align * align || size > at && align == 1 {
+            pad(at, size, &mut text);
+        }
+        text.push_str(&format!("}} {n};"));
+        self.out.records.push((n.clone(), text));
+        self.cx.unit.records.insert(n.clone(), Record { members, size, align });
+        self.cx.unit.typedefs.insert(n.clone(), Ty::of(&n));
+        Some(Ty::of(&n))
+    }
+
+    /// The outer stride of accesses to one base: the largest coefficient, when what is constant about them fits in it.
+    fn stride(accs: &[Acc]) -> Option<i64> {
+        let s = accs.iter().filter_map(|a| a.k.first().map(|k| k.0)).max()?;
+        let with: Vec<&Acc> = accs.iter().filter(|a| a.k.first().map(|k| k.0) == Some(s)).collect();
+        if accs.iter().any(|a| !a.k.is_empty() && a.k[0].0 != s) {
+            return None;
+        }
+        let low = with.iter().map(|a| a.low).min()?;
+        let high = with.iter().map(|a| a.low).max()?;
+        (high - low < s).then_some(s)
+    }
+
+    /// Types for every symbol and pointer in `accesses` that is worth one.
+    pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool) {
+        // symbols, with the stride of each
+        let mut by: BTreeMap<String, Vec<&Access>> = BTreeMap::new();
+        for a in accesses {
+            by.entry(show(&a.base)).or_default().push(a);
+        }
+        let mut symbols: Vec<(String, Option<i64>, i64)> = vec![];
+        let mut plain: Vec<String> = vec![];
+        for (n, v) in &by {
+            let accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
+            let s = Self::stride(&accs);
+            if let Some(name) = n.strip_prefix('&') {
+                if self.cx.is_local(name) {
+                    continue;
+                }
+                match s {
+                    Some(s) => symbols.push((name.into(), addresses.get(name).copied(), s)),
+                    None if accs.iter().any(|a| !a.k.is_empty()) => symbols.push((name.into(), addresses.get(name).copied(), 0)),
+                    None => {}
+                }
+            } else {
+                plain.push(n.clone());
+            }
+        }
+        symbols.sort_by_key(|s| (s.2, s.1, s.0.clone()));
+        let mut k = 0;
+        while k < symbols.len() {
+            let (first, at, s) = symbols[k].clone();
+            let lowest = |n: &str| by[&format!("&{n}")].iter().map(|a| Self::acc(a, 0)).filter(|a| s == 0 || !a.k.is_empty()).map(|a| a.low).min().unwrap_or(0);
+            // the neighbours within one element
+            let mut group = vec![(first.clone(), 0)];
+            let mut j = k + 1;
+            if let (Some(at), true) = (at, s > 0) {
+                let start = at + lowest(&first).min(0);
+                while j < symbols.len() && symbols[j].2 == s && symbols[j].1.map_or(false, |b| b + lowest(&symbols[j].0) < start + s) {
+                    group.push((symbols[j].0.clone(), symbols[j].1.unwrap() - at));
+                    j += 1;
+                }
+            }
+            k = j;
+            let mut accs = vec![];
+            for (n, off) in &group {
+                for a in &by[&format!("&{n}")] {
+                    accs.push(Self::acc(a, *off));
+                }
+            }
+            let mut low = accs.iter().map(|a| a.low).min().unwrap_or(0).min(0);
+            if s > 0 && low < 0 {
+                // an index that starts below: whole elements down stay with this symbol
+                let strided = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low).min().unwrap_or(0);
+                low = if strided >= 0 { 0 } else { strided };
+                if low < -s {
+                    continue;
+                }
+            }
+            let mut name = first.clone();
+            if low < 0 {
+                let Some(at) = at else { continue };
+                name = format!("D_{:08X}", at + low);
+            }
+            for a in accs.iter_mut() {
+                a.low -= low;
+                a.c -= low;
+            }
+            let rec = format!("Rec_{name}");
+            let ty = if s > 0 {
+                for a in accs.iter_mut() {
+                    let whole = a.low.div_euclid(s);
+                    a.low -= whole * s;
+                    a.c -= whole * s;
+                    if a.k.first().map(|k| k.0) == Some(s) {
+                        a.k.remove(0);
+                    }
+                }
+                let Some(mut t) = self.build(&accs, Some(s), &rec) else { continue };
+                t.dims.insert(0, -1);
+                t
+            } else {
+                let Some(t) = self.build(&accs, None, &rec) else { continue };
+                t
+            };
+            for (n, off) in &group {
+                self.out.typed.insert(format!("&{n}"), Typed { name: name.clone(), ty: ty.clone(), shift: off - low });
+                self.out.merged.insert(n.clone());
+            }
+            self.out.externs.push((name, ty));
+        }
+        for n in plain {
+            let v = &by[&n];
+            let E::Id(name) = &v[0].base else { continue };
+            let mut accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
+            let strided = accs.iter().any(|a| !a.k.is_empty());
+            if !strided && !constant_bases {
+                continue;
+            }
+            // a pointer to a record already, with everything read through it
+            if self.cx.vars.get(name).or_else(|| self.cx.unit.globals.get(name)).and_then(|t| t.inner()).map_or(false, |t| self.cx.unit.record(&t).is_some()) {
+                continue;
+            }
+            let s = Self::stride(&accs);
+            let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
+            if low < 0 {
+                continue;
+            }
+            let rec = format!("Rec_{name}");
+            if let Some(s) = s {
+                for a in accs.iter_mut() {
+                    let whole = a.low.div_euclid(s);
+                    a.low -= whole * s;
+                    a.c -= whole * s;
+                    if a.k.first().map(|k| k.0) == Some(s) {
+                        a.k.remove(0);
+                    }
+                }
+            }
+            let Some(t) = self.build(&accs, s, &rec) else { continue };
+            if !t.dims.is_empty() {
+                // a pointer to rows: `T (*p)[4]` isn't in the subset, so it stays as it is
+                continue;
+            }
+            self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t.pointer(), shift: 0 });
+        }
+    }
+}
+
+/// How the place `navigate` finds is used.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Use {
+    Read,
+    Write,
+    Both,
+}
+
+/// The lvalue at `rest` bytes from `place`, whose type is `cur`; with `want`, the member of that type.
+/// Without: the outermost thing that starts there.
+pub fn navigate(cx: &Cx, place: E, cur: &Ty, rest: &Lin, want: Option<(&Ty, Use)>, index: &dyn Fn(&E) -> E) -> Option<E> {
+    let u = &cx.unit;
+    let cur = u.plain(cur);
+    if rest.t.is_empty() && rest.c == 0 {
+        match want {
+            None => return Some(place),
+            Some((w, _)) if w.base == cur.base && w.ptr == cur.ptr && w.dims == cur.dims => return Some(place),
+            _ => {}
+        }
+    }
+    if !cur.dims.is_empty() {
+        let inner = cur.inner()?;
+        let z = u.size(&inner).filter(|z| *z > 0)?;
+        let (mine, left): (Vec<_>, Vec<_>) = rest.t.iter().cloned().partition(|t| t.1 % z == 0);
+        let n = rest.c.div_euclid(z);
+        let bound = cur.dims[0];
+        if mine.is_empty() && bound >= 0 && !(0..bound).contains(&n) {
+            return None;
+        }
+        let i = Lin { t: mine.iter().map(|(a, k)| (index(a), k / z)).collect(), c: n };
+        let next = Lin { t: left, c: rest.c.rem_euclid(z) };
+        return navigate(cx, E::Index(Box::new(place), Box::new(i.show())), &inner, &next, want, index);
+    }
+    if let Some(r) = u.record(&cur) {
+        let has = |m: &&Member| m.at <= rest.c && rest.c < m.at + u.size(&m.ty).unwrap_or(0);
+        // an index counted down reaches its array from the far end
+        let m = r.members.iter().find(has)?;
+        let next = Lin { t: rest.t.clone(), c: rest.c - m.at };
+        let place = match place {
+            E::Un("*", p) => E::Mem(p, m.name.clone(), true),
+            p => E::Mem(Box::new(p), m.name.clone(), false),
+        };
+        return navigate(cx, place, &m.ty, &next, want, index);
+    }
+    // a scalar read as another type of its size
+    let (w, how) = want?;
+    if rest.t.is_empty() && rest.c == 0 && w.dims.is_empty() && u.size(w) == u.size(&cur) && u.record(w).is_none() {
+        if !w.is_float() && !cur.is_float() {
+            if how == Use::Write {
+                return Some(if w.ptr != cur.ptr && cur.ptr > 0 { un("*", cast(w.pointer(), un("&", place))) } else { place });
+            }
+            if how == Use::Read && u.size(w) == Some(4) {
+                return Some(cast(w.clone(), place));
+            }
+        }
+        return Some(un("*", cast(w.pointer(), un("&", place))));
+    }
+    None
+}

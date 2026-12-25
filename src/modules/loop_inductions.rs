@@ -1,0 +1,889 @@
+//! Induction variables of the loops of a `c_tree` body: every local that steps by a constant each time round becomes a
+//! sum over one counter, and the loop a `for` when its first pass is certain. For `typed_record_loops`.
+use super::c_tree::*;
+use super::loop_tree::*;
+use super::loop_types::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Steps = BTreeMap<String, i64>;
+
+pub fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        a.abs()
+    } else {
+        gcd(b, a % b)
+    }
+}
+
+// --- pointer units ---
+
+/// The immediates the target's `addiu` adds to a register.
+pub fn immediates(asm: &str) -> BTreeSet<i64> {
+    let mut out = BTreeSet::new();
+    for line in asm.lines() {
+        let Some(at) = line.find("addiu") else { continue };
+        let Some(last) = line[at..].rsplit(',').next() else { continue };
+        let t = last.trim();
+        let (neg, t) = t.strip_prefix('-').map_or((false, t), |r| (true, r));
+        if let Some(v) = number(t) {
+            out.insert(if neg { -v } else { v });
+        }
+    }
+    out
+}
+
+/// m2c adds bytes to typed pointers (`s32 *p; p += 8` steps 8 bytes). Makes every such sum say what it means.
+pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
+    let mut set: BTreeMap<String, Vec<(bool, E)>> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(op, a, b) = e {
+            if let E::Id(n) = &**a {
+                if cx.is_local(n) {
+                    set.entry(n.clone()).or_default().push((matches!(*op, "=" | "+=" | "-="), (**b).clone()));
+                }
+            }
+        }
+    });
+    fn grain(l: &Lin, cx: &Cx, set: &BTreeMap<String, Vec<(bool, E)>>, depth: usize) -> i64 {
+        let mut g = l.c.abs();
+        for (a, k) in &l.t {
+            let mut one = 1;
+            if let (E::Id(n), true) = (a, depth > 0) {
+                if let Some(v) = set.get(n) {
+                    one = 0;
+                    for (known, e) in v {
+                        let l = cx.lin(e);
+                        let l = Lin { t: l.t.iter().filter(|t| t.0 != *a).cloned().collect(), c: l.c };
+                        one = gcd(one, if *known { grain(&l, cx, set, depth - 1) } else { 1 });
+                    }
+                }
+            }
+            g = gcd(g, k * one);
+        }
+        g
+    }
+    let unit = |p: &E, n: &E, minus: bool| -> i64 {
+        let z = cx.unit_of(p).unwrap_or(1);
+        if z <= 1 {
+            return z;
+        }
+        let l = cx.lin(n);
+        let g = grain(&l, cx, &set, 3);
+        if g == 0 || g % z != 0 {
+            return z;
+        }
+        if let Some(k) = l.constant() {
+            let k = if minus { -k } else { k };
+            let (bytes, units) = (immediates.contains(&k), immediates.contains(&(k * z)));
+            if units && !bytes {
+                return z;
+            }
+            let m2c = |n: &str| n.starts_with("var_") || n.starts_with("temp_") || n.starts_with("sp");
+            if !bytes && matches!(p, E::Id(n) if cx.is_local(n) && !m2c(n)) {
+                return z;
+            }
+        }
+        1
+    };
+    fn go(e: E, cx: &Cx, unit: &dyn Fn(&E, &E, bool) -> i64) -> E {
+        let is_ptr = |e: &E| cx.ty(e).map_or(false, |t| t.ptr > 0 || !t.dims.is_empty());
+        let sum = |p: E, n: E, minus: bool| -> Option<E> {
+            let z = cx.unit_of(&p)?;
+            if z <= 1 || !is_ptr(&p) || is_ptr(&n) {
+                return None;
+            }
+            let k = unit(&p, &n, minus);
+            let t = cx.promoted(&p)?;
+            let n = if k == 1 { n } else { cx.lin(&n).scale(k).show() };
+            Some(cast(t, bin(if minus { "-" } else { "+" }, cast(Ty::to("s8"), p), n)))
+        };
+        let whole = match &e {
+            E::Bin(op @ ("+" | "-"), a, b) => {
+                if is_ptr(b) && *op == "+" {
+                    sum((**b).clone(), (**a).clone(), false)
+                } else {
+                    sum((**a).clone(), (**b).clone(), *op == "-")
+                }
+            }
+            E::Asg(op @ ("+=" | "-="), a, b) if matches!(**a, E::Id(_)) => {
+                sum((**a).clone(), (**b).clone(), *op == "-=").map(|s| E::Asg("=", a.clone(), Box::new(s)))
+            }
+            _ => None,
+        };
+        map_kids(whole.unwrap_or(e), &mut |k| go(k, cx, unit))
+    }
+    let mut new = body.clone();
+    map_body(&mut new, &mut |e| go(e, cx, &unit));
+    *body = new;
+}
+
+// --- one loop ---
+
+/// `x += c`, however it is written: the local and the bytes or units it moves.
+fn step_of(s: &S, cx: &Cx) -> Option<(String, i64)> {
+    let S::Expr(E::Asg(op, a, b)) = s else { return None };
+    let E::Id(x) = &**a else { return None };
+    let t = cx.vars.get(x)?;
+    if !t.dims.is_empty() || cx.unit.plain(t).is_float() {
+        return None;
+    }
+    let l = match *op {
+        "+=" | "-=" => cx.lin(b).scale(cx.unit_of(a)? * if *op == "-=" { -1 } else { 1 }),
+        "=" => cx.lin(b).add(&Lin::atom((**a).clone()), -1),
+        _ => return None,
+    };
+    l.constant().filter(|c| *c != 0).map(|c| (x.clone(), c))
+}
+
+#[derive(Default)]
+struct Exits {
+    brk: Vec<Steps>,
+    cont: Vec<Steps>,
+    gone: Vec<(String, Steps)>,
+}
+
+/// Follows the steps through a loop's body. `f` rewrites a statement's own expressions with the steps taken so far.
+struct Walk<'a> {
+    cx: &'a Cx,
+    vars: BTreeSet<String>,
+    bad: BTreeSet<String>,
+    out: Exits,
+    label: bool,
+}
+
+impl Walk<'_> {
+    fn list(&mut self, body: &[S], mut st: Steps) -> Option<Steps> {
+        for s in body {
+            st = self.one(s, st)?;
+        }
+        Some(st)
+    }
+    fn one(&mut self, s: &S, mut st: Steps) -> Option<Steps> {
+        if let Some((x, c)) = step_of(s, self.cx) {
+            if self.vars.contains(&x) {
+                *st.entry(x).or_insert(0) += c;
+                return Some(st);
+            }
+        }
+        match s {
+            S::Break => {
+                self.out.brk.push(st);
+                None
+            }
+            S::Continue => {
+                self.out.cont.push(st);
+                None
+            }
+            S::Return(_) => None,
+            S::Goto(l) => {
+                self.out.gone.push((l.clone(), st));
+                None
+            }
+            S::If(_, a, b) => {
+                let (x, y) = (self.list(a, st.clone()), self.list(b, st));
+                match (x, y) {
+                    (Some(x), Some(y)) => {
+                        let names: BTreeSet<_> = x.keys().chain(y.keys()).cloned().collect();
+                        for n in names {
+                            if x.get(&n).unwrap_or(&0) != y.get(&n).unwrap_or(&0) {
+                                self.bad.insert(n);
+                            }
+                        }
+                        Some(x)
+                    }
+                    (x, y) => x.or(y),
+                }
+            }
+            S::Block(b) => self.list(b, st),
+            S::Loop(b) | S::Do(b, _) => {
+                self.bad.extend(writes(b).0);
+                self.jumps(b, &st);
+                if matches!(s, S::Loop(_)) && !breaks(b) {
+                    return None;
+                }
+                Some(st)
+            }
+            S::Switch(_, b) => {
+                self.bad.extend(writes(b).0);
+                let out = std::mem::take(&mut self.out);
+                let _ = self.list(b, st.clone());
+                let inner = std::mem::replace(&mut self.out, out);
+                self.out.cont.extend(inner.cont);
+                self.out.gone.extend(inner.gone);
+                Some(st)
+            }
+            S::Label(_) => {
+                self.label = true;
+                Some(st)
+            }
+            _ => Some(st),
+        }
+    }
+    fn jumps(&mut self, b: &[S], st: &Steps) {
+        each(b, &mut |s| {
+            if let S::Goto(l) = s {
+                self.out.gone.push((l.clone(), st.clone()));
+            }
+        });
+    }
+}
+
+pub struct Loops<'a> {
+    pub cx: &'a mut Cx,
+    pub keep: Names,
+    pub changed: usize,
+    /// Loops left to look at.
+    pub left: usize,
+    pub taken: Names,
+}
+
+struct Rewrite<'a> {
+    cx: &'a Cx,
+    steps: &'a Steps,
+    counter: &'a str,
+    /// The iteration index as a sum over the counter.
+    k: Lin,
+}
+
+impl Rewrite<'_> {
+    /// `x` when `done` of its step is behind it, in the pass the counter names (`late`: the counter has stepped already).
+    fn value(&self, x: &str, done: i64, late: bool) -> E {
+        let s = self.steps[x];
+        if x == self.counter {
+            let l = Lin::atom(id(x)).add(&Lin { t: vec![], c: done - if late { s } else { 0 } }, 1);
+            return l.show();
+        }
+        let l = self.k.clone().scale(s).add(&Lin { t: vec![], c: done - if late { s } else { 0 } }, 1);
+        let t = &self.cx.vars[x];
+        if t.ptr > 0 {
+            if l == Lin::default() {
+                return id(x);
+            }
+            cast(t.clone(), bin("+", cast(Ty::to("s8"), id(x)), l.show()))
+        } else {
+            l.add(&Lin::atom(id(x)), 1).show()
+        }
+    }
+    fn expr(&self, e: E, st: &Steps, late: bool) -> E {
+        match e {
+            E::Id(ref n) if self.steps.contains_key(n) => self.value(n, *st.get(n).unwrap_or(&0), late),
+            E::Asg(op, a, b) if matches!(*a, E::Id(_)) => E::Asg(op, a, Box::new(self.expr(*b, st, late))),
+            e => map_kids(e, &mut |k| self.expr(k, st, late)),
+        }
+    }
+    fn list(&self, body: Vec<S>, st: &mut Steps, tail: bool) -> Vec<S> {
+        let mut out = vec![];
+        let n = body.len();
+        for (at, s) in body.into_iter().enumerate() {
+            if let Some((x, c)) = step_of(&s, self.cx) {
+                if self.steps.contains_key(&x) {
+                    *st.entry(x).or_insert(0) += c;
+                    continue;
+                }
+            }
+            let last = tail && at + 1 == n;
+            let mut one = vec![s];
+            if last {
+                // the exit test: the counter has stepped
+                if let S::If(c, a, b) = one.remove(0) {
+                    let c = self.expr(c, st, true);
+                    out.push(S::Expr(E::Asg("+=", Box::new(id(self.counter)), Box::new(num(self.steps[self.counter])))));
+                    out.push(S::If(c, a, b));
+                }
+                continue;
+            }
+            match &mut one[0] {
+                S::If(c, a, b) => {
+                    let e = std::mem::replace(c, num(0));
+                    *c = self.expr(e, st, false);
+                    let (mut x, mut y) = (st.clone(), st.clone());
+                    *a = self.list(std::mem::take(a), &mut x, false);
+                    *b = self.list(std::mem::take(b), &mut y, false);
+                    *st = if ends(a) { y } else { x };
+                }
+                S::Block(b) => *b = self.list(std::mem::take(b), st, false),
+                S::Loop(_) | S::Do(..) | S::Switch(..) => map_body(&mut one, &mut |e| self.expr(e, st, false)),
+                S::Continue => out.push(S::Expr(E::Asg("+=", Box::new(id(self.counter)), Box::new(num(self.steps[self.counter]))))),
+                _ => map_body(&mut one, &mut |e| self.expr(e, st, false)),
+            }
+            out.extend(one);
+        }
+        out
+    }
+}
+
+/// The value `x` has before `body[at]`, when a statement above it in the same list sets it.
+fn reaching(body: &[S], at: usize, x: &str, cx: &Cx) -> Option<Lin> {
+    for s in body[..at].iter().rev() {
+        if let S::Expr(E::Asg("=", a, b)) = s {
+            if **a == id(x) {
+                let l = cx.lin(b);
+                return Some(l);
+            }
+        }
+        if writes(std::slice::from_ref(s)).0.contains(x) || matches!(s, S::Label(_) | S::Case(_) | S::Default) {
+            return None;
+        }
+    }
+    None
+}
+
+impl Loops<'_> {
+    pub fn fresh(&mut self, ty: &str) -> String {
+        for n in ["i", "j", "k", "n", "m", "idx", "idx2", "idx3", "idx4", "idx5", "idx6"] {
+            if !self.taken.contains(n) {
+                self.taken.insert(n.into());
+                self.cx.vars.insert(n.into(), Ty::of(ty));
+                return n.into();
+            }
+        }
+        String::new()
+    }
+
+    /// Rewrites every loop under `body`, outer ones first.
+    pub fn all(&mut self, body: &mut Vec<S>) {
+        for n in 0..self.left {
+            let live = Live::of(body);
+            let mut at = n as i64;
+            self.list(body, &BTreeMap::new(), &live, &mut at);
+            if at >= 0 {
+                break;
+            }
+        }
+    }
+
+    /// Rewrites the loop `at` loops further on. `above`: what is set before this list is entered.
+    fn list(&mut self, body: &mut Vec<S>, above: &BTreeMap<String, Lin>, live: &Live, at: &mut i64) {
+        let mut k = 0;
+        while k < body.len() && *at >= 0 {
+            if bodies(&body[k]).is_empty() {
+                k += 1;
+                continue;
+            }
+            let mut known = above.clone();
+            // what holds before statement k
+            for x in self.cx.vars.keys() {
+                match reaching(body, k, x, self.cx) {
+                    Some(l) => {
+                        known.insert(x.clone(), l);
+                    }
+                    None if body[..k].iter().any(|s| writes(std::slice::from_ref(s)).0.contains(x) || matches!(s, S::Label(_) | S::Case(_) | S::Default)) => {
+                        known.remove(x);
+                    }
+                    None => {}
+                }
+            }
+            if matches!(body[k], S::Loop(_)) {
+                *at -= 1;
+                if *at < 0 {
+                    if let Some(new) = self.one(&body[k], &known, live) {
+                        self.changed += 1;
+                        body.splice(k..=k, new);
+                    }
+                    return;
+                }
+            }
+            let written = writes(std::slice::from_ref(&body[k])).0;
+            let inner: BTreeMap<String, Lin> = if matches!(body[k], S::Loop(_) | S::Switch(..)) {
+                known.into_iter().filter(|(x, l)| !written.contains(x) && !l.t.iter().any(|t| written.iter().any(|w| uses(&t.0, w)))).collect()
+            } else {
+                known
+            };
+            for b in bodies_mut(&mut body[k]) {
+                self.list(b, &inner, live, at);
+            }
+            k += 1;
+        }
+    }
+
+    /// One loop over one counter: what to put before it, the loop, and what its variables hold after it.
+    fn one(&mut self, s: &S, known: &BTreeMap<String, Lin>, live: &Live) -> Option<Vec<S>> {
+        let S::Loop(body) = s else { return None };
+        let (written, _) = writes(body);
+        let vars: BTreeSet<String> = written.iter().filter(|x| self.cx.is_local(x) && !self.keep.contains(*x)).cloned().collect();
+        // a variable is out when anything but a step writes it
+        let mut other = BTreeSet::new();
+        each(body, &mut |s| {
+            if step_of(s, self.cx).is_none() {
+                for e in own(s) {
+                    walk(e, &mut |e| {
+                        if let E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) = e {
+                            let mut a = &**a;
+                            while let E::Cast(_, b) = a {
+                                a = b;
+                            }
+                            if let E::Id(n) = a {
+                                other.insert(n.clone());
+                            }
+                        }
+                    });
+                }
+            }
+        });
+        let mut w = Walk { cx: self.cx, vars: vars.difference(&other).cloned().collect(), bad: BTreeSet::new(), out: Exits::default(), label: false };
+        let end = w.list(body, Steps::new());
+        if w.label {
+            return None;
+        }
+        let falls = end.is_some();
+        w.out.cont.extend(end);
+        let first = w.out.cont.first()?.clone();
+        let mut steps = Steps::new();
+        for (x, c) in first {
+            if c != 0 && !w.bad.contains(&x) && w.vars.contains(&x) && w.out.cont.iter().all(|s| s.get(&x) == Some(&c)) {
+                steps.insert(x, c);
+            }
+        }
+        // every step of a kept induction must be seen by the walk (not one behind a jump)
+        if steps.is_empty() {
+            return None;
+        }
+        let out = std::mem::take(&mut w.out);
+        // the last statement is the exit test, taken once every step is behind it
+        let tail = falls
+            && matches!(body.last(), Some(S::If(_, a, b)) if *a == [S::Break] && b.is_empty())
+            && out.brk.iter().any(|b| steps.iter().all(|(x, c)| b.get(x) == Some(c)));
+        let test: Option<&E> = match (body.first(), body.last()) {
+            (_, Some(S::If(c, ..))) if tail => Some(c),
+            (Some(S::If(c, a, b)), _) if *a == [S::Break] && b.is_empty() => Some(c),
+            _ => None,
+        };
+        // the counter: an integer that steps by one from a known start, the one the test reads first
+        let start = |x: &str| known.get(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !loads(&t.0, &self.cx.vars))).cloned();
+        let mut pick: Vec<(i32, String)> = vec![];
+        for (x, c) in &steps {
+            if self.cx.vars[x].ptr > 0 || c.abs() != 1 || start(x).is_none() {
+                continue;
+            }
+            let in_test = test.map_or(false, |t| uses(t, x));
+            let plain = matches!(self.cx.unit.plain(&self.cx.vars[x]).base.as_str(), "s32" | "u32");
+            pick.push((if in_test { 0 } else { 4 } + if *c < 0 { 2 } else { 0 } + !plain as i32, x.clone()));
+        }
+        pick.sort();
+        let mut before = vec![];
+        let up = steps.values().filter(|c| **c > 0).count();
+        let down_only = |x: &str| steps[x] < 0 && up > 0;
+        let (counter, k) = match pick.first() {
+            Some((_, x)) if !down_only(x) => {
+                let s = steps[x];
+                (x.clone(), Lin::atom(id(x)).add(&start(x)?, -1).scale(s))
+            }
+            _ => {
+                // no counter: one of our own, when the test compares an induction with something fixed
+                let t = test?;
+                let fixed = match t {
+                    E::Bin("<" | ">" | "<=" | ">=" | "==" | "!=", a, b) => {
+                        let l = self.cx.lin(a).add(&self.cx.lin(b), -1);
+                        let l = l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
+                            E::Id(n) => match known.get(n) {
+                                Some(v) => acc.add(v, *k),
+                                None => acc.add(&Lin::atom(a.clone()), *k),
+                            },
+                            a => acc.add(&Lin::atom(a.clone()), *k),
+                        });
+                        l.constant().is_some()
+                    }
+                    _ => false,
+                };
+                if !fixed && steps.len() < 2 {
+                    return None;
+                }
+                let n = self.fresh("s32");
+                if n.is_empty() {
+                    return None;
+                }
+                before.push(asg(id(&n), num(0)));
+                steps.insert(n.clone(), 1);
+                (n.clone(), Lin::atom(id(&n)))
+            }
+        };
+        // what the variables hold after the loop: only when every way out agrees with the counter
+        let after = live.after_loop(s);
+        let mut later = vec![];
+        for x in steps.keys() {
+            let after = after.as_ref()?;
+            let gone = out.gone.iter().any(|(l, _)| live.at_label(l).map_or(false, |n| n.contains(x)));
+            if gone {
+                return None;
+            }
+            if !after.contains(x) {
+                continue;
+            }
+            let own = steps[x];
+            let n = out.brk.len();
+            for (at, b) in out.brk.iter().enumerate() {
+                let done = b.get(x).copied().unwrap_or(0);
+                let want = if tail && at + 1 == n { own } else { 0 };
+                if done != want {
+                    return None;
+                }
+            }
+            if *x != counter {
+                later.push(x.clone());
+            }
+        }
+        let r = Rewrite { cx: self.cx, steps: &steps, counter: &counter, k };
+        let mut st = Steps::new();
+        let mut new = r.list(body.clone(), &mut st, tail);
+        if falls && !tail {
+            new.push(S::Expr(E::Asg("+=", Box::new(id(&counter)), Box::new(num(steps[&counter])))));
+        }
+        let mut after: Vec<S> = vec![];
+        for x in later {
+            let v = r.value(&x, 0, false);
+            after.push(asg(id(&x), v));
+        }
+        before.push(S::Loop(new));
+        before.extend(after);
+        Some(before)
+    }
+}
+
+impl Live {
+    fn after_loop(&self, s: &S) -> Option<Names> {
+        self.loops.iter().find(|(l, _)| l == s).map(|(_, n)| n.clone())
+    }
+    fn at_label(&self, l: &str) -> Option<&Names> {
+        self.labels.get(l)
+    }
+}
+
+// --- conditions ---
+
+fn unsigned(e: &E, cx: &Cx) -> bool {
+    cx.promoted(e).map_or(false, |t| t.ptr > 0 || t.base == "u32")
+}
+
+/// A comparison of the counter with a constant, solved: `(s32) (p + i * 8) < (s32) (p + 0x20)` is `i < 4`.
+pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
+    match e {
+        E::Bin(op @ ("&&" | "||"), a, b) => bin(op, solve(a, counter, cx), solve(b, counter, cx)),
+        E::Bin(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) => {
+            if cx.ty(a).map_or(true, |t| t.is_float()) || cx.ty(b).map_or(true, |t| t.is_float()) {
+                return e.clone();
+            }
+            let l = cx.lin(a).add(&cx.lin(b), -1);
+            let (k, c) = (l.coef(counter), l.c);
+            if l.t.len() != 1 || k == 0 {
+                return e.clone();
+            }
+            if matches!((&**a, &**b), (E::Id(_), E::Num(..))) {
+                return e.clone();
+            }
+            // k * i + c op 0
+            let flip = |op: &'static str| match op {
+                "<" => ">",
+                ">" => "<",
+                "<=" => ">=",
+                ">=" => "<=",
+                o => o,
+            };
+            let (op, k, c) = if k < 0 { (flip(op), -k, -c) } else { (*op, k, c) };
+            let up = |n: i64| n.div_euclid(k) + (n.rem_euclid(k) != 0) as i64;
+            let (op, n) = match op {
+                "<" => ("<", up(-c)),
+                ">=" => (">=", up(-c)),
+                "<=" => ("<=", (-c).div_euclid(k)),
+                ">" => (">", (-c).div_euclid(k)),
+                o if c % k == 0 => (o, -c / k),
+                _ => return e.clone(),
+            };
+            bin(op, id(counter), num(n))
+        }
+        e => e.clone(),
+    }
+}
+
+/// A form two spellings of one test share.
+pub fn canon(e: &E, cx: &Cx) -> String {
+    let side = |e: &E| {
+        let l = cx.lin(e);
+        let mut t: Vec<String> = l.t.iter().map(|(a, k)| format!("{k}*{}", plain(a, cx))).collect();
+        t.sort();
+        format!("{}+{}", t.join("+"), l.c)
+    };
+    match e {
+        E::Un("!", a) if !matches!(**a, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", ..)) => format!("{} == 0", side(a)),
+        E::Un("!", a) => canon(&not(a), cx),
+        E::Bin(op @ ("&&" | "||"), a, b) => format!("({} {op} {})", canon(a, cx), canon(b, cx)),
+        E::Bin(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) => {
+            let u = unsigned(a, cx) || unsigned(b, cx);
+            let (x, y) = (cx.lin(a), cx.lin(b));
+            // 0 < n and n >= 1 and, unsigned, n != 0 are one test
+            let (op, a, b, x, y) = match *op {
+                ">" => ("<", b, a, y, x),
+                ">=" => ("<=", b, a, y, x),
+                o => (o, a, b, x, y),
+            };
+            if u && op == "<" && x.constant() == Some(0) {
+                return format!("{} != 0", side(b));
+            }
+            if u && op == "<=" && y.constant() == Some(0) {
+                return format!("{} == 0", side(a));
+            }
+            if op == "<=" && x.constant() == Some(1) {
+                return if u { format!("{} != 0", side(b)) } else { format!("0 < {}", side(b)) };
+            }
+            if op == "<" && x.constant() == Some(0) {
+                return format!("0 < {}", side(b));
+            }
+            if matches!(op, "==" | "!=") {
+                let (p, q) = (side(a), side(b));
+                let zero = |s: &String| s == "+0";
+                if zero(&q) {
+                    return format!("{p} {op} 0");
+                }
+                if zero(&p) {
+                    return format!("{q} {op} 0");
+                }
+                return if p < q { format!("{p} {op} {q}") } else { format!("{q} {op} {p}") };
+            }
+            format!("{} {op} {}{}", side(a), side(b), if u { " u" } else { "" })
+        }
+        e => format!("{} != 0", side(e)),
+    }
+}
+
+/// An expression with its reads written one way.
+fn plain(e: &E, cx: &Cx) -> String {
+    fn go(e: E, cx: &Cx) -> E {
+        if matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..)) {
+            if let Some((l, t)) = cx.address(&e) {
+                let l = Lin { t: l.t.into_iter().map(|(a, k)| (map_kids(a, &mut |x| go(x, cx)), k)).collect(), c: l.c };
+                return un("*", cast(t.pointer_to_row(), l.show()));
+            }
+        }
+        map_kids(e, &mut |k| go(k, cx))
+    }
+    show(&go(e.clone(), cx))
+}
+
+/// The value of a comparison between constants.
+fn decide(e: &E, cx: &Cx) -> Option<bool> {
+    match e {
+        E::Bin("&&", a, b) => Some(decide(a, cx)? && decide(b, cx)?),
+        E::Bin("||", a, b) => Some(decide(a, cx)? || decide(b, cx)?),
+        E::Bin(op, a, b) => {
+            let (a, b) = (cx.lin(a).constant()?, cx.lin(b).constant()?);
+            Some(match *op {
+                "<" => a < b,
+                ">" => a > b,
+                "<=" => a <= b,
+                ">=" => a >= b,
+                "==" => a == b,
+                "!=" => a != b,
+                _ => return None,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn step_text(s: &S) -> Option<(String, i64)> {
+    match s {
+        S::Expr(E::Asg("+=", a, b)) => match (&**a, &**b) {
+            (E::Id(n), E::Num(v, _)) => Some((n.clone(), *v)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Writes each `Loop` as the loop a person would: `for` with a counter, else `while`, `do`, `while (1)`.
+/// `guard`: the test known to hold where this list starts.
+pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
+    let mut out: Vec<S> = vec![];
+    for s in body {
+        match s {
+            S::Loop(b) => {
+                let made = one_loop(b, cx, guard, &mut out);
+                out.push(made);
+            }
+            S::If(c, mut a, b) => {
+                let g = canon(&c, cx);
+                // i = 0; if (0 < n) { do ... }: the start belongs to the loop, when the loop then takes the test
+                if let (true, Some(S::Loop(inner))) = (b.is_empty(), a.last()) {
+                    if let Some((x, _)) = inner.iter().rev().take(2).find_map(step_text) {
+                        if let Some((k, v)) = start_above(&x, &out, cx) {
+                            if !uses(&c, &x) && !a.iter().any(|s| matches!(s, S::Expr(E::Asg("=", y, _)) if **y == id(&x))) {
+                                a.insert(0, asg(id(&x), v));
+                                let made = write_loops(vec![S::If(c.clone(), a.clone(), vec![])], cx, None);
+                                if !matches!(made.last(), Some(S::If(..))) {
+                                    out.remove(k);
+                                    out.extend(made);
+                                    continue;
+                                }
+                                a.remove(0);
+                            }
+                        }
+                    }
+                }
+                let a = write_loops(a, cx, Some(&g));
+                let b = write_loops(b, cx, None);
+                // if (0 < n) { for (i = 0; i < n; i++) ... }: the loop has the test
+                if b.is_empty() {
+                    if let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() {
+                        let pure_before = a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !loads(v, &cx.vars)));
+                        if let E::Id(n) = &**x {
+                            if pure_before && canon(&subst(t.clone(), n, v), cx) == g {
+                                out.extend(a);
+                                continue;
+                            }
+                        }
+                    }
+                }
+                out.push(S::If(c, a, b));
+            }
+            S::Switch(e, b) => out.push(S::Switch(e, write_loops(b, cx, None))),
+            S::Block(b) => out.push(S::Block(write_loops(b, cx, None))),
+            S::Do(b, c) => out.push(S::Do(write_loops(b, cx, None), c)),
+            s => out.push(s),
+        }
+    }
+    out
+}
+
+/// Where a counter starts: the statement of `above` that sets it, with nothing after that reads it or changes the value.
+fn start_above(x: &str, above: &[S], cx: &Cx) -> Option<(usize, E)> {
+    for (k, s) in above.iter().enumerate().rev() {
+        if let S::Expr(E::Asg("=", a, v)) = s {
+            if **a == id(x) {
+                let safe = above[k + 1..].iter().all(|s| {
+                    let mut y = !matches!(s, S::Label(_) | S::Case(_) | S::Default);
+                    let w = writes(std::slice::from_ref(s));
+                    each_expr(std::slice::from_ref(s), &mut |e| y &= *e != id(x));
+                    walk(v, &mut |e| y &= !matches!(e, E::Id(n) if w.0.contains(n)));
+                    y
+                }) && !loads(v, &cx.vars);
+                return safe.then(|| (k, (**v).clone()));
+            }
+        }
+        if writes(std::slice::from_ref(s)).0.contains(x) {
+            return None;
+        }
+    }
+    None
+}
+
+fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
+    let exit = |s: Option<&S>| match s {
+        Some(S::If(c, a, b)) if *a == [S::Break] && b.is_empty() => Some(not(c)),
+        _ => None,
+    };
+    let plus = |x: &str, c: i64| if c == 1 { E::Post("++", Box::new(id(x))) } else if c == -1 { E::Post("--", Box::new(id(x))) } else { E::Asg("+=", Box::new(id(x)), Box::new(num(c))) };
+    let start = |x: &str, above: &Vec<S>| start_above(x, above, cx);
+    let n = b.len();
+    // head-tested
+    let tail_step = n >= 3 && exit(b.last()).is_some() && step_text(&b[n - 2]).is_some();
+    if let (Some(t), false) = (exit(b.first()), tail_step) {
+        let mut rest = b[1..].to_vec();
+        if let Some((x, c)) = rest.last().and_then(step_text) {
+            let step = rest.pop().unwrap();
+            if steps_before_continue(&mut rest, &step) {
+                let t = solve(&t, &x, cx);
+                let from = start(&x, above);
+                let init = from.map(|(k, v)| {
+                    above.remove(k);
+                    v
+                });
+                let rest = write_loops(rest, cx, Some(&canon(&t, cx)));
+                return S::For(init.map(|v| E::Asg("=", Box::new(id(&x)), Box::new(v))), Some(t), Some(plus(&x, c)), rest);
+            }
+            rest.push(step);
+        }
+        return S::While(t, write_loops(rest, cx, None));
+    }
+    if let Some(t) = exit(b.last()) {
+        if n >= 2 {
+            if let Some((x, c)) = step_text(&b[n - 2]) {
+                let mut rest = b[..n - 2].to_vec();
+                let t = solve(&t, &x, cx);
+                let from = start(&x, above);
+                let first = from.as_ref().map(|(_, v)| subst(t.clone(), &x, v));
+                let sure = first.map_or(false, |f| decide(&f, cx) == Some(true) || guard.map_or(false, |g| g == canon(&f, cx)));
+                if sure && steps_before_continue(&mut rest, &b[n - 2]) {
+                    let init = from.map(|(k, v)| {
+                        above.remove(k);
+                        v
+                    });
+                    let rest = write_loops(rest, cx, None);
+                    return S::For(init.map(|v| E::Asg("=", Box::new(id(&x)), Box::new(v))), Some(t), Some(plus(&x, c)), rest);
+                }
+                if !has_continue(&b[..n - 2]) {
+                    let mut rest = write_loops(b[..n - 2].to_vec(), cx, None);
+                    rest.push(S::Expr(plus(&x, c)));
+                    return S::Do(rest, t);
+                }
+            }
+        }
+        if !has_continue(&b[..n - 1]) {
+            return S::Do(write_loops(b[..n - 1].to_vec(), cx, None), t);
+        }
+    }
+    S::Loop(write_loops(b, cx, None))
+}
+
+fn has_continue(b: &[S]) -> bool {
+    b.iter().any(|s| match s {
+        S::Continue => true,
+        S::If(_, a, b) => has_continue(a) || has_continue(b),
+        S::Block(b) | S::Switch(_, b) => has_continue(b),
+        _ => false,
+    })
+}
+
+/// Takes `step` away before each `continue`; false (and nothing changed) when one has none.
+fn steps_before_continue(b: &mut Vec<S>, step: &S) -> bool {
+    fn go(b: &mut Vec<S>, step: &S) -> bool {
+        let mut k = 0;
+        while k < b.len() {
+            match &mut b[k] {
+                S::Continue => {
+                    if k == 0 || b[k - 1] != *step {
+                        return false;
+                    }
+                    b.remove(k - 1);
+                    k -= 1;
+                }
+                S::If(_, x, y) => {
+                    if !go(x, step) || !go(y, step) {
+                        return false;
+                    }
+                }
+                S::Block(x) | S::Switch(_, x) => {
+                    if !go(x, step) {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+        true
+    }
+    let mut new = b.clone();
+    let good = go(&mut new, step);
+    if good {
+        *b = new;
+    }
+    good
+}
+
+/// The first value past a `for` counter's range: `i` and 5 for `for (i = 0; i < 5; i++)`.
+pub fn range(s: &S, cx: &Cx) -> Option<(String, i64)> {
+    let S::For(Some(E::Asg("=", x, from)), Some(E::Bin(op, a, b)), ..) = s else { return None };
+    let (from, n) = (cx.lin(from).constant()?, cx.lin(b).constant()?);
+    let E::Id(x) = &**x else { return None };
+    if **a != id(x) {
+        return None;
+    }
+    Some((
+        x.clone(),
+        match *op {
+            "<" | "!=" if n > from => n,
+            "<=" => n + 1,
+            ">=" | ">" => from + 1,
+            _ => return None,
+        },
+    ))
+}
