@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_helper_pointer_advance_dead_test",
+  "description": "thumb_pointer_advance_dead_test inside the file's static inline helpers, which that rule does not reach, at every advance of each helper at once. A GBA hit test inlined four times (old_agbcc): 1290 -> 0 where one helper's spelling is per call site.",
+  "families": [
+    "thumb_helper_pointer_advance_dead_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 137,
+  "gate": [
+    {
+      "asm_has": [
+        "ldsh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>\\n[ \\t]*)(?P<b>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<rhs>\\*[ \\t]*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=b)[ \\t]*\\+[ \\t]*@IDENT@[ \\t]*\\))[ \\t]*;(?P<gap>[ \\t\\n]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;",
+      "replace": "{ind}{b} += {rhs};{ind}if ((u16)(u32){b} & 0x10000) {b}++;{gap}{p} = {b};",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "thumb_helper_pointer_advance_dead_test"
+  }
+}
