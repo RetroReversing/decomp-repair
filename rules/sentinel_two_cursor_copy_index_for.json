@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "sentinel_two_cursor_copy_index_for",
+  "description": "m2c's copy of a zero-terminated byte string through two cursors beside a counter that starts at 0, `i = 0; .. if (*s != 0) { a = s; v = d; do { t = *a; if (t == K) { *v = R; } else { *v = t; } a += 1; v += 1; i += 1; } while (*a != 0); }`, written as the loop it came from, both arrays indexed by the counter: `i = 0; .. for (; s[i] != 0; i++) { t = s[i]; if (t == K) { d[i] = R; } else { d[i] = t; } }`. The loop pass makes the two cursors itself; the source's own cursors are two more pseudos set up after the guard. Every `*a` of the body becomes `s[i]` and every `*v` `d[i]`, and there is no child while the body uses a cursor any other way; the body has no loop, `continue` or `goto` and assigns none of the five names. The destination is a plain name (an array, or a pointer), so a frame buffer still written `&sp58` is first declared as its own array. sentinel_cursor_beside_counter_index_for is the one-cursor walk with a label before the count, guarded_two_cursor_copy_index_for the counted copy (`while (d < n + D)`); string_walk_index, zero_terminated_index_walk and pointer_walk_to_index give no child here. Case: a 321-instruction N64 menu panel that copies a name into a frame buffer with line feeds made spaces (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64): 990 -> 900, the rest only symbol names; with the cursors kept and set each pass (`a = &s[i]; v = &d[i];`) 1640.",
+  "families": [
+    "sentinel_two_cursor_copy_index_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<pre>[ \\t]*)(?P<i>@IDENT@) = 0;(?P<mid>(?:(?!\\b(?P=i)\\b|\\b(?:for|while|do|switch|return|goto)\\b)[\\s\\S])*?)^(?P<lead>[ \\t]*)if \\(\\*(?P<s>@IDENT@) != 0\\) \\{\\s*(?P<a>@IDENT@) = (?P=s);\\s*(?P<v>@IDENT@) = (?P<d>@IDENT@);\\s*do \\{[ \\t]*(?P<body>\\n(?:(?!\\b(?:for|while|do|continue|goto)\\b|(?<![*\\w.>])(?:(?P=a)|(?P=v)|(?P=i)|(?P=s)|(?P=d))(?: |)(?:=(?!=)|[-+*/|&^]=|\\+\\+|--))[\\s\\S])*?)[ \\t]*(?:(?:(?P=a)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=v)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*|(?P=v)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=a)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*)(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*|(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?:(?P=a)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=v)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*|(?P=v)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*(?P=a)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*))\\}\\s*while \\(\\*(?P=a) != 0\\);\\s*\\}(?!\\s*else\\b)",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w)\\]])(?<![\\w)\\]] )\\*{a}\\b",
+          "replace": "{s}[{i}]"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w)\\]])(?<![\\w)\\]] )\\*{v}\\b",
+          "replace": "{d}[{i}]"
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "v"
+      ],
+      "drop_unused": [
+        "a",
+        "v"
+      ],
+      "replace": "{pre}{i} = 0;{mid}{lead}for (; {s}[{i}] != 0; {i}++) {{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_two_cursor_copy_index_for"
+  }
+}
