@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, ARRAYS],
     needs: &["source", "name"],
     order: 191,
     lanes: &["draft", "beam", "local"],
@@ -30,6 +30,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "stepped_offset_record_rows";
+/// The fallback when the symbols don't make one record: an array for each, however its offset steps.
+const ARRAYS: &str = "stepped_symbol_arrays";
 
 type Text = Vec<char>;
 /// Coefficient of each name; the constant is under "".
@@ -308,7 +310,271 @@ struct Access {
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
-    build(source, name).unwrap_or_default()
+    let mut out = build(source, name).unwrap_or_default();
+    out.extend(arrays(source, name).unwrap_or_default());
+    out
+}
+
+/// A symbol one loop indexes: its own element size and the types read at each offset in it.
+struct Column {
+    stride: i64,
+    declared: String,
+    members: BTreeMap<i64, String>,
+}
+
+struct Use {
+    start: usize,
+    end: usize,
+    symbol: String,
+    offset: i64,
+    /// Empty where only the address is taken.
+    ty: String,
+}
+
+/// The `stepped_symbol_arrays` children (at most two): every symbol reached through a stepped offset or byte cursor is
+/// an array of elements as wide as that step, subscripted by the counter. Offsets of different steps may share a loop,
+/// and the symbols need no address in their names. Case: an N64 racing game, KMC GCC 2.7.2 `-O2 -g`, steps 6 and 4
+/// beside one counter (3080 -> 80, then the two stores swapped match).
+fn arrays(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
+    let part = view(source, name)?;
+    let (lo, hi) = (part.opening + 1, part.end);
+    let body = s(&source[lo..hi]);
+    let before = s(&source[..part.opening]);
+    let found = find_loop(&body)?;
+    let Bound::Counter(counter, limit) = &found.bound else { return None };
+    // The guarded forever form carries the guard's statements; the record path handles it.
+    if found.inner.starts_with('\u{1}') {
+        return None;
+    }
+    let chars = cs(&body);
+    let mut head = s(&chars[..found.start]);
+    let mut inner = found.inner.clone();
+    let mut tail = s(&chars[found.end..]);
+
+    let step = r"^[ \t]*(?:\(\s*(?:s8|u8|char)\s*\*\s*\)\s*)?([A-Za-z_]\w*)\s*(?:\+=\s*(0x[0-9A-Fa-f]+|\d+)|\+\+)\s*;[ \t]*\r?\n?";
+    let mut steps: BTreeMap<String, Vec<(usize, usize, i64)>> = BTreeMap::new();
+    for (start, end, g) in all(&inner, step) {
+        let amount = if g[1].is_empty() { 1 } else { number(&g[1])? };
+        steps.entry(g[0].clone()).or_default().push((start, end, amount));
+    }
+    let [(count_start, count_end, 1)] = steps.remove(counter)?[..] else { return None };
+    // A step per arm of one if/else is one step a turn.
+    for list in steps.values() {
+        match list.as_slice() {
+            [_] => {}
+            [a, b] if a.2 == b.2 && !all(&s(&cs(&inner)[a.1..b.0]), r"\}\s*else\s*\{").is_empty() => {}
+            _ => return None,
+        }
+    }
+    let declared = |symbol: &str| -> Option<(String, bool)> {
+        let d = all(&before, &format!(r"^extern[ \t]+([A-Za-z_]\w*)[ \t]+{symbol}[ \t]*(\[[^\]\n]*\])?[ \t]*;"));
+        d.first().map(|d| (d.2[0].clone(), !d.2[1].is_empty()))
+    };
+    let plain = |ty: &str| if ty.starts_with("M2C_UNK") { ty.replace("M2C_UNK32", "s32").replace("M2C_UNK16", "s16").replace("M2C_UNK8", "s8").replace("M2C_UNK", "s32") } else { ty.to_string() };
+
+    // Offsets start at zero; byte cursors start at a symbol.
+    let mut offsets: Vec<(String, i64)> = vec![];
+    let mut cursors: Vec<(String, i64, String)> = vec![];
+    let mut inits: Vec<(usize, usize)> = vec![];
+    for (v, list) in &steps {
+        let init = all(&head, &format!(r"^[ \t]*{v}\s*=(?!=)\s*(?:\(\s*(?:s8|u8|char|void)\s*\*\s*\)\s*)?(0|&?\s*[A-Za-z_]\w*)\s*;[ \t]*\r?\n?"));
+        let Some((a, b, g)) = init.last() else { continue };
+        inits.push((*a, *b));
+        let value = g[0].trim_start_matches('&').trim();
+        if value == "0" {
+            offsets.push((v.clone(), list[0].2));
+        } else {
+            declared(value)?;
+            cursors.push((v.clone(), list[0].2, value.to_string()));
+        }
+    }
+    if offsets.is_empty() && cursors.is_empty() {
+        return None;
+    }
+
+    let mut uses_of: Vec<Use> = vec![];
+    let mut columns: BTreeMap<String, Column> = BTreeMap::new();
+    let cast = r"\(\s*(?:s8|u8|char)\s*\*\s*\)\s*";
+    let ty = r"(?:volatile\s+)?([A-Za-z_]\w*(?:\s*\*+)?)\s*\*";
+    for (v, stride) in &offsets {
+        let sum = format!(r"(?:{cast})?(&\s*)?\b([A-Za-z_]\w*)\s*\+\s*{v}\b");
+        // `*((T *)((s8 *)&S + v))`, `*(T *)((s8 *)&S + v)`, `*(&S + v)`, then the bare address.
+        let forms = [
+            (format!(r"\*\s*\(\s*\(\s*{ty}\s*\)\s*\(\s*{sum}\s*\)\s*\)"), 0),
+            (format!(r"\*\s*\(\s*{ty}\s*\)\s*\(\s*{sum}\s*\)"), 0),
+            (format!(r"\*\s*\(\s*{sum}\s*\)"), 1),
+            (sum.clone(), 2),
+        ];
+        for (pattern, kind) in &forms {
+            for (start, end, g) in all(&inner, pattern) {
+                if uses_of.iter().any(|u| start < u.end && u.start < end) {
+                    continue;
+                }
+                let (access, symbol) = match kind {
+                    0 => (plain(&g[0].replace(' ', "")), g[2].clone()),
+                    _ => (String::new(), g[1].clone()),
+                };
+                let (element, array) = declared(&symbol)?;
+                // m2c's `&S + v` over an unknown symbol counts bytes; a typed scalar's would count elements.
+                let by_address = if *kind == 0 { !g[1].is_empty() } else { !g[0].is_empty() };
+                let bytes = size_of(&element) == Some(1);
+                let access = if *kind == 1 {
+                    if !(element.starts_with("M2C_UNK") || (bytes && array && !by_address)) {
+                        return None;
+                    }
+                    // m2c's `char` is an unknown byte; what reads it as signed casts it.
+                    if element == "char" { "u8".to_string() } else { plain(&element) }
+                } else {
+                    access
+                };
+                if *kind != 0 && !element.starts_with("M2C_UNK") && !(bytes && array) {
+                    return None;
+                }
+                let column = columns.entry(symbol.clone()).or_insert(Column { stride: *stride, declared: plain(&element), members: BTreeMap::new() });
+                if column.stride != *stride {
+                    return None;
+                }
+                if !access.is_empty() {
+                    column.members.entry(0).or_insert_with(|| access.clone());
+                }
+                uses_of.push(Use { start, end, symbol, offset: 0, ty: access });
+            }
+        }
+    }
+    for (v, stride, symbol) in &cursors {
+        let (element, _) = declared(symbol)?;
+        for (start, end, g) in all(&inner, &format!(r"\bM2C_FIELD\(\s*{v}\s*,\s*{ty}\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*\)")) {
+            let (access, offset) = (plain(&g[0].replace(' ', "")), number(&g[1])?);
+            let column = columns.entry(symbol.clone()).or_insert(Column { stride: *stride, declared: plain(&element), members: BTreeMap::new() });
+            if column.stride != *stride {
+                return None;
+            }
+            // A cursor member outranks the offset reads' type at the same place.
+            column.members.insert(offset, access.clone());
+            uses_of.push(Use { start, end, symbol: symbol.clone(), offset, ty: access });
+        }
+    }
+    if uses_of.is_empty() {
+        return None;
+    }
+
+    let mut types: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    for (symbol, column) in &mut columns {
+        if column.declared == "char" {
+            column.declared = "u8".into();
+        }
+        if column.members.is_empty() {
+            column.members.insert(0, column.declared.clone());
+        }
+        let first = column.members.get(&0).cloned();
+        if let (1, Some(only)) = (column.members.len(), first) {
+            if size_of(&only)? == column.stride {
+                types.insert(symbol.clone(), (format!("extern {only} {symbol}[];"), true));
+                continue;
+            }
+        }
+        let (mut fields, mut size) = (vec![], 0);
+        for (offset, ty) in &column.members {
+            let width = size_of(ty)?;
+            if *offset < size || offset % width != 0 || column.stride % width != 0 {
+                return None;
+            }
+            if *offset > size {
+                fields.push(format!("u8 pad{size:X}[{:#x}];", offset - size));
+            }
+            fields.push(format!("{ty} m{offset:X};"));
+            size = offset + width;
+        }
+        if size > column.stride {
+            return None;
+        }
+        if size < column.stride {
+            fields.push(format!("u8 pad{size:X}[{:#x}];", column.stride - size));
+        }
+        let record = format!("Rec_{symbol}");
+        types.insert(symbol.clone(), (format!("typedef struct {{ {} }} {record};\nextern {record} {symbol}[];", fields.join(" ")), false));
+    }
+
+    // Replace from the back, moving the step lines that follow each use.
+    let mut drops: Vec<(usize, usize)> = steps
+        .iter()
+        .filter(|(v, _)| offsets.iter().any(|x| x.0 == **v) || cursors.iter().any(|x| x.0 == **v))
+        .flat_map(|(_, list)| list.iter().map(|x| (x.0, x.1)))
+        .chain([(count_start, count_end)])
+        .collect();
+    drops.sort();
+    uses_of.sort_by_key(|u| u.start);
+    for u in uses_of.iter().rev() {
+        let column = &columns[&u.symbol];
+        let element = format!("{}[{counter}]", u.symbol);
+        let member = if types[&u.symbol].1 { element.clone() } else { format!("{element}.m{:X}", u.offset) };
+        let text = if u.ty.is_empty() {
+            format!("(void *) &{element}")
+        } else if column.members.get(&u.offset) == Some(&u.ty) {
+            member
+        } else {
+            format!("*({} *)&{member}", u.ty)
+        };
+        let delta = cs(&text).len() as isize - (u.end - u.start) as isize;
+        for d in &mut drops {
+            if d.0 >= u.end {
+                *d = ((d.0 as isize + delta) as usize, (d.1 as isize + delta) as usize);
+            }
+        }
+        let now = cs(&inner);
+        inner = format!("{}{text}{}", s(&now[..u.start]), s(&now[u.end..]));
+    }
+    inner = cut(&inner, &drops);
+    head = cut(&head, &inits);
+    let zero = all(&head, &format!(r"^[ \t]*{counter}\s*=\s*0\s*;[ \t]*\r?\n?"));
+    let [(a, b, _)] = zero.as_slice() else { return None };
+    head = cut(&head, &[(*a, *b)]);
+
+    // `if (n > 0) {` around nothing but the loop is the loop's own test.
+    let guard = all(&head, &format!(r"^[ \t]*if\s*\(\s*(?:{limit}\s*>\s*0|0\s*<\s*{limit})\s*\)\s*\{{\s*\Z"));
+    if let (Some(g), Some(rest)) = (guard.first(), tail.trim_start().strip_prefix('}')) {
+        head = s(&cs(&head)[..g.0]);
+        tail = rest.to_string();
+    }
+    for v in offsets.iter().map(|x| &x.0).chain(cursors.iter().map(|x| &x.0)) {
+        let lines: Vec<(usize, usize)> = all(&head, &format!(r"^[ \t]*[A-Za-z_]\w*[ \t]*\**[ \t]*{v}\s*;[ \t]*\r?\n")).iter().map(|x| (x.0, x.1)).collect();
+        head = cut(&head, &lines);
+        if uses(&head, v) + uses(&inner, v) + uses(&tail, v) > 0 {
+            return None;
+        }
+    }
+    // A symbol's other readers may only take its address.
+    let rest = format!("{head}\n{inner}\n{tail}");
+    for symbol in columns.keys() {
+        if all(&rest, &format!(r"(?<![&\w.>]){symbol}\b(?!\s*\[)")).len() > 0 {
+            return None;
+        }
+    }
+
+    let mut spans: Vec<(usize, usize, String)> = vec![];
+    for (symbol, (declaration, _)) in &types {
+        let old = all(&before, &format!(r"^extern[ \t]+[A-Za-z_]\w*[ \t\*]+{symbol}[ \t]*(?:\[[^\]\n]*\])*[ \t]*;"));
+        let [(a, b, _)] = old.as_slice() else { return None };
+        spans.push((*a, *b, declaration.clone()));
+    }
+    spans.sort();
+    let indent: String = chars[found.start..].iter().take_while(|c| **c == ' ' || **c == '\t').collect();
+    let inner = inner.trim_start_matches(['\n', '\r']).trim_end();
+    let tail = tail.trim_start_matches(['\n', '\r']);
+    let loops = [
+        format!("{indent}for ({counter} = 0; {counter} < {limit}; {counter}++) {{\n{inner}\n{indent}}}\n"),
+        format!("{indent}{counter} = 0;\n{indent}if ({limit} > 0) {{\n{indent}    do {{\n{inner}\n{indent}        {counter}++;\n{indent}    }} while ({counter} < {limit});\n{indent}}}\n"),
+    ];
+    let out = loops
+        .iter()
+        .map(|text| {
+            let new_body = format!("{}\n{text}{tail}", head.trim_end());
+            let mut edits: Vec<Edit> = vec![(lo, hi, cs(&new_body))];
+            edits.extend(spans.iter().map(|(a, b, t)| (*a, *b, cs(t))));
+            (cs(ARRAYS), edit(source, &edits))
+        })
+        .collect();
+    Some(out)
 }
 
 fn build(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
@@ -701,6 +967,37 @@ mod tests {
     #[test]
     fn a_cursor_read_after_its_step_is_left_alone() {
         let src = "extern u8 D_80040000[];\nvoid f(void) {\n    char *p;\n    s32 n;\n    n = 0;\n    p = (char *) D_80040000;\n    do {\n        p += 4;\n        *(s32 *)p = 0;\n        n++;\n    } while (n < 8);\n}\n";
+        assert!(children(src).is_empty());
+    }
+
+    #[test]
+    fn offsets_of_two_steps_make_an_array_per_symbol() {
+        let src = "extern char D_80050003[];\nextern char gPads[];\nextern s32 gCount;\n\nvoid f(void) {\n    s32 off;\n    s32 n;\n    s32 other;\n\n    n = 0;\n    if (gCount > 0) {\n        off = 0;\n        other = 0;\n        do {\n            if (*(D_80050003 + other) == 0) {\n                *(u16 *)(gPads + off) = 1;\n            } else {\n                g(gPads + off);\n            }\n            off += 6;\n            n += 1;\n            other += 4;\n        } while (n < gCount);\n    }\n}\n";
+        let out = children(src);
+        assert_eq!(out.len(), 2);
+        let text = &out[0];
+        assert!(text.contains("typedef struct { u8 m0; u8 pad1[0x3]; } Rec_D_80050003;\nextern Rec_D_80050003 D_80050003[];"), "{text}");
+        assert!(text.contains("typedef struct { u16 m0; u8 pad2[0x4]; } Rec_gPads;"), "{text}");
+        assert!(text.contains("for (n = 0; n < gCount; n++) {"), "{text}");
+        assert!(text.contains("if (D_80050003[n].m0 == 0)") && text.contains("gPads[n].m0 = 1;") && text.contains("g((void *) &gPads[n]);"), "{text}");
+        assert!(!text.contains("off") && !text.contains("other") && !text.contains("if (gCount > 0)") && !text.contains("+="), "{text}");
+        assert_eq!(text.matches('{').count(), text.matches('}').count(), "{text}");
+    }
+
+    #[test]
+    fn a_goto_loop_with_a_cursor_stepped_in_both_arms() {
+        let src = "extern M2C_UNK D_80060004;\nextern M2C_UNK gSlots;\nextern s32 gCount;\n\nvoid f(void) {\n    M2C_UNK *p;\n    s32 off;\n    s32 n;\n\n    n = 0;\n    if (gCount > 0) {\n        p = &gSlots;\n        off = 0;\n        rows: {\n            if (g(n) != 0) {\n                M2C_FIELD(p, s32 *, 4) = 0;\n                p += 0x28;\n            } else {\n                h(*(&D_80060004 + off));\n                p += 0x28;\n            }\n            n += 1;\n            off += 0x28;\n        }\nif (n < gCount) goto rows;\n    }\n}\n";
+        let out = children(src);
+        assert_eq!(out.len(), 2);
+        let text = &out[0];
+        assert!(text.contains("u8 pad0[0x4]; s32 m4; u8 pad8[0x20]; } Rec_gSlots;"), "{text}");
+        assert!(text.contains("gSlots[n].m4 = 0;") && text.contains("h(D_80060004[n].m0);"), "{text}");
+        assert!(!text.contains("goto") && !text.contains("p +=") && !text.contains("off"), "{text}");
+    }
+
+    #[test]
+    fn a_typed_scalar_address_sum_is_left_alone() {
+        let src = "extern s32 D_80070000;\nvoid f(void) {\n    s32 off;\n    s32 n;\n    n = 0;\n    off = 0;\n    do {\n        g(*(&D_80070000 + off));\n        off += 4;\n        n++;\n    } while (n < 8);\n}\n";
         assert!(children(src).is_empty());
     }
 }
