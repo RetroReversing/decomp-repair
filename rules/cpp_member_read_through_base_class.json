@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "cpp_member_read_through_base_class",
+  "description": "A member of an object that the C++ draft reads straight off the object's pointer, `M2C_FIELD(M2C_FIELD(p, M2C_UNK **, 4), u16 *, 0x10)`, read through its base class, `M2C_FIELD((__Base *) (__Derived *) M2C_FIELD(..), u16 *, 0x10)`: the source called an inline getter of the base on a pointer to the derived class. NCC converts one to the other through a null-tested temporary even at offset 0; nothing of it is left in the code but the registers. Follows cpp_word_argument_object_as_base_class, which writes the two classes. For NCC profiles. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "cpp_member_read_through_base_class"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>struct __Derived(?P<v>F?_[0-9A-F]+) :)",
+      "replace": "{h}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "M2C_FIELD\\((?P<o>M2C_FIELD\\(@IDENT@, M2C_UNK \\*\\*, (?:0x)?[0-9A-F]+\\)), (?P<t>[su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+)\\)",
+      "replace": "M2C_FIELD((__Virtual{same:v} *) (__Derived{same:v} *) {o}, {t})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_member_read_through_base_class"
+  }
+}

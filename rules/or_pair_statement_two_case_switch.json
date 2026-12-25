@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "or_pair_statement_two_case_switch",
+  "description": "A block run for either of two values, `v = p->kind; if ((v == 0) || (v == 1)) { X }`, written as the switch it was, `switch (v) { case 0: case 1: X break; }`. Only where a later test of the same value is a switch or m2c's ladder for one. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "or_pair_statement_two_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beql",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@|M2C_FIELD@PARENS@) == (?P<a>\\w+)\\) \\|\\| \\((?P=v) == (?P<b>\\w+)\\)\\) \\{(?P<x>@BODY@)\\}(?!\\s*else)(?=[\\s\\S]*?\\((?P=v)(?:\\) \\{| != ))",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}case {b}:{x}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "or_pair_statement_two_case_switch"
+  }
+}

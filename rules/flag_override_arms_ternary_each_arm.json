@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "flag_override_arms_ternary_each_arm",
+  "description": "A value picked by a sign test whose two arms each hold a default that a flag replaces, `if (x >= 0) { v = x; if (f) { v = K - x; } } else { v = x + M; if (f) { if (x > 0) { v = x + N; } else { v = -x + N; } } } s = v;`, written with a conditional in each arm, `if (x >= 0) { s = f ? K - x : x; } else { s = f ? ((x > 0) ? x : -x) + N : x + M; }`: the inner pair is an absolute value whose sum the compiler moved into both arms. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "flag_override_arms_ternary_each_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>(?P<x>@IDENT@) >=? 0)\\) \\{\\s*(?P<v>@IDENT@) = (?P<a>[^;{}\\n]+);\\s*if \\((?P<f>@PARENS@|[^;{}\\n]+)\\) \\{\\s*(?P=v) = (?P<b>[^;{}\\n]+);\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<c>[^;{}\\n]+);\\s*if \\((?P=f)\\) \\{\\s*if \\((?P=x) > 0\\) \\{\\s*(?P=v) = (?P=x) \\+ (?P<n>\\w+);\\s*\\} else \\{\\s*(?P=v) = -(?P=x) \\+ (?P=n);\\s*\\}\\s*\\}\\s*\\}\\s*(?P<s>@IDENT@) = (?P=v);",
+      "replace": "{lead}if ({t}) {\n{lead}    {s} = ({f}) ? {b} : {a};\n{lead}} else {\n{lead}    {s} = ({f}) ? (({x} > 0) ? {x} : -{x}) + {n} : {c};\n{lead}}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{s}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_override_arms_ternary_each_arm"
+  }
+}

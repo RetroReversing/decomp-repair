@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "void_callee_unread_word_result",
+  "description": "A callee declared void whose result nothing reads, declared to return a word: `void g(..);` as `s32 g(..);`, one child a callee, where the target loads $v1 before $v0 after a call of it. IDO -O2 keeps $v0 out of use after a call that returns a value, so the next value goes to $v1. unused_result_callee_void is the other direction; unused_result_callee_pointer takes callees whose first parameter is a pointer. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "void_callee_unread_word_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:extern[ \\t\"C]+)?)void (?P<f>(?!M2C_)@IDENT@)\\((?=[^;{}\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!\\$v0)[^j])*?\\n[a-z]+ \\$v1, "
+        }
+      ],
+      "replace": "{h}s32 {f}("
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "void_callee_unread_word_result",
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "flag_float_or_zero_pick_in_call_argument",
+  "description": "A float m2c picks into a local by a flag and reads once, in the next statement's call, `if (f != 0) { v = G; } else { v = 0.0f; } g(m, a + v, k);`, written in the argument as the source had it, `g(m, a + (f ? G : 0.0f), k);`. Every such pick in one child: IDO's C++ front end gives the conditional a temporary of its own, and the named locals each take a home. The flag stands alone in the test: written `f != 0`, NCC keeps the comparison's operand in a frame word from one arm to the next (1300 with it, 0 without). Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "flag_float_or_zero_pick_in_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1f",
+        "beqz",
+        "beqzl",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>@IDENT@)(?: != 0)?\\) \\{\\s*(?P<v>@IDENT@) = (?P<a>[\\w.]+);\\s*\\} else \\{\\s*(?P=v) = (?P<b>0\\.0f);\\s*\\}[ \\t]*\\n[ \\t]*(?P<h>(?!M2C_)@IDENT@\\([^;{}\\n]*?)\\b(?P=v)\\b(?P<t>[^;{}\\n]*;)",
+      "replace": "{lead}{h}({c} ? {a} : {b}){t}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_float_or_zero_pick_in_call_argument"
+  }
+}

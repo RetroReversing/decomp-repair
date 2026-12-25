@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "absolute_value_over_limit_flag_ternary",
+  "description": "A byte flag set when a value's size passes a limit, as m2c writes the macro's arms out: `if (x > 0) { v = x; } else { v = -x; } if (v >= 0x5B) { w = 1; } else { w = 0; } spA7 = w;`, written as one statement, `spA7 = ((((x > 0) ? x : -x) >= 0x5B) ? 1 : 0);`, and the flag's later tests on the byte itself, `spA7` for `w & 0xFF`. Case: a 583-instruction N64 HUD gauge drawer of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "absolute_value_over_limit_flag_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 69,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@) (?P<o>>=?) 0\\) \\{\\s*(?P<v>@IDENT@) = (?P=x);\\s*\\} else \\{\\s*(?P=v) = -(?P=x);\\s*\\}\\s*if \\((?P=v) (?P<q>>=?) (?P<k>\\w+)\\) \\{\\s*(?P<w>@IDENT@) = 1;\\s*\\} else \\{\\s*(?P=w) = 0;\\s*\\}\\s*(?P<s>@IDENT@) = (?P=w);",
+      "replace": "{lead}{s} = (((({x} {o} 0) ? {x} : -{x}) {q} {k}) ? 1 : 0);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "u8"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "w"
+      ],
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "required": true,
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{w} & 0xFF\\b",
+          "replace": "{s}",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "absolute_value_over_limit_flag_ternary"
+  }
+}
