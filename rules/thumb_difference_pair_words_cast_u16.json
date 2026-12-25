@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_difference_pair_words_cast_u16",
+  "description": "Two adjacent u16 locals each set to a difference, `dx = p->x - ox; dy = p->y - oy;`, and later added to several positions: declared u32 with the cast on the value, `dx = (u16)(p->x - ox);`. The value is the same; agbcc then treats the local as the word operand of each `pos += dx` and writes `adds pos, pos, dx` where the u16 local gives the operands the other way round. Case: a 26-case GBA state handler (agbcc -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "thumb_difference_pair_words_cast_u16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)u16 (?P<x>@IDENT@);[ \\t]*\\n[ \\t]*u16 (?P<y>@IDENT@);(?P<mid>[\\s\\S]*?)\\n(?P<i2>[ \\t]*)(?P=x) = (?P<a>[^;=\\n()]+ - [^;=\\n()]+);[ \\t]*\\n[ \\t]*(?P=y) = (?P<b>[^;=\\n()]+ - [^;=\\n()]+);(?![\\s\\S]*?(?:\\b(?:(?P=x)|(?P=y))\\s*(?:=(?!=)|\\+\\+|--|[-+*/%|&^]=|<<=|>>=)|(?:\\+\\+|--|&)\\s*(?:(?P=x)|(?P=y))\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{ind}u32 {x};\n{ind}u32 {y};{mid}\n{i2}{x} = (u16)({a});\n{i2}{y} = (u16)({b});"
+    }
+  ],
+  "children": {
+    "all": "thumb_difference_pair_words_cast_u16"
+  }
+}

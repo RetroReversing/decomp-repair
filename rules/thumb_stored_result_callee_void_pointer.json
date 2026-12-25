@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_stored_result_callee_void_pointer",
+  "description": "An allocator or loader declared to return the exact type of the pointer its result is stored in, `Sprite *f(void *);` with `g->spr = f(x);`, declared to return `void *` as the library header did: with the conversion in between, agbcc loads the address of the stored-to global before the call and keeps it in a saved register; without it the address is loaded after. Taken only when the target loads a saved register just before a call and stores r0 through it right after. Case: a 1,255-instruction GBA player update (agbcc -mthumb-interwork -O2): 16225 -> 10725 for that one prototype.",
+  "families": [
+    "thumb_stored_result_callee_void_pointer",
+    "thumb_stored_result_callee_void_pointer_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)(?P<t>(?:struct[ \\t]+)?(?!void\\b|return\\b|typedef\\b)@IDENT@)[ \\t]*\\*[ \\t]*(?P<f>@IDENT@)\\((?P<args>[^;{}()]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^ldr r[4-7], [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?bl {f}\\nstr r0, \\[r[4-7]"
+        }
+      ],
+      "replace": "{lead}void *{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "thumb_stored_result_callee_void_pointer",
+    "each": {
+      "family": "thumb_stored_result_callee_void_pointer_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
