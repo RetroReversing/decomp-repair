@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "m2c_part_matrix_and_flag_cursors_inline_method",
+  "description": "m2c's two cursors for one part of a record in a loop, one at the part (`q = p + 0xD98;`) and one at the matrix inside it (`r = p + 0xD9C;`), `f(r, m); o += 0x1DC; M2C_FIELD(q, s8 *, 0xAC) = 1; .. q += 0x1DC; r += 0x1DC;`, written as the class's inline method, `((__MatrixPart_4_AC *) q)->fill(m);`, which copies the matrix in and marks the part changed. ncc then keeps the method's `this` in a saved register over the call (`or $s1, $s3, $zero` before the `jal`, `sb $s6, 0xAC($s1)` after it). For a C++ unit (`extern \"C\"`) only; cpp_call_then_flag_inline_method does it for typed members. Case: a 258-instruction N64 per-frame update of an effect object with five emitters and five trails, in a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), a step from m2c's untouched draft to 0.",
+  "families": [
+    "m2c_part_matrix_and_flag_cursors_inline_method"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<keep>[ \\t]*(?P<q>\\w+) = (?P<b>\\w+) \\+ 0x(?P<kq>[0-9A-F]+);\\n)[ \\t]*(?P<r>\\w+) = (?:\\(\\w+ \\*\\) \\()?(?P=b) \\+ 0x(?P<kr>[0-9A-F]+)\\)?;\\n(?=[\\s\\S]*?^[ \\t]*(?P<fn>@IDENT@)\\((?:\\(\\w+ \\*\\) )?(?P=r), &?sp[0-9A-F]+\\);\\n(?:[ \\t]*\\w+ \\+= \\w+;\\n)?[ \\t]*M2C_FIELD\\((?P=q), (?P<ft>[su]8) \\*, 0x(?P<d>[0-9A-F]+)\\) = 1;)",
+      "where": [
+        {
+          "number_holds": "hex(kr) > hex(kq) && hex(kr) - hex(kq) + 64 <= hex(d)"
+        },
+        {
+          "asm_matches": "^or (?P<this>\\$s\\d), \\$s\\d, \\$zero$[\\s\\S]*?^sb \\$\\w+, 0x{d}\\((?P=this)\\)$"
+        }
+      ],
+      "replace": "{keep}",
+      "must_vanish": [
+        "r"
+      ],
+      "drop_unused": [
+        "r"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:fn@\\((?:\\(\\w+ \\*\\) )?(?P<r2>\\w+), (?P<m>&?sp[0-9A-F]+)\\);\\n(?P<st>(?:[ \\t]*\\w+ \\+= \\w+;\\n)?)[ \\t]*M2C_FIELD\\((?P<q2>\\w+), @SAME:ft@ \\*, 0x@SAME:d@\\) = 1;\\n",
+      "nearest": "^[ \\t]*{q2} = (?P<b2>\\w+) \\+ 0x(?P<k2>[0-9A-F]+);\\n[ \\t]*{r2} = (?:\\(\\w+ \\*\\) \\()?(?P=b2) \\+ 0x(?P<k3>[0-9A-F]+)\\)?;",
+      "where": [
+        {
+          "number_holds": "hex(k3) - hex(k2) == hex({same:kr}) - hex({same:kq})"
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{i}((__MatrixPart_{=hex({same:kr}) - hex({same:kq}):X}_{same:d} *) {q2})->fill({m});\n{st}",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<x2>\\w+) \\+= 0x[0-9A-F]+;\\n(?=[ \\t]*\\} while \\()",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*\\w+\\((?:\\(\\w+ \\*\\) )?{x2}, &?sp[0-9A-F]+\\);\\n(?:[ \\t]*\\w+ \\+= \\w+;\\n)?[ \\t]*M2C_FIELD\\("
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "x2"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern     [^\\n]*)",
+      "required": true,
+      "replace": "struct __MatrixPart_{=hex({same:kr}) - hex({same:kq}):X}_{same:d} {\n    u8 pad0[0x{=hex({same:kr}) - hex({same:kq}):X}];\n    f32 m[16];\n    u8 pad1[0x{same:d} - 0x{=hex({same:kr}) - hex({same:kq}):X} - 0x40];\n    {same:ft} changed;\n    void fill(f32 *__m) { {same:fn}(m, __m); changed = 1; }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "m2c_part_matrix_and_flag_cursors_inline_method"
+  }
+}

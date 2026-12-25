@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "id": "m2c_record_cursors_do_while_rows_for",
+  "description": "m2c's draft of an IDO -O2 loop over parallel arrays inside one record, whose counter strength reduction turned into a byte offset or left beside two or three cursors copied one from the other: `a = p; o = 0; q = a + 0xD98; do { ..a..q..; o += 0x1DC; a += 0xC; q += 0x1DC; } while (o != 0x94C);`, written as the counted loop it was with each cursor's place formed from the counter where it is read, `for (i = 0; i < 5; i++) { ..(p + (i * 0xC))..(p + 0xD98 + (i * 0x1DC)).. }`. A counter stepped by one keeps its name; the loops counted in bytes share one new counter, as the source's loops did. One statement on the record may stand between the cursors and the loop. All the loops go in one child. The steps must be the last statements of the body: m2c_part_matrix_and_flag_cursors_inline_method and cpp_float_triple_stored_yzx_inline_setter put them there. m2c_counter_cursor_do_while_for and m2c_offset_beside_cursor_do_while_for take the loops with one cursor. Case: a 258-instruction N64 per-frame update of an effect object with five emitters and five trails, in a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), a step from m2c's untouched draft to 0. The same rule takes the draft of another function of the game, 466 instructions, matched by hand under its own profile, from 4322 to 905.",
+  "families": [
+    "m2c_record_cursors_do_while_rows_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<b>\\w+);\\n[ \\t]*(?P<c>\\w+) = 0;\\n[ \\t]*(?P<p>\\w+) = (?P=a)(?P<kp>(?: \\+ 0x[0-9A-F]+)?);\\n(?P<mid>[ \\t]*M2C_FIELD\\((?P=a), [^;{}\\n]*;\\n)(?P=l)do \\{\\n(?P<body>(?:(?!\\b(?:continue|break|goto|do|while|for)\\b)[\\s\\S])*?)(?=(?P=l)[ \\t]+\\w+ \\+= )(?=[^{}]*?\\b(?P=c) \\+= (?P<sc>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=a) \\+= (?P<sa>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=p) \\+= (?P<sp>0x[0-9A-F]+);)[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n(?P=l)\\} while \\((?P=c) != (?P<e>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "number_holds": "e % sc == 0 && e > sc"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{a}\\b",
+          "replace": "({b} + (__row * {sa}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{p}\\b",
+          "replace": "({b} {kp} + (__row * {sp}))",
+          "optional": true
+        },
+        {
+          "group": "mid",
+          "match": "\\b{a}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "replace": "{mid}{l}for (__row = 0; __row < {=e / sc}; __row++) {\n{body}{l}}",
+      "must_vanish": [
+        "a",
+        "p",
+        "c"
+      ],
+      "drop_unused": [
+        "a",
+        "p",
+        "c"
+      ],
+      "declare": "s32 __row;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<b>\\w+);\\n[ \\t]*(?P<c>\\w+) = 0;\\n[ \\t]*(?P<p>\\w+) = (?P=a)(?P<kp>(?: \\+ 0x[0-9A-F]+)?);\\n(?P=l)do \\{\\n(?P<body>(?:(?!\\b(?:continue|break|goto|do|while|for)\\b)[\\s\\S])*?)(?=(?P=l)[ \\t]+\\w+ \\+= )(?=[^{}]*?\\b(?P=c) \\+= (?P<sc>1);)(?=[^{}]*?\\b(?P=a) \\+= (?P<sa>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=p) \\+= (?P<sp>0x[0-9A-F]+);)[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n(?P=l)\\} while \\((?P=c) != (?P<e>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{a}\\b",
+          "replace": "({b} + ({c} * {sa}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{p}\\b",
+          "replace": "({b} {kp} + ({c} * {sp}))",
+          "optional": true
+        }
+      ],
+      "replace": "{l}for ({c} = 0; {c} < {e}; {c}++) {\n{body}{l}}",
+      "must_vanish": [
+        "a",
+        "p"
+      ],
+      "drop_unused": [
+        "a",
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<b>\\w+);\\n[ \\t]*(?P<c>\\w+) = 0;\\n[ \\t]*(?P<p>\\w+) = (?P=a)(?P<kp>(?: \\+ 0x[0-9A-F]+)?);\\n(?P=l)do \\{\\n(?P<body>(?:(?!\\b(?:continue|break|goto|do|while|for)\\b)[\\s\\S])*?)(?=(?P=l)[ \\t]+\\w+ \\+= )(?=[^{}]*?\\b(?P=c) \\+= (?P<sc>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=a) \\+= (?P<sa>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=p) \\+= (?P<sp>0x[0-9A-F]+);)[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n(?P=l)\\} while \\((?P=c) != (?P<e>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "number_holds": "e % sc == 0 && e > sc"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{a}\\b",
+          "replace": "({b} + (__row * {sa}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{p}\\b",
+          "replace": "({b} {kp} + (__row * {sp}))",
+          "optional": true
+        }
+      ],
+      "replace": "{l}for (__row = 0; __row < {=e / sc}; __row++) {\n{body}{l}}",
+      "must_vanish": [
+        "a",
+        "p",
+        "c"
+      ],
+      "drop_unused": [
+        "a",
+        "p",
+        "c"
+      ],
+      "declare": "s32 __row;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<b>\\w+);\\n[ \\t]*(?P<c>\\w+) = 0;\\n[ \\t]*(?P<p>\\w+) = (?P=a)(?P<kp>(?: \\+ 0x[0-9A-F]+)?);\\n[ \\t]*(?P<q>\\w+) = (?P=a)(?P<kq>(?: \\+ 0x[0-9A-F]+)?);\\n(?P=l)do \\{\\n(?P<body>(?:(?!\\b(?:continue|break|goto|do|while|for)\\b)[\\s\\S])*?)(?=(?P=l)[ \\t]+\\w+ \\+= )(?=[^{}]*?\\b(?P=c) \\+= (?P<sc>1);)(?=[^{}]*?\\b(?P=a) \\+= (?P<sa>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=p) \\+= (?P<sp>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=q) \\+= (?P<sq>0x[0-9A-F]+);)[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n(?P=l)\\} while \\((?P=c) != (?P<e>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{a}\\b",
+          "replace": "({b} + ({c} * {sa}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{p}\\b",
+          "replace": "({b} {kp} + ({c} * {sp}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{q}\\b",
+          "replace": "({b} {kq} + ({c} * {sq}))",
+          "optional": true
+        }
+      ],
+      "replace": "{l}for ({c} = 0; {c} < {e}; {c}++) {\n{body}{l}}",
+      "must_vanish": [
+        "a",
+        "p",
+        "q"
+      ],
+      "drop_unused": [
+        "a",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<b>\\w+);\\n[ \\t]*(?P<c>\\w+) = 0;\\n[ \\t]*(?P<p>\\w+) = (?P=a)(?P<kp>(?: \\+ 0x[0-9A-F]+)?);\\n[ \\t]*(?P<q>\\w+) = (?P=a)(?P<kq>(?: \\+ 0x[0-9A-F]+)?);\\n(?P=l)do \\{\\n(?P<body>(?:(?!\\b(?:continue|break|goto|do|while|for)\\b)[\\s\\S])*?)(?=(?P=l)[ \\t]+\\w+ \\+= )(?=[^{}]*?\\b(?P=c) \\+= (?P<sc>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=a) \\+= (?P<sa>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=p) \\+= (?P<sp>0x[0-9A-F]+);)(?=[^{}]*?\\b(?P=q) \\+= (?P<sq>0x[0-9A-F]+);)[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n[ \\t]*\\w+ \\+= \\w+;\\n(?P=l)\\} while \\((?P=c) != (?P<e>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "number_holds": "e % sc == 0 && e > sc"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{a}\\b",
+          "replace": "({b} + (__row * {sa}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{p}\\b",
+          "replace": "({b} {kp} + (__row * {sp}))",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{q}\\b",
+          "replace": "({b} {kq} + (__row * {sq}))",
+          "optional": true
+        }
+      ],
+      "replace": "{l}for (__row = 0; __row < {=e / sc}; __row++) {\n{body}{l}}",
+      "must_vanish": [
+        "a",
+        "p",
+        "q",
+        "c"
+      ],
+      "drop_unused": [
+        "a",
+        "p",
+        "q",
+        "c"
+      ],
+      "declare": "s32 __row;"
+    }
+  ],
+  "children": {
+    "all": "m2c_record_cursors_do_while_rows_for"
+  }
+}
