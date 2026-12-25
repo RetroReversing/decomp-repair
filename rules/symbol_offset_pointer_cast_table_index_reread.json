@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "symbol_offset_pointer_cast_table_index_reread",
+  "description": "A pointer into one global, set in one or two statements and read as the row of a word table that the draft declares as bytes, `p = (void *)(G); p = (void *)((char *)p + (s32)(K)); f(.., *(s32 *)(T + *(s32 *)(p + m) * 4));` (or `p = G + K;`) with `extern char T[];`, where the target orders T's `lui` before G's and adds K apart from the symbol (`lui $v1, %hi(T); lui $s0, %hi(G); addiu $s0, $s0, %lo(G); addiu $s0, $s0, K`): the read is the source's `T[state(&G)->m]`, an inline accessor called in the subscript of a real array. The local goes, every use of it calls the accessor, T is declared `extern s32 T[];` and its other reads in the function, `*(s32 *)(T + x * 4)`, become `T[x]`. A cast view of the table (`((s32 *) T)[..]`, `(*(s32 (*)[]) T)[..]`) keeps the record's `lui` first; only the real array moves it. symbol_offset_pointer_table_index_reread takes m2c's `M2C_FIELD` spelling of the same source when nothing else mentions the table; this one takes the cast spelling and a table other arms read too. No child when the table is mentioned in any other way, or when its `extern` is not above the function. Case: a 546-instruction N64 match-title screen (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 120 -> 0 as the last step after arm_head_note_scalar_record_members.",
+  "families": [
+    "symbol_offset_pointer_cast_table_index_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "__repair_at_{same:k}\\s*\\(unsigned char \\*p\\)",
+    "text": "static __inline__ unsigned char *__repair_at_{same:k}(unsigned char *p) { return p + {same:k}; }\n"
+  },
+  "children": {
+    "all": "symbol_offset_pointer_cast_table_index_reread"
+  },
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?:\\((?:void|char|s8|u8) \\*\\) ?)?\\(?&?(?P<g>@IDENT@)\\)?(?:;\\s*(?P=p) = \\(void \\*\\) ?\\(\\((?:char|s8|u8) \\*\\) ?(?P=p))? \\+ (?:\\(s32\\) ?)?\\(?(?P<k>0x[0-9A-Fa-f]+)\\)?\\)?;[ \\t]*\\n(?=[\\s\\S]*?\\*\\(s32 \\*\\) ?\\((?P<a>@IDENT@) \\+ \\*\\(s32 \\*\\) ?\\((?P=p) \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\) \\* 4\\))(?![\\s\\S]*\\b(?P=p) (?:[-+]?=[^=]|\\+\\+|--))(?![\\s\\S]*\\b(?P=a)\\b(?! \\+ (?:\\*\\(s32 \\*\\) ?\\((?P=p) \\+ \\w+\\)|[^;()\\n]+?) \\* 4\\)))",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\((?P<table>\\w+)\\)\\nlui (?P<s>\\$\\w+), %hi\\((?P<rec>\\w+)\\)\\naddiu (?P=s), (?P=s), %lo\\((?P=rec)\\)\\naddiu \\$\\w+, (?P=s), (?i:{k})$"
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:char|s8|u8) \\[\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b *[^; ]|\\b{a}\\b(?! \\+ [^;()\\n]+? \\* 4\\))"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*\\(s32 \\*\\) ?\\(@SAME:a@ \\+ \\*\\(s32 \\*\\) ?\\(@SAME:p@ \\+ (?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\* 4\\)",
+      "required": true,
+      "replace": "{same:a}[*(s32 *) (__repair_at_{same:k}((unsigned char *) &{same:g}) + {m})]"
+    },
+    {
+      "match": "\\*\\(s32 \\*\\) ?\\(@SAME:a@ \\+ (?P<x>[^;()\\n]+?) \\* 4\\)",
+      "replace": "{same:a}[{x}]"
+    },
+    {
+      "match": "(?<![\\w.>*])@SAME:p@\\b",
+      "replace": "((char *) __repair_at_{same:k}((unsigned char *) &{same:g}))"
+    },
+    {
+      "match": "^extern (?:char|s8|u8) @SAME:a@\\[\\];",
+      "in": "declarations",
+      "required": true,
+      "replace": "extern s32 {same:a}[];"
+    }
+  ]
+}
