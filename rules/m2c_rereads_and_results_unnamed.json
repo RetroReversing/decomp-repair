@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "m2c_rereads_and_results_unnamed",
+  "description": "Names m2c gives values the target only keeps in a register, taken out in one child so that the frame loses their homes together: a call's float result tested and copied to its own local (`unset_f0 = f(..); spB0 = unset_f0; if (unset_f0 <= 0.0f)`), a flag member assigned inside a condition and tested again later (`(t = M, (t != 0))`), the address of a member of the first record (`sp34 = (f32 *) (arg0 + 0x2C);`), a value stored in a member and then read as a middle argument of the next call or taken from another member, and the member a value is stepped towards (`if (t < v) { .. } else if (v < t) { .. }`). Case: a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step twice, 127 -> 101; the frame then has the target's size and ido_sp_declaration_order finds the order (46 -> 0).",
+  "families": [
+    "m2c_rereads_and_results_unnamed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<u>unset_f0) = (?P<e>@IDENT@\\([^;\\n]*\\));\\n[ \\t]*(?P<v>@IDENT@) = (?P=u);\\n(?P<t>[ \\t]*if \\()(?P=u)(?P<r> [<>]=? )",
+      "replace": "{i}{v} = {e};\n{t}{v}{r}",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<u>unset_f0) = (?P<e>@IDENT@\\([^;\\n]*\\));\\n[ \\t]*(?P<v>@IDENT@) = (?P=u);\\n",
+      "replace": "{i}{v} = {e};\n",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "\\((?P<ft>temp_\\w+) = (?P<fm>M2C_FIELD\\(@IDENT@, [us](?:8|16|32) \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)), \\((?P=ft) (?P<o>[!=]=) 0\\)\\)",
+      "replace": "({fm} {o} 0)",
+      "must_vanish": [
+        "ft"
+      ]
+    },
+    {
+      "match": "\\(@SAME:ft@ (?P<o2>[!=]=) 0\\)",
+      "replace": "({same:fm} {o2} 0)"
+    },
+    {
+      "match": "^[ \\t]*[us](?:8|16|32) @SAME:ft@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<a>\\(f32 \\*\\) \\(arg\\d \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n",
+      "replace": "",
+      "inline_reads": {
+        "local": "s",
+        "value": "a"
+      },
+      "drop_unused": [
+        "s"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;=\\n]+);\\n[ \\t]*(?P<m>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) = (?P=t);\\n(?P<c>[ \\t]*(?:(?!M2C_FIELD\\b)@IDENT@\\([^;\\n]*(?=\\b(?P=t), )|M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = \\(f32\\) \\(M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) - ))(?P=t)\\b(?P<r>[^;\\n]*;)",
+      "replace": "{i}{m} = {e};\n{c}{m}{r}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<w>temp_\\w+) = (?P<wm>M2C_FIELD\\(@IDENT@, f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n(?=(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?[ \\t]*if \\((?P=w) < (?P<x>@IDENT@)\\) \\{\\n[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\} else if \\((?P=x) < (?P=w)\\))",
+      "replace": "",
+      "drop_unused": [
+        "w"
+      ],
+      "must_vanish": [
+        "w"
+      ]
+    },
+    {
+      "match": "(?<![\\w.])@SAME:w@\\b(?! =(?!=))(?!;)",
+      "replace": "{same:wm}"
+    }
+  ],
+  "children": {
+    "all": "m2c_rereads_and_results_unnamed"
+  }
+}

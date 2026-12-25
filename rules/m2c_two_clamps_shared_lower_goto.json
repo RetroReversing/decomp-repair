@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_two_clamps_shared_lower_goto",
+  "description": "Two clamps of one value, by a variable limit in one arm (`-h` to `h`) and by two literals in the other, whose equal last assignment the compiler merged: m2c writes `l = -h; if (h < t) { v = h; } if (v < l) { goto block_39; }` and jumps into the other arm's `if (v < l) { block_39: v = l; }`, with one local for both lower limits and the unclamped value under a second name. Each arm becomes its own pair of tests on the one value, limits in place. Case: a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's draft to 0 with its companions of the same pull request; this step 5670 -> 4441.",
+  "families": [
+    "m2c_two_clamps_shared_lower_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;=\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=t);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)(?P<if>[ \\t]*if \\([^\\n]+\\) \\{\\n)(?P<j>[ \\t]*)(?P<l>@IDENT@) = -(?P<h>@IDENT@);\\n[ \\t]*if \\((?P=h) < (?P=t)\\) \\{\\n[ \\t]*(?P=v) = (?P=h);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=v) < (?P=l)\\) \\{\\n[ \\t]*goto (?P<b>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*if \\(\\(?(?P<hi>(?:-?\\d+\\.\\d+f|D_\\w+))\\)? < (?P=t)\\) \\{\\n[ \\t]*(?P=v) = \\(?(?P=hi)\\)?;\\n[ \\t]*\\}\\n[ \\t]*(?P=l) = \\(?(?P<lo>(?:-?\\d+\\.\\d+f|D_\\w+))\\)?;\\n[ \\t]*if \\((?P=v) < (?P=l)\\) \\{\\n[ \\t]*(?P=b):\\n[ \\t]*(?P=v) = (?P=l);\\n[ \\t]*\\}\\n",
+      "replace": "{i}{v} = {e};\n{mid}{if}{j}if ({v} > {h}) {\n{j}    {v} = {h};\n{j}}\n{j}if ({v} < -{h}) {\n{j}    {v} = -{h};\n{j}}\n{i}} else {\n{j}if ({v} > {hi}) {\n{j}    {v} = {hi};\n{j}}\n{j}if ({v} < {lo}) {\n{j}    {v} = {lo};\n{j}}\n",
+      "drop_unused": [
+        "t",
+        "l"
+      ],
+      "must_vanish": [
+        "t",
+        "l"
+      ],
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_two_clamps_shared_lower_goto"
+  }
+}
