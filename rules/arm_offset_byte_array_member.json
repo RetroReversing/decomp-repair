@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_offset_byte_array_member",
-  "description": "A byte array inside a record reached by m2c's byte arithmetic, `*((u8 *) p + 0x40C + i)` or `t = (u8 *) (p + 0x40C + i); *t = v;`, written as the member `((struct { u8 pad[0x40C]; u8 e[1]; } *) (p))->e[i]`: agbcc then computes the array's address once outside the loop and indexes it. Case: a GBA pool reset of 44 instructions (old_agbcc -O2), 1835 -> 200 then 0 with field_struct_view_printed.",
+  "description": "A byte array inside a record reached by m2c's byte arithmetic, `*((u8 *) p + 0x40C + i)` or `t = (u8 *) (p + 0x40C + i); *t = v;`, or subscripted, `p[0x40C + i]`, written as the member `((struct { u8 pad[0x40C]; u8 e[1]; } *) (p))->e[i]`: agbcc then computes the array's address once outside the loop and indexes it. Case: a GBA pool reset of 44 instructions (old_agbcc -O2), 1835 -> 200 then 0 with field_struct_view_printed. The subscript: a text width loop (camelot-gcc -O2 -fno-strength-reduce -freorder-blocks) whose store adds the offset to the index and then takes the base, 130 -> 0.",
   "families": [
     "arm_offset_byte_array_member"
   ],
@@ -59,6 +59,30 @@
       "must_vanish": [
         "t"
       ]
+    },
+    {
+      "match": "(?<![\\w.>*])(?P<p>@IDENT@)\\[[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@)[ \\t]*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; u8 e[1]; } *) ({p}))->e[{i}]"
+    },
+    {
+      "match": "(?<![\\w.>*])(?P<p>@IDENT@)\\[[ \\t]*(?P<i>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "((struct { u8 pad[{k}]; u8 e[1]; } *) ({p}))->e[{i}]"
     }
   ],
   "children": {
