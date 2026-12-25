@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_word_table_entry_sum_locals_subscript",
+  "description": "A word table behind a field whose entry m2c reaches through two temporaries, `t = M2C_FIELD(p, s32 *, 8); s = i * 4; .. *(s32 *)(t + s) .. *(s32 *)(M2C_FIELD(p, s32 *, 8) + s) .. = t + (i * 4);`, written as the table's element at every place, `M2C_FIELD(p, s32 **, 8)[i]` and `&M2C_FIELD(p, s32 **, 8)[i]`, the temporaries gone. IDO -O2 works out the element's address again for the `&` (`sll $t7, $s4, 2` beside `$s0`), which it shares when the sum is written once. Case: a 217-instruction N64 model drawer (a display-list walk over a part table, ido-5.3 -O2 -mips2 -G 0 -non_shared): 2566 -> 1871.",
+  "families": [
+    "m2c_word_table_entry_sum_locals_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>0x[0-9A-F]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<s>@IDENT@) = (?P<i>@IDENT@) \\* 4;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "required": true,
+      "must_vanish": [
+        "t",
+        "s"
+      ],
+      "drop_unused": [
+        "t",
+        "s"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\*\\(s32 \\*\\)\\((?:@SAME:t@|M2C_FIELD\\(@SAME:p@, s32 \\*, @SAME:k@\\)) \\+ @SAME:s@\\)",
+      "required": true,
+      "replace": "M2C_FIELD({same:p}, s32 **, {same:k})[{same:i}]"
+    },
+    {
+      "match": "(?<== )@SAME:t@ \\+ \\(@SAME:i@ \\* 4\\)(?=;)",
+      "replace": "(s32) &M2C_FIELD({same:p}, s32 **, {same:k})[{same:i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_table_entry_sum_locals_subscript"
+  }
+}
