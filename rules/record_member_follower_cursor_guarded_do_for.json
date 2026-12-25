@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "record_member_follower_cursor_guarded_do_for",
+  "description": "m2c's walk over a list of records up to a zero member, with a second cursor on that member: GCC 2.7.2's loop.c reduces the address of `p->m4` to a register of its own and m2c reads it back as a user pointer, `if (p->m4 != 0) { q = (s16 *) ((u8 *) p + 4); do { .. q[-1] .. m = q[0]; q += 6; if ((A) && (B)) { .. } p = p + 1; } while (q[0] != 0); }`. Written as the loop over the record alone, `for (; p->m4 != 0; p++) { .. p->m2 .. m = p->m4; if (A) { if (B) { .. } } }`, the cursor dropped with its declaration. The halfword reads through the cursor become members named by their offset, `m<hex offset>`, the way a typed rewrite's records name them (`m0`, `m2`, `m4`): the guard's member must be an `s16`/`u16` so named, at the offset the cursor starts from, and a record without a member of the computed name gives a child that does not compile. Only reads before the cursor's step are folded and nothing after it may name the cursor; the body has no `continue` or `goto` and steps neither pointer elsewhere. Not checked: that the cursor's step (`q += 6`, twelve bytes) is the record's size; the judge decides. An `if ((A) && (B)) { .. }` after the cursor's step is split into nested `if`s in the same child when it is there: the fold is uphill without it. cursor_lockstep_fold takes a follower of the leader's own element type only. Case: a 213-instruction N64 nearest-entry search over 12-byte records (KMC GCC 2.7.2 -O2): 470 -> 510 with this child, then cast_reads_narrow 0; without it the library stalled at 221.",
+  "families": [
+    "record_member_follower_cursor_guarded_do_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>@IDENT@)->(?P<mt>m(?P<kx>[0-9A-Fa-f]+)) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P<q>@IDENT@) = \\((?:s16|u16) \\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?(?P=p) \\+ (?:0[xX])?(?P=kx)\\);[ \\t]*\\n(?P<d>[ \\t]+)do \\{[ \\t]*\\n(?P<b1>(?:(?!\\b(?:continue|goto)\\b|\\b(?P=q) ?(?:[-+]?=(?!=)|\\+\\+|--)|\\b(?P=p) ?(?:[-+]?=(?!=)|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=q) \\+= (?P<s>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<b2>(?:(?!\\b(?:continue|goto)\\b|\\b(?P=q)\\b|\\b(?P=p) ?(?:[-+]?=(?!=)|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?:(?P=p) = (?P=p) \\+ 1|(?P=p)\\+\\+|(?P=p) \\+= 1);[ \\t]*\\n(?P=d)\\} while \\((?P=q)\\[0\\] != 0\\);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "substitute": [
+        {
+          "group": "b1",
+          "match": "(?<![\\w.>]){q}\\[-(?P<j>\\d)\\]",
+          "replace": "{p}->m{=hex(kx) - j * 2:X}",
+          "optional": true
+        },
+        {
+          "group": "b1",
+          "match": "(?<![\\w.>]){q}\\[(?P<j>\\d)\\]",
+          "replace": "{p}->m{=hex(kx) + j * 2:X}",
+          "optional": true
+        },
+        {
+          "group": "b2",
+          "match": "\\bif \\(\\((?P<a>[^&|{}\\n]+?)\\) && \\((?P<b>[^&|{}\\n]+?)\\)\\) \\{(?P<x>[^{}]*)\\}",
+          "replace": "if ({a}) {\n{lead}        if ({b}) {{x}}\n{lead}    }",
+          "optional": true
+        }
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:s16|u16) \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "mt",
+            "type": "(?:s16|u16)"
+          }
+        }
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}for (; {p}->{mt} != 0; {p}++) {\n{b1}{b2}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "record_member_follower_cursor_guarded_do_for"
+  }
+}
