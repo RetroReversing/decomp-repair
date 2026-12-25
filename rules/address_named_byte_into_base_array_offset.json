@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "address_named_byte_into_base_array_offset",
+  "description": "A byte read through its own address name, `D_80348BBC`, that lies a little past the address the target builds in a register for an array of the same record (`lui; addiu %lo(D_80348B50)`), written as that array's element, `menu[0x6C]`: the compiler then shares the base address it holds (IDO's uopt keeps one `&menu` across a block instead of a `lui` per symbol). The array is the file's `extern u8 name[];`, which the target knows under an address name the source never says. One N64 function (IDO 5.3 -O2): 665 -> 15.",
+  "families": [
+    "address_named_byte_into_base_array_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 402,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<whole>[ \\t]*extern[ \\t]+(?:u8|unsigned char)[ \\t]+(?P<g>@IDENT@)\\[\\];)",
+      "replace": "{whole}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?<![\\w&.>])(?P<sym>D_(?P<d>[0-9A-F]{8}))\\b(?![ \\t]*(?:\\[|\\.|->))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\(D_(?P<base>[0-9A-F]{8})\\)\\naddiu (?P=r), (?P=r), %lo\\(D_(?P=base)\\)$",
+          "unnamed_in_body": "base",
+          "holds": "hex(d) > hex(base) && hex(d) - hex(base) < 4096"
+        }
+      ],
+      "replace": "{same:g}[{=hex(d) - hex(base):x}]"
+    }
+  ],
+  "children": {
+    "all": "address_named_byte_into_base_array_offset"
+  }
+}
