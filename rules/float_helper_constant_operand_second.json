@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "float_helper_constant_operand_second",
+  "description": "A soft-float helper called by its address name with a constant first, `add(C1, mul(z, r))` as the published source's `C1 + z * r` was transcribed, with the two arguments swapped: the compiler puts the constant of its own sum or product second, so the target loads it into r1. A call the source writes keeps the written order, which costs a copy of the other operand and loads r0. Swapping is right only for a helper that adds or multiplies, and the target says which: it loads a constant into r1 straight before a call of this helper and nowhere loads one into r0 for it, as a subtraction or division from a constant would. A helper with libgcc's own name is better written as the operator. Case: the float library of a GBA game's C runtime, agbcc -O2.",
+  "families": [
+    "float_helper_constant_operand_second",
+    "float_helper_constant_operand_second_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "ldr"
+          ],
+          "argc": 2,
+          "arg0": "r1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)(?P<o>\\([ \\t]*)(?P<k>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?[fF]|-?(?!D_)[A-Z]\\w*|-?(?:one|half|huge|tiny|zero|two\\w*)\\b)[ \\t]*,[ \\t]*(?P<x>[^(),;{}]*(?:@PARENS@)?[^(),;{}]*)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^ldr r0, \\w+ @ =0x\\w+(?:(?!\\nb|\\n_)[\\s\\S])*?\\nbl {f}$)[\\s\\S]*^ldr r1, \\w+ @ =0x\\w+(?:(?!\\nb|\\n_)[\\s\\S])*?\\nbl {f}$"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{f}{o}{x}, {k})"
+    }
+  ],
+  "children": {
+    "all": "float_helper_constant_operand_second",
+    "each": {
+      "family": "float_helper_constant_operand_second_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

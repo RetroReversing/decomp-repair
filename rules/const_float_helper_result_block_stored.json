@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "const_float_helper_result_block_stored",
+  "description": "The store of a value converted by a soft-float helper a stripped game calls by its address, `a[i] = conv(j);` with `float conv(s32) __attribute__((const))`, with the call in a statement expression: `a[i] = ({ float t_ = conv(j); t_; });`. A cast the compiler turns into that library call itself works out the element's address before the call and keeps it over it; a call the source writes comes first and the address after. The value is the same, so only the order of the address and the call changes. All such stores of the first helper declared that way are done in one child. For a helper with libgcc's own name, `(float) j` is the plain way to write it. Case: an 810-instruction float routine of a GBA game's C library, agbcc -O2.",
+  "families": [
+    "const_float_helper_result_block_stored",
+    "const_float_helper_result_block_stored_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\b(?P<t>float|f32)[ \\t]+(?P<f>@IDENT@)[ \\t]*(?P<a>\\([ \\t]*(?:s32|u32|int|unsigned)\\b[^(),;]*\\))[ \\t]*(?P<c>__attribute__\\s*\\(\\(\\s*(?:__)?const(?:__)?\\s*\\)\\))",
+      "replace": "{t} {f}{a} {c}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@[ \\t]*\\[[^\\[\\];=()]*\\])[ \\t]*=[ \\t]*(?P<call>@SAME:f@[ \\t]*@PARENS@)[ \\t]*;",
+      "replace": "{lead}{d} = ({ {same:t} t_ = {call}; t_; });"
+    }
+  ],
+  "children": {
+    "all": "const_float_helper_result_block_stored"
+  }
+}
