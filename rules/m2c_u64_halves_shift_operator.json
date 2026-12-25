@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_u64_halves_shift_operator",
+  "description": "m2c's draft of a `u64` local shifted by the runtime helper, which does not compile: the value declared as two halves (`u32 sp84; u8 sp80;`), the helper called with four words (`t = __ull_rshift(sp80, sp84, 0, 0x20); v = (u32) t; sp80 = t; sp84 = v; a = (u16) (u32) __ull_rshift(0, (v & 0xFFFF0000), 0, 0x10);`) and the low half read as `(u16) sp84`. Written as the operators IDO makes those calls from: `u64 sp80; sp80 >>= 32; a = (u32) (((sp80 & 0xFFFF0000) >> 0x10) & 0xFFFF) & 0xFFFF; b = (u32) sp80 & 0xFFFF;`. The masks leave no instruction but each takes a temporary under IDO 5.3, and with them $t6..$t9 come out right (395 without, 0 with). Every such field of the function in one child. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand: it does not compile before this rule, 18955 after it.",
+  "families": [
+    "m2c_u64_halves_shift_operator"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 29,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>__ull_rshift|u64ShiftRight|func_\\w+)\\(\\s*(?:\\(s32\\) )?(?P<hi>sp\\w+),\\s*(?P<lo>sp\\w+),\\s*0,\\s*(?P<n>0x20|32)\\);\\s*(?P<v>temp_\\w+) = \\(u32\\) (?P=t);\\s*(?P=hi) = (?P=t);\\s*(?P=lo) = (?P=v);\\s*(?P<d>@IDENT@) = \\(u16\\) \\(u32\\) (?P=f)\\(\\s*0,\\s*\\((?P=v) & (?P<m>0x[0-9A-F]+)\\),\\s*0,\\s*(?P<k>0x\\w+|\\d+)\\);",
+      "replace": "{i}{hi} >>= 32;\n{i}{d} = (u32) ((({hi} & {m}) >> {k}) & 0xFFFF) & 0xFFFF;",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<e>@IDENT@) = \\(u16\\) @SAME:lo@;",
+      "replace": "{i}{e} = (u32) {same:hi} & 0xFFFF;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?:u32|s32) (?P<w>@SAME:lo@);[ \\t]*\\n[ \\t]*(?:u8|s8|u32|s32) @SAME:hi@;",
+      "replace": "{i}u64 {same:hi};"
+    }
+  ],
+  "children": {
+    "all": "m2c_u64_halves_shift_operator",
+    "require_all_sites": true
+  }
+}

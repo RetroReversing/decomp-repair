@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "ido_spilled_argument_in_loop_counter",
+  "description": "m2c's spill name for a call's argument used again by the next call, `sp3C = n * 4; p = alloc(sp3C); read(p, sp3C);`, where the target reloads it into the register that is later a loop's counter (`sw $t9, 0x3C($sp)`; `lw $a2, 0x3C($sp)`; `or $a2, $zero, $zero`): written with that counter, `i = n * 4; .. for (i = 0; ..)`. A local of its own costs a word of frame (12 stack rows against 0). Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand.",
+  "families": [
+    "ido_spilled_argument_in_loop_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>sp(?P<o>[0-9A-F]+)) = (?P<e>[^;{}=]+);(?=\\n[^\\0]*?\\bfor \\((?P<i>var_\\w+) = 0;)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{i}\\b(?!;)|\\b{s}\\b(?!;)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "[su]32"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{o}\\(\\$sp\\)\\nlw (?P<r>\\$\\w+), 0x{o}\\(\\$sp\\)$[\\s\\S]*?^(?:or|move) (?P=r), \\$zero(?:, \\$zero)?$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{s}\\b",
+          "replace": "{i}"
+        }
+      ],
+      "replace": "{l}{i} = {e};",
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_spilled_argument_in_loop_counter"
+  }
+}

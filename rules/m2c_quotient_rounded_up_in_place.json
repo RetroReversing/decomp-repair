@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_quotient_rounded_up_in_place",
+  "description": "m2c's locals for a quotient rounded up and for its remainder: `t = a / b; n = t; .. n = t + 1;` is `n = a / b; .. n += 1;`, and a remainder held as `h = a % b;` is the expression at each of its uses (IDO -O2 shares it by itself; its copy to a spill slot, never read, goes too). The instructions are the same, but each local costs a word of frame. Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand, one of the steps that leave only stack rows.",
+  "families": [
+    "m2c_quotient_rounded_up_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_lo\\w*) = (?P<e>[^;{}=]+ / [^;{}=]+);\\s*(?P<v>@IDENT@) = (?P=t);(?=[\\s\\S]*?^[ \\t]*(?P=v) = (?P=t) \\+ 1;)",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v} = {t} \\+ 1;",
+          "replace": "{v} += 1;"
+        }
+      ],
+      "replace": "{i}{v} = {e};",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<h>temp_hi\\w*) = (?P<r>(?:\\(s32\\) )?@IDENT@ % (?:\\(s32\\) )?@IDENT@);\\n",
+      "inline_reads": {
+        "local": "h",
+        "value": "r"
+      },
+      "replace": "",
+      "drop_unused": [
+        "h"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = temp_hi\\w*;\\n",
+      "where": [
+        {
+          "never_read_after": "s"
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_quotient_rounded_up_in_place"
+  }
+}

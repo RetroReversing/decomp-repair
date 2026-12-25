@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_one_flags_byte_truth_tested",
+  "description": "A flag only ever set to 0 or 1 that m2c declares as a word and tests with a written compare, `s32 var_s3; .. if ((var_s3 != 0) && ..)`, as the byte it was, tested directly: `u8 var_s3; .. if ((var_s3) && ..)`. IDO -O2 gives every declared scalar a home of its width, so two flags cost two bytes instead of two words. Under IDO 5.3 both halves are needed: a `u8` flag with its `!= 0` moves the saved registers (3471 against 0). Case: a 361-instruction N64 tiled image loader (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), from m2c's untouched draft to 48 with rules alone, then 0 with the declarations reordered by hand.",
+  "families": [
+    "m2c_zero_one_flags_byte_truth_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)s32 (?P<f>var_\\w+);(?=[ \\t]*\\n[^\\0]*^[ \\t]*(?P=f) = 0;)(?=[^\\0]*^[ \\t]*(?P=f) = 1;)(?![^\\0]*\\b(?P=f) (?:[-+*/&|^]|<<|>>)?= (?![01];))(?![^\\0]*(?:&(?P=f)\\b|\\b(?P=f)(?:\\+\\+|--)))",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({f} != 0\\)",
+          "replace": "({f})"
+        }
+      ],
+      "replace": "{i}u8 {f};"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_one_flags_byte_truth_tested"
+  }
+}
