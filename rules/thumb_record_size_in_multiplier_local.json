@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_record_size_in_multiplier_local",
+  "description": "An index or count scaled by a record's size, `n * 0x18` or `id * 12`, where the target keeps the multiplication (`movs r2, #0x18; muls r2, r4`): GCC 3.0 does, GCC 2.96 writes shifts and adds for a constant it can see. The size goes into a local of its own block, so the multiplier is a register when the product is made. One child with every such product, and one for each. Two GBA functions (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): the walk over saved records 630 -> 0, and a state change that calls through a table of 12-byte records, 36 instructions, 705 -> 0. It is a lever for judging 3.0 code under 2.96, not the original's C.",
+  "families": [
+    "thumb_record_size_in_multiplier_local",
+    "thumb_record_size_in_multiplier_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "muls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<x>\\b@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\b(?![ \\t]*[*.])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^movs r\\d+, #[^\\n]*\\n(?:[^\\n]*\\n)?muls "
+        }
+      ],
+      "replace": "({ s32 __size = {k}; {x} * __size; })"
+    }
+  ],
+  "children": {
+    "all": "thumb_record_size_in_multiplier_local",
+    "each": {
+      "family": "thumb_record_size_in_multiplier_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
