@@ -406,15 +406,15 @@ impl Rewrite<'_> {
 }
 
 /// The value `x` has before `body[at]`, when a statement above it in the same list sets it.
-fn reaching(body: &[S], at: usize, x: &str, cx: &Cx) -> Option<Lin> {
-    for s in body[..at].iter().rev() {
+fn reaching(body: &[S], written: &[Names], at: usize, x: &str, cx: &Cx) -> Option<Lin> {
+    for (s, w) in body[..at].iter().zip(written).rev() {
         if let S::Expr(E::Asg("=", a, b)) = s {
             if **a == id(x) {
                 let l = cx.lin(b);
                 return Some(l);
             }
         }
-        if writes(std::slice::from_ref(s)).0.contains(x) || matches!(s, S::Label(_) | S::Case(_) | S::Default) {
+        if w.contains(x) || matches!(s, S::Label(_) | S::Case(_) | S::Default) {
             return None;
         }
     }
@@ -460,23 +460,30 @@ impl Loops<'_> {
     /// Rewrites the loop `at` loops further on. `above`: what is set before this list is entered.
     fn list(&mut self, body: &mut Vec<S>, above: &BTreeMap<String, Lin>, live: &Live, at: &mut i64) {
         let mut k = 0;
+        // what each statement writes, worked out when a loop needs it
+        let mut each_writes: Vec<Names> = vec![];
         while k < body.len() && *at >= 0 {
-            if bodies(&body[k]).is_empty() {
+            let mut loops = false;
+            each(std::slice::from_ref(&body[k]), &mut |s| loops |= matches!(s, S::Loop(_)));
+            if !loops {
                 k += 1;
                 continue;
             }
+            for s in &body[each_writes.len()..k] {
+                each_writes.push(writes(std::slice::from_ref(s)).0);
+            }
             let mut known = above.clone();
             // what holds before statement k
-            let set = writes(&body[..k]).0;
+            let set: Names = each_writes.iter().flatten().cloned().collect();
             if body[..k].iter().any(|s| matches!(s, S::Label(_) | S::Case(_) | S::Default)) {
                 known.retain(|x, _| set.contains(x));
             }
             for x in self.cx.vars.keys().filter(|x| set.contains(*x)) {
-                match reaching(body, k, x, self.cx) {
+                match reaching(body, &each_writes, k, x, self.cx) {
                     Some(l) => {
                         known.insert(x.clone(), l);
                     }
-                    None if body[..k].iter().any(|s| writes(std::slice::from_ref(s)).0.contains(x) || matches!(s, S::Label(_) | S::Case(_) | S::Default)) => {
+                    None if body[..k].iter().zip(&each_writes).any(|(s, w)| w.contains(x) || matches!(s, S::Label(_) | S::Case(_) | S::Default)) => {
                         known.remove(x);
                     }
                     None => {}

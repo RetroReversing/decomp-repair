@@ -1507,6 +1507,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
     let mut looped = false;
     each(&structure(p.body.clone()), &mut |s| looped |= matches!(s, S::Loop(_)));
+    if std::env::var("DBGT").is_ok() { let mut n=0; each(&structure(p.body.clone()), &mut |s| n += matches!(s, S::Loop(_)) as usize); eprintln!("SIZE {} loops {n} vars {}", size(&p.body), p.cx.vars.len()); }
     if !looped || !trace(&mut p) {
         return out;
     }
