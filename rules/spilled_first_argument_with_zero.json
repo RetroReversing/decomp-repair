@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "spilled_first_argument_with_zero",
+  "description": "A call m2c left with one stale argument, `f(arg0);`, where the target loads the first argument from a frame word a draft local is named for and passes zero second (`lw $a0, 0x58($sp); jal f; or $a1, $zero, $zero`): `f(sp58, 0);`. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1949 -> 1727.",
+  "families": [
+    "spilled_first_argument_with_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?:\\([^()]*\\) ?)?@PARAM0@\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, 0x(?P<k>[0-9A-F]+)\\(\\$sp\\)\\njal {f}\\n(?:or \\$a1, \\$zero, \\$zero|move \\$a1, \\$zero)$"
+        }
+      ],
+      "replace": "{lead}{f}(sp{asm:k}, 0);"
+    }
+  ],
+  "children": {
+    "all": "spilled_first_argument_with_zero"
+  }
+}

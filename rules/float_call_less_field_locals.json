@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_call_less_field_locals",
+  "description": "A float call's result less a field, converted to an integer inside another call's arguments, `f(x, y, (s32) (g(p) - p->m));`, written with both operands in locals first: `a = g(p); b = p->m; f(x, y, (s32) (a - b));`. IDO -O2 loads a field read in the expression into a temporary ($ft0) and one read into a local into a variable's register ($fv1), so the target's `sub.s $ft0, $fv0, $fv1` names the locals; each also takes a word of the frame. A `(u8)` m2c or a search put on the argument goes too when the target passes the `mfc1`'s register unmasked. Case: an N64 HUD message drawer (ido-5.3 -O2 -mips2): 1583 -> 1318.",
+  "families": [
+    "float_call_less_field_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*, )(?:\\(u8\\) ?)?\\(s32\\) ?\\((?P<g>@IDENT@)\\((?P<ga>[^;{}()\\n]*)\\) - (?P<m>[^;{}\\n]+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {g}\\n.*\\n.*\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?sub\\.s \\$f\\w+, \\$fv0, \\$fv1\\ntrunc\\.w\\.s .*\\nmfc1 \\$a[1-3], \\$f\\w+\\njal {f}$"
+        }
+      ],
+      "declare": "f32 __{g}_less, __{g}_result;",
+      "replace": "{lead}__{g}_result = {g}({ga});\n{lead}__{g}_less = {m};\n{lead}{f}({args}(s32) (__{g}_result - __{g}_less));"
+    }
+  ],
+  "children": {
+    "all": "float_call_less_field_locals"
+  }
+}
