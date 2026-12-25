@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_float_read_before_reset_in_place",
+  "description": "m2c's temporary for a frame float that is set again before the statement that used it: `t = v[1]; v[1] = -0.5f; v[2] = 0.0f; T[i][0] = v[0] + 0.5f; T[i][1] = t + 0.5f;` (the scheduler moved the two constant stores up over the reads). The temporary goes, `T[i][1] = v[1] + 0.5f;`, and the constant stores follow it, as they were written; at most one statement stands between and it names neither word. The named temporary takes a frame word. Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; two such blocks, this step 183 -> 21.",
+  "families": [
+    "m2c_frame_float_read_before_reset_in_place",
+    "m2c_frame_float_read_before_reset_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>sp[0-9A-F]+(?:\\[\\d\\])?);[ \\t]*\\n(?P<st>[ \\t]*(?P=e) = -?\\d+\\.\\d+f;[ \\t]*\\n(?:[ \\t]*(?P<e2>sp[0-9A-F]+(?:\\[\\d\\])?) = -?\\d+\\.\\d+f;[ \\t]*\\n)?)(?P<mid>(?:(?![^\\n]*(?:\\b(?P=t)\\b|(?P=e)(?![\\w\\[])|(?P=e2)(?![\\w\\[])))[^;{}\\n]*;[ \\t]*\\n)?)(?P<pre>[^;{}\\n]*)\\b(?P=t)\\b(?P<post>[^;{}\\n]*;[ \\t]*\\n)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{mid}{pre}{e}{post}{st}"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_float_read_before_reset_in_place",
+    "each": {
+      "family": "m2c_frame_float_read_before_reset_in_place_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

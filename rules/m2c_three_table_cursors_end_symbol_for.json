@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "m2c_three_table_cursors_end_symbol_for",
+  "description": "m2c's loop over three neighbouring tables of float rows: a cursor started at each (`c = &D_80349418; b = &D_803493F0; a = &D_803493C8;`), all stepped by one row (`+= 8`, which m2c counts in words of its unknown type, so the draft walks four times too far), left when the last one reaches the symbol after its table. Written as the counted loop it was, `for (i = 0; i < 5; i++)` over `extern f32 T[][2];`, every access `T[i][k]`; the row count is the distance between the first two tables over the step (the end symbol may have been renamed). IDO makes the three cursors and the end test itself; written with cursors and casts the loads and stores come out in another order (1394 with everything else in place, 183 with the subscripts). Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; this step 3617 -> 2111.",
+  "families": [
+    "m2c_three_table_cursors_end_symbol_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = &(?P<tc>@IDENT@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = &(?P<tb>D_(?P<hb>[0-9A-F]{8}));[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = &(?P<ta>D_(?P<ha>[0-9A-F]{8}));[ \\t]*\\n[ \\t]*do \\{(?=[^{}]*\\} while \\((?P=c) != &(?P<end>@IDENT@)\\);)(?=[^{}]*\\n[ \\t]*(?P=a) \\+= (?P<k>\\d+);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "M2C_UNK \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "M2C_UNK \\*"
+          }
+        }
+      ],
+      "declare": "s32 __row;",
+      "drop_unused": [
+        "a",
+        "b",
+        "c"
+      ],
+      "replace": "{lead}for (__row = 0; __row < {=(hex(hb) - hex(ha)) / k}; __row++) {"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:a@, f32 \\*, (?P<oa>\\d+)\\)",
+      "replace": "{same:ta}[__row][{=oa / 4}]"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:b@, f32 \\*, (?P<ob>\\d+)\\)",
+      "replace": "{same:tb}[__row][{=ob / 4}]"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:c@, f32 \\*, -(?P<oc>\\d+)\\)",
+      "replace": "{same:tc}[__row][{=({same:k} - oc) / 4}]"
+    },
+    {
+      "match": "^[ \\t]*(?:@SAME:a@|@SAME:b@|@SAME:c@) \\+= @SAME:k@;[ \\t]*\\n[ \\t]*(?:@SAME:a@|@SAME:b@|@SAME:c@) \\+= @SAME:k@;[ \\t]*\\n[ \\t]*(?:@SAME:a@|@SAME:b@|@SAME:c@) \\+= @SAME:k@;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\} while \\(@SAME:c@ != &@SAME:end@\\);",
+      "replace": "}"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern M2C_UNK (?P<xa>@SAME:ta@);",
+      "replace": "extern f32 {xa}[][{={same:k} / 4}];"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern M2C_UNK (?P<xb>@SAME:tb@);",
+      "replace": "extern f32 {xb}[][{={same:k} / 4}];"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern M2C_UNK (?P<xc>@SAME:tc@);",
+      "replace": "extern f32 {xc}[][{={same:k} / 4}];"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_table_cursors_end_symbol_for",
+    "require_all_sites": true
+  }
+}

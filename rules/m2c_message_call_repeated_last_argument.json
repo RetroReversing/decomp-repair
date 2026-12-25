@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_message_call_repeated_last_argument",
+  "description": "m2c's extra last argument to a message call that repeats the second one, `print(&Fmt, p, *p, p);`: the value itself lives in $a2 or $a3 (`or $a1, $a3, $zero` just before the `jal`), so m2c takes the register for an argument. The argument goes, and a prototype with the longer list becomes `(T, ...)`. Kept, it is moved to $a3 at the call and every register round it changes. m2c_zero_tested_value_trailing_argument and m2c_format_call_stale_registers_dropped take other left-over registers. Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; this step 558 -> 183.",
+  "families": [
+    "m2c_message_call_repeated_last_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<g>@IDENT@), (?P<x>@IDENT@)(?P<mid>(?:, [^;{}\\n]+?)?), (?P=x)\\);",
+      "where": [
+        {
+          "asm_matches": "^or \\$a1, \\$a[23], \\$zero\\n(?:(?!jal|b|\\.L)[^\\n]*\\n)?(?:(?!jal|b|\\.L)[^\\n]*\\n)?(?:(?!jal|b|\\.L)[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}(&{g}, {x}{mid});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<t>[^,()\\n]+), [^()\\n]*\\);",
+      "replace": "{h}{same:f}({t}, ...);"
+    }
+  ],
+  "children": {
+    "all": "m2c_message_call_repeated_last_argument"
+  }
+}
