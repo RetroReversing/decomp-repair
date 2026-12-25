@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "packed_field_read_into_float_local",
+  "description": "A blend of a packed field or whole pixel by a float, `x = ((s32) (k * ((x & 0xF0) >> 4) + c) << 4) | (x & 0xF);` or `x = k * x + c;`, reading the field into a float local first: IDO then converts and multiplies in that local's register and carries nothing over an unrolled loop's back edge. One N64 function (IDO 7.1 -O2 -mips2): 52141 -> 19349 over five loops, and 725 -> 61 for the whole-pixel arms.",
+  "families": [
+    "packed_field_read_into_float_local",
+    "packed_field_read_into_float_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 401,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?:\\*\\s*@IDENT@|@IDENT@(?:\\[[^\\[\\]\\n]*\\])?))\\s*=\\s*(?P<head>[^;{}=]*?\\(s32\\)\\s*\\(\\s*@IDENT@\\s*\\*\\s*)\\(\\s*(?P<field>(?:\\(\\s*(?P=x)\\s*&\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*\\)\\s*>>\\s*\\d+|(?P=x)\\s*&\\s*(?:0[xX][0-9a-fA-F]+|\\d+)))\\s*\\)(?P<tail>[^;{}]*);",
+      "declare": "f32 converted_field;",
+      "replace": "{lead}converted_field = {field};\n{lead}{x} = {head}converted_field{tail};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?:\\*\\s*@IDENT@|@IDENT@\\[[^\\[\\]\\n]*\\]))\\s*=\\s*(?P<f>@IDENT@)\\s*\\*\\s*(?P=x)(?P<tail>\\s*\\+[^;{}]*);",
+      "declare": "f32 converted_field;",
+      "replace": "{lead}converted_field = {x};\n{lead}{x} = {f} * converted_field{tail};"
+    }
+  ],
+  "children": {
+    "all": "packed_field_read_into_float_local",
+    "each": {
+      "family": "packed_field_read_into_float_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
