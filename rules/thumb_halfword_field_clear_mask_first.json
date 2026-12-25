@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_field_clear_mask_first",
+  "description": "Bits of a halfword field cleared with a negative mask, m2c's `M2C_FIELD(p, u16 *, 0x94) = (u16) (-0xF1 & M2C_FIELD(p, u16 *, 0x94));`, when the target builds the whole negated word and leaves the result in its register (`adds r3, #0x94; ldrh r1, [r3]; movs r2, #0xF1; rsbs r2, r2, #0; ands r2, r1; strh r2, [r3]`): the field's address in a pointer, then the mask in a word local that takes the result, `{ u16 *at_ = &F; s32 mask_ = -0xF1; mask_ &= *at_; *at_ = mask_; }`. Written in one statement GCC narrows the mask to the halfword and loads 0xFF0F from the pool; without the pointer the mask is allocated before the address and the two exchange registers. One-bit byte bit-fields are thumb_bit_field_clear_mask_first's. Case: a 94-instruction list-cursor handler of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 520 -> 0 after thumb_call_result_field_address_before_call.",
+  "families": [
+    "thumb_halfword_field_clear_mask_first",
+    "thumb_halfword_field_clear_mask_first_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>M2C_FIELD\\([ \\t]*@IDENT@,[ \\t]*(?P<t>u16|s16)[ \\t]*\\*,[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\))[ \\t]*=[ \\t]*(?:\\([ \\t]*(?P=t)[ \\t]*\\)[ \\t]*)?\\([ \\t]*-[ \\t]*0x(?P<k>[0-9A-Fa-f]{1,2})[ \\t]*&[ \\t]*(?P=lv)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)^movs r(?P<m>\\d), #0x0*{k}\\n(?:rsbs|negs) r(?P=m), r(?P=m)(?:, #0(?:x0+)?)?$"
+        }
+      ],
+      "replace": "{lead}{ {t} *at_ = &{lv}; s32 mask_ = -0x{k}; mask_ &= *at_; *at_ = mask_; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_field_clear_mask_first",
+    "each": {
+      "family": "thumb_halfword_field_clear_mask_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
