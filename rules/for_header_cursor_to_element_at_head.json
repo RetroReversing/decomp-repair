@@ -1,13 +1,21 @@
 {
   "schema": 1,
   "id": "for_header_cursor_to_element_at_head",
-  "description": "A typed cursor set in a for header and stepped beside the counter is a base local and p = &base[i] at the head of the body: GCC's loop pass then makes the stepped register itself and loads the base before the entry test (KMC GCC 2.7.2 -g on an N64 game, 1260 -> 275, then 0 with a second rule).",
+  "description": "A typed cursor set in a for header, or in the statement right before the for, and stepped beside the counter is a base local and p = &base[i] at the head of the body: GCC's loop pass then makes the stepped register itself and loads the base before the entry test (KMC GCC 2.7.2 -g on an N64 game, 1260 -> 275, then 0 with a second rule; the cursor set before the for, 900 -> 0 on another function of that game).",
   "families": ["for_header_cursor_to_element_at_head"],
   "archs": ["mips"],
   "order": 100,
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*,\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<base>[^;,(){}]+?)\\s*;(?P<cond>[^;{}]*);\\s*(?:(?P=p)\\s*\\+\\+\\s*,\\s*(?P=i)\\s*\\+\\+|(?P=i)\\s*\\+\\+\\s*,\\s*(?P=p)\\s*\\+\\+)\\s*\\)\\s*\\{",
+      "where": [
+        {"declared_as": {"group": "p", "type": "(?P<ty>[\\w ]+\\*)"}}
+      ],
+      "declare": "{type_of:ty}__base_{p};",
+      "replace": "{lead}__base_{p} = {base};\n{lead}for ({i} = 0;{cond}; {i}++) {\n{lead}    {p} = &__base_{p}[{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<base>[^;,(){}=]+?)\\s*;[ \\t]*\\n[ \\t]*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;(?P<cond>[^;{}]*);\\s*(?:(?P=p)\\s*\\+\\+\\s*,\\s*(?P=i)\\s*\\+\\+|(?P=i)\\s*\\+\\+\\s*,\\s*(?P=p)\\s*\\+\\+)\\s*\\)\\s*\\{",
       "where": [
         {"declared_as": {"group": "p", "type": "(?P<ty>[\\w ]+\\*)"}}
       ],
