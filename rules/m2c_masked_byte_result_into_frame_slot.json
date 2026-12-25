@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_byte_result_into_frame_slot",
+  "description": "A call's byte result that m2c masks into a register and stores to its frame byte some lines later, `t = f(..) & 0xFF; ..; sp64 = t;`, assigned straight to the byte, `sp64 = f(..);`, which every later test then names. The target masks the result (`andi $t2, $v0, 0xFF`) and spills it across the next call (`sb $t2, 0x64($sp)`): one `u8` local, not two. Case: a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 1962 -> 815 in the chain from m2c's draft to 0. And another N64 function's m2c draft (IDO, C) 267 -> 0 by this rule alone.",
+  "families": [
+    "m2c_masked_byte_result_into_frame_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = (?P<f>@IDENT@\\([^;\\n]*\\)) & 0xFF;\\n(?=[\\s\\S]*?^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P=t);\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$v0, 0xFF\\n[\\s\\S]*?^sb (?P=r), 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}{s} = {f};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{s} = {t};\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<! = )\\b{t}\\b",
+          "replace": "{s}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_byte_result_into_frame_slot"
+  }
+}

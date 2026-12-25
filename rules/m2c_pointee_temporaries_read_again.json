@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_pointee_temporaries_read_again",
+  "description": "m2c's locals for the word a pointer parameter points to, `t = *arg2; if ((t == 5) || (t == 0xB)) {`, one per block (`temp_a1`, `temp_a1_2`, ..), all read as `*arg2` where they are used: the source named the pointee each time and the compiler kept it in a register. Taken only for a local compared with a literal other than 0 or switched on (47 allocators that test and free the object `*arg0` points to are left alone) and when the parameter has a home in the frame (`sw $a2, N($sp)`), where each invented local costs a frame word of its own and moves the temporaries. A read may stand after a store or a call that changes the pointee: the judge decides. m2c_pointee_start_slots_reread is the float whose start value has a slot. Case: five locals of a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 245 -> 80 in the chain from m2c's draft to 0.",
+  "families": [
+    "m2c_pointee_temporaries_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>(?:temp|var)_[av]\\d(?:_\\d+)?) = (?P<e>\\*(?P<p>arg(?P<n>[0-3])));\\n(?=[ \\t]*if \\([\\s\\S]*?(?:\\b(?P=t) [!=]= (?:0x|[1-9])|\\bswitch \\((?P=t)\\)))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{t} = "
+          }
+        },
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{t} = \\*{p};\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\b{t}\\b(?! = )",
+          "replace": "*{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_pointee_temporaries_read_again"
+  }
+}

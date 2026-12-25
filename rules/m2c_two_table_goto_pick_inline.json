@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_two_table_goto_pick_inline",
+  "description": "m2c's pick of an entry from one of two tables by a word's low byte, `k = w & 0xFF; if (k == 0) { goto L; } if (k == 1) { v = D_<table 2 + n>; } else { L: v = M2C_FIELD(&T, s32 *, n); }`, where the target keeps both the word and its byte in registers and moves the word to $a0 afterwards: an inline function with a `u8` parameter whose arms for 0 and for anything else return the same entry. Every pick of the function becomes a call of one helper, `__pick_entry(w, n / 4)`, written in the call it feeds, and the member the word was loaded from is read in place at each use. The second table's base is the captured symbol's address less the entry's offset. For NCC profiles: the wrapper ido_unit_as_ncc_unfolded_double comes first, IDO's C front end refuses `inline`. Case: five button masks of a 326-instruction N64 view controller (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 16193 -> 3900 in the chain from m2c's draft to 0.",
+  "families": [
+    "m2c_two_table_goto_pick_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>\\w+) = (?P<t>\\w+) & 0xFF;\\s*if \\((?P=k) == 0\\) \\{\\s*goto (?P<l>\\w+);\\s*\\}\\s*if \\((?P=k) == 1\\) \\{\\s*(?P<v>\\w+) = D_(?P<d>[0-9A-F]{8});\\s*\\} else \\{\\s*(?P=l):\\s*(?P=v) = M2C_FIELD\\(&(?P<tab>\\w+), s32 \\*, (?P<n>0x[0-9A-F]+)\\);\\s*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P<w>\\$\\w+), 0xFF\\nbnel (?P=r), \\$zero, \\S+\\naddiu \\$at, \\$zero, 0x1\\nb \\S+\\nlw (?P<e>\\$\\w+), {n}\\(\\$\\w+\\)\\n[\\s\\S]*?^or \\$a0, (?P=w), \\$zero$"
+        }
+      ],
+      "nearest": "^[ \\t]*{t} = (?P<load>M2C_FIELD\\([^;\\n]*\\));",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "__pick_entry({load}, {n} / 4)"
+        },
+        {
+          "region": "after",
+          "match": "\\b{t}\\b(?! = )",
+          "replace": "{load}"
+        },
+        {
+          "region": "body",
+          "match": "^[ \\t]*{t} = [^;\\n]*;\\n",
+          "replace": ""
+        }
+      ],
+      "declare_above": "extern s32 D_{=hex(d) - hex(n):08X}[]; static inline s32 __pick_entry(u8 which, s32 index) { if (which == 0) { return ((s32 *) &{tab})[index]; } else if (which == 1) { return D_{=hex(d) - hex(n):08X}[index]; } else { return ((s32 *) &{tab})[index]; } } extern s32 D_{=hex(d) - hex(n):08X}[];",
+      "drop_unused": [
+        "k",
+        "v",
+        "t"
+      ],
+      "must_vanish": [
+        "v",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_table_goto_pick_inline"
+  }
+}
