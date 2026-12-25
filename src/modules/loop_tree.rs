@@ -501,6 +501,37 @@ fn arms(body: &mut Vec<S>, k: usize, f: &Falls, last: bool) {
 /// `loop { ... if (found) break; ... goto past; } F (never falls through) past:` with F moved into the found arm.
 fn rotate(body: &mut Vec<S>, k: usize, f: &Falls) {
     let S::Loop(inner) = &body[k] else { return };
+    if let Some(S::If(_, over, e)) = inner.last() {
+        // loop { ...; if (done) { A; return; } } with A as the code after the loop. Where that is taken by the code for
+        // a found item, `if (found) break;`, that code goes into the found arm
+        let plain = |b: &[S]| {
+            let mut y = true;
+            each(b, &mut |s| y &= !matches!(s, S::Label(_) | S::Case(_) | S::Default | S::Decl(_)));
+            y && !breaks(b) && !continues(b)
+        };
+        let clean = e.is_empty() && matches!(over.last(), Some(S::Return(_))) && plain(over);
+        let found = count_breaks(inner);
+        let rest = body[k + 1..].to_vec();
+        if clean && (found == 0 || found == 1 && !rest.is_empty() && ends(&rest) && plain(&rest) && size(&rest) < 60) {
+            let over = over.clone();
+            let mut new = inner.clone();
+            if found == 1 {
+                replace_breaks(&mut new, &rest);
+                body.truncate(k + 1);
+            }
+            let n = new.len();
+            if let S::If(_, a, _) = &mut new[n - 1] {
+                *a = vec![S::Break];
+            }
+            body[k] = S::Loop(new);
+            let labelled = body[k + 1..].iter().any(|s| matches!(s, S::Label(_) | S::Case(_) | S::Default));
+            if !labelled {
+                body.truncate(k + 1);
+            }
+            body.splice(k + 1..k + 1, over);
+            return;
+        }
+    }
     let rest: Vec<S> = body[k + 1..].iter().take_while(|s| !matches!(s, S::Label(_) | S::Case(_) | S::Default)).cloned().collect();
     if rest.is_empty() || !ends(&rest) || rest.iter().any(|s| matches!(s, S::Decl(_))) {
         return;
@@ -537,7 +568,7 @@ fn rotate(body: &mut Vec<S>, k: usize, f: &Falls) {
     body.splice(k..k + 1 + n, [S::Loop(new)]);
 }
 
-fn count_breaks(body: &[S]) -> usize {
+pub fn count_breaks(body: &[S]) -> usize {
     body.iter()
         .map(|s| match s {
             S::Break => 1,

@@ -609,6 +609,77 @@ fn addresses(cx: &Cx, asm: &str) -> BTreeMap<String, i64> {
     out
 }
 
+/// The steps the target takes in the delay slot of a call and nowhere else: `jal f` / `addiu $s0, $s0, 8`. The call's
+/// arguments were read before them.
+fn slot_steps(asm: &str) -> BTreeSet<i64> {
+    let (mut slot, mut other) = (BTreeSet::new(), BTreeSet::new());
+    let mut call = false;
+    for line in asm.lines() {
+        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        let mut w = t.splitn(2, char::is_whitespace);
+        let (op, rest) = (w.next().unwrap_or(""), w.next().unwrap_or("").trim());
+        let parts: Vec<&str> = rest.split(',').map(|x| x.trim()).collect();
+        if let ("addiu", [a, b, k]) = (op, &parts[..]) {
+            if let (true, Some(k)) = (a == b && *a != "$sp", k.strip_prefix('-').map_or(number(k), |k| number(k).map(|k| -k))) {
+                if call { &mut slot } else { &mut other }.insert(k);
+            }
+        }
+        call = matches!(op, "jal" | "jalr");
+    }
+    slot.difference(&other).cloned().collect()
+}
+
+/// `p += 8; f(*p);` as `f(*p); p += 8;` for those steps: m2c writes the delay slot before the call it belongs to.
+fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<i64>) {
+    if steps.is_empty() {
+        return;
+    }
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            after_call(b, cx, steps);
+        }
+    }
+    let mut k = 0;
+    while k + 1 < body.len() {
+        if let Some((x, _)) = step_of(&body[k], cx).filter(|s| steps.contains(&s.1)) {
+            // the step's own call: the next statement, or the one after others that leave the local alone
+            let next = (k + 1..body.len()).find(|&j| {
+                let mut hit = false;
+                each_expr(std::slice::from_ref(&body[j]), &mut |e| hit |= *e == id(&x) || matches!(e, E::Call(..)));
+                hit || !bodies(&body[j]).is_empty() || matches!(body[j], S::Label(_))
+            });
+            let Some(j) = next else {
+                k += 1;
+                continue;
+            };
+            let mut reads = false;
+            for e in own(&body[j]) {
+                walk(e, &mut |e| reads |= matches!(e, E::Call(_, a) if a.iter().any(|a| uses(a, &x))));
+            }
+            if reads {
+                match &mut body[j] {
+                    S::Expr(_) => {
+                        let s = body.remove(k);
+                        body.insert(j, s);
+                    }
+                    S::If(_, a, b) => {
+                        let (mut a2, mut b2) = (std::mem::take(a), std::mem::take(b));
+                        let s = body[k].clone();
+                        a2.insert(0, s.clone());
+                        b2.insert(0, s);
+                        if let S::If(_, a, b) = &mut body[j] {
+                            (*a, *b) = (a2, b2);
+                        }
+                        body.remove(k);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        k += 1;
+    }
+}
+
 pub struct Prepared {
     pub cx: Cx,
     pub func: Func,
@@ -675,6 +746,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     let mut body = plain_loops(body);
     settle(&mut body, &cx);
     say_bytes(&mut body, &cx, &immediates(asm));
+    after_call(&mut body, &cx, &slot_steps(asm));
     let original = body.clone();
     let mut func = func;
     func.body = vec![S::Decl(decls)];
@@ -850,6 +922,7 @@ fn loops(p: &mut Prepared) -> Vec<S> {
         let keep = p.keep.clone();
         let cx = &p.cx;
         drop_unread(&mut body, cx, &keep);
+        past_loop(&mut body, cx, &keep);
         carry_fixed(&mut body, cx, &keep);
         carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
         drop_dead(&mut body, &p.cx.vars, &p.keep);
@@ -875,6 +948,43 @@ fn loops(p: &mut Prepared) -> Vec<S> {
     sink_starts(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
     body
+}
+
+/// `x = 0` in every pass of a loop that doesn't read it: a start for later code, from the delay slot of the loop's test.
+fn past_loop(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            past_loop(b, cx, keep);
+        }
+        let mut moved = vec![];
+        if let S::Loop(b) = &mut body[k] {
+            let one_way = matches!(b.last(), Some(S::If(_, a, e)) if *a == [S::Break] && e.is_empty()) && count_breaks(b) == 1;
+            let mut jumps = false;
+            each(b, &mut |s| jumps |= matches!(s, S::Goto(_) | S::Label(_)));
+            if one_way && !jumps && !has_continue(b) {
+                let mut j = 0;
+                while j < b.len() {
+                    let mut go = false;
+                    if let S::Expr(E::Asg("=", x, v)) = &b[j] {
+                        if let E::Id(n) = &**x {
+                            let mut seen = 0;
+                            each_expr(b, &mut |e| seen += (*e == id(n)) as usize);
+                            go = seen == 1 && matches!(**v, E::Num(..)) && cx.is_local(n) && !keep.contains(n);
+                        }
+                    }
+                    if go {
+                        moved.push(b.remove(j));
+                    } else {
+                        j += 1;
+                    }
+                }
+            }
+        }
+        let n = moved.len();
+        body.splice(k + 1..k + 1, moved);
+        k += 1 + n;
+    }
 }
 
 /// `if (c) { A; if (c) { B } }` as two ifs: m2c nests the second, whose test the first's jump goes past.

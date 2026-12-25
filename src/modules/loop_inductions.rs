@@ -120,7 +120,7 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
 // --- one loop ---
 
 /// `x += c`, however it is written: the local and the bytes or units it moves.
-fn step_of(s: &S, cx: &Cx) -> Option<(String, i64)> {
+pub fn step_of(s: &S, cx: &Cx) -> Option<(String, i64)> {
     let S::Expr(E::Asg(op, a, b)) = s else { return None };
     let E::Id(x) = &**a else { return None };
     let t = cx.vars.get(x)?;
@@ -905,7 +905,7 @@ fn has_break(b: &[S]) -> bool {
     })
 }
 
-fn has_continue(b: &[S]) -> bool {
+pub fn has_continue(b: &[S]) -> bool {
     b.iter().any(|s| match s {
         S::Continue => true,
         S::If(_, a, b) => has_continue(a) || has_continue(b),
