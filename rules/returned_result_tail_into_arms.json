@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "returned_result_tail_into_arms",
+  "description": "One to three assignments to the result local between a two-arm `if`/`else` and `return v;` (`if (c) { A } else { B } v *= f(x); v /= d; return v;`), written at the end of each arm with the `return` left after the join: `if (c) { A v *= f(x); v /= d; } else { B v *= f(x); v /= d; } return v;`. Same meaning. With the last assignment and the return in one basic block, combine folds the copy to `$v0` into it (`mflo $v0`); with the join's label between them the result stays in the local's saved register and the target's `move $v0, $sN` before the epilogue appears, and the final jump pass cross-jumps the two copies back into one run. Only where the target copies a saved register to `$v0` right before its epilogue. Case: an 87-instruction N64 fixed-point angle routine (SN GCC 2.7.2 -G0 -mips3 -O1): 105 -> 0.",
+  "families": [
+    "returned_result_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?P<t1>(?P=lead)(?P<v>@IDENT@)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)[^\\n;{}]*;[ \\t]*\\n)(?P<t2>(?P=lead)(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)[^\\n;{}]*;[ \\t]*\\n)(?P<t3>(?P=lead)(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)[^\\n;{}]*;[ \\t]*\\n)(?=(?P=lead)return[ \\t]+(?P=v)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move|or) \\$v0, \\$s\\d(?:, \\$zero)?\\nl[wd] \\$ra, "
+        }
+      ],
+      "replace": "{lead}if {c} {{a}{t1}{lead}{t2}{lead}{t3}{lead}} else {{b}{t1}{lead}{t2}{lead}{t3}{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?P<t1>(?P=lead)(?P<v>@IDENT@)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)[^\\n;{}]*;[ \\t]*\\n)(?P<t2>(?P=lead)(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)[^\\n;{}]*;[ \\t]*\\n)(?=(?P=lead)return[ \\t]+(?P=v)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move|or) \\$v0, \\$s\\d(?:, \\$zero)?\\nl[wd] \\$ra, "
+        }
+      ],
+      "replace": "{lead}if {c} {{a}{t1}{lead}{t2}{lead}} else {{b}{t1}{lead}{t2}{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?P<t1>(?P=lead)(?P<v>@IDENT@)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=(?!=)[^\\n;{}]*;[ \\t]*\\n)(?=(?P=lead)return[ \\t]+(?P=v)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move|or) \\$v0, \\$s\\d(?:, \\$zero)?\\nl[wd] \\$ra, "
+        }
+      ],
+      "replace": "{lead}if {c} {{a}{t1}{lead}} else {{b}{t1}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "returned_result_tail_into_arms"
+  }
+}
