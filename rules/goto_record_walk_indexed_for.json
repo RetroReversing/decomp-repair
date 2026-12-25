@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "id": "goto_record_walk_indexed_for",
+  "description": "m2c's goto form of a counted loop that steps a record pointer beside the counter, `i = A; ..; p = &recs; loop: if (i < N) { BODY; p += K; i += 1; goto loop; }`, written as the indexed `for (i = A; i < N; i++) { p = (void *) ((char *) &recs + i * SIZE); BODY }` it came from (SIZE is K times the pointee's size: a `s32 *` stepped by 23 is 0x5C bytes a record). GCC strength-reduces the product into a pointer of its own with its own preheader, which the hand-stepped pointer does not get, and `counted_for_head_test_endless` then reads the `for`. One plain statement may stand between the counter's start and the pointer's (it stays before the loop). The label has no other jump. Case: a 74-instruction N64 function over 100 records (SN GCC 2.8.1 -G0 -mips3 -O2), reported 845 -> 440, then `counted_for_head_test_endless` 0.",
+  "families": [
+    "goto_record_walk_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n=]+);[ \\t]*\\n(?P<mid>[ \\t]*(?![^\\n]*\\b(?P=i)\\b)(?!(?:if|while|for|do|else|return|goto|switch|case)\\b)[^\\n{};:]+;[ \\t]*\\n)[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>&?[ \\t]*@IDENT@);\\s*(?P<l>@IDENT@):\\s*if[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[^;{}()\\n]+?)[ \\t]*\\)\\s*\\{(?=(?:(?!\\b(?P=l)\\b)[\\s\\S])*?\\b(?P=p)[ \\t]*\\+=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+);\\s*(?P=i)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+(?P=l);\\s*\\n(?P=lead)\\})(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|u32|int|unsigned int|f32|float|long|unsigned long) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = {a:strip}; {i} < {n}; {i}++) {\n{lead}  {p} = (void *) ((char *) {base} + {i} * {=k * 4:x});{body}\n{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\s*(?<![\\w.>]){p}[ \\t]*\\+=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+);\\s*{i}[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+{l};\\s*\\Z",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n=]+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>&?[ \\t]*@IDENT@);\\s*(?P<l>@IDENT@):\\s*if[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[^;{}()\\n]+?)[ \\t]*\\)\\s*\\{(?=(?:(?!\\b(?P=l)\\b)[\\s\\S])*?\\b(?P=p)[ \\t]*\\+=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+);\\s*(?P=i)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+(?P=l);\\s*\\n(?P=lead)\\})(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|u32|int|unsigned int|f32|float|long|unsigned long) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {a:strip}; {i} < {n}; {i}++) {\n{lead}  {p} = (void *) ((char *) {base} + {i} * {=k * 4:x});{body}\n{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\s*(?<![\\w.>]){p}[ \\t]*\\+=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+);\\s*{i}[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+{l};\\s*\\Z",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n=]+);[ \\t]*\\n(?P<mid>[ \\t]*(?![^\\n]*\\b(?P=i)\\b)(?!(?:if|while|for|do|else|return|goto|switch|case)\\b)[^\\n{};:]+;[ \\t]*\\n)[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>&?[ \\t]*@IDENT@);\\s*(?P<l>@IDENT@):\\s*if[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[^;{}()\\n]+?)[ \\t]*\\)\\s*\\{(?=(?:(?!\\b(?P=l)\\b)[\\s\\S])*?\\b(?P=p)[ \\t]*\\+=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+);\\s*(?P=i)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+(?P=l);\\s*\\n(?P=lead)\\})(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = {a:strip}; {i} < {n}; {i}++) {\n{lead}  {p} = (void *) ((char *) {base} + {i} * {k});{body}\n{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\s*(?<![\\w.>]){p}[ \\t]*\\+=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+);\\s*{i}[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+{l};\\s*\\Z",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n=]+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>&?[ \\t]*@IDENT@);\\s*(?P<l>@IDENT@):\\s*if[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[^;{}()\\n]+?)[ \\t]*\\)\\s*\\{(?=(?:(?!\\b(?P=l)\\b)[\\s\\S])*?\\b(?P=p)[ \\t]*\\+=[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+);\\s*(?P=i)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+(?P=l);\\s*\\n(?P=lead)\\})(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {a:strip}; {i} < {n}; {i}++) {\n{lead}  {p} = (void *) ((char *) {base} + {i} * {k});{body}\n{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\s*(?<![\\w.>]){p}[ \\t]*\\+=[ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+);\\s*{i}[ \\t]*(?:\\+=[ \\t]*1|\\+\\+);\\s*goto[ \\t]+{l};\\s*\\Z",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_record_walk_indexed_for"
+  }
+}
