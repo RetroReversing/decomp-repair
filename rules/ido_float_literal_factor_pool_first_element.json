@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "ido_float_literal_factor_pool_first_element",
+  "description": "A float literal factor, `f(.., angles.v[i] * 0.0174533f, ..)`, where the target loads the constant from a symbol the function never names and multiplies with it first (`lui $at, %hi(D); ..; lwc1 $ft2, %lo(D)($at); ..; mul.s $ft0, $ft2, $ft3`): IDO -O2 loads a literal (and a scalar extern) after the other factor whichever way the product is written, but an array's first element written last goes first, so the constant is `extern f32 D[];` read as `D[0]`, named from the target's own load. The symbol is the first such load the function does not name; the byte judge decides whether it is this literal's. Case: a 389-instruction N64 object update that turns a matrix by a frame array's element in degrees (ido-5.3 -O2): 510 -> 0; the scalar extern gave 80 and the literal in either order 510.",
+  "families": [
+    "ido_float_literal_factor_pool_first_element",
+    "ido_float_literal_factor_pool_first_element_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![*/%] )(?<![\\w*/%.>&])(?P<x>@IDENT@(?:\\.@IDENT@|->@IDENT@)?(?:\\.@IDENT@|->@IDENT@)?(?:\\[@IDENT@\\]|\\[\\d\\])?(?:\\[@IDENT@\\]|\\[\\d\\])?) \\* (?P<k>\\d+\\.\\d+f)(?![\\w.])(?! [*/%])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?P<s>D_[0-9A-F]+)\\)\\n(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?lwc1 (?P<r>\\$f\\w+), %lo\\((?P=s)\\)\\(\\$at\\)\\n[^j]*?^mul\\.s \\$f\\w+, (?P=r), \\$f\\w+$",
+          "unnamed_in_body": "s"
+        }
+      ],
+      "replace": "{x} * {asm:s}[0]"
+    },
+    {
+      "match": "(?<![*/%] )(?<![\\w*/%.>&])(?P<k>\\d+\\.\\d+f) \\* (?P<x>@IDENT@(?:\\.@IDENT@|->@IDENT@)?(?:\\.@IDENT@|->@IDENT@)?(?:\\[@IDENT@\\]|\\[\\d\\])?(?:\\[@IDENT@\\]|\\[\\d\\])?)(?![\\w(\\[.]|->)(?! [*/%])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\((?P<s>D_[0-9A-F]+)\\)\\n(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?(?:(?!lui |mul\\.s |b)[^\\nj]*\\n)?lwc1 (?P<r>\\$f\\w+), %lo\\((?P=s)\\)\\(\\$at\\)\\n[^j]*?^mul\\.s \\$f\\w+, (?P=r), \\$f\\w+$",
+          "unnamed_in_body": "s"
+        }
+      ],
+      "replace": "{x} * {asm:s}[0]"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:s}\\s*\\[",
+    "text": "extern f32 {asm:s}[];\n"
+  },
+  "children": {
+    "all": "ido_float_literal_factor_pool_first_element",
+    "each": {
+      "family": "ido_float_literal_factor_pool_first_element_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
