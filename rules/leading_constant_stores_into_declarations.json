@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "leading_constant_stores_into_declarations",
+  "description": "A function whose locals include one with an aggregate initialiser (`u16 a[5] = { 6, 6, 3, 1, 1 };`) and whose first statements store constants to scalar locals (`x = 0; y = 3;`): each such leading store moves into its local's declaration (`u16 x = 0; u16 y = 3;`), all in one child. IDO runs initialisers in declaration order before every statement, so with the scalars left as statements the array's copy from .rodata comes first; in the target the scalars' stores (`sh $zero, 0x46($sp)` ..) precede the copy (`lw; lw; lhu` to the array's home) because the scalars are declared, and initialised, above it. Only stores before the first statement that is anything else are taken. Case: a 10-byte table local in an N64 menu poll (IDO 5.3 -g3 -O1 -mips1), seven scalars, 1135 -> 0.",
+  "families": [
+    "leading_constant_stores_into_declarations"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<x>@IDENT@) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[A-Za-z_][^;=\\n()]* = \\{"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[()]|\\b(?:if|for|while|do|goto|return|switch|static)\\b|^[ \\t]*[A-Za-z_]\\w* = (?!-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<decl>[ \\t]*[A-Za-z_][\\w ]*?[ *]{x});",
+          "replace": "{decl} = {k};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "leading_constant_stores_into_declarations"
+  }
+}
