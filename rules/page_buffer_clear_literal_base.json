@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "page_buffer_clear_literal_base",
+  "description": "A counted loop storing to an extern array whose address is a whole 64 KB page (`extern u32 fb[]; for (i = 0; i < N; i++) { fb[i] = 0; }`, a frame buffer at 0x80300000), written through the literal address, `((u32 *) 0x80300000)[i] = 0;`. A symbol takes two instructions to build once the loop steps it (`lui $v0; addiu $v1, $v0, %lo; sw 0($v1)`); the literal has a zero low half, so one `lui $v1` is the whole address and is stepped in place. The guard reads that in the target: the register of the `lui` is stored through and stepped with no `addiu` between, and the splitter shows the step as `%lo(D_80300004)`, a symbol a few bytes into the page, which is where the address comes from. That name is only how the word's low half was labelled, not a relocation the compiler wrote. Case: an N64 memory-card menu, 651 instructions (sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2), two such loops: 810 -> 0.",
+  "families": [
+    "page_buffer_clear_literal_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<sym>@IDENT@)\\[(?P<i>@IDENT@)\\](?=\\s*=(?!=))",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<elem>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({sym}\\)\\n(?:\\.L\\w+:\\n)?s[bhw] \\$\\w+, %lo\\({sym}\\)\\((?P=r)\\)\\n[\\s\\S]*?^addiu (?P=r), (?P=r), %lo\\(D_(?P<page>8[0-7][0-9A-F]{2})000[124]\\)$"
+        }
+      ],
+      "replace": "(({type_of:elem} *) 0x{asm:page}0000)[{i}]"
+    }
+  ],
+  "children": {
+    "all": "page_buffer_clear_literal_base"
+  }
+}
