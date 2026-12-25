@@ -300,7 +300,9 @@ impl<'a> Maker<'a> {
         }
         let low = with.iter().map(|a| a.low).min()?;
         let high = with.iter().map(|a| a.low).max()?;
-        (high - low < s).then_some(s)
+        // t[i] and t[i + 1]
+        let next = || with.iter().all(|a| a.low < low + s || a.low < low + 2 * s && with.iter().any(|b| b.low == a.low - s));
+        (high - low < s || next()).then_some(s)
     }
 
     /// Types for every symbol and pointer in `accesses` that is worth one.

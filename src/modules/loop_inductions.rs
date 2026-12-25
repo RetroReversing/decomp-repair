@@ -809,6 +809,7 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
             S::Switch(e, b) => out.push(S::Switch(e, write_loops(b, cx, None))),
             S::Block(b) => out.push(S::Block(write_loops(b, cx, None))),
             S::Do(b, c) => out.push(S::Do(write_loops(b, cx, None), c)),
+            S::While(c, b) => out.push(S::While(c, write_loops(b, cx, None))),
             s => out.push(s),
         }
     }

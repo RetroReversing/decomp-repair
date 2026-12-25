@@ -49,6 +49,8 @@ pub struct Options {
     pub flat: bool,
     /// Stores to one record's members in a row stand in the members' order.
     pub ordered: bool,
+    /// A loop tested at its top is `while (1)` with a way out: the target jumps back to the test.
+    pub open: bool,
 }
 
 struct Emit<'a> {
@@ -257,7 +259,7 @@ fn counters(body: &[S]) -> BTreeSet<String> {
     each(body, &mut |s| {
         let step = match s {
             S::For(_, _, Some(e), _) => Some(e),
-            S::Do(b, _) => match b.last() {
+            S::Do(b, _) | S::While(_, b) | S::Loop(b) => match b.last() {
                 Some(S::Expr(e)) => Some(e),
                 _ => None,
             },
@@ -396,6 +398,75 @@ fn inline_single(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         }
     }
     go(body, cx, keep, &count);
+}
+
+/// `t = g; g = t + 1; use(t);` is `use(g++);`
+fn count_in_place(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            *seen.entry(n.clone()).or_default() += 1;
+        }
+    });
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, seen: &BTreeMap<String, usize>) {
+        for s in b.iter_mut() {
+            bodies_mut(s).into_iter().for_each(|x| go(x, cx, keep, seen));
+        }
+        let mut k = 0;
+        while k + 2 < b.len() {
+            let found = (|| {
+                let (S::Expr(E::Asg("=", t, g)), S::Expr(E::Asg("=", g2, v))) = (&b[k], &b[k + 1]) else { return None };
+                let E::Id(n) = &**t else { return None };
+                if g != g2 || !cx.is_local(n) || keep.contains(n) || seen.get(n) != Some(&3) || matches!(**g, E::Id(ref x) if cx.is_local(x)) || !pure(g) {
+                    return None;
+                }
+                let mut v = &**v;
+                while let E::Cast(_, a) = v {
+                    v = a;
+                }
+                let by = cx.lin(v).add(&cx.lin(t), -1).constant()?;
+                let op = match by {
+                    1 => "++",
+                    -1 => "--",
+                    _ => return None,
+                };
+                let used = own(&b[k + 2]).iter().filter(|e| uses(e, n)).count();
+                let other = own(&b[k + 2]).iter().any(|e| {
+                    let mut y = !pure_but_last(e, n);
+                    walk(e, &mut |x| y |= x == &**g);
+                    y
+                });
+                (used == 1 && !other && !matches!(b[k + 2], S::For(..) | S::Do(..) | S::While(..) | S::Loop(_))).then(|| (n.clone(), E::Post(op, g.clone())))
+            })();
+            if let Some((n, by)) = found {
+                let mut one = vec![shallow(&b[k + 2])];
+                map_body(&mut one, &mut |e| subst(e, &n, &by));
+                put_shallow(&mut b[k + 2], one.remove(0));
+                b.drain(k..k + 2);
+            }
+            k += 1;
+        }
+    }
+    go(body, cx, keep, &seen);
+}
+
+/// `a[i].x = a[i].x + y` as `a[i].x += y`.
+fn compound(e: E) -> E {
+    if let E::Asg("=", a, b) = &e {
+        if let (false, E::Bin(op @ ("+" | "-" | "|" | "&" | "^"), x, y)) = (matches!(**a, E::Id(_)), &**b) {
+            if x == a && pure(a) {
+                let op = match *op {
+                    "+" => "+=",
+                    "-" => "-=",
+                    "|" => "|=",
+                    "&" => "&=",
+                    _ => "^=",
+                };
+                return E::Asg(op, a.clone(), y.clone());
+            }
+        }
+    }
+    e
 }
 
 /// The statement with its inner bodies emptied, for a rewrite of its own expressions.
@@ -667,6 +738,36 @@ fn unsigned_bounds(body: &mut Vec<S>, p: &Prepared) {
     }
 }
 
+/// Whether the target has a loop that ends in a plain jump to its top.
+fn jumps_back(asm: &str) -> bool {
+    let mut at: BTreeMap<String, usize> = BTreeMap::new();
+    for (k, line) in asm.lines().enumerate() {
+        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        if let Some(l) = t.strip_suffix(':') {
+            at.insert(l.rsplit(' ').next().unwrap_or(l).to_string(), k);
+        }
+        let mut w = t.split_whitespace();
+        if matches!(w.next(), Some("j" | "b")) && w.next().map_or(false, |l| at.contains_key(l)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Marks the loops tested at the top so that they stay as they are.
+fn open_loops(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            open_loops(b);
+        }
+        if let S::Loop(b) = s {
+            if matches!(b.first(), Some(S::If(_, a, e)) if e.is_empty() && matches!(a.last(), Some(S::Break | S::Return(_)))) {
+                *s = S::While(num(1), std::mem::take(b));
+            }
+        }
+    }
+}
+
 /// `f(x = v)` where nothing reads `x`.
 fn drop_unread(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
     let mut read = Names::new();
@@ -734,9 +835,103 @@ fn loops(p: &mut Prepared) -> Vec<S> {
     drop_unread(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
     map_body(&mut body, &mut no_zero);
-    let mut body = write_loops(body, &p.cx, None);
-    unsigned_bounds(&mut body, p);
+    sink_starts(&mut body, &p.cx, &p.keep);
+    unnest(&mut body);
+    sink_starts(&mut body, &p.cx, &p.keep);
+    drop_dead(&mut body, &p.cx.vars, &p.keep);
     body
+}
+
+/// `if (c) { A; if (c) { B } }` as two ifs: m2c nests the second, whose test the first's jump goes past.
+fn unnest(body: &mut Vec<S>) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            unnest(b);
+        }
+        if let S::If(c, a, b) = &mut body[k] {
+            if b.is_empty() && a.len() > 1 && pure(c) && matches!(a.last(), Some(S::If(d, _, e)) if d == c && e.is_empty()) {
+                let inner = a.pop().unwrap();
+                body.insert(k + 1, inner);
+                k += 1;
+            }
+        }
+        k += 1;
+    }
+}
+
+/// `x = 0; if (c) { ... loop over x }`: the start moves to the arms that read it, where the loop takes it.
+fn sink_starts(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut k = 0;
+    while k < body.len() {
+        let mut found = None;
+        if let S::Expr(E::Asg("=", x, v)) = &body[k] {
+            if let E::Id(n) = &**x {
+                if cx.is_local(n) && !keep.contains(n) && pure(v) && !cx.loads(v) {
+                    for j in k + 1..body.len() {
+                        let one = std::slice::from_ref(&body[j]);
+                        if let S::If(c, a, b) = &body[j] {
+                            let mut looped = false;
+                            each(one, &mut |s| looped |= matches!(s, S::Loop(b) if writes(b).0.contains(n)));
+                            if looped && !uses(c, n) && !own_reads_later(&body[j + 1..], n) {
+                                let reads = |b: &Vec<S>| {
+                                    let mut y = false;
+                                    each_expr(b, &mut |e| y |= *e == id(n));
+                                    y
+                                };
+                                found = Some((j, reads(a), reads(b)));
+                            }
+                            if found.is_some() {
+                                break;
+                            }
+                        }
+                        let w = writes(one).0;
+                        let mut stop = w.contains(n) || !bodies(&body[j]).is_empty() || matches!(body[j], S::Label(_) | S::Case(_) | S::Default);
+                        each_expr(one, &mut |e| stop |= *e == id(n));
+                        walk(v, &mut |e| stop |= matches!(e, E::Id(m) if w.contains(m)));
+                        if stop {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((j, first, second)) = found {
+            let s = body.remove(k);
+            if let S::If(_, a, b) = &mut body[j - 1] {
+                if first {
+                    a.insert(0, s.clone());
+                }
+                if second {
+                    b.insert(0, s);
+                }
+            }
+            continue;
+        }
+        k += 1;
+    }
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            sink_starts(b, cx, keep);
+        }
+    }
+}
+
+/// Whether `n` is read in these statements before one of them sets it.
+fn own_reads_later(rest: &[S], n: &str) -> bool {
+    for s in rest {
+        if let S::Expr(E::Asg("=", x, v)) = s {
+            if **x == id(n) {
+                return uses(v, n);
+            }
+        }
+        let mut y = matches!(s, S::Label(_) | S::Goto(_) | S::Continue | S::Break);
+        each_expr(std::slice::from_ref(s), &mut |e| y |= *e == id(n));
+        if y {
+            return true;
+        }
+    }
+    false
 }
 
 /// Puts each run of stores to members of one record element in the members' order. False when that changes nothing.
@@ -784,7 +979,13 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     let mut body = body.to_vec();
     let records = p.cx.unit.records.clone();
     let typedefs = p.cx.unit.typedefs.clone();
+    if o.open {
+        open_loops(&mut body);
+    }
+    let mut body = write_loops(body, &p.cx, None);
+    unsigned_bounds(&mut body, p);
     if o.inlined {
+        count_in_place(&mut body, &p.cx, &p.keep);
         inline_single(&mut body, &p.cx, &p.keep);
     }
     if o.shared {
@@ -813,6 +1014,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     }
     let emit = Emit { cx: &p.cx, layout: &layout, counters: &count, failed: false.into() };
     map_body(&mut body, &mut |e| emit.expr(e, Use::Read));
+    map_body(&mut body, &mut compound);
     if emit.failed.get() {
         return None;
     }
@@ -957,19 +1159,25 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
     let body = loops(&mut p);
     let mut any = false;
-    each(&body, &mut |s| any |= matches!(s, S::For(..) | S::Do(..)));
+    each(&body, &mut |s| any |= matches!(s, S::Loop(_)));
+    let open = jumps_back(&asm);
     if !any {
         return out;
     }
     for o in [
-        Options { shared: true, inlined: true, flat: false, ordered: false },
-        Options { shared: true, inlined: true, flat: false, ordered: true },
-        Options { shared: true, inlined: true, flat: true, ordered: false },
-        Options { shared: false, inlined: true, flat: false, ordered: false },
-        Options { shared: true, inlined: false, flat: false, ordered: false },
-        Options { shared: false, inlined: false, flat: false, ordered: false },
-        Options { shared: true, inlined: false, flat: true, ordered: false },
+        Options { shared: true, inlined: true, flat: false, ordered: false, open: false },
+        Options { shared: true, inlined: true, flat: false, ordered: false, open: true },
+        Options { shared: true, inlined: false, flat: false, ordered: false, open: true },
+        Options { shared: true, inlined: true, flat: false, ordered: true, open: false },
+        Options { shared: true, inlined: true, flat: true, ordered: false, open: false },
+        Options { shared: false, inlined: true, flat: false, ordered: false, open: false },
+        Options { shared: true, inlined: false, flat: false, ordered: false, open: false },
+        Options { shared: false, inlined: false, flat: false, ordered: false, open: false },
+        Options { shared: true, inlined: false, flat: true, ordered: false, open: false },
     ] {
+        if o.open && !open || out.len() > 5 {
+            continue;
+        }
         if let Some((t, _, layout)) = child(source, &mut p, &body, o) {
             if layout.typed.is_empty() {
                 continue;
