@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "masked_step_copy_fold_start_before_guard",
+  "description": "A counter that wraps at a mask kept in two word locals, `if (N > 0) { i = 0; do { ..; i = i + 1; j = i & 0xFF; i = j; } while (j < N); }`, as one local whose start stands before the guard: `i = 0; if (N > 0) { do { ..; i = (i + 1) & 0xFF; } while (i < N); }`. The bound is spelled alike in the guard and the test, and neither local is read after the loop before it is set again. IDO -O2 keeps the masked value of a counter in a temporary ($tN) only when no second local holds it (with one it takes $v0), and clears the counter ahead of the guard's branch only when the source does. Every loop in one child. Case: nine such loops in a 336-instruction N64 object updater (ido-5.3 -O2 -mips2): the fold alone 560, the start alone 695, together 2300 -> 0.",
+  "families": [
+    "masked_step_copy_fold_start_before_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{\\n[ \\t]*(?P<i>@IDENT@) = 0;\\n(?P<d>[ \\t]*)do \\{\\n(?P<b>(?:(?!\\b(?:continue|goto|do)\\b|\\b(?P=i) = )[\\s\\S])*?)(?P<t>[ \\t]*)(?P=i) = (?P=i) \\+ 1;\\n[ \\t]*(?P<j>@IDENT@) = (?P=i) & (?P<m>0xFF(?:FF)?);\\n[ \\t]*(?P=i) = (?P=j);\\n[ \\t]*\\}\\s*while \\((?P=j) < (?P=n)\\);(?!(?:(?!(?<![\\w.>])(?P=j) = )[\\s\\S])*(?<![\\w.>])(?P=j)\\b(?! = ))(?!(?:(?!(?<![\\w.>])(?P=i) = )[\\s\\S])*(?<![\\w.>])(?P=i)\\b(?! = ))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "n",
+            "word": "{i}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{i} = 0;\n{l}if ({n} > 0) {\n{d}do {\n{b}{t}{i} = ({i} + 1) & {m};\n{d}} while ({i} < {n});",
+      "drop_unused": [
+        "j"
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_step_copy_fold_start_before_guard"
+  }
+}
