@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_parameter_float_store_before_constant_stores",
+  "description": "Field stores in the order as1 left them, put back in the source's: a float parameter stored last in an arm, in the target's branch delay slot (`F(0x1A8) = 1; F(0x1B1) = 0; F(0x1AC) = arg4; } else {`, `b .L; swc1 $ft0, 0x1AC($s1)`), was stored before the constants, whose `sh`/`sb` need no load; and a `0.0f` whose register the next call's argument is copied from (`swc1 $fv0, 0x5C; mfc1 $a1, $fv0`) shown between two float parameters' stores was one store later. Case: a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2 -G 0 -non_shared): 1130 -> 662 on the way from m2c's draft.",
+  "families": [
+    "m2c_parameter_float_store_before_constant_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*M2C_FIELD\\((?P<p>\\w+), s(?:8|16|32) \\*, \\w+\\) = \\d+;\\n)(?P<b>[ \\t]*M2C_FIELD\\((?P=p), s(?:8|16|32) \\*, \\w+\\) = \\d+;\\n)(?P<c>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<k>\\w+)\\) = arg\\d+;\\n)(?=[ \\t]*\\} else \\{)",
+      "where": [
+        {
+          "asm_matches": "^b \\.?\\w+\\nswc1 \\$f\\w+, {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{c}{a}{b}"
+    },
+    {
+      "match": "^(?P<z>[ \\t]*M2C_FIELD\\((?P<p>\\w+), f32 \\*, (?P<k>\\w+)\\) = 0\\.0f;\\n)(?P<s>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, \\w+\\) = arg\\d+;\\n)(?=[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, \\w+\\) = arg\\d+;\\n)",
+      "where": [
+        {
+          "asm_matches": "^swc1 (?P<f>\\$f\\w+), {k}\\(\\$\\w+\\)\\nmfc1 \\$a1, (?P=f)$"
+        }
+      ],
+      "replace": "{s}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_parameter_float_store_before_constant_stores"
+  }
+}

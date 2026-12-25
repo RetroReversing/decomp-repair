@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_colour_arm_stores_one_line",
+  "description": "A switch arm m2c writes as `M2C_FIELD(p, s16 *, K) = 1;` and then four converted colour channels, joined on one source line with the constant last: an inline setter or a macro of the source, `setColour(r, g, b, a)` with the record's mode set after the channels. IDO numbers the constant's temporary after the channels' conversions ($t4 where a store in front of them takes $t3), and as1 moves the store up again only within a line. Case: a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2 -G 0 -non_shared): four register rows, 20 -> 0; the constant last on a line of its own 60, first on the joined line 20.",
+  "families": [
+    "m2c_colour_arm_stores_one_line"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>M2C_FIELD\\((?P<p>\\w+), s16 \\*, \\w+\\) = 1;)\\n(?P<h>(?:[ \\t]*@IDENT@ = \\d\\.\\d+f;\\n)?)[ \\t]*(?P<a>M2C_FIELD\\((?P=p), s16 \\*, \\w+\\) = \\(s32\\) \\(@IDENT@ \\* 255\\.0f\\);)\\n[ \\t]*(?P<b>M2C_FIELD\\((?P=p), s16 \\*, \\w+\\) = \\(s32\\) \\(@IDENT@ \\* 255\\.0f\\);)\\n(?P<i>(?:[ \\t]*@IDENT@ = \\d\\.\\d+f;\\n)?)[ \\t]*(?P<c>M2C_FIELD\\((?P=p), s16 \\*, \\w+\\) = \\(s32\\) \\(@IDENT@ \\* 255\\.0f\\);)\\n[ \\t]*(?P<d>M2C_FIELD\\((?P=p), s16 \\*, \\w+\\) = \\(s32\\) \\(@IDENT@ \\* 255\\.0f\\);)\\n(?=[ \\t]*break;)",
+      "replace": "{h}{i}{l}{a} {b} {c} {d} {m}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_colour_arm_stores_one_line"
+  }
+}

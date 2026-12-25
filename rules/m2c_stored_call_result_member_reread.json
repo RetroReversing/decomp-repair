@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_stored_call_result_member_reread",
-  "description": "m2c's local for a call's result that is stored to a word member and read once more in the first of several arms, `t = f(..); p->m = t; if (a) { x = (f32) t ..; } else if (b) { x = (f32) p->m ..; }`, written as the source had it, the call stored straight to the member and the member read in every arm (IDO -O2 forwards $v0 to the first read by itself; the extra local costs a frame home and a register). Taken only where the target stores $v0 to that offset and loads the same offset back later, and no call or store to the member stands before the local's last read. Case: a 233-instruction N64 set-up of the SDK's audio manager (IDO -O2 -mips2 -G 0 -non_shared; 7.1 and 5.3 agree), 280 -> 5; two other matched functions of the game: 506 -> 226 and 1426 -> 1285 on their drafts.",
+  "description": "m2c's local for a call's result that is stored to a word member and read once more in the first of several arms, `t = f(..); p->m = t; if (a) { x = (f32) t ..; } else if (b) { x = (f32) p->m ..; }`, written as the source had it, the call stored straight to the member and the member read in every arm (IDO -O2 forwards $v0 to the first read by itself; the extra local costs a frame home and a register). Taken only where the target stores $v0 to that offset and loads the same offset back later, and no call or store to the member stands before the local's last read. Case: a 233-instruction N64 set-up of the SDK's audio manager (IDO -O2 -mips2 -G 0 -non_shared; 7.1 and 5.3 agree), 280 -> 5; two other matched functions of the game: 506 -> 226 and 1426 -> 1285 on their drafts. The first site takes a result that is stored and then only tested, `t = f(); p->m = t; if (t == K)`, as `p->m = f(); if (p->m == K)`, where the target stores it in the test's delay slot (`bne $v0, $at, .L; sw $v0, 4($s1)`): a 274-instruction N64 missile set-up (IDO 5.3 -O2 -mips2), the last step of its draft, 13 -> 0. Alone on the drafts of 14 other matched functions of the game: 5 closer, 4 the same, 5 further (1 to 142, the frame's size; the 142 one's matched source has this form).",
   "families": [
     "m2c_stored_call_result_member_reread"
   ],
@@ -10,6 +10,26 @@
   ],
   "order": 64,
   "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_v0\\w*) = (?P<f>@IDENT@\\([^;{}\\n]*\\));\\n[ \\t]*(?P<m>M2C_FIELD\\(@IDENT@, [su]32 \\*, (?P<k>\\w+)\\)) = (?P=t);\\n(?P<i>[ \\t]*if \\()(?P=t)(?= [!=]= \\w+\\))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{t}\\b(?!;)"
+          }
+        },
+        {
+          "asm_matches": "^b(?:eq|ne)l? \\$v0, (?:\\$at|\\$zero), \\.?\\w+\\nsw \\$v0, (?:0x)?{k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{l}{m} = {f};\n{i}{m}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
     {
       "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>@IDENT@\\([^;{}\\n]*\\));\\n[ \\t]*(?P<m>M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>[su]32) \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)) = (?P=t);\\n(?=(?:(?!(?P=m) = |\\b(?P=p) \\+?= |(?<=\\w)(?<!M2C_FIELD)\\()[\\s\\S])*(?![\\s\\S]*\\b(?P=t)\\b))(?=[^;]*\\b(?P=t)\\b)(?=[\\s\\S]*?(?P=m)(?! =))",
       "where": [
