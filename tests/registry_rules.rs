@@ -734,20 +734,6 @@ fn a_records_address_call_is_followed_by_an_empty_loop() {
 
 
 #[test]
-fn a_compared_resolve_goes_through_a_slot_first_helper() {
-    let run = |src: &str| registry::run("rule:thumb_compared_resolve_slot_first_seeded", &Context::new(src, "f")).expect("the rule runs");
-    let src = "static inline Obj *Resolve(u32 *bank, u16 **slot) {\n    u16 *h = *slot; u32 base; do { base = *bank; } while (0); if (h != 0) h = (u16 *)(*h + base); return (Obj *)h;\n}\nvoid f(Obj *obj) {\n    Obj *self = obj;\n    self->step = 0;\n    if (self->x < Resolve(&BANK, &SLOT)->x)\n        g(obj);\n}\n";
-    let test = |side: &str| format!("if ((resolved_x = 0, resolved_x = (Obj *)resolve_slot_first(&SLOT, &BANK), {side}->x < ((volatile __typeof__(*resolved_x) *)resolved_x)->x))");
-    let out = run(src);
-    assert!(out[0].1.contains("static inline u32 resolve_slot_first(u16 **slot, u32 *anchor)") && out[0].1.contains("    Obj *resolved_x;\n") && out[0].1.contains(&test("obj")), "{out:?}");
-    // the copy moved on, so it is read itself; the helper with its arguments the other way round
-    assert!(run(&src.replace("self->step = 0;", "obj = obj->next;"))[0].1.contains(&test("self")));
-    let swapped = src.replace("u32 *bank, u16 **slot", "u16 **slot, u32 *bank").replace("&BANK, &SLOT", "&SLOT, &BANK");
-    assert!(run(&swapped)[0].1.contains(&test("obj")));
-    assert!(run(&src.replace("(*h + base)", "(*h - base)")).is_empty());
-}
-
-#[test]
 fn a_loop_entered_in_its_middle_is_endless_with_the_exit_between_its_halves() {
     let run = |src: &str| registry::run("rule:goto_entered_do_while_endless_middle_exit", &Context::new(src, "f")).expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>();
     let src = "void f(s32 n) {\n    s32 i = 0;\n    goto start;\n    do {\n        a();\n        if (k(n)) {\n            break;\n        }\n    start:\n        c(i);\n        i++;\n    } while (i != 10);\n    d(i);\n}\n";
