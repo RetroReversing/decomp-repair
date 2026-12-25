@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "cpp_field_difference_nested_setter_methods",
+  "description": "A field passed to a call and then the difference of another field and it stored in an object embedded in the same record, `f(q->a); t = q; (t + S)->m = t->b - t->a;`, written with the classes' inline methods: `f(q->get_a()); q->set(q->get_b() - q->get_a());`, `set` handing the value to the embedded object's own setter. ncc then loads the first `q` in a register of its own (`lw $v1` where the plain read has `lw $t6`), keeps the embedded object's address apart from the store (`addiu $a2, $v0, 0x6D0; swc1 $f4, 0x170($a2)`, folded to `0x840($v0)` otherwise) and gives each method's `this` and value its frame word, so the frame grows to the target's. Free inline functions give the float registers only (337), one setter in place of the nested two a frame 8 bytes short (8). The target must keep the address and the store's offset apart. Case: a 121-instruction N64 state handler of a C++ game (ido-7.1-ncc -O2 -mips2), 460 -> 42, then 0 with cpp_vtable_slot_calls_as_virtual. cpp_float_member_inline_accessors writes the like on typed members with one setter.",
+  "families": [
+    "cpp_field_difference_nested_setter_methods"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\(M2C_FIELD\\((?P<g>M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\)|\\(\\(\\(\\w+ \\*\\) \\w+\\)->m\\w+\\)), f32 \\*, 0x(?P<a>[0-9A-F]+)\\)\\);\\s*(?P<t>\\w+) = (?P=g);\\s*M2C_FIELD\\(\\((?P=t) \\+ 0x(?P<s>[0-9A-F]+)\\), f32 \\*, 0x(?P<m>[0-9A-F]+)\\) = (?:\\(f32\\) )?\\((?:M2C_FIELD\\((?P=t), f32 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P<b>[0-9A-F]+)\\) - (?:M2C_FIELD\\((?P=t), f32 \\*, 0x|\\(\\(\\(\\w+ \\*\\) (?P=t)\\)->m)(?P=a)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P<q>\\$\\w+), 0x{s}\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?swc1 \\$\\w+, 0x{m}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{fn}(((__Record_{s} *) {g})->get_{a}());\n{lead}((__Record_{s} *) {g})->set_{m}(((__Record_{s} *) {g})->get_{b}() - ((__Record_{s} *) {g})->get_{a}());",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __Part_{same:s} { void set_{same:m}(f32 v) { *(f32 *) ((u8 *) this + 0x{same:m}) = v; } };\nstruct __Record_{same:s} {\n    f32 get_{same:a}() { return *(f32 *) ((u8 *) this + 0x{same:a}); }\n    f32 get_{same:b}() { return *(f32 *) ((u8 *) this + 0x{same:b}); }\n    void set_{same:m}(f32 v) { ((__Part_{same:s} *) ((u8 *) this + 0x{same:s}))->set_{same:m}(v); }\n};\n\n{type}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_field_difference_nested_setter_methods"
+  }
+}
