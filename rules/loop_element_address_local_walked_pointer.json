@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "id": "loop_element_address_local_walked_pointer",
+ "families": [
+  "loop_element_address_local_walked_pointer",
+  "loop_element_address_local_walked_pointer_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A counted loop whose first statement takes the address of the counter's element (`for (j = 0; j < n; j++, out++) { p = &base->items[j]; ... p->m ... }`), written with the pointer set before the loop and stepped with the counter (`p = base->items; for (j = 0; j < n; j++, p++, out++) { ... }`). The counter starts at 0 and the pointer's step stands in the loop's own step, so the pointer is at the counter's element in every pass, `continue` included; the array expression must not name the counter. Indexed, GCC builds the element's address from the counter each pass; walked, the pointer is a basic induction variable set before the loop's guard, with the member offsets it reads as further ones (`addiu $s5, $s0, 0x20` before the guard and `addiu $s1, $s0, 0x28` after it in the target). Case: an N64 emitter update loop with calls in its body (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 3493 -> 0.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P<cond>[^;{}]*); (?P=i)\\+\\+(?P<steps>[^;{}()]*)\\) \\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = &(?P<arr>[A-Za-z_][\\w.>-]*)\\[(?P=i)\\];[ \\t]*\\n",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "i"
+      ]
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "arr",
+      "word": "{i}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "arr",
+      "word": "{p}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "steps",
+      "word": "{p}"
+     }
+    }
+   ],
+   "replace": "{lead}{p} = {arr};\n{lead}for ({i} = 0; {cond}; {i}++, {p}++{steps}) {\n"
+  }
+ ],
+ "children": {
+  "all": "loop_element_address_local_walked_pointer",
+  "each": {
+   "family": "loop_element_address_local_walked_pointer_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
