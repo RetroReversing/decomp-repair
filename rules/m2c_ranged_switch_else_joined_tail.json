@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_ranged_switch_else_joined_tail",
+  "description": "m2c writes a `switch`'s own range test as an `if` round it and puts what follows the switch in that `if`'s `else`, every arm jumping there: `t = E; if ((C) && ((u32) (t - 1) < 5U)) { switch (t) { .. goto block_64; } } else { block_64: REST }`. The source is `if (C) { switch (E) { .. break; } } REST`. The same without another condition (`if ((u32) (x - 1) < 0x11U) {`). A label that only jumps on (`block_63: goto block_64;`) is a `break;` too. REST stays in a bare block. Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 2050 -> 725. Also a vehicle set-up 14834 -> 14334.",
+  "families": [
+    "m2c_ranged_switch_else_joined_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;\\n]+);\\n(?P=l)if \\(\\((?P<c>[^\\n]+)\\) && \\(\\(u32\\) \\((?P=t) - 1\\) < \\d+U\\)\\) \\{\\n(?P<i>[ \\t]*)switch \\((?P=t)\\)(?=[\\s\\S]*\\n(?P=l)\\} else \\{\\n[ \\t]*block_\\d+:)",
+      "replace": "{l}if ({c}) {\n{i}switch ({e})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(\\(u32\\) \\((?P<t>@IDENT@) - 1\\) < \\w+U\\) \\{\\n(?P<i>[ \\t]*)switch \\((?P=t)\\)(?=[\\s\\S]*\\n(?P=l)\\} else \\{\\n[ \\t]*block_\\d+:)",
+      "replace": "{l}{\n{i}switch ({t})"
+    },
+    {
+      "match": "^(?P<m>[ \\t]*)\\} else \\{\\n[ \\t]*(?P<b>block_\\d+):\\n",
+      "replace": "{m}}\n{m}{\n",
+      "companion": true
+    },
+    {
+      "match": "^[ \\t]*(?P<r>block_\\d+):\\n(?P<n>[ \\t]*)goto @SAME:b@;",
+      "replace": "{n}break;",
+      "companion": true
+    },
+    {
+      "match": "\\bgoto @SAME:r@;",
+      "replace": "break;",
+      "companion": true
+    },
+    {
+      "match": "\\bgoto @SAME:b@;",
+      "replace": "break;",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_ranged_switch_else_joined_tail"
+  }
+}

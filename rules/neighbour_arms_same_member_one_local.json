@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "neighbour_arms_same_member_one_local",
+  "description": "The last two arms of a `switch` that each load the same byte member into a local of their own, `case 4: temp_v0_3 = M; .. break; case 5: temp_v0_4 = M; ..`, share one local. m2c numbers a register's values apart; IDO -O2 then colours the arms' other values in another order. Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 35 -> 0.",
+  "families": [
+    "neighbour_arms_same_member_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*(?P<t>temp_\\w+) = (?P<m>M2C_FIELD\\(@IDENT@, [\\w ]+\\*, \\w+\\));\\n(?:(?!\\bcase\\b)[\\s\\S])*?break;\\s*?\\n[ \\t]*case \\d+:[^\\n]*\\n[ \\t]*)(?P<u>temp_\\w+) = (?P=m);\\n(?![\\s\\S]*\\bcase\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "u",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "{h}{t} = {m};\n",
+      "must_vanish": [
+        "u"
+      ]
+    },
+    {
+      "match": "^[ \\t]*u8 @SAME:u@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:u@\\b",
+      "replace": "{same:t}"
+    }
+  ],
+  "children": {
+    "all": "neighbour_arms_same_member_one_local",
+    "require_all_sites": true
+  }
+}

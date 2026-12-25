@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "tested_byte_element_update_through_pointer",
+  "description": "A byte array element m2c reaches through one pointer, `q = M2C_FIELD(p, s32 *, K) + i; if (*q == 0) {..} else { *q -= 1; }`, where the target loads the byte again for the update (`lbu` twice from one address with nothing stored between). IDO -O2 keeps the first load when both go through one expression; the source tested the element and updated it through a pointer of its own, `if (p->v[i] == 0) .. else { element = &p->v[i]; *element -= 1; }` (`%=` and `/=` too). Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 7231 -> 5511.",
+  "families": [
+    "tested_byte_element_update_through_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\*(?P<t>@IDENT@) (?P<o>[-+])= (?P<n>\\w+);",
+      "nearest": "^[ \\t]*{t} = M2C_FIELD\\((?P<p>@IDENT@), (?:s32 \\*|u8 \\*\\*), (?P<k>\\w+)\\) \\+ (?P<i>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlbu \\$\\w+, 0x0\\((?P=a)\\)\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?lbu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "declare": "u8 *element;",
+      "replace": "{l}element = &M2C_FIELD({p}, u8 **, {k})[{i}];\n{l}*element {o}= {n};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\*(?P<t>@IDENT@) = \\(u8\\) \\(\\(s32\\) \\*(?P=t) (?P<o>[%/]) (?P<n>\\w+)\\);",
+      "nearest": "^[ \\t]*{t} = M2C_FIELD\\((?P<p>@IDENT@), (?:s32 \\*|u8 \\*\\*), (?P<k>\\w+)\\) \\+ (?P<i>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlbu \\$\\w+, 0x0\\((?P=a)\\)\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?lbu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "declare": "u8 *element;",
+      "replace": "{l}element = &M2C_FIELD({p}, u8 **, {k})[{i}];\n{l}*element {o}= {n};"
+    },
+    {
+      "match": "(?:\\(s32\\) \\*|(?<![\\w)] )\\*)(?P<t>temp_\\w+)\\b",
+      "nearest": "^[ \\t]*{t} = M2C_FIELD\\((?P<p>@IDENT@), (?:s32 \\*|u8 \\*\\*), (?P<k>\\w+)\\) \\+ (?P<i>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<a>\\$\\w+), \\$\\w+, \\$\\w+\\nlbu \\$\\w+, 0x0\\((?P=a)\\)\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?lbu \\$\\w+, 0x0\\((?P=a)\\)$"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, u8 **, {k})[{i}]",
+      "companion": true
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = M2C_FIELD\\(@IDENT@, (?:s32 \\*|u8 \\*\\*), \\w+\\) \\+ @IDENT@;\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "tested_byte_element_update_through_pointer"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_flag_set_above_store_before_arm_reload",
+  "description": "A flag set to 1 on the line after a store at the end of an arm, `*q = x; changed = 1; }`, set before the store instead, where the target ends the arm `sb; addiu $r, $zero, 1; b; lw`: the arm's branch slot holds a member loaded again. With the flag last IDO's assembler puts it in the slot and the load before it. No other draft of that project had the code. Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 385 -> 130.",
+  "families": [
+    "ido_flag_set_above_store_before_arm_reload"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>[^\\n;=]+ = [^\\n;=]+;)\\n(?P=l)(?P<f>@IDENT@) = (?P<n>1);\\n(?=[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "^s[bhw] [^\\n]*\\n(?:[.\\w]+:\\n)?addiu \\$\\w+, \\$zero, 0x1\\nb \\S+\\nlw "
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{f}"
+          }
+        }
+      ],
+      "replace": "{l}{f} = {n};\n{l}{s}\n"
+    }
+  ],
+  "children": {
+    "all": "ido_flag_set_above_store_before_arm_reload"
+  }
+}

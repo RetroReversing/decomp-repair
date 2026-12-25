@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_case_arm_nonzero_test_break_guard",
+  "description": "A `switch` arm that is all one test of a table element, `if (p->n[i] != 0) { BODY } break;`, written as a guard, `if (p->n[i] == 0) { break; } BODY break;`. The code is the same but for the registers: under IDO -O2 the guard gives the element's value and the value computed from it their registers before the switched member. Limited to an element read through the offset macro: on wider tests it changed nothing or was worse (26788 -> 27298). Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 130 -> 35.",
+  "families": [
+    "ido_case_arm_nonzero_test_break_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>\\(?M2C_FIELD\\([^\\n&|]*\\)\\[@IDENT@\\]\\)?) != 0\\) \\{\\n(?P<body>@BODY@)(?P=l)\\}\\n(?P=l)break;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch \\("
+          }
+        }
+      ],
+      "replace": "{l}if ({e} == 0) {\n{l}    break;\n{l}}\n{body}{l}break;"
+    }
+  ],
+  "children": {
+    "all": "ido_case_arm_nonzero_test_break_guard"
+  }
+}

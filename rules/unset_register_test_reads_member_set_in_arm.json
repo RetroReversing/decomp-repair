@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "unset_register_test_reads_member_set_in_arm",
+  "description": "m2c's `if (unset_a1 != 0) { M2C_FIELD(p, T, K) = v; }`: a member kept in a register across a `switch` and loaded again in every arm, whose joined value m2c lost. The target loads that member into the register the unset local is named after just before it tests it, then stores to the same member: the test reads the member, `if (M2C_FIELD(p, T, K) != 0)`. Case: an N64 menu cursor updater (352 instructions, ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul, exact under both), whose m2c draft goes 12561 -> 0 by library steps alone with this set of eight rules; this step alone 5511 -> 3305.",
+  "families": [
+    "unset_register_test_reads_member_set_in_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<u>unset_(?P<r>[a-z]\\w)) != 0\\) \\{\\n(?P<i>[ \\t]*)(?P<m>M2C_FIELD\\(@IDENT@, [\\w ]+\\*, (?P<k>\\w+)\\)) = (?P<v>\\w+);\\n",
+      "where": [
+        {
+          "asm_matches": "^lw \\${r}, {k}\\((?P<p>\\$\\w+)\\)\\n(?:[.\\w]+:\\n)?beqz \\${r}, .*\\n[^\\n]*\\nsw \\$\\w+, {k}\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{l}if ({m} != 0) {\n{i}{m} = {v};\n",
+      "drop_unused": [
+        "u"
+      ],
+      "must_vanish": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "unset_register_test_reads_member_set_in_arm"
+  }
+}
