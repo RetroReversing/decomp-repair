@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_scaled_halfword_index_member_arrays",
-  "description": "m2c's byte sums for a word picked by a halfword index of the same record, `t = M2C_FIELD(p, u16 *, H) * 4; a = *(p + (t + K)); b = *(p + (t + K2));`, written as elements of member arrays, `a = ((struct { u8 pad[K]; s32 e[1]; } *) p)->e[M2C_FIELD(p, u16 *, H)];` and the same for `b`, the shared product dropped. GCC adds the member's offset to the scaled index first and loads through both registers (`adds r2, r3, r0; ldr r5, [r1, r2]`); a byte sum adds the record's address before the load. The sum on a `void *` record also reads the wrong width, so the draft doesn't compile. Case: GBA screen drawers that pick the frame buffer and its row table by the current page (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks), the last step of a 146-instruction one's m2c draft.",
+  "description": "m2c's byte sums for a word picked by a halfword index of the same record, `t = M2C_FIELD(p, u16 *, H) * 4; a = *(p + (t + K)); b = *(p + (t + K2));`, written as elements of member arrays, `a = ((struct { u8 pad[K]; s32 e[1]; } *) p)->e[M2C_FIELD(p, u16 *, H)];` and the same for `b`, the shared product dropped. GCC adds the member's offset to the scaled index first and loads through both registers (`adds r2, r3, r0; ldr r5, [r1, r2]`); a byte sum adds the record's address before the load. The sum on a `void *` record also reads the wrong width, so the draft doesn't compile. Case: GBA screen drawers that pick the frame buffer and its row table by the current page (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks), the last step of a 146-instruction one's m2c draft. With one word m2c writes the product in place, `a = *(p + ((M2C_FIELD(p, u16 *, H) * 4) + K));`: the third site, from a 122-instruction message screen of the same game.",
   "families": [
     "thumb_scaled_halfword_index_member_arrays"
   ],
@@ -77,6 +77,23 @@
       "drop_unused": [
         "t"
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?:\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*\\([ \\t]*(?P<idx>M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*u16[ \\t]*\\*[ \\t]*,[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\))[ \\t]*\\*[ \\t]*4[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^ldrh (?P<r>r\\d+), \\[r\\d+(?:, #\\w+)?\\]$(?:[^\\n]|\\n(?!bl ))*?\\nlsls r\\d+, (?P=r), #(?:0x)?0?2$"
+        }
+      ],
+      "replace": "{lead}{a} = ((struct { u8 pad[{k}]; s32 e[1]; } *) {p})->e[{idx}];"
     }
   ],
   "children": {
