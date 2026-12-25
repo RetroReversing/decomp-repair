@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "element_pointer_table_base_local",
+  "description": "A record pointer initialised to a table's element, `Rec *p = &TAB[i];`, where the target builds the table's address (`lui; addiu %lo(TAB)`) before it scales the index and ours after: the table is a pointer local of its own, `Rec *tab = TAB; Rec *p = &tab[i];`. In one expression GCC expands the index first; the scheduler keeps that order between equals. SN GCC 2.8.1 (-G0 -mips3 -O2), a 101-instruction N64 sprite draw queue: 180 -> 0 (`TAB[i].f` at every read 820, `p = TAB; p += i;` 545).",
+  "families": ["element_pointer_table_base_local"],
+  "archs": ["mips"],
+  "order": 75,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<tab>D_\\w+|g[A-Z]\\w*)\\[(?P<i>@IDENT@)\\];",
+      "replace": "{lead}{type} *element_table = {tab};\n{lead}{type} *{p} = &element_table[{i}];",
+      "where": [
+        { "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({tab}\\)\\naddiu \\$\\w+, \\$\\w+, %lo\\({tab}\\)\\n(?!addu )" }
+      ]
+    }
+  ],
+  "children": { "all": "element_pointer_table_base_local" }
+}
