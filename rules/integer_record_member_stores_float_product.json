@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "integer_record_member_stores_float_product",
+  "description": "A record member declared as a word that the function fills with float arithmetic over float members, `dst->m[j][i] = a->f[i] * b->g[j].x + ..;` with `s32 m[3][3];` in the parameter's record (m2c types a float store it could not follow as `*(s32 *)`, and a typed record keeps the word), declared `f32`: the word member makes the compiler convert the sum (`trunc.w.s` before the `swc1`). Up to two such members of the one record in a child. Case: a 3x3 transform composition in an N64 racing game, KMC GCC 2.7.2 -O2, 425 -> 0 on the child of typed_record_loops.",
+  "families": [
+    "integer_record_member_stores_float_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<all>(?P<p>@IDENT@)->)(?=(?P<m>@IDENT@)[\\w\\[\\]]*[ \\t]*=[ \\t]*(?:\\((?:f32|float)\\)[ \\t]*\\(?[ \\t]*)?(?P<q>@IDENT@)->(?P<fm>@IDENT@)[\\w\\[\\]]*(?:\\.@IDENT@)?[ \\t]*[*+/-])",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:s32|u32|int|unsigned int)[ \\w\\[\\]]*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q",
+            "member": "fm",
+            "type": "(?:f32|float)[ \\w\\[\\]]*"
+          }
+        }
+      ],
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "(?P<sig>(?P<rec>@IDENT@)[ \\t]*\\*[ \\t]*@SAME:p@(?![\\w]))",
+      "replace": "{sig}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int|unsigned int)(?P<sp>[ \\t]+)@SAME:m@(?P<dims>[\\w\\[\\]]*)[ \\t]*;(?=[^{}]*\\}[ \\t]*@SAME:rec@[ \\t]*;)",
+      "replace": "{lead}f32{sp}{same:m}{dims};",
+      "required": true
+    },
+    {
+      "match": "(?<=(?P<p2>@SAME:p@)->)(?!@SAME:m@(?![\\w]))(?P<all2>(?P<m2>@IDENT@))(?=[\\w\\[\\]]*[ \\t]*=[ \\t]*(?:\\((?:f32|float)\\)[ \\t]*\\(?[ \\t]*)?(?P<q2>@IDENT@)->(?P<fm2>@IDENT@)[\\w\\[\\]]*(?:\\.@IDENT@)?[ \\t]*[*+/-])",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p2",
+            "member": "m2",
+            "type": "(?:s32|u32|int|unsigned int)[ \\w\\[\\]]*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q2",
+            "member": "fm2",
+            "type": "(?:f32|float)[ \\w\\[\\]]*"
+          }
+        }
+      ],
+      "replace": "{all2}",
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead2>[ \\t]*)(?:s32|u32|int|unsigned int)(?P<sp2>[ \\t]+)@SAME:m2@(?P<dims2>[\\w\\[\\]]*)[ \\t]*;(?=[^{}]*\\}[ \\t]*@SAME:rec@[ \\t]*;)",
+      "replace": "{lead2}f32{sp2}{same:m2}{dims2};"
+    }
+  ],
+  "children": {
+    "all": "integer_record_member_stores_float_product"
+  }
+}
