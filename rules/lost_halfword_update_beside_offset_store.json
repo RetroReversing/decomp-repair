@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "lost_halfword_update_beside_offset_store",
+  "description": "A halfword read-modify-write the draft lost: the target has `lhu $v0, 0x22($s1); addiu $v0, $v0, -0x11C6; sh $v0, 0x22($s1)` at an offset no statement of the function names. m2c drops the three instructions when the scheduler has interleaved them with a float statement. The site is a store through a pointer at a constant offset (`*(f32 *)((s8 *)p + 0x2C) = ..;` or `M2C_FIELD(p, f32 *, 0x2C) = ..;`) whose own store instruction stands within two instructions of the update and uses the same base register, which says which pointer local the register is; the update is written after it as `*(u16 *)((s8 *)p + 0x22) -= 0x11C6;` (`+=` for a positive step), offset and step from the target. Eight sites: two spellings, two signs, the update before or after the store. Case: a 97-instruction N64 function (KMC GCC 2.7.2 -O2 -g), 400 -> 100, then the library's guarded_constant_ternary 0.",
+  "families": [
+    "lost_halfword_update_beside_offset_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>\\*\\(\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\)(?P<p>@IDENT@) \\+ (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P<b>\\$\\w+)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?s\\w+ \\$\\w+, {off}\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}*(u16 *)((s8 *){p} + {asm:o}) -= {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>\\*\\(\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\)(?P<p>@IDENT@) \\+ (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^s\\w+ \\$\\w+, {off}\\((?P<b>\\$\\w+)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P=b)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}*(u16 *)((s8 *){p} + {asm:o}) -= {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>\\*\\(\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\)(?P<p>@IDENT@) \\+ (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P<b>\\$\\w+)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), (?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?s\\w+ \\$\\w+, {off}\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}*(u16 *)((s8 *){p} + {asm:o}) += {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>\\*\\(\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\)(?P<p>@IDENT@) \\+ (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^s\\w+ \\$\\w+, {off}\\((?P<b>\\$\\w+)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P=b)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), (?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}*(u16 *)((s8 *){p} + {asm:o}) += {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>M2C_FIELD\\((?P<p>@IDENT@), \\w+ \\*, (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P<b>\\$\\w+)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?s\\w+ \\$\\w+, {off}\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}M2C_FIELD({p}, u16 *, {asm:o}) -= {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>M2C_FIELD\\((?P<p>@IDENT@), \\w+ \\*, (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^s\\w+ \\$\\w+, {off}\\((?P<b>\\$\\w+)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P=b)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), -(?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}M2C_FIELD({p}, u16 *, {asm:o}) -= {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>M2C_FIELD\\((?P<p>@IDENT@), \\w+ \\*, (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P<b>\\$\\w+)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), (?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?s\\w+ \\$\\w+, {off}\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}M2C_FIELD({p}, u16 *, {asm:o}) += {asm:k};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>M2C_FIELD\\((?P<p>@IDENT@), \\w+ \\*, (?P<off>0x[0-9A-Fa-f]+)\\) = [^;\\n]+;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^s\\w+ \\$\\w+, {off}\\((?P<b>\\$\\w+)\\)\\n(?:(?!j|b).*\\n)?(?:(?!j|b).*\\n)?lhu (?P<r>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P=b)\\)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?addiu (?P=r), (?P=r), (?P<k>0x[0-9A-F]+)\\n(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?(?:(?!.*(?P=r)\\b)(?!j|b).*\\n)?sh (?P=r), (?P=o)\\((?P=b)\\)$",
+          "unnamed_in_body": "o"
+        }
+      ],
+      "replace": "{lead}{st}\n{lead}M2C_FIELD({p}, u16 *, {asm:o}) += {asm:k};\n"
+    }
+  ],
+  "children": {
+    "all": "lost_halfword_update_beside_offset_store"
+  }
+}
