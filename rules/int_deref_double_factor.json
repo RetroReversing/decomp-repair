@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "int_deref_double_factor",
+  "description": "A word read through an integer cast and multiplied by a double, `t = *(s32 *)(off + arg9) * w;` (`w` an `f64`), where the target loads doubles and converts no integer to a float anywhere: the read is of a table of doubles, `*(f64 *)(off + arg9) * w`. m2c types an address made of two integers as a word's, and the draft is then another program, with a `lw; mtc1; cvt.d.w` the target has not. Taken only when the target has no `cvt.d.w`, `cvt.s.w`, `cvt.d.l` or `cvt.s.l`. Case: a 939-instruction N64 collision between two bodies (sn-n64-281 -G0 -mips3 -O2 -mfp32), two table reads: 29002 -> 28132 from m2c's draft.",
+  "families": [
+    "int_deref_double_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "l.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<addr>@PARENS@)(?P<mul>[ \\t]*\\*[ \\t]*)(?P<t>@IDENT@)(?=[ \\t]*[;)+-])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^cvt\\.[sd]\\.[wl]\\b)[\\s\\S]*?^ldc1 "
+        }
+      ],
+      "replace": "*(f64 *){addr}{mul}{t}"
+    },
+    {
+      "match": "(?<![\\w.>\\])*/%-])(?P<t>@IDENT@)(?P<mul>[ \\t]*\\*[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<addr>@PARENS@)(?=[ \\t]*[;)+-])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^cvt\\.[sd]\\.[wl]\\b)[\\s\\S]*?^ldc1 "
+        }
+      ],
+      "replace": "{t}{mul}*(f64 *){addr}"
+    }
+  ],
+  "children": {
+    "all": "int_deref_double_factor"
+  }
+}
