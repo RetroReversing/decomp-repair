@@ -29,7 +29,7 @@ use std::collections::HashSet;
 
 use super::csource::find;
 use super::declaration_front::declaration_block_of;
-use super::ido_sp_frame_gaps::{frame_line, frameless};
+use super::ido_sp_frame_gaps::{frame_line, frameless, uncommented};
 use super::integer_repair_support::view;
 use super::{cs, RustRepairMeta};
 
@@ -97,30 +97,6 @@ fn scalar_type_size(ty: &str) -> Option<usize> {
         | ["unsigned", "long", "long", "int"] => Some(8),
         _ => None,
     }
-}
-
-/// A line without its comments (`u16 sp154;   /* compiler-managed */`, as m2c's own drafts write a local): what the
-/// declaration says. A comment that does not end on the line is left, so the line reads as no declaration.
-fn uncommented(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    loop {
-        match (rest.find("/*"), rest.find("//")) {
-            (Some(a), b) if b.is_none_or(|b| a < b) => {
-                let Some(close) = rest[a + 2..].find("*/") else { break };
-                out.push_str(&rest[..a]);
-                rest = &rest[a + 2 + close + 2..];
-            }
-            (_, Some(b)) => {
-                out.push_str(&rest[..b]);
-                rest = &rest[rest.trim_end_matches(['\n', '\r']).len()..];
-                break;
-            }
-            _ => break,
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// Parse a single plain uninitialized local declaration line (`TYPE name;` or `TYPE name[N];`). The line is kept as
@@ -525,8 +501,6 @@ u16 calc_bounds(f32 arg0, f32 arg1, void *arg2)
         assert!(!res.is_empty(), "no child for a commented declaration");
         let first: String = res[0].1.iter().collect();
         assert!(first.contains(want), "{first}");
-        assert_eq!(uncommented("    u16 a; /* x */ // y\n"), "    u16 a;  \n");
-        assert_eq!(uncommented("    u16 a; /* open\n"), "    u16 a; /* open\n");
     }
 
     #[test]
