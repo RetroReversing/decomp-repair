@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "callback_table_local_inlined",
-  "description": "m2c's callback local, `fn = T[i]; if (fn != NULL) { fn(a); }` (`fn` read from a table through a cast, one local for every place or one each, called plainly or through a cast), written as the source had it: the table read in the test and again in the call, `if ((T[i]) != 0) { ((s32 (*)()) (T[i]))(a); }`, at every place at once, with the local's declaration dropped. Same calls for integer and pointer arguments (the cast is unprototyped). IDO -O2 joins the two reads itself and then keeps the pointer and the scaled index in other registers ($v1 and $a0 for $v0 and $v1), and the local's own frame word goes: places taken one at a time leave register or stack rows. Case: newtetris/func_800AA14C, 164 instructions, an asset loader with load and ready callbacks per type (IDO 5.3 -O2 -mips2 -G 0): 90 -> 0, from the searched best after independent_statement_swap (440 -> 120) and void_callee_nonvoid_return (90).",
+  "description": "m2c's callback local, `fn = T[i]; if (fn != NULL) { fn(a); }` (`fn` read from a table through a cast, one local for every place or one each, called plainly or through a cast), written as the source had it: the table read in the test and again in the call, `if ((T[i]) != 0) { ((s32 (*)()) (T[i]))(a); }`, at every place at once, with the local's declaration dropped. Same calls for integer and pointer arguments (the cast is unprototyped). IDO -O2 joins the two reads itself and then keeps the pointer and the scaled index in other registers ($v1 and $a0 for $v0 and $v1), and the local's own frame word goes: places taken one at a time leave register or stack rows. Case: newtetris/func_800AA14C, 164 instructions, an asset loader with load and ready callbacks per type (IDO 5.3 -O2 -mips2 -G 0): 90 -> 0, from the searched best after independent_statement_swap (440 -> 120) and void_callee_nonvoid_return (90). The pointer may also be a record's field, `fn = M2C_FIELD(p, void (**)(s32), K);`, with one more field read into a temporary between it and the test: with m2c's numbered counters merged (m2c_suffixed_webs_one_local) a 237-instruction N64 model drawer's frame shrinks, 32 -> 18 (each alone scores nothing), then ido_spill_home_order 0.",
   "families": [
     "callback_table_local_inlined"
   ],
@@ -18,12 +18,24 @@
   ],
   "sites": [
     {
-      "match": "^[ \\t]*[A-Za-z_]\\w* \\(\\*(?P<fn>@IDENT@)\\)\\([^;{}()\\n]*\\);\\n(?=[\\s\\S]*^[ \\t]*(?P=fn) = (?:\\*|@IDENT@\\[)[^;{}\\n]+;\\n[ \\t]*if \\((?P=fn) != NULL\\) \\{\\n[^;{}\\n]*\\b(?P=fn)\\b[^;{}\\n]*;\\n[ \\t]*\\})",
+      "match": "^[ \\t]*[A-Za-z_]\\w* \\(\\*(?P<fn>@IDENT@)\\)\\([^;{}()\\n]*\\);\\n(?=[\\s\\S]*^[ \\t]*(?P=fn) = (?:(?:\\*|@IDENT@\\[)[^;{}\\n]+|M2C_FIELD\\(@IDENT@, @IDENT@ \\(\\*\\*\\)\\((?![^()\\n]*f(?:32|64))[^;{}()\\n]*\\), \\w+\\));\\n(?:[ \\t]*temp_\\w+ = M2C_FIELD\\(@IDENT@, [^;{}()\\n]+, \\w+\\);\\n)?[ \\t]*if \\((?P=fn) != NULL\\) \\{\\n[^;{}\\n]*\\b(?P=fn)\\b[^;{}\\n]*;\\n[ \\t]*\\})",
       "replace": ""
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@) = (?P<e>(?:\\*|@IDENT@\\[)[^;{}\\n]+);\\n[ \\t]*if \\((?P=fn) != NULL\\) \\{\\n(?P<in>[ \\t]*)(?:(?P=fn)|\\(\\([^;{}\\n]*\\) ?(?P=fn)\\))\\((?P<a>[^;{}\\n]*)\\);\\n[ \\t]*\\}",
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@) = (?P<e>(?:(?:\\*|@IDENT@\\[)[^;{}\\n]+|M2C_FIELD\\(@IDENT@, @IDENT@ \\(\\*\\*\\)\\((?![^()\\n]*f(?:32|64))[^;{}()\\n]*\\), \\w+\\)));\\n[ \\t]*if \\((?P=fn) != NULL\\) \\{\\n(?P<in>[ \\t]*)(?:(?P=fn)|\\(\\([^;{}\\n]*\\) ?(?P=fn)\\))\\((?P<a>[^;{}\\n]*)\\);\\n[ \\t]*\\}",
       "replace": "{lead}if (({e}) != 0) {\n{in}((s32 (*)()) ({e}))({a});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@) = (?P<e>(?:(?:\\*|@IDENT@\\[)[^;{}\\n]+|M2C_FIELD\\(@IDENT@, @IDENT@ \\(\\*\\*\\)\\((?![^()\\n]*f(?:32|64))[^;{}()\\n]*\\), \\w+\\)));\\n(?P<mid>[ \\t]*(?P<w>temp_\\w+) = M2C_FIELD\\(@IDENT@, [^;{}()\\n]+, \\w+\\);\\n)[ \\t]*if \\((?P=fn) != NULL\\) \\{\\n(?P<in>[ \\t]*)(?:(?P=fn)|\\(\\([^;{}\\n]*\\) ?(?P=fn)\\))\\((?P<a>[^;{}\\n]*)\\);\\n[ \\t]*\\}",
+      "replace": "{mid}{lead}if (({e}) != 0) {\n{in}((s32 (*)()) ({e}))({a});\n{lead}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{w}"
+          }
+        }
+      ]
     }
   ],
   "children": {

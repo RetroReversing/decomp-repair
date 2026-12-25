@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_field_pointer_scaled_index_subscript",
+  "description": "m2c's scaled index added to a typed pointer read from a field, `t = i * 2; .. *(M2C_FIELD(p, u16 **, K) + t)`: C scales the sum again by the element, so the draft reads every second entry (`sll 2` where the target has `sll 1`). The product is already in bytes, so the read is the element, `M2C_FIELD(p, u16 **, K)[i]`, and the temporary goes. Two-byte elements with `* 2`, four-byte ones with `* 4`, every read at once. shifted_index_plus_field_pointer_word has the untyped base with a shift. Case: a 237-instruction N64 entity model drawer that rotates a matrix by a direction, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 3410 -> 2516.",
+  "families": [
+    "m2c_field_pointer_scaled_index_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(M2C_FIELD\\((?P<p>@IDENT@), (?P<e>[su]16) \\*\\*, (?P<k>\\w+)\\) \\+ (?P<t>temp_\\w+)\\)",
+      "nearest": "^[ \\t]*{t} = (?P<i>[A-Za-z_]\\w*) \\* 2;",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "M2C_FIELD({p}, {e} **, {k})[{i}]"
+    },
+    {
+      "match": "\\*\\(M2C_FIELD\\((?P<p>@IDENT@), (?P<e>(?:[su]32|f32)) \\*\\*, (?P<k>\\w+)\\) \\+ (?P<t>temp_\\w+)\\)",
+      "nearest": "^[ \\t]*{t} = (?P<i>[A-Za-z_]\\w*) \\* 4;",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "M2C_FIELD({p}, {e} **, {k})[{i}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = [A-Za-z_]\\w* \\* [24];\\n(?=[\\s\\S]*\\bM2C_FIELD\\(@IDENT@, (?:[su]16|[su]32|f32) \\*\\*, \\w+\\) \\+ (?P=t)\\))",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_field_pointer_scaled_index_subscript"
+  }
+}

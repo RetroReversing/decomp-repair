@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_clamped_call_result_ternary",
+  "description": "A call's float result clamped against a constant by the MAX or MIN macro, which writes the call twice, as m2c drafts it: `t = E; .. if (f(t) < K) { v = K; } else { v = f(t); }`, written `v = (f(E) < K) ? K : f(E);`. The named argument takes a frame home (IDO keeps its own copy at the frame's bottom), and the `if` places the constant's `lui` after the reloads. m2c's unread spill stores `spXX = temp_fN;` round the calls go in the same child: the compiler writes those itself. branch_choice_ternary writes the choice alone. E may hold no call. Case: a 237-instruction N64 entity model drawer that rotates a matrix by a direction, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 1399 -> 1111.",
+  "families": [
+    "m2c_clamped_call_result_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1fl",
+        "bc1tl",
+        "bc1f",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<f>@IDENT@)\\((?P<t>temp_f\\w+)\\) (?P<op><|>) (?P<k>-?\\d+\\.\\d+f)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P=k);\\n[ \\t]*\\} else \\{\\n(?:[ \\t]*(?P<w>sp\\w+) = @IDENT@;\\n)?[ \\t]*(?P=v) = (?P=f)\\((?P=t)\\);\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?P=w)\\b(?! = ))",
+      "nearest": "^[ \\t]*{t} = (?P<e>(?:(?!\\w\\()[^;{}=])+);",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{v} = ({f}({e}) {op} {k}) ? {k} : {f}({e});\n"
+    },
+    {
+      "match": "^[ \\t]*@SAME:t@ = [^;{}=]+;\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<u>sp\\w+) = @SAME:t@;\\n",
+      "must_vanish": [
+        "u"
+      ],
+      "drop_unused": [
+        "u"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<z>sp\\w+) = (?:temp|var)_f\\w+;\\n",
+      "must_vanish": [
+        "z"
+      ],
+      "drop_unused": [
+        "z"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_clamped_call_result_ternary"
+  }
+}

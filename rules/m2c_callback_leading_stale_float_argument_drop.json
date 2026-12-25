@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_callback_leading_stale_float_argument_drop",
+  "description": "m2c's callback read from a field and called with a float parameter in front, `temp_v0 = M2C_FIELD(p, M2C_UNK (**)(f32, s32), K); .. temp_v0(arg3, x);`, when the target sets nothing in `$f12` before the call: the float is only live in a scratch register (`mtc1 $a3, $f14`), and written as an argument it moves the word to `$a1` and costs a `mov.s`. The float goes from the call, the cast and the local's declaration together. Only for the function's first `$v0` temporary called before any other call. leading_stale_f12_argument_drop has the named callee. Case: a 237-instruction N64 entity model drawer that rotates a matrix by a direction, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 1713 -> 1399.",
+  "families": [
+    "m2c_callback_leading_stale_float_argument_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>\\b(?P<v>temp_v0) = M2C_FIELD\\(@IDENT@, (?P<r>@IDENT@) \\(\\*\\*\\)\\()f32, (?P<b>(?P<x>(?:[su]32|void \\*|M2C_UNK))\\), \\w+\\);)",
+      "where": [
+        {
+          "asm_matches": "^glabel [^\\n]*\\n(?:(?!jal)(?! \\$fa0,)[^;])*?\\njalr \\$v0$"
+        }
+      ],
+      "replace": "{a}{b}"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*(?P<r>@IDENT@) \\(\\*@SAME:v@\\)\\()f32, ",
+      "replace": "{a}"
+    },
+    {
+      "match": "(?P<a>^[ \\t]*@SAME:v@\\()arg\\d+, ",
+      "replace": "{a}"
+    }
+  ],
+  "children": {
+    "all": "m2c_callback_leading_stale_float_argument_drop"
+  }
+}

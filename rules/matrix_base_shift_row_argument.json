@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "matrix_base_shift_row_argument",
-  "description": "A 4x4 float matrix picked out of a global table by a shifted index, `G + (i << 6)`, written as a row of an array of matrices, `((f32 (*)[16]) G)[i]`. Same address. IDO orders the `addu` of a decayed array element base first (`addu $a1, $base, $index`), and a raw sum (or `&T[i]`) index first; the operands' order also decides which temporary is freed first, so the registers after it follow.",
+  "description": "A 4x4 float matrix picked out of a global table by a shifted index, `G + (i << 6)`, written as a row of an array of matrices, `((f32 (*)[16]) G)[i]`. Same address. IDO orders the `addu` of a decayed array element base first (`addu $a1, $base, $index`), and a raw sum (or `&T[i]`) index first; the operands' order also decides which temporary is freed first, so the registers after it follow. The index may hold parentheses, m2c's `G + (M2C_FIELD(p, u16 **, 4)[i] << 6)`: a 237-instruction N64 model drawer (ido-5.3 -O2 -mips2 -G 0), 193 -> 34.",
   "families": [
     "matrix_base_shift_row_argument"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "(?P<open>[,(][ \\t]*)(?P<g>@IDENT@) \\+ \\((?P<i>[^;{}()\\n]+) << 6\\)(?=[ \\t]*[,)])",
+      "match": "(?P<open>[,(][ \\t]*)(?P<g>@IDENT@) \\+ \\((?P<i>(?:[^;{}()\\n]|@PARENS@)+?) << 6\\)(?=[ \\t]*[,)])",
       "where": [
         {
           "declared_as": {
