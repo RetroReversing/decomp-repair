@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "thumb_call_coordinates_in_shared_locals",
+  "description": "A call's last two arguments, each a member plus a constant (`mark(a, g->x + 0x10, g->y + 0x32);`), computed in the two locals another arm of the function already uses for its own coordinates (`x = g->x + 0x10; y = g->y + 0x32; mark(a, x, y);`). Those locals then live in r1 and r2 everywhere, so the other arm's call, which takes them as its first two arguments, copies them down (`adds r0, r1, #0; ..; adds r1, r2, #0`), and the member is loaded in r3 first; with the sums in the call the locals take r0 and r1 straight away. A register choice no spelling of the other arm changes. A GBA menu cursor drawer, 136 instructions, wrong the same way under GCC 2.96 and a scratch GCC 3.0 without it (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 3885 -> 755 alone, then 0 with thumb_result_low_half_mask_after_high_store.",
+  "families": [
+    "thumb_call_coordinates_in_shared_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?P<whole>\\b(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*,[ \\t]*(?P<y>@IDENT@)[ \\t]*,[^;{}]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^adds r0, r1, #(?:0|0x0)\\b[\\s\\S]{0,80}?^adds r1, r2, #(?:0|0x0)\\b"
+        }
+      ],
+      "replace": "{whole}"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*)(?P<e1>@IDENT@->@IDENT@)[ \\t]*(?P<o1>[+-])[ \\t]*(?P<c1>0x[0-9A-Fa-f]+|\\d+)[ \\t]*,[ \\t]*(?P<e2>@IDENT@->@IDENT@)[ \\t]*(?P<o2>[+-])[ \\t]*(?P<c2>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;(?=(?P<rest>(?:(?!\\bbreak\\b)[\\s\\S])*?)\\bbreak[ \\t]*;)(?=[\\s\\S]*?\\b(?P<lx>@SAME:x@)\\b)(?=[\\s\\S]*?\\b(?P<ly>@SAME:y@)\\b)",
+      "replace": "{lead}{same:x} = {e1} {o1} {c1};\n{lead}{same:y} = {e2} {o2} {c2};\n{lead}{call}{same:x}, {same:y});",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{lx}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{ly}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_call_coordinates_in_shared_locals",
+    "require_all_sites": true
+  }
+}
