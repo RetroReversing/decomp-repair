@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_spill_slot_counter_unnamed_home",
+  "description": "m2c's name for a loop counter that IDO -O2 keeps in a register and saves in a slot of its own below the frame's lowest array: `s32 spA0[16]; .. s32 sp94; .. for (sp94 = 0; ..)`. The slot is ugen's, not the local's home: the counter's home is a word among the other locals above the array. Renamed (`counter_94`), so that ido_sp_declaration_order fills a hole between two `spXX` homes with it instead of putting it below the array. The score stays until that step. Run ido_sp_declaration_order before and after it. Case: a 748-instruction N64 test of a sphere against one model part (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 47390 -> 0 by library steps and named edits by hand; this step 34 -> 34, the next ido_sp_declaration_order 0.",
+  "families": [
+    "m2c_spill_slot_counter_unnamed_home"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 158,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*[su]32 sp(?P<hi>[0-9A-F]+)\\[\\w+\\];\\n[^{}()=]*?)(?P<l>[ \\t]*)s32 (?P<v>sp(?P<lo>[0-9A-F]+));\\n(?=[\\s\\S]*^[ \\t]*for \\((?P=v) = )(?![\\s\\S]*&(?P=v)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(hi) > hex(lo)"
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{lo}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{a}{l}s32 counter_{lo};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "counter_{lo}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_spill_slot_counter_unnamed_home"
+  }
+}

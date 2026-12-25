@@ -27,16 +27,22 @@
         },
         {
           "asm_matches": "%lo\\({g}\\)"
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{v} = (?!{g}(?: - 1)?;)"
+          }
         }
       ],
-      "replace": "{l}{g}++;\n{l}if ({g} {c}) {\n{f}{l}    {g}--;\n{l}}\n",
-      "substitute": [
-        {
-          "region": "after",
-          "match": "\\b{v}\\b",
-          "replace": "{g}"
-        }
-      ]
+      "replace": "{l}{g}++;\n{l}if ({g} {c}) {\n{f}{l}    {g}--;\n{l}}\n"
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = @SAME:g@;\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<!s32 )(?<![\\w.>&])@SAME:v@\\b(?! = )",
+      "replace": "{same:g}"
     }
   ],
   "children": {

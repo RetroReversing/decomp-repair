@@ -12,7 +12,6 @@
   "sites": [
     {
       "match": "^(?P<l>[ \\t]*)(?P<n>\\w+) = (?P<e>[^;\\n]+);\\n(?P=l)(?P<j>\\w+) = 0;\\n(?P=l)if \\((?P=n) > 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>temp_\\w+) = (?P=j) \\+ 1;\\n[ \\t]*\\(&\\(&(?P<a>sp[0-9A-F]+)\\[0\\]\\)\\[(?P=j)\\]\\)\\[(?P<f>[^;\\n]+)\\] = (?P=j) \\+ (?P<b>[^;\\n]+);\\n[ \\t]*(?P=j) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?P=n)\\);\\n(?P=l)\\}\\n",
-      "required": true,
       "must_vanish": [
         "t"
       ],
@@ -21,6 +20,21 @@
       ],
       "declare": "s32 {a}_base, {a}_first;",
       "replace": "{l}{a}_base = {b};\n{l}{n} = {e};\n{l}{a}_first = {f};\n{l}for ({j} = 0; {j} < {n}; {j}++) {a}[{j} + {a}_first] = {j} + {a}_base;\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>\\w+) = (?P<e>[^;\\n]+);\\n(?P=l)if \\((?P=n) > 0\\) \\{\\n[ \\t]*(?P<v>var_\\w+) = &(?P<a>sp[0-9A-F]+)\\[0\\];\\n[ \\t]*(?P<b>var_\\w+) = (?P<x>[^;\\n]+);\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>temp_\\w+) = &(?P=v)\\[(?P<f>[^;\\n]+)\\];\\n[ \\t]*(?P=v) \\+= [14];\\n[ \\t]*\\*(?P=t) = (?P=b);\\n[ \\t]*(?P=b) \\+= 1;\\n[ \\t]*\\} while \\(\\(u32\\) (?P=v) < \\(u32\\) &\\(&(?P=a)\\[0\\]\\)\\[(?P=n)\\]\\);\\n(?P=l)\\}\\n",
+      "must_vanish": [
+        "t",
+        "b",
+        "v"
+      ],
+      "drop_unused": [
+        "t",
+        "b",
+        "v"
+      ],
+      "declare": "s32 {a}_base, {a}_first, {a}_j;",
+      "replace": "{l}{a}_base = {x};\n{l}{n} = {e};\n{l}{a}_first = {f};\n{l}for ({a}_j = 0; {a}_j < {n}; {a}_j++) {a}[{a}_j + {a}_first] = {a}_j + {a}_base;\n"
     }
   ],
   "children": {

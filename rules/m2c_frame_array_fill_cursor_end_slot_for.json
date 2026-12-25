@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_array_fill_cursor_end_slot_for",
+  "description": "m2c's fill of a frame array with one value by a cursor stepped before the store, up to the address of the next frame slot, its start further up: `v = &spA0[0]; S; do { v += 4; M2C_FIELD(v, s32 *, -4) = -1; } while ((u32) v < (u32) &spE0);` with `s32 spA0[16];`, written on a counter: `for (i = 0; i < 16; i++) spA0[i] = -1;`, the slot that only marked the end gone. The counter is the one of the `for` right below when there is one (sharing it is what keeps this loop from being unrolled, and leaves the dead `move $v1, $zero` of the second loop's start), else a new local. IDO -O2 turns the counter into the cursor and the end address by itself; a cursor in the source keeps the array's address in a saved register. Case: a 748-instruction N64 test of a sphere against one model part (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 47390 -> 0 by library steps and named edits by hand; this step 8074 -> 7401.",
+  "families": [
+    "m2c_frame_array_fill_cursor_end_slot_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>var_\\w+) = &(?P<a>sp[0-9A-F]+)\\[0\\];\\n(?P<s>[^{}]*?)(?P<l>[ \\t]*)do \\{\\n[ \\t]*(?P=v) \\+= [14];\\n[ \\t]*M2C_FIELD\\((?P=v), [su]32 \\*, -4\\) = (?P<e>-?\\w+);\\n[ \\t]*\\} while \\(\\(u32\\) (?P=v) < \\(u32\\) &(?P<z>sp[0-9A-F]+)\\);\\n(?=[ \\t]*for \\((?P<i>\\w+) = 0; )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[su]32 \\[(?P<n>\\w+)\\]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s32"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v",
+        "z"
+      ],
+      "replace": "{s}{l}for ({i} = 0; {i} < {type_of:n}; {i}++) {a}[{i}] = {e};\n"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>var_\\w+) = &(?P<a>sp[0-9A-F]+)\\[0\\];\\n(?P<s>[^{}]*?)(?P<l>[ \\t]*)do \\{\\n[ \\t]*(?P=v) \\+= [14];\\n[ \\t]*M2C_FIELD\\((?P=v), [su]32 \\*, -4\\) = (?P<e>-?\\w+);\\n[ \\t]*\\} while \\(\\(u32\\) (?P=v) < \\(u32\\) &(?P<z>sp[0-9A-F]+)\\);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[su]32 \\[(?P<n>\\w+)\\]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v",
+        "z"
+      ],
+      "declare": "s32 {a}_i;",
+      "replace": "{s}{l}for ({a}_i = 0; {a}_i < {type_of:n}; {a}_i++) {a}[{a}_i] = {e};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_array_fill_cursor_end_slot_for"
+  }
+}
