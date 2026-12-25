@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "stack_record_used_through_pointer_local",
+  "description": "A stack record whose address the function hands to calls, `Fs o; ctor(&o); o.vt = D; n = o.n; close(&o);`, used through a pointer local set once: `Fs *__p_o = &o; ctor(__p_o); __p_o->vt = D; n = __p_o->n; close(__p_o);`. Written with `&o` at every use GCC rebuilds the address from the stack pointer each time (`addiu $a0, $sp, K`); the pointer local is kept in a saved register (`addiu $s0, $sp, K` once, then `move $a0, $s0` and `K($s0)`). Only when the target sets a saved register to an address in the frame. Every `&o` and `o.member` of the function is rewritten. Case: an N64 function, SN64 GCC 2.8.1 -O2: 4234 -> 530.",
+  "families": [
+    "stack_record_used_through_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:struct[ \\t]+)?@IDENT@)[ \\t]+(?P<o>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$s[0-8], \\$sp, \\w+$"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b__p_{o}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "ty",
+            "from": [
+              "o"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "&[ \\t]*{o}\\b(?![ \\t]*(?:\\.|->|\\[))",
+          "replace": "__p_{o}"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){o}[ \\t]*\\.(?=[ \\t]*[A-Za-z_])",
+          "replace": "__p_{o}->"
+        }
+      ],
+      "replace": "{lead}{ty} {o};\n{lead}{ty} *__p_{o} = &{o};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "stack_record_used_through_pointer_local",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
