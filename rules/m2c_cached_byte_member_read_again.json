@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "m2c_cached_byte_member_read_again",
+  "description": "m2c's local that holds a byte member (`state = p->m28E;` at the head of a routine and again at the end of each block that stores it, every test reading `state`) written as reads of the member itself. Under a C++ front end (ido-7.1-ncc) uopt's partial redundancy reloads it at the end of each block in the order the members are first read, which no local gives. Every assignment of the local must be that read (or a store chained to it), or there is no child.",
+  "families": [
+    "m2c_cached_byte_member_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>M2C_FIELD\\(@IDENT@, u8 \\*, 0x[0-9A-F]+\\)|\\(\\(\\([A-Za-z_]\\w* \\*\\) \\w+\\)->\\w+\\));\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&{v}\\b"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*{v} = (?P<call>@IDENT@\\([0-9A-Fa-fx, ]*\\));\\n(?P<head>[ \\t]*if \\([^;{}\\n]*?, ){v}(?P<tail>, [^;{}\\n]*\\{)",
+          "replace": "{head}{call}{tail}",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){v} = (?={e} = )",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "^[ \\t]*(?:do \\{ {v} = {e}; \\} while \\(0\\);|(?:(?:s|u)(?:8|16|32) {v}|{v} = {e});)\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){v}\\b(?!\\s*=(?!=))",
+          "replace": "{e}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_cached_byte_member_read_again"
+  }
+}
