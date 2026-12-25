@@ -29,7 +29,7 @@
     },
     {
       "in": "declarations",
-      "match": "(?P<cpp>\\bvirtual\\b|\\bextern \"[^\"\\n]*\")",
+      "match": "(?P<cpp>\\bvirtual\\b|\\bextern[ \\t]{4,})",
       "present": true,
       "required": true,
       "replace": "{cpp}"
