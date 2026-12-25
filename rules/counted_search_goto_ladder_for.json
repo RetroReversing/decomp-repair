@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "counted_search_goto_ladder_for",
+  "description": "A counted search written with gotos and its count in a temporary, `n = COUNT; j = 0; if (n <= 0) { goto miss; } r = START; top: if (A) { goto miss; } if (B) { goto found; } j++; r++; if (j < n) { goto top; } found:`, followed by the test that sends a search that ran out to the miss (`if (j >= COUNT) { miss: ...`, or m2c's `if (j < COUNT) { goto hit; } miss:`), as `for (j = 0, r = START; j < COUNT; j++, r++) { if (A) { goto miss; } if (B) { break; } }`: the bound is the count's expression, read each turn, the temporary goes, and so does the entry guard, which the test after the loop already answers (an empty table leaves `j` at 0, not below the count). The second site is the same without a cursor stepped beside the counter. The Rust family `counted_search_break_for` takes a literal bound only. Case: an N64 text measuring routine's search of its glyph ranges, 97 instructions (KMC GCC 2.7.2 -O2): 1140 with the gotos, 330 with this edit alone; with the count kept in its temporary 635, with the guard kept 1435 (the target's copy of the bound is the loop optimiser's own).",
+  "families": [
+    "counted_search_goto_ladder_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<count>[^;{}=]+?)\\s*;\\s*(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*<=\\s*0\\s*\\)\\s*\\{\\s*goto\\s*(?P<miss>@IDENT@)\\s*;\\s*\\}\\s*(?P<r>@IDENT@)\\s*=\\s*(?P<start>[^;{}=]+?)\\s*;\\s*(?P<top>@IDENT@)\\s*:\\s*if\\s*\\(\\s*(?P<a>[^;{}]+?)\\s*\\)\\s*\\{\\s*goto\\s*(?P=miss)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P<b>[^;{}]+?)\\s*\\)\\s*\\{\\s*goto\\s*(?P<found>@IDENT@)\\s*;\\s*\\}\\s*(?:(?P=j)\\s*\\+\\+|\\+\\+\\s*(?P=j)|(?P=j)\\s*\\+=\\s*1|(?P=j)\\s*=\\s*(?P=j)\\s*\\+\\s*1)\\s*;\\s*(?:(?P=r)\\s*\\+\\+|\\+\\+\\s*(?P=r)|(?P=r)\\s*\\+=\\s*1|(?P=r)\\s*=\\s*(?P=r)\\s*\\+\\s*1)\\s*;\\s*if\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s*(?P=top)\\s*;\\s*\\}\\s*(?P=found)\\s*:(?P<gap>\\s*)(?=if\\s*\\(\\s*(?P=j)\\s*>=\\s*(?P=count)\\s*\\)\\s*\\{\\s*(?P=miss)\\s*:|if\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=count)\\s*\\)\\s*\\{\\s*goto\\s*@IDENT@\\s*;\\s*\\}\\s*(?P=miss)\\s*:)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "top",
+            "from": [
+              "miss",
+              "found"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "found",
+            "from": [
+              "miss"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "count",
+            "word": "{j}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ],
+      "replace": "{lead}for ({j} = 0, {r} = {start}; {j} < {count}; {j}++, {r}++) {\n{lead}    if ({a}) {\n{lead}        goto {miss};\n{lead}    }\n{lead}    if ({b}) {\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<count>[^;{}=]+?)\\s*;\\s*(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*<=\\s*0\\s*\\)\\s*\\{\\s*goto\\s*(?P<miss>@IDENT@)\\s*;\\s*\\}\\s*(?P<top>@IDENT@)\\s*:\\s*if\\s*\\(\\s*(?P<a>[^;{}]+?)\\s*\\)\\s*\\{\\s*goto\\s*(?P=miss)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P<b>[^;{}]+?)\\s*\\)\\s*\\{\\s*goto\\s*(?P<found>@IDENT@)\\s*;\\s*\\}\\s*(?:(?P=j)\\s*\\+\\+|\\+\\+\\s*(?P=j)|(?P=j)\\s*\\+=\\s*1|(?P=j)\\s*=\\s*(?P=j)\\s*\\+\\s*1)\\s*;\\s*if\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=n)\\s*\\)\\s*\\{\\s*goto\\s*(?P=top)\\s*;\\s*\\}\\s*(?P=found)\\s*:(?P<gap>\\s*)(?=if\\s*\\(\\s*(?P=j)\\s*>=\\s*(?P=count)\\s*\\)\\s*\\{\\s*(?P=miss)\\s*:|if\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=count)\\s*\\)\\s*\\{\\s*goto\\s*@IDENT@\\s*;\\s*\\}\\s*(?P=miss)\\s*:)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "top",
+            "from": [
+              "miss",
+              "found"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "found",
+            "from": [
+              "miss"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "count",
+            "word": "{j}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ],
+      "replace": "{lead}for ({j} = 0; {j} < {count}; {j}++) {\n{lead}    if ({a}) {\n{lead}        goto {miss};\n{lead}    }\n{lead}    if ({b}) {\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "counted_search_goto_ladder_for"
+  }
+}
