@@ -158,6 +158,12 @@ impl<'a> Maker<'a> {
         self.cx.unit.size(t).unwrap_or(0)
     }
 
+    /// Whether two accesses can't be elements of one array: a pointer, a float or another size.
+    fn unlike(&self, a: &Option<Ty>, b: &Option<Ty>) -> bool {
+        let (Some(a), Some(b)) = (a, b) else { return false };
+        (a.ptr > 0) != (b.ptr > 0) || a.is_float() != b.is_float() || self.size(a) != self.size(b)
+    }
+
     /// The type that most accesses of one place use.
     fn scalar(&self, v: &[&Acc]) -> Option<Ty> {
         let mut n: Vec<(usize, Ty)> = vec![];
@@ -247,10 +253,19 @@ impl<'a> Maker<'a> {
             } else {
                 let same: Vec<&Acc> = accs[k..].iter().filter(|b| b.low == a.low && b.k.is_empty()).collect();
                 let t = self.scalar(&same);
+                // only its address is used, for a call: bytes up to the next member
+                let to = || accs[k..].iter().filter(|b| b.low > a.low).map(|b| b.low).min().or(extent).filter(|n| a.low > 0 && a.low % 4 == 0 && n - a.low >= 4);
+                let t = t.or_else(|| Some(Ty { dims: vec![to()? - a.low], ..Ty::of("u8") }));
                 let Some(t) = t else {
-                    k += 1; // only its address is used: no member of its own
+                    k += 1;
                     continue;
                 };
+                if !t.dims.is_empty() {
+                    at = a.low + t.dims[0];
+                    members.push(Member { name: format!("unk{:X}", a.low), ty: t, at: a.low });
+                    k += 1;
+                    continue;
+                }
                 let z = self.size(&t);
                 if z == 0 || a.low % z.min(4) != 0 {
                     k += 1;
@@ -437,6 +452,21 @@ impl<'a> Maker<'a> {
                     accs.push(Self::acc(a, *off));
                 }
             }
+            // `for (i = 1..) D_B[i - 1]` with D_B four bytes into the record reaches back over what is before D_B: the
+            // array starts at its own symbol when something of another kind is stored there
+            if s > 0 {
+                let mut x = 0;
+                for (n, off) in &group {
+                    for _ in &by[&format!("&{n}")] {
+                        let a = &accs[x];
+                        let inner = a.k.iter().any(|k| k.0 != s);
+                        if inner && a.low < *off && accs.iter().any(|b| !b.k.iter().any(|k| k.0 != s) && (a.low..*off).contains(&b.low) && self.unlike(&a.ty, &b.ty)) {
+                            accs[x].low = *off;
+                        }
+                        x += 1;
+                    }
+                }
+            }
             let mut low = accs.iter().map(|a| a.low).min().unwrap_or(0).min(0);
             if s > 0 && low < 0 {
                 // an index that starts below: whole elements down stay with this symbol
@@ -605,7 +635,11 @@ pub fn navigate(cx: &Cx, place: E, cur: &Ty, rest: &Lin, want: Option<(&Ty, Use)
     if let Some(r) = u.record(&cur) {
         let has = |m: &&Member| m.at <= rest.c && rest.c < m.at + u.size(&m.ty).unwrap_or(0);
         // an index counted down reaches its array from the far end
-        let m = r.members.iter().find(has)?;
+        let mut m = r.members.iter().find(has)?;
+        // an index on a member that isn't an array is one of the array after it, counted from 1: `D_B[i - 1]`
+        if !rest.t.is_empty() && m.ty.dims.is_empty() && u.record(&m.ty).is_none() {
+            m = r.members.iter().find(|a| a.at > m.at && !a.ty.dims.is_empty() && a.ty.inner().and_then(|t| u.size(&t)).map_or(false, |z| z > 0 && rest.t.iter().all(|t| t.1 % z == 0)))?;
+        }
         let next = Lin { t: rest.t.clone(), c: rest.c - m.at };
         let place = match place {
             E::Un("*", p) => E::Mem(p, m.name.clone(), true),
