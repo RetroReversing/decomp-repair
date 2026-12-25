@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "cpp_embedded_object_address_local_in_place",
+  "description": "The address of an object embedded in another, kept by m2c in a local, `p = o + K;`, in a function that also makes a virtual call on `(o + K)`: written out at each use and the local dropped. IDO computes the address again or keeps it as it likes; the local only takes a frame word. For NCC profiles only. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 3 -> 1 in one step with ido_local_array_declared_last.",
+  "families": [
+    "cpp_embedded_object_address_local_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<e>(?P<o>@IDENT@) \\+ (?P<k>0x[0-9A-F]+));\\n(?=[\\s\\S]*?\\(\\(__Virtual_\\w+ \\*\\) \\((?P=o) \\+ (?P=k)\\)\\)->)",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){p}\\b(?! = )",
+          "replace": "({e})"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "[us]8 \\*"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "cpp_embedded_object_address_local_in_place"
+  }
+}

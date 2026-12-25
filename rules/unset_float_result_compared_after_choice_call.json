@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "unset_float_result_compared_after_choice_call",
+  "description": "A float result m2c loses, compared after a choice made by a second call: `f(a); v = D; if (g(x) != 0) { v = K; } if (unset_f0 < v)` written `unset_f0 = f(a); if (g(x) != 0) { v = K; } else { v = D; } if (unset_f0 < v)`, with f's prototype returning `f32`. unset_float_result_read_past_statements takes plain statements between the call and the test; here a whole `if` stands there, and the default goes into its other arm. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 8395 -> 7219.",
+  "families": [
+    "unset_float_result_compared_after_choice_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>(?!(?:if|while|for|switch|return)\\b)@IDENT@)(?P<a>\\([^;{}\\n]*\\));\\n(?P<l2>[ \\t]*)(?P<v>@IDENT@) = (?P<d>[\\w.]+);\\n[ \\t]*if \\((?P<c>@IDENT@\\([^;{}\\n]*\\) != 0)\\) \\{\\n(?P<m>[ \\t]*(?P=v) = [\\w.]+;\\n)[ \\t]*\\}\\n(?P<i>[ \\t]*if \\(\\(*)(?P<u>unset_fv?0(?:_\\d+)?) (?P<o><=?|>=?) (?P=v)\\b",
+      "replace": "{l}{u} = {f}{a};\n{l2}if ({c}) {\n{m}{l2}} else {\n{l2}    {v} = {d};\n{l2}}\n{i}{u} {o} {v}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:f@)(?=[ \\t]*\\()",
+      "replace": "f32{gap}{decl}"
+    }
+  ],
+  "children": {
+    "all": "unset_float_result_compared_after_choice_call"
+  }
+}

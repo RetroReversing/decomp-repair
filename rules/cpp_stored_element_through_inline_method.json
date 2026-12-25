@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "cpp_stored_element_through_inline_method",
+  "description": "An element stored into an output array, `out[n] = E;`, where the target loads E into $v0 and scales the index in $v1 (`lw $v0, K(..); sll $v1, n, 2; addu; sw $v0`): in C++ the pointer went through an inline method that returns `this`, `out[n] = E->object();`, and that value takes the register first. Plain `out[n] = E` puts the index in $v0. The same function must make a virtual call on E, whose class gets the method. For NCC profiles only. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 170 -> 59.",
+  "families": [
+    "cpp_stored_element_through_inline_method"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<all>\\(\\((?P<c>__Virtual_\\w+) \\*\\) (?P<e>M2C_FIELD\\(\\w+(?: \\+ \\(\\w+ \\* \\w+\\))?, M2C_UNK \\*\\*, \\w+\\))\\)->v)",
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@\\[@IDENT@\\]) = @SAME:e@;",
+      "replace": "{l}{d} = (({same:c} *) {same:e})->__object();",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, 0x[0-9A-F]+\\(\\$\\w+\\)\\nsll (?P<x>\\$v1), \\$\\w+, 2\\naddu (?P<y>\\$\\w+), \\$\\w+, (?P=x)\\nsw \\$v0, 0x0\\((?P=y)\\)$"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>struct @SAME:c@ \\{\\n)",
+      "required": true,
+      "replace": "{h}    void *__object() { return this; }\n"
+    }
+  ],
+  "children": {
+    "all": "cpp_stored_element_through_inline_method"
+  }
+}

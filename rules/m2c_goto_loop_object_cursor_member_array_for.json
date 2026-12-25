@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_object_cursor_member_array_for",
+  "description": "A loop over an array member of pointers that m2c writes with `goto` and a byte cursor stepped from the object itself, `i = 0; p = o; if (n > 0) { L: .. M2C_FIELD(p, T **, K) ..; i += 1; p += 4; if (i < n) goto L; }`, written `for (i = 0; i < n; i++) { .. M2C_FIELD(o + (i * 4), T **, K) .. }`. The element is indexed from the object, so the cursor is IDO's own strength reduction. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 2401 -> 385 under the C++ profile.",
+  "families": [
+    "m2c_goto_loop_object_cursor_member_array_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*(?P<p>@IDENT@) = (?P<o>@IDENT@);\\n[ \\t]*if \\((?P<n>(?:\\(s32\\) )?[^;{}\\n]+?) > 0\\) \\{\\n(?P<g>\\w+):[ \\t]*\\n(?P<b>@BODY@)[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= (?P<k>4);\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{\\s*goto (?P=g);\\s*\\}\\s*\\}",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}",
+      "substitute": [
+        {
+          "group": "b",
+          "match": "M2C_FIELD\\({p}, (?P<ty>\\w+ \\*+)\\*, (?P<k2>0x[0-9A-F]+)\\)",
+          "replace": "M2C_FIELD({o} + ({i} * 4), {ty}*, {k2})"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_object_cursor_member_array_for"
+  }
+}

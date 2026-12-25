@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_same_definition_float_webs_one_local",
+  "description": "m2c gives each lifetime of a float local a name of its own (`temp_fv0`, `temp_fv0_3`, `temp_fv0_5`). Two of them set by the same thing, a call of the same function or the same literal, written as one local. Each application joins every such name of the function it can. IDO gives each declared local a frame word, so the extra names push the frame's arrays down. Two names may as well be two locals: on 12 drafts of matched functions 3 score better with it, 3 the same, 6 worse. Case: a 314-instruction N64 aim-target finder of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), on the way from m2c's draft (12873) to 0: 59 -> 3 in one step with m2c_byte_slot_frame_matrix_array and m2c_word_locals_above_slots.",
+  "families": [
+    "m2c_same_definition_float_webs_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 (?P<v>(?:temp|var)_\\w+_\\d+);\\n(?=[\\s\\S]*?^[ \\t]*(?P<w>(?:temp|var)_\\w+) = \\(?(?P<f>@IDENT@\\(|\\d+\\.\\d+f;)[\\s\\S]*?^[ \\t]*(?P=v) = \\(?(?P=f))",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_same_definition_float_webs_one_local"
+  }
+}
