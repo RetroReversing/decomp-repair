@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_member_scaled_step_compound",
+  "description": "m2c's `t = p->m; p->m = (f32) (t - (t * K * s));`, a member moved by a part of itself, written as the compound assignment `p->m -= p->m * K * s;` (or `+=`). Under IDO -O2 the local takes the load ahead of the constant (`lwc1 $f0; mtc1 $at`); in the compound form the constant is set up first, and the local's home goes. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 134 -> 82; another matched function of the game, on its draft: 1939 -> 1644.",
+  "families": [
+    "m2c_member_scaled_step_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = (?P<e>M2C_FIELD\\(\\w+, f32 \\*, \\w+\\)|\\w+->\\w+);[ \\t]*\\n[ \\t]*(?P=e) = (?:\\(f32\\) )?\\((?P=t) (?P<op>[-+]) \\((?P=t) \\* (?P<k>[^;{}()\\n]+)\\)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_lacks": {
+            "group": "k",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{i}{e} {op}= {e} * {k};",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_scaled_step_compound"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "scaled_difference_term_own_local",
+  "description": "A difference of two fields times one, `v = (a - b) * 1.0f;`, then clamped to -1.0 and 1.0: the difference set in a local of its own, `d = a - b; v = d * 1.0f;`. The product stays in the code (IDO folds no `x * 1.0f`), so 1.0 is one more constant beside the clamps'. The local's float register goes to nothing in the listing, and it is the one that kept 1.0: with it taken, 1.0 is loaded again at each compare and store, as the target does, instead of once for all the clamps. A scaled difference stored to a member in the same function, `p->m = (a - b) * K;`, gets its local too. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 12958 -> 9178 from the draft made C++.",
+  "families": [
+    "scaled_difference_term_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>\\w+) = \\((?P<d>(?:[^;{}()\\n]|@PARENS@)+ - (?:[^;{}()\\n]|@PARENS@)+)\\) \\* 1\\.0f;(?=[ \\t]*\\n[ \\t]*if \\((?P=v) > 1\\.0f\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "declare": "f32 __term_{v};",
+      "replace": "{i}__term_{v} = {d};\n{i}{v} = __term_{v} * 1.0f;",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<l>M2C_FIELD\\(\\w+, f32 \\*, 0x(?P<o>[0-9A-F]+)\\)|\\w+->(?P<n>\\w+)) = (?:\\(f32\\) )?\\(\\((?P<d>(?:[^;{}()\\n]|@PARENS@)+ - (?:[^;{}()\\n]|@PARENS@)+)\\) \\* (?P<k>[A-Z]_[0-9A-F]+|-?[\\d.]+f)\\);",
+      "declare": "f32 __scaled;",
+      "replace": "{i}__scaled = {d};\n{i}{l} = __scaled * {k};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "scaled_difference_term_own_local"
+  }
+}

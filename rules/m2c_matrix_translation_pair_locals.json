@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_translation_pair_locals",
+  "description": "Two words of a matrix a callee filled, of which m2c copies one into a local (it has a second frame slot, `y = m[13];`) and reads both in place from then on, `if (m[12] < lo || .. || m[13] < lo2 ..)`: both copied right after the call, `x = m[12]; y = m[13];`, every read through the copies. The target loads the two together (`lwc1 $f18, 0xC4($sp); swc1 $f4, 0x8C($sp)`). A lever for the limits compared with them, whose float registers follow the two live locals: worse alone where a limit still stands under two names (m2c_upper_clamp_unclamped_copy). Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 4426 -> 3750.",
+  "families": [
+    "m2c_matrix_translation_pair_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<y>\\w+) = (?P<m>\\w+)\\[(?P<b>\\((?:0x[0-9A-F]+) - 0x[0-9A-F]+\\) / 4)\\];[ \\t]*\\n(?=[\\s\\S]*?(?P=m)\\[(?P<a>(?!(?P=b))\\((?:0x[0-9A-F]+) - 0x[0-9A-F]+\\) / 4)\\])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "f32 \\[\\d+\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32"
+          }
+        }
+      ],
+      "declare": "f32 __x_{m};",
+      "replace": "{i}__x_{m} = {m}[{a}];\n{i}{y} = {m}[{b}];\n",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])(?P<r>@SAME:m@)\\[@SAME:a@\\](?! *=[^=])",
+      "replace": "__x_{r}",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:m@\\[@SAME:b@\\](?! *=[^=])",
+      "replace": "{same:y}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_translation_pair_locals"
+  }
+}

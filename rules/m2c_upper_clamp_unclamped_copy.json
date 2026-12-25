@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_upper_clamp_unclamped_copy",
+  "description": "m2c's upper limit on a value it holds under two names, `t = E; v = t; .. if (K < t) { v = K; }` (the target copies the value to a second register at the join, `mov.s`, and tests the first): one variable, `v = E; if (v > K) { v = K; }`, tested ahead of the constants m2c moved before it. Only when t is read nowhere else. With two names the pair takes two float registers from the locals of the other arm. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 5956 -> 5137 on the way from the draft.",
+  "families": [
+    "m2c_upper_clamp_unclamped_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<v>\\w+) = (?P=t);[ \\t]*\\n(?P<mid>(?:[^{}\\n]*\\{[^{}]*\\}[ \\t]*\\n)?)(?P<cs>(?:[ \\t]*\\w+ = -?[\\d.]+f;[ \\t]*\\n)?(?:[ \\t]*\\w+ = -?[\\d.]+f;[ \\t]*\\n)?(?:[ \\t]*\\w+ = -?[\\d.]+f;[ \\t]*\\n)?)[ \\t]*if \\((?P<k>-?[\\d.]+f|\\w+) < (?P=t)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P=k);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cs",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^mov\\.s \\$f\\w+, \\$f\\w+$"
+        }
+      ],
+      "replace": "{i}{v} = {e};\n{mid}{i}if ({v} > {k}) {\n{i}    {v} = {k};\n{i}}\n{cs}",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_upper_clamp_unclamped_copy"
+  }
+}
