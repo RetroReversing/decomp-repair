@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "list_walk_cursor_and_next_into_dead_locals",
+  "description": "A list walk at the end of a function, `cur = HEAD; while (cur != NULL) { next = cur->next; ... }`, whose cursor and next pointer the game kept in pointer locals it had from earlier code: the cursor in a local of the same type that holds nothing any more (`spare_local`), and the next pointer in the cursor's own old local, `block = HEAD; while (block != NULL) { cur = block->next; ... }`. Which variable a value lives in decides its pseudo-register's number and with it the register GCC's allocator gives it: only register rows differed. Taken when neither local is read after the loop before it is set again and all three are declared with one pointer type. Case: a 3-loop N64 block-list routine (unlink, sorted insert, merge walk), KMC GCC 2.7.2 -O2 -g: 255 -> 5 as one child (the cursor alone 85), then `sibling_block_local_split` gives the next pointer a local of its own, 0.",
+  "families": [
+    "list_walk_cursor_and_next_into_dead_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 908,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<init>[^;{}\\n]+);\\n(?P=lead)while \\((?P=a)(?P<test>(?: != (?:NULL|0))?)\\) \\{(?P<in>\\n[ \\t]*)(?P<b>@IDENT@) = (?P=a)->(?P<m>@IDENT@);(?P<body>@BODY@)\\}",
+      "spare_local": {
+        "as": "n",
+        "type": "\\w+ \\*"
+      },
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "body_before": {
+            "has": "(?=[\\s\\S]*?^[ \\t]*(?P<ty>\\w+) \\*{a};)(?=[\\s\\S]*?^[ \\t]*(?P=ty) \\*{n};)(?=[\\s\\S]*?^[ \\t]*(?P=ty) \\*{b};)"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {init};\n{lead}while ({n}{test}) {{in}{a} = {n}->{m};{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{n}"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{a}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "list_walk_cursor_and_next_into_dead_locals"
+  }
+}
