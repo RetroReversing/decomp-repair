@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "id": "for_counter_leftover_cursors_as_subscripts",
+  "description": "Cursors left beside the counter of a `for` loop, each set on the line before the loop and stepped as the body's last statement, written as the counter's subscripts with their starts and steps dropped: an element pointer walked up (`p = (s16 *) &G; for (i = 0; i < n; i++) { f(*p); p++; }` as `((s16 *) &G)[i]`), one walked down from the symbol (`for (i = K; i >= 0; i--) { *p = 0; p--; }` as `((s16 *) &G)[i - K]`), a byte cursor over a byte array stepped by a record's size (`p = B; .. g(p); p = (char *) ((s8 *) p + S);` as `B + i * S`), and a cursor at the next record of an array (`q = (s8 *) &T[1]; .. T[i].next = q; q = (void *) ((s8 *) q + S);` as `(void *) &T[i + 1]`, a read after the loop too). GCC's loop pass makes the target's cursors from the subscripts itself, in the counter's order; a hand-stepped cursor is one more induction variable. These are what `typed_record_loops` leaves when it rebuilds m2c's loops over record arrays. KMC GCC 2.7.2 -O2, an N64 racing game's sound initialiser (197 instructions): after `typed_record_loops` (3185 -> 1890) and `shifted_counter_step_back_as_s16_cast` (-> 760) all four cursors together 760 -> 700, and 0 once the call's stray arguments and one store order are right.",
+  "families": [
+    "for_counter_leftover_cursors_as_subscripts",
+    "for_counter_leftover_cursors_as_subscripts_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\((?P<ty>(?:s8|u8|s16|u16|s32|u32|f32|char|short|int|float) \\*)\\) &(?P<g>@IDENT@);\\n(?P<head>[ \\t]*for \\((?P<i>@IDENT@) = 0; (?P=i) < [^;{}]+; (?P=i)\\+\\+\\) )\\{(?P<body>@BODY@)\\n[ \\t]*(?P=p)(?:\\+\\+| \\+= 1);\\n(?P<in>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*{p}\\b",
+          "replace": "(({ty}) &{g})[{i}]"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>*]){p}\\b",
+          "replace": "&(({ty}) &{g})[{i}]",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{head}{{body}\n{in}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\((?P<ty>(?:s8|u8|s16|u16|s32|u32|f32|char|short|int|float) \\*)\\) &(?P<g>@IDENT@);\\n(?P<head>[ \\t]*for \\((?P<i>@IDENT@) = (?P<n>0x[0-9A-Fa-f]+|\\d+); (?P=i) >= 0; (?P=i)--\\) )\\{(?P<body>@BODY@)\\n[ \\t]*(?P=p)(?:--| -= 1);\\n(?P<in>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*{p}\\b",
+          "replace": "(({ty}) &{g})[{i} - {n}]"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>*]){p}\\b",
+          "replace": "&(({ty}) &{g})[{i} - {n}]",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{head}{{body}\n{in}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);\\n(?P<head>[ \\t]*for \\((?P<i>@IDENT@) = 0; (?P=i) < [^;{}]+; (?P=i)\\+\\+\\) )\\{(?P<body>@BODY@)\\n[ \\t]*(?P=p) = \\((?:char|s8|u8|void) \\*\\) \\(\\((?:char|s8|u8) \\*\\) (?P=p) \\+ (?P<s>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P<in>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:char|s8|u8) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>*&]){p}\\b",
+          "replace": "({g} + {i} * {s})"
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{head}{{body}\n{in}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\((?:char|s8|u8|void) \\*\\) &(?P<g>@IDENT@)\\[1\\];\\n(?P<head>[ \\t]*for \\((?P<i>@IDENT@) = 0; (?P=i) < [^;{}]+; (?P=i)\\+\\+\\) )\\{(?P<body>@BODY@)\\n[ \\t]*(?P=p) = \\((?:char|s8|u8|void) \\*\\) \\(\\((?:char|s8|u8) \\*\\) (?P=p) \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P<in>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>*&]){p}\\b",
+          "replace": "(void *) &{g}[{i} + 1]"
+        },
+        {
+          "region": "block",
+          "match": "(?<![\\w.>*&]){p}\\b(?!\\s*=[^=])",
+          "replace": "(void *) &{g}[{i} + 1]",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{head}{{body}\n{in}}"
+    }
+  ],
+  "children": {
+    "all": "for_counter_leftover_cursors_as_subscripts",
+    "each": {
+      "family": "for_counter_leftover_cursors_as_subscripts_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

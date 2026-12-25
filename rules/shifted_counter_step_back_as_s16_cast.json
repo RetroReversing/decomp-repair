@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "shifted_counter_step_back_as_s16_cast",
+  "description": "An argument written `((i + 1) * 0x10000 - 0x10000) >> 0x10`, what a rebuilt loop leaves of m2c's `t = i << 16; .. f(t >> 16); t += 0x10000` beside a counter: the low half of the counter sign-extended, `(s16) i`, which is what the callee's halfword parameter took. KMC GCC 2.7.2 -O2, an N64 racing game's sound initialiser, after `typed_record_loops`: 1890 -> 760.",
+  "families": [
+    "shifted_counter_step_back_as_s16_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\(\\((?P<x>@IDENT@) \\+ 1\\) \\* 0x10000 - 0x10000\\) >> (?:0x10|16)\\b",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "(s16) {x}"
+    }
+  ],
+  "children": {
+    "all": "shifted_counter_step_back_as_s16_cast"
+  }
+}
