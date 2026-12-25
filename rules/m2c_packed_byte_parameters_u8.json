@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_packed_byte_parameters_u8",
+  "families": [
+    "m2c_packed_byte_parameters_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "description": "m2c's word parameters packed into a halfword, `v = (arg0 << 0xB) | ((arg1 & 0xFF) << 6) | ((arg2 & 0xFF) * 2);` with an s16 v (GPACK_RGBA5551 of three byte channels), all declared u8 in one child and the masks dropped (the compiler writes them itself; a written one takes a temporary more). The channel shifted highest carries no mask in the target, since the halfword drops those bits, so m2c_masked_byte_parameters_u8 leaves it a word; but a leaf homes a register parameter it never reads back only when the parameter is narrow (`sw $a0, 0x0($sp)`), and that home is what the word lacks. Taken only for a parameter homed at its own slot of a frameless leaf and shifted up by 8 or more, with another one masked. Case: an N64 routine that paints the border of two frame buffers (ido-5.3 -O2 -mips2): in the finished C the word parameter alone costs 3325, the three as words 4095, all u8 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x(?:0|4|8|C)\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$a{n}, (?:8|9|1[0-5])$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a[0-3], 0xFF$"
+        }
+      ],
+      "replace": "u8 arg{n}"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a{n}, 0xFF$"
+        }
+      ],
+      "replace": "u8 arg{n}"
+    },
+    {
+      "companion": true,
+      "match": "\\(arg(?P<n>[0-3]) & 0xFF\\)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a{n}, 0xFF$"
+        }
+      ],
+      "replace": "arg{n}"
+    }
+  ],
+  "children": {
+    "all": "m2c_packed_byte_parameters_u8"
+  }
+}

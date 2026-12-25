@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "m2c_unrolled_two_buffer_fill_nests_for",
+  "families": [
+    "m2c_unrolled_two_buffer_fill_nests_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's draft of rectangles painted in two halfword buffers at once (IDO -O2, both loops of `for (i ..) for (j ..) { a[j + i * W] = c; b[j + i * W] = c; }`, the inner one unrolled four times): a `do` over the rows, a goto loop over the columns, eight stores and two stepped pointers, the row counted by one (`i * W * 2`) or by elements (`i = 0x1400; ..; i += 0x140;`, `t = i * 2 + 0x260`). The second buffer lies at an address whose low half is zero, so splat names it as a symbol and m2c loses the symbol's low half in the offsets: the draft writes one element eight times and never steps that pointer. Each nest becomes the two `for` loops it was, rows counted by one, both buffers at their literal addresses, every nest on one pair of counters (one pair a nest leaves the registers wrong), all in one child. Case: an N64 routine that paints the border of two frame buffers (ido-5.3 -O2 -mips2): with the parameters typed as bytes, 0 in two more steps (ido_literal_bound_local_dead_remainder, literal_buffer_addresses_as_locals).",
+  "sites": [
+    {
+      "match": "(?P<i>@IDENT@) = 0;\\s*do \\{\\s*(?P<j>@IDENT@) = 0;\\s*(?P<t>@IDENT@) = (?P=i) \\* (?P<k>0x[0-9A-F]+|\\d+) \\* 2;\\s*(?P<p>@IDENT@) = (?P=t) \\+ 0x(?P<a>8[0-9A-F]{7});\\s*(?P<q>@IDENT@) = (?P=t) \\+ &D_(?P<b>8[0-9A-F]{3}0000);\\s*(?P<l>@IDENT@):\\s*M2C_FIELD\\((?P=p), (?P<ct>[su]16) \\*, 0\\) = (?P<c>@IDENT@);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 2\\) = (?P=c);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 4\\) = (?P=c);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 6\\) = (?P=c);\\s*(?P=j) \\+= 4;\\s*\\*(?P=q) = (?P=c);\\s*(?P=p) \\+= 8;\\s*if \\((?P=j) != (?P<n>0x[0-9A-F]+|\\d+)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*(?P=i) \\+= 1;\\s*\\} while \\((?P=i) (?:<|!=) (?P<m>0x[0-9A-F]+|\\d+)\\);",
+      "replace": "for (__row = 0; __row < {m}; __row++) {\nfor (__col = 0; __col < {n}; __col++) {\n(({ct} *) 0x{a})[__col + __row * {k}] = {c};\n(({ct} *) 0x{b})[__col + __row * {k}] = {c};\n}\n}",
+      "declare": "s32 __row, __col;",
+      "drop_unused": [
+        "i",
+        "j",
+        "t",
+        "p",
+        "q"
+      ],
+      "must_vanish": [
+        "i",
+        "j",
+        "t",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "(?P<i>@IDENT@) = (?P<s>0x[0-9A-F]+|\\d+);\\s*do \\{\\s*(?P<t>@IDENT@) = (?P=i) \\* 2;\\s*(?P<p>@IDENT@) = (?P=t) \\+ 0x(?P<a>8[0-9A-F]{7});\\s*(?P<q>@IDENT@) = (?P=t) \\+ &D_(?P<b>8[0-9A-F]{3}0000);\\s*(?P<j>@IDENT@) = (?P<z>0x[0-9A-F]+|\\d+);\\s*(?P<l>@IDENT@):\\s*M2C_FIELD\\((?P=p), (?P<ct>[su]16) \\*, 0\\) = (?P<c>@IDENT@);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 2\\) = (?P=c);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 4\\) = (?P=c);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 6\\) = (?P=c);\\s*(?P=j) \\+= 4;\\s*\\*(?P=q) = (?P=c);\\s*(?P=p) \\+= 8;\\s*if \\((?P=j) != (?P<n>0x[0-9A-F]+|\\d+)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*(?P=i) \\+= (?P<k>0x[0-9A-F]+|\\d+);\\s*\\} while \\((?P=i) (?:<|!=) (?P<m>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "number_holds": "z == 0 && s % k == 0 && m % k == 0"
+        }
+      ],
+      "replace": "for (__row = {=s/k}; __row < {=m/k}; __row++) {\nfor (__col = 0; __col < {n}; __col++) {\n(({ct} *) 0x{a})[__col + __row * {k}] = {c};\n(({ct} *) 0x{b})[__col + __row * {k}] = {c};\n}\n}",
+      "declare": "s32 __row, __col;",
+      "drop_unused": [
+        "i",
+        "j",
+        "t",
+        "p",
+        "q"
+      ],
+      "must_vanish": [
+        "i",
+        "j",
+        "t",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "(?P<i>@IDENT@) = (?P<s>0x[0-9A-F]+|\\d+);\\s*do \\{\\s*(?P<t>@IDENT@) = \\((?P=i) \\* 2\\) \\+ (?P<o>0x[0-9A-F]+|\\d+);\\s*(?P<p>@IDENT@) = (?P=t) \\+ 0x(?P<a>8[0-9A-F]{7});\\s*(?P<q>@IDENT@) = (?P=t) \\+ &D_(?P<b>8[0-9A-F]{3}0000);\\s*(?P<j>@IDENT@) = (?P<z>0x[0-9A-F]+|\\d+);\\s*(?P<l>@IDENT@):\\s*M2C_FIELD\\((?P=p), (?P<ct>[su]16) \\*, 0\\) = (?P<c>@IDENT@);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 2\\) = (?P=c);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 4\\) = (?P=c);\\s*\\*(?P=q) = (?P=c);\\s*M2C_FIELD\\((?P=p), (?P=ct) \\*, 6\\) = (?P=c);\\s*(?P=j) \\+= 4;\\s*\\*(?P=q) = (?P=c);\\s*(?P=p) \\+= 8;\\s*if \\((?P=j) != (?P<n>0x[0-9A-F]+|\\d+)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*(?P=i) \\+= (?P<k>0x[0-9A-F]+|\\d+);\\s*\\} while \\((?P=i) (?:<|!=) (?P<m>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "number_holds": "o == z * 2 && s % k == 0 && m % k == 0"
+        }
+      ],
+      "replace": "for (__row = {=s/k}; __row < {=m/k}; __row++) {\nfor (__col = {z}; __col < {n}; __col++) {\n(({ct} *) 0x{a})[__col + __row * {k}] = {c};\n(({ct} *) 0x{b})[__col + __row * {k}] = {c};\n}\n}",
+      "declare": "s32 __row, __col;",
+      "drop_unused": [
+        "i",
+        "j",
+        "t",
+        "p",
+        "q"
+      ],
+      "must_vanish": [
+        "i",
+        "j",
+        "t",
+        "p",
+        "q"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unrolled_two_buffer_fill_nests_for"
+  }
+}
