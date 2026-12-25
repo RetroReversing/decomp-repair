@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "m2c_word_global_scaled_sums_subscript",
+  "description": "Elements of the word and float tables that globals point to, which m2c writes as sums on `extern s32 G;`, `*(s32 *)(G + (i * 4))`, once in a while without the cast, `*(G + (i * 4)) = v;` (which C refuses), written by subscript, `((s32 *) G)[i]`, every one in one child; where the value stored is a float local or literal the element is an `f32` (`*(s32 *)` converted it). m2c_word_global_scaled_temp_subscripts has the offset in a local. On twelve other stored drafts of the game five scores improve, two compile for the first time, four stay and one does not compile either way. Case: a 417-instruction N64 test of a segment against one model part, which walks the part's display list (ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 25172 (from the first compiling step) -> 0 by library steps and one edit by hand (a second symbol at one address); this step makes the draft's refused store compile.",
+  "families": [
+    "m2c_word_global_scaled_sums_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\(s32 \\*\\)\\((?P<g>\\w+) \\+ \\((?P<i>\\w+) \\* 4\\)\\) = (?P<v>sp[0-9A-F]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}((f32 *) {g})[{i}] = {v};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\(s32 \\*\\)\\((?P<g>\\w+) \\+ \\((?P<i>\\w+) \\* 4\\)\\) = (?P<v>-?\\d+\\.\\d+f);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{l}((f32 *) {g})[{i}] = {v};"
+    },
+    {
+      "match": "\\*\\((?P<t>s32|f32) \\*\\)\\((?P<g>\\w+) \\+ \\((?P<i>\\w+) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "(({t} *) {g})[{i}]"
+    },
+    {
+      "match": "(?<=[ (;])\\*\\((?P<g>\\w+) \\+ \\((?P<i>\\w+) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((s32 *) {g})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_global_scaled_sums_subscript"
+  }
+}

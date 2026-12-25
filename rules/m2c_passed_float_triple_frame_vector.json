@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_passed_float_triple_frame_vector",
-  "description": "Three neighbouring float words of the frame, the lowest passed by address (`f32 sp84; f32 sp80; f32 sp7C; .. f(&sp7C, ..)`), which m2c declares as three scalars: the vector they are, `f32 sp7C[3];`, passed by name, each word its element. As scalars the frame has the wrong slots and the loads and stores round the call come in another order. One vector a child, the one declared last; run it again for the next. stack_run_array makes no child on these drafts. Of a game's stored m2c drafts it makes one on 26; on the 25 beside this case 18 scores improve, 2 stay, 4 get worse (by at most 7%) and one draft does not compile either way. Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; this step 5003 -> 3617.",
+  "description": "Three neighbouring float words of the frame, the lowest passed by address (`f32 sp84; f32 sp80; f32 sp7C; .. f(&sp7C, ..)`), which m2c declares as three scalars: the vector they are, `f32 sp7C[3];`, passed by name, each word its element. As scalars the frame has the wrong slots and the loads and stores round the call come in another order. One vector a child, the one declared last; run it again for the next. stack_run_array makes no child on these drafts. Of a game's stored m2c drafts it makes one on 26; on the 25 beside this case 18 scores improve, 2 stay, 4 get worse (by at most 7%) and one draft does not compile either way. Case: a 158-instruction N64 pass that draws every effect record (ido-5.3 -O2 -mips2 -G 0 -non_shared), whose m2c draft goes 7260 -> 0 by library steps; this step 5003 -> 3617. A later run of three floats that are each passed by address (a callee's outputs) no longer hides the vectors above it: a 417-instruction N64 segment test against a model part has both, 25172 -> 0 by library steps and one edit by hand, this step 18478 -> 15083 and 11932 -> 9659.",
   "families": [
     "m2c_passed_float_triple_frame_vector"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<l>[ \\t]*)f32 sp(?P<h2>[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 sp(?P<h1>[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 sp(?P<h0>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=h0)\\b)(?![\\s\\S]*&sp(?:(?P=h1)|(?P=h2))\\b)(?![\\s\\S]*^[ \\t]*f32 sp[0-9A-F]+;[ \\t]*\\n[ \\t]*f32 sp[0-9A-F]+;[ \\t]*\\n[ \\t]*f32 (?P<n>sp[0-9A-F]+);(?=[\\s\\S]*&(?P=n)\\b))",
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<h2>[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 sp(?P<h1>[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 sp(?P<h0>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=h0)\\b)(?![\\s\\S]*&sp(?:(?P=h1)|(?P=h2))\\b)(?![\\s\\S]*^[ \\t]*f32 (?P<n2>sp[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 (?P<n1>sp[0-9A-F]+);[ \\t]*\\n[ \\t]*f32 (?P<n>sp[0-9A-F]+);(?=[\\s\\S]*&(?P=n)\\b)(?![\\s\\S]*&(?:(?P=n1)|(?P=n2))\\b))",
       "where": [
         {
           "number_holds": "hex(h1) - hex(h0) == 4"
