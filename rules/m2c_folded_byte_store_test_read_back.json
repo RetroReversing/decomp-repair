@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_folded_byte_store_test_read_back",
+  "description": "m2c folds a byte field that is stored and then tested into its constant, `M2C_FIELD(&G, s8 *, 0x1C) = 6; ..; if ((6 & 0xFF) == 6) {`. The source tested the field: `M2C_FIELD(&G, u8 *, 0x1C) = 6; ..; if (M2C_FIELD(&G, u8 *, 0x1C) == 6) {`. IDO -O2 keeps the stored value in its register and masks it (`addiu $t2, $zero, 6; andi $t4, $t2, 0xFF; bne $t4, $at`), where the constant test is folded away with its branch. The field is unsigned, since the target masks and does not sign-extend. Taken only where nothing between the two but constant and address stores to other offsets stands. Case: a 228-instruction N64 audio initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 2284 -> 1655 alone.",
+  "families": [
+    "m2c_folded_byte_store_test_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "\\bM2C_FIELD\\((?P<a>[^;=\\n]+), s8 \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v>(?:0x[0-9A-Fa-f]+|\\d+));(?P<mid>(?:(?!, (?P=k)\\)|[{}]|(?<=\\w)(?<!M2C_FIELD)\\()[^\\0])*?)\\n(?P<l>[ \\t]*)if \\(\\((?P=v) & 0xFF\\) (?P<op>[=!]=) ",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0xFF$"
+        }
+      ],
+      "replace": "M2C_FIELD({a}, u8 *, {k}) = {v};{mid}\n{l}if (M2C_FIELD({a}, u8 *, {k}) {op} "
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_folded_byte_store_test_read_back"
+  }
+}

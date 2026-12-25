@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_ido_record_scan_offset_counter_for",
+  "description": "m2c's draft of an IDO -O2 loop over the records of a file read through a global pointer, taking the largest (or smallest) of one field: a byte offset beside a cursor, `o = 0; n = M2C_FIELD(G, s16 *, 2); p = G; if (n > 0) { do { t = M2C_FIELD(p, s32 *, 8); o += 8; if (t >= m) { m = t; } p += 8; } while (o < (n * 8)); }`. The offset is the counter after strength reduction. Written as the loop it was, `for (o = 0; o < M2C_FIELD(G, s16 *, 2); o++) { if (M2C_FIELD((G + o * 8), s32 *, 8) >= m) { m = M2C_FIELD((G + o * 8), s32 *, 8); } }`, the field read where it is used and the offset's local the counter; nothing may read any of them after the loop. Case: a 228-instruction N64 audio initialiser (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's draft: 2284 -> 2134 alone.",
+  "families": [
+    "m2c_ido_record_scan_offset_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = 0;\\n[ \\t]*(?P<n>@IDENT@) = (?P<c>M2C_FIELD\\((?P<g>@IDENT@), [su]16 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*(?P<p>@IDENT@) = (?P=g);\\n[ \\t]*if \\((?P=n) > 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P=p), (?P<ty>[su]32 \\*|f32 \\*), (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*(?P=o) \\+= (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P=t) (?P<op>[<>]=?) (?P<m>@IDENT@)\\) \\{\\n[ \\t]*(?P=m) = (?P=t);\\n[ \\t]*\\}\\n[ \\t]*(?P=p) \\+= (?P=s);\\n[ \\t]*\\} while \\((?P=o) < \\((?P=n) \\* (?P=s)\\)\\);\\n[ \\t]*\\}\\n(?![\\s\\S]*\\b(?:(?P=n)|(?P=p)|(?P=t)|(?P=o))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "replace": "{l}for ({o} = 0; {o} < {c}; {o}++) {\n{l}    if (M2C_FIELD(({g} + {o} * {s}), {ty}, {k}) {op} {m}) {\n{l}        {m} = M2C_FIELD(({g} + {o} * {s}), {ty}, {k});\n{l}    }\n{l}}\n",
+      "drop_unused": [
+        "n",
+        "p",
+        "t"
+      ]
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_ido_record_scan_offset_counter_for"
+  }
+}
