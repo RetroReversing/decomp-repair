@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "switch_on_masked_word_unsigned_flags",
+  "description": "A `switch` on `t = K & v;` where m2c gives the temporary `u32` (the target's compare tree uses `sltu`) and the flag word `v` `s32`: `v` is `u32` and the masked word is the switch's own expression. The words set and cleared by `if (v & A) { a |= B; } else { b |= B; }` become `u32` with it, since IDO's uopt shares a constant between a test and an assignment only when both have one type (`lui $v0, 2` for the 0x20000 of both). When a local is set to the same mask beside the switch, an arm that passes `K & v` to a call reads the local: the mask then has a second register (`lui $t5`; `and $a1, $t5, $t1`). Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): in the exact source the literal costs 1400, signed set and clear words 1495, all three signed 1325.",
+  "families": [
+    "switch_on_masked_word_unsigned_flags"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<k>0x[0-9A-Fa-f]+) & (?P<v>@IDENT@);[ \\t]*\\n(?P<copy>(?:[ \\t]*(?P<s>@IDENT@) = (?P=k);[ \\t]*\\n)?)[ \\t]*switch \\((?P=t)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{copy}{lead}switch ({k} & {v}) {",
+      "required": true,
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:v@;",
+      "replace": "{lead}u32 {same:v};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<a>@IDENT@);(?=[^\\0]*?\\bif \\(@SAME:v@ & \\w+\\) \\{\\s*(?P=a) \\|= \\w+;)",
+      "replace": "{lead}u32 {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<b>@IDENT@);(?=[^\\0]*?\\bif \\(@SAME:v@ & \\w+\\) \\{\\s*\\w+ \\|= (?P<bit>\\w+);\\s*\\} else \\{\\s*(?P=b) \\|= (?P=bit);)",
+      "replace": "{lead}u32 {b};"
+    },
+    {
+      "match": "(?P<call>\\b@IDENT@\\([^;{}\\n]*, )@SAME:k@ & @SAME:v@(?=[,)])",
+      "replace": "{call}{same:s} & {same:v}"
+    }
+  ],
+  "children": {
+    "all": "switch_on_masked_word_unsigned_flags"
+  }
+}

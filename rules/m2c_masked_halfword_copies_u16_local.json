@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_halfword_copies_u16_local",
+  "description": "One halfword local that m2c splits into a word temporary, two masked copies and a plain copy: `t = X; a = t & 0xFFFF; r = t & 0xFFFF; if (a == K) { r = (a + 1) & 0xFFFF; } c = r;` is `u16 r; r = X; if (r == K) { r++; }` with `r` read everywhere. IDO 5.3 -O2 masks a halfword's step into a temporary and moves it back (`addiu $ra, $v1, 1; andi $t8, $ra, 0xFFFF; move $ra, $t8`; the guard asks for the last two), which no masked word gives, and it makes the widened copy (`c`) itself. A plain copy set beside `r` to the same constant goes with it. Case: a 534-instruction N64 render-state emitter (ido-5.3 -O2 -mips2 -G 0 -non_shared): a written `& 0xFFFF` on the step costs 750 in the exact source.",
+  "families": [
+    "m2c_masked_halfword_copies_u16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<x>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<m>temp_\\w+) = (?P=t) & 0xFFFF;[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?P=t) & 0xFFFF;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "s32|u16"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<q>\\$\\w+), (?P<w>\\$\\w+), 0xFFFF\\nor (?P=w), (?P=q), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{r} = {x};\n",
+      "required": true,
+      "drop_unused": [
+        "t",
+        "m"
+      ],
+      "must_vanish": [
+        "t",
+        "m"
+      ]
+    },
+    {
+      "match": "\\((?P<cmp>@SAME:m@) (?P<op>[!=]=) (?P<k>\\w+)\\) \\{(?P<ws>\\s*)@SAME:r@ = \\(@SAME:m@ \\+ 1\\) & 0xFFFF;",
+      "replace": "({same:r} {op} {k}) {{ws}{same:r}++;",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:r@;",
+      "replace": "{lead}u16 {same:r};"
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = @SAME:r@;[ \\t]*\\n",
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<set>[ \\t]*@SAME:r@ = (?P<v>\\w+);[ \\t]*\\n)[ \\t]*@SAME:c@ = (?P=v);[ \\t]*\\n",
+      "replace": "{set}"
+    },
+    {
+      "match": "(?<!s32 )\\b@SAME:c@\\b(?!\\s*=[^=])",
+      "replace": "{same:r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_halfword_copies_u16_local"
+  }
+}
