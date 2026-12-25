@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "constant_initialiser_below_next_statement",
-  "description": "A local set to a literal in its declaration just before a statement that never names it (`s32 slot = 0; f(x);`), the set moved below that statement (`s32 slot; f(x); slot = 0;`): in a target that keeps the constant in a saved register, where the set stands decides where the register is loaded among the statement's instructions. The statement is one line, a call or a store, never a jump, a block or a declaration, and never the local's name, so behaviour is unchanged. Where the function also has the shape of flag_guarded_constant_second_set (a flag tested before a call that is handed the local), one child has both, as neither matched without the other. SN GCC 2.8.1 -O2, a 168-instruction N64 C++ function: from the exact source with only this set moved back above its statement, 415 -> 0. A plain C draft of it: 1439 -> 1076.",
+  "description": "A local set to a literal in its declaration just before a statement that never names it (`s32 slot = 0; f(x);`), the set moved below that statement (`s32 slot; f(x); slot = 0;`): in a target that keeps the constant in a saved register, where the set stands decides where the register is loaded among the statement's instructions. The statement is one line, a call or a store, never a jump, a block or a declaration, and never the local's name, so behaviour is unchanged. Where the function also has the shape of flag_guarded_constant_second_set (a flag tested before a call that is handed the local), one child has both, as neither matched without the other. SN GCC 2.8.1 -O2, a 168-instruction N64 C++ function: from the exact source with only this set moved back above its statement, 415 -> 0. A plain C draft of it: 1439 -> 1076. The second set is scaffolding, taken only where the flag is proven only ever 0 or 1. With the flag from a `static inline` predicate and neither edit made, 354 -> 0.",
   "families": [
     "constant_initialiser_below_next_statement",
     "constant_initialiser_below_next_statement_one"
@@ -41,12 +41,16 @@
       "where": [
         {
           "body_before": {
-            "has": "^[ \\t]*(?:s32|int) {v} = 0;[\\s\\S]*?\\b{f} = 0;[\\s\\S]*?\\b{f} = 1;"
+            "has": "\\A(?![\\s\\S]*?(?:^[ \\t]*{v} [-+*/%|&^<>]*= |\\b{v}(?:\\+\\+|--)|(?:\\+\\+|--|&){v}\\b))[\\s\\S]*?^[ \\t]*(?:s32|int) {v} = 0;"
           }
         },
         {
-          "body_before": {
-            "lacks": "^[ \\t]*{v} [-+*/%|&^<>]*= |\\b{v}(?:\\+\\+|--)|(?:\\+\\+|--|&){v}\\b|\\b{f} (?:= (?![01];)|[-+*/%|&^<>]+= )|\\b{f}(?:\\+\\+|--)|(?:\\+\\+|--|&){f}\\b"
+          "only_holds": {
+            "group": "f",
+            "values": [
+              0,
+              1
+            ]
           }
         },
         {

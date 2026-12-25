@@ -1634,6 +1634,80 @@ fn a_loops_address_index_and_position_are_written_as_the_target_works_them_out()
 }
 
 #[test]
+fn only_holds_proves_a_flag_from_its_assignments_and_its_predicate() {
+    let rule = with_sites(r#"{"match": "if \\((?P<f>\\w+)\\) \\{", "where": [{"only_holds": {"group": "f", "values": [0, 1]}}], "replace": "if ({f} > 1) { D = 0; }\n    if ({f}) {"}"#);
+    let run = |helper: &str, body: &str| only_child(&rule, &format!("extern s32 D;\n{helper}\nvoid f(s32 x) {{\n{body}    if (ok) {{\n        g(x);\n    }}\n}}\n"), "").is_some();
+    let good = "static inline s32 pred(s32 s) {\n    s32 bad = 0;\n    D = get(s);\n    if (D != 0 || check(s) == 0) {\n        bad = 1;\n    }\n    return bad;\n}";
+    let call = "    s32 ok = pred(x);\n";
+    assert!(run(good, call));
+    assert!(run("static __inline__ int pred(int s) { if (s) { return 1; } return 0; }", call));
+    assert!(run("extern \"C\" {\nstatic inline s32 pred(s32 s) { return 0; }\n}", call));
+    // the flag written in the body, as before
+    assert!(run("", "    s32 ok;\n    ok = 0;\n    if (x) {\n        ok = 1;\n    }\n"));
+    // read in ways that cannot write it
+    assert!(run(good, "    s32 ok = pred(x);\n    if (ok > 1) D = 1;\n    if (!ok && x) D = 2;\n    h(ok != 0);\n"));
+    for helper in [
+        // another value, returned or held
+        "static inline s32 pred(s32 s) { if (s) { return 2; } return 0; }",
+        "static inline s32 pred(s32 s) { return s; }",
+        "static inline s32 pred(s32 s) { return s != 0; }",
+        "static inline s32 pred(s32 s) { s32 bad = 0; bad = s; return bad; }",
+        "static inline s32 pred(s32 s) { s32 bad = 0; bad += s; return bad; }",
+        "static inline s32 pred(s32 s) { s32 bad = 0; set(&bad); return bad; }",
+        "static inline s32 pred(s32 s) { s32 bad = 0; set(bad); return bad; }",
+        "static inline s32 pred(s32 s) { s32 bad; if (s) { bad = 1; } return bad; }",
+        "static inline s32 pred(s32 bad) { if (bad) { bad = 1; } return bad; }",
+        "static inline s32 pred(s32 s) { s32 bad = 0; if (s) { return bad; } return s; }",
+        // it can fall off its end
+        "static inline s32 pred(s32 s) { if (s) return 0; }",
+        "static inline s32 pred(s32 s) { if (s) { return 1; } else return 0; }",
+        // not defined here, not the only one, not a helper, or a macro
+        "static inline s32 pred(s32 s);",
+        "s32 pred(s32);",
+        "",
+        "static inline s32 pred(s32 s) { return 0; }\nstatic inline s32 pred(f32 s) { return 2; }",
+        "s32 pred(f32);\nstatic inline s32 pred(s32 s) { return 0; }",
+        "s32 pred(s32 s) { return 0; }",
+        "struct R { static inline s32 pred(s32 s) { return 0; } };",
+        "#define pred(s) 2\nstatic inline s32 pred(s32 s) { return 0; }",
+        "static inline s32 pred(s32 s) { return 0; }\n#define pred(s) ((s) + 2)",
+        "#define BAIL if (D) return 2\nstatic inline s32 pred(s32 s) { BAIL; return 0; }",
+        "static inline s32 pred(s32 s) { asm(\"\"); return 0; }",
+    ] {
+        assert!(!run(helper, call), "{helper}");
+    }
+    for body in [
+        "    s32 ok = pred(x);\n    ok = x;\n",
+        "    s32 ok = pred(x);\n    ok |= x;\n",
+        "    s32 ok = pred(x);\n    ok++;\n",
+        "    s32 ok = pred(x);\n    set(&ok);\n",
+        "    s32 ok = pred(x);\n    set(ok);\n",
+        "    s32 ok = pred(x);\n    s32 *p = &ok;\n",
+        "    s32 ok = pred(x);\n    s32 &r = ok;\n",
+        "    s32 ok = pred(x);\n    (ok) = 5;\n",
+        "    s32 ok = pred(x) + 1;\n",
+        "    s32 ok = pred(x), y = 0;\n",
+        "    s32 ok = x;\n",
+        "    s32 ok;\n    if (x) ok = 1;\n",
+        "    s32 ok;\n    if (x) {\n        ok = 1;\n    }\n",
+        "    { s32 ok = 0; }\n",
+        "    s32 (*pred)(s32) = other;\n    s32 ok = pred(x);\n",
+        "    static s32 ok = 0;\n",
+        "    goto done;\n    s32 ok = pred(x);\ndone:\n",
+    ] {
+        assert!(!run(good, body), "{body}");
+    }
+    // the header's macro or its own declaration of the name, and a flag that is a parameter or a global
+    let source = format!("{good}\nvoid f(s32 x) {{\n    s32 ok = pred(x);\n    if (ok) {{\n    }}\n}}\n");
+    assert!(only_child(&rule, &source, "").is_some());
+    assert!(only_child(&rule, &format!("extern s32 ok;\n{good}\nvoid f(s32 x) {{\n    if (ok) {{\n    }}\n}}\n"), "").is_none());
+    assert!(only_child(&rule, &format!("{good}\nvoid f(s32 ok) {{\n    ok = 0;\n    if (ok) {{\n    }}\n}}\n"), "").is_none());
+    refused(&with_site(r#"{"where": [{"only_holds": {"group": "nope", "values": [0]}}]}"#), "only_holds");
+    refused(&with_site(r#"{"where": [{"only_holds": {"group": "v", "values": []}}]}"#), "only_holds");
+    refused(&with_site(r#"{"where": [{"only_holds": {"group": "v", "values": ["0"]}}]}"#), "only_holds");
+}
+
+#[test]
 fn helper_like_reads_the_called_helper() {
     let rule = with_sites(r#"{"match": "(?P<f>\\w+)\\((?P<a>\\w+)\\);", "where": [{"helper_like": {"group": "f", "definition": "\\(s32 (?P<x>\\w+)\\) \\{ G = (?P=x) \\+ (?P<k>\\w+); \\}"}}], "replace": "G = {a} + {type_of:k};"}"#);
     let run = |helper: &str| only_child(&rule, &format!("extern s32 G;\n{helper}\nvoid f(s32 v) {{\n    set(v);\n}}\n"), "");
