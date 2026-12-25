@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_converted_addend_before_product_local",
+  "description": "A sum of a product and a converted double, `v = (a * b) + (f32) (x * 0.5);`, where the target converts the addend before it multiplies: the addend set first in a local of its own, `v_addend = (f32) (..); v = (a * b) + v_addend;`. IDO evaluates the product first when both are in one expression. Case: an N64 byte-count score (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 4930 -> 2005 on the way from m2c's draft to 0.",
+  "families": [
+    "float_converted_addend_before_product_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>\\([^;\\n]* \\* [^;\\n]*\\)) \\+ (?P<e>\\(f32\\) @PARENS@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^cvt\\.s\\.d (?P<x>\\$f\\w+), \\$f\\w+\\n(?:(?!^(?:jal|jr|cvt\\.s\\.d) )[\\s\\S])*?^mul\\.s (?P<m>\\$f\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?add\\.s \\$f\\w+, (?P=m), (?P=x)$"
+        }
+      ],
+      "declare": "f32 {v}_addend;",
+      "replace": "{lead}{v}_addend = {e};\n{lead}{v} = {a} + {v}_addend;"
+    }
+  ],
+  "children": {
+    "all": "float_converted_addend_before_product_local"
+  }
+}

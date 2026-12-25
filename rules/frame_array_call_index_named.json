@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "frame_array_call_index_named",
+  "description": "A frame array subscripted by a call's result inside another call's arguments, `f(a, b, sp30[g(c)]);`, the result set first in a local, `g_index = g(c); f(a, b, sp30[g_index]);`. The code is the same but the local takes a home, so the frame is a word larger. Case: an N64 status text drawer (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 181 (a frame 8 bytes short) -> 0.",
+  "families": [
+    "frame_array_call_index_named"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@\\([^;{}()\\n]*)(?P<a>\\(\\([^;(){}\\n]*\\*\\) &sp[0-9A-F]+\\)|\\bsp[0-9A-F]+)\\[(?P<call>(?P<f>@IDENT@)@PARENS@)\\](?P<post>[^;{}()\\n]*\\);)",
+      "declare": "s32 {f}_index;",
+      "replace": "{lead}{f}_index = {call};\n{lead}{pre}{a}[{f}_index]{post}"
+    }
+  ],
+  "children": {
+    "all": "frame_array_call_index_named"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_sp_scaled_index_word_arrays",
-  "description": "Word arrays of the frame indexed by a variable, which m2c writes through a stand-in for the stack pointer and a scaled index, `t = i * 4; .. M2C_FIELD((sp + t), s32 *, 0x100)` with `u8 sp[256];` and `M2C_UNK sp100;` declared: written as `sp100[i]`, each such scalar declared as the array that reaches the next named slot (the first one reaches the frame's top), `&sp100` as `sp100`, the stand-in and the scaled index dropped. All in one child. m2c_sp_indexed_frame_byte rewrites the access alone and keeps the scalar, which leaves the frame short of the arrays. Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, three arrays of four words filled by a target search: 4462 -> 4297, and the steps after it (sp_offset_scalar_to_array, ido_passed_word_array_matrix_size) then give the frame, 485 -> 21. The index may also be scaled in place (`M2C_FIELD((sp + (i * 4)), s32 *, 0xF8)`, no temporary), and m2c's own `s32 sp108[16];` beside it, declared for `(&sp108[0])[i]` with a guessed length that runs over the next slot, is sized the same way. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft to 0 with its companions, three arrays of two words.",
+  "description": "Word arrays of the frame indexed by a variable, which m2c writes through a stand-in for the stack pointer and a scaled index, `t = i * 4; .. M2C_FIELD((sp + t), s32 *, 0x100)` with `u8 sp[256];` and `M2C_UNK sp100;` declared: written as `sp100[i]`, each such scalar declared as the array that reaches the next named slot (the first one reaches the frame's top), `&sp100` as `sp100`, the stand-in and the scaled index dropped. All in one child. m2c_sp_indexed_frame_byte rewrites the access alone and keeps the scalar, which leaves the frame short of the arrays. Case: a 183-instruction N64 missile volley (ido-7.1 -O2 -mips2 -G 0), from m2c's draft, three arrays of four words filled by a target search: 4462 -> 4297, and the steps after it (sp_offset_scalar_to_array, ido_passed_word_array_matrix_size) then give the frame, 485 -> 21. The index may also be scaled in place (`M2C_FIELD((sp + (i * 4)), s32 *, 0xF8)`, no temporary), and m2c's own `s32 sp108[16];` beside it, declared for `(&sp108[0])[i]` with a guessed length that runs over the next slot, is sized the same way. Case: a 196-instruction N64 missile launcher (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft to 0 with its companions, three arrays of two words. Another site takes an index that is a call, `M2C_FIELD((sp + (f(x) * 4)), u8 **, 0x30)` -> `((u8 **) &sp30)[f(x)]`. Case: an N64 status text drawer (ido-5.3-ncc -O2).",
   "families": [
     "m2c_sp_scaled_index_word_arrays"
   ],
@@ -93,9 +93,23 @@
       "companion": true
     },
     {
-      "match": "^[ \\t]*u8 sp\\[\\w+\\];[ \\t]*\\n(?![\\s\\S]*\\bsp \\+ (?!\\w+\\)|\\(\\w+ (?:\\* 4|<< 2)\\)\\)))",
+      "match": "^[ \\t]*u8 sp\\[\\w+\\];[ \\t]*\\n(?![\\s\\S]*\\bsp \\+ (?!\\w+\\)|\\((?!M2C_)\\w+(?:@PARENS@)? (?:\\* 4|<< 2)\\)\\)))",
       "replace": "",
       "companion": true
+    },
+    {
+      "match": "M2C_FIELD\\(\\((?P<sp>sp) \\+ \\((?P<i>(?!M2C_)@IDENT@@PARENS@) (?:\\* 4|<< 2)\\)\\), (?P<ty>[^,;()\\n]*\\*), 0x(?P<h>[0-9A-F]+)\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:M2C_UNK|s32|u32|f32) sp{h}(?:\\[\\w+\\])?;"
+          }
+        }
+      ],
+      "must_vanish": [
+        "sp"
+      ],
+      "replace": "(({ty}) &sp{h})[{i}]"
     }
   ],
   "children": {

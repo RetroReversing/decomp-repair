@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_slot_reload_empty_arm",
+  "description": "A switch's default arm m2c writes as `v = spXX;` where nothing ever sets spXX: the target reloads the local's own home there, because the arm sets nothing. The statement is dropped. Only for a slot that is read nowhere else and never written. Case: an N64 status text drawer (ido-5.3-ncc -O2 -mips2), one step of its draft's way to 0.",
+  "families": [
+    "m2c_unset_slot_reload_empty_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<s>sp(?P<h>[0-9A-F]+));[ \\t]*\\n(?=[ \\t]*\\})(?![\\s\\S]*(?:&(?P=s)\\b|\\b(?P=s) (?:[-+*/&|^]|<<|>>)?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s32|M2C_UNK"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&{s}\\b|\\b{s} (?:[-+*/&|^]|<<|>>)?= |^[ \\t]*{v} = "
+          }
+        },
+        {
+          "asm_matches": "\\A(?=[\\s\\S]*^lw \\$s\\d, 0x{h}\\(\\$sp\\)$)(?![\\s\\S]*^sw \\$\\w+, 0x{h}\\(\\$sp\\)$)"
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "replace": "",
+      "must_vanish": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_slot_reload_empty_arm"
+  }
+}

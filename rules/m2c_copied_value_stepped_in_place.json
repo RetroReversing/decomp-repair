@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_copied_value_stepped_in_place",
-  "description": "A value m2c copies and steps from its first name behind a test, `t = E; v = t; .. if (c) { v = t + K; }`, written as one local, `v = E; .. if (c) { v += K; }`. The target copies the register for the step alone (`or $t0, $v1, $zero; .. addiu $t0, $v1, 0xA`). With both names IDO -O2 has one more value to give a register and a frame home. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1764 -> 54 once the float constants are literals.",
+  "description": "A value m2c copies and steps from its first name behind a test, `t = E; v = t; .. if (c) { v = t + K; }`, written as one local, `v = E; .. if (c) { v += K; }`. The target copies the register for the step alone (`or $t0, $v1, $zero; .. addiu $t0, $v1, 0xA`). With both names IDO -O2 has one more value to give a register and a frame home. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1764 -> 54 once the float constants are literals. Two more sites take a value whose copy is stepped by the very test that reads the first name, `t = E; v = t; if (t >= 0x81) { v = t - 0x100; }` -> `v = E; if (v >= 0x81) { v -= 0x100; }`, and the same with a local kept for later. Case: a 649-instruction N64 HUD heading tape that wraps ten offsets this way (ido-5.3 -O2 -mips2), 13341 -> 13084.",
   "families": [
     "m2c_copied_value_stepped_in_place"
   ],
@@ -42,6 +42,42 @@
         "t"
       ],
       "replace": "{l}{v} = {e}\n{w}{mid}{n}{v} {o}= {k};\n{m}}\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;\\n]+);\\n[ \\t]*(?P<v>\\w+) = (?P=t);\\n[ \\t]*if \\((?P=t) (?P<c>(?:<|>|>=|<=) (?:-?0x[0-9A-F]+|-?\\d+))\\) \\{\\s*(?P=v) = (?P=t) (?P<o>[-+]) (?P<k>\\w+);\\s*\\}(?!\\s*else\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {e};\n{l}if ({v} {c}) {\n{l}    {v} {o}= {k};\n{l}}",
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>\\w+) = (?P<t>(?!temp_)[A-Za-z_]\\w*);\\n[ \\t]*if \\((?P=t) (?P<c>(?:<|>|>=|<=) (?:-?0x[0-9A-F]+|-?\\d+))\\) \\{\\s*(?P=v) = (?P=t) (?P<o>[-+]) (?P<k>\\w+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {t};\n{l}if ({v} {c}) {\n{l}    {v} {o}= {k};\n{l}}"
     }
   ],
   "children": {

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "beq_chain_return_ladder_source_order_switch",
-  "description": "m2c's ladder for a switch that ends its function, each arm leaving by a `return;` and the cases tested one after another, `if (v != A) { if (v != B) { if (v != C) { return; } c return; } b return; } a`, written as `switch (v) { case A: a break; case B: b break; case C: c break; }` with the cases in the order of the tests (3 to 6 cases). The target tests each with a `beq` and leaves by a `b` after the last. IDO's C++ front end (NCC, edgcpfe: ido-7.1-ncc, ido-5.3-ncc) tests a switch's cases in source order, where the C front ends sort them; if_tree_switch writes the same ladder in another order. beq_chain_ladder_source_order_switch takes the form whose arms are `else` blocks. Case: a 121-instruction N64 state handler of a C++ flight game (cases 5, 2, 7), 11033 -> 5960 from m2c's draft.",
+  "description": "m2c's ladder for a switch that ends its function, each arm leaving by a `return;` and the cases tested one after another, `if (v != A) { if (v != B) { if (v != C) { return; } c return; } b return; } a`, written as `switch (v) { case A: a break; case B: b break; case C: c break; }` with the cases in the order of the tests (3 to 6 cases). The target tests each with a `beq` and leaves by a `b` after the last. IDO's C++ front end (NCC, edgcpfe: ido-7.1-ncc, ido-5.3-ncc) tests a switch's cases in source order, where the C front ends sort them; if_tree_switch writes the same ladder in another order. beq_chain_ladder_source_order_switch takes the form whose arms are `else` blocks. Case: a 121-instruction N64 state handler of a C++ flight game (cases 5, 2, 7), 11033 -> 5960 from m2c's draft. Another site takes the ladder's last two cases at the function's end, `if (v != A) { if (v != B) { D; return; } B; return; } A`, the default last. Case: an N64 status text drawer with two nested switches (ido-5.3-ncc -O2 -mips2), 5615 -> 510 in two steps.",
   "families": [
     "beq_chain_return_ladder_source_order_switch"
   ],
@@ -124,6 +124,33 @@
         }
       ],
       "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}case {k3}:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}}\n{end}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<all>if \\((?P<v>\\w+|\\(?M2C_FIELD\\([^;{}()\\n]*\\)\\)?) != (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{(?P<b3>\\s*\\w@BODY@;\\s*)return;\\s*\\}(?P<b2>@BODY@)return;\\s*\\}(?P<b1>(?:(?!\\breturn\\b|\\n(?!(?P=lead)|\\n))[\\s\\S])*?))(?P<end>\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^beq (?P<r>\\$\\w+), \\$\\w+, \\S+\\n(?:[^\\n]*\\n)?(?:(?:addiu|ori) \\$at, \\$zero, (?:0x)?{k2}\\n)?(?:[^\\n]*\\n)?beq (?P=r), \\$\\w+, \\S+\\n(?:[^\\n]*\\n)?b \\S+$"
+        },
+        {
+          "group_lacks": {
+            "group": "b3",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "all",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {b2:strip}\n{lead}    break;\n{lead}default:\n{lead}    {b3:strip}\n{lead}    break;\n{lead}}{end}"
     }
   ],
   "children": {

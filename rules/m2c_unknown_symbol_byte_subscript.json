@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_symbol_byte_subscript",
+  "description": "A byte table read through a symbol m2c could not type, `*(&D_80123456 + i)` with `extern M2C_UNK D_80123456;`, written as the byte element it is, `((u8 *) &D_80123456)[i]` (`s8` for `lb`). m2c's form reads a word and scales the index by four; the target adds the index unscaled and reads with `lbu $r, %lo(D)($r)`, which the guard asks for. Case: an N64 status text drawer (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 510 -> 181 on the way to 0.",
+  "families": [
+    "m2c_unknown_symbol_byte_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)(?! = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lbu \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "((u8 *) &{g})[{i}]"
+    },
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ (?P<i>@IDENT@)\\)(?! = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lb \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "((s8 *) &{g})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_symbol_byte_subscript"
+  }
+}
