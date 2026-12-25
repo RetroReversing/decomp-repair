@@ -9,6 +9,10 @@
 //! `if (a && b) { BODY } else { R'; }`. Two children: the copy alone, and the copy with the arms swapped. The swap is
 //! also its own family, `or_not_arm_swap` (`if (!(a) || !(b)) { A } else { B }` as `if (a && b) { B } else { A }`),
 //! so a chain that took the copy first (a later edit made the swap pay) can still reach it.
+//!
+//! The jump also skipped what followed it, so the copy is written only where control leaves the arm right after it, or
+//! as `if (c) { BODY } else { rest }` when the `goto` is an `if`'s whole body and the rest of its block follows. A
+//! KMC GCC 2.7.2 function's child without the `else` added a call and scored better than the faithful source (#be66).
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{finditer, re};
 use super::{cs, RustRepairMeta};
@@ -136,6 +140,115 @@ fn negate(cond: &str) -> String {
     }
 }
 
+/// Whether control at `at` (just after a `goto`) can only leave the arm that ends at `end`: nothing but closing braces
+/// of `if`/`else` blocks (and the `else` arms skipped on the way out) lies between. A copy of the label's block written
+/// at a `goto` anywhere else falls through into statements the jump skipped.
+fn leaves_arm(clean: &[char], mut at: usize, end: usize) -> bool {
+    loop {
+        while at < end && clean[at].is_whitespace() {
+            at += 1;
+        }
+        if at >= end {
+            return true;
+        }
+        if clean[at] != '}' || !closes_branch(clean, at) {
+            return false;
+        }
+        at += 1;
+        let rest: String = clean[at..end].iter().collect();
+        let trimmed = rest.trim_start();
+        if trimmed.starts_with("else") && !trimmed[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+            let next = super::run_weight_scope::statement_end(clean, at + (rest.len() - trimmed.len()) + 4, end);
+            if next < 0 {
+                return false;
+            }
+            at = next as usize;
+        }
+    }
+}
+
+/// Whether the `}` at `close` ends an `if` or `else` block (not a loop or a `switch`).
+fn closes_branch(clean: &[char], close: usize) -> bool {
+    let Some(open) = open_of(clean, close) else { return false };
+    let mut k = open;
+    while k > 0 && clean[k - 1].is_whitespace() {
+        k -= 1;
+    }
+    if k == 0 {
+        return false;
+    }
+    if clean[k - 1] != ')' {
+        return k >= 4 && s(&clean[k - 4..k]) == "else";
+    }
+    let Some(mut j) = open_of(clean, k - 1) else { return false };
+    while j > 0 && clean[j - 1].is_whitespace() {
+        j -= 1;
+    }
+    j >= 2 && s(&clean[j - 2..j]) == "if" && (j == 2 || !(clean[j - 3].is_alphanumeric() || clean[j - 3] == '_'))
+}
+
+/// `if (C) { goto L; } B` in the arm, written `if (C) { BODY } else { B }`: the edits, or None when the `goto` at
+/// `a..b` is not alone in such an `if`, or B does not itself end the arm.
+fn skip_the_rest(source: &[char], clean: &[char], a: usize, b: usize, body: &str, then_close: usize) -> Option<Vec<(usize, usize, Text)>> {
+    let mut open = a;
+    while open > 0 && clean[open - 1].is_whitespace() {
+        open -= 1;
+    }
+    if open == 0 || clean[open - 1] != '{' {
+        return None;
+    }
+    let open = open - 1;
+    let close = close_of(clean, open)?;
+    if !clean[b..close].iter().all(|c| c.is_whitespace()) {
+        return None;
+    }
+    let mut k = open;
+    while k > 0 && clean[k - 1].is_whitespace() {
+        k -= 1;
+    }
+    if k == 0 || clean[k - 1] != ')' {
+        return None;
+    }
+    let mut j = open_of(clean, k - 1)?;
+    while j > 0 && clean[j - 1].is_whitespace() {
+        j -= 1;
+    }
+    if j < 2 || s(&clean[j - 2..j]) != "if" || s(&clean[line_start(clean, j - 2)..j - 2]).trim_end().ends_with("else") {
+        return None;
+    }
+    if s(&clean[close + 1..]).trim_start().starts_with("else") {
+        return None;
+    }
+    // the block around the `if` ends where B ends
+    let mut depth = 0i64;
+    let mut outer = None;
+    for (i, &c) in clean.iter().enumerate().skip(close + 1) {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => {
+                outer = Some(i);
+                break;
+            }
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    let outer = outer?;
+    if outer > then_close || !(outer == then_close || leaves_arm(clean, outer, then_close)) {
+        return None;
+    }
+    let rest = s(&source[close + 1..outer]);
+    if rest.trim().is_empty() {
+        return None;
+    }
+    let if_ind = s(&indent_at(source, j - 2));
+    let inner_ind = format!("{if_ind}    ");
+    let end = line_start(source, outer);
+    let end = if end > close && source[end..outer].iter().all(|c| c.is_whitespace()) { end - 1 } else { outer };
+    let other = format!("{{\n{}\n{if_ind}}} else {{\n{}\n{if_ind}}}", reindent(body, &inner_ind), reindent(&rest, &inner_ind));
+    Some(vec![(open, end, cs(&other))])
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut out = goto_copies(source, name);
     out.extend(arm_swaps(source, name));
@@ -199,13 +312,32 @@ fn goto_copies(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let mut edits = vec![];
+        let mut faithful = true;
         for &(a, b) in &all {
-            let ind = s(&indent_at(source, a));
-            let at_line_start = source[line_start(source, a)..a].iter().all(|c| *c == ' ' || *c == '\t');
-            let copy = reindent(&body, &ind);
-            let copy = if at_line_start { copy.trim_start().to_string() } else { format!("\n{copy}\n{ind}") };
-            edits.push((a, b, cs(&copy)));
+            if leaves_arm(clean, b, then_close) {
+                // a `goto` that is the whole body of an unbraced `if` cannot take several statements
+                if clean[..a].iter().rev().find(|c| !c.is_whitespace()) == Some(&')') {
+                    faithful = false;
+                    break;
+                }
+                let ind = s(&indent_at(source, a));
+                let at_line_start = source[line_start(source, a)..a].iter().all(|c| *c == ' ' || *c == '\t');
+                let copy = reindent(&body, &ind);
+                let copy = if at_line_start { copy.trim_start().to_string() } else { format!("\n{copy}\n{ind}") };
+                edits.push((a, b, cs(&copy)));
+            } else if all.len() == 1 {
+                match skip_the_rest(source, clean, a, b, &body, then_close) {
+                    Some(made) => edits.extend(made),
+                    None => faithful = false,
+                }
+            } else {
+                faithful = false;
+            }
         }
+        if !faithful {
+            continue;
+        }
+        let then_edits: Vec<(usize, usize, Text)> = edits.iter().map(|(a, b, t)| (a - (then_open + 1), b - (then_open + 1), t.clone())).collect();
         // drop `L:` from the else arm
         edits.push((ls, colon + 1, vec![]));
         let copied = edit(source, &edits);
@@ -213,14 +345,6 @@ fn goto_copies(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             out.push((cs(FAMILY), copied.clone()));
         }
         // the arms swapped: `if (!COND) { BODY } else { THEN' }`
-        let mut then_edits = vec![];
-        for &(a, b) in &all {
-            let ind = s(&indent_at(source, a));
-            let at_line_start = source[line_start(source, a)..a].iter().all(|c| *c == ' ' || *c == '\t');
-            let copy = reindent(&body, &ind);
-            let copy = if at_line_start { copy.trim_start().to_string() } else { format!("\n{copy}\n{ind}") };
-            then_edits.push((a - (then_open + 1), b - (then_open + 1), cs(&copy)));
-        }
         let then_text = edit(&source[then_open + 1..then_close], &then_edits);
         let else_text = s(&source[colon + 1..else_close]);
         let arm_ind = s(&indent_at(source, if_start));
@@ -339,6 +463,20 @@ mod tests {
         assert_eq!(res.len(), 1);
         assert_eq!(s(&res[0].0), "or_not_arm_swap");
         assert!(s(&res[0].1).contains("if (a >= 0.0f && b >= 0.0f) {\n        h(v);\n    } else {\n        b = g(a);\n    }"), "{}", s(&res[0].1));
+    }
+
+    #[test]
+    fn a_goto_that_skips_the_rest_of_the_arm_keeps_skipping_it() {
+        let src = "void f(s32 v, s32 c) {\n    if (v != 2) {\n        if (v == 0) {\n            a();\n        } else {\n            if (c) {\n                goto block_14;\n            }\n            b();\n        }\n    } else {\n    block_14:\n        flag = 1;\n        t();\n    }\n}\n";
+        let got: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| s(&t)).collect();
+        assert!(!got.is_empty());
+        for child in &got {
+            assert!(!child.contains("goto"), "{child}");
+            assert!(child.contains("            if (c) {\n                flag = 1;\n                t();\n            } else {\n                b();\n            }"), "{child}");
+        }
+        // inside a loop the copy would run the loop on: no child
+        let looped = src.replace("            b();\n", "            b();\n            while (c) {\n                if (c) {\n                    goto block_14;\n                }\n            }\n").replace("            if (c) {\n                goto block_14;\n            }\n            b();", "            b();");
+        assert!(variants(&cs(&looped), &cs("f")).iter().all(|(_, t)| s(t).contains("goto") || s(t) == looped), "{looped}");
     }
 
     #[test]

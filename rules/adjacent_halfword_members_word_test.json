@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "adjacent_halfword_members_word_test",
+  "description": "Two adjacent s16 members tested `p->a || p->b` written `*(s32 *)&p->a != 0` where the target loads the word with one `lw` and also reads both halves: GCC merges the truth test of a word-aligned pair only when the source says so. Case: an SN GCC 2.8.1 -O2 N64 function, 910 -> 0.",
+  "families": [
+    "adjacent_halfword_members_word_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<p>[A-Za-z_][\\w.>-]*?)->(?P<a>@IDENT@)(?:[ \\t]*!=[ \\t]*0)?[ \\t]*\\|\\|[ \\t]*(?P=p)->(?P<b>@IDENT@)(?:[ \\t]*!=[ \\t]*0)?(?=[ \\t]*[)])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "\\blw\\s+\\$\\w+, (?P<o>0x[0-9A-Fa-f]+)\\((?P<r>\\$\\w+)\\)[\\s\\S]*?\\blh\\s+\\$\\w+, (?P=o)\\((?P=r)\\)[\\s\\S]*?\\blh\\s+\\$\\w+, (?P<h>0x[0-9A-Fa-f]+)\\((?P=r)\\)",
+          "holds": "hex(h) == hex(o) + 2"
+        }
+      ],
+      "replace": "*(s32 *)&{p}->{a} != 0"
+    }
+  ],
+  "children": {
+    "all": "adjacent_halfword_members_word_test"
+  }
+}

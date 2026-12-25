@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "shared_call_argument_dead_short_step",
+  "description": "Two calls passing `x + off + K`, `x` an s16 local nothing reads later: `x = x + (s16) (off + K);` before them and `x` passed. The target adds off + K first and adds that to x in x's own saved register, sign-extending once; spelled in the calls or as `x += off + K`, GCC reassociates to (x + K) + off. Case: an SN GCC 2.8.1 -O2 panel drawer, 725 -> 715.",
+  "families": [
+    "shared_call_argument_dead_short_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\((?P<pre>(?:[^;{}\\n]*, )?)(?P<x>@IDENT@) \\+ (?P<off>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)(?P<post>[,)][^;{}\\n]*;)\\s*(?P<g>@IDENT@)\\((?P<pre2>(?:[^;{}\\n]*, )?)(?P=x) \\+ (?P=off) \\+ (?P=k)(?P<post2>[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s16"
+          }
+        },
+        {
+          "never_read_after": "x"
+        }
+      ],
+      "replace": "{ind}{x} = {x} + (s16) ({off} + {k});\n{ind}{f}({pre}{x}{post}\n{ind}{g}({pre2}{x}{post2}"
+    }
+  ],
+  "children": {
+    "all": "shared_call_argument_dead_short_step"
+  }
+}

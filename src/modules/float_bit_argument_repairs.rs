@@ -117,6 +117,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: &[char], 
     let bh = blank(header);
     let declared_elsewhere: Vec<Text> = re(&format!(r"\b({IDENT})\s*\(")).find_all(&bh).iter().map(|m| grp(&bh, m, 1).unwrap().to_vec()).collect();
     let mut edits: Vec<Vec<(usize, usize, Text)>> = vec![];
+    // for an edit that writes an empty list out whole: where the list is, its length and the position made f32
+    let mut written: Vec<Option<(usize, usize, usize, usize)>> = vec![];
     let floating = re(r"\b(?:f32|f64|float|double)\b");
     let int_param = cs(&format!(r"\s*(?:(?:signed|unsigned|const)\s+)*(?:s32|u32|int|long|M2C_UNK|M2C_UNK32|unsigned)(?:\s+{IDENT})?\s*"));
     let literal_p = cs(r"\s*(?:\(\s*(?:(?:un)?signed\s+)?(?:short|char|int|long|s8|u8|s16|u16|s32|u32)\s*\)\s*)?(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\s*");
@@ -190,11 +192,31 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: &[char], 
                 changes.push((params[index].0, params[index].1, cs(&format!("{lead}{param}"))));
             }
             edits.push(changes);
+            written.push(unlisted.then(|| (low, high, texts.len(), index)));
         }
     }
     let mut result: Vec<(String, Text)> = vec![];
     if edits.len() > 1 {
-        result.push((FAMILY.to_string(), apply(source, &edits.iter().collect::<Vec<_>>())));
+        // Each position of an unprototyped callee wrote its whole list over the same `()`: together they are one list.
+        let mut all: Vec<(usize, usize, Text)> = vec![];
+        let mut lists: Vec<(usize, usize, usize, Vec<usize>)> = vec![];
+        for (changes, list) in edits.iter().zip(&written) {
+            match *list {
+                Some((low, high, count, index)) => {
+                    all.extend(changes.iter().filter(|c| (c.0, c.1) != (low, high)).cloned());
+                    match lists.iter_mut().find(|l| l.0 == low) {
+                        Some(l) => l.3.push(index),
+                        None => lists.push((low, high, count, vec![index])),
+                    }
+                }
+                None => all.extend(changes.iter().cloned()),
+            }
+        }
+        for (low, high, count, floats) in lists {
+            let params = (0..count).map(|i| if floats.contains(&i) { "f32" } else { "s32" }).collect::<Vec<_>>().join(", ");
+            all.push((low, high, cs(&params)));
+        }
+        result.push((FAMILY.to_string(), apply(source, &[&all])));
     }
     for g in &edits {
         result.push((FAMILY.to_string(), apply(source, &[g])));
@@ -292,6 +314,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_positions_of_an_unprototyped_callee_share_one_list() {
+        let src = "void *setVec3();\nvoid f(s32 x) {\n    setVec3(x, 0x3F800000, x, 0x40000000);\n}\n";
+        let got = variants(&cs(src), &cs("f"), &cs(""), &cs("mips"), &[cs("-mgp32")]).unwrap();
+        assert!(st(&got[0].1).contains("void *setVec3(s32, f32, s32, f32);"), "{}", st(&got[0].1));
+    }
 
     #[test]
     fn a_first_parameter_passed_as_float_bits_is_retyped() {

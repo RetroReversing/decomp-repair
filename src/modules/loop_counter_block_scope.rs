@@ -94,8 +94,24 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let clean = &part.clean;
     let (lo, hi) = (part.opening + 1, part.end - 1);
     let body = slice(clean, lo, hi);
-    if re(r"\bvolatile\b").search(body, 0).is_some() || re(r"\bgoto\b").search(body, 0).is_some() {
+    if re(r"\bvolatile\b").search(body, 0).is_some() {
         return Some(vec![]);
+    }
+    // Forward jumps that stay outside the new block are no obstacle: (the `goto`, past its label's colon).
+    let mut jumps: Vec<(usize, usize)> = vec![];
+    for g in finditer(&re(r"\bgoto\b\s*([A-Za-z_]\w*)?"), clean, lo, hi) {
+        let at = g[0].unwrap();
+        if g[2].is_none() {
+            return Some(vec![]);
+        }
+        let label = esc(group(clean, &g, 1));
+        let Some(l) = finditer(&re(&format!(r"(?<![\w?.>])(?<!case )\b{label}\s*:(?!:)")), clean, lo, hi).first().map(|m| m[1].unwrap()) else {
+            return Some(vec![]);
+        };
+        if l < at {
+            return Some(vec![]);
+        }
+        jumps.push((at, l));
     }
     let mut macro_names: Vec<Text> = vec![];
     for m in re_m(r"^\s*#\s*define\s+\w+\(([^\n]*(?:\\\n[^\n]*)*)").find_all(source) {
@@ -167,6 +183,11 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                 continue;
             }
             stop = start + rstrip(slice(clean, start, close)).len();
+        }
+        let inside = |at: usize| start <= at && at < stop;
+        // a jump from past the block may skip the assignment the linear reading of `later` counted on
+        if jumps.iter().any(|&(at, l)| inside(at) || inside(l - 1) || (at >= stop && !matches!(assigned_first(slice(clean, l, hi), &var), Some(true)))) {
+            continue;
         }
         let mut blocked = false;
         for &(s, b, e) in &all_loops {
@@ -257,6 +278,16 @@ mod tests {
         let want = "s32 f(void) {\n    s32 i;\n\n    for (i = 0; i < 16; i++) {\n        a[i] = 0;\n    }\n    for (k = 0; k < 9; k++) {\n        {\n            s32 i_1;\n            for (i_1 = 0; i_1 < 16; i_1++) {\n                if (a[i_1] == k) {\n                    break;\n                }\n            }\n            if (i_1 == 16) {\n                break;\n            }\n        }\n    }\n    return 0;\n}\n";
         let got = run(SEARCH);
         assert!(got.iter().any(|t| t == want), "{got:#?}");
+    }
+
+    #[test]
+    fn a_forward_goto_clear_of_the_block_does_not_stop_the_scope() {
+        let src = "void f(s32 n) {\n    s32 k;\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        for (k = 0; k < 3; k++) {\n            out[k] = 0;\n        }\n    }\n    for (k = 0; k < 2; k++) {\n        if (a[k]) {\n            goto miss;\n        }\n    }\n    n = i;\nmiss:;\n}\n";
+        let got = run(src);
+        assert!(got.iter().any(|t| t.contains("s32 k_1;\n            for (k_1 = 0; k_1 < 3; k_1++)")), "{got:#?}");
+        // the loop with the `goto` in it is left alone, and so is everything when a jump goes backwards
+        assert!(got.iter().all(|t| !t.contains("if (a[k_1])")), "{got:#?}");
+        assert!(run(&src.replace("    n = i;\n", "    if (n) {\n        goto back;\n    }\n").replace("    for (i = 0;", "back:\n    for (i = 0;")).is_empty());
     }
 
     #[test]

@@ -1,20 +1,36 @@
 {
   "schema": 1,
   "id": "shared_quotient_digit_pairs",
-  "description": "`d = v / K + c; v %= K;` pairs (a time printed digit by digit) written through one quotient local shared by every pair: `q = v / K; d = q + c; v -= q * K;`. GCC 2.7.2 then keeps one pseudo for all the quotients, which decides the registers of the values around them; a local per pair does not. Case: a scoreboard's minutes, seconds and hundredths, 4035 -> 2565 under -O2; 2160 -> 705 under -O2 -g.",
-  "families": ["shared_quotient_digit_pairs"],
-  "archs": ["mips"],
+  "description": "`d = v / K + c; v %= K;` pairs (a time printed digit by digit) written through one quotient local shared by every pair: `q = v / K; d = q + c; v -= q * K;`. GCC 2.7.2 then keeps one pseudo for all the quotients, which decides the registers of the values around them; a local per pair does not. Case: a scoreboard's minutes, seconds and hundredths, 4035 -> 2565 under -O2; 2160 -> 705 under -O2 -g. The quotient may also stand as a subscript (`out[j] = digits[v / K]; v %= K;`): the quotient and the remainder step are then taken before the statement (#fef3, 4530 -> 2275).",
+  "families": [
+    "shared_quotient_digit_pairs"
+  ],
+  "archs": [
+    "mips"
+  ],
   "order": 70,
-  "gate": [{"asm_has": ["mfhi"]}],
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
   "sites": [
     {
-      "match": "\\{[ \\t]*\\n(?=(?P<lead>[ \\t]+)[A-Za-z_]\\w*[ \\t]+\\*?[A-Za-z_]\\w*(?:\\[\\d+\\])?;)(?=[^\\0]*?(?P<v>@IDENT@(?:\\[\\d+\\])?) / (?P<k>\\d+)[^;{}\\n]*;\\n[ \\t]*(?P=v) %= (?P=k);)(?![^\\0]*?\\bshared_quot\\b)",
+      "match": "\\{[ \\t]*\\n(?=(?P<lead>[ \\t]+)[A-Za-z_]\\w*[ \\t]+\\*?[A-Za-z_]\\w*(?:\\[\\d+\\])?;)(?=[^\\0]*?(?P<v>@IDENT@(?:\\[\\d+\\])?) / (?P<k>\\d+)[^;{}\\n]*;\\s*(?P=v) %= (?P=k);)(?![^\\0]*?\\bshared_quot\\b)",
       "replace": "{\n{lead}s32 shared_quot;\n"
     },
     {
       "match": "^(?P<ind>[ \\t]*)(?P<dst>@IDENT@(?:\\[\\d+\\]|(?:->|\\.)@IDENT@)?) = (?P<v>@IDENT@(?:\\[\\d+\\])?) / (?P<k>\\d+)(?P<add>(?: \\+ [^;{}\\n]+)?);\\n[ \\t]*(?P=v) %= (?P=k);",
       "replace": "{ind}shared_quot = {v} / {k};\n{ind}{dst} = shared_quot{add};\n{ind}{v} -= shared_quot * {k};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<pre>[^;{}\\n]*\\[)(?P<v>@IDENT@) / (?P<k>\\d+)(?P<post>\\](?: = [^;{}\\n]+)?;|\\] [-+*]?= [^;{}\\n]+;|\\][^=;{}\\n]*;)\\s*(?P=v) %= (?P=k);",
+      "replace": "{ind}shared_quot = {v} / {k};\n{ind}{v} -= shared_quot * {k};\n{ind}{pre}shared_quot{post}"
     }
   ],
-  "children": {"all": "shared_quotient_digit_pairs"}
+  "children": {
+    "all": "shared_quotient_digit_pairs"
+  }
 }

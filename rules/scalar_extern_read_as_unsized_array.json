@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_read_as_unsized_array",
+  "description": "A scalar extern read just after stores through a pointer, declared `extern T g[];` and read `g[0]` everywhere: GCC 2.x assumes a struct-member store at a varying address cannot alias a scalar at a fixed one and hoists the load above the stores; an array element may alias and stays below them. Case: an SN GCC 2.8.1 -O2 N64 function, 845 -> 0.",
+  "families": [
+    "scalar_extern_read_as_unsized_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<lead>->@IDENT@(?:\\[\\w+\\])?[ \\t]*=(?!=)[^;{}\\n]*;[^{}]{0,200}?)(?<![\\w.>&])(?P<g>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)\\b(?![ \\t]*[\\[(\\w.])(?![ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=))(?![ \\t]*->)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:(?:const|volatile|unsigned|signed) )*(?:s8|u8|s16|u16|s32|u32|f32|int|short|char|float)"
+          }
+        }
+      ],
+      "replace": "{lead}{g}[0]"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*extern\\b[\\w \\t]*?\\b(?:s8|u8|s16|u16|s32|u32|f32|int|short|char|float)[ \\t]+)(?P<name>@SAME:g@)[ \\t]*;",
+      "in": "declarations",
+      "required": true,
+      "replace": "{head}{name}[];"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<use>@SAME:g@)\\b(?![ \\t]*\\[)",
+      "replace": "{use}[0]"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_read_as_unsized_array"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "switch_source_order_goto_dispatch",
+  "description": "A two-case `switch (x) { case 4: ..; break; case 3: ..; break; }` written as compare-and-goto in source order, bodies after. A C front end (IDO cfe) sorts the dispatch ascending; the target that tests the first-written case first came from a C++ front end's order, which plain C gets only with gotos. Case: an IDO 5.3 -O2 N64 function, 125 -> 15.",
+  "families": [
+    "switch_source_order_goto_dispatch",
+    "switch_source_order_goto_dispatch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)switch[ \\t]*\\((?P<e>(?:\\(\\w+\\)[ \\t]*)?[A-Za-z_][\\w.\\[\\]>-]*)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*case (?P<a>0x[0-9A-Fa-f]+|\\d+):(?P<first>(?:[^bc]|b(?!reak\\b)|c(?!ase\\b))*)\\bbreak;\\s*case (?P<b>0x[0-9A-Fa-f]+|\\d+):(?P<second>(?:[^bc]|b(?!reak\\b)|c(?!ase\\b))*)\\bbreak;\\s*\\}",
+      "replace": "{ind}if ({e} == {a}) goto __repair_case_{a}_{b}_a;\n{ind}if ({e} == {b}) goto __repair_case_{a}_{b}_b;\n{ind}goto __repair_case_{a}_{b}_end;\n__repair_case_{a}_{b}_a:;{first}\n{ind}goto __repair_case_{a}_{b}_end;\n__repair_case_{a}_{b}_b:;{second}\n__repair_case_{a}_{b}_end:;"
+    }
+  ],
+  "children": {
+    "all": "switch_source_order_goto_dispatch",
+    "each": {
+      "family": "switch_source_order_goto_dispatch_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
