@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "goto_search_found_arm_while_break",
+  "families": [
+    "goto_search_found_arm_while_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's search loop whose found arm stands behind the back jump: `loop: [t = E;] if (i < N) { LOOK if (f == 0) { i += 1; goto loop; } FOUND }`, written `while (1) { [t = E;] if (!(i < N)) { break; } LOOK if (f != 0) { FOUND break; } i += 1; }`. The same program when LOOK and FOUND have no jump of their own; a label in FOUND (a tail another case shares) stays where it is. With `goto` GCC sees no loop: the table addresses are formed again on each pass and FOUND follows the test. In a loop, loop.c lifts the addresses out and moves the arm that breaks away to the nearest barrier before the loop, so its code stands ahead of the loop, which is what the target has.",
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?)(?P<lead>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<a>(?:(?!\\b(?:goto|break|continue|case|default)\\b|\\n(?P=lead)\\})[\\s\\S])*?\\n)?(?P<in>[ \\t]+)if \\((?P<f>@IDENT@) == 0\\) \\{[ \\t]*\\n(?P<step>[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*goto (?P=l);[ \\t]*\\n(?P=in)\\}[ \\t]*\\n(?P<found>(?:(?!\\b(?:goto|break|continue|case|default)\\b|\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P=lead)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "step",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{pre}{lead}    if (!({c})) {\n{lead}        break;\n{lead}    }\n{a}{in}if ({f} != 0) {\n{found}{in}    break;\n{in}}\n{step}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_search_found_arm_while_break"
+  }
+}

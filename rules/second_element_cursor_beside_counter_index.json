@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "second_element_cursor_beside_counter_index",
+  "families": [
+    "second_element_cursor_beside_counter_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c's byte cursor over a global table that starts at its second element beside a counter that starts at 1, `i = 1; p = (u8 *)&T + K; .. p += K; i += 1;`, written as the subscript by the counter at every use, `&((struct { u8 b[K]; } *) &T)[i]`, and `((struct { s32 w[K / 4]; } *) &T)[i].w[O / 4]` for a word member. The same addresses while the two step together. As a cursor of its own GCC makes a second induction variable for the member stores (`addiu $s0, $s2, 0x48` and offsets from there); as a subscript there is one, with the members' own offsets.",
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?P<v>@IDENT@) = 1;[^\\n]*\\n)[ \\t]*(?P<p>@IDENT@) = \\((?:u8|s8|char) \\*\\) ?&(?P<g>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n",
+      "replace": "{pre}",
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@ \\+= @SAME:k@;[ \\t]*\\n(?P<step>[ \\t]*@SAME:v@ (?:\\+= 1|\\+\\+);)",
+      "replace": "{step}"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, (?P<t>s32|u32) \\*, (?P<o>0x[0-9A-Fa-f]*[048Cc])\\)",
+      "replace": "((struct { {t} w[{same:k} / 4]; } *) &{same:g})[{same:v}].w[{o} / 4]",
+      "companion": true
+    },
+    {
+      "match": "(?<=[(, ])@SAME:p@(?=[,)])",
+      "replace": "(&((struct { u8 b[{same:k}]; } *) &{same:g})[{same:v}])"
+    }
+  ],
+  "children": {
+    "all": "second_element_cursor_beside_counter_index"
+  }
+}
