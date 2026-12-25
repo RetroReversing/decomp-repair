@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ncc_void_pointer_into_unknown_member",
+  "description": "A pointer global m2c stores in a member of unknown type, `M2C_FIELD(p, M2C_UNK **, 0x14) = (void *) G;`, with the member read as `void **`. M2C_UNK is a word type and C++ converts no `void *` to `M2C_UNK *`, so NCC refuses the draft that IDO's C front end takes; no instruction changes. For drafts ido_unit_as_ncc_unfolded_double has wrapped (or is about to). Case: a 184-instruction N64 effect-ring set-up of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), no compile until this step, then on to 0 with cpp_embedded_vtable_call_own_class, m2c_counter_cursor_do_while_for and the library's float steps.",
+  "families": [
+    "ncc_void_pointer_into_unknown_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 21,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<o>@IDENT@), M2C_UNK \\*\\*, (?P<k>0x[0-9A-F]+)\\) = (?P<e>\\(void \\*\\) @IDENT@);",
+      "required": true,
+      "replace": "{lead}M2C_FIELD({o}, void **, {k}) = {e};"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<ex>extern)\\b",
+      "required": true,
+      "present": true,
+      "replace": "{ex}"
+    }
+  ],
+  "children": {
+    "all": "ncc_void_pointer_into_unknown_member"
+  }
+}

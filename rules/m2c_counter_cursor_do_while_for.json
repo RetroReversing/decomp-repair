@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_counter_cursor_do_while_for",
-  "description": "m2c's long do/while over an object's parallel arrays, a counter and a byte cursor both stepped at the end and the counter tested against a literal, `i = 0; p = obj; do { .. M2C_FIELD(p, f32 *, 0x1E0) ..; i += 1; p += 4; } while (i != 0x18);`, written as the `for` it was with the cursor formed from the counter in each pass: `for (i = 0; i < 0x18; i++) { p = obj + (i * 4); ..`. The body holds no `continue`, `goto` or write to either. IDO -O2 strength-reduces it to the same cursor, but colours the counter, the cursor and the object by the uses the source had: the object goes back to the target's saved register. Case: a 270-instruction N64 smoke-line update of 24 puffs (IDO 7.1 -O2 -mips2): 2232 -> 1887 in its chain of library steps from m2c's draft, 1862 -> 1633 by hand when compiled as C++. Three more forms of the same draft, the cursor read only as the base of a field: the counter zeroed in front of a guard and the cursor set inside it (`i = 0; if (on) { p = obj; do { ..; } while (i < 6);`), a bound in a local with m2c's guard and trailing reset and the cursor set some lines above (`p = obj; ..; i = 0; if (n > 0) { do { ..; } while (i != n); i = 0; }`), and a loop that starts from the counter another loop left at zero (`p = obj; do { ..; } while (i != 2);`). All in one child. Case: a 309-instruction N64 boss update with three such loops over parallel arrays (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared): 631 -> 126 after m2c_register_counter_suffix_merge made the counters one, on the way from m2c's draft to 0.",
+  "description": "m2c's long do/while over an object's parallel arrays, a counter and a byte cursor both stepped at the end and the counter tested against a literal, `i = 0; p = obj; do { .. M2C_FIELD(p, f32 *, 0x1E0) ..; i += 1; p += 4; } while (i != 0x18);`, written as the `for` it was with the cursor formed from the counter in each pass: `for (i = 0; i < 0x18; i++) { p = obj + (i * 4); ..`. The body holds no `continue`, `goto` or write to either. IDO -O2 strength-reduces it to the same cursor, but colours the counter, the cursor and the object by the uses the source had: the object goes back to the target's saved register. Case: a 270-instruction N64 smoke-line update of 24 puffs (IDO 7.1 -O2 -mips2): 2232 -> 1887 in its chain of library steps from m2c's draft, 1862 -> 1633 by hand when compiled as C++. Three more forms of the same draft, the cursor read only as the base of a field: the counter zeroed in front of a guard and the cursor set inside it (`i = 0; if (on) { p = obj; do { ..; } while (i < 6);`), a bound in a local with m2c's guard and trailing reset and the cursor set some lines above (`p = obj; ..; i = 0; if (n > 0) { do { ..; } while (i != n); i = 0; }`), and a loop that starts from the counter another loop left at zero (`p = obj; do { ..; } while (i != 2);`). All in one child. Case: a 309-instruction N64 boss update with three such loops over parallel arrays (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared): 631 -> 126 after m2c_register_counter_suffix_merge made the counters one, on the way from m2c's draft to 0. A second cursor on a part of the object, `q = p0 + C;` beside `p = p0;`, stepped by the same size, is formed from the counter as well (`p = b + (i * K); q = b + C + (i * K);`), with the counter zeroed before or after the two starts. Case: a 184-instruction N64 effect-ring set-up (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) with two such loops over arrays of records inside one object, 120 -> 0, the last step from m2c's draft, after m2c_register_counter_suffix_merge made the counters one.",
   "families": [
     "m2c_counter_cursor_do_while_for"
   ],
@@ -108,6 +108,54 @@
         }
       ],
       "replace": "{l3}for ({c3} = 0; {c3} {o3} {n3}; {c3}++) {\n{in3}{p3} = {b3} + ({c3} * {k3});\n{in3}{body3}{l3}}"
+    },
+    {
+      "match": "^(?P<l4>[ \\t]*)(?P<p4>@IDENT@) = (?:(?:\\(u8 \\*\\) )?)(?P<b4>@IDENT@);[ \\t]*\\n[ \\t]*(?P<q4>@IDENT@) = (?P=b4) \\+ (?P<o4>0x[0-9A-F]+);[ \\t]*\\n[ \\t]*(?P<c4>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<in4>[ \\t]*)(?P<body4>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?:(?P=p4)|(?P=q4)|(?P=c4))\\b|\\b(?:(?P=p4)|(?P=q4)|(?P=c4)|(?P=b4)) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c4) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p4) \\+= (?P<k4>0x[0-9A-F]+|\\d+);[ \\t]*\\n[ \\t]*(?P=q4) \\+= (?P=k4);[ \\t]*\\n[ \\t]*\\} while \\((?P=c4) (?:<|!=) (?P<n4>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b4",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p4",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q4",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "replace": "{l4}for ({c4} = 0; {c4} < {n4}; {c4}++) {\n{in4}{p4} = {b4} + ({c4} * {k4});\n{in4}{q4} = {b4} + {o4} + ({c4} * {k4});\n{in4}{body4}{l4}}"
+    },
+    {
+      "match": "^(?P<l5>[ \\t]*)(?P<c5>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<p5>@IDENT@) = (?:(?:\\(u8 \\*\\) )?)(?P<b5>@IDENT@);[ \\t]*\\n[ \\t]*(?P<q5>@IDENT@) = (?P=b5) \\+ (?P<o5>0x[0-9A-F]+);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<in5>[ \\t]*)(?P<body5>(?:(?!\\b(?:continue|goto|do|while|for|switch)\\b|&(?:(?P=p5)|(?P=q5)|(?P=c5))\\b|\\b(?:(?P=p5)|(?P=q5)|(?P=c5)|(?P=b5)) ?(?:[-+*/|&^]?=[^=]|\\+\\+|--))[\\s\\S])*?)^[ \\t]*(?P=c5) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p5) \\+= (?P<k5>0x[0-9A-F]+|\\d+);[ \\t]*\\n[ \\t]*(?P=q5) \\+= (?P=k5);[ \\t]*\\n[ \\t]*\\} while \\((?P=c5) (?:<|!=) (?P<n5>0x[0-9A-F]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b5",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p5",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q5",
+            "type": "[us]8 \\*"
+          }
+        }
+      ],
+      "replace": "{l5}for ({c5} = 0; {c5} < {n5}; {c5}++) {\n{in5}{p5} = {b5} + ({c5} * {k5});\n{in5}{q5} = {b5} + {o5} + ({c5} * {k5});\n{in5}{body5}{l5}}"
     }
   ],
   "children": {
