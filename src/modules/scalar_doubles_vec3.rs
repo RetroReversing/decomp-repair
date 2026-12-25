@@ -362,6 +362,85 @@ fn split_call_results(body: &str, recs: &[String]) -> Option<String> {
     Some(b)
 }
 
+/// `text` without the parentheses that wrap all of it.
+fn unwrapped(text: &str) -> &str {
+    let mut t = text.trim();
+    while t.starts_with('(') && t.ends_with(')') {
+        let mut depth = 0i32;
+        let early = t[..t.len() - 1].chars().any(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth == 0
+        });
+        if early {
+            break;
+        }
+        t = t[1..t.len() - 1].trim();
+    }
+    t
+}
+
+/// The two sides of the last `op` of `text` that is outside every parenthesis.
+fn split_last<'a>(text: &'a str, op: &str) -> Option<(&'a str, &'a str)> {
+    let mut depth = 0i32;
+    let mut found = None;
+    for (i, c) in text.char_indices() {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        if depth == 0 && text[i..].starts_with(op) {
+            found = Some(i);
+        }
+    }
+    found.map(|i| (&text[..i], &text[i + op.len()..]))
+}
+
+/// The `(u + p.f) * q.f` terms of a three-term dot product: (u, p.f, q.f) per axis.
+fn dot_terms(expr: &str) -> Option<Vec<(String, String, String)>> {
+    let (head, z) = split_last(unwrapped(expr), " + ")?;
+    let (x, y) = split_last(unwrapped(head), " + ")?;
+    [x, y, z]
+        .iter()
+        .zip(['x', 'y', 'z'])
+        .map(|(term, axis)| {
+            let (sum, q) = split_last(unwrapped(term), " * ")?;
+            let (u, p) = split_last(unwrapped(sum), " + ")?;
+            let member = |m: &str| m.trim().ends_with(&format!(".{axis}")) || m.trim().ends_with(&format!("->{axis}"));
+            (member(p) && member(q)).then(|| (unwrapped(u).to_string(), p.trim().to_string(), q.trim().to_string()))
+        })
+        .collect()
+}
+
+/// A dot product over `vector expression + vector` is a vector m2c folded away: its stores are the call-free frame
+/// slots it took for outgoing arguments. Declare it first and write it copy first, then compound add.
+fn lift_dot_sum(body: &str, ty: &str, recs: &[String]) -> Option<String> {
+    let mut at = 0;
+    for line in body.split_inclusive('\n') {
+        let found = line.trim().strip_suffix(';').and_then(|l| l.split_once(" = ")).and_then(|(to, e)| {
+            dot_terms(e).map(|t| (to.to_string(), t))
+        });
+        let Some((to, terms)) = found else {
+            at += line.len();
+            continue;
+        };
+        let rec = fresh(body, "rel");
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let mut new = String::new();
+        for ((u, _, _), f) in terms.iter().zip(['x', 'y', 'z']) {
+            new.push_str(&format!("{indent}{rec}.{f} = {u};\n"));
+        }
+        for ((_, p, _), f) in terms.iter().zip(['x', 'y', 'z']) {
+            new.push_str(&format!("{indent}{rec}.{f} += {p};\n"));
+        }
+        let dot: Vec<String> = terms.iter().zip(['x', 'y', 'z']).map(|((_, _, q), f)| format!("({rec}.{f} * {q})")).collect();
+        new.push_str(&format!("{indent}{to} = {};\n", dot.join(" + ")));
+        let mut b = body.to_string();
+        b.replace_range(at..at + line.len(), &new);
+        let first = recs.iter().filter_map(|r| b.find(&format!("{ty} {r};"))).min()?;
+        let start = b[..first].rfind('\n').map_or(0, |k| k + 1);
+        b.insert_str(start, &format!("{}{ty} {rec};\n", &b[start..first].to_string()));
+        return Some(b);
+    }
+    None
+}
+
 /// At most four children: each cut of the runs into records, with and without the two draft edits.
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let src: String = source.iter().collect();
@@ -384,7 +463,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             child
         };
         let plain = build(&body);
-        let mut full = split_call_results(&body, &recs).map_or_else(|| plain.clone(), |b| build(&b));
+        let split = split_call_results(&body, &recs).unwrap_or_else(|| body.clone());
+        let mut full = build(&lift_dot_sum(&split, &ty, &recs).unwrap_or(split));
         if let Some(d) = drop_parameters(&full, &fname) {
             full = d;
         }
@@ -437,6 +517,15 @@ mod tests {
         let t = texts(src);
         assert_eq!(t.len(), 1, "{t:?}");
         assert!(t[0].contains("    Vec vec0;\n") && t[0].contains("o->x = vec0.x + vec0.y + vec0.z;"), "{}", t[0]);
+    }
+
+    #[test]
+    fn folded_vector_of_a_dot_product_is_declared_first() {
+        let src = "typedef struct { f64 x, y, z; } Vec3d;\nvoid move_it(Obj *o, Vec3d *v) {\n    f64 sp28;\n    f64 sp30;\n    f64 sp38;\n    f64 d;\n\n    d = (((((o->a * o->b) - o->c) + o->vel.x) * v->x) + ((o->d + o->vel.y) * v->y)) + ((o->e + o->vel.z) * v->z);\n    sp28 = d;\n    sp30 = d;\n    sp38 = d;\n}\n";
+        let c = &texts(src)[0];
+        assert!(c.contains("    Vec3d rel0;\n    Vec3d vec0;\n"), "{c}");
+        assert!(c.contains("rel0.x = (o->a * o->b) - o->c;") && c.contains("rel0.z += o->vel.z;"), "{c}");
+        assert!(c.contains("d = (rel0.x * v->x) + (rel0.y * v->y) + (rel0.z * v->z);"), "{c}");
     }
 
     #[test]
