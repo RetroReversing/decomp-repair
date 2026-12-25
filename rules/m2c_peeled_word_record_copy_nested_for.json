@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "m2c_peeled_word_record_copy_nested_for",
+ "description": "m2c's draft of a copy of N records of K floats into another object, `do { for (j = 0; j < K; j++) dst[i].v[j] = src[i].v[j]; i++; } while (i < N);`, which IDO rotates and strength reduces: the first word stored before the loop through cursors of its own (`var_a0 = 1 * 4; var_t0 = 1;`), words 1..4 of each record in the loop, and a tail copy after it. Written back as the two counted loops over records of STRIDE / 4 floats. Case: a 55-instruction Aero Fighters Assault pose copy (ido-7.1 -O2 -mips2), m2c's draft 5280 -> 0.",
+ "families": [
+  "m2c_peeled_word_record_copy_nested_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<a2>@IDENT@)\\s*=\\s*(?P<dst>@IDENT@)\\s*;\\s*(?P<a3>@IDENT@)\\s*=\\s*(?P<src>@IDENT@)\\s*;\\s*(?P<t1>@IDENT@)\\s*=\\s*(?P=dst)\\s*;\\s*(?P<t2>@IDENT@)\\s*=\\s*(?P=src)\\s*;\\s*(?P<a0>@IDENT@)\\s*=\\s*1\\s*\\*\\s*4\\s*;\\s*(?P<t0>@IDENT@)\\s*=\\s*1\\s*;\\s*(?P<v1>@IDENT@)\\s*=\\s*(?P=a3)\\s*\\+\\s*(?P=a0)\\s*;\\s*M2C_FIELD\\(\\s*(?P=t1)\\s*,\\s*f32 \\*\\s*,\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\(f32\\)\\s*\\*(?P=t2)\\s*;\\s*if\\s*\\(\\s*1\\s*!=\\s*(?P<n>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{\\s*do\\s*\\{(?P<loop>(?:(?!\\bwhile\\b|\\bdo\\b)[\\s\\S])*?(?P=a3)\\s*\\+=\\s*(?P<s>0[xX][0-9A-Fa-f]+|\\d+)\\s*;(?:(?!\\bwhile\\b|\\bdo\\b)[\\s\\S])*?(?P=a2)\\s*\\+=\\s*(?P=s)\\s*;(?:(?!\\bwhile\\b|\\bdo\\b)[\\s\\S])*?)\\}\\s*while\\s*\\(\\s*(?P=t0)\\s*!=\\s*(?P=n)\\s*\\)\\s*;\\s*\\}\\s*(?P<tail>@IDENT@)\\s*=\\s*(?P=a2)\\s*\\+\\s*(?P=a0)\\s*;\\s*M2C_FIELD\\(\\s*(?P=tail)\\s*,\\s*f32 \\*\\s*,\\s*(?P<o0>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\(f32\\)\\s*M2C_FIELD\\(\\s*(?P=v1)\\s*,\\s*f32 \\*\\s*,\\s*(?P<s0>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=tail)\\s*,\\s*f32 \\*\\s*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\(f32\\)\\s*M2C_FIELD\\(\\s*(?P=v1)\\s*,\\s*f32 \\*\\s*,\\s*(?P<s1>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=tail)\\s*,\\s*f32 \\*\\s*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\(f32\\)\\s*M2C_FIELD\\(\\s*(?P=v1)\\s*,\\s*f32 \\*\\s*,\\s*(?P<s2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=tail)\\s*,\\s*f32 \\*\\s*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*\\(f32\\)\\s*M2C_FIELD\\(\\s*(?P=v1)\\s*,\\s*f32 \\*\\s*,\\s*(?P<s3>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+   "where": [
+    {
+     "number_holds": "(o0 - off) == 0 && (o1 - off) == 4 && (o2 - off) == 8 && (o3 - off) == 12 && s0 == 0 && s1 == 4 && s2 == 8 && s3 == 12 && s == 20"
+    }
+   ],
+   "replace": "{lead}{\n{lead}    typedef struct { f32 v[{=s / 4}]; } __repair_rec;\n{lead}    s32 __repair_i;\n{lead}    s32 __repair_j;\n{lead}    __repair_i = 0;\n{lead}    do {\n{lead}        for (__repair_j = 0; __repair_j < {=s / 4}; __repair_j++) {\n{lead}            ((__repair_rec *) ((u8 *) {dst} + {off}))[__repair_i].v[__repair_j] = ((__repair_rec *) {src})[__repair_i].v[__repair_j];\n{lead}        }\n{lead}        __repair_i++;\n{lead}    } while (__repair_i < {n});\n{lead}}",
+   "must_vanish": [
+    "a2",
+    "a3",
+    "t1",
+    "t2",
+    "a0",
+    "t0",
+    "v1",
+    "tail"
+   ]
+  }
+ ],
+ "children": {
+  "all": "m2c_peeled_word_record_copy_nested_for"
+ }
+}

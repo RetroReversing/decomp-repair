@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "id": "halfword_latch_nested_do_while_for_continue",
+ "description": "m2c's two nested loops over record lists with halfword counters, `i = 0; .. if (N > 0) { do { SETUP if (A) { j = 0; if (M > 0) { do { SETUP2 if (B) { WORK } u = (j + 1) & 0xFFFF; j = u; } while (u < M); } } i = (i + 1) & 0xFFFF; } while (i < N); }`, written as the two `for (i = 0; i < N; i = (i + 1) & 0xFFFF)` loops they were, each test a guard of its own with a `continue` (and WORK's own single guarding `if` too), so uopt sees a block that jumps to the step. Case: a 167-instruction N64 terrain triangle query (ido-5.3 -O2 -mips2), 1377 -> 668.",
+ "families": [
+  "halfword_latch_nested_do_while_for_continue"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 93,
+ "gate": [
+  {
+   "asm_has": [
+    "andi"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<mid>(?:(?!(?<![\\w.>])(?P=i)\\b|\\b(?:if|do|while|for|goto)\\b)[^{}])*?)[ \\t]*if\\s*\\(\\s*(?P<n>(?:\\(s32\\)\\s*)?(?:M2C_FIELD\\([^;{}]*?\\)|@IDENT@))\\s*>\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?P<pre>(?:(?!\\b(?:continue|goto|if|do|while|for|switch)\\b)[^{}])*?)[ \\t]*if\\s*\\((?P<a>[^;{}]+?)\\)\\s*\\{\\s*(?P<j>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<m>(?:\\(s32\\)\\s*)?(?:M2C_FIELD\\([^;{}]*?\\)|@IDENT@))\\s*>\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{(?P<pre2>(?:(?!\\b(?:continue|goto|if|do|while|for|switch)\\b)[^{}])*?)[ \\t]*if\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\{(?P<b>@BODY@)\\}\\s*(?:(?P<u>(?!(?P=j)\\b)@IDENT@)\\s*=\\s*\\(\\s*(?P=j)\\s*\\+\\s*1\\s*\\)\\s*&\\s*0x[fF]{4}\\s*;\\s*(?P=j)\\s*=\\s*(?P=u)\\s*;\\s*(?:(?P=u)\\s*=\\s*(?P=j)\\s*;\\s*)?\\}\\s*while\\s*\\(\\s*(?P=u)\\s*<\\s*(?P=m)\\s*\\)\\s*;\\s*\\}|(?P=j)\\s*=\\s*\\(\\s*(?P=j)\\s*\\+\\s*1\\s*\\)\\s*&\\s*0x[fF]{4}\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=j)\\s*<\\s*(?P=m)\\s*\\)\\s*;\\s*\\})\\s*\\}\\s*(?:(?P<t>(?!(?P=i)\\b)@IDENT@)\\s*=\\s*\\(\\s*(?P=i)\\s*\\+\\s*1\\s*\\)\\s*&\\s*0x[fF]{4}\\s*;\\s*(?P=i)\\s*=\\s*(?P=t)\\s*;\\s*(?:(?P=t)\\s*=\\s*(?P=i)\\s*;\\s*)?\\}\\s*while\\s*\\(\\s*(?P=t)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\}|(?P=i)\\s*=\\s*\\(\\s*(?P=i)\\s*\\+\\s*1\\s*\\)\\s*&\\s*0x[fF]{4}\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\})",
+   "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i} = ({i} + 1) & 0xFFFF) {\n{pre}{lead}    if (!({a})) {\n{lead}        continue;\n{lead}    }\n{lead}    for ({j} = 0; {j} < {m}; {j} = ({j} + 1) & 0xFFFF) {\n{pre2}{lead}        if (!({c})) {\n{lead}            continue;\n{lead}        }\n{lead}        {b}\n{lead}    }\n{lead}}",
+   "where": [
+    {
+     "declared_as": {
+      "group": "i",
+      "type": "(?:s32|int|u32|u16)"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "j",
+      "type": "(?:s32|int|u32|u16)"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "b",
+      "word": "continue"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "i",
+      "from": [
+       "j"
+      ]
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "b",
+     "match": "^[ \\t]*if\\s*\\((?P<x>[^;{}]+?)\\)\\s*\\{(?P<y>@BODY@)\\}",
+     "replace": "if (!({x})) {\n            continue;\n        }\n        {y:strip}",
+     "optional": true
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "halfword_latch_nested_do_while_for_continue"
+ }
+}

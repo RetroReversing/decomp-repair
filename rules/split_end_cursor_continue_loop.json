@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "split_end_cursor_continue_loop",
-  "description": "Collapse m2c's guarded do-while table-cursor loop with split end-pointer recomputation (`base = &COUNT; tmp = *base; if (tmp > 0) { p = TABLE; do { if (COND) { end = (tmp * K) + TABLE; } else { BODY; end = ((*base) * K) + TABLE; } p += K; } while ((u32) p < (u32) end); }`, or without the `base` pointer) into a clean guarded do-while with `continue` and `while ((u32)(p += K) < (u32)(TABLE + (COUNT * K)))`. Under IDO -O2, a loop with an early `continue` guard and a call in the body reloads `COUNT` only after the call and computes `TABLE + (COUNT << shift)` in both paths; m2c's split `end` assignments force `COUNT` or `TABLE` into an extra saved register and enlarge the stack frame by 8 bytes. Case: `func_80232004` in Aero Fighters Assault (ido-7.1 -O2 -mips2, 44 insns): 1160 -> 0 in one child.",
+  "description": "Collapse m2c's guarded do-while table-cursor loop with split end-pointer recomputation (`base = &COUNT; tmp = *base; if (tmp > 0) { p = TABLE; do { if (COND) { end = (tmp * K) + TABLE; } else { BODY; end = ((*base) * K) + TABLE; } p += K; } while ((u32) p < (u32) end); }`, or without the `base` pointer) into a clean guarded do-while with `continue` and `while ((u32)(p += K) < (u32)(TABLE + (COUNT * K)))`. Under IDO -O2, a loop with an early `continue` guard and a call in the body reloads `COUNT` only after the call and computes `TABLE + (COUNT << shift)` in both paths; m2c's split `end` assignments force `COUNT` or `TABLE` into an extra saved register and enlarge the stack frame by 8 bytes. Case: `func_80232004` in Aero Fighters Assault (ido-7.1 -O2 -mips2, 44 insns): 1160 -> 0 in one child. A third site takes m2c's own spelling of the same walk, `p = &TABLE;` with `end = (tmp * K) + &TABLE;` (a byte walk over a table m2c only knows as a word), and writes the counted `for (i = 0; i < COUNT; i++)` it came from, `p` spelled as `(s8 *) &TABLE + i * K`, with the `continue` for the skipped records. Case: the 73-instruction twin of the case above (ido-7.1 -O2 -mips2).",
   "families": [
     "split_end_cursor_continue_loop"
   ],
@@ -77,6 +77,37 @@
         }
       ],
       "replace": "{lead}if ({cnt} > 0) {\n{in}{ptr} = {tbl};\n{in}do {\n{in2}if ({cond:strip}) {\n{in2}    continue;\n{in2}}\n{body}\n{in}} while ((u32)({ptr} += {stride}) < (u32)({tbl} + ({cnt} * {stride})));\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<cnt>@IDENT@)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=tmp)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<ptr>@IDENT@)\\s*=\\s*&(?P<tbl>@IDENT@)\\s*;\\s*do\\s*\\{\\s*if\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\{\\s*(?P<end>@IDENT@)\\s*=\\s*\\(\\s*(?P=tmp)\\s*\\*\\s*(?P<stride>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*&(?P=tbl)\\s*;\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\bwhile\\b)[\\s\\S])*?)\\n[ \\t]*(?P=end)\\s*=\\s*\\(\\s*(?P=cnt)\\s*\\*\\s*(?P=stride)\\s*\\)\\s*\\+\\s*&(?P=tbl)\\s*;\\s*\\}\\s*(?P=ptr)\\s*\\+=\\s*(?P=stride)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=ptr)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 __repair_i_{ptr};",
+      "replace": "{lead}for (__repair_i_{ptr} = 0; __repair_i_{ptr} < {cnt}; __repair_i_{ptr}++) {\n{lead}    if ({cond}) {\n{lead}        continue;\n{lead}    }\n{body}\n{lead}}",
+      "substitute": [
+        {
+          "group": "cond",
+          "match": "(?<![\\w.>&]){ptr}\\b",
+          "replace": "((s8 *) &{tbl} + __repair_i_{ptr} * {stride})"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){ptr}\\b",
+          "replace": "((s8 *) &{tbl} + __repair_i_{ptr} * {stride})",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "ptr",
+        "end",
+        "tmp"
+      ]
     }
   ],
   "children": {
