@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_colour_quad_inline_setter",
+  "description": "Four consecutive halfword stores of m2c's scaled temporaries, `t = (s32) (x * 255.0f); ..; M2C_FIELD(p, s16 *, K) = (s16) t; ..`, computed once before a loop and stored in its arms, written as the inline method of a C++ colour they came from: `((__ScaledColour4 *) ((u8 *) p + K))->set(x, y, z, w)`, a run each, and the temporaries no other statement reads dropped. IDO's uopt lifts the products out of the loop itself, in the order the first run reads them, and the method's parameters keep `1.0f * 255.0f` a product (the literal product folds under C and C++ alike when the temporaries are only written out: 6943). Only for a source that is C++ already (ido_unit_as_ncc_unfolded_double writes m2c's draft so). Case: a 144-instruction N64 colour setter of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 2860 -> 180 with the second loop indexed (m2c_scaled_results_loop_indexed_setter), then 0; the runs alone with the temporaries kept 2575. A 76-instruction sibling's draft: 15905 -> 815.",
+  "families": [
+    "m2c_scaled_colour_quad_inline_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), s16 \\*, (?P<o>0x[0-9A-F]+)\\) = \\(s16\\) (?P<a>temp_\\w+);\\n[ \\t]*M2C_FIELD\\((?P=p), s16 \\*, (?P<o2>0x[0-9A-F]+)\\) = \\(s16\\) (?P<b>temp_\\w+);\\n[ \\t]*M2C_FIELD\\((?P=p), s16 \\*, (?P<o3>0x[0-9A-F]+)\\) = \\(s16\\) (?P<c>temp_\\w+);\\n[ \\t]*M2C_FIELD\\((?P=p), s16 \\*, (?P<o4>0x[0-9A-F]+)\\) = \\(s16\\) (?P<d>temp_\\w+);",
+      "nearest": "^(?=[\\s\\S]*?^[ \\t]*{a} = \\(s32\\) \\((?P<x>[\\w.]+) \\* 255\\.0f\\);)(?=[\\s\\S]*?^[ \\t]*{b} = \\(s32\\) \\((?P<y>[\\w.]+) \\* 255\\.0f\\);)(?=[\\s\\S]*?^[ \\t]*{c} = \\(s32\\) \\((?P<z>[\\w.]+) \\* 255\\.0f\\);)(?=[\\s\\S]*?^[ \\t]*{d} = \\(s32\\) \\((?P<w>[\\w.]+) \\* 255\\.0f\\);)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "o2",
+            "op": "==",
+            "than": "o",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "o3",
+            "op": "==",
+            "than": "o",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "o4",
+            "op": "==",
+            "than": "o",
+            "plus": 6
+          }
+        }
+      ],
+      "replace": "{lead}((__ScaledColour4 *) ((u8 *) {p} + {o}))->set({x}, {y}, {z}, {w});",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = \\(s32\\) \\([\\w.]+ \\* 255\\.0f\\);[ \\t]*\\n(?=[\\s\\S]*\\b(?P=t)\\b)(?![\\s\\S]*^    [^\\s}][^\\n]*\\b(?P=t)\\b)",
+      "companion": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern\\b(?=[^\\n\\w]{4})[^\\n]*)",
+      "required": true,
+      "replace": "struct __ScaledColour4 {\n    s16 r, g, b, a;\n    void set(f32 x, f32 y, f32 z, f32 w) { r = (s16) (s32) (x * 255.0f); g = (s16) (s32) (y * 255.0f); b = (s16) (s32) (z * 255.0f); a = (s16) (s32) (w * 255.0f); }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_colour_quad_inline_setter"
+  }
+}
