@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "inline_float_result_scoped_local",
+  "description": "`t = f(&a, &b);` of a static inline float helper through a local of its own block, `{ f32 r = f(&a, &b); t = r; }`: the inlined result gets a register of its own before the function-wide variable. SN GCC 2.8.1 -O2, an N64 racing game: 55 -> 0.",
+  "families": [
+    "inline_float_result_scoped_local",
+    "inline_float_result_scoped_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@) = (?P<f>@IDENT@)(?P<a>@PARENS@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\(.*\\) \\{.*return .*; \\}"
+          }
+        }
+      ],
+      "replace": "{ f32 {t}__result = {f}{a}; {t} = {t}__result; }"
+    }
+  ],
+  "children": {
+    "all": "inline_float_result_scoped_local",
+    "each": {
+      "family": "inline_float_result_scoped_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

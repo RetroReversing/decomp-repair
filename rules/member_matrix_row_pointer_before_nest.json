@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "member_matrix_row_pointer_before_nest",
+  "description": "A nest of `for` loops that reads a 2D array member of a pointer (`p->m[1][j]`, `p->m[0][j]`) reads it through a pointer to its rows set before the outer loop: `f32 (*rows)[3]; rows = p->m;`. The target computes the member's address once before the loop and keeps it in a stack slot, with an 8-byte larger frame. KMC GCC 2.7.2 -O2 -g, an N64 racing game's sphere test: 1404 -> 0.",
+  "families": [
+    "member_matrix_row_pointer_before_nest",
+    "member_matrix_row_pointer_before_nest_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for \\([^{}\\n]*\\) \\{)(?=[\\s\\S]*?\\bfor \\([^{}\\n]*\\) \\{[^{}]*?(?<![\\w.>])(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[\\w+\\]\\[\\w+\\])(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<elem>\\w+) \\[\\w+\\]\\[(?P<n>\\w+)\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}->{m}\\[",
+          "replace": "{m}__rows["
+        }
+      ],
+      "declare": "{type_of:elem} (*{m}__rows)[{type_of:n}];",
+      "replace": "{lead}{m}__rows = {p}->{m};\n{lead}{head}{body}}"
+    }
+  ],
+  "children": {
+    "all": "member_matrix_row_pointer_before_nest",
+    "each": {
+      "family": "member_matrix_row_pointer_before_nest_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

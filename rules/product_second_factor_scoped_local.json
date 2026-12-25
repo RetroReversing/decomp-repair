@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "product_second_factor_scoped_local",
+  "description": "A call argument `p->a * p->b->c` whose second factor is loaded first, through a local of its own block: `{ f32 k = p->b->c; f(x, p->a * k, y); }`. Only register rows differ without it. SN GCC 2.8.1 -O2, an N64 racing game's emitter update: 35 -> 0; reported exact by hand on seven more functions.",
+  "families": [
+    "product_second_factor_scoped_local",
+    "product_second_factor_scoped_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<call>@IDENT@\\([^;{}]*?)(?P<a>@IDENT@->@IDENT@(?:->@IDENT@)?) \\* (?P<b>@IDENT@->@IDENT@->@IDENT@)(?![\\w.\\[(]|->)(?P<rest>[^;{}]*\\));",
+      "replace": "{ f32 __factor = {b}; {call}{a} * __factor{rest}; }"
+    }
+  ],
+  "children": {
+    "all": "product_second_factor_scoped_local",
+    "each": {
+      "family": "product_second_factor_scoped_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

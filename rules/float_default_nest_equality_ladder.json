@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_default_nest_equality_ladder",
+  "description": "A float picked by one integer local, drafted by m2c as a nest of overwritten defaults, `v = K0; if (t != A) { v = K1; if (t == B) { v = K2; } }` (GCC moves each constant in front of its branch), written as the ladder it was, `if (t == A) { v = K0; } else if (t == B) { v = K2; } else { v = K1; }`. The constants are float literals or m2c's D_ pool words; default_nest_ladder takes integer literals only. In SN GCC 2.8.1 the ladder's first arm is hoisted by jump2, after scheduling, so the compare's `li` stays behind the value's load (`lw; li; ldc1; beq`); the nest gives the first scheduler the constant and swaps them. The value must be tested from a local: a member read again in each test is threaded with an earlier test of the same member (880). Case: a 5695-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 60 -> 0 alone.",
+  "families": [
+    "float_default_nest_equality_ladder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k0>-?\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|D_[0-9A-Fa-f]+);\\s*if \\((?P<t>@IDENT@) != (?P<a>0[xX][0-9a-fA-F]+|\\d+)\\) \\{\\s*(?P=v) = (?P<k1>-?\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|D_[0-9A-Fa-f]+);\\s*if \\((?P=t) == (?P<b>0[xX][0-9a-fA-F]+|\\d+)\\) \\{\\s*(?P=v) = (?P<k2>-?\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?|D_[0-9A-Fa-f]+);\\s*\\}\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({t} == {a}) {\n{lead}    {v} = {k0};\n{lead}} else if ({t} == {b}) {\n{lead}    {v} = {k2};\n{lead}} else {\n{lead}    {v} = {k1};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_default_nest_equality_ladder"
+  }
+}

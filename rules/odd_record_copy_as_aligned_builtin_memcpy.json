@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "odd_record_copy_as_aligned_builtin_memcpy",
+  "description": "`*(S17 *)buf = D_x;`, a record that is one odd-sized char array copied from a global into a stack buffer, as `__builtin_memcpy(buf, D_x, 17)` with both arrays `aligned(4)`: `lw`/`sw` words and one `lb`/`sb` tail, where the byte-aligned record gives `lwl`/`lwr` pairs. SN GCC 2.8.1 -O2, an N64 racing game: 2400 -> 0.",
+  "families": [
+    "odd_record_copy_as_aligned_builtin_memcpy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^typedef struct\\s*\\{\\s*(?:char|u8|s8) @IDENT@\\[(?P<n>\\d*[1-9]\\d*)\\];\\s*\\} (?P<type>@IDENT@);",
+      "present": true,
+      "required": true,
+      "replace": "typedef struct { char c[{n}]; } {type};"
+    },
+    {
+      "match": "\\*\\(@SAME:type@ \\*\\)\\s*&?(?P<buf>@IDENT@) = (?P<src>@IDENT@);",
+      "replace": "__builtin_memcpy({buf}, {src}, {same:n});"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?:const )?@SAME:type@ @SAME:src@;",
+      "replace": "extern char {same:src}[{same:n}] __attribute__((aligned(4)));"
+    },
+    {
+      "match": "^(?P<decl>[ \\t]*(?:char|u8|s8) @SAME:buf@\\[\\w+\\]);",
+      "replace": "{decl} __attribute__((aligned(4)));"
+    }
+  ],
+  "children": {
+    "all": "odd_record_copy_as_aligned_builtin_memcpy"
+  }
+}
