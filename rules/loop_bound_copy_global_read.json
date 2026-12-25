@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "loop_bound_copy_global_read",
-  "description": "A counted loop's bound copied to a local just above it, `n = G; for (j = 0; j < n; j++) { BODY }`, written as the loop reading the global in its test, `for (j = 0; j < G; j++)`, where the body never names `n` or `G` and `n` is not read after the loop. GCC 2.7.2's loop pass hoists the invariant load itself and leaves a copy into the loop's register (`lb $v1, %lo(G)...; blez $v1; addu $t0, $v1, $zero`), which the local's own pseudo never needs. An N64 racer-slot setup (KMC GCC 2.7.2 -O2, 173 instructions): 772 -> 652, then other library steps to 0. (`loop_global_bound_member_store` does this only for a declaration with the initialiser and member stores in the body.) The body is not scanned for calls: a call that changes G would make GCC reload the bound each time, which no target with this shape has.",
+  "description": "A counted loop's bound copied to a local just above it, `n = G; for (j = 0; j < n; j++) { BODY }`, written as the loop reading the global in its test, `for (j = 0; j < G; j++)`, where the body never names `n` or `G` and `n` is not read after the loop. GCC 2.7.2's loop pass hoists the invariant load itself and leaves a copy into the loop's register (`lb $v1, %lo(G)...; blez $v1; addu $t0, $v1, $zero`), which the local's own pseudo never needs. An N64 racer-slot setup (KMC GCC 2.7.2 -O2, 173 instructions): 772 -> 652, then other library steps to 0. (`loop_global_bound_member_store` does this only for a declaration with the initialiser and member stores in the body.) The body is not scanned for calls: a call that changes G would make GCC reload the bound each time, which no target with this shape has. The second site takes a bound read from a record member, `n = gRows[0].count; for (i = 1; i < n; i++)` as `for (i = 1; i < gRows[0].count; i++)`, as `typed_record_loops` leaves it once the loop's symbols are records; there the function up to the loop's end must not store to a member of that name (an N64 track-segment search, KMC GCC 2.7.2 -O2, 84 instructions: 350 -> 235, the target's `lh $v1; slt; beqz; move $a1, $v1`).",
   "families": [
     "loop_bound_copy_global_read"
   ],
@@ -32,6 +32,34 @@
           "group_lacks": {
             "group": "body",
             "word": "{g}"
+          }
+        },
+        {
+          "never_read_after": "n"
+        }
+      ],
+      "replace": "{lead}for ({init}; {i} < {g};{step}) {{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<g>@IDENT@(?:\\[\\w+\\])?(?:\\.|->)(?P<m>@IDENT@));[ \\t]*\\n(?P=lead)for \\((?P<init>[^;{}]*);\\s*(?P<i>@IDENT@)\\s*<\\s*(?P=n)\\s*;(?P<step>[^;{}]*)\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{n}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "(?:\\.|->){m}(?:\\[[^\\]]*\\])?\\s*(?:=(?!=)|[-+*/|&^]=|\\+\\+|--)"
           }
         },
         {
