@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_byte_cursor_and_offset_for",
+  "description": "m2c's guarded loop over a string that fills a table by a stepped byte offset, `i = 0; if (n > 0) { p = str; o = 0; do { r = f(.., *p); i += 1; .. (row + o) ..; p += 1; o += 2; } while (i != n); }`, the offset read once or twice, written as the counted loop it was: `for (i = 0; i < n; i++) { r = f(.., str[i]); .. (row + (i * 2)) ..; }`. uopt makes the cursor, the offset and the `!=` test itself. m2c_ido_guarded_ne_do_while_for leaves a guard whose cursors the loop steps to the cursor rules, and m2c_offset_beside_cursor_do_while_for takes constant bounds only. Case: an N64 text drawer that queues a glyph row (142 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 8180 -> 0 with its companions; this step 8180 -> 8120, and the halfword row needs its `i * 2`.",
+  "families": [
+    "m2c_guarded_byte_cursor_and_offset_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@);\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<h>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)\\*(?P=p)\\b(?P<g>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)^[ \\t]*(?P=v) \\+= 1;\\n(?P<t>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)\\b(?P=o)\\b(?P<u>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)\\b(?P=o)\\b(?P<w>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)^[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P<s>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*\\} while \\((?P=v) != (?P=n)\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "never_read_after": "o"
+        }
+      ],
+      "drop_unused": [
+        "p",
+        "o"
+      ],
+      "replace": "{l}for ({v} = 0; {v} < {n}; {v}++) {\n{h}{b}[{v}]{g}{t}({v} * {s}){u}({v} * {s}){w}{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@);\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{\\n(?P<h>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)\\*(?P=p)\\b(?P<g>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)^[ \\t]*(?P=v) \\+= 1;\\n(?P<t>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)\\b(?P=o)\\b(?P<u>(?:(?!\\b(?:break|continue|goto|return|(?P=v)|(?P=o)|(?P=p))\\b|\\b(?P=n) ?[-+*/|&^]?=[^=])[\\s\\S])*?)^[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P<s>(?:0x[0-9A-F]+|\\d+));\\n[ \\t]*\\} while \\((?P=v) != (?P=n)\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "never_read_after": "o"
+        }
+      ],
+      "drop_unused": [
+        "p",
+        "o"
+      ],
+      "replace": "{l}for ({v} = 0; {v} < {n}; {v}++) {\n{h}{b}[{v}]{g}{t}({v} * {s}){u}{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_byte_cursor_and_offset_for"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_table_halfword_row_member",
+  "description": "A record table m2c declares `extern M2C_UNK T;` and reaches by bytes, `p = &T + (n * 0x4C);` and `M2C_FIELD((&T + (n * 0x4C) + (i * 2)), s16 *, 0x14)`: `M2C_UNK` is a word, so the sums are scaled by four again. Declared as the array of records with a halfword row it is, `extern struct { u8 pad0[0x14]; s16 h[..]; } T[];`, with `T[n].h[i]` and `p = &T[n]`; a pointer set just before the row's end mark and one more field is written as the element. IDO -O2 multiplies the byte sum by a kept 0x4C (`multu`, one more saved register, a larger frame), and shifts for the member subscript; a cast to the record at each use shifts too, but then the element's address is not shared between two statements. Case: an N64 text drawer that queues a glyph row (142 instructions, ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), m2c's draft 8180 -> 0 with its companions; this step 8120 -> 5500.",
+  "families": [
+    "m2c_unknown_table_halfword_row_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<r>@IDENT@) = &(?P<t>@IDENT@) \\+ \\((?P<n>@IDENT@) \\* (?P<k>(?:0x[0-9A-F]+|\\d+))\\);\\n[ \\t]*M2C_FIELD\\(\\((?P=r) \\+ \\((?P<i>@IDENT@) \\* 2\\)\\), s16 \\*, (?P<o>(?:0x[0-9A-F]+|\\d+))\\) = (?P<x>[^;{}]+);\\n[ \\t]*M2C_FIELD\\((?P=r), (?P<y>\\w+ \\*+), (?P<f>(?:0x[0-9A-F]+|\\d+))\\) = (?P<z>[^;{}]+);",
+      "where": [
+        {
+          "never_read_after": "r"
+        }
+      ],
+      "drop_unused": [
+        "r"
+      ],
+      "replace": "{l}{t}[{n}].h[{i}] = {x};\n{l}M2C_FIELD(&{t}[{n}], {y}, {f}) = {z};"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(&(?P<t>@IDENT@) \\+ \\((?P<n>@IDENT@) \\* (?P<k>(?:0x[0-9A-F]+|\\d+))\\) \\+ \\((?P<i>@IDENT@) \\* 2\\)\\), s16 \\*, (?P<o>(?:0x[0-9A-F]+|\\d+))\\)",
+      "replace": "{t}[{n}].h[{i}]"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<r>@IDENT@) = &(?P<t>@IDENT@) \\+ \\((?P<n>@IDENT@) \\* (?P<k>(?:0x[0-9A-F]+|\\d+))\\);",
+      "replace": "{l}{r} = (void *) &{t}[{n}];"
+    },
+    {
+      "match": "^[ \\t]*extern M2C_UNK @SAME:t@;",
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "replace": "extern struct { u8 pad0[{same:o}]; s16 h[({same:k} - {same:o}) / 2]; } {same:t}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_table_halfword_row_member"
+  }
+}
