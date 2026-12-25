@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_member_count_offset_beside_counter_for",
+  "description": "m2c's draft of an IDO -O2 loop to a count held in a record member, `if ((s32) M2C_FIELD(p, u16 *, 6) > 0) { o = 0; do { ..; c += 1; o += 2; } while (c < (s32) M2C_FIELD(q, u16 *, 6)); }`, with the counter zeroed further up (uopt moved the loop's own `c = 0` there) and the strength-reduced offset as a second local: the `for (c = 0; c < ..; c++)` with the offset written `(c * 2)`. The body may hold blocks of its own. One loop a child, the last first. The bound is the bottom test's, whose pointer may be another name for the same record. m2c_ido_guarded_row_offset_counter_for takes the two zeroes side by side and a body without blocks. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2).",
+  "families": [
+    "m2c_member_count_offset_beside_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(\\(s32\\) M2C_FIELD\\(@IDENT@, (?P<t>\\w+ \\*), (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) > 0\\) \\{\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n[ \\t]*do \\{(?=(?P<body>@BODY@)\\n[ \\t]*(?P<c>@IDENT@) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} while \\((?P=c) < (?P<b>\\(s32\\) M2C_FIELD\\(@IDENT@, (?P=t), (?P=n)\\))\\);\\n[ \\t]*\\}\\n)(?![\\s\\S]*^[ \\t]*if \\(\\(s32\\) M2C_FIELD\\([^;{}\\n]* > 0\\) \\{\\n[ \\t]*@IDENT@ = 0;\\n[ \\t]*do \\{)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<a>\\$s\\d), (?P=a), 0x1\\naddiu (?P<b>\\$s\\d), (?P=b), (?:0x)?{k}$"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{c} = 0;"
+          }
+        }
+      ],
+      "drop_unused": [
+        "o"
+      ],
+      "replace": "{l}for ({c} = 0; {c} < {b}; {c}++) {"
+    },
+    {
+      "match": "^[ \\t]*@SAME:c@ \\+= 1;\\n[ \\t]*@SAME:o@ \\+= @SAME:k@;\\n[ \\t]*\\} while \\([^;{}\\n]*\\);\\n(?P<e>[ \\t]*\\}\\n)",
+      "replace": "{e}"
+    },
+    {
+      "match": "\\+ @SAME:o@\\b",
+      "replace": "+ ({same:c} * {same:k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_count_offset_beside_counter_for"
+  }
+}

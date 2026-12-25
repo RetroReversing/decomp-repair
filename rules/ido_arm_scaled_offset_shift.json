@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ido_arm_scaled_offset_shift",
+  "description": "A row offset computed in both arms of an `if`, `if (c) { t = i * 0x10; .. } else { ..; u = i * 0x10; .. }`, where the target has it in `$sN` in the first arm and `$vN` in the second: IDO -O2 keeps one value for both when they are spelled alike, so the first is written `i << 4`. A subscript of a 16-byte record gives the same in both arms. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2).",
+  "families": [
+    "ido_arm_scaled_offset_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<h>(?P<l>[ \\t]*)if \\([^;{}\\n]+\\) \\{\\n[ \\t]*@IDENT@ = (?P<c>@IDENT@) )\\* 0x10;(?=@BODY@\\n(?P=l)\\} else \\{\\n[^{}]*\\b@IDENT@ = (?P=c) \\* 0x10;)",
+      "where": [
+        {
+          "asm_matches": "^sll \\$s\\d, (?P<c>\\$s\\d), 4$[\\s\\S]*?^sll \\$v\\d, (?P=c), 4$"
+        }
+      ],
+      "replace": "{h}<< 4;"
+    }
+  ],
+  "children": {
+    "all": "ido_arm_scaled_offset_shift"
+  }
+}

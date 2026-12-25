@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_flag_tests_in_locals",
+  "description": "Three single-bit tests of one frame halfword that the target computes together, ahead of a masked store of the same halfword and of calls that the later tests come after (`andi; sltu $t, $zero` three times, two results in saved registers), where m2c repeats `if (x & 0x2000)` at each test and so loads the halfword again. Each test's result gets a local, `bit_0x2000 = (x & 0x2000) != 0;`, set before the store and tested in its place. Case: a 378-instruction N64 keyframe animation loader (ido-5.3 -O2 -mips2).",
+  "families": [
+    "m2c_halfword_flag_tests_in_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>\\*[^;{}\\n]+ = (?P<k>@IDENT@) & (?:0x[0-9A-Fa-f]+|\\d+);\\n)(?=[ \\t]*if \\((?P=k) & (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{@BODY@\\} else \\{@BODY@\\}\\n[ \\t]*if \\((?P=k) & (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{@BODY@\\} else \\{@BODY@\\}\\n[ \\t]*if \\((?P=k) & (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<x>\\$\\w+), \\$\\w+, {a}$[\\s\\S]*?^sltu \\$\\w+, \\$zero, (?P=x)$"
+        },
+        {
+          "asm_matches": "^andi (?P<x>\\$\\w+), \\$\\w+, {b}$[\\s\\S]*?^sltu \\$\\w+, \\$zero, (?P=x)$"
+        },
+        {
+          "asm_matches": "^andi (?P<x>\\$\\w+), \\$\\w+, {c}$[\\s\\S]*?^sltu \\$\\w+, \\$zero, (?P=x)$"
+        }
+      ],
+      "declare": "s32 bit_{a};",
+      "replace": "{l}bit_{a} = ({k} & {a}) != 0;\n{l}bit_{b} = ({k} & {b}) != 0;\n{l}bit_{c} = ({k} & {c}) != 0;\n{l}{s}"
+    },
+    {
+      "match": "\\bif \\(@SAME:k@ & @SAME:a@\\)",
+      "replace": "if (bit_{same:a})"
+    },
+    {
+      "match": "\\bif \\(@SAME:k@ & (?P<m>@SAME:b@)\\)",
+      "declare": "s32 bit_{m};",
+      "replace": "if (bit_{m})"
+    },
+    {
+      "match": "\\bif \\(@SAME:k@ & (?P<m>@SAME:c@)\\)",
+      "declare": "s32 bit_{m};",
+      "replace": "if (bit_{m})"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_flag_tests_in_locals"
+  }
+}
