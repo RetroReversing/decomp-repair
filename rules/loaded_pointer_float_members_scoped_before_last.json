@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "loaded_pointer_float_members_scoped_before_last",
+  "description": "Float fields read through a pointer loaded again at each read (`*(f32 *)((s8 *)(*slot) + K)`), their results stored to scalar globals: every such read written as a record member (`((struct { char pad[K]; f32 v; } *)(*slot))->v`, a MEM_IN_STRUCT reference that no longer conflicts with the scalar stores) and a one-shot scope `do { } while (0);` that ends before the last statement reading one, one child for each statement after the first read the scope can start at (at most 24). Each half alone ties or is worse. Only outside loops. GCC 2.7.2 KMC -O2 -g: 120 -> 0, where a constant store had landed after the argument moves of the call behind it.",
+  "families": [
+    "loaded_pointer_float_members_scoped_before_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 174,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^\\s{}][^;{}\\n]*;[ \\t]*\\n[\\s\\S]*?\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|char|u8)\\s*\\*\\s*\\)\\s*(?:\\(\\s*\\*@PARENS@\\s*\\))\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|char|u8)\\s*\\*\\s*\\)\\s*\\(\\s*\\*"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "replace": "{lead}do {\n{lead}"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<last>[^;{}\\n]*\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|char|u8)\\s*\\*\\s*\\)\\s*(?:\\(\\s*\\*@PARENS@\\s*\\))\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)[^;{}\\n]*;)(?![\\s\\S]*\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|char|u8)\\s*\\*\\s*\\)\\s*(?:\\(\\s*\\*@PARENS@\\s*\\))\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\))",
+      "where": [
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "group": "last",
+          "match": "\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|char|u8)\\s*\\*\\s*\\)\\s*(?P<base>\\(\\s*\\*@PARENS@\\s*\\))\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)",
+          "replace": "((struct { char pad[{k}]; f32 v; } *){base})->v"
+        },
+        {
+          "region": "body",
+          "match": "\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|char|u8)\\s*\\*\\s*\\)\\s*(?P<base2>\\(\\s*\\*@PARENS@\\s*\\))\\s*\\+\\s*(?P<k2>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)\\s*\\)",
+          "replace": "((struct { char pad[{k2}]; f32 v; } *){base2})->v"
+        }
+      ],
+      "replace": "{lead2}} while (0);\n{lead2}{last}"
+    }
+  ],
+  "children": {
+    "cross": {
+      "family": "loaded_pointer_float_members_scoped_before_last",
+      "max": 24
+    }
+  }
+}
