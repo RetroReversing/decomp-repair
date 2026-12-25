@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "returned_parameter_walks_saved_copy",
+ "families": [
+  "returned_parameter_walks_saved_copy"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "A cursor local copied from a pointer parameter (d = dst; ... return dst;): the parameter walks and a saved copy takes its other uses and is returned. KMC GCC 2.7.2 -O2; reported 455 -> 190.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@PARAM0@)[ \\t]*;",
+   "where": [
+    {
+     "declared_as": {
+      "group": "d",
+      "type": "(?P<t>\\w+ \\*+)"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "\\b{d}\\b\\s*="
+     }
+    }
+   ],
+   "declare": "{type_of:t}__ret_{p};",
+   "replace": "{lead}__ret_{p} = {p};",
+   "substitute": [
+    {
+     "region": "after",
+     "match": "(?<![\\w.>]){p}\\b",
+     "replace": "__ret_{p}"
+    },
+    {
+     "region": "after",
+     "match": "(?<![\\w.>]){d}\\b",
+     "replace": "{p}"
+    }
+   ],
+   "must_vanish": [
+    "d"
+   ],
+   "drop_unused": [
+    "d"
+   ]
+  }
+ ],
+ "children": {
+  "all": "returned_parameter_walks_saved_copy"
+ }
+}

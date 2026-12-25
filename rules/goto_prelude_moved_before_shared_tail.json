@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "id": "goto_prelude_moved_before_shared_tail",
+ "families": [
+  "goto_prelude_moved_before_shared_tail"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "description": "Statements P; goto L; at a cancel path, where L heads an arm's shared tail after S0: written in the arm as if (0) { L_head: P } else { S0 } and the path goes to L_head, for targets that lay the block out in that arm. KMC GCC 2.7.2; reported 1255 -> 0.",
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>(?!(?:goto|return|break|continue|case|default)\\b)[^\\s;{}:][^;{}:\\n]*;[ \\t]*\\n[ \\t]*)(?P<p2>(?!(?:goto|return|break|continue|case|default)\\b)[^\\s;{}:][^;{}:\\n]*;[ \\t]*\\n[ \\t]*)?(?P<p3>(?!(?:goto|return|break|continue|case|default)\\b)[^\\s;{}:][^;{}:\\n]*;[ \\t]*\\n[ \\t]*)?goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;",
+   "replace": "{lead}goto {l}_head;",
+   "where": [
+    {
+     "body_before": {
+      "has": "\\{[ \\t]*\\n[ \\t]*[^\\s;{}:][^;{}:\\n]*;[ \\t]*\\n[ \\t]*{l}[ \\t]*:"
+     }
+    }
+   ]
+  },
+  {
+   "match": "(?P<open>\\{[ \\t]*\\n[ \\t]*)(?P<s0>(?!(?:goto|return|break|continue|case|default)\\b)[^\\s;{}:][^;{}:\\n]*;[ \\t]*\\n[ \\t]*)(?P<s1>(?!(?:goto|return|break|continue|case|default)\\b)[^\\s;{}:][^;{}:\\n]*;[ \\t]*\\n[ \\t]*)?@SAME:l@[ \\t]*:",
+   "replace": "{open}if (0) {\n{same:l}_head:\n{same:p}{same:p2}{same:p3}} else {\n{s0}{s1}}"
+  }
+ ],
+ "children": {
+  "require_all_sites": true,
+  "all": "goto_prelude_moved_before_shared_tail"
+ }
+}
