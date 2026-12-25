@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_member_words_unrolled_for",
+  "description": "4n + 2 words of a record behind a pointer member set to one value, as IDO -O2 unrolls the loop and m2c drafts it: the two odd words first, `v = 8;`, then four stores a pass through the member read again each time (`F((F(p, T **, 0x14) + v), s32 *, K) = 0;`), the last through a temporary, `while (v != N);`. Written as the loop it was, `for (v = 0; v < N / 4; v++) { F((s8 *) F(p, T **, 0x14) + v * 4, s32 *, K) = 0; }`, which IDO unrolls again. Case: a 229-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 8198 -> 7508.",
+  "families": [
+    "m2c_member_words_unrolled_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 8;\\n[ \\t]*M2C_FIELD\\((?P<p>M2C_FIELD\\((?P<b>@IDENT@), @IDENT@ \\*\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)), (?P<t>f32|s32|u32) \\*, (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<c>[^;{}\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P=c);\\n[ \\t]*do \\{\\n[ \\t]*M2C_FIELD\\(\\((?P=p) \\+ (?P=v)\\), (?P=t) \\*, (?P=k)\\) = (?P=c);\\n[ \\t]*M2C_FIELD\\(\\((?P=p) \\+ (?P=v)\\), (?P=t) \\*, (?P=k1)\\) = (?P=c);\\n[ \\t]*M2C_FIELD\\(\\((?P=p) \\+ (?P=v)\\), (?P=t) \\*, (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P=c);\\n[ \\t]*(?P<q>@IDENT@) = (?P=p) \\+ (?P=v);\\n[ \\t]*(?P=v) \\+= 0x10;\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=t) \\*, (?P<k3>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P=c);\\n[ \\t]*\\} while \\((?P=v) != (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n(?![\\s\\S]*\\b(?:(?P=v)|(?P=q))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": "==",
+            "than": "k",
+            "plus": 12
+          }
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {=n / 4}; {v}++) {\n{lead}    M2C_FIELD((s8 *) {p} + {v} * 4, {t} *, {k}) = {c};\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_words_unrolled_for"
+  }
+}

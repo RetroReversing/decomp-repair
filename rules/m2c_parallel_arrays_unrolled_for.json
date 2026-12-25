@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_parallel_arrays_unrolled_for",
+  "description": "Three parallel arrays of one record set in one loop of 4n + 1 passes (a member of the element a pointer array holds, a halfword, a word), as IDO -O2 unrolls it and m2c drafts it: the odd pass first, a counter from 1, a cursor for the word arrays (`q = p + 4`), one for the halfwords (`h = p + 2`), then four passes at a time, `while (i != N);`. Written as the loop it was, subscripted by the counter, the three stores in the order of the draft's own passes. Case: a 229-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: 7508 -> 1908.",
+  "families": [
+    "m2c_parallel_arrays_unrolled_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 1;\\n(?P<mid>(?:[ \\t]*M2C_FIELD\\([^;{}\\n]+;\\n)?)[ \\t]*(?P<q>@IDENT@) = (?P<b>@IDENT@) \\+ 4;\\n[ \\t]*(?P<h>@IDENT@) = (?P=b) \\+ 2;\\n[ \\t]*M2C_FIELD\\(M2C_FIELD\\((?P=b), (?P<pt>@IDENT@ \\*\\*), (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\), (?P<tm>@IDENT@ \\*), (?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<c>[^;{}\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=b), (?P<tw>[fsu]32 \\*), (?P<kw>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<cw>[^;{}\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=b), (?P<th>[su]16 \\*), (?P<kh>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<ch>[^;{}\\n]+);\\n[ \\t]*do \\{\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P=q), (?P=pt), (?P=k)\\);\\n[ \\t]*(?P=i) \\+= 4;\\n[ \\t]*(?P=q) \\+= 0x10;\\n[ \\t]*M2C_FIELD\\((?P=t), (?P=tm), (?P=m)\\) = (?P=c);\\n[ \\t]*M2C_FIELD\\((?P=h), (?P=th), (?P=kh)\\) = (?P=ch);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=tw), (?P<w1>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P=cw);\\n[ \\t]*(?P=h) \\+= 8;\\n[ \\t]*M2C_FIELD\\(M2C_FIELD\\((?P=q), (?P=pt), (?:0x[0-9A-Fa-f]+|\\d+)\\), (?P=tm), (?P=m)\\) = (?P=c);\\n[ \\t]*M2C_FIELD\\((?P=h), (?P=th), (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=ch);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=tw), (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=cw);\\n[ \\t]*M2C_FIELD\\(M2C_FIELD\\((?P=q), (?P=pt), (?:0x[0-9A-Fa-f]+|\\d+)\\), (?P=tm), (?P=m)\\) = (?P=c);\\n[ \\t]*M2C_FIELD\\((?P=h), (?P=th), (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=ch);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=tw), (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=cw);\\n[ \\t]*M2C_FIELD\\(M2C_FIELD\\((?P=q), (?P=pt), (?:0x[0-9A-Fa-f]+|\\d+)\\), (?P=tm), (?P=m)\\) = (?P=c);\\n[ \\t]*M2C_FIELD\\((?P=h), (?P=th), (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=ch);\\n[ \\t]*M2C_FIELD\\((?P=q), (?P=tw), (?:0x[0-9A-Fa-f]+|\\d+)\\) = (?P=cw);\\n[ \\t]*\\} while \\((?P=i) != (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[us]8 \\*"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "kw",
+            "op": "==",
+            "than": "w1",
+            "plus": 16
+          }
+        }
+      ],
+      "drop_unused": [
+        "q",
+        "h",
+        "t"
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    M2C_FIELD(M2C_FIELD({b} + {i} * 4, {pt}, {k}), {tm}, {m}) = {c};\n{lead}    M2C_FIELD({b} + {i} * 2, {th}, {kh}) = {ch};\n{lead}    M2C_FIELD({b} + {i} * 4, {tw}, {kw}) = {cw};\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_parallel_arrays_unrolled_for"
+  }
+}

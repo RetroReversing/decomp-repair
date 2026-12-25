@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "repair_locals_table_below_sp_homes",
+  "description": "m2c declares a function's frame array first and its `spXX` scalars after it, and the repairs that add a local (`__element_sp44`, `__base`) put it in front of the array, so above every home the target has. IDO gives homes in the order of the declarations: the `spXX` scalars first, the repairs' locals under the draft's other ones, the array last. ido_sp_declaration_order moves the array and leaves the `__` locals where they are, which moves no home to its place. Case: a 229-instruction N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 23 -> 1.",
+  "families": [
+    "repair_locals_table_below_sp_homes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*[^\\n;=(){}]+\\b__\\w+;\\n)(?P<b>(?:[ \\t]*[^\\n;=(){}]+\\b__\\w+;\\n)?)(?P<c>(?:[ \\t]*[^\\n;=(){}]+\\b__\\w+;\\n)?)(?P<t>[ \\t]*(?:[suf]\\d+|@IDENT@) sp[0-9A-F]+\\[\\w+\\];\\n)(?P<rest>[^{}()=]*?\\bsp[0-9A-F]+;\\n(?:[^{}()=]*?;\\n)?)(?=\\n)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ],
+      "replace": "{rest}{a}{b}{c}{t}"
+    }
+  ],
+  "children": {
+    "all": "repair_locals_table_below_sp_homes"
+  }
+}
