@@ -31,6 +31,12 @@
             "group": "map",
             "type": "u16 \\*"
           }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{p}"
+          }
         }
       ],
       "replace": "{lead}{p} = &{map}[{idx:strip}];\n{lead}{p} = {t}[*{p}][{a}] + {b};"
