@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "m2c_rotation_pairs_in_place",
+  "description": "An in-place pair update (a 2D rotation) drafted through preloaded float temps, `X = a*c - b*s; Y = b*c + a*s;` with a and b loaded from X and Y: each pair as `t = X*c - Y*s; Y = Y*c + X*s; X = t;` reading the fields, every pair in one child (KMC GCC 2.7.2; judged 742 -> 0; one pair alone is worse).",
+  "families": [
+    "m2c_rotation_pairs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?:M2C_FIELD@PARENS@|@IDENT@\\[[^\\];]+\\]|@IDENT@->@IDENT@(?:\\.@IDENT@)?))\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<a>@IDENT@)\\s*\\*\\s*(?P<c>@IDENT@)\\)\\s*-\\s*\\((?P<b>@IDENT@)\\s*\\*\\s*(?P<s>@IDENT@)\\)\\s*\\);[ \\t]*\\n[ \\t]*(?P<y>(?:M2C_FIELD@PARENS@|@IDENT@\\[[^\\];]+\\]|@IDENT@->@IDENT@(?:\\.@IDENT@)?))\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*(?:\\((?P=b)\\s*\\*\\s*(?P=c)\\)\\s*\\+\\s*\\((?P=a)\\s*\\*\\s*(?P=s)\\)|\\((?P=a)\\s*\\*\\s*(?P=s)\\)\\s*\\+\\s*\\((?P=b)\\s*\\*\\s*(?P=c)\\))\\s*\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{a}\\s*=\\s*(?:{x}|temp_\\w+)\\s*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{b}\\s*=\\s*(?:{y}|temp_\\w+)\\s*;"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "declare": "f32 rot_t;",
+      "replace": "{lead}rot_t = {x} * {c} - {y} * {s};\n{lead}{y} = {y} * {c} + {x} * {s};\n{lead}{x} = rot_t;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>(?:M2C_FIELD@PARENS@|@IDENT@\\[[^\\];]+\\]|@IDENT@->@IDENT@(?:\\.@IDENT@)?))\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<p>@IDENT@)\\s*\\*\\s*(?P<q>@IDENT@)\\)\\s*\\+\\s*\\((?P<r>@IDENT@)\\s*\\*\\s*(?P<u>@IDENT@)\\)\\s*\\);[ \\t]*\\n[ \\t]*(?P<x>(?:M2C_FIELD@PARENS@|@IDENT@\\[[^\\];]+\\]|@IDENT@->@IDENT@(?:\\.@IDENT@)?))\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P=p)\\s*\\*\\s*(?P<c>(?P=u))\\)\\s*-\\s*\\((?P=r)\\s*\\*\\s*(?P<s>(?P=q))\\)\\s*\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{p}\\s*=\\s*(?:{x}|temp_\\w+)\\s*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{r}\\s*=\\s*(?:{y}|temp_\\w+)\\s*;"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "declare": "f32 rot_t;",
+      "replace": "{lead}rot_t = {x} * {c} - {y} * {s};\n{lead}{y} = {y} * {c} + {x} * {s};\n{lead}{x} = rot_t;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>(?:M2C_FIELD@PARENS@|@IDENT@\\[[^\\];]+\\]|@IDENT@->@IDENT@(?:\\.@IDENT@)?))\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P<p>@IDENT@)\\s*\\*\\s*(?P<q>@IDENT@)\\)\\s*\\+\\s*\\((?P<r>@IDENT@)\\s*\\*\\s*(?P<u>@IDENT@)\\)\\s*\\);[ \\t]*\\n[ \\t]*(?P<x>(?:M2C_FIELD@PARENS@|@IDENT@\\[[^\\];]+\\]|@IDENT@->@IDENT@(?:\\.@IDENT@)?))\\s*=\\s*(?:\\(f32\\)\\s*)?\\(\\s*\\((?P=r)\\s*\\*\\s*(?P<c>(?P=q))\\)\\s*-\\s*\\((?P=p)\\s*\\*\\s*(?P<s>(?P=u))\\)\\s*\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{r}\\s*=\\s*(?:{x}|temp_\\w+)\\s*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{p}\\s*=\\s*(?:{y}|temp_\\w+)\\s*;"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "declare": "f32 rot_t;",
+      "replace": "{lead}rot_t = {x} * {c} - {y} * {s};\n{lead}{y} = {y} * {c} + {x} * {s};\n{lead}{x} = rot_t;"
+    }
+  ],
+  "children": {
+    "all": "m2c_rotation_pairs"
+  }
+}

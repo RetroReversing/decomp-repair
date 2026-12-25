@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "member_table_row_bytes_added_last",
+  "description": "A two-dimensional table member of a record read `p->t[row][col]` into a return: the table's address as its own statement and the row in bytes, added last through a byte cast, so the member's offset keeps its own addiu and the column is added first (KMC GCC 2.7.2; reported 125 -> 0; judged here 635 -> 300 from the faithful two-subscript form, the score of the hand fix).",
+  "families": [
+    "member_table_row_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<rec>@IDENT@)->(?P<tab>@IDENT@)\\[(?P<row>[^\\]\\[;{}]+)\\]\\[(?P<col>[^\\]\\[;{}]+)\\]\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "rec",
+            "member": "tab",
+            "type": "(?P<elem>[su](?:8|16)) \\[\\w*\\]\\[(?P<width>\\w+)\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 row_bytes;\n{lead}    {type_of:elem} *table;\n{lead}    row_bytes = ({row:strip}) * ({type_of:width} * sizeof({type_of:elem}));\n{lead}    table = {rec}->{tab}[0];\n{lead}    return *({type_of:elem} *) ((u8 *) (table + {col:strip}) + row_bytes);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "member_table_row_bytes"
+  }
+}
