@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ternary_symbol_arms_uncast",
+  "description": "A stored conditional expression that picks one of two array symbols, `p->m = (a == b) ? (void *)A : (void *)B;`, written without the casts: `? A : B`. Same value; with the casts SN GCC 2.8.1 computes the stored-to element's address into the register the scaled index was in (`addu $v1, $v1, $v0`) and shares it with the stores after it, without them the address has its own (`addu $a0, $v1, $v0; .. sw $v0, 4($a0)`) and the index is scaled again on the other arm. Only for symbols declared as arrays. Case: a 208-instruction N64 menu builder (-G0 -mips3 -O2 -mfp64), five sites: 5450 -> 4695 alone, 1640 -> 110 with the counter, orientation and flag edits made.",
+  "families": [
+    "ternary_symbol_arms_uncast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<q>=(?!=)[^;{}?=]*(?:[=!<>]=[^;{}?=]*)?\\?\\s*)\\(\\s*void\\s*\\*\\s*\\)\\s*(?P<a>@IDENT@)\\s*:\\s*\\(\\s*void\\s*\\*\\s*\\)\\s*(?P<b>@IDENT@)(?=\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[\\w ]+ \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "[\\w ]+ \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{q}{a} : {b}"
+    }
+  ],
+  "children": {
+    "all": "ternary_symbol_arms_uncast"
+  }
+}

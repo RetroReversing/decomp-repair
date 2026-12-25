@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "id": "first_element_arms_append_counter",
+  "description": "Arms that each fill a table's first record at a constant subscript and set the count to 1 (`n = 0; if (c) { T[0].a = x; n = 1; T[0].b = y; } else { T[0].a = z; T[0].b = w; n = 1; } T[n].a = ..`), written as the appends they were: `T[n].a = x; T[n].b = y; n++;` in every arm, the step after the arm's last store. cse knows n is 0 only on the path it follows, so in the other arms the target scales the counter's register (`sll $v1, $s0, 4; addu $a0, $v1, $v0`) and steps it (`addiu $s0, $s0, 1`), where a draft reads the values through and writes the constants. Taken only when n was set to 0 before, the table is subscripted by n later, and no loop or goto comes first. Case: a 208-instruction N64 menu builder (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), four arms: 5450 -> 4380 alone, 2660 -> 0 with the function's other edits.",
+  "families": [
+    "first_element_arms_append_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 1;\\s*(?P<t>\\(\\(@IDENT@ \\*\\)\\s*@IDENT@\\)|@IDENT@)\\[0\\]\\.(?P<m1>\\w+)\\s*=(?!=)\\s*(?P<v1>(?:(?!\\b(?P=n)\\b)[^;{}])+);(?:\\s*(?P=t)\\[0\\]\\.(?P<m2>\\w+)\\s*=(?!=)\\s*(?P<v2>(?:(?!\\b(?P=n)\\b)[^;{}])+);)(?:\\s*(?P=t)\\[0\\]\\.(?P<m3>\\w+)\\s*=(?!=)\\s*(?P<v3>(?:(?!\\b(?P=n)\\b)[^;{}])+);)(?:\\s*(?P=t)\\[0\\]\\.(?P<m4>\\w+)\\s*=(?!=)\\s*(?P<v4>(?:(?!\\b(?P=n)\\b)[^;{}])+);)(?!\\s*(?P=t)\\[0\\]\\.)(?=[\\s\\S]*\\n[ \\t]*(?P=t)\\[(?P=n)\\]\\.\\w+ =)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{t}[{n}].{m1} = {v1};\n{lead}{t}[{n}].{m2} = {v2};\n{lead}{t}[{n}].{m3} = {v3};\n{lead}{t}[{n}].{m4} = {v4};\n{lead}{n}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 1;\\s*(?P<t>\\(\\(@IDENT@ \\*\\)\\s*@IDENT@\\)|@IDENT@)\\[0\\]\\.(?P<m1>\\w+)\\s*=(?!=)\\s*(?P<v1>(?:(?!\\b(?P=n)\\b)[^;{}])+);(?:\\s*(?P=t)\\[0\\]\\.(?P<m2>\\w+)\\s*=(?!=)\\s*(?P<v2>(?:(?!\\b(?P=n)\\b)[^;{}])+);)(?:\\s*(?P=t)\\[0\\]\\.(?P<m3>\\w+)\\s*=(?!=)\\s*(?P<v3>(?:(?!\\b(?P=n)\\b)[^;{}])+);)(?!\\s*(?P=t)\\[0\\]\\.)(?=[\\s\\S]*\\n[ \\t]*(?P=t)\\[(?P=n)\\]\\.\\w+ =)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{t}[{n}].{m1} = {v1};\n{lead}{t}[{n}].{m2} = {v2};\n{lead}{t}[{n}].{m3} = {v3};\n{lead}{n}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 1;\\s*(?P<t>\\(\\(@IDENT@ \\*\\)\\s*@IDENT@\\)|@IDENT@)\\[0\\]\\.(?P<m1>\\w+)\\s*=(?!=)\\s*(?P<v1>(?:(?!\\b(?P=n)\\b)[^;{}])+);(?:\\s*(?P=t)\\[0\\]\\.(?P<m2>\\w+)\\s*=(?!=)\\s*(?P<v2>(?:(?!\\b(?P=n)\\b)[^;{}])+);)(?!\\s*(?P=t)\\[0\\]\\.)(?=[\\s\\S]*\\n[ \\t]*(?P=t)\\[(?P=n)\\]\\.\\w+ =)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{t}[{n}].{m1} = {v1};\n{lead}{t}[{n}].{m2} = {v2};\n{lead}{n}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 1;\\s*(?P<t>\\(\\(@IDENT@ \\*\\)\\s*@IDENT@\\)|@IDENT@)\\[0\\]\\.(?P<m1>\\w+)\\s*=(?!=)\\s*(?P<v1>(?:(?!\\b(?P=n)\\b)[^;{}])+);(?!\\s*(?P=t)\\[0\\]\\.)(?=[\\s\\S]*\\n[ \\t]*(?P=t)\\[(?P=n)\\]\\.\\w+ =)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{t}[{n}].{m1} = {v1};\n{lead}{n}++;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\(\\(@IDENT@ \\*\\)\\s*@IDENT@\\)|@IDENT@)\\[0\\](?=\\.\\w+\\s*=(?!=))(?=[\\s\\S]*\\n[ \\t]*(?P=t)\\[(?P<n>@IDENT@)\\]\\.\\w+ =)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{n} = 1;[^{}]*(?:(?![\\s\\S])|\\}[\\s}]*(?![\\s}]|else\\b))"
+          }
+        }
+      ],
+      "replace": "{lead}{t}[{n}]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 1;(?=\\s*\\})(?=[\\s\\S]*\\n[ \\t]*(?P<t>\\(\\(@IDENT@ \\*\\)\\s*@IDENT@\\)|@IDENT@)\\[(?P=n)\\]\\.\\w+ =)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "{t}\\[0\\]\\.\\w+ ="
+          }
+        }
+      ],
+      "replace": "{lead}{n}++;"
+    }
+  ],
+  "children": {
+    "all": "first_element_arms_append_counter"
+  }
+}
