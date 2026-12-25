@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "arm_shared_index_copy_above_load",
+  "description": "An `if` arm that ends `best = p[i].y; bestX = p[i].x; bestIdx = i;` where the `else if` arm ends in the same `bestIdx = i;`: the copy written above the arm's last load (`best = ..; bestIdx = i; bestX = p[i].x;`). With the copy last, jump2 cross-jumps the one statement the two arms share (find_cross_jump takes a single matching insn before a label), reorg then fills the arm's `j` from above with another move and the join keeps a recomputed `sll`; with a load last nothing is shared, the copy is the insn reorg takes for the `j` (a load cannot sit in a delay slot) and the target's `j L; move $s2, $a3` comes out. SN GCC 2.7.2 -O1, a 1222-instruction N64 ground-quad drawer: 16 rows -> 0, both the lowest and the highest scan at once (one alone still differs).",
+  "families": [
+    "arm_shared_index_copy_above_load",
+    "arm_shared_index_copy_above_load_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^;{}]*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<i>@IDENT@)\\s*;)(?P<x>@IDENT@)\\s*=(?!=)(?=[^;{}]*(?:\\[|->))(?P<rhs>(?:(?!\\b(?P=v)\\b)[^;{}=])*);(?P<ws>\\s*)(?P=v)\\s*=\\s*(?P=i)\\s*;(?P<mid>\\s*\\}\\s*else\\s+if\\s*@PARENS@\\s*\\{[^}]*?[;{]\\s*)(?P=v)\\s*=\\s*(?P=i)\\s*;(?P<end>\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "v",
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {i};{ws}{x} ={rhs};{mid}{v} = {i};{end}"
+    }
+  ],
+  "children": {
+    "all": "arm_shared_index_copy_above_load",
+    "each": {
+      "family": "arm_shared_index_copy_above_load_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
