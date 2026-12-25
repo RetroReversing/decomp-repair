@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_element_address_temp_fields_subscripted",
+  "description": "The two reads m2c makes through a temporary for a record element's address, `t = &((struct { u8 b[0x24]; } *) BASE)[i]; w = M2C_FIELD(t, u8 *, 6) - M2C_FIELD(t, u8 *, 0x2A);`, written as bytes of the element, `BASE[i].b[6] - BASE[i].b[0x2A]`, and the temporary dropped. IDO shares the address itself; the local costs a register (849 against 0). Follows m2c_ido_record_walk_goto_break_continue_for. Case: a 214-instruction N64 scene-object drawer that scales a fixed-point matrix, walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone; this step 3349 -> 2262.",
+  "families": [
+    "m2c_element_address_temp_fields_subscripted"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "nearest": "^[ \\t]*{t} = &\\(\\((?P<r>struct \\{ u8 b\\[\\w+\\]; \\} \\*)\\) (?P<base>M2C_FIELD\\([^;{}=()]*\\))\\)\\[(?P<i>@IDENT@)\\];",
+      "match": "\\bM2C_FIELD\\((?P<t>temp_v[01]\\w*), u8 \\*, (?P<x>(?:0x)?[0-9A-Fa-f]+)\\)",
+      "replace": "(({r}) {base})[{i}].b[{x}]"
+    },
+    {
+      "must_vanish": [
+        "d"
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "match": "^[ \\t]*(?P<d>temp_v[01]\\w*) = &\\(\\(struct \\{ u8 b\\[\\w+\\]; \\} \\*\\) [^;{}\\n]*\\)\\[@IDENT@\\];\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_element_address_temp_fields_subscripted"
+  }
+}
