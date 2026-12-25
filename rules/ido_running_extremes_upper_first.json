@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "ido_running_extremes_upper_first",
+  "description": "The starts of a lower and an upper extreme of two or three pairs of values (`lo = a; .. hi = a;` or `hi = lo;`, each followed by `if (b < a) { lo = b; } else { hi = b; }`) written as one chain a pair, `lo = hi = a;`. The upper extreme is loaded and the lower one copied from it; two statements a pair load the lower one first, and its register and the upper's change places (`lwc1 $f12, y; mov.s $f14, $f12`). Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 166 -> 138.",
+  "families": [
+    "ido_running_extremes_upper_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+) = (?P<p>@IDENT@);\\n(?=[^{}]*?^[ \\t]*(?P<b>(?!(?P=a)\\b)\\w+) = (?:(?P=p)|(?P=a));\\n[^\\0]*?^[ \\t]*if \\((?P<x>\\w+) < (?:(?P=p)|(?P=a))\\) \\{\\n[ \\t]*(?P=a) = (?P=x);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=b) = (?P=x);\\n[ \\t]*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{a} = {b} = {p};\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<b>\\w+) = (?P<q>@IDENT@);\\n(?=[^\\0]*?^[ \\t]*if \\((?P<x>\\w+) < \\w+\\) \\{\\n[ \\t]*(?P<a>\\w+) = (?P=x);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=b) = (?P=x);\\n[ \\t]*\\})",
+      "nearest": "^[ \\t]*{a} = (?P<p>\\w+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "q",
+            "of": [
+              "a",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_running_extremes_upper_first"
+  }
+}

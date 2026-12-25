@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_quotient_else_return",
+  "description": "A division behind a test of its divisor, with the rest of the function in the block and one return after it (`if (d != 0.0f) { t = n / d; REST } return 0; }`), as the division alone in the block and the return in the else arm: `if (d != 0.0f) { t = n / d; } else { return 0; } REST }`. The blocks are the same, but the rest is no longer inside the test, and IDO -O2 lays the return out where the target has it. tail_guard_literal_early_return turns the test round instead. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 5168 -> 166.",
+  "families": [
+    "m2c_tested_quotient_else_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<d>[\\w.]+) != 0\\.0f\\) \\{\\n(?P<q>[ \\t]*\\w+ = [\\w.]+ / (?P=d);\\n)(?P<b>@BODY@)^(?P=l)\\}\\n[ \\t]*return(?P<r>[^;\\n]*);\\n(?=\\}?\\s*\\Z)",
+      "replace": "{l}if ({d} != 0.0f) {\n{q}{l}} else {\n{l}    return{r};\n{l}}\n{b}"
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_quotient_else_return"
+  }
+}

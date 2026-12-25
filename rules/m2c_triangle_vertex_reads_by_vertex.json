@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_triangle_vertex_reads_by_vertex",
+  "description": "The nine coordinates of a triangle's three vertices, read from a table of halfword rows in the order as1 scheduled the loads (`ax, ay, bx, az, by, ..`), read vertex by vertex, x, y, z. The order in the source decides which register each load and each conversion takes. Needs the rows as subscripts, which m2c_halfword_rows_read_by_subscript writes. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 11363 -> 8937.",
+  "families": [
+    "m2c_triangle_vertex_reads_by_vertex"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[^{}]*?^(?P<s0>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P<t>\\(\\(s16 \\(\\*\\)\\[\\d+\\]\\) \\w+\\))\\[(?P<a>\\w+)\\]\\[0\\];\\n))(?=[^{}]*?^(?P<s1>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P=a)\\]\\[1\\];\\n))(?=[^{}]*?^(?P<s2>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P=a)\\]\\[2\\];\\n))(?=[^{}]*?^(?P<s3>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P<b>(?!(?P=a)\\b)\\w+)\\]\\[0\\];\\n))(?=[^{}]*?^(?P<s4>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P=b)\\]\\[1\\];\\n))(?=[^{}]*?^(?P<s5>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P=b)\\]\\[2\\];\\n))(?=[^{}]*?^(?P<s6>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P<c>(?!(?P=a)\\b|(?P=b)\\b)\\w+)\\]\\[0\\];\\n))(?=[^{}]*?^(?P<s7>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P=c)\\]\\[1\\];\\n))(?=[^{}]*?^(?P<s8>[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[(?P=c)\\]\\[2\\];\\n))(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)(?:[ \\t]*\\w+ = (?:\\(f32\\) )?(?P=t)\\[\\w+\\]\\[[012]\\];\\n)",
+      "replace": "{s0}{s1}{s2}{s3}{s4}{s5}{s6}{s7}{s8}"
+    }
+  ],
+  "children": {
+    "all": "m2c_triangle_vertex_reads_by_vertex"
+  }
+}

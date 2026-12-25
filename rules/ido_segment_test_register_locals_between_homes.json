@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "ido_segment_test_register_locals_between_homes",
+  "description": "The declaration order of a segment test's locals that never reach the frame: the quotient above the divisor's word, and the dividend's copy and the two named differences in the three-word gap below the dividend's (`f32 t; f32 spE0; f32 spDC; f32 u; f32 dx; f32 dy; f32 spCC;`). m2c's names carry the frame offsets of the words that are stored; IDO -O2 gives the others a word too, in declaration order, so three declared between two stored ones leave that gap. Only where the gap is exactly three words and the names are the dividend's copy, two differences and the quotient. ido_sp_declaration_order orders only the names that carry an offset. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 85 -> 0.",
+  "families": [
+    "ido_segment_test_register_locals_between_homes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<e>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<d>[0-9A-F]+);\\n[ \\t]*f32 sp(?P<c>[0-9A-F]+);\\n(?=[^\\0]*?^[ \\t]*(?P<x>\\w+) = @IDENT@ - @IDENT@;\\n[ \\t]*(?P<y>\\w+) = @IDENT@ - @IDENT@;\\n)(?=[^\\0]*?^[ \\t]*(?P<u>\\w+) = sp(?P=d);\\n)(?=[^\\0]*?^[ \\t]*(?P<t>\\w+) = (?P=u) / sp(?P=e);\\n)",
+      "where": [
+        {
+          "number_holds": "hex(d) - hex(c) == 16 && hex(e) - hex(d) == 4"
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{l}f32 {t};\n{l}f32 sp{e};\n{l}f32 sp{d};\n{l}f32 {u};\n{l}f32 {x};\n{l}f32 {y};\n{l}f32 sp{c};\n",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:t@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:u@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:x@;\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:y@;\\n",
+      "replace": "",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_segment_test_register_locals_between_homes"
+  }
+}

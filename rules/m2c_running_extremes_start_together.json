@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_running_extremes_start_together",
+  "description": "The lower and the upper of two values, where m2c copies the first one to a frame word before the test and gives it to the other extreme in the arm (`lo = a; sp = lo; if (b < lo) { hi = sp; lo = b; } else { hi = b; }`): both extremes start as the first value, `lo = a; hi = a; if (b < lo) { lo = b; } else { hi = b; }`. The copy is how IDO keeps the first value while the test's arm loads the second. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 8937 -> 8624.",
+  "families": [
+    "m2c_running_extremes_start_together"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>\\w+) = (?P<v>\\w+);\\n(?P<m>[^{}]*)^(?P<g>[ \\t]*if \\((?P<q>\\w+) [<>] (?P=v)\\) \\{\\n)[ \\t]*(?P<w>\\w+) = (?P=c);\\n(?=[ \\t]*(?P=v) = (?P=q);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=w) = (?P=q);\\n[ \\t]*\\})",
+      "nearest": "^[ \\t]*{v} = (?P<p>\\w+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{w}"
+          }
+        }
+      ],
+      "replace": "{l}{w} = {p};\n{m}{g}",
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_running_extremes_start_together"
+  }
+}

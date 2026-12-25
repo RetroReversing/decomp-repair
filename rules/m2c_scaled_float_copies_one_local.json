@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_float_copies_one_local",
+  "description": "A float m2c keeps under two names because a branch scales it, `temp = E; .. sp = temp; if (..) { .. sp = temp * k; }`, as the one local it was, `sp = E; if (..) { sp *= k; }`, every such pair in one child. The second name is a value of its own to IDO -O2, with a register and a frame word. Only a temporary that nothing else reads. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 18932 -> 18591.",
+  "families": [
+    "m2c_scaled_float_copies_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+)(?= = [^;\\n]+;\\n[^{}]*?^[ \\t]*(?P<s>\\w+) = (?P=t);\\n[^{}]*\\{[^{}]*?^[ \\t]*(?P=s) = (?P=t) [*] )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{s}",
+      "required": true,
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<s>\\w+) = (?P<t>temp_\\w+);[ \\t]*\\n(?=[^{}]*\\{[^{}]*?^[ \\t]*(?P=s) = (?P=t) [*] )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>\\w+) = (?P<t>temp_\\w+) [*] (?=\\w+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{s} = {t};"
+          }
+        }
+      ],
+      "replace": "{l}{s} *= ",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_float_copies_one_local"
+  }
+}

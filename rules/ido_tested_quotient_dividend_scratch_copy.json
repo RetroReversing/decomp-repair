@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_tested_quotient_dividend_scratch_copy",
+  "description": "A quotient that is tested and used, and divided again from the same two locals where it is stored (`t = n / d; .. if (m == 0.0f) .. *out = n / d;`), with its dividend read through a scratch float that the code sets again for its next test: `u = n; .. t = u / d; .. u = m; if (u == 0.0f) .. if (u > 0.0f)`. IDO -O2's uopt carries `t = n / d` to every use and joins it with the later divisions; when the dividend's copy is set again the expression is gone, so `t` stays a local and the later divisions are made anew, as in the target. Neither half does it alone. Case: a 401-instruction N64 segment-against-triangle test (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), m2c's untouched draft 19062 -> 0 by library steps with its companions of the same pull request, this step 8503 -> 5168.",
+  "families": [
+    "ido_tested_quotient_dividend_scratch_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>\\w+) = (?P<e>[^;{}=]+);\\n(?P<m>[^{}]*?)(?P<z>^[ \\t]*(?P<d>\\w+) = [^;{}=]+;\\n)(?=[ \\t]*if \\((?P=d) != 0\\.0f\\) \\{\\n[ \\t]*\\w+ = (?P=n) / (?P=d);[^\\0]*= (?P=n) / (?P=d);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{n} = {e};\n{m}{l}__dividend = {n};\n{z}",
+      "declare": "f32 __dividend;",
+      "required": true
+    },
+    {
+      "match": "(?P<h>if \\((?P<d>\\w+) != 0\\.0f\\) \\{\\n[ \\t]*(?P<t>\\w+) = )@SAME:n@(?= / (?P=d);)",
+      "replace": "{h}__dividend",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<m2>\\w+(?:\\.\\w+|\\[\\d\\])?) == 0\\.0f\\)(?= \\{[^\\0]*^(?P=l)if \\((?P=m2) [<>] 0\\.0f\\))",
+      "replace": "{l}__dividend = {m2};\n{l}if (__dividend == 0.0f)",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(@SAME:m2@ (?P<o>[<>]) 0\\.0f\\)",
+      "replace": "{l}if (__dividend {o} 0.0f)",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_tested_quotient_dividend_scratch_copy"
+  }
+}
