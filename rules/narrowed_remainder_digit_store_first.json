@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "narrowed_remainder_digit_store_first",
+  "description": "A digit taken from a number, as m2c drafts it: `s32 t; t = x % (s32) b; r = f(t & 0xFFFF); x = (s32) (x - (t & 0xFFFF)) / (s32) b; *p = (s8) r; k -= 1;`, written as the source had it: `u16 t; t = x % b; *p = f(t); k -= 1; x = (x - t) / b;`. m2c puts the division first because its quotient is read out (`mflo`) before the `sb`; the source stored the call's result first. m2c's `temp_hi_2` of a second such place becomes the first one's `temp_hi`, one local for both. All in one child: the halfword, the store's place and the shared local are worth 925, about 700 and 185 on the finished source. Case: a 207-instruction N64 number formatter (ido-5.3 -O2 -mips2), 5029 -> 3409.",
+  "families": [
+    "narrowed_remainder_digit_store_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<w>(?P<t>temp_[a-z]+\\d*)(?:_\\d+)?) = (?P<x>@IDENT@) % (?:\\(s32\\) )?(?P<b>@IDENT@);\\n(?P<sp>[^{}%()]*?)^[ \\t]*(?P<r>@IDENT@) = (?P<f>@IDENT@)\\((?P=w) & 0xFFFF\\);\\n[ \\t]*(?P=x) = \\(s32\\) \\((?P=x) - \\((?P=w) & 0xFFFF\\)\\) / (?:\\(s32\\) )?(?P=b);\\n(?P<s>[ \\t]*\\*[^;=\\n]+ = )(?:\\([su]8\\) )?(?P=r);\\n(?P<k>[ \\t]*@IDENT@ [-+]= 1;\\n)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32 {t};"
+          }
+        }
+      ],
+      "replace": "{i}{t} = {x} % {b};\n{sp}{s}{f}({t});\n{k}{i}{x} = ({x} - {t}) / {b};\n",
+      "drop_unused": [
+        "r"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s32 (?P<t>temp_[a-z]+\\d*);(?=[\\s\\S]*^[ \\t]*(?P=t) = @IDENT@ % (?:\\(s32\\) )?@IDENT@;\\n[^{}%()]*?^[ \\t]*@IDENT@ = @IDENT@\\((?P=t) & 0xFFFF\\);)",
+      "replace": "{i}u16 {t};"
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<w>(?P<t>temp_[a-z]+\\d*)_\\d+);\\n(?=[\\s\\S]*^[ \\t]*(?P=w) = @IDENT@ % (?:\\(s32\\) )?@IDENT@;\\n[^{}%()]*?^[ \\t]*@IDENT@ = @IDENT@\\((?P=w) & 0xFFFF\\);)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|u16) {t};"
+          }
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "narrowed_remainder_digit_store_first"
+  }
+}

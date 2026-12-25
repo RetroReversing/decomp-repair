@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_next_counter_copy_cursor_for",
+  "description": "m2c's counted loop over a buffer filled backwards, where uopt made the store's address a cursor and kept the counter's next value in a register: `i = 0; if (n > 0) { p = b + k; do { .. *p = X; k -= 1; p -= 1; v = i + 1; .. if (n == v) .. goto L; .. L: p -= 1; .. i = v; } while (v != n); }`, written as `for (i = 0; i < n; i++) { .. *(s8 *)(b + k) = X; k -= 1; .. if (i == n - 1) .. }`. The cursor, the next-value copies and the `goto` to the shared step go, and the arm after the goto becomes its `else if`. The last pass's test matters: written `i + 1 == n`, IDO 5.3 -O2 computes the sum only in that arm (1457), and `i == n - 1` is what makes uopt share `i + 1` with the step on every path. Case: a 207-instruction N64 number formatter (ido-5.3 -O2 -mips2), 6701 -> 5029.",
+  "families": [
+    "m2c_next_counter_copy_cursor_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<o>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@) \\+ (?P<k>@IDENT@);\\n[ \\t]*do \\{\\n(?=@BODY@^[ \\t]*(?P=i) = (?P<v>@IDENT@);\\n[^{}]*?^[ \\t]*\\} while \\((?P=v) != (?P=n)\\);\\n[ \\t]*\\}\\n)(?![\\s\\S]*(?<![\\w*])(?P=p)\\b(?! -= 1;))(?=[\\s\\S]*^[ \\t]*(?P=k) -= 1;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s8 \\*"
+          }
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{o}for ({i} = 0; {i} < {n}; {i}++) {\n"
+    },
+    {
+      "match": "^[ \\t]*@SAME:i@ = @SAME:v@;\\n(?P<t>[^{}]*?)^[ \\t]*\\} while \\(@SAME:v@ != @SAME:n@\\);\\n(?P<c>[ \\t]*\\}\\n)",
+      "replace": "{t}{c}"
+    },
+    {
+      "match": "^[ \\t]*goto (?P<l>@IDENT@);\\n(?P<q>[ \\t]*)\\}\\n[ \\t]*@SAME:v@ = @SAME:i@ \\+ 1;\\n[ \\t]*if \\(",
+      "replace": "{q}} else if ("
+    },
+    {
+      "match": "^[ \\t]*(?P<l>@SAME:l@):\\n[ \\t]*@SAME:p@ -= 1;\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = @SAME:i@ \\+ 1;\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\(@SAME:n@ == @SAME:v@\\)",
+      "replace": "({same:i} == {same:n} - 1)"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)\\*(?P<p>@SAME:p@) = ",
+      "replace": "{d}*(s8 *)({same:b} + {same:k}) = "
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@ -= 1;\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_next_counter_copy_cursor_for"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "masked_word_step_u16_local",
+  "description": "A word local that m2c steps through a mask, `s32 v; .. v = (v + 1) & 0xFFFF;`, and that is otherwise only set to literals, declared as the halfword it was: `u16 v; .. v++;`. The target masks into a temporary and moves it back (`addiu $v0, $v0, 1; andi $t7, $v0, 0xFFFF; move $v0, $t7`), which IDO 5.3 -O2 writes for a halfword's step and not for the word's mask; the guard asks for those three instructions. masked_step_copy_fold_start_before_guard takes a loop counter with a second local, this one a count beside another loop's condition. Case: a 207-instruction N64 number formatter (ido-5.3 -O2 -mips2), 6896 -> 6701 on m2c's draft; left out of the exact source it costs 548.",
+  "families": [
+    "masked_word_step_u16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*)s32 (?P<v>@IDENT@);(?=[\\s\\S]*^[ \\t]*(?P=v) = \\((?P=v) \\+ 1\\) & 0xFFFF;)(?![\\s\\S]*(?<![\\w.>])(?P=v) (?:[-+*/|&^%]|<<|>>)?= (?!\\d+;|\\((?P=v) \\+ 1\\) & 0xFFFF;))(?![\\s\\S]*&(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), 0x1\\nandi (?P<t>\\$t\\d), (?P=r), 0xFFFF\\n(?:or (?P=r), (?P=t), \\$zero|move (?P=r), (?P=t))$"
+        }
+      ],
+      "replace": "{d}u16 {v};"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)(?P<v>@SAME:v@) = \\((?P=v) \\+ 1\\) & 0xFFFF;",
+      "replace": "{d}{v}++;"
+    }
+  ],
+  "children": {
+    "all": "masked_word_step_u16_local"
+  }
+}
