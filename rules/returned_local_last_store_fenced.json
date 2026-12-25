@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "returned_local_last_store_fenced",
+  "description": "A store of a local to memory right before that local is returned, `p->m = t; return t;` (a member, a subscript, a dereference or m2c's `M2C_FIELD`), with the store in a one-shot loop: `do { p->m = t; } while (0); return t;`. Taken only when the target stores from the register the value is in and copies it to `$v0` in the jump's delay slot (`sw $a1, 0xC($s2); j <exit>; move $v0, $a1`): written plainly, GCC copies the value to `$v0` first and stores from there, the store filling the slot (`move $v0, $a1; j <exit>; sw $v0, 0xC($s2)`). The loop's end keeps the copy for the return out of the store's block. Case: a 128-instruction N64 turn-advance routine (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mfp64), the last step from m2c's draft after typed_record_loops: 125 -> 0.",
+  "families": [
+    "returned_local_last_store_fenced"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>(?=[^=;\\n]*(?:->|\\[|\\*|M2C_FIELD))[^=;{}\\n]+?)[ \\t]*=[ \\t]*(?P<v>@IDENT@);[ \\t]*\\n(?P<lead2>[ \\t]*)return[ \\t]+(?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^s[wbh] (?P<r>\\$(?!v0)\\w+), [^\\n]*\\n(?:j|b) [^\\n]*\\n(?:addu \\$v0, (?P=r), \\$zero|or \\$v0, (?P=r), \\$zero|move \\$v0, (?P=r))$"
+        }
+      ],
+      "replace": "{lead}do { {dst} = {v}; } while (0);\n{lead2}return {v};"
+    }
+  ],
+  "children": {
+    "all": "returned_local_last_store_fenced"
+  }
+}
