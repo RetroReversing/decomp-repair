@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_float_value_word_store",
-  "description": "m2c types a store through a word address as `*(s32 *)(BASE + (i * 4)) = f;` (or `M2C_FIELD(p, s32 *, K) = f;`) though the value is an `f32` local or a float literal: C converts it (`cvt.w.s`/`trunc.w.s`, `mfc1`, `sw`) where the target only has `swc1`. Every such store takes `f32 *`, in one child. Offered only when the target has no float-to-word conversion at all and stores a float. Case: the score store of an N64 sphere query (ido-5.3 -O2 -mips2), 2565 -> 1105. In a function that does convert floats to words elsewhere, only a store into a global array whose target loads the array's pointer, adds the scaled index and stores a float there (`lw %lo(G); sll; addu; swc1`). Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 4571 -> 2951. The value may also be a float member, `*(s32 *)(BASE + (i * 0xC)) = M2C_FIELD(p, f32 *, 0x20);`: a 748-instruction N64 test of a sphere against one model part (ido-5.3 -O2 -mips2), 7090 -> 5379.",
+  "description": "m2c types a store through a word address as `*(s32 *)(BASE + (i * 4)) = f;` (or `M2C_FIELD(p, s32 *, K) = f;`) though the value is an `f32` local or a float literal: C converts it (`cvt.w.s`/`trunc.w.s`, `mfc1`, `sw`) where the target only has `swc1`. Every such store takes `f32 *`, in one child. Offered only when the target has no float-to-word conversion at all and stores a float. Case: the score store of an N64 sphere query (ido-5.3 -O2 -mips2), 2565 -> 1105. In a function that does convert floats to words elsewhere, only a store into a global array whose target loads the array's pointer, adds the scaled index and stores a float there (`lw %lo(G); sll; addu; swc1`). Case: a 392-instruction N64 sphere query over a grid of tiles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 4571 -> 2951. The value may also be a float member, `*(s32 *)(BASE + (i * 0xC)) = M2C_FIELD(p, f32 *, 0x20);`: a 748-instruction N64 test of a sphere against one model part (ido-5.3 -O2 -mips2), 7090 -> 5379. The value may be loaded between the pointer and the index (`lw %lo(G); lwc1; sll; addu; swc1`): a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2), 10526 -> 8629.",
   "families": [
     "m2c_float_value_word_store"
   ],
@@ -68,7 +68,7 @@
           }
         },
         {
-          "asm_matches": "^lw (\\$\\w+), %lo\\({g}\\)\\(\\1\\)\\n\\s*sll [^\\n]*\\n\\s*addu [^\\n]*\\n(?:\\s*b [^\\n]*\\n)?\\s*swc1 "
+          "asm_matches": "^lw (\\$\\w+), %lo\\({g}\\)\\(\\1\\)\\n(?:\\s*lwc1 [^\\n]*\\n)?\\s*sll [^\\n]*\\n\\s*addu [^\\n]*\\n(?:\\s*b [^\\n]*\\n)?\\s*swc1 "
         }
       ],
       "replace": "*(f32 *){a} = {f};"
@@ -77,7 +77,7 @@
       "match": "\\*\\(s32 \\*\\)(?P<a>\\((?P<g>@IDENT@) \\+ \\(@IDENT@ \\* 4\\)\\)) = (?P<k>-?\\d+\\.\\d*f);",
       "where": [
         {
-          "asm_matches": "^lw (\\$\\w+), %lo\\({g}\\)\\(\\1\\)\\n\\s*sll [^\\n]*\\n\\s*addu [^\\n]*\\n(?:\\s*b [^\\n]*\\n)?\\s*swc1 "
+          "asm_matches": "^lw (\\$\\w+), %lo\\({g}\\)\\(\\1\\)\\n(?:\\s*lwc1 [^\\n]*\\n)?\\s*sll [^\\n]*\\n\\s*addu [^\\n]*\\n(?:\\s*b [^\\n]*\\n)?\\s*swc1 "
         }
       ],
       "replace": "*(f32 *){a} = {k};"

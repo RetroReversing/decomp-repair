@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_box_edges_temps_copied_inline",
+  "description": "m2c's temporaries for the edges of a box round a centre, one axis at a time, each edge copied to its frame slot: `c = M; h = 0.5f * w; lo = c - h; hi = c + h; spA = lo; spB = hi; d = N; k = 0.5f * v; spC = d + k; spD = d - k;`, written as four sums on the members, and the call after them passed the slots' locals. IDO -O2 shares the reads and the products itself. m2c_centre_edges_temps_inline is the draft with no copies between. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 8629 -> 7417.",
+  "families": [
+    "m2c_box_edges_temps_copied_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>temp_f\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n[ \\t]*(?P<h>temp_f\\w+) = (?P<x>0\\.5f \\* @IDENT@);\\n[ \\t]*(?P<lo>temp_f\\w+) = (?P=c) - (?P=h);\\n[ \\t]*(?P<hi>temp_f\\w+) = (?P=c) \\+ (?P=h);\\n[ \\t]*(?P<s1>sp\\w+) = (?P=lo);\\n[ \\t]*(?P<s2>sp\\w+) = (?P=hi);\\n[ \\t]*(?P<d>temp_f\\w+) = (?P<f>M2C_FIELD\\(@IDENT@, f32 \\*, \\w+\\));\\n[ \\t]*(?P<k>temp_f\\w+) = (?P<y>0\\.5f \\* @IDENT@);\\n[ \\t]*(?P<s3>sp\\w+) = (?P=d) \\+ (?P=k);\\n[ \\t]*(?P<s4>sp\\w+) = (?P=d) - (?P=k);\\n(?P<q>[^;{}\\n]*?)\\b(?P=lo), (?P=hi)\\b",
+      "replace": "{i}{s1} = {e} - {x};\n{i}{s2} = {e} + {x};\n{i}{s3} = {f} + {y};\n{i}{s4} = {f} - {y};\n{q}{s1}, {s2}",
+      "drop_unused": [
+        "c",
+        "h",
+        "lo",
+        "hi",
+        "d",
+        "k"
+      ],
+      "must_vanish": [
+        "c",
+        "h",
+        "lo",
+        "hi",
+        "d",
+        "k"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_box_edges_temps_copied_inline"
+  }
+}

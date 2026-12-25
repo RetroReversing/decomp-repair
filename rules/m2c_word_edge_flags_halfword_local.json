@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_word_edge_flags_halfword_local",
+  "description": "The edge flags m2c sets in two words, one for each of two calls, the second cleared above the first call because as1 moved it there: `v = 0; if (a == b) { v = 1; } if (c == d) { v = (v | 2) & 0xFFFF; } w = 0; f(.., (u8) v); if (..) { w = 1; } if (..) { w = (w | 2) & 0xFFFF; } f(.., (u8) w);`. Written with one `u16` local, cleared again after the first call and passed whole: the target stores the register for the call with no `andi`. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 4578 -> 4314.",
+  "families": [
+    "m2c_word_edge_flags_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>var_\\w+) = 0;\\n(?P<a>[ \\t]*if \\([^{}\\n]*\\) \\{\\n[ \\t]*)(?P=v) = 1;\\n(?P<b>[ \\t]*\\}\\n[ \\t]*if \\([^{}\\n]*\\) \\{\\n[ \\t]*)(?P=v) = \\((?P=v) \\| 2\\) & 0xFFFF;\\n(?P<c>[ \\t]*\\}\\n)[ \\t]*(?P<w>var_\\w+) = 0;\\n(?P<f>[ \\t]*\\w+\\([^;{}\\n]*, )\\(u8\\) (?P=v)\\);\\n(?P<d>[ \\t]*if \\([^{}\\n]*\\) \\{\\n[ \\t]*)(?P=w) = 1;\\n(?P<e>[ \\t]*\\}\\n[ \\t]*if \\([^{}\\n]*\\) \\{\\n[ \\t]*)(?P=w) = \\((?P=w) \\| 2\\) & 0xFFFF;\\n(?P<g>[ \\t]*\\}\\n[ \\t]*\\w+\\([^;{}\\n]*, )\\(u8\\) (?P=w)\\);\\n",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<q>\\$t\\d), (?P<s>\\$s\\d), 0x2\\nandi (?P=s), (?P=q), 0xFFFF$"
+        }
+      ],
+      "declare": "u16 edge_flags;",
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "must_vanish": [
+        "v",
+        "w"
+      ],
+      "replace": "{i}edge_flags = 0;\n{a}edge_flags = 1;\n{b}edge_flags |= 2;\n{c}{f}edge_flags);\n{i}edge_flags = 0;\n{d}edge_flags = 1;\n{e}edge_flags |= 2;\n{g}edge_flags);\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_edge_flags_halfword_local"
+  }
+}

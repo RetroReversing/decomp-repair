@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_tested_differences_named_before_test",
+  "description": "A test that two points are one, drafted `if ((x1 == x0) && ((y1 - y0) == 0.0f) && ((z1 - z0) == 0.0f)) {`, with the three differences taken into locals before the `if` and each tested against zero. uopt folds a difference tested in the block that sets it, whatever the spelling, into a compare of its operands (the first term, `c.eq.s x1, x0`), and keeps `sub.s; c.eq.s` for the ones the later blocks test. m2c_segment_differences_named_before_clips is the same with one block a plane. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 6454 -> 5148.",
+  "families": [
+    "m2c_tested_differences_named_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(\\((?P<b>\\w+) == (?P<a>\\w+)\\) && \\(\\((?P<d>\\w+) - (?P<c>\\w+)\\) == 0\\.0f\\) && \\(\\((?P<f>\\w+) - (?P<e>\\w+)\\) == 0\\.0f\\)\\) \\{\\n",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\n[^\\0]{0,90}?^c\\.eq\\.s (?P=r), \\$\\w+$"
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32"
+          }
+        }
+      ],
+      "declare": "f32 span_{b}, span_{d}, span_{f};",
+      "replace": "{i}span_{b} = {b} - {a};\n{i}span_{d} = {d} - {c};\n{i}span_{f} = {f} - {e};\n{i}if ((span_{b} == 0.0f) && (span_{d} == 0.0f) && (span_{f} == 0.0f)) {\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_tested_differences_named_before_test"
+  }
+}

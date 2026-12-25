@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_addressed_copies_passed_as_arguments",
+  "description": "Four parameters copied into locals whose addresses a later call takes, and passed to a call at once: IDO -O2 stores a copy and saves the first two again for the argument registers, which m2c shows as two more slots, `sp110 = a; sp98 = a; sp108 = b; sp9C = b; sp10C = c; sp104 = d; .. f(sp98, sp9C, c, d, ..)`. The call takes the copies, `f(sp110, sp108, sp10C, sp104, ..)`, and the two slots are the compiler's own. Case: a 788-instruction N64 cast of a segment against a terrain grid's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2093 -> 2007 together with m2c_record_pointer_frame_copy_one_name.",
+  "families": [
+    "m2c_addressed_copies_passed_as_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>sp[0-9A-F]+) = (?P<p>arg\\d+);\\n[ \\t]*(?P<x>sp[0-9A-F]+) = (?P=p);\\n[ \\t]*(?P<b>sp[0-9A-F]+) = (?P<q>arg\\d+);\\n[ \\t]*(?P<y>sp[0-9A-F]+) = (?P=q);\\n[ \\t]*(?P<c>sp[0-9A-F]+) = (?P<r>arg\\d+);\\n[ \\t]*(?P<d>sp[0-9A-F]+) = (?P<s>arg\\d+);\\n(?=[\\s\\S]*?&(?P=a)\\b)(?=[\\s\\S]*?&(?P=c)\\b)",
+      "replace": "{i}{a} = {p};\n{i}{b} = {q};\n{i}{c} = {r};\n{i}{d} = {s};\n",
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "must_vanish": [
+        "x",
+        "y"
+      ],
+      "required": true
+    },
+    {
+      "match": "\\(@SAME:x@, @SAME:y@, @SAME:r@, @SAME:s@(?=,)",
+      "replace": "({same:a}, {same:b}, {same:c}, {same:d}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_addressed_copies_passed_as_arguments"
+  }
+}
