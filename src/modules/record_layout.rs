@@ -306,7 +306,7 @@ impl<'a> Maker<'a> {
     }
 
     /// Types for every symbol and pointer in `accesses` that is worth one.
-    pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool, stepped: &BTreeSet<String>) {
+    pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool, stepped: &BTreeMap<String, Option<i64>>) {
         // symbols, with the stride of each
         let mut by: BTreeMap<String, Vec<&Access>> = BTreeMap::new();
         for a in accesses {
@@ -411,12 +411,14 @@ impl<'a> Maker<'a> {
                     format!("item{}", self.made)
                 }
             };
-            if stepped.contains(name) {
-                continue;
-            }
+            let step = match stepped.get(name) {
+                Some(None) => continue,
+                Some(Some(s)) => Some(s.abs()),
+                None => None,
+            };
             let mut accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
             let strided = accs.iter().any(|a| !a.k.is_empty());
-            if !strided && !constant_bases {
+            if !strided && !constant_bases && step.is_none() {
                 continue;
             }
             // a pointer to a record already, with everything read through it
@@ -430,6 +432,11 @@ impl<'a> Maker<'a> {
             if low < 0 {
                 continue;
             }
+            let s = match step {
+                Some(z) if strided || accs.iter().any(|a| a.low + a.ty.as_ref().map_or(1, |t| self.size(t)) > z) => continue,
+                Some(z) => Some(z),
+                None => s,
+            };
             let rec = format!("Rec_{name}");
             if let Some(s) = s {
                 for a in accs.iter_mut() {

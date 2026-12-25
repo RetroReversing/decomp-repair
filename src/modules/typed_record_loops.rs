@@ -51,6 +51,8 @@ pub struct Options {
     pub ordered: bool,
     /// A loop tested at its top is `while (1)` with a way out: the target jumps back to the test.
     pub open: bool,
+    /// Pointers that walk stay pointers.
+    pub cursors: bool,
 }
 
 struct Emit<'a> {
@@ -67,6 +69,18 @@ impl Emit<'_> {
         rest.c += t.shift;
         let on = if t.loaded { cast(t.ty.clone(), self.expr(base, Use::Read)) } else { id(&t.name) };
         Some((t, rest, on))
+    }
+    /// `p = (T *) ((s8 *) p + 8)` for a pointer to 8-byte records: `p++`.
+    fn stepped(&self, e: &E) -> Option<E> {
+        let (n, by) = step_of(&S::Expr(e.clone()), self.cx)?;
+        let size = self.cx.unit.size(&self.layout.typed.get(&n)?.ty.inner()?)?;
+        Some(match by / size {
+            _ if by % size != 0 => return None,
+            1 => E::Post("++", Box::new(id(&n))),
+            -1 => E::Post("--", Box::new(id(&n))),
+            c if c < 0 => E::Asg("-=", Box::new(id(&n)), Box::new(num(-c))),
+            c => E::Asg("+=", Box::new(id(&n)), Box::new(num(c))),
+        })
     }
     /// The address as bytes from the typed base: when no member fits.
     fn raw(&self, on: &E, rest: &Lin, ty: &Ty) -> E {
@@ -150,6 +164,7 @@ impl Emit<'_> {
             }
         }
         match e {
+            E::Asg(..) if self.stepped(&e).is_some() => self.stepped(&e).unwrap(),
             E::Asg("=", a, b) if matches!(&*a, E::Id(n) if self.cx.is_local(n) && self.layout.typed.contains_key(n)) => {
                 let E::Id(n) = &*a else { unreachable!() };
                 let b = self.expr(*b, Use::Read);
@@ -254,7 +269,7 @@ impl Finder<'_> {
 }
 
 /// The locals each `for` counts.
-fn counters(body: &[S]) -> BTreeSet<String> {
+fn counters(body: &[S], cx: &Cx, cursors: bool) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     each(body, &mut |s| {
         let step = match s {
@@ -267,7 +282,10 @@ fn counters(body: &[S]) -> BTreeSet<String> {
         };
         if let Some(E::Post(_, a) | E::Asg(_, a, _)) = step {
             if let E::Id(n) = &**a {
-                out.insert(n.clone());
+                let far = step.and_then(|e| step_of(&S::Expr(e.clone()), cx)).map_or(false, |s| s.1.abs() >= 4);
+                if !(cursors && far) {
+                    out.insert(n.clone());
+                }
             }
         }
     });
@@ -942,7 +960,7 @@ fn no_zero(e: E) -> E {
 }
 
 /// The tree with loops over one counter, before any type is made.
-fn loops(p: &mut Prepared) -> Vec<S> {
+fn loops(p: &mut Prepared, cursors: bool) -> Vec<S> {
     let mut body = structure(p.body.clone());
     for _ in 0..3 {
         let keep = p.keep.clone();
@@ -952,7 +970,7 @@ fn loops(p: &mut Prepared) -> Vec<S> {
         carry_fixed(&mut body, cx, &keep);
         carry(&mut body, &|x, e| carried(cx, x, e, &keep).then(|| as_type(cx, x, e)));
         drop_dead(&mut body, &p.cx.vars, &p.keep);
-        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
+        let mut l = Loops { cx: &mut p.cx, keep: p.keep.clone(), changed: 0, left: 60, cursors, jumped: BTreeMap::new(), taken: std::mem::take(&mut p.taken) };
         l.all(&mut body);
         let changed = l.changed;
         p.taken = std::mem::take(&mut l.taken);
@@ -1163,20 +1181,27 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     if o.shared {
         share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
     }
-    let count = counters(&body);
+    let count = counters(&body, &p.cx, o.cursors);
     let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
     found.list(&body);
     let acc = found.out;
     let places = p.places.clone();
-    let mut m = Maker::new(&mut p.cx, p.taken.clone());
-    let mut stepped = Names::new();
+    // the pointers that step, with how far when it is always the same
+    let mut stepped: BTreeMap<String, Option<i64>> = BTreeMap::new();
+    let cx = &p.cx;
     each_expr(&body, &mut |e| {
-        if let E::Asg(op, a, _) | E::Post(op, a) | E::Un(op @ ("++" | "--"), a) = e {
-            if let (E::Id(n), true) = (&**a, *op != "=") {
-                stepped.insert(n.clone());
-            }
-        }
+        let (n, by) = match e {
+            E::Asg(..) => match (step_of(&S::Expr(e.clone()), cx), e) {
+                (Some((n, c)), _) => (n, Some(c)),
+                (None, E::Asg(op, a, _)) if *op != "=" => (show(a), None),
+                _ => return,
+            },
+            E::Post(_, a) | E::Un("++" | "--", a) => (show(a), cx.unit_of(a)),
+            _ => return,
+        };
+        stepped.entry(n).and_modify(|x| *x = x.filter(|x| Some(*x) == by)).or_insert(by.filter(|_| o.cursors));
     });
+    let mut m = Maker::new(&mut p.cx, p.taken.clone());
     m.solve(&acc, &places, o.flat, &stepped);
     let layout = std::mem::take(&mut m.out);
     if o.ordered && !order_stores(&mut body, &p.cx, &layout, &count) {
@@ -1329,28 +1354,32 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let asm: String = asm.iter().collect();
     let mut out: Vec<(Text, Text)> = vec![];
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
-    let body = loops(&mut p);
+    let body = loops(&mut p, false);
+    let walked = loops(&mut p, true);
     let mut any = false;
     each(&body, &mut |s| any |= matches!(s, S::Loop(_)));
     let open = jumps_back(&asm);
     if !any {
         return out;
     }
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors };
     for o in [
-        Options { shared: true, inlined: true, flat: false, ordered: false, open: false },
-        Options { shared: true, inlined: true, flat: false, ordered: false, open: true },
-        Options { shared: true, inlined: false, flat: false, ordered: false, open: true },
-        Options { shared: true, inlined: true, flat: false, ordered: true, open: false },
-        Options { shared: true, inlined: true, flat: true, ordered: false, open: false },
-        Options { shared: false, inlined: true, flat: false, ordered: false, open: false },
-        Options { shared: true, inlined: false, flat: false, ordered: false, open: false },
-        Options { shared: false, inlined: false, flat: false, ordered: false, open: false },
-        Options { shared: true, inlined: false, flat: true, ordered: false, open: false },
+        with(true, false),
+        Options { open: true, ..with(true, false) },
+        Options { open: true, ..with(false, false) },
+        with(true, true),
+        Options { ordered: true, ..with(true, false) },
+        Options { flat: true, ..with(true, false) },
+        Options { shared: false, ..with(true, false) },
+        with(false, true),
+        with(false, false),
+        Options { shared: false, ..with(false, false) },
+        Options { flat: true, ..with(false, false) },
     ] {
-        if o.open && !open || out.len() > 5 {
+        if o.open && !open || o.cursors && walked == body || out.len() > 5 {
             continue;
         }
-        if let Some((t, _, layout)) = child(source, &mut p, &body, o) {
+        if let Some((t, _, layout)) = child(source, &mut p, if o.cursors { &walked } else { &body }, o) {
             if layout.typed.is_empty() {
                 continue;
             }

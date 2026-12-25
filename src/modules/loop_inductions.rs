@@ -267,6 +267,8 @@ pub struct Loops<'a> {
     /// Loops left to look at.
     pub left: usize,
     pub taken: Names,
+    /// Pointers that walk stay, one for each group that moves together, instead of an index.
+    pub cursors: bool,
     /// How many gotos the function has to each label.
     pub jumped: BTreeMap<String, usize>,
 }
@@ -277,10 +279,21 @@ fn jumps(body: &[S], l: &str) -> usize {
     n
 }
 
+/// `x += c`, for a pointer in bytes.
+fn step_statement(x: &str, c: i64, cx: &Cx) -> S {
+    match cx.vars.get(x) {
+        Some(t) if t.ptr > 0 => asg(id(x), cast(t.clone(), bin("+", cast(Ty::to("s8"), id(x)), num(c)))),
+        _ => S::Expr(E::Asg("+=", Box::new(id(x)), Box::new(num(c)))),
+    }
+}
+
 struct Rewrite<'a> {
     cx: &'a Cx,
     steps: &'a Steps,
     counter: &'a str,
+    /// What steps at the end of a pass, in this order, and the locals written as one of these and a distance.
+    kept: &'a [String],
+    family: &'a BTreeMap<String, (String, i64)>,
     /// The iteration index as a sum over the counter.
     k: Lin,
     /// The steps taken at each `goto`.
@@ -291,6 +304,18 @@ impl Rewrite<'_> {
     /// `x` when `done` of its step is behind it, in the pass the counter names (`late`: the counter has stepped already).
     fn value(&self, x: &str, done: i64, late: bool) -> E {
         let s = self.steps[x];
+        if let Some((r, d)) = self.family.get(x) {
+            let c = d + done - if late { s } else { 0 };
+            if c == 0 && r == x {
+                return id(x);
+            }
+            let t = &self.cx.vars[x];
+            if t.ptr == 0 && self.cx.vars[r].ptr == 0 {
+                return Lin::atom(id(r)).add(&Lin { t: vec![], c }, 1).show();
+            }
+            let at = cast(Ty::to("s8"), id(r));
+            return cast(t.clone(), if c == 0 { at } else { bin("+", at, num(c)) });
+        }
         if x == self.counter {
             let l = Lin::atom(id(x)).add(&Lin { t: vec![], c: done - if late { s } else { 0 } }, 1);
             return l.show();
@@ -313,6 +338,11 @@ impl Rewrite<'_> {
             e => map_kids(e, &mut |k| self.expr(k, st, late)),
         }
     }
+    fn step(&self, out: &mut Vec<S>) {
+        for x in self.kept {
+            out.push(step_statement(x, self.steps[x], self.cx));
+        }
+    }
     fn list(&self, body: Vec<S>, st: &mut Steps, tail: bool) -> Vec<S> {
         let mut out = vec![];
         let n = body.len();
@@ -329,7 +359,7 @@ impl Rewrite<'_> {
                 // the exit test: the counter has stepped
                 if let S::If(c, a, b) = one.remove(0) {
                     let c = self.expr(c, st, true);
-                    out.push(S::Expr(E::Asg("+=", Box::new(id(self.counter)), Box::new(num(self.steps[self.counter])))));
+                    self.step(&mut out);
                     out.push(S::If(c, a, b));
                 }
                 continue;
@@ -353,7 +383,7 @@ impl Rewrite<'_> {
                 }
                 S::Block(b) => *b = self.list(std::mem::take(b), st, false),
                 S::Loop(_) | S::Do(..) | S::Switch(..) => map_body(&mut one, &mut |e| self.expr(e, st, false)),
-                S::Continue => out.push(S::Expr(E::Asg("+=", Box::new(id(self.counter)), Box::new(num(self.steps[self.counter]))))),
+                S::Continue => self.step(&mut out),
                 _ => map_body(&mut one, &mut |e| self.expr(e, st, false)),
             }
             out.extend(one);
@@ -508,9 +538,51 @@ impl Loops<'_> {
         };
         // the counter: an integer that steps by one from a known start, the one the test reads first
         let start = |x: &str| known.get(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !self.cx.loads(&t.0))).cloned();
+        let mut family: BTreeMap<String, (String, i64)> = BTreeMap::new();
+        let mut kept: Vec<String> = vec![];
+        if self.cursors {
+            let walks: Vec<String> = steps
+                .iter()
+                .filter(|(x, c)| self.cx.vars[*x].ptr > 0 || c.abs() >= 4 && known.get(*x).map_or(true, |l| l.constant().is_none()))
+                .map(|x| x.0.clone())
+                .collect();
+            let apart = |x: &str, y: &str| {
+                let (a, b) = (known.get(x).cloned().unwrap_or(Lin::atom(id(x))), known.get(y).cloned().unwrap_or(Lin::atom(id(y))));
+                let from = |a: &Lin, b: &Lin| a.clone().add(b, -1).constant();
+                from(&a, &b).or_else(|| from(&a, &Lin::atom(id(y)))).or_else(|| from(&Lin::atom(id(x)), &b))
+            };
+            let mut groups: Vec<Vec<(String, i64)>> = vec![];
+            for x in walks {
+                match groups.iter_mut().find_map(|g| if steps[&g[0].0] == steps[&x] { apart(&x, &g[0].0).map(|d| (g, d)) } else { None }) {
+                    Some((g, d)) => g.push((x, d)),
+                    None => groups.push(vec![(x, 0)]),
+                }
+            }
+            for g in groups {
+                // `p--;` first and then its reads: that is how it was written
+                if let [(x, _)] = &g[..] {
+                    let at = body.iter().position(|s| {
+                        let mut y = false;
+                        each_expr(std::slice::from_ref(s), &mut |e| y |= *e == id(x));
+                        y
+                    });
+                    if at.map_or(false, |k| step_of(&body[k], self.cx).map_or(false, |s| s.0 == *x)) && !test.map_or(false, |t| uses(t, x)) {
+                        steps.remove(x);
+                        continue;
+                    }
+                }
+                let main = g.iter().find(|x| test.map_or(false, |t| uses(t, &x.0))).or(g.iter().min_by_key(|x| x.1)).unwrap().clone();
+                for (x, d) in g {
+                    family.insert(x, (main.0.clone(), d - main.1));
+                }
+                kept.push(main.0);
+            }
+            // the one the test reads steps last
+            kept.sort_by_key(|x| test.map_or(false, |t| uses(t, x)));
+        }
         let mut pick: Vec<(i32, String)> = vec![];
         for (x, c) in &steps {
-            if self.cx.vars[x].ptr > 0 || c.abs() != 1 || start(x).is_none() {
+            if family.contains_key(x) || self.cx.vars[x].ptr > 0 || c.abs() != 1 || start(x).is_none() {
                 continue;
             }
             let in_test = test.map_or(false, |t| uses(t, x));
@@ -525,6 +597,13 @@ impl Loops<'_> {
             Some((_, x)) if !down_only(x) => {
                 let s = steps[x];
                 (x.clone(), Lin::atom(id(x)).add(&start(x)?, -1).scale(s))
+            }
+            _ if self.cursors => {
+                steps.retain(|x, _| family.contains_key(x));
+                if steps.is_empty() {
+                    return None;
+                }
+                (String::new(), Lin::default())
             }
             _ => {
                 // no counter: one of our own, when the test compares an induction with something fixed
@@ -555,6 +634,9 @@ impl Loops<'_> {
                 (n.clone(), Lin::atom(id(&n)))
             }
         };
+        if !counter.is_empty() {
+            kept.push(counter.clone());
+        }
         // what the variables hold after the loop: only when every way out agrees with the counter
         let after = live.after_loop(s);
         let mut later = vec![];
@@ -576,15 +658,15 @@ impl Loops<'_> {
                     return None;
                 }
             }
-            if *x != counter {
+            if !kept.contains(x) {
                 later.push(x.clone());
             }
         }
-        let r = Rewrite { cx: self.cx, steps: &steps, counter: &counter, k, at: Default::default() };
+        let r = Rewrite { cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
         let mut st = Steps::new();
         let mut new = r.list(body.clone(), &mut st, tail);
         if falls && !tail {
-            new.push(S::Expr(E::Asg("+=", Box::new(id(&counter)), Box::new(num(steps[&counter])))));
+            r.step(&mut new);
         }
         let mut after: Vec<S> = vec![];
         for x in later {
@@ -737,12 +819,14 @@ pub fn decide(e: &E, cx: &Cx) -> Option<bool> {
     }
 }
 
-fn step_text(s: &S) -> Option<(String, i64)> {
+/// A step as `Rewrite::step` writes it.
+fn step_text(s: &S, cx: &Cx) -> Option<(String, i64)> {
     match s {
         S::Expr(E::Asg("+=", a, b)) => match (&**a, &**b) {
             (E::Id(n), E::Num(v, _)) => Some((n.clone(), *v)),
             _ => None,
         },
+        S::Expr(E::Asg("=", _, _)) => step_of(s, cx).filter(|x| cx.vars[&x.0].ptr > 0 && *s == step_statement(&x.0, x.1, cx)),
         _ => None,
     }
 }
@@ -775,7 +859,7 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
                 let g = canon(&c, cx);
                 // i = 0; if (0 < n) { do ... }: the start belongs to the loop, when the loop then takes the test
                 if let (true, Some(S::Loop(inner))) = (b.is_empty(), a.last()) {
-                    if let Some((x, _)) = inner.iter().rev().take(2).find_map(step_text) {
+                    if let Some((x, _)) = inner.iter().rev().take(2).find_map(|s| step_text(s, cx)) {
                         if let Some((k, v)) = start_above(&x, &out, cx) {
                             if !uses(&c, &x) && !a.iter().any(|s| matches!(s, S::Expr(E::Asg("=", y, _)) if **y == id(&x))) {
                                 a.insert(0, asg(id(&x), v));
@@ -827,7 +911,7 @@ fn start_above(x: &str, above: &[S], cx: &Cx) -> Option<(usize, E)> {
                     each_expr(std::slice::from_ref(s), &mut |e| y &= *e != id(x));
                     walk(v, &mut |e| y &= !matches!(e, E::Id(n) if w.0.contains(n)));
                     y
-                }) && !cx.loads(v);
+                }) && (!cx.loads(v) || k + 1 == above.len());
                 return safe.then(|| (k, (**v).clone()));
             }
         }
@@ -843,14 +927,14 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
         Some(S::If(c, a, b)) if *a == [S::Break] && b.is_empty() => Some(not(c)),
         _ => None,
     };
-    let plus = |x: &str, c: i64| if c == 1 { E::Post("++", Box::new(id(x))) } else if c == -1 { E::Post("--", Box::new(id(x))) } else { E::Asg("+=", Box::new(id(x)), Box::new(num(c))) };
+    let plus = |x: &str, c: i64| if let (Some(_), S::Expr(e)) = (cx.vars.get(x).filter(|t| t.ptr > 0), step_statement(x, c, cx)) { e } else if c == 1 { E::Post("++", Box::new(id(x))) } else if c == -1 { E::Post("--", Box::new(id(x))) } else { E::Asg("+=", Box::new(id(x)), Box::new(num(c))) };
     let start = |x: &str, above: &Vec<S>| start_above(x, above, cx);
     let n = b.len();
     // head-tested
-    let tail_step = n >= 3 && exit(b.last()).is_some() && step_text(&b[n - 2]).is_some();
+    let tail_step = n >= 3 && exit(b.last()).is_some() && step_text(&b[n - 2], cx).is_some();
     if let (Some(t), false) = (exit(b.first()), tail_step) {
         let mut rest = b[1..].to_vec();
-        if let Some((x, c)) = rest.last().and_then(step_text) {
+        if let Some((x, c)) = rest.last().and_then(|s| step_text(s, cx)) {
             let step = rest.pop().unwrap();
             if steps_before_continue(&mut rest, &step) {
                 let t = solve(&t, &x, cx);
@@ -868,7 +952,7 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
     }
     if let Some(t) = exit(b.last()) {
         if n >= 2 {
-            if let Some((x, c)) = step_text(&b[n - 2]) {
+            if let Some((x, c)) = step_text(&b[n - 2], cx) {
                 let mut rest = b[..n - 2].to_vec();
                 let t = solve(&t, &x, cx);
                 let from = start(&x, above);
