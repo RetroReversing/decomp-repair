@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_loop_float_global_read_before_loop",
+  "description": "IDO does not hoist a float global read in a loop whose stores go through a float pointer (they may alias it), where the target loads it once before the loop into a callee-saved float register (`lwc1 $f20`, `$f22`). Read it into a local just before the loop and use the local inside. One global a child; the one first read first. Case: a 230-instruction N64 pool update (ido-7.1 -O2 -mips2 -G 0).",
+  "families": [
+    "ido_loop_float_global_read_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>do \\{|for \\([^\\n]*\\{)[ \\t]*\\n(?=[\\s\\S]*?(?<![=!<>])= (?P<g>[A-Za-z_]\\w*);)(?![\\s\\S]*\\b(?P=g) =[^=])(?![\\s\\S]*\\bf32[^;()]*\\b(?P=g)\\b)",
+      "replace": "{ind}__loop_{g} = {g};\n{ind}{head}\n",
+      "declare": "f32 __loop_{g};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "f32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "__loop_{g}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_loop_float_global_read_before_loop",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

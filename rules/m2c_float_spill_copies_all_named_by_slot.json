@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_float_spill_copies_all_named_by_slot",
+  "description": "Every float local m2c keeps under two names, the register's (`var_ft4`, `temp_ft5`) and the frame slot the target saves it in (`spB0 = var_ft4;`), renamed to its slot in one child, as m2c_float_spill_copy_named_by_slot does one at a time. The copies can pay only together: on a 453-instruction N64 path-following actor update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) the four of them, one after the other from 3118, scored 3127, 3118, 3127, then 127, so no search kept the first three. A local copied to one slot several times counts once; one copied to two slots, or a slot that holds anything else, is left.",
+  "families": [
+    "m2c_float_spill_copies_all_named_by_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp[0-9A-F]+) = (?P<v>(?:var|temp)_f\\w+);[ \\t]*\\n(?![\\s\\S]*^[ \\t]*do \\{)(?![\\s\\S]*\\b(?P=s) = (?!(?P=v);))(?![\\s\\S]*\\b(?!(?P=s)\\b)sp[0-9A-F]+ = (?P=v);)",
+      "replace": "",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<!f32 )\\b{s}\\b(?! = {v};)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?!{s}\\b)sp[0-9A-F]+ = {v};"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^[ \\t]*f32 {v};[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "body",
+          "match": "^[ \\t]*{s} = {v};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{v}\\b",
+          "replace": "{s}",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_spill_copies_all_named_by_slot"
+  }
+}
