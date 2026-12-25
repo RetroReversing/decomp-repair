@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "id": "return_arm_compare_tree_switch",
+  "description": "A GCC compare tree for a `switch` of three or four cases that sits inside a larger function and whose arms all return the same value the tree falls out with: m2c's `if (v != B) { if (v < B+1) { if (v != A) { return z; } a return z; } if (v != C) { if (v != D) { return z; } d return z; } c return z; } b return z;` (three cases: without D), written as `switch (v) { case ..: .. break; .. } return z;`. Every path ends in the same `return z;`, so it is the same program; written as a tree the arms are laid out between the compares, and with a return in each arm cross-jumping merges their tail calls in another place. The four arms come in the order the target's compare tree jumps to them when that is C, D, B, A, else in case order (compare_tree_arm_order moves them). An arm may end in a `goto` into another arm, the third test may read a search's `v_late` copy of a parameter never written, and a search's dead back-edge (`do { once = 0; } while (0); if (once) goto L;`) after the last return goes. return_tree_default_switch takes the `v >= B` tree of a whole function, case_tree_goto_tail_switch the one whose arms fall through. Case: a 335-instruction N64 menu input handler (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32) with two such trees inside a `switch` with a jump table: 5635 -> 730 once its calls have their stack arguments, worse alone on the draft.",
+  "families": [
+    "return_arm_compare_tree_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P<z>[\\w]+);\\s*\\}(?P<ab>@BODY@)(?:\\breturn (?P=z);|(?P<ag>\\bgoto @IDENT@;))\\s*\\}\\s*(?:(?P<j>@IDENT@):\\s*)?if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P=z);\\s*\\}(?P<db>@BODY@)\\breturn (?P=z);\\s*\\}(?P<cb>@BODY@)\\breturn (?P=z);\\s*(?:(?:do )?\\{ (?P<once>@IDENT@) = 0; \\}(?: while \\(0\\);)? if \\((?P=once)\\) goto (?P=j);\\s*)?\\}[ \\t]*\\n(?P<bb>(?:(?!^(?P=lead)return\\b|^(?!(?P=lead))[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?\\}|\\bcase\\b|\\bbreak\\b)[\\s\\S])*?)^(?P=lead)return (?P=z);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<rb>\\$\\w+), \\$zero, {b}\\nbeq (?P<s>\\$\\w+), (?P=rb), (?P<lb>\\.L\\w+)\\n(?:.+\\n)?slti (?P<t>\\$\\w+), (?P=s), {lim}\\nbeqz (?P=t), (?P<hi>\\.L\\w+)\\naddiu (?P<ra>\\$\\w+), \\$zero, {a}\\nbeq (?P=s), (?P=ra), (?P<la>\\.L\\w+)\\n(?:.+\\n)?(?:.+\\n)?(?:.+\\n)?(?:.+\\n)?(?P=hi):\\naddiu (?P<rc>\\$\\w+), \\$zero, {c}\\nbeq (?P=s), (?P=rc), (?P<lc>\\.L\\w+)\\n(?:.+\\n)?addiu (?P<rd>\\$\\w+), \\$zero, {d}\\nbeq (?P=s), (?P=rd), (?P<ld>\\.L\\w+)\\n[\\s\\S]*^(?P=lc):[\\s\\S]*^(?P=ld):[\\s\\S]*^(?P=lb):[\\s\\S]*^(?P=la):"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c}:{cb}break;\n{lead}case {d}:{db}break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {a}:{ab}{ag}\n{lead}    break;\n{lead}}\n{lead}return {z};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P<z>[\\w]+);\\s*\\}(?P<ab>@BODY@)(?:\\breturn (?P=z);|(?P<ag>\\bgoto @IDENT@;))\\s*\\}\\s*(?:(?P<j>@IDENT@):\\s*)?if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P=z);\\s*\\}(?P<db>@BODY@)\\breturn (?P=z);\\s*\\}(?P<cb>@BODY@)\\breturn (?P=z);\\s*(?:(?:do )?\\{ (?P<once>@IDENT@) = 0; \\}(?: while \\(0\\);)? if \\((?P=once)\\) goto (?P=j);\\s*)?\\}[ \\t]*\\n(?P<bb>(?:(?!^(?P=lead)return\\b|^(?!(?P=lead))[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?\\}|\\bcase\\b|\\bbreak\\b)[\\s\\S])*?)^(?P=lead)return (?P=z);",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:{ab}{ag}\n{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:{cb}break;\n{lead}case {d}:{db}break;\n{lead}}\n{lead}return {z};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "lim"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d",
+            "op": ">=",
+            "than": "lim"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P<z>[\\w]+);\\s*\\}(?P<ab>@BODY@)(?:\\breturn (?P=z);|(?P<ag>\\bgoto @IDENT@;))\\s*\\}\\s*if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P=z);\\s*\\}(?P<cb>@BODY@)\\breturn (?P=z);\\s*\\}[ \\t]*\\n(?P<bb>(?:(?!^(?P=lead)return\\b|^(?!(?P=lead))[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?\\}|\\bcase\\b|\\bbreak\\b)[\\s\\S])*?)^(?P=lead)return (?P=z);",
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:{ab}{ag}\n{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:{cb}break;\n{lead}}\n{lead}return {z};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "lim"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P<z>[\\w]+);\\s*\\}(?P<ab>@BODY@)(?:\\breturn (?P=z);|(?P<ag>\\bgoto @IDENT@;))\\s*\\}\\s*if \\((?P=v)_late != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P=z);\\s*\\}(?P<cb>@BODY@)\\breturn (?P=z);\\s*\\}[ \\t]*\\n(?P<bb>(?:(?!^(?P=lead)return\\b|^(?!(?P=lead))[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?\\}|\\bcase\\b|\\bbreak\\b)[\\s\\S])*?)^(?P=lead)return (?P=z);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "lim"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A(?![\\s\\S]*\\b{v}\\b(?:\\+\\+|--|\\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)))[\\s\\S]*^[ \\t]*{v}_late = {v};"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:{ab}{ag}\n{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:{cb}break;\n{lead}}\n{lead}return {z};"
+    }
+  ],
+  "children": {
+    "all": "return_arm_compare_tree_switch"
+  }
+}

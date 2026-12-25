@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "frame_double_vector_component_test",
+  "description": "A frame vector of three doubles filled by a call that takes its address, which a draft split into the buffer (`M2C_UNK sp18[6];`, `&sp18` passed) and a separate, never-set scalar for the component read back 16 bytes up (`s32 sp28;`, `if (K < sp28)`): `f64 sp18[3];`, `sp18` passed and `sp18[2]` compared. As two locals the component is an unset register, converted by `mtc1; cvt.d.w`, where the target has one `ldc1` from the frame. The slot must never be written or have its address taken in the function, and the target must load it with ldc1. m2c_split_stack_vec3_float_test does this for floats tested against 0.0f. Case: a 335-instruction N64 menu input handler (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 9806 -> 9481 alone, and needed for the match.",
+  "families": [
+    "frame_double_vector_component_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|f64|f32|M2C_UNK) sp(?P<k>\\d+);[ \\t]*\\n(?P<mid>[^{}()=]*?)[ \\t]*(?:M2C_UNK|s32|f64|f32) sp(?P<b>\\d+)(?:\\[\\d+\\])?;(?![\\s\\S]*(?:&sp(?P=k)\\b|\\bsp(?P=k)\\s*(?:\\[|[-+*/|&^]?=(?!=)|\\+\\+|--)))(?=[\\s\\S]*&sp(?P=b)\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k",
+            "op": "==",
+            "than": "b",
+            "plus": 10
+          }
+        },
+        {
+          "asm_matches": "^ldc1 \\$f\\w+, 0x{k}\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}f64 sp{b}[3];\n{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|f64|f32) sp(?P<b>\\d+)(?:\\[\\d+\\])?;[ \\t]*\\n(?P<mid>[^{}()=]*?)[ \\t]*(?:s32|f64|f32|M2C_UNK) sp(?P<k>\\d+);(?![\\s\\S]*(?:&sp(?P=k)\\b|\\bsp(?P=k)\\s*(?:\\[|[-+*/|&^]?=(?!=)|\\+\\+|--)))(?=[\\s\\S]*&sp(?P=b)\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k",
+            "op": "==",
+            "than": "b",
+            "plus": 10
+          }
+        },
+        {
+          "asm_matches": "^ldc1 \\$f\\w+, 0x{k}\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}f64 sp{b}[3];\n{mid}"
+    },
+    {
+      "match": "&sp@SAME:b@\\b(?!\\[)",
+      "companion": true,
+      "replace": "sp{same:b}"
+    },
+    {
+      "match": "\\bsp@SAME:k@\\b",
+      "companion": true,
+      "replace": "sp{same:b}[2]"
+    }
+  ],
+  "children": {
+    "all": "frame_double_vector_component_test"
+  }
+}
