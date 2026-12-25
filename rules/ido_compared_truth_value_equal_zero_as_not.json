@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "ido_compared_truth_value_equal_zero_as_not",
+  "description": "m2c's `v = (x != 0) == 0;`, a compare and its negation, written `v = !(x != 0);`. IDO's C front end builds an equality for the first and a logical not for the second: both give `sltu $t, $zero, x; sltiu v, $t, 1`, but the equality uses up one more `$t` register and is a second common subexpression, so every later temporary is one off. In one child every such assignment changes. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "ido_compared_truth_value_equal_zero_as_not"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>(?<![=!<>])= )\\((?P<x>[^;{}()=!<>&|]*(?:@PARENS@)?[^;{}()=!<>&|]*) != 0\\) == 0;",
+      "where": [
+        {
+          "asm_matches": "^sltu (?P<t>\\$\\w+), \\$zero, \\$\\w+\\nsltiu \\$\\w+, (?P=t), (?:0x)?1$"
+        }
+      ],
+      "replace": "{a}!({x} != 0);"
+    }
+  ],
+  "children": {
+    "all": "ido_compared_truth_value_equal_zero_as_not"
+  }
+}

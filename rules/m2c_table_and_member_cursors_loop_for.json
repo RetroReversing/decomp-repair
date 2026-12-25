@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "id": "m2c_table_and_member_cursors_loop_for",
+  "description": "m2c's loop over a row of a global word table and an array member of the same length, whose counter IDO -O2 replaced by three byte steps: `c = p; t = &D; do { .. = *(t + (row * 0x18)); s = n; f(M2C_FIELD(c, s32 *, 0x14), ..); n = s + 4; t += 4; c += 4; } while (n != 0x18);`, where `s` is the counter's home over the calls. Written as the counted loop it was, `for (n = 0; n < 6; n++) { .. = ((s32 *) &D + n)[row * 6]; f(((s32 *) ((u8 *) p + 0x14))[n], ..); }`: uopt makes the cursors, the byte counter and the homes itself, and the three locals leave the frame. ido_m2c_cursor_loop_inline and m2c_ido_byte_cursors_loop_frame_bound_indexed take loops over one base or a frame array. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_table_and_member_cursors_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = (?P<r>@IDENT@);\\n[ \\t]*(?P<t>@IDENT@) = &(?P<g>@IDENT@);\\n[ \\t]*do \\{\\n(?P<body>@BODY@)^[ \\t]*(?P<n>@IDENT@) = (?P<s>@IDENT@) \\+ 4;\\n[ \\t]*(?:(?P=t) \\+= 4;\\n[ \\t]*(?P=c) \\+= 4;|(?P=c) \\+= 4;\\n[ \\t]*(?P=t) \\+= 4;)\\n[ \\t]*\\} while \\((?P=n) != (?P<e>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "M2C_UNK \\*"
+          }
+        },
+        {
+          "number_holds": "e % 4 == 0"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "^[ \\t]*{s} = {n};\\n",
+          "replace": ""
+        },
+        {
+          "group": "body",
+          "match": "\\*\\({t} \\+ \\((?P<x>(?:@IDENT@|M2C_FIELD\\(@IDENT@, [\\w ]+ ?\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))) \\* (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\)",
+          "replace": "((s32 *) &{g} + {n})[{x} * {=k / 4}]"
+        },
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({c}, (?P<ty>[\\w ]+?) ?\\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "(({ty} *) ((u8 *) {r} + {o}))[{n}]"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "c",
+        "s"
+      ],
+      "must_vanish": [
+        "t",
+        "c",
+        "s"
+      ],
+      "replace": "{l}for ({n} = 0; {n} < {=e / 4}; {n}++) {\n{body}{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = &(?P<g>@IDENT@);\\n[ \\t]*(?P<c>@IDENT@) = (?P<r>@IDENT@);\\n[ \\t]*do \\{\\n(?P<body>@BODY@)^[ \\t]*(?P<n>@IDENT@) = (?P<s>@IDENT@) \\+ 4;\\n[ \\t]*(?:(?P=t) \\+= 4;\\n[ \\t]*(?P=c) \\+= 4;|(?P=c) \\+= 4;\\n[ \\t]*(?P=t) \\+= 4;)\\n[ \\t]*\\} while \\((?P=n) != (?P<e>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "M2C_UNK \\*"
+          }
+        },
+        {
+          "number_holds": "e % 4 == 0"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "^[ \\t]*{s} = {n};\\n",
+          "replace": ""
+        },
+        {
+          "group": "body",
+          "match": "\\*\\({t} \\+ \\((?P<x>(?:@IDENT@|M2C_FIELD\\(@IDENT@, [\\w ]+ ?\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))) \\* (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\)",
+          "replace": "((s32 *) &{g} + {n})[{x} * {=k / 4}]"
+        },
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({c}, (?P<ty>[\\w ]+?) ?\\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "(({ty} *) ((u8 *) {r} + {o}))[{n}]"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "c",
+        "s"
+      ],
+      "must_vanish": [
+        "t",
+        "c",
+        "s"
+      ],
+      "replace": "{l}for ({n} = 0; {n} < {=e / 4}; {n}++) {\n{body}{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_table_and_member_cursors_loop_for"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_word_table_scaled_subscript",
+  "description": "One element of a global word table m2c could not type, `*(&D + (i * 4))` or `*(&D + ((i * 4) + (row * 0x18)))` with `extern M2C_UNK D;`: `M2C_UNK` is a word, so C scales the byte offset by four a second time. Written as the table it is, `((s32 *) &D)[i]` and `((s32 *) &D + i)[row * 6]`, where the target reads a word at `%lo(D)`. unknown_table_index takes the offset held in a local, m2c_unknown_symbol_byte_subscript a byte table. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_unknown_word_table_scaled_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ \\((?P<i>(?:@IDENT@|M2C_FIELD\\(@IDENT@, [\\w ]+ ?\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))) \\* 4\\)\\)(?! = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((s32 *) &{g})[{i}]"
+    },
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ \\(\\((?P<i>(?:@IDENT@|M2C_FIELD\\(@IDENT@, [\\w ]+ ?\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))) \\* 4\\) \\+ \\((?P<r>(?:@IDENT@|M2C_FIELD\\(@IDENT@, [\\w ]+ ?\\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))) \\* (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\)\\)(?! = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "number_holds": "k % 4 == 0"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((s32 *) &{g} + {i})[{r} * {=k / 4}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_word_table_scaled_subscript"
+  }
+}

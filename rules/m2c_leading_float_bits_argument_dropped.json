@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_leading_float_bits_argument_dropped",
+  "description": "A leading argument m2c passes as a float's bits, `f(0x3E800000, p, 9, ..)` with the guessed prototype `f(M2C_UNK, s32, ..)`: `$f12` still holds a constant the caller compared with (`mtc1 $at, $f12`), and the target puts the second argument in `$a0` after the call before (a real leading float leaves `$a0` alone and moves the next word to `$a1`). The literal goes from the call and the type from the prototype, so every other argument is in the register the target uses. m2c_guessed_leading_float_arguments_dropped takes two that m2c typed as floats. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "m2c_leading_float_bits_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<pre>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b(?P<f>@IDENT@)\\()M2C_UNK, (?P<p>[^;\\n()]+)\\)(?=[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$\\w+, \\$fa0$"
+        },
+        {
+          "asm_matches": "^(?!jal )[^\\n]*\\n(?:lw|or|addiu|move) \\$a0, [^\\n]*\\n[^j:]*?jal {f}$"
+        }
+      ],
+      "replace": "{pre}{p})"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<h>@SAME:f@\\()0x[34][0-9A-F]{3}0000, ",
+      "replace": "{h}"
+    }
+  ],
+  "children": {
+    "all": "m2c_leading_float_bits_argument_dropped",
+    "require_all_sites": true
+  }
+}

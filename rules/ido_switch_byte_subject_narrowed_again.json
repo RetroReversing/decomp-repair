@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "ido_switch_byte_subject_narrowed_again",
+  "description": "A switch on a signed byte the target loads with `lb` and then sign-extends once more, `lb $v1; sll $a0, $v1, 24; sra $t6, $a0, 24; beql $t6, ..`: the subject went through a word and back to a byte, `switch ((s8) (s32) E)`, as a C++ front end writes a `char` selector and an inlined getter does. `switch ((s8) E)` is folded and leaves the plain `lb`. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "families": [
+    "ido_switch_byte_subject_narrowed_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "\\bswitch \\((?P<e>M2C_FIELD\\(@IDENT@, s8 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@->@IDENT@)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<v>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll (?P<w>\\$\\w+), (?P=v), 24\\nsra (?P<x>\\$\\w+), (?P=w), 24\\nbeql? (?P=x), "
+        }
+      ],
+      "replace": "switch ((s8) (s32) {e}) {"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_switch_byte_subject_narrowed_again",
+      "max": 4
+    }
+  }
+}
