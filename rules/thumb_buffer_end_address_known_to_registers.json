@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_buffer_end_address_known_to_registers",
+  "description": "A checksum call `f(p, 0x5FFC, &p[0x2FFE], &p[0x2FFF]);` made more than once, whose length is also the byte offset of the third argument. The target keeps the length in a high register and makes the address from a copy of it (`ldr r2, =0x5FFC; mov r8, r2; adds r3, r2, #0; .. adds r3, r3, r7`); GCC 2.96 adds the length's own register to the buffer, which gives the length one more use, a low register, and moves the other addresses kept across the calls to other registers. The address set in a local before the first call and stepped up and down (`end = &p[0x2FFE]; end++; end--;`) makes no code and leaves the length its two uses. GCC 3.0 keeps the constant in the sum by itself, so like `thumb_frame_address_known_to_registers` it is a lever for judging 3.0 code under 2.96, not the original's C. Every use of the address must read the local: with the first call's alone it is worse (3720). A GBA save-area formatter of 182 instructions (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 3605 -> 60, then `thumb_shifted_length_argument_head_local` 0; the plain local without the steps stays at 3605.",
+  "families": [
+    "thumb_buffer_end_address_known_to_registers"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<p>@IDENT@),[ \\t]*(?P<k>0x[0-9A-Fa-f]{3,}|\\d{4,}),[ \\t]*(?P<addr>&(?P=p)\\[(?:0x[0-9A-Fa-f]+|\\d+)\\])(?P<rest>[^;{}\\n]*;)(?=[\\s\\S]*?(?P=f)\\((?P=p),[ \\t]*(?P=k),[ \\t]*(?P=addr))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<element>\\w+) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{f}\\({p}, *{k},"
+          }
+        },
+        {
+          "asm_matches": "^mov r(?:8|9|10|11), (?P<r>r\\d)\\nadds r\\d, (?P=r), #(?:0x)?0$"
+        }
+      ],
+      "replace": "{lead}__end_{p} = {addr};\n{lead}__end_{p}++;\n{lead}__end_{p}--;\n{lead}{f}({p}, {k}, __end_{p}{rest}",
+      "declare": "{type_of:element} *__end_{p};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:f@\\(@SAME:p@,[ \\t]*@SAME:k@,[ \\t]*@SAME:addr@(?P<rest>[^;{}\\n]*;)",
+      "replace": "{lead}{same:f}({same:p}, {same:k}, __end_{same:p}{rest}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "thumb_buffer_end_address_known_to_registers"
+  }
+}
