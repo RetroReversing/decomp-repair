@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_member_scale_products_after_call",
+  "description": "A vector scaled by one float member just after a call whose result is kept, as m2c drafts it: the member in a temporary and the first product above the call, `g = M; a = g * x; r = f(..); .. b = g * y; .. c = g * z;`, written `r = f(..); a = M * x; .. b = M * y; .. c = M * z;`. In the target the member is loaded after the `jal`; m2c's order keeps it and the first product live over the call. Asks for the call followed by the member's load and a product of it. Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 12071 -> 9241 from m2c's draft, the first step of 12071 -> 0.",
+  "families": [
+    "m2c_member_scale_products_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<g>temp_f\\w+) = (?P<m>M2C_FIELD\\(@IDENT@, (?:const )?f32 \\*, \\w+\\));\\n(?P<a>[ \\t]*temp_f\\w+ = )(?P=g)(?P<x> \\* \\w+;\\n)(?P<c>[ \\t]*@IDENT@ = (?P<f>@IDENT@)@PARENS@(?: & 0xFFFF)?;\\n)(?P<b>(?:(?!\\b(?P=g)\\b)[^{}])*?)(?P=g)(?P<y> \\* \\w+;\\n)(?P<d>(?:(?!\\b(?P=g)\\b)[^{}])*?)(?P=g)(?P<z> \\* \\w+;\\n)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n\\s*lwc1 (?P<r>\\$f\\w+), \\w+\\(\\$\\w+\\)\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?\\s*mul\\.s \\$f\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{c}{a}{m}{x}{b}{m}{y}{d}{m}{z}",
+      "drop_unused": [
+        "g"
+      ],
+      "must_vanish": [
+        "g"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_scale_products_after_call"
+  }
+}

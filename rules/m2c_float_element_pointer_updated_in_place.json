@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_float_element_pointer_updated_in_place",
+  "description": "A float element of a global word table updated through m2c's pointer to it, `p = G + (i * 4); *p /= E;`, written on the element, `((f32 *) G)[i] /= E;`, and the pointer dropped: the named pointer takes a frame word, and its sum has the product before the table's address. Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 163 -> 94 on the way from m2c's draft (12071) to 0.",
+  "families": [
+    "m2c_float_element_pointer_updated_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<g>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\);\\n[ \\t]*\\*(?P=t) (?P<e>[-+*/]= [^;{}\\n]+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{l}((f32 *) {g})[{i}] {e}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_element_pointer_updated_in_place"
+  }
+}

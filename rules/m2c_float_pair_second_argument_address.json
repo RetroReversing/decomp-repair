@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_float_pair_second_argument_address",
+  "description": "The first two floats of a record handed to a call by address, `p = (i * 0xC) + A; f(.., p, p + 4);` with `f32 *p`: m2c's `p + 4` is 16 bytes further, a wrong address, where the target adds 4 (`addiu $a2, $a1, 4`). Written `f(.., (f32 *) ((i * 0xC) + A), &((f32 *) ((i * 0xC) + A))[1])`, the pointer dropped. m2c_offset_pair_argument_loop_for takes the same pair in a loop over the records. Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2295 -> 2145 on the way from m2c's draft (12071) to 0.",
+  "families": [
+    "m2c_float_pair_second_argument_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>temp_\\w+) = (?P<e>\\(@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+)\\) \\+ @IDENT@);\\n(?P<f>[ \\t]*@IDENT@\\((?:(?!\\b(?P=p)\\b)[^;{}\\n])*, )(?P=p), (?P=p) \\+ 4\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32 \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a2, \\$a1, (?:0x)?4$"
+        }
+      ],
+      "replace": "{f}(f32 *) ({e}), &((f32 *) ({e}))[1]);",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_pair_second_argument_address"
+  }
+}

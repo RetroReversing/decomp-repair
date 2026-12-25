@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_row_offset_frame_counter_for",
+  "description": "m2c's draft of a loop over a table of rows whose counter IDO -O2 keeps in the frame and whose row offset, made by strength reduction, it saves over the body's calls: `c = 0; ..; t = f(..) & 0xFFFF; o = 0; if ((s32) M > 0) { u = t; do { p = T + o; if (TEST) { s = o; BODY o = s; } o += K; c = c + 1; } while (c < (s32) M); }`, as `u = f(..); for (c = 0; c < M; c++) { p = T + (c * K); if (TEST) { BODY } }` with `u16 u`: the offset, its saved copy and the masked result are the compiler's own values, and as locals each takes a frame word. m2c_masked_result_member_bound_loop_for takes the loop with a counter only. Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 7234 -> 6620 on the way from m2c's draft (12071) to 0.",
+  "families": [
+    "m2c_spilled_row_offset_frame_counter_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = 0;\\n(?P<s>(?:(?!\\b(?:(?P=c)|do|for|while|goto|break|continue)\\b)[\\s\\S])*?)^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@@PARENS@) & 0xFFFF;\\n(?P<q>[^{}]*?)[ \\t]*(?P<o>@IDENT@) = 0;\\n(?P<r>[^{}]*?)[ \\t]*if \\(\\(s32\\) (?P<m>M2C_FIELD\\(@IDENT@, [su](?:8|16) \\*, \\w+\\)) > 0\\) \\{\\n[ \\t]*(?P<u>@IDENT@) = (?P=t);\\n[ \\t]*do \\{\\n(?P<h>[ \\t]*@IDENT@ = [^;{}\\n]+ \\+ )(?P=o);\\n(?P<i>[ \\t]*if \\([^{}\\n]*\\) \\{\\n)[ \\t]*(?P<k>@IDENT@) = (?P=o);\\n(?P<b>(?:(?!\\b(?:goto|continue)\\b)[\\s\\S])*?)[ \\t]*(?P=o) = (?P=k);\\n(?P<e>[ \\t]*\\}\\n)[ \\t]*(?P=o) \\+= (?P<z>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P=c) (?:\\+= 1|= (?P=c) \\+ 1);\\n[ \\t]*\\} while \\((?P=c) < \\(s32\\) (?P=m)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "s32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{o}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{s}{l}{u} = {f};\n{q}{r}{l}for ({c} = 0; {c} < {m}; {c}++) {\n{h}({c} * {z});\n{i}{b}{e}{l}}\n",
+      "drop_unused": [
+        "o",
+        "k",
+        "t"
+      ],
+      "must_vanish": [
+        "o",
+        "k",
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)s32 @SAME:u@;\\n",
+      "replace": "{d}u16 {same:u};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_row_offset_frame_counter_for"
+  }
+}

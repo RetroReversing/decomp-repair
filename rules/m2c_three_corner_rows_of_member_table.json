@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_three_corner_rows_of_member_table",
+  "description": "The three corners of a triangle read from a member table by the triangle's own halfword indices, as m2c drafts it with the table in a temporary, `b = M2C_FIELD(p, s32 *, 0); x = b + (M2C_FIELD(t, u16 *, 0) * 0x10); y = b + ..; z = b + ..;`, written as rows of the member, `x = M2C_FIELD(p, u8 (**)[0x10], 0)[M2C_FIELD(t, u16 *, 0)];`. IDO -O2 shares the load itself; the temporary has a frame word of its own, and an integer sum takes the product first (`addu $v0, $t2, $v1` for `addu $v0, $v1, $t2`). Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 2145 -> 2140 on the way from m2c's draft (12071) to 0.",
+  "families": [
+    "m2c_three_corner_rows_of_member_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>temp_\\w+) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<o>\\w+)\\);\\n(?P<x>[ \\t]*@IDENT@ = )(?P=b) \\+ \\((?P<i>M2C_FIELD\\(@IDENT@, u16 \\*, \\w+\\)) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P<y>[ \\t]*@IDENT@ = )(?P=b) \\+ \\((?P<j>M2C_FIELD\\(@IDENT@, u16 \\*, \\w+\\)) \\* (?P=k)\\);\\n(?P<z>[ \\t]*@IDENT@ = )(?P=b) \\+ \\((?P<n>M2C_FIELD\\(@IDENT@, u16 \\*, \\w+\\)) \\* (?P=k)\\);\\n",
+      "replace": "{x}M2C_FIELD({p}, u8 (**)[{k}], {o})[{i}];\n{y}M2C_FIELD({p}, u8 (**)[{k}], {o})[{j}];\n{z}M2C_FIELD({p}, u8 (**)[{k}], {o})[{n}];\n",
+      "drop_unused": [
+        "b"
+      ],
+      "must_vanish": [
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_three_corner_rows_of_member_table"
+  }
+}
