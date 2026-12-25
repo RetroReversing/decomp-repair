@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_loaded_member_tested_twice",
+  "description": "A member compared with two constants in one `||` chain, which m2c loads into a temporary with a comma expression, `((t = M2C_FIELD(p, s32 *, K), (t == 0)) || (t == 1))`, written as the two reads the source had, `((M2C_FIELD(p, s32 *, K) == 0) || (M2C_FIELD(p, s32 *, K) == 1))`, and the temporary dropped. Nothing is stored between the tests, so the value is the same. IDO -O1 shares the load itself, while the temporary takes a frame word and a store the target has not. Case: libultra's device manager thread, 236 instructions (ido-5.3 -O1 -mips2 -G 0 -non_shared), a step of its draft's way to 0.",
+  "families": [
+    "m2c_comma_loaded_member_tested_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\((?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\((?:@IDENT@|M2C_FIELD\\(@IDENT@, \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\)), \\w+ \\*+, (?:0x[0-9A-Fa-f]+|\\d+)\\)), \\((?P=t) (?P<o>[!=]=) (?P<a>\\w+)\\)\\) (?P<j>\\|\\||&&) \\((?P=t) (?P<q>[!=]=) (?P<b>\\w+)\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "({e} {o} {a}) {j} ({e} {q} {b})"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_loaded_member_tested_twice"
+  }
+}
