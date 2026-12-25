@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "row_address_word_parameter_pointer",
+  "description": "A row's address computed in a loop and passed by address to one call and as a word to another, `f((arg0 + 0xE10 + (i * 0x448)), 4.0f); g(p, (s32) (arg0 + 0xE10 + (i * 0x448)));` under `void g(void *, s32);`: g's parameter is a pointer. m2c writes the cast because the callee's matched C calls the parameter a word; IDO -O2 gives the conversion a frame word of its own, so the code is the target's and the frame 8 bytes too large. The first and second arguments, their casts and the prototypes, in one child. Only for a row off a byte pointer: a cast of a float or integer sum is a conversion and stays. The sibling for a frame block's address (`(s32) &spC8`) is m2c_frame_address_word_parameter_pointer.",
+  "families": [
+    "row_address_word_parameter_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?P<g>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(\\(s32\\) (?P<a>\\((?P<p>@IDENT@)(?: \\+ \\w+)? \\+ \\(@IDENT@ \\* \\w+\\)\\))(?=[,)])",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "has": "[( ]{a}[,)]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|void) \\*"
+          }
+        }
+      ],
+      "replace": "{g}({a}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>(?<=[ \\t*])@SAME:g@\\()s32(?=[,)])",
+      "companion": true,
+      "replace": "{h}void *"
+    },
+    {
+      "match": "\\b(?P<g2>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<q2>(?:[^(),;{}\\n]|@PARENS@)+, )\\(s32\\) (?P<a>\\((?P<p>@IDENT@)(?: \\+ \\w+)? \\+ \\(@IDENT@ \\* \\w+\\)\\))(?=[,)])",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "has": "[( ]{a}[,)]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|void) \\*"
+          }
+        }
+      ],
+      "replace": "{g2}({q2}{a}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h2>(?<=[ \\t*])@SAME:g2@\\([^,;()]+, )s32(?=[,)])",
+      "companion": true,
+      "replace": "{h2}void *"
+    }
+  ],
+  "children": {
+    "all": "row_address_word_parameter_pointer"
+  }
+}
