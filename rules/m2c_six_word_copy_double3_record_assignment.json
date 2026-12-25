@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "m2c_six_word_copy_double3_record_assignment",
+  "description": "Six word copies from consecutive offsets of one pointer into offsets 0 to 0x14 of one global, in two runs of three loads then three stores, as m2c writes the 24-byte block move GCC makes for a record assignment (`first = M2C_FIELD(p, s32 *, 8); .. M2C_FIELD(&G, s32 *, 0) = first; ..` twice): one record assignment, `*(T *) &G = *(T *) ((s8 *) p + 8);`, with T a record of three doubles. Same bytes copied. The word temporaries then stop taking the argument registers the draft named them after, and GCC makes the block move itself. Case: a 137-instruction N64 camera setter that copies two points of three doubles (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), three such copies.",
+  "families": [
+    "m2c_six_word_copy_double3_record_assignment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 641,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>@IDENT@) = M2C_FIELD\\((?P<src>@IDENT@), [su]32 \\*, (?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@) = M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@) = M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<dst>&@IDENT@(?:\\[0\\])?), [su]32 \\*, 0\\) = (?P=t0);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, (?:0x)?4\\) = (?P=t1);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, (?:0x)?8\\) = (?P=t2);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@) = M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k3>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<t4>@IDENT@) = M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k4>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<t5>@IDENT@) = M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k5>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, (?:0xC|12)\\) = (?P=t3);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, (?:0x10|16)\\) = (?P=t4);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, (?:0x14|20)\\) = (?P=t5);[ \\t]*",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k0",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k0",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": "==",
+            "than": "k0",
+            "plus": 12
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k5",
+            "op": "==",
+            "than": "k0",
+            "plus": 20
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_double3_t *) {dst} = *(__repair_double3_t *) ((s8 *) {src} + {k0});",
+      "drop_unused": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_double3_t\\b",
+    "text": "typedef struct { f64 v[3]; } __repair_double3_t;\n"
+  },
+  "children": {
+    "all": "m2c_six_word_copy_double3_record_assignment"
+  }
+}
