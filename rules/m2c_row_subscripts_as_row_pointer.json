@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_row_subscripts_as_row_pointer",
+  "description": "A counted loop whose body names one row of a table many times, `&T[i]` (the spelling m2c_walk_cursors_as_row_subscripts leaves), given a pointer to that row set first in the body. IDO -O2 reduces the row's address and each member's address from it to cursors of their own; with the subscripts spelled out the base's use as an argument and its use in loads became two cursors, one spill slot too many and the others in the reverse order. Case: an N64 chunk parser with a record walk of 0x2C bytes, 549 instructions (ido-5.3 -O2 -mips2): a typed source is 2033 with the subscripts and 117 with the pointer, and the m2c draft, 14106 -> 0 in a fixed order, stops at 1563 without this step.",
+  "families": [
+    "m2c_row_subscripts_as_row_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>for \\((?P<i>\\w+) = 0; (?P=i) < [^;{}\\n]+; (?P=i)(?:\\+\\+| \\+= 1)\\)|do) \\{\\n(?P<b>(?=(?:[\\s\\S]*?(?P<t>\\w+)\\[(?P<x>\\w+)\\])[\\s\\S]*?(?P=t)\\[(?P=x)\\][\\s\\S]*?(?P=t)\\[(?P=x)\\])@BODY@)\\}",
+      "replace": "{l}{h} {\n{l}    {t}_row = &{t}[{x}];\n{b}}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<row>\\w+ \\*+)"
+          }
+        }
+      ],
+      "declare": "{type_of:row}{t}_row;",
+      "substitute": [
+        {
+          "group": "b",
+          "match": "(?<![\\w.>]){t}\\[{x}\\]",
+          "replace": "{t}_row[0]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_row_subscripts_as_row_pointer"
+  }
+}

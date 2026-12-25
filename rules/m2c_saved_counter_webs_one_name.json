@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_counter_webs_one_name",
+  "description": "Two loop counters m2c numbers apart because the target reuses one saved register for them, `s32 var_s0; .. s32 var_s0_2;`, each the counter of a `for`, under one name. The code is the same either way; IDO gives each declared local a frame home, so the second name is a word too many. Case: an N64 chunk parser, 549 instructions (ido-5.3 -O2 -mips2), whose m2c draft goes 14106 -> 0 in a fixed order with m2c_goto_table_search_as_row_for, m2c_walk_cursors_as_row_subscripts and their siblings; 75 without this step.",
+  "families": [
+    "m2c_saved_counter_webs_one_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*s32 (?P<v>var_s\\d)_(?P<n>\\d+);\\n(?=[\\s\\S]*?^[ \\t]*for \\((?:(?P=v)_(?P=n) = 0)?; (?P=v)_(?P=n) <)(?=[\\s\\S]*?^[ \\t]*for \\((?:(?P=v) = 0)?; (?P=v) <)",
+      "replace": "",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b{v}_{n}\\b",
+          "replace": "{v}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_saved_counter_webs_one_name"
+  }
+}

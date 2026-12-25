@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_counter_zero_after_first_call",
-  "description": "A counter m2c zeroes before a loop body's first call because the zero stands in its delay slot (`jal f; or $s0, $zero, $zero`), zeroed after the call. Written above, the zero moved in the case (265 with it there, 0 after the call). Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps.",
+  "description": "A counter m2c zeroes before a loop body's first call because the zero stands in its delay slot (`jal f; or $s0, $zero, $zero`), zeroed after the call. Written above, the zero moved in the case (265 with it there, 0 after the call). Case: an N64 model loader with three nested record walks, 496 instructions (ido-5.3 -O2 -mips2), m2c's draft with its float constant written as a literal, 19737 -> 0 in stages with its sibling rules (m2c_walk_cursors_as_row_subscripts names them), m2c_slot_copy_temp_fold, global_step_temp_tested_as_global and ido_sp_frame_gaps. Numbered names (`var_s0_2`) too.",
   "families": [
     "m2c_counter_zero_after_first_call"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<z>[ \\t]*(?P<v>var_(?P<r>s\\d)) = 0;\\n)(?P<c>[ \\t]*(?P<f>\\w+)\\([^;\\n]*\\);\\n)",
+      "match": "^(?P<z>[ \\t]*(?P<v>var_(?P<r>s\\d)(?:_\\d+)?) = 0;\\n)(?P<c>[ \\t]*(?P<f>\\w+)\\([^;\\n]*\\);\\n)",
       "where": [
         {
           "inside_loop": true

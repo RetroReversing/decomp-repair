@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_do_next_zero_inside_for",
+  "description": "m2c's guarded do/while with the zero of the next loop over the same counter at the end of its `if`, `i = 0; if ((s32) n > 0) { do { .. } while (i < (s32) n); i = 0; }`: IDO -O2 skips the second zero when the first loop never ran, since the counter is still 0. Written as the `for` it was, with the second zero after it, where m2c_guarded_do_detached_zero_for then finds it for the loop that follows (alone it sees two zeroes and writes `for (; i < n; i++)`). Case: an N64 chunk parser, 549 instructions (ido-5.3 -O2 -mips2), whose m2c draft goes 14106 -> 0 in a fixed order with m2c_goto_table_search_as_row_for, m2c_walk_cursors_as_row_subscripts and their siblings; 1840 without this step.",
+  "families": [
+    "m2c_guarded_do_next_zero_inside_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>\\w+) = 0;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>\\w+) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P=i) (?:= (?P=i) \\+ 1|\\+= 1);\\n[ \\t]*\\} while \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*(?P=i) = 0;\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}\n{l}{i} = 0;\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>\\w+) = 0;\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<n>\\w+) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>@BODY@)(?<=\\n)[ \\t]*(?P<t>temp_\\w+) = (?P=i) \\+ 1;\\n[ \\t]*(?P=i) = (?P=t);\\n[ \\t]*\\} while \\((?P=t) < (?:\\(s32\\) )?(?P=n)\\);\\n[ \\t]*(?P=i) = 0;\\n[ \\t]*\\}\\n",
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{b}{l}}\n{l}{i} = 0;\n",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_do_next_zero_inside_for"
+  }
+}
