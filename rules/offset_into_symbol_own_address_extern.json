@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "offset_into_symbol_own_address_extern",
-  "description": "Data read inside a symbol the draft knows only by its start, `*(s16 *)(gTable + 0x12C + i * 2)`, `*(f64 *)(gPair + 0x1A0)`, `show(gPair + 0x24)`, where the target relocates each place as the symbol plus that addend (`lui $at, %hi(gTable + 0x12C)` .. `sh $a1, %lo(gTable + 0x12C)($at)`): each place gets an extern of its own, named by its address, `extern s16 D_8017EF54[];` `D_8017EF54[i]`, `extern f64 D_8017E188;`, `extern u8 D_8017E00C[];`. splat names a data region after the function or symbol it starts in, and m2c then reads everything in it as byte arithmetic on that one name; IDO keeps a base symbol and folds a constant into the load only when the source names the place itself, and builds the address with `addiu` for an array where the target loads a scalar directly. The address is `address(sym)` plus the addend: the rule engine reads it from the words of the `%hi`/`%lo` pair written with that addend, so a library release whose `address()` reads only pairs without one makes no child here. Only for a symbol declared as a byte array, and only for an addend the target's relocations carry (an N64 menu routine, IDO 7.1 -O1, 284 instructions; its report: 7680 -> 3200 with the arrays, 234 with the two doubles as scalars).",
+  "description": "Data read inside a symbol the draft knows only by its start, `*(s16 *)(gTable + 0x12C + i * 2)`, `*(f64 *)(gPair + 0x1A0)`, `show(gPair + 0x24)`, where the target relocates each place as the symbol plus that addend (`lui $at, %hi(gTable + 0x12C)` .. `sh $a1, %lo(gTable + 0x12C)($at)`): each place gets an extern of its own, named by its address, `extern s16 D_8017EF54[];` `D_8017EF54[i]`, `extern f64 D_8017E188;`, `extern u8 D_8017E00C[];`. splat names a data region after the function or symbol it starts in, and m2c then reads everything in it as byte arithmetic on that one name; IDO keeps a base symbol and folds a constant into the load only when the source names the place itself, and builds the address with `addiu` for an array where the target loads a scalar directly. The address is `address(sym)` plus the addend: the rule engine reads it from the words of the `%hi`/`%lo` pair written with that addend, so a library release whose `address()` reads only pairs without one makes no child here. An address on an `M2C_UNK` global handed on, `show(&gTable + 0x7)`, steps by 4 bytes and becomes the own symbol of the place 0x1C bytes on. Only for a symbol declared as a byte array (or, for `&G + n`, as `M2C_UNK`), and only for an addend the target's relocations carry (an N64 menu routine, IDO 7.1 -O1, 284 instructions; its report: 7680 -> 3200 with the arrays, 234 with the two doubles as scalars).",
   "families": [
     "offset_into_symbol_own_address_extern"
   ],
@@ -73,6 +73,22 @@
       ],
       "replace": "D_{=address(sym) + k:08X}",
       "declare_above": "extern u8 D_{=address(sym) + k:08X}[];"
+    },
+    {
+      "match": "&(?P<sym>@IDENT@) \\+ (?P<n>0x[0-9A-F]+|[1-9][0-9]*)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:M2C_UNK|M2C_UNK32)"
+          }
+        },
+        {
+          "asm_matches": "%(?:hi|lo)\\({sym} ?\\+ ?0x{=4*n:X}\\)"
+        }
+      ],
+      "replace": "D_{=address(sym) + 4*n:08X}",
+      "declare_above": "extern u8 D_{=address(sym) + 4*n:08X}[];"
     }
   ],
   "children": {
