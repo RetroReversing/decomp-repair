@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_sibling_blocks_share_choice_local",
+  "description": "Blocks that each call `f((x * x) - 1.0f)` and print x, where the last one takes x from an `if (..) { v = E; } else { v = t; }`: m2c names t itself in the blocks that only copy it (`r = A / (f((t * t) - 1.0f) * K); g(.., (f64) t, ..);`) and gives the block that computes it a temporary of its own. Written on the one local everywhere, `v = t;` at the head of each block's sum. The copy leaves no instruction, but IDO -O2 counts t's uses when it hands out the saved float registers: the hoisted 1.0f took the register the target gives t. Every block at once. Case: a 344-instruction N64 turn-performance table printed for three limits and nine speeds (IDO 5.3 and 7.1 -O2 -mips2 -G 0 agree), 162 -> 86, then statement_slide 26.",
+  "families": [
+    "m2c_sibling_blocks_share_choice_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<all>^[ \\t]*\\} else \\{\\n[ \\t]*(?P<v>var_f\\w+) = (?P<t>temp_f\\w+);\\n[ \\t]*\\}\\n[ \\t]*\\w+ = [^;{}\\n]+ / \\((?P<f>@IDENT@)\\(\\((?P=v) \\* (?P=v)\\) (?P<k>[-+] [0-9.]+f)\\))",
+      "present": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>\\w+ = [^;{}\\n]+ / \\(@SAME:f@\\(\\()@SAME:t@ \\* @SAME:t@(?P<b>\\) @SAME:k@\\)[^;{}\\n]*;\\n[^;{}\\n]*\\(f64\\) )@SAME:t@(?P<c>, [^;{}\\n]*;)",
+      "replace": "{l}{same:v} = {same:t};\n{l}{a}{same:v} * {same:v}{b}{same:v}{c}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>temp_f\\w+)(?P<e> = [^;{}\\n]+;\\n[ \\t]*\\w+ = [^;{}\\n]+ / \\(@SAME:f@\\(\\()(?P=x) \\* (?P=x)(?P<b>\\) @SAME:k@\\)[^;{}\\n]*;\\n[^;{}\\n]*\\(f64\\) )(?P=x)(?P<c>, [^;{}\\n]*;)(?![\\s\\S]*\\b(?P=x)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        }
+      ],
+      "drop_unused": [
+        "x"
+      ],
+      "replace": "{l}{same:v}{e}{same:v} * {same:v}{b}{same:v}{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_sibling_blocks_share_choice_local"
+  }
+}
