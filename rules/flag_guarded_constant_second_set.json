@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "flag_guarded_constant_second_set",
+  "description": "A local that holds 0 all along (`s32 slot = 0;`), handed to a call inside `if (failed) {`, where the target sets its saved register at the function's start (`addu $s3, $zero, $zero`, then `addu $s0, $s3, $zero`) and passes that register: the local is given a second assignment of the same value under a test that never holds, `if (failed > 1) { slot = 0; }`, with `failed` only ever 0 or 1. It changes nothing the function does and leaves no instruction. GCC 2.8.1: with one set the register is equivalent to the constant (local-alloc gives it no register) and sched.c's birthing_insn_p launches its set next to the end of the block; combine folds the test from the flag's known bits after flow has counted the second set (REG_N_SETS 2), so neither applies. This is scaffolding, for the last register and order rows. Taken only when the flag is set to 0 and to 1 and to nothing else before the test, and the constant's local is never assigned again before it. Case: an N64 bowling game's screen start of 168 instructions (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 354 -> 0.",
+  "families": [
+    "flag_guarded_constant_second_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<f>@IDENT@)(?P<ne> != 0)?\\) \\{(?P<in>[^{}]*?\\b@IDENT@\\((?P<v>@IDENT@)[,)])",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int) {v} = 0;[\\s\\S]*?\\b{f} = 0;[\\s\\S]*?\\b{f} = 1;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{v} [-+*/%|&^<>]*= |\\b{v}(?:\\+\\+|--)|(?:\\+\\+|--|&){v}\\b|\\b{f} (?:= (?![01];)|[-+*/%|&^<>]+= )|\\b{f}(?:\\+\\+|--)|(?:\\+\\+|--|&){f}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|or) (?P<r>\\$s\\d), \\$zero, \\$zero$[\\s\\S]*?^(?:addu|or) \\$s\\d, (?P=r), \\$zero$[\\s\\S]*?^(?:addu|or) \\$a0, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}if ({f} > 1) {\n{lead}    {v} = 0;\n{lead}}\n{lead}if ({f}{ne}) {{in}"
+    }
+  ],
+  "children": {
+    "all": "flag_guarded_constant_second_set"
+  }
+}
