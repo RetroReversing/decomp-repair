@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "delay_slot_step_ladder_for_and",
+  "description": "m2c's reading of a counted loop whose body ends in one `&&` test, after reorg filled the tests' branch slots from the loop's tail: `i = 0; if (n != 0) { for (;;) { PRE if (!(A)) { i += K; goto L1; } i += K; if (B) { if (C) { flag = i < n; if (D) { BODY } goto L2; } } L1: flag = i < n; L2: if (flag == 0) { break; } } }`. The step stands on both paths of the first test (its likely branch's slot and the fall-through), the loop test in the last test's slot, and two labels join them. Written back as `for (i = 0; i < n; i += K) { PRE if (A && B) { if (C) { if (D) { BODY } } } }`: the pre-test `for` gives the `if (n != 0)` guard back, the first test joins the second and the nested ones stay as they are (GCC reads them as one `&&`), and the flag and both labels go. Up to two tests between the second and the last. Left alone when PRE or BODY has a `continue`. delay_slot_step_ladder_for_and_bound_in_place also reads in place a local set just before the first test. Case: a 132-instruction N64 vertex-in-box search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), four float compares: 1740 -> 20.",
+  "families": [
+    "delay_slot_step_ladder_for_and"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) (?:!=|>) 0\\) \\{\\n[ \\t]*for \\(;;\\) \\{(?P<pre>@BODY@)\\n[ \\t]*if \\(!(?P<a>@PARENS@)\\) \\{\\s*(?P=i) \\+= (?P<k>\\w+);\\s*goto (?P<l1>@IDENT@);\\s*\\}\\n[ \\t]*(?P=i) \\+= (?P=k);\\n(?P<lead2>[ \\t]*)if (?P<b>@PARENS@) \\{\\s*(?P<mid>(?:if @PARENS@ \\{\\s*)?(?:if @PARENS@ \\{\\s*)?)(?P<fl>@IDENT@) = (?P=i) < (?P=n);\\s*if (?P<d>@PARENS@) \\{(?P<body>@BODY@)\\}\\s*goto (?P<l2>@IDENT@);(?P<cl>[\\s}]*)\\n(?P=l1):\\n\\s*(?P=fl) = (?P=i) < (?P=n);\\n(?P=l2):\\n\\s*if \\((?P=fl) == 0\\) \\{\\s*break;\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "l1",
+            "from": [
+              "l2"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "fl"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i} += {k}) {{pre}\n{lead2}if ({a} && {b}) {\n{lead2}    {mid}if {d} {{body}}{cl}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "delay_slot_step_ladder_for_and"
+  }
+}
