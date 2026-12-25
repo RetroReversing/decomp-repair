@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "arm_variadic_format_tail",
+  "description": "A varargs function (Thumb, agbcc) of four named parameters: the prologue pushes r3 alone, then the saved registers, and the format string and the tail's address are read above both. m2c's draft drops r3's slot (the saved best has a placeholder `T unused_parameter` there), so the format string is `arg3` and the first variadic word a parameter `arg4` read only as `&arg4`. Write `u8 *arg3, ...` and `__builtin_next_arg(arg3)`. 230 -> 0 on a GBA sprintf-style text wrapper. The MIPS form is variadic_placeholder_tail.",
+  "families": [
+    "arm_variadic_format_tail"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": ",\\s*@IDENT@[\\s*]+unused_parameter\\s*,\\s*[^,()]*?\\barg3\\s*,\\s*@INTEGER@\\s+arg4\\s*$",
+      "where": [
+        {
+          "asm_matches": "^push \\{r3\\}\\npush \\{(?:r[4-7], )*lr\\}$"
+        }
+      ],
+      "replace": ", u8 *arg3, ..."
+    },
+    {
+      "match": "(?<![&\\w)\\]])&\\s*arg4\\b(?!\\s*[\\[.(])",
+      "where": [
+        {
+          "asm_matches": "^push \\{r3\\}\\npush \\{(?:r[4-7], )*lr\\}$"
+        }
+      ],
+      "replace": "__builtin_next_arg(arg3)"
+    }
+  ],
+  "children": {
+    "all": "arm_variadic_format_tail",
+    "require_all_sites": true
+  }
+}
