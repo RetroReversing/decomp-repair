@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "early_returns_goto_last_case_return",
+  "description": "Guard returns before a `switch` whose last case returns the same constant, written as `goto` to a label on that return: the target keeps one `movs r0, #3` in the switch's last case and the early arms branch forward to it, where separate returns put it in a returning arm further up. A GBA save menu (camelot-gcc, GCC 2.96): 700 -> 170. Returns after the `switch` keyword are left alone (one more made it 690).",
+  "families": [
+    "early_returns_goto_last_case_return"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 127,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*case [^:\\n]+:[ \\t]*\\n[ \\t]*)return (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));(?=[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)",
+      "replace": "{lead}shared_return: return {k};",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "\\breturn @SAME:k@;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bswitch\\b"
+          }
+        }
+      ],
+      "replace": "goto shared_return;"
+    }
+  ],
+  "children": {
+    "all": "early_returns_goto_last_case_return"
+  }
+}
