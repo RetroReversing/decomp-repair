@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_result_unpromoted",
+  "description": "A Thumb function that returns a callee's halfword result as it is, or 0xFFFF, with the result's type one that C does not promote: `return -1; .. r = f(x); return r;` as `return HALFWORD_RESULT_NONE; .. return f(x);`, where the function and the callee return `typedef enum { HALFWORD_RESULT_NONE = 0xFFFF } __attribute__((packed)) HalfwordResult;`. The sign is a literal pool in the middle, 0x0000FFFF first, right after the return: `ldr r0, =0xFFFF; pop {r1}; bx r1; .4byte 0x0000FFFF`, and no `lsls; lsrs` after the call. The C front end widens a short return value to int, so the constant is loaded as a word (pool range 1020) and the pool goes to the end; a halfword load reaches 64 bytes only, and the epilogue counts as 44. C++ does not widen it, so there the source is most likely a plain u16 function; in C, GCC 2.96 leaves an enum of two bytes alone (GCC 3.0's C front end widens that too). Case: a 32-instruction reader of a save file's block table (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 1475 -> 430; then thumb_call_address_index_added_to_symbol, 0.",
+  "families": [
+    "thumb_halfword_result_unpromoted"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]*\\(?(?:-1|0xFFFF|65535)\\)?[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^bx r1\\n(?:\\.byte [^\\n]*\\n)?(?:\\S+[ \\t]+)?\\.4byte 0x0000FFFF$"
+        }
+      ],
+      "replace": "{lead}return HALFWORD_RESULT_NONE;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=return[ \\t]|(?P<x>@IDENT@)[ \\t]*=[^;{}]*;\\s*return[ \\t]+(?P=x)[ \\t]*;)(?P<kind>@IDENT@)[ \\t]*=?[ \\t]*(?P<f>@IDENT@)(?P<args>@PARENS@)[ \\t]*;(?:\\s*return[ \\t]+(?P=kind)[ \\t]*;)?",
+      "replace": "{lead}return {f}{args};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)(?:s32|u32|int|s16|u16)[ \\t]+@SAME:f@(?P<args>[ \\t]*\\([^;{}]*\\))[ \\t]*;",
+      "replace": "typedef enum { HALFWORD_RESULT_NONE = 0xFFFF } __attribute__((packed)) HalfwordResult;\n{lead}HalfwordResult {same:f}{args};"
+    },
+    {
+      "in": "return_type",
+      "match": "\\b(?:s32|u32|int|s16|u16)\\b[ \\t]*",
+      "replace": "HalfwordResult "
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_result_unpromoted",
+    "require_all_sites": true
+  }
+}

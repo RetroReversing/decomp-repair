@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "thumb_call_arguments_set_before_previous_call",
+  "description": "A pointer past a record's header and a size less a constant, both arguments of a call, set before the call in front of it: `p = (s32 *)0x02010030; v = LOAD; f(); if (g(.., (s32)(p + 8), v - 0x20) ..)` as `p = (s32 *)D_02010030; past = (s32)(p + 8); v = LOAD - 0x20; f(); if (g(.., past, v) ..)`. The sign is a saved register that is only copied into an argument: `bl f; adds r6, r5, #0; adds r6, #0x20; .. adds r3, r6, #0; bl g`. It lives across the first call, and the scheduler moves the two instructions that make it below that `bl`, so the assembly shows them after it. The three edits are one child: the pointer alone 875 -> 720, the size with it 500, the symbol too 0. Case: a 40-instruction writer of a file with a header (camelot-gcc -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 875 -> 0 at once.",
+  "families": [
+    "thumb_call_arguments_set_before_previous_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\(\\w+[ \\t]*\\*\\))0x(?P<sym>0[23][0-9A-F]{6})[ \\t]*;\\s*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<load>[^;{}]+);\\s*\\n[ \\t]*(?P<call>@IDENT@\\([^;{}()]*\\));\\s*\\n(?P<pre>[ \\t]*(?:if[ \\t]*\\([ \\t]*|@IDENT@[ \\t]*=[ \\t]*|return[ \\t]+)?@IDENT@\\([^;{}]*?,[ \\t]*)(?P<past>\\([us]32\\)[ \\t]*\\((?P=p)[ \\t]*\\+[ \\t]*\\w+\\)),[ \\t]*(?P=v)[ \\t]*-[ \\t]*(?P<n>\\w+)[ \\t]*\\)(?P<rest>[^;{}]*[;{])",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^bl [^\\n]+\\nadds (?P<a>r[4-7]), r[4-7], #(?:0x)?0\\nadds (?P=a), #\\w+$[\\s\\S]*?^adds r[0-3], (?P=a), #(?:0x)?0$"
+        }
+      ],
+      "declare": "extern u8 D_{sym}[]; s32 __past_{p};",
+      "replace": "{lead}{p} = {cast}D_{sym};\n{lead}__past_{p} = {past};\n{lead}{v} = {load} - {n};\n{lead}{call};\n{pre}__past_{p}, {v}){rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_arguments_set_before_previous_call"
+  }
+}
