@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cpp_float_virtual_calls_on_member_object",
-  "description": "m2c's virtual calls whose float result is used, on an object read from a member: `o = M2C_FIELD(p, M2C_UNK **, K); t = M2C_FIELD(o, M2C_UNK **, V); .. M2C_FIELD(t, f32 (**)(void *), N + 4)(M2C_FIELD(t, s16 *, N) + o)`, written as the C++ calls they were, `((__VirtualF_V *) M2C_FIELD(p, M2C_UNK **, K))->vN()`, every one of them in one child, on a class whose table pointer stands at V and whose methods are named for their entry's offset. Both temporaries go: the member is read at each call, after the store before it, where m2c reads the next object ahead of that store and keeps it in the frame. For NCC profiles only. cpp_vtable_slot_calls_as_virtual takes the calls whose result is dropped, in a statement of their own right after the table's load. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): six calls, 7061 -> 5956.",
+  "description": "m2c's virtual calls whose float result is used, on an object read from a member: `o = M2C_FIELD(p, M2C_UNK **, K); t = M2C_FIELD(o, M2C_UNK **, V); .. M2C_FIELD(t, f32 (**)(void *), N + 4)(M2C_FIELD(t, s16 *, N) + o)`, written as the C++ calls they were, `((__VirtualF_V *) M2C_FIELD(p, M2C_UNK **, K))->vN()`, every one of them in one child, on a class whose table pointer stands at V and whose methods are named for their entry's offset. Both temporaries go: the member is read at each call, after the store before it, where m2c reads the next object ahead of that store and keeps it in the frame. For NCC profiles only. cpp_vtable_slot_calls_as_virtual takes the calls whose result is dropped, in a statement of their own right after the table's load. Case: a 562-instruction N64 vehicle update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): six calls, 7061 -> 5956. The object may also be the member at offset 0 (`M2C_FIELD(arg0, M2C_UNK **, 0)`). Case: a 254-instruction N64 exhaust emitter update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0.",
   "families": [
     "cpp_float_virtual_calls_on_member_object"
   ],
@@ -31,13 +31,13 @@
       ]
     },
     {
-      "match": "^[ \\t]*(?P<o1>\\w+) = (?:\\(u8 \\*\\) )?M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, 0x[0-9A-F]+\\);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<t1>\\w+) = M2C_FIELD\\((?P=o1), M2C_UNK \\*\\*, 0x@SAME:v@\\);[\\s\\S]*?M2C_FIELD\\((?P=t1), f32 \\(\\*\\*\\)\\(void \\*\\), 0x[0-9A-F]+\\)\\(M2C_FIELD\\((?P=t1), s16 \\*, 0x[0-9A-F]+\\) \\+ (?P=o1)\\))",
+      "match": "^[ \\t]*(?P<o1>\\w+) = (?:\\(u8 \\*\\) )?M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, 0(?:x[0-9A-F]+)?\\);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P<t1>\\w+) = M2C_FIELD\\((?P=o1), M2C_UNK \\*\\*, 0x@SAME:v@\\);[\\s\\S]*?M2C_FIELD\\((?P=t1), f32 \\(\\*\\*\\)\\(void \\*\\), 0x[0-9A-F]+\\)\\(M2C_FIELD\\((?P=t1), s16 \\*, 0x[0-9A-F]+\\) \\+ (?P=o1)\\))",
       "replace": "",
       "required": true
     },
     {
       "match": "M2C_FIELD\\((?P<tt>\\w+), f32 \\(\\*\\*\\)\\(void \\*\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=tt), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P<oo>\\w+)\\)",
-      "nearest": "^[ \\t]*{oo} = (?:\\(u8 \\*\\) )?(?P<load>M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, 0x[0-9A-F]+\\));",
+      "nearest": "^[ \\t]*{oo} = (?:\\(u8 \\*\\) )?(?P<load>M2C_FIELD\\(\\w+, M2C_UNK \\*\\*, 0(?:x[0-9A-F]+)?\\));",
       "where": [
         {
           "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 256"

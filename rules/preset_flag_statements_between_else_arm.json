@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "preset_flag_statements_between_else_arm",
-  "description": "A flag m2c presets some statements above the `if` that sets it, `v = 0; x = ..; y = ..; if (c) { v = 1; }`, written as the two arms the source had, `x = ..; y = ..; if (c) { v = 1; } else { v = 0; }`. IDO -O2 moves the `else` arm's zero up past the statements, but the arm that sets the flag keeps its own branch to the very next instruction (`bne $t9, $at, L; ..; b L; addiu $v0, $zero, 0x1; L:`), which the guard asks for; the preset form gives a `bnel` or fills the slot. default_into_else and overridden_default_into_else_arm take a preset right above the `if`, preset_flag_nested_guard_else_arm one round a nested guard. Case: a 385-instruction N64 radar blip drawer whose HUD picks a wide layout by a game mode (exact under ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared). Another site lets one closed `if` block that does not name the flag stand between the preset and its test, when the target clears the flag's register in the else arm behind a label. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1089 -> 779.",
+  "description": "A flag m2c presets some statements above the `if` that sets it, `v = 0; x = ..; y = ..; if (c) { v = 1; }`, written as the two arms the source had, `x = ..; y = ..; if (c) { v = 1; } else { v = 0; }`. IDO -O2 moves the `else` arm's zero up past the statements, but the arm that sets the flag keeps its own branch to the very next instruction (`bne $t9, $at, L; ..; b L; addiu $v0, $zero, 0x1; L:`), which the guard asks for; the preset form gives a `bnel` or fills the slot. default_into_else and overridden_default_into_else_arm take a preset right above the `if`, preset_flag_nested_guard_else_arm one round a nested guard. Case: a 385-instruction N64 radar blip drawer whose HUD picks a wide layout by a game mode (exact under ido-7.1 and ido-5.3 -O2 -mips2 -G 0 -non_shared). Another site lets one closed `if` block that does not name the flag stand between the preset and its test, when the target clears the flag's register in the else arm behind a label. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 1089 -> 779. A third site takes a preset of -1 with whole `if`/`else` blocks between it and its test, when the target loads the -1 and ends the setting arm with its own branch (`b L; addiu $v0, $zero, 0x1; L:`). Case: a 254-instruction N64 exhaust emitter update (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), on the way from m2c's draft to 0.",
   "families": [
     "preset_flag_statements_between_else_arm"
   ],
@@ -38,6 +38,21 @@
         }
       ],
       "replace": "{mid}{l}if ({c}) {\n{l}    {v} = {k};\n{l}} else {\n{l}    {v} = 0;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<z>-1);\\n(?P<mid>(?:(?!\\b(?P=v)\\b|\\bgoto\\b|\\breturn\\b)[\\s\\S])+?)(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<k>[1-9]);\\n(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, -(?:0x)?1\\n(?:(?! (?P=r),)[\\s\\S])*?\\nb (?P<to>\\.L\\w+)\\naddiu (?P=r), \\$zero, (?:0x)?{k}\\n(?P=to):"
+        }
+      ],
+      "replace": "{mid}{l}if ({c}) {\n{l}    {v} = {k};\n{l}} else {\n{l}    {v} = {z};\n{l}}"
     }
   ],
   "children": {

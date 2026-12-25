@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "cpp_frame_matrix_passed_by_name",
+  "description": "The 4x4 matrix of the frame passed by address, `f(&sp70, ..)`, passed by its name in a C++ unit: NCC refuses `f32 (*)[16]` for a `float *` parameter, so the draft doesn't compile at all. m2c_address_only_frame_matrix_slots sizes the slot (`f32 sp70[16];`) and does this only for some of its shapes. The first matrix the function declares; every `&` of it goes. Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, needed before the draft compiles as C++.",
+  "families": [
+    "cpp_frame_matrix_passed_by_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^extern(?= {5}\\w[^;\\n]*\\b(?:f32|float) \\*)",
+      "required": true,
+      "present": true,
+      "replace": "extern"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*(?:f32|float) )(?P<m>@IDENT@)\\[16\\];(?=[\\s\\S]*&(?P=m)\\b(?!\\[))",
+      "required": true,
+      "present": true,
+      "replace": "{l}{m}[16];"
+    },
+    {
+      "match": "&(?P<u>@SAME:m@)\\b(?!\\[)",
+      "required": true,
+      "replace": "{u}"
+    }
+  ],
+  "children": {
+    "all": "cpp_frame_matrix_passed_by_name"
+  }
+}

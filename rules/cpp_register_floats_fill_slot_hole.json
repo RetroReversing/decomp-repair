@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "cpp_register_floats_fill_slot_hole",
+  "description": "NCC homes: two float locals that live in registers fill the two-word hole between two `spXX` slots 12 bytes apart. The first is the function's first local, declared above its matrix, and pushes the matrix down; the second is a `var_f` local declared in a block. Both are declared between the two slots. After declaration_scope_sink_all, which moves one-block locals into their blocks (scores nothing alone). Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, the last two together 22 -> 0.",
+  "families": [
+    "cpp_register_floats_fill_slot_hole"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^    f32 (?P<u>(?!sp)\\w+);[ \\t]*\\n(?=    \\w+ sp[0-9A-F]+\\[16\\];)",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^ {8,}f32 (?P<w>var_f\\w+);[ \\t]*\\n(?![\\s\\S]*^ {8,}f32 var_f\\w+;)",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^(?P<hi>    \\w+ \\**sp(?P<a>[0-9A-F]{2,3});[ \\t]*\\n)(?=    \\w+ \\**sp(?P<b>[0-9A-F]{2,3});)",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) == 12"
+        }
+      ],
+      "required": true,
+      "replace": "{hi}    f32 {same:u};\n    f32 {same:w};\n"
+    }
+  ],
+  "children": {
+    "all": "cpp_register_floats_fill_slot_hole"
+  }
+}

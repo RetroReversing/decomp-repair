@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "m2c_effect_colour_pair_inline_setters",
+  "description": "The two colours of an effect set in each arm of a test, a start colour with a mode halfword 20 bytes above it and an end colour: m2c writes four scaled products a colour and shares the converted constants between the two (`t = (s32) (0.8f * 255.0f); c = (s32) (1.0f * 255.0f); ..`). Written as two inline methods of one record, setFirst (stores the start colour itself and sets the mode) and setSecond (calls the colour's own set): the methods' parameters keep `1.0f * 255.0f` a product, and NCC gives the temporaries of nested inline methods homes, which the target's frame shows (setters on the colours alone leave 24 stack rows). m2c_scaled_colour_quad_inline_setter takes one colour from four temporaries. Only for a source that is C++ already. Case: a 254-instruction N64 exhaust emitter update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared), one of the steps from m2c's draft to 0, 8489 -> 1686.",
+  "families": [
+    "m2c_effect_colour_pair_inline_setters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), s16 \\*, (?P<s>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<x>[^;\\n]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<b2>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<y>[^;\\n]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<b3>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<z>[^;\\n]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<m>0x[0-9A-F]+)\\) = (?P<v>\\w+);\\s*(?P<t>@IDENT@) = \\(s32\\) \\((?P<al>[\\w.]+) \\* 255\\.0f\\);\\s*(?P<c>@IDENT@) = \\(s32\\) \\((?P<k>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<s4>0x[0-9A-F]+)\\) = \\(s16\\) (?P=t);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<e4>0x[0-9A-F]+)\\) = \\(s16\\) (?P=t);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<e>0x[0-9A-F]+)\\) = \\(s16\\) (?P=c);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c2>0x[0-9A-F]+)\\) = \\(s16\\) (?P=c);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c3>0x[0-9A-F]+)\\) = \\(s16\\) (?P=c);",
+      "where": [
+        {
+          "number_holds": "hex(b2) == hex(s) + 2 && hex(b3) == hex(s) + 4 && hex(s4) == hex(s) + 6 && hex(c2) == hex(e) + 2 && hex(c3) == hex(e) + 4 && hex(e4) == hex(e) + 6 && hex(m) == hex(s) + 20"
+        },
+        {
+          "number_holds": "hex(e) > hex(m)"
+        }
+      ],
+      "required": true,
+      "replace": "{i}((__EffectColours_{s} *) {p})->setFirst({x}, {y}, {z}, {al});\n{i}((__EffectColours_{s} *) {p})->setSecond({k}, {k}, {k}, {al});",
+      "must_vanish": [
+        "t",
+        "c"
+      ],
+      "drop_unused": [
+        "t",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), s16 \\*, (?P<m>@SAME:m@)\\) = @SAME:v@;\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<e>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<x>[^;\\n]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<b2>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<y>[^;\\n]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<b3>0x[0-9A-F]+)\\) = \\(s16\\) \\(s32\\) \\((?P<z>[^;\\n]+) \\* 255\\.0f\\);\\s*(?P<t>@IDENT@) = \\(s32\\) \\((?P<al>[\\w.]+) \\* 255\\.0f\\);\\s*(?P<c>@IDENT@) = \\(s32\\) \\((?P<k>[\\w.]+) \\* 255\\.0f\\);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<e4>0x[0-9A-F]+)\\) = \\(s16\\) (?P=t);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<s4>0x[0-9A-F]+)\\) = \\(s16\\) (?P=t);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<s>0x[0-9A-F]+)\\) = \\(s16\\) (?P=c);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c2>0x[0-9A-F]+)\\) = \\(s16\\) (?P=c);\\s*M2C_FIELD\\((?P=p), s16 \\*, (?P<c3>0x[0-9A-F]+)\\) = \\(s16\\) (?P=c);",
+      "where": [
+        {
+          "number_holds": "hex(b2) == hex(e) + 2 && hex(b3) == hex(e) + 4 && hex(e4) == hex(e) + 6 && hex(c2) == hex(s) + 2 && hex(c3) == hex(s) + 4 && hex(s4) == hex(s) + 6 && hex(m) == hex(s) + 20"
+        },
+        {
+          "number_holds": "hex(e) > hex(m)"
+        }
+      ],
+      "replace": "{i}((__EffectColours_{s} *) {p})->setSecond({x}, {y}, {z}, {al});\n{i}((__EffectColours_{s} *) {p})->setFirst({k}, {k}, {k}, {al});",
+      "must_vanish": [
+        "t",
+        "c"
+      ],
+      "drop_unused": [
+        "t",
+        "c"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern\\b(?=[^\\n\\w]{4})[^\\n]*)",
+      "required": true,
+      "replace": "struct __EffectColour4 {\n    s16 r, g, b, a;\n    void set(f32 x, f32 y, f32 z, f32 w) { r = (s32) (x * 255.0f); g = (s32) (y * 255.0f); b = (s32) (z * 255.0f); a = (s32) (w * 255.0f); }\n};\n\nstruct __EffectColours_{same:s} {\n    u8 pad0[{same:s}];\n    __EffectColour4 first;\n    u8 pad1[{same:m} - {same:s} - 8];\n    s16 mode;\n    u8 pad2[{same:e} - {same:m} - 2];\n    __EffectColour4 second;\n    void setFirst(f32 x, f32 y, f32 z, f32 w) { first.r = (s32) (x * 255.0f); first.g = (s32) (y * 255.0f); first.b = (s32) (z * 255.0f); first.a = (s32) (w * 255.0f); mode = {same:v}; }\n    void setSecond(f32 x, f32 y, f32 z, f32 w) { second.set(x, y, z, w); }\n};\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "m2c_effect_colour_pair_inline_setters"
+  }
+}
