@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "later_literal_store_own_load_shared_one_local",
+  "description": "Three stores of 1 after a loop with no block between them, `while (..) { .. } .. a->m = 1; .. G.n = 1; .. a->k = 1;`, where the target gives the last one a load of its own (`addiu $v0, $zero, 0x1; sh $v0, 0x56($s3)`) though a saved register already holds the 1 of the first two, and ours stores that register. Two edits, one child: the first two stores take an `s16` local set to 1 before the loop (`one = 1; while (..) { .. } a->m = one; .. G.n = one;`), so cse no longer knows the register is 1 at the last store; and a conditional with a dead body stands before the last store (`if (one != 0) { spare = 0; } a->k = 1;`, the spare a local nothing reads again; a parameter or another local in the test judged the same). flow deletes the assignment and jump2 the branch, but the label is still there when reload_cse_regs runs, and reload1.c forgets every register's value at a CODE_LABEL, so `li $v0, 1` is not rewritten as a move from the saved register. Each alone is no better (the local set after the loop: no change; an `s32` local or a fresh variable in the conditional: worse). Case: a 317-instruction N64 turn setup (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 165 points.",
+  "families": [
+    "later_literal_store_own_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>(?:while|for)\\s*@PARENS@\\s*\\{@BODY@\\})(?P<m1>[^{}]*?\\n[ \\t]*)(?P<s1>[^;{}=\\n]+?) = 1;(?P<m2>[^{}]*?\\n[ \\t]*)(?P<s2>[^;{}=\\n]+?) = 1;(?P<m3>[^{}]*?\\n)(?P<lead3>[ \\t]*)(?P<s3>[^;{}=\\n]+?) = 1;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$[vat]\\d), \\$zero, 0x1\\ns[bhw] (?P=r), \\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "spare_local": {
+        "as": "n",
+        "type": "s32|u32|int"
+      },
+      "declare": "s16 __shared_one;",
+      "replace": "{lead}__shared_one = 1;\n{lead}{loop}{m1}{s1} = __shared_one;{m2}{s2} = __shared_one;{m3}{lead3}if (__shared_one != 0) {\n{lead3}    {n} = 0;\n{lead3}}\n{lead3}{s3} = 1;"
+    }
+  ],
+  "children": {
+    "all": "later_literal_store_own_load"
+  }
+}
