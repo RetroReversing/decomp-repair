@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_group_of_elements_two_cursors_indexed_for",
+  "description": "m2c's loop over one group of N elements, the first index a byte member times N, with a cursor for the record and one for the element: `for (i = p->group * N; i < p->group * N + N; i++)` over an element array, both cursors and the guard gone. Case: an N64 enemy group set-up of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 4007 -> 1729.",
+  "families": [
+    "m2c_group_of_elements_two_cursors_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@) = (?P<cnt>M2C_FIELD\\((?P<o>@IDENT@), u8 \\*, 0x\\w+\\));\\n[ \\t]*(?P<lo>@IDENT@) = (?P=n) \\* (?P<g>\\d+);\\n(?P<pre>[ \\t]*[^\\n;]*;\\n)?[ \\t]*(?P<i>@IDENT@) = (?P=lo);\\n[ \\t]*if \\((?P=lo) < \\((?P=lo) \\+ (?P=g)\\)\\) \\{\\n[ \\t]*(?P<a>@IDENT@) = (?P=o) \\+ \\((?P=n) \\* (?P<s>0x\\w+)\\);\\n[ \\t]*(?P<q>@IDENT@) = (?P=a) \\+ (?P<off>0x\\w+);\\n[ \\t]*do \\{(?P<body>@BODY@)\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=a) \\+= (?P<k>0x\\w+);\\n[ \\t]*(?P=q) \\+= (?P=k);(?P<tail>(?:\\n[ \\t]*[^\\n;]*;)?)\\n[ \\t]*\\} while \\((?P=i) < \\(\\((?P=cnt) \\* (?P=g)\\) \\+ (?P=g)\\)\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "number_holds": "s == g * k"
+        }
+      ],
+      "declare_above": "struct __Element{k} { u8 bytes[{k}]; };",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){q}\\b",
+          "replace": "(u8 *) &((__Element{k} *) ({o} + {off}))[{i}]"
+        },
+        {
+          "group": "pre",
+          "match": "\\(f32\\) {n}\\b",
+          "replace": "(f32) {cnt}"
+        }
+      ],
+      "replace": "{pre}{ind}for ({i} = {cnt} * {g}; {i} < {cnt} * {g} + {g}; {i}++) {{body}{tail}\n{ind}}",
+      "drop_unused": [
+        "n",
+        "lo",
+        "a",
+        "q"
+      ],
+      "must_vanish": [
+        "n",
+        "lo",
+        "a",
+        "q"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_group_of_elements_two_cursors_indexed_for"
+  }
+}

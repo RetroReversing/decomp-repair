@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ncc_word_call_result_to_void_pointer",
+  "description": "A word a call returns assigned to a `void *` local, cast: NCC refuses it bare. ido_unit_as_ncc_unfolded_double casts only results for typed pointers. No code changes. For NCC profiles only. Case: an N64 stage layout of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: before it the draft doesn't compile.",
+  "families": [
+    "ncc_word_call_result_to_void_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 21,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<f>(?!sizeof\\b|M2C_)@IDENT@)\\(",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = (void *) {f}("
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<ex>extern)\\b",
+      "present": true,
+      "required": true,
+      "replace": "{ex}"
+    }
+  ],
+  "children": {
+    "all": "ncc_word_call_result_to_void_pointer"
+  }
+}

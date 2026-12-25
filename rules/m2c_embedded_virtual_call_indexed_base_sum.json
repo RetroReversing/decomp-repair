@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_embedded_virtual_call_indexed_base_sum",
+  "description": "m2c's virtual call on an embedded object with the delta written as the record's subscript, `(&rec[t->delta] + 0x70, &sp)`, in the sum form the virtual-call rules read, `(t->delta + rec + 0x70, (M2C_UNK *) &sp)`. No code changes. Case: an N64 stage intro update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0.",
+  "families": [
+    "m2c_embedded_virtual_call_indexed_base_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 8,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_UNK \\(\\*\\*\\)\\(u8 \\*, [us]8 \\*\\), (?P<m>0x[0-9A-F]+)\\)\\(&(?P<o>@IDENT@)\\[M2C_FIELD\\((?P<t>@IDENT@), s16 \\*, (?P<n>0x[0-9A-F]+)\\)\\] \\+ (?P<k>0x[0-9A-F]+), (?P<x>&@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "M2C_UNK (**)(void *, M2C_UNK *), {m})(M2C_FIELD({t}, s16 *, {n}) + {o} + {k}, (M2C_UNK *) {x})"
+    }
+  ],
+  "children": {
+    "all": "m2c_embedded_virtual_call_indexed_base_sum"
+  }
+}

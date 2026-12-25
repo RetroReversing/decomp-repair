@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_call_missing_lower_frame_matrix_argument",
+  "description": "A call m2c gives one argument too few, where the target also passes a frame matrix's address in `$a1`: the argument and the callee's parameter added. m2c_call_missing_frame_matrix_argument takes the highest matrix; this the lowest. Case: an N64 intro scene update of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0.",
+  "families": [
+    "m2c_call_missing_lower_frame_matrix_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<k>[0-9A-F]+)\\[16\\];(?![\\s\\S]*, &?sp(?P=k)\\))",
+      "present": true,
+      "required": true,
+      "replace": "{l}f32 sp{k}[16];",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$sp, 0x{k}\\njal \\w+$"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\([^,;()]+)(?=\\);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$sp, 0x{same:k}\\njal {f}$"
+        }
+      ],
+      "replace": "{h}, f32 *"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:f@\\((?P<a>(?:[^;{}\\n(),]|@PARENS@)+)\\);",
+      "required": true,
+      "replace": "{l}{same:f}({a}, sp{same:k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_missing_lower_frame_matrix_argument"
+  }
+}

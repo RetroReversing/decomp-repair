@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "ncc_far_member_store_inline_setter",
+  "description": "A constant stored in a far member of an object read from a member, `p->owner->m7168 = 5;`, through an inline setter, which orders the constant and the address as the target has them. For NCC profiles only. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 1880 -> 1870.",
+  "families": [
+    "ncc_far_member_store_inline_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<e>M2C_FIELD\\(arg\\d+, [\\w ]+\\*\\*?, 0x[0-9A-F]+\\)), s32 \\*, (?P<k>0x[0-9A-F]{4})\\) = (?P<v>\\w+);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$v1), 0x\\w+\\(\\$s\\d\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw \\$\\w+, {k}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}((__Member_{k} *) {e})->set({v});"
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*extern\\b(?=[^\\n\\w]{4})[^\\n]*)",
+      "required": true,
+      "replace": "struct __Member_{same:k} { u8 pad[{same:k}]; s32 value; void set(s32 v) { value = v; } };\n\n{type}"
+    }
+  ],
+  "children": {
+    "all": "ncc_far_member_store_inline_setter"
+  }
+}

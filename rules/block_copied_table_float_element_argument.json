@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "block_copied_table_float_element_argument",
-  "description": "A constant float table copied to the stack as a block and one element passed to a call, as m2c types it: `s32 sp34[16]; *(__repair_block7 *) &sp34[0] = ...; f(p, k, (&sp34[0])[i]);`. The target loads the element in a float register and moves it to the argument's (`lwc1 $f0; ...; mfc1 $a2, $f0; jal f`), so the array holds as many f32 as the block has words, the element is an f32 local read before the call, and the callee's prototype takes an f32: array, local and prototype in one child, since the array's size and the local decide the frame together. Case: an N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 593 -> 138; a dozen matched functions of the same game are written this way.",
+  "description": "A constant float table copied to the stack as a block and one element passed to a call, as m2c types it: `s32 sp34[16]; *(__repair_block7 *) &sp34[0] = ...; f(p, k, (&sp34[0])[i]);`. The target loads the element in a float register and moves it to the argument's (`lwc1 $f0; ...; mfc1 $a2, $f0; jal f`), so the array holds as many f32 as the block has words, the element is an f32 local read before the call, and the callee's prototype takes an f32: array, local and prototype in one child, since the array's size and the local decide the frame together. Case: an N64 stage setup (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 593 -> 138; a dozen matched functions of the same game are written this way. Every copied table's element argument in the function is taken, not only the first's.",
   "families": [
     "block_copied_table_float_element_argument"
   ],
@@ -27,7 +27,7 @@
       "replace": "{ws}__element_{arr} = {arr}[{i}];\n{ws}{fn}({pre}__element_{arr});"
     },
     {
-      "match": "^(?P<ws>[ \\t]*)[su]32 (?P<arr>@SAME:arr@)\\[\\w+\\];(?=[\\s\\S]*?\\*\\(__repair_block(?P<n>\\d+) \\*\\) &(?P=arr)\\[0\\] = )",
+      "match": "^(?P<ws>[ \\t]*)[su]32 (?P<arr>@IDENT@)\\[\\w+\\];(?=[\\s\\S]*?\\*\\(__repair_block(?P<n>\\d+) \\*\\) &(?P=arr)\\[0\\] = )(?=[\\s\\S]*?,[ \\t]*\\(&(?P=arr)\\[0\\]\\)\\[@IDENT@\\]\\);)",
       "replace": "{ws}f32 __element_{arr};\n{ws}f32 {arr}[{n}];"
     },
     {

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_colour_constants_written_out",
+  "description": "Colour constants m2c shares between stores, `t = (s32) (1.0f * 255.0f); .. = (s16) t; .. = (s16) t;`, written out at each store, so the inline setters of the next rule can be recognised. Case: a 251-instruction N64 event handler of a C++ game (mipspro-7.2.1-ido5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0.",
+  "families": [
+    "m2c_shared_colour_constants_written_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>\\(s32\\) \\([01]\\.\\d*f \\* 255\\.0f\\));[ \\t]*\\n(?=[\\s\\S]*\\(s16\\) (?P=t);)(?![\\s\\S]*\\b(?P=t) = )",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_colour_constants_written_out"
+  }
+}

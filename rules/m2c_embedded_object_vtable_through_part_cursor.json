@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_embedded_object_vtable_through_part_cursor",
+  "description": "A virtual call on an element embedded in a record, where m2c reads the table through the record's cursor (`t = M2C_FIELD(rec, .., 0x768); ..(t->delta + rec + 0x5C8, ..)`) though another cursor already points at the element: both go through the element, `M2C_FIELD(elem, .., 0x1A0)`, so the next step can write a virtual call. Case: an N64 enemy group set-up of a C++ game (ido-5.3-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps from m2c's draft to 0: 3202 -> 4007, then the indexed loop 1729.",
+  "families": [
+    "m2c_embedded_object_vtable_through_part_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 55,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<cast>\\(void \\*\\) )?M2C_FIELD\\((?P<b>@IDENT@), M2C_UNK \\*\\*, (?P<k>0x[0-9A-F]+)\\);\\n(?P<i2>[ \\t]*)M2C_FIELD\\((?P=t), (?P<ty>[\\w ]+\\(\\*\\*\\)\\([^()\\n]*\\)), (?P<m1>0x[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, (?P<m0>0x[0-9A-F]+)\\) \\+ (?P=b) \\+ (?P<off>0x[0-9A-F]+)(?P<end>[,)])",
+      "nearest": "^[ \\t]*(?P<c>\\w+) = {b} \\+ {off};",
+      "where": [
+        {
+          "number_holds": "k > off"
+        }
+      ],
+      "replace": "{ind}{t} = {cast}M2C_FIELD({c}, M2C_UNK **, 0x{=k - off:X});\n{i2}M2C_FIELD({t}, {ty}, {m1})(M2C_FIELD({t}, s16 *, {m0}) + {c}{end}"
+    }
+  ],
+  "children": {
+    "all": "m2c_embedded_object_vtable_through_part_cursor"
+  }
+}
