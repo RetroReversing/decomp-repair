@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_literal_product_arguments_frame_locals",
-  "description": "Two neighbouring call arguments that are products of literals, `f(.., 1.0f * 0.125f, 9.0f * 0.125f, ..)`, where the target multiplies at run time (two `mul.s` by one register): IDO folds literals, so the first factors were locals. They are declared and set before the call or the two calls ahead of it. Set directly before the using call the case scored worse, so the rule puts them as far up the run of calls as it reaches. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 8997 -> 8967 alone; it takes effect with ido_scaled_frame_float_pair_array.",
+  "description": "Two neighbouring call arguments that are products of literals, `f(.., 1.0f * 0.125f, 9.0f * 0.125f, ..)`, where the target multiplies at run time (two `mul.s` by one register): IDO folds literals, so the first factors were locals. They are declared and set before the call or the two calls ahead of it. Set directly before the using call the case scored worse, so the rule puts them as far up the run of calls as it reaches. Case: an N64 airspeed gauge (ido-7.1 -O2 -mips2 -G 0 -non_shared), 8997 -> 8967 alone; it takes effect with ido_scaled_frame_float_pair_array. Another site takes one product beside a zero, `f(.., 8.0f * 0.125f, 0.0f, ..)`: m2c or the front end has already folded the second product. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 6037 -> 4299.",
   "families": [
     "ido_literal_product_arguments_frame_locals"
   ],
@@ -19,6 +19,16 @@
   "sites": [
     {
       "match": "^(?P<l>[ \\t]*)(?P<q>@IDENT@\\([^;{}\\n]*\\);\\n(?:[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)??(?:[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)??)[ \\t]*(?P<p>@IDENT@\\((?:[^;{}\\n]*, )?)(?P<a>\\d+\\.\\d+f) \\* (?P<k>\\d+\\.\\d+f), (?P<b>\\d+\\.\\d+f) \\* (?P=k)(?P<r>[,)][^;{}\\n]*;)",
+      "declare": "f32 __scale_a, __scale_b;",
+      "replace": "{l}__scale_a = {a};\n{l}__scale_b = {b};\n{l}{q}{l}{p}__scale_a * {k}, __scale_b * {k}{r}",
+      "where": [
+        {
+          "asm_matches": "^mul\\.s \\$\\w+, \\$\\w+, (?P<m>\\$\\w+)\\n(?:(?!\\njal)[\\s\\S])*?\\nmul\\.s \\$\\w+, \\$\\w+, (?P=m)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<q>@IDENT@\\([^;{}\\n]*\\);\\n(?:[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)??(?:[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)??)[ \\t]*(?P<p>@IDENT@\\((?:[^;{}\\n]*, )?)(?P<a>\\d+\\.\\d+f) \\* (?P<k>\\d+\\.\\d+f), (?P<b>0\\.0f)(?P<r>[,)][^;{}\\n]*;)",
       "declare": "f32 __scale_a, __scale_b;",
       "replace": "{l}__scale_a = {a};\n{l}__scale_b = {b};\n{l}{q}{l}{p}__scale_a * {k}, __scale_b * {k}{r}",
       "where": [

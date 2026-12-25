@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_defaulted_parameter_in_place",
-  "description": "m2c's copy of a parameter that gets a default (`var_a2 = arg2; if (var_a2 <= 0) { var_a2 = 0x130; } ... arg2 = var_a2; ... x >= arg2`), written as the source had it: the default assigned to the parameter itself, `if (arg2 <= 0) { arg2 = 0x130; }`, and that parameter read later. The target sets the argument register and stores it once in its home (`addiu $a2, $zero, 0x130; ... sw $a2, 0x48($sp)`); m2c names the register's value and the home apart. When m2c or the app drops the write back, the later read misses the default, so this also puts the program right. The search's address fence on the parameter (`int *__repair_home2 = &arg2; ... (*__repair_home2)`) goes in the same child: on IDO it homes the parameter at entry. One later read, inside a test. Case: a 146-instruction N64 text drawer (ido-5.3 -O2 -mips2), 570 -> 0; on the way from the draft 710 -> 140. The last site takes a pointer parameter whose default is a local's address (`var_a3 = arg3; if (var_a3 == NULL) { var_a3 = &sp84; } arg3 = var_a3;`, an optional result), where the target forms the address in the argument register (`addiu $a3, $fp, 0x84`).",
+  "description": "m2c's copy of a parameter that gets a default (`var_a2 = arg2; if (var_a2 <= 0) { var_a2 = 0x130; } ... arg2 = var_a2; ... x >= arg2`), written as the source had it: the default assigned to the parameter itself, `if (arg2 <= 0) { arg2 = 0x130; }`, and that parameter read later. The target sets the argument register and stores it once in its home (`addiu $a2, $zero, 0x130; ... sw $a2, 0x48($sp)`); m2c names the register's value and the home apart. When m2c or the app drops the write back, the later read misses the default, so this also puts the program right. The search's address fence on the parameter (`int *__repair_home2 = &arg2; ... (*__repair_home2)`) goes in the same child: on IDO it homes the parameter at entry. One later read, inside a test. Case: a 146-instruction N64 text drawer (ido-5.3 -O2 -mips2), 570 -> 0; on the way from the draft 710 -> 140. The last site takes a pointer parameter whose default is a local's address (`var_a3 = arg3; if (var_a3 == NULL) { var_a3 = &sp84; } arg3 = var_a3;`, an optional result), where the target forms the address in the argument register (`addiu $a3, $fp, 0x84`). Another site takes a float parameter stepped behind a test, `var_fa0 = arg1; .. { var_fa0 += K; } arg1 = var_fa0;`, as `arg1 += K;`, where the target steps the argument register and stores it in its home. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 9004 -> 7253.",
   "families": [
     "m2c_defaulted_parameter_in_place"
   ],
@@ -60,6 +60,36 @@
         "v"
       ],
       "replace": "{lead}if ({p} == {z}) {\n{lead}    {p} = &{l};\n{lead}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>var_f\\w+) = (?P<p>arg\\d+);\\n(?P<a>(?:(?!\\b(?:(?P=v)|(?P=p))\\b)[\\s\\S])*?^[ \\t]*)(?P=v) (?P<op>[-+*/])= (?P<b>(?:(?!\\b(?:(?P=v)|(?P=p))\\b)[\\s\\S])*?)^[ \\t]*(?P=p) = (?P=v);\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^(?:add|sub|mul|div)\\.s (?P<r>\\$f[as]\\d), (?P=r), \\$\\w+$"
+        },
+        {
+          "asm_matches": "^swc1 \\$f[as]\\d, 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{a}{p} {op}= {b}"
     }
   ],
   "children": {

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_constant_led_sum_two_statements",
-  "description": "A field set to a constant plus a product, `F = (f32) (20.0f + (E * 200.0f));`, written `F = 20.0f; F += E * 200.0f;`. IDO's C front end puts the product first in the sum however the operands are written (`add.s $ft5, $ft3, $ft4`); a compound assignment keeps its left side first, and uopt drops the first store and folds the constant into the sum, `add.s $ft5, $ft4, $ft3` as the target has it. Only the operand order of one row changes, but every $ftN after it follows. The field is not read by E. The C++ front end keeps the written order by itself. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2): 235 -> 220 in its chain of library steps from m2c's draft.",
+  "description": "A field set to a constant plus a product, `F = (f32) (20.0f + (E * 200.0f));`, written `F = 20.0f; F += E * 200.0f;`. IDO's C front end puts the product first in the sum however the operands are written (`add.s $ft5, $ft3, $ft4`); a compound assignment keeps its left side first, and uopt drops the first store and folds the constant into the sum, `add.s $ft5, $ft4, $ft3` as the target has it. Only the operand order of one row changes, but every $ftN after it follows. The field is not read by E. The C++ front end keeps the written order by itself. Case: a 270-instruction N64 smoke-line update (IDO 7.1 -O2 -mips2): 235 -> 220 in its chain of library steps from m2c's draft. A second site takes a float local set to a sum of two literals the target adds at run time, `v = 195.0f + 5.0f;`, which the C front end folds: `v = 195.0f; v += 5.0f;`. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 6338 -> 6037.",
   "families": [
     "ido_constant_led_sum_two_statements"
   ],
@@ -31,6 +31,21 @@
         }
       ],
       "replace": "{lead}{F} = {K};\n{lead}{F} += {E};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<K>\\d+\\.\\d*f) \\+ (?P<E>\\d+\\.\\d*f);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$at, (?P<c>\\$f\\w+)\\n(?:[^\\n]+\\n)??mtc1 \\$at, (?P<e>\\$f\\w+)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??add\\.s \\$f\\w+, (?P=c), (?P=e)$"
+        }
+      ],
+      "replace": "{lead}{v} = {K};\n{lead}{v} += {E};"
     }
   ],
   "children": {

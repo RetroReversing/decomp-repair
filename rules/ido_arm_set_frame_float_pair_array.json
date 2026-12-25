@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_arm_set_frame_float_pair_array",
+  "description": "Two float scalars side by side in the frame, set to literals in every arm of a test and converted side by side in a later call, `if (c) { sp64 = 154.0f; sp60 = 194.0f; } else { .. } .. f(.., (s32) sp64, (s32) sp60, ..)`, written as the array of two they were, `sp60[1]`, `sp60[0]`. IDO -O2 keeps an array's elements in the frame. As scalars they compete with the arms' other floats for the one saved float register, and the wrong value gets it. ido_scaled_frame_float_pair_array takes a pair that is multiplied by a literal where it is read. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 2277 -> 201.",
+  "families": [
+    "ido_arm_set_frame_float_pair_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 (?P<hi>sp(?P<hx>[0-9A-F]+));\\n[ \\t]*f32 (?P<lo>sp(?P<lx>[0-9A-F]+));\\n(?=[\\s\\S]*?^[ \\t]*(?P=hi) = \\d+\\.\\d+f;\\n[ \\t]*(?P=lo) = \\d+\\.\\d+f;\\n[\\s\\S]*?^[ \\t]*(?P=hi) = \\d+\\.\\d+f;\\n[ \\t]*(?P=lo) = \\d+\\.\\d+f;\\n[\\s\\S]*?\\(s32\\) (?P=hi), \\(s32\\) (?P=lo)[,)])(?![\\s\\S]*?&(?:(?P=hi)|(?P=lo))\\b)",
+      "where": [
+        {
+          "number_holds": "hex(hx) - hex(lx) == 4"
+        },
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{hx}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{hx}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{lx}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}f32 {lo}[2];\n",
+      "required": true
+    },
+    {
+      "match": "\\b(?P<x>@SAME:hi@)\\b",
+      "replace": "{same:lo}[1]"
+    },
+    {
+      "match": "\\b(?P<x>@SAME:lo@)\\b(?!\\[)",
+      "replace": "{same:lo}[0]"
+    }
+  ],
+  "children": {
+    "all": "ido_arm_set_frame_float_pair_array"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "ido_tested_member_owner_local",
+  "description": "A test of a member behind a pointer member, `if (M2C_FIELD(M2C_FIELD(p, T **, 0), s32 *, 0x7168) == 4) {`, whose pointer the target loads into $v0 or $v1 (`lw $v0, 0x0($a0); .. lw $t8, 0x7168($v0)`): the pointer was a local. IDO -O2 gives an unnamed one a $tN, and every $tN after it is one out. Case: an N64 HUD gauge with a scrolling number scale (ido-7.1 -O2 -mips2 -G 0 -non_shared), 201 -> 51.",
+  "families": [
+    "ido_tested_member_owner_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 83,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(M2C_FIELD\\(M2C_FIELD\\((?P<p>@IDENT@), [^(),;{}\\n]*\\*\\*, (?:0x)?(?P<a>[0-9A-F]+)\\), (?P<t>\\w+ \\*), (?P<b>0x[0-9A-F]+)\\)(?P<r>[^;{}\\n]*\\) \\{)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<v>\\$v[01]), 0x{a}\\(\\$\\w+\\)\\n(?:[^\\n]+\\n)??(?:[^\\n]+\\n)??lw \\$t\\d, {b}\\((?P=v)\\)$"
+        }
+      ],
+      "declare": "s8 *__owner;",
+      "replace": "{l}__owner = M2C_FIELD({p}, s8 **, 0x{a});\n{l}if (M2C_FIELD(__owner, {t}, {b}){r}"
+    }
+  ],
+  "children": {
+    "all": "ido_tested_member_owner_local"
+  }
+}
