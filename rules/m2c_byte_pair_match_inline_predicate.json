@@ -26,6 +26,11 @@
       "replace": "{lead}{v} = isSameBytePair({p}, {q} + {k});"
     },
     {
+      "match": "^(?P<lead>[ \\t]*)if \\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\) == M2C_FIELD\\((?P<q>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\) == M2C_FIELD\\(\\((?P=q) \\+ (?P=k)\\),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "nearest": "^[ \\t]*{v} = 0;",
+      "replace": "{lead}{v} = isSameBytePair({p}, {q} + {k});"
+    },
+    {
       "match": "^[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\);\\n(?P<mid>[^{}\\n]*\\n)(?P<lead>[ \\t]*)if \\((?P=t) == 0\\)",
       "replace": "{mid}{lead}if (M2C_FIELD({p}, u8 *, 0) == 0)"
     }
