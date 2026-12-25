@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "loop_body_element_pointer_local",
+  "description": "A loop body that takes the address of an array's element by a counter, `f(&A[i]); if (g(&B[i])) { h(&B[i]); }`, given a pointer to that element declared at the head of the body, `Rec *__el_A = &A[i];`, and every `&A[i]` of the body read through it. loop.c lists the strength-reduced givs in reverse order of discovery, so the order of the address computations in the body sets the order of the hoisted address setups and increments, and with them the saved registers; a pointer taken at the head moves an array's address ahead of what the body computes before its first use. Only where a statement stands before the first use (a pointer directly before its only use changes nothing), and the pointer is declared after the ones a previous run added. This rule takes the first array a loop's body addresses so, one child for every loop and one for each loop alone; loop_body_second_element_pointer_local takes the second. Case: two `while (1)` loops of ten sprites in an 887-instruction N64 lane drawing function (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 2145 -> 2000 with the later loop's pointer, 2000 with the earlier loop's first array too, and 0 with that loop's second array (loop_body_second_element_pointer_local); every loop of the function at once is worse (2360).",
+  "families": [
+    "loop_body_element_pointer_local",
+    "loop_body_element_pointer_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 165,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>(?:for|while)[ \\t]*\\([^{}\\n]*\\))[ \\t]*\\{(?P<decls>[^{}]*?)(?=\\n(?![ \\t]*@IDENT@ \\*__el_))(?=(?:(?!\\n(?P=lead)\\})[^;])*;(?:(?!\\n(?P=lead)\\})[\\s\\S])*?(?<!= )&(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\])(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "&{t}\\[{i}\\](?![\\[.]|->)",
+          "replace": "__el_{t}"
+        }
+      ],
+      "replace": "{lead}{loop} {{decls}\n{lead}    {type_of:elem} *__el_{t} = &{t}[{i}];{body}}"
+    }
+  ],
+  "children": {
+    "all": "loop_body_element_pointer_local",
+    "each": {
+      "family": "loop_body_element_pointer_local_one",
+      "when_sites_over": 1,
+      "max": 16
+    }
+  }
+}
