@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_packed_word_global_read_back",
+  "description": "m2c's temporary for a word packed from a shifted field and a counter, stored to a global and again into an array element, `t = (F << 0xC) | k; G = t; if (..) { A[N] = t;`: written on the global, `G = (F << 0xC) | k; .. A[N] = G;`. IDO -O2 keeps the stored value in its register, and the temporary takes a frame word. global_step_temp_read_back is a global stepped from itself. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 4998 -> 4975.",
+  "families": [
+    "m2c_packed_word_global_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>\\([^;{}\\n]+ << [^;{}\\n]+\\) \\| @IDENT@);\\n[ \\t]*(?P<g>g\\w+|D_\\w+) = (?P=t);\\n(?P<m>[ \\t]*if \\([^;{}\\n]+\\) \\{\\n[ \\t]*[A-Za-z_]\\w*\\[[A-Za-z_]\\w*\\] = )(?P=t);\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{g} = {e};\n{m}{g};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_packed_word_global_read_back"
+  }
+}

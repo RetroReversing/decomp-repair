@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_origin_field_quotient_pair_inline",
+  "description": "m2c's temporaries for a record's origin fields, each read by two converted quotients of a range's ends, `t = M2C_FIELD(p, f32 *, 0); lo = (s32) ((a - t) / w); hi = (s32) ((b - t) / w);`: the field written in both. IDO -O2 shares the load itself, and each temporary has a frame word of its own. Every such pair in one child. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 5665 -> 4998.",
+  "families": [
+    "m2c_origin_field_quotient_pair_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_f\\w+) = (?P<m>M2C_FIELD\\([^;{}()\\n]+\\));\\n(?P<a>[ \\t]*@IDENT@ = \\(s32\\) \\(\\(@IDENT@ - )(?P=t)(?P<b>\\) / @IDENT@\\);\\n[ \\t]*@IDENT@ = \\(s32\\) \\(\\(@IDENT@ - )(?P=t)(?P<c>\\) / @IDENT@\\);\\n)",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{a}{m}{b}{m}{c}"
+    }
+  ],
+  "children": {
+    "all": "m2c_origin_field_quotient_pair_inline"
+  }
+}

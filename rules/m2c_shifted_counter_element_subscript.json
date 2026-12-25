@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_shifted_counter_element_subscript",
+  "description": "m2c's element of a table of records whose size is a power of two, `p = M2C_FIELD(q, s32 *, K) + (i << 5);`: a subscript of a row that many bytes long, `p = &((u8 (*)[0x20]) M2C_FIELD(q, u8 **, K))[i];`. The byte sum makes IDO -O2 keep the scaled counter as a second induction variable in a saved register; ido_byte_pointer_stride_row_address does the same for a product on a byte pointer. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 7456 -> 5685.",
+  "families": [
+    "m2c_shifted_counter_element_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@|M2C_FIELD@PARENS@), s32 \\*, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ \\((?P<v>@IDENT@) << 3\\);\\n",
+      "replace": "{i}{p} = &((u8 (*)[0x8]) M2C_FIELD({q}, u8 **, {k}))[{v}];\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@|M2C_FIELD@PARENS@), s32 \\*, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ \\((?P<v>@IDENT@) << 4\\);\\n",
+      "replace": "{i}{p} = &((u8 (*)[0x10]) M2C_FIELD({q}, u8 **, {k}))[{v}];\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@|M2C_FIELD@PARENS@), s32 \\*, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ \\((?P<v>@IDENT@) << 5\\);\\n",
+      "replace": "{i}{p} = &((u8 (*)[0x20]) M2C_FIELD({q}, u8 **, {k}))[{v}];\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@|M2C_FIELD@PARENS@), s32 \\*, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ \\((?P<v>@IDENT@) << 6\\);\\n",
+      "replace": "{i}{p} = &((u8 (*)[0x40]) M2C_FIELD({q}, u8 **, {k}))[{v}];\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@|M2C_FIELD@PARENS@), s32 \\*, (?P<k>(?:0x)?[0-9A-F]+)\\) \\+ \\((?P<v>@IDENT@) << 7\\);\\n",
+      "replace": "{i}{p} = &((u8 (*)[0x80]) M2C_FIELD({q}, u8 **, {k}))[{v}];\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_shifted_counter_element_subscript"
+  }
+}

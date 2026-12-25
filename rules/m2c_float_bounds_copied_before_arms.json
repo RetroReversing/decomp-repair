@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_float_bounds_copied_before_arms",
+  "description": "m2c's draft of two float minimum/maximum pairs of parameters, the first pair's start copied above an unrelated `if` whose other arm it is not read in: `lo = a; if (F) { .. } else { hi = lo; hi2 = b; lo2 = b; if (c < lo) { lo = c; } else { hi = c; } ..`. Written as the chained starts of both, `lo = hi = a; lo2 = hi2 = b; if (c < a) { lo = c; } else { hi = c; } ..`. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 13097 -> 13061.",
+  "families": [
+    "m2c_float_bounds_copied_before_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@) = (?P<a>arg\\d+);\\n(?=[ \\t]*if [^\\n]*\\{\\n(?:(?!\\b(?P=l)\\b)[^{}])*\\} else \\{\\n[ \\t]*@IDENT@ = (?P=l);)",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>@IDENT@) = @SAME:l@;\\n[ \\t]*(?P<h2>@IDENT@) = (?P<b>arg\\d+);\\n[ \\t]*(?P<l2>@IDENT@) = (?P=b);\\n[ \\t]*if \\((?P<c>arg\\d+) < @SAME:l@\\) \\{",
+      "replace": "{i}{same:l} = {h} = {same:a};\n{i}{l2} = {h2} = {b};\n{i}if ({c} < {same:a}) {",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_float_bounds_copied_before_arms"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_lost_parameter_copy_compared_with_itself",
+  "description": "m2c drops a float parameter's copy that the target keeps in a saved register across a call taking the parameter's address (`f(&arg1, ..)` clips it in place): the later test and difference then read the parameter against itself, `if ((arg1 != arg1) && ..) { .. (arg1 - arg1) ..`. The copy is put back, `__orig_arg1 = arg1;` before the difference the target makes from the same register, and one side of both reads it. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 14565 -> 13782.",
+  "families": [
+    "m2c_lost_parameter_copy_compared_with_itself"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<q>@IDENT@) - (?P<p>arg\\d+);\\n(?=[\\s\\S]*?&(?P=p)\\b[\\s\\S]*?\\((?P=p) != (?P=p)\\)[\\s\\S]*?\\((?P=p) - (?P=p)\\))",
+      "declare": "f32 __orig_{p};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{i}__orig_{p} = {p};\n{i}{v} = {q} - {p};\n",
+      "required": true
+    },
+    {
+      "match": "\\(@SAME:p@ != @SAME:p@\\)",
+      "replace": "(__orig_{same:p} != {same:p})",
+      "required": true
+    },
+    {
+      "match": "\\(@SAME:p@ - @SAME:p@\\)",
+      "replace": "({same:p} - __orig_{same:p})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_lost_parameter_copy_compared_with_itself"
+  }
+}

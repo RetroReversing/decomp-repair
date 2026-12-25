@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_record_pointer_frame_copy_one_name",
+  "description": "m2c's two names for one record pointer: loaded and tested in a register, `temp_v0 = E; if (temp_v0 == 0) {..}`, and copied once to the frame slot later code reads it from, `sp164 = temp_v0;`. It is one local whose home is that slot: every mention takes the slot's name, which says where it is declared, and the copy goes. spill_copy_slot_promote keeps the register's name. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 5685 -> 5665.",
+  "families": [
+    "m2c_record_pointer_frame_copy_one_name"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>sp(?P<k>[0-9A-F]+)) = (?P<v>temp_\\w+);\\n",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "v"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:v@ = ",
+      "replace": "{i}{same:s} = ",
+      "required": true
+    },
+    {
+      "match": "(?<![\\w.])(?<!\\*)(?<!\\* )@SAME:v@\\b(?! = |;)",
+      "replace": "{same:s}"
+    }
+  ],
+  "children": {
+    "all": "m2c_record_pointer_frame_copy_one_name"
+  }
+}

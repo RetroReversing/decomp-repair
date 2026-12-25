@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_quotient_start_end_chain",
+  "description": "The arm of m2c's draft where a range is one cell: a converted quotient put in a local and copied to a second (`a = (s32) (..); b = a;`), then another held in a temporary for two stores (`t = (s32) (..); d = t; c = t;`). Written as the chains the source had, `a = b = (s32) (..); c = d = (s32) (..);`: IDO's chain numbers one more temporary. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 13061 -> 12953.",
+  "families": [
+    "m2c_quotient_start_end_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<e>\\(s32\\) \\([^;{}\\n]+ / [^;{}\\n]+\\));\\n[ \\t]*(?P<b>@IDENT@) = (?P=a);\\n[ \\t]*(?P<t>temp_\\w+) = (?P<f>\\(s32\\) \\([^;{}\\n]+ / [^;{}\\n]+\\));\\n[ \\t]*(?P<d>@IDENT@) = (?P=t);\\n[ \\t]*(?P<c>@IDENT@) = (?P=t);\\n",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}{a} = {b} = {e};\n{i}{c} = {d} = {f};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_quotient_start_end_chain"
+  }
+}

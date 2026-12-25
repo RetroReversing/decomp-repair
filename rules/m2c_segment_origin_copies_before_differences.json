@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_segment_origin_copies_before_differences",
+  "description": "A segment's original ends kept and its differences taken before a call clips the parameters in place, in the order as1 scheduled them (`dz = arg6 - arg3; y0 = arg2; x1 = arg4; dy = arg5 - arg2; ..`): written as the four copies in parameter order and then dx, dy, dz. The order decides which `$fN` each parameter is loaded in. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 7690 -> 7477.",
+  "families": [
+    "m2c_segment_origin_copies_before_differences"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?=[^{}(]*?\\b(?P<c0>@IDENT@) = @PARAM1@;\\n)(?=[^{}(]*?\\b(?P<c1>@IDENT@) = @PARAM2@;\\n)(?=[^{}(]*?\\b(?P<c2>@IDENT@) = @PARAM4@;\\n)(?=[^{}(]*?\\b(?P<c3>@IDENT@) = @PARAM5@;\\n)(?=[^{}(]*?\\b(?P<e0>@IDENT@) = @PARAM4@ - @PARAM1@;\\n)(?=[^{}(]*?\\b(?P<e1>@IDENT@) = @PARAM5@ - @PARAM2@;\\n)(?=[^{}(]*?\\b(?P<e2>@IDENT@) = @PARAM6@ - @PARAM3@;\\n)@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n(?P<z>(?:[ \\t]*@IDENT@ = [A-Za-z]\\w*;\\n)?(?:[ \\t]*@IDENT@ = [A-Za-z]\\w*;\\n)?)[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n",
+      "replace": "{z}{i}{c0} = @PARAM1@;\n{i}{c1} = @PARAM2@;\n{i}{c2} = @PARAM4@;\n{i}{c3} = @PARAM5@;\n{i}{e0} = @PARAM4@ - @PARAM1@;\n{i}{e1} = @PARAM5@ - @PARAM2@;\n{i}{e2} = @PARAM6@ - @PARAM3@;\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?=[^{}(]*?\\b(?P<c0>@IDENT@) = @PARAM0@;\\n)(?=[^{}(]*?\\b(?P<c1>@IDENT@) = @PARAM1@;\\n)(?=[^{}(]*?\\b(?P<c2>@IDENT@) = @PARAM3@;\\n)(?=[^{}(]*?\\b(?P<c3>@IDENT@) = @PARAM4@;\\n)(?=[^{}(]*?\\b(?P<e0>@IDENT@) = @PARAM3@ - @PARAM0@;\\n)(?=[^{}(]*?\\b(?P<e1>@IDENT@) = @PARAM4@ - @PARAM1@;\\n)(?=[^{}(]*?\\b(?P<e2>@IDENT@) = @PARAM5@ - @PARAM2@;\\n)@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n(?P<z>(?:[ \\t]*@IDENT@ = [A-Za-z]\\w*;\\n)?(?:[ \\t]*@IDENT@ = [A-Za-z]\\w*;\\n)?)[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n[ \\t]*@IDENT@ = (?:arg\\d|arg\\d - arg\\d);\\n",
+      "replace": "{z}{i}{c0} = @PARAM0@;\n{i}{c1} = @PARAM1@;\n{i}{c2} = @PARAM3@;\n{i}{c3} = @PARAM4@;\n{i}{e0} = @PARAM3@ - @PARAM0@;\n{i}{e1} = @PARAM4@ - @PARAM1@;\n{i}{e2} = @PARAM5@ - @PARAM2@;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_segment_origin_copies_before_differences"
+  }
+}

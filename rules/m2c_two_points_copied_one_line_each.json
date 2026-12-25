@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_two_points_copied_one_line_each",
+  "description": "A run of six copies of consecutive float parameters into addressed frame scalars, the ends of a segment (`spE4 = arg3; spF0 = arg4; spF4 = arg1; ..`), in the order as1 scheduled them: written as the source had them, `a.x, a.y, a.z` on one source line and `b.x, b.y, b.z` on the next. as1 numbers the loads and orders the stores by line, so one copy a line gives other registers. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 7726 -> 7690, and 40 -> 0 at the end.",
+  "families": [
+    "m2c_two_points_copied_one_line_each"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?=[^{}(]*?\\b(?P<d0>sp\\w+) = @PARAM1@;\\n)(?=[^{}(]*?\\b(?P<d1>sp\\w+) = @PARAM2@;\\n)(?=[^{}(]*?\\b(?P<d2>sp\\w+) = @PARAM3@;\\n)(?=[^{}(]*?\\b(?P<d3>sp\\w+) = @PARAM4@;\\n)(?=[^{}(]*?\\b(?P<d4>sp\\w+) = @PARAM5@;\\n)(?=[^{}(]*?\\b(?P<d5>sp\\w+) = @PARAM6@;\\n)(?P<z>)(?P<r>sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n)",
+      "replace": "{i}{d0} = @PARAM1@; {d1} = @PARAM2@; {d2} = @PARAM3@;\n{i}{d3} = @PARAM4@; {d4} = @PARAM5@; {d5} = @PARAM6@;\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?=[^{}(]*?\\b(?P<d0>sp\\w+) = @PARAM0@;\\n)(?=[^{}(]*?\\b(?P<d1>sp\\w+) = @PARAM1@;\\n)(?=[^{}(]*?\\b(?P<d2>sp\\w+) = @PARAM2@;\\n)(?=[^{}(]*?\\b(?P<d3>sp\\w+) = @PARAM3@;\\n)(?=[^{}(]*?\\b(?P<d4>sp\\w+) = @PARAM4@;\\n)(?=[^{}(]*?\\b(?P<d5>sp\\w+) = @PARAM5@;\\n)(?P<z>)(?P<r>sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n[ \\t]*sp\\w+ = arg\\d;\\n)",
+      "replace": "{i}{d0} = @PARAM0@; {d1} = @PARAM1@; {d2} = @PARAM2@;\n{i}{d3} = @PARAM3@; {d4} = @PARAM4@; {d5} = @PARAM5@;\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_points_copied_one_line_each"
+  }
+}

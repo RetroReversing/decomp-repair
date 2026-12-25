@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_call_result_u8_return",
+  "description": "Results of a callee m2c declares `s32` cut to a byte, `t = f(..) & 0xFF;`: the callee returns `u8` and the local is one, `u8 f(..); u8 t; t = f(..);`. The mask on a word leaves the kept result in another temporary. Every such call of the callee in one child with its prototype. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 12953 -> 12953, and 220 -> 0 at the end.",
+  "families": [
+    "m2c_masked_call_result_u8_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@) = (?P<c>(?P<f>@IDENT@)@PARENS@) & 0xFF;",
+      "replace": "{t} = {c};",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:extern )?)s32 (?=@SAME:f@\\([^;{}]*\\);)",
+      "replace": "{h}u8 ",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s32 (?P<t>temp_\\w+);(?=[\\s\\S]*?\\b(?P=t) = @SAME:f@@PARENS@ & 0xFF;)",
+      "replace": "{i}u8 {t};"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_call_result_u8_return"
+  }
+}
