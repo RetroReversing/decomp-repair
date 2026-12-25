@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_word_copy_as_halfword",
+  "description": "A halfword copied through sums of words, which m2c writes as a word copy, `*(s32 *)(a + ..) = *(s32 *)(s32 *)(b + ..);`, written with the width the target has: `*(u16 *)(a + ..) = *(u16 *)(b + ..);`. A table entry inside the address whose index is scaled by two, `*(s32 *)(t + (i * 2))`, is a halfword as well. Taken only where the target loads a halfword and stores that register as one straight after. Case: a 146-instruction tile-map copy of a GBA game from m2c's draft, agbcc -mthumb-interwork -O2: 7195 -> 6520.",
+  "families": [
+    "thumb_word_copy_as_halfword"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<d>\\([^;=\\n]*\\))[ \\t]*=[ \\t]*\\*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<s>\\([^;=\\n]*?\\()\\*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<x>\\([^;=\\n]*?\\*[ \\t]*2[ \\t]*\\)*\\)[^;=\\n]*\\))[ \\t]*;",
+      "replace": "{lead}*(u16 *){d} = *(u16 *){s}*(u16 *){x};",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<r>r\\d), \\[[^\\n]*\\]\\nstrh (?P=r), \\["
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<d>\\([^;=\\n]*\\))[ \\t]*=[ \\t]*\\*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*)?(?P<s>\\([^;=\\n]*\\))[ \\t]*;",
+      "replace": "{lead}*(u16 *){d} = *(u16 *){s};",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<r>r\\d), \\[[^\\n]*\\]\\nstrh (?P=r), \\["
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_word_copy_as_halfword",
+    "each": {
+      "family": "thumb_word_copy_as_halfword",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
