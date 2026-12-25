@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_resolve_tail_reset_as_dead_call",
+  "description": "A handle resolve that ends `p = (T *)((u32)p + base); } if ((u16)(u32)p >> 16) p = 0;` (in the body or in the file's resolve macro) where a `beq` that should land on a lone `b` is threaded past it: the never-true reset written as a never-true call of a function type that does not return (`if ((u16)base & 0x10000) ((repair_dead_end *)0)();`). combine leaves notes after the join label, so jump2 does not retarget the branch. A resolve macro that has no reset there gets the call appended before its `} while (0)`. Both tests are never true. A GBA object update (old_agbcc -mthumb-interwork -O2): 50 -> 0.",
+  "families": [
+    "thumb_resolve_tail_reset_as_dead_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_dead_end\\b\\s*;",
+    "text": "typedef u32 repair_dead_call(void);\ntypedef const volatile repair_dead_call repair_dead_end;\n"
+  },
+  "sites": [
+    {
+      "match": "(?P<head>=[ \\t]*\\([^;()]*\\)[ \\t]*\\(\\(u32\\)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)\\)[ \\t]*;[ \\t]*\\\\?[ \\t]*\\n[ \\t]*\\}[ \\t]*\\\\?[ \\t]*\\n[ \\t]*)if[ \\t]*\\(\\(u16\\)\\(u32\\)(?P=p)[ \\t]*(?:>>[ \\t]*16|&[ \\t]*0x10000)\\)[ \\t]*(?P=p)[ \\t]*=[ \\t]*0;",
+      "replace": "{head}if ((u16){base} & 0x10000) ((repair_dead_end *)0)();"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>=[ \\t]*\\([^;()]*\\)[ \\t]*\\(\\(u32\\)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)\\)[ \\t]*;[ \\t]*\\\\?[ \\t]*\\n[ \\t]*\\}[ \\t]*\\\\?[ \\t]*\\n[ \\t]*)if[ \\t]*\\(\\(u16\\)\\(u32\\)(?P=p)[ \\t]*(?:>>[ \\t]*16|&[ \\t]*0x10000)\\)[ \\t]*(?P=p)[ \\t]*=[ \\t]*0;",
+      "replace": "{head}if ((u16){base} & 0x10000) ((repair_dead_end *)0)();"
+    },
+    {
+      "match": "(?P<head>\\(\\(u32\\)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)\\)[^\\n]*\\n[ \\t]*\\}[ \\t]*(?P<cont>\\\\?)[ \\t]*\\n)(?=(?:[ \\t]*\\\\?[ \\t]*\\n)?[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\))",
+      "replace": "{head}        if ((u16){base} & 0x10000) ((repair_dead_end *)0)(); {cont}\n"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\(\\(u32\\)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@)\\)[^\\n]*\\n[ \\t]*\\}[ \\t]*(?P<cont>\\\\?)[ \\t]*\\n)(?=(?:[ \\t]*\\\\?[ \\t]*\\n)?[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\))",
+      "replace": "{head}        if ((u16){base} & 0x10000) ((repair_dead_end *)0)(); {cont}\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_resolve_tail_reset_as_dead_call"
+  }
+}
