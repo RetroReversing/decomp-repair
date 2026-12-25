@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "table_read_into_its_dying_index",
+  "description": "`u8 v = T[i * K];` where the word index `i` is not read again: the value is written back into the index, `i = T[i * K];`, and every later read of `v` reads `i`. The source reused the variable, so both share a register. KMC GCC 2.7.2 -O2, an N64 racing game's digit update: 180 -> 0.",
+  "families": [
+    "table_read_into_its_dying_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<t>@IDENT@)\\[(?P<i>@IDENT@)(?P<k>(?: \\* \\w+)?)\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su](?:8|16)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "never_read_after": "i"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{i}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{i} = {t}[{i}{k}];"
+    }
+  ],
+  "children": {
+    "all": "table_read_into_its_dying_index"
+  }
+}

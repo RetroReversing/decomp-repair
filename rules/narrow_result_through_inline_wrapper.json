@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "narrow_result_through_inline_wrapper",
+  "description": "`s32 v = f(p, 1); if (best < v) best = v; v = f(p, 0); ...` with `s16 f(void *, s32);`: the calls go through a static inline wrapper that returns `s16`, and `v` is `s16`. The target sign-extends the result, keeps a copy across the compare and stores the copy. An `s16` local alone is worse. SN GCC 2.8.1 -O2, an N64 bowling game's tally: 870 -> 265.",
+  "families": [
+    "narrow_result_through_inline_wrapper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<v>@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[^;{}]*), (?P<b>[^;{},]*)\\);",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){v} = {f}\\(",
+          "replace": "{v} = {f}__half("
+        }
+      ],
+      "declare_above": "static inline s16 {f}__half(void *p, s32 n) { return {f}(p, n); };",
+      "replace": "{lead}s16 {v} = {f}__half({a}, {b});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)s16 @SAME:f@\\((?P<p>[^(){};,]*), (?P<q>[^(){};,]*)\\);",
+      "present": true,
+      "required": true,
+      "replace": "{ext}s16 {same:f}({p}, {q});"
+    }
+  ],
+  "children": {
+    "all": "narrow_result_through_inline_wrapper"
+  }
+}

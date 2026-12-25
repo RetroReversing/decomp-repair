@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "byte_offset_counter_as_matrix_column",
+  "description": "`for (i = 0; i < 0xC; i += 4)` whose body stores `F32(d, i + j * 0xC + K)`: the counter counts elements (`i < 3; i++`, `i * 4` in every offset) and those stores are members of a record with a 3x3 matrix at K, `->m[j][i]`, which keeps K with the row pointer. KMC GCC 2.7.2 -O2, an N64 racing game's transform product: 1175 -> 0.",
+  "families": [
+    "byte_offset_counter_as_matrix_column",
+    "byte_offset_counter_as_matrix_column_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>0x[0-9A-Fa-f]+|\\d+); (?P=i) \\+= 4\\) \\{(?P<body>@BODY@)\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\bF32\\((?P<d>\\w+), {i} \\+ (?P<j>\\w+) \\* 0xC(?P<off>(?: \\+ \\w+)?)\\) = ",
+          "replace": "((struct { u8 pad[0{off}]; f32 m[3][3]; } *)({d}))->m[{j}][{i}] = "
+        },
+        {
+          "group": "body",
+          "match": "(?P<pre>, ){i}\\b",
+          "replace": "{pre}{i} * 4"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {=n / 4}; {i}++) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "byte_offset_counter_as_matrix_column",
+    "each": {
+      "family": "byte_offset_counter_as_matrix_column_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}

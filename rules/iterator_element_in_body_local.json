@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "iterator_element_in_body_local",
+  "description": "A `for` over an iterator record (`for (it.node = first; ...; it.node = it.node->next)`) whose body reads `it.node` several times holds the element in a local set at the body's top, `node = it.node;`. The target loads the cursor's stack slot once per turn; without the local it is loaded again before a store. SN GCC 2.8.1 -O2, an N64 bowling game's tween step: 723 -> 0.",
+  "families": [
+    "iterator_element_in_body_local",
+    "iterator_element_in_body_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for \\((?P<it>@IDENT@)\\.(?P<m>@IDENT@) = [^{}\\n]*\\) \\{)(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "it",
+            "member": "m",
+            "type": "(?P<elem>\\w+) \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){it}\\.{m}\\b(?! = )",
+          "replace": "{m}__item"
+        }
+      ],
+      "declare": "{type_of:elem} *{m}__item;",
+      "replace": "{lead}{head}\n{lead}    {m}__item = {it}.{m};{body}}"
+    }
+  ],
+  "children": {
+    "all": "iterator_element_in_body_local",
+    "each": {
+      "family": "iterator_element_in_body_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
