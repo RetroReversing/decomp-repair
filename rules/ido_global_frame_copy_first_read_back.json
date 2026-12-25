@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_global_frame_copy_first_read_back",
+  "description": "A global pointer m2c copies to a frame local after a few other statements and then reads again for the next call's arguments (`p->flag = 1; q = p + K; sp74 = G; f(q, G + A, G + B, ..);`), written with the copy first and the arguments made from it, `sp74 = G; p->flag = 1; q = p + K; f(q, sp74 + A, sp74 + B, ..);`. The source had `T *base = G;` in its declarations; IDO -O2 then loads the global above the prologue's register saves, as the target does, and keeps it in `$v0` for the arguments and the store to its home. Taken only where the target loads the global in its first instructions and stores that register to the frame. Case: a 194-instruction N64 stage object set-up (ido-5.3 -O2 -mips2 -G 0), from m2c's draft: 1245 -> 855 alone.",
+  "families": [
+    "ido_global_frame_copy_first_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<pre>(?:[ \\t]*(?:M2C_FIELD\\(@IDENT@, \\w+ \\*, \\w+\\) = [\\w.]+|@IDENT@ = @IDENT@|@IDENT@ = @IDENT@ \\+ \\w+);[ \\t]*\\n)?(?:[ \\t]*(?:M2C_FIELD\\(@IDENT@, \\w+ \\*, \\w+\\) = [\\w.]+|@IDENT@ = @IDENT@|@IDENT@ = @IDENT@ \\+ \\w+);[ \\t]*\\n)?(?:[ \\t]*(?:M2C_FIELD\\(@IDENT@, \\w+ \\*, \\w+\\) = [\\w.]+|@IDENT@ = @IDENT@|@IDENT@ = @IDENT@ \\+ \\w+);[ \\t]*\\n)?(?:[ \\t]*(?:M2C_FIELD\\(@IDENT@, \\w+ \\*, \\w+\\) = [\\w.]+|@IDENT@ = @IDENT@|@IDENT@ = @IDENT@ \\+ \\w+);[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<s>sp\\w+)[ \\t]*=[ \\t]*(?P<g>@IDENT@);[ \\t]*\\n(?P<c>[ \\t]*@IDENT@\\([^;{}\\n]*?)\\b(?P=g) \\+ (?P<x>\\w+), (?P=g) \\+ (?P<y>\\w+)(?P<d>[^;{}\\n]*\\);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "{g}"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x\\w+\\nlui (?P<h>\\$\\w+), %hi\\({g}\\)\\nlw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=h)\\)\\n[^\\0]*?^sw (?P=r), 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{s} = {g};\n{pre}{c}{s} + {x}, {s} + {y}{d}"
+    }
+  ],
+  "children": {
+    "all": "ido_global_frame_copy_first_read_back"
+  }
+}
