@@ -1,0 +1,28 @@
+{
+ "schema": 1,
+ "id": "m2c_index_sum_byte_factor_member",
+ "description": "The width of a grid in `cell = x + (y * M2C_FIELD(p, u8 *, 0x18))`, a byte member read through m2c's offset macro, written as the member of a record: `x + (y * ((struct { u8 pad0[0x18]; u8 width; } *) p)->width)`. The same byte. IDO -O2 orders the operands of the product and of the sum by how it numbered their values, and a member read is numbered unlike a cast sum (`multu $a0, $a1; addu $t5, $v1, $t4` in the target, both the other way round from the macro, whichever way they are written). Case: the cell lookup of an N64 terrain grid (ido-5.3 -O2 -mips2), 10 -> 0, the last step.",
+ "families": [
+  "m2c_index_sum_byte_factor_member"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 65,
+ "gate": [
+  {
+   "asm_has": [
+    "multu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?P<a>\\b@IDENT@) \\+ \\((?P<b>@IDENT@) \\* M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<o>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*)\\)\\)",
+   "replace": "{a} + ({b} * ((struct { u8 pad0[{o}]; u8 width; } *) {p})->width)"
+  }
+ ],
+ "children": {
+  "all": "m2c_index_sum_byte_factor_member"
+ }
+}

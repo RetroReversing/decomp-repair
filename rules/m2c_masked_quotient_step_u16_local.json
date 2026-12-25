@@ -1,0 +1,73 @@
+{
+ "schema": 1,
+ "id": "m2c_masked_quotient_step_u16_local",
+ "description": "A value (here a quotient) m2c keeps in a word and masks twice, `t = a / b; v = t & 0xFFFF; if (c) { v = (t - 1) & 0xFFFF; }`, written as the halfword local it was: `u16 v; v = a / b; if (c) { v -= 1; }`. IDO 5.3 -O2 narrows the stepped value through a temporary and moves it back (`addiu $a2, $a2, -1; andi $t5, $a2, 0xFFFF; move $a2, $t5`), which no masked word gives, and it converts a u16 to float as an unsigned word, so the dead ladder `if (v < 0) { f += 4294967296.0f; }` m2c reads from `bgez` goes with it. `v -= 1`, not `v--`: the two number uopt's shared values differently. Every other write of the local must be masked too. Case: the cell lookup of an N64 terrain grid, 222 instructions (ido-5.3 -O2 -mips2), the first step of the untouched draft's way from 7293 to 0.",
+ "families": [
+  "m2c_masked_quotient_step_u16_local"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "andi"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)s32 (?P<v>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P<t>@IDENT@) = (?P<q>[^;\\n]+);\\n[ \\t]*(?P=v) = (?P=t) & 0xFFFF;\\n[ \\t]*if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<in>[ \\t]*)(?P=v) = \\((?P=t) (?P<op>[-+]) (?P<k>\\d+)\\) & 0xFFFF;\\n[ \\t]*\\})(?![\\s\\S]*?(?:&(?P=v)\\b|\\b(?P=v) ?(?:\\+\\+|--|[-+*/|^&]=|<<=|>>=)|\\b(?P=v) = (?![^;\\n]* & 0xFFFF;)))",
+   "replace": "{l}u16 {v};"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<q>[^;\\n]+);\\n[ \\t]*(?P<v>@IDENT@) = (?P=t) & 0xFFFF;\\n[ \\t]*if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<in>[ \\t]*)(?P=v) = \\((?P=t) (?P<op>[-+]) (?P<k>\\d+)\\) & 0xFFFF;\\n[ \\t]*\\}(?![\\s\\S]*?(?:&(?P=v)\\b|\\b(?P=v) ?(?:\\+\\+|--|[-+*/|^&]=|<<=|>>=)|\\b(?P=v) = (?![^;\\n]* & 0xFFFF;)))",
+   "where": [
+    {
+     "declared_as": {
+      "group": "v",
+      "type": "s32"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "(?:&{v}\\b|\\b{v} ?(?:\\+\\+|--|[-+*/|^&]=|<<=|>>=)|\\b{v} = (?![^;\\n]* & 0xFFFF;))"
+     }
+    }
+   ],
+   "replace": "{l}{v} = {q};\n{l}if ({c}) {\n{in}{v} {op}= {k};\n{l}}",
+   "drop_unused": [
+    "t"
+   ],
+   "must_vanish": [
+    "t"
+   ]
+  },
+  {
+   "match": "^[ \\t]*if \\((?P<v>@IDENT@) < 0\\) \\{\\n[ \\t]*(?P<f>@IDENT@) \\+= 4294967296\\.0f;\\n[ \\t]*\\}\\n",
+   "where": [
+    {
+     "body_before": {
+      "has": "\\b{v} = [^;\\n]* & 0xFFFF;"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\b{f} = \\(f32\\) {v};"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "(?:&{v}\\b|\\b{v} ?(?:\\+\\+|--|[-+*/|^&]=|<<=|>>=)|\\b{v} = (?![^;\\n]* & 0xFFFF;))"
+     }
+    }
+   ],
+   "replace": "",
+   "companion": true
+  }
+ ],
+ "children": {
+  "all": "m2c_masked_quotient_step_u16_local"
+ }
+}
