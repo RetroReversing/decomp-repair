@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_constant_argument_head_local",
+  "description": "A call `f(x, 0, 0x100, p);` whose third argument is a constant Thumb makes with a shift, where the target loads the second argument between the two halves of the third (`movs r2, #0x80; movs r1, #0; lsls r2, r2, #1`) and ours loads it last. Two causes, each useless alone. Written in the call, GCC 2.96 gives the constant a value of its own set ahead of every argument register, so the zero comes after it in the insn list; set in a local at the function's head, it is propagated back into r2's own load, behind the zero's. And a `void` callee only clobbers r0, so the next call's first argument still counts as depending on ours and `adds r0, rN, #0` is scheduled too early; a callee that returns a word sets r0 and ends that. One child with both. A 222-instruction GBA menu page (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 60 -> 0, where the local alone and the return type alone both stay at 60.",
+  "families": [
+    "thumb_shifted_constant_argument_head_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^,;(){}]+),[ \\t]*(?P<b>\\d|0x[0-9A-Fa-f]{1,2})[ \\t]*,[ \\t]*(?P<k>0x[1-9A-Fa-f][0-9A-Fa-f]{2,6})(?P<rest>(?:,[^,;(){}]+)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^movs r2, #\\S+\\nmovs r1, #\\S+\\nlsls r2, r2, #\\S+\\n[^:]{0,80}?bl {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({a}, {b}, literal_{k}{rest});",
+      "declare": "s32 literal_{k} = {k};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<extern>(?:extern[ \\t]+)?)void(?P<gap>[ \\t]+)@SAME:f@(?P<open>[ \\t]*\\()",
+      "companion": true,
+      "replace": "{extern}s32{gap}{same:f}{open}"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_constant_argument_head_local"
+  }
+}
