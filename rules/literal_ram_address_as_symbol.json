@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "literal_ram_address_as_symbol",
+  "description": "RAM addresses the search left as integers in call arguments, `x == 1 ? lit_800740AC : 0x800740A8` with a local `lit_800740AC` holding the first, written back as the symbols `D_800740AC` and `D_800740A8`; the local, its fence and its assignment go. An integer in a register is shared and hoisted otherwise than a symbol's %hi. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 6355 -> 5910 in a run of rules from 7225 to 0.",
+  "families": [
+    "literal_ram_address_as_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*\\(void\\) ?&lit_800[0-9A-F]{5};\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*u32 lit_800[0-9A-F]{5};\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*lit_(?P<q>800[0-9A-F]{5}) = 0x(?P=q);\\n",
+      "replace": ""
+    },
+    {
+      "match": "\\blit_(?P<a>800[0-9A-F]{5})\\b(?! ?=[^=])",
+      "declare": "extern char D_{a}[];",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "(?P<pre>[?:,] ?)0x(?P<a>800[0-9A-F]{5})(?= ?[:,)])",
+      "declare": "extern char D_{a}[];",
+      "replace": "{pre}D_{a}"
+    }
+  ],
+  "children": {
+    "all": "literal_ram_address_as_symbol"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "call_arms_pick_symbol_local",
+  "description": "One call in both arms of an if/else on a global count, the arms differing only in a string argument, `if (G >= 2) { f(a, b, G, A); } else { f(a, b, G, B); }`: the count and the string picked into locals first, then one call. The target has one `jal` after the join and the count already in its argument register. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 4190 -> 0 with everything else exact.",
+  "families": [
+    "call_arms_pick_symbol_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>@IDENT@) (?P<op>[<>]=?|[=!]=) (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P<f>@IDENT@)\\((?P<head>[^;{}]*,) (?P=g), (?P<c>(?:\\([\\w *]+\\) ?)?)(?P<a>@IDENT@)\\);\\s*\\} else \\{\\s*(?P=f)\\((?P=head) (?P=g), (?P=c)(?P<b>@IDENT@)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:char|u8|s8) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:char|u8|s8) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{ int __count = {g}; void *__pick = __count {op} {n} ? {a} : {b}; {f}({head} __count, __pick); }"
+    }
+  ],
+  "children": {
+    "all": "call_arms_pick_symbol_local"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "split_symbol_low_offset_rejoined",
+  "description": "A pointer local set to a global's address and then used only as `p - 0x5538`, the raw low half of that same global's address (the target forms it from the shared %hi register: `addiu $a0, $s1, %lo(S)` here, `addiu $a0, $s1, -0x5538` there), written as the global's address at each use. The offset form is a wrong address as C. A judge that compares the listing's raw offset can score the wrong form better midway (5910 -> 6315); as the last step it is 2445 -> 0. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "split_symbol_low_offset_rejoined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<s>@IDENT@);\\n(?=[\\s\\S]*?\\b(?P=p) - (?P<k>0x[0-9A-Fa-f]+)[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, (?P<b>\\$\\w+), %lo\\({s}\\)\\n[\\s\\S]*?\\naddiu \\$\\w+, (?P=b), -{k}$"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:p@ - @SAME:k@(?=[,)])",
+      "replace": "&{same:s}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "split_symbol_low_offset_rejoined"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "twice_read_member_local_reread",
+  "description": "A member read into a local and used twice in the call that follows, `v = *(s32 *)(e + 0x24); if (v != 0) { f(a, b, (u8) v, v == 1 ? A : B); }` or `k = *(u16 *)(s + K); f(b, k * 100, k + ..);`, with the member read in place each time (and a narrow cast on the first use dropped). Only where the local's next mention is an assignment or there is none. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2965 -> 0 with everything else exact; 3650 -> 3080 on four sites.",
+  "families": [
+    "twice_read_member_local_reread",
+    "twice_read_member_local_reread_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>\\*\\((?:s32|u32|u16|s16|u8|s8|int) \\*\\) ?\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<l2>[ \\t]*)(?P<h>@IDENT@\\([^(){};]*, ?)(?:\\([us]\\d+\\) ?)?(?P=v)(?P<m>, )(?P=v)(?P<t> [=!]= [^;{}]*\\);\\n[ \\t]*\\})(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v) = |\\Z))",
+      "replace": "{lead}if ({e} != 0) {\n{l2}{h}{e}{m}{e}{t}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>\\*\\((?:s32|u32|u16|s16|u8|s8|int) \\*\\) ?\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\));\\n[ \\t]*(?P<h>@IDENT@\\([^(){};]*, ?)(?P=v)(?P<m> [*+\\-] [^(){};]*, )(?P=v)(?P<t> [*+\\-] [^;{}]*\\);)(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v) = |\\Z))",
+      "replace": "{lead}{h}{e}{m}{e}{t}"
+    }
+  ],
+  "children": {
+    "all": "twice_read_member_local_reread",
+    "each": {
+      "family": "twice_read_member_local_reread_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

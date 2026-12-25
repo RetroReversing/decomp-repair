@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "byte_pair_test_copied_record_kept_alive",
+  "description": "The first arm of an else that tests two bytes of a table's record through locals, `cls = p[K]; v = 0; if (cls < 7) { v = p[K2] == 2; } if (v != 0) { e = A + cls * S;`, as an inline predicate on a copy of the record pointer, with the copy set again from the table before a later call (`q = T[i];`, value unused). cse drops a copy whose last mention falls inside the block it is made in; the later mention keeps `move $a1, $a0; lbu $a0, K($a1)` through cse2, and flow then deletes the store. Neither half scores alone (2975 each). Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2975 -> 0 with both.",
+  "families": [
+    "byte_pair_test_copied_record_kept_alive"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rec>@IDENT@) = (?P<T>@IDENT@)\\[(?P<i>@IDENT@)\\];",
+      "present": true,
+      "replace": "{lead}{rec} = {T}[{i}];"
+    },
+    {
+      "match": "(?P<els>else \\{\\n)(?P<lead>[ \\t]*)(?P<c>@IDENT@) = \\*\\(u8 \\*\\) ?\\(@SAME:rec@ \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P=c) < (?P<n>\\w+)\\) \\{\\n[ \\t]*(?P=v) = \\*\\(u8 \\*\\) ?\\(@SAME:rec@ \\+ (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\) == (?P<m>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=v) != 0\\) \\{\\n(?P<l2>[ \\t]*)(?P<e>@IDENT@) = (?P<A>@IDENT@) \\+ (?P=c) \\* (?P<S>(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<q>\\$\\w+), \\$\\w+(?:, \\$zero)?\\nlbu (?P<r>\\$\\w+), {k}\\((?P=q)\\)\\nsltiu \\$\\w+, (?P=r), "
+        }
+      ],
+      "declare": "unsigned char *__record;",
+      "replace": "{els}{lead}__record = {same:rec};\n{lead}if (__repair_kind_is(__record)) {\n{l2}{e} = {A} + __record[{k}] * {S};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<call>@IDENT@\\([^(){};]*\\));\\n(?=[ \\t]*@IDENT@ = (?:NULL|0);)",
+      "replace": "{lead}__record = {same:T}[{same:i}];\n{lead}{r} = {call};\n",
+      "required": true
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_kind_is\\s*\\(unsigned ",
+    "text": "static __inline__ int __repair_kind_is(unsigned char *p) { int kind = p[{same:k}]; int found = 0; if ((unsigned int) kind < {same:n}) found = p[{same:k2}] == {same:m}; return found; }\n"
+  },
+  "children": {
+    "all": "byte_pair_test_copied_record_kept_alive"
+  }
+}

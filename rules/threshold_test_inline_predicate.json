@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "threshold_test_inline_predicate",
+  "description": "A bound test `if (G >= K)` made through an inline predicate that returns the comparison, `if (at_least(G, K))`: the inlined result is a value, so GCC sets it (`slti; xori 1; beqz`) where the plain test branches on the slti alone. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 3150 -> 0 with everything else exact.",
+  "families": [
+    "threshold_test_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:\\} else )?)if \\((?P<g>[A-Za-z_][\\w.>\\-]*) >= (?P<lit>(?:0x)?(?P<k>[0-9A-Fa-f]+))\\)",
+      "where": [
+        {
+          "asm_matches": "^slti (?P<x>\\$\\w+), \\$\\w+, (?:0x)?{k}\\nxori (?P<y>\\$\\w+), (?P=x), (?:0x)?1\\nbeqz (?P=y), "
+        }
+      ],
+      "replace": "{lead}if (__repair_at_least({g}, {lit}))"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_at_least\\s*\\(int ",
+    "text": "static __inline__ int __repair_at_least(int value, int bound) { return value >= bound; }\n"
+  },
+  "children": {
+    "all": "threshold_test_inline_predicate"
+  }
+}

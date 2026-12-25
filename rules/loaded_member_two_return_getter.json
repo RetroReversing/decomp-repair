@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "loaded_member_two_return_getter",
+  "description": "A pointer member loaded into a saved local, `s = *(u8 **)(p + K);`, where the target tests it first (`lw $v0, K($a0); beqz $v0; move $s0, $zero; move $s0, $v0`): an inline getter with two returns, `if (p->m != NULL) return p->m; return NULL;`. A guard written in the function, `s = NULL; if (p->m != NULL) s = p->m;`, leaves the load and copy elsewhere. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2975 -> 0 with everything else exact.",
+  "families": [
+    "loaded_member_two_return_getter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?:\\([\\w ]+\\*+\\) ?)?\\*\\((?P<t>[\\w ]+\\*) ?\\*\\) ?\\((?P<b>@IDENT@) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), {k}\\(\\$\\w+\\)\\nbeqz (?P=r), \\S+\\n(?:addu|move) (?P<d>\\$s\\d), \\$zero(?:, \\$zero)?\\n(?:addu|move) (?P=d), (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}{s} = ({t}) __repair_member_or_null((char *) {b}, {k});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_member_or_null\\s*\\(char ",
+    "text": "static __inline__ void *__repair_member_or_null(char *p, int at) { if (*(void **) (p + at) != 0) return *(void **) (p + at); return 0; }\n"
+  },
+  "children": {
+    "all": "loaded_member_two_return_getter"
+  }
+}

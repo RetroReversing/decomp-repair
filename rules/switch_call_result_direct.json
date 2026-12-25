@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "switch_call_result_direct",
+  "description": "A call's result kept in a local only to switch on it, `r = f(13); switch (r) {`, written `switch (f(13)) {`, where the local's next mention is an assignment or there is none: the switch value then has a register of its own instead of the local's. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2880 -> 0 with everything else exact.",
+  "families": [
+    "switch_call_result_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>@IDENT@\\([^(){};]*\\));\\n[ \\t]*switch \\((?P=v)\\) \\{(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*(?:\\b(?P=v) = |\\Z))",
+      "replace": "{lead}switch ({call}) {"
+    }
+  ],
+  "children": {
+    "all": "switch_call_result_direct"
+  }
+}

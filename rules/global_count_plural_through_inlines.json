@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "global_count_plural_through_inlines",
+  "description": "A count global printed with its plural letter, `k = 0; if (G >= 2) { k = 0x73; } f(.., G, k);`, with the count read through an inline getter into a local and the letter picked by an inline that takes it: the two copies (getter result, local) leave `lw $v0, G; move $a2, $v0; slti $v0, $a2, 2`, which one read, or one copy, does not. Case: a 525-instruction N64 announcement formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 4775 -> 4670 in a run of rules from 7225 to 0.",
+  "families": [
+    "global_count_plural_through_inlines"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\s*if \\((?P<g>@IDENT@) >= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P=v) = (?P<c>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*(?P<f>@IDENT@)\\((?P<head>[^;{}]*,) (?P=g), (?P=v)\\);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<a>\\$\\w+), %lo\\(\\w+\\)\\(\\$\\w+\\)\\n(?:addu|move) (?P<b>\\$\\w+), (?P=a)(?:, \\$zero)?\\nslti \\$\\w+, (?P=b), "
+        }
+      ],
+      "replace": "{lead}{ int __count = __repair_read_{g}(); {f}({head} __count, __repair_plural(__count, {n}, {c})); }"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_read_{same:g}\\s*\\(void\\)",
+    "text": "static __inline__ int __repair_read_{same:g}(void) { return {same:g}; }\nstatic __inline__ int __repair_plural(int count, int from, int letter) { return count >= from ? letter : 0; }\n"
+  },
+  "children": {
+    "all": "global_count_plural_through_inlines"
+  }
+}
