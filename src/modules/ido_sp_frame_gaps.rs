@@ -648,7 +648,7 @@ fn saved_register(name: &str) -> usize {
 }
 
 /// While `cursor` is inside a word, takes the next `u16`/`u8` filler that goes there and still leaves room (`keeps`).
-fn pack(block: &mut String, left: &mut Vec<&Local>, mut cursor: usize, mut beside: usize, keeps: impl Fn(usize) -> bool) {
+fn pack(block: &mut String, left: &mut Vec<&Local>, mut cursor: usize, mut beside: usize, keeps: impl Fn(usize) -> bool) -> usize {
     while cursor % 4 != 0 {
         let first = |want: &dyn Fn(usize) -> bool| {
             left.iter().enumerate().find_map(|(k, filler)| {
@@ -663,11 +663,18 @@ fn pack(block: &mut String, left: &mut Vec<&Local>, mut cursor: usize, mut besid
         block.push_str(&left.remove(k).line);
         cursor = low;
     }
+    cursor
 }
 
 /// The declarations with every hole above a local's home (`offset`, highest first) filled from the top down by
 /// `fillers`, by a pad where none fits, and how many fillers took one. The fillers left over follow.
 pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: &Pads) -> Option<(String, usize)> {
+    filled_to(sp, fillers, top, pads, false)
+}
+
+/// `filled`; `dense` also gives the bytes that only a 64-bit local's alignment leaves open to a filler that fits there.
+/// The homes with a name are the same either way: the frame below them is shorter by what went in.
+pub(super) fn filled_to(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: &Pads, dense: bool) -> Option<(String, usize)> {
     let mut left: Vec<&Local> = fillers.iter().collect();
     let (mut block, mut above) = (String::new(), top);
     // The size of the local declared just above the hole being filled.
@@ -676,7 +683,11 @@ pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: 
     for local in sp {
         let home = local.offset?;
         if let (Some(mut cursor), Some(size), Some(align)) = (above, local.size(), local.align()) {
-            while place(cursor, size, align).is_some_and(|at| at > home) {
+            if dense {
+                // the bytes left in the word above go first: a word declared now would lose them
+                cursor = pack(&mut block, &mut left, cursor, beside, |low| place(low, size, align).is_some_and(|at| at >= home));
+            }
+            while place(cursor, size, align).is_some_and(|at| at > home || dense && at == home && cursor > home + size) {
                 let fits = |filler: &&Local| {
                     let low = place(cursor, filler.size()?, filler.align()?)?;
                     (place(low, size, align)? >= home).then_some(low)
@@ -699,7 +710,7 @@ pub(super) fn filled(sp: &[Local], fillers: &[Local], top: Option<usize>, pads: 
                     cursor = low;
                     continue;
                 }
-                if cursor - home <= MAX_GAP {
+                if cursor - home <= MAX_GAP && place(cursor, size, align) != Some(home) {
                     if let Some(fix) = pad_fix(cursor, size, align, home).or_else(|| tail_fix(local, home)) {
                         block.push_str(&pads.above(local, &fix, cursor));
                     }
