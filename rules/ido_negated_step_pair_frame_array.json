@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "ido_negated_step_pair_frame_array",
+  "description": "Two float loops walk from the negated step (`x = -dx; y = -dy; while (x <= lim && i != 4) { .. x += dx; }`, then the same on y), and the target keeps both negations in the frame, the first ABOVE the second (`neg.s; swc1 0x24($sp)` then `neg.s; swc1 0x20($sp)`), each read back at once. As plain locals the negations are IDO's own temporaries and the first always gets the lower slot, whatever the order of declarations and statements: only stack rows are left. The game kept them in a local array: `pair[1] = -dx; x = pair[1]; pair[0] = -dy; y = pair[0];`, with the first loop's entry test reading the element (`if (pair[1] <= lim) do { .. } while (..)`; the `while` form reads x and loses the target's code, 30 rows). The parameters' three unwritten temporary slots go with them, so the array of 6 words fills the same frame. Case: a 94-instruction N64 leaf that builds a 4x4 cell mask (IDO 5.3 -O2 -mips2): 3 -> 0; the array without the entry test 24, with 2, 4, 5, 7 or 8 elements 5 to 12, either element alone 2 or 5. First site: the `while`; second: a loop already guarded by an `if`.",
+  "families": [
+    "ido_negated_step_pair_frame_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P<a>@IDENT@)[ \\t]*;(?P<mid>[^{}]*?)^(?P<leadb>[ \\t]*)(?P<y>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P<b>@IDENT@)[ \\t]*;(?P<gap>[^{}]*?)^(?P<leadw>[ \\t]*)while[ \\t]*\\([ \\t]*(?P<par>\\(?)(?P=x)[ \\t]*<=[ \\t]*(?P<lim>[^()&|;{}]+?)\\)?[ \\t]*&&[ \\t]*\\(?(?P<i>@IDENT@)[ \\t]*!=[ \\t]*(?P<n>[1-9][0-9]*)\\)?[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "nearest": "^[ \\t]*{i}[ \\t]*=[ \\t]*(?P<zero>0)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s (?P<ra>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=ra), 0x(?P<ha>\\w*)4\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=ha)4\\(\\$sp\\)$[\\s\\S]*?^neg\\.s (?P<qa>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=qa), 0x(?P=ha)0\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=ha)0\\(\\$sp\\)$|^neg\\.s (?P<rb>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=rb), 0x(?P<hb>\\w*)C\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=hb)C\\(\\$sp\\)$[\\s\\S]*?^neg\\.s (?P<qb>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=qb), 0x(?P=hb)8\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=hb)8\\(\\$sp\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "gap",
+            "word": "{x}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "declare": "f32 spill_pair[6];",
+      "replace": "{lead}spill_pair[1] = -{a};\n{lead}{x} = spill_pair[1];{mid}{leadb}spill_pair[0] = -{b};\n{leadb}{y} = spill_pair[0];{gap}{leadw}if (spill_pair[1] <= {lim}) {\n{leadw}do {{body}} while (({x} <= {lim}) && ({i} != {n}));\n{leadw}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P<a>@IDENT@)[ \\t]*;(?P<mid>[^{}]*?)^(?P<leadb>[ \\t]*)(?P<y>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P<b>@IDENT@)[ \\t]*;(?P<gap>[^{}]*?)^(?P<leadw>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*<=[ \\t]*(?P<lim>[^()&|;{}]+?)[ \\t]*\\)(?P<open>\\s*(?:\\{\\s*)?(?:do\\b|@IDENT@:))",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s (?P<ra>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=ra), 0x(?P<ha>\\w*)4\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=ha)4\\(\\$sp\\)$[\\s\\S]*?^neg\\.s (?P<qa>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=qa), 0x(?P=ha)0\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=ha)0\\(\\$sp\\)$|^neg\\.s (?P<rb>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=rb), 0x(?P<hb>\\w*)C\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=hb)C\\(\\$sp\\)$[\\s\\S]*?^neg\\.s (?P<qb>\\$\\w+), \\$\\w+$[\\s\\S]*?^swc1 (?P=qb), 0x(?P=hb)8\\(\\$sp\\)$[\\s\\S]*?^lwc1 \\$\\w+, 0x(?P=hb)8\\(\\$sp\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "gap",
+            "word": "{x}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "declare": "f32 spill_pair[6];",
+      "replace": "{lead}spill_pair[1] = -{a};\n{lead}{x} = spill_pair[1];{mid}{leadb}spill_pair[0] = -{b};\n{leadb}{y} = spill_pair[0];{gap}{leadw}if (spill_pair[1] <= {lim}){open}"
+    }
+  ],
+  "children": {
+    "all": "ido_negated_step_pair_frame_array"
+  }
+}
