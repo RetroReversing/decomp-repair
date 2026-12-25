@@ -720,7 +720,7 @@ impl Loops<'_> {
 
 impl Live {
     fn after_loop(&self, s: &S) -> Option<Names> {
-        self.loops.iter().find(|(l, _)| l == s).map(|(_, n)| n.clone())
+        self.loops.get(&(s as *const S as usize)).cloned()
     }
     fn at_label(&self, l: &str) -> Option<&Names> {
         self.labels.get(l)

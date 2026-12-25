@@ -370,7 +370,7 @@ fn share_counters(body: &mut Vec<S>, cx: &Cx, params: &[Var], keep: &Names) {
         if to == *n {
             continue;
         }
-        let live = Live::of(&plain_loops(body.clone()));
+        let live = Live::with(&plain_loops(body.clone()), true);
         if live.clash.contains(&(n.clone(), to.clone())) || live.clash.contains(&(to.clone(), n.clone())) {
             continue;
         }
@@ -779,6 +779,10 @@ fn after_call(body: &mut Vec<S>, cx: &Cx, steps: &BTreeSet<(String, i64)>) {
 }
 
 pub struct Prepared {
+    /// What the source reads in memory, which locals are there, and what it does.
+    shared: Vec<i64>,
+    arrays: Names,
+    traces: Vec<tree_run::Trace>,
     /// Locals that hold the address of one element, and stay.
     held: Names,
     /// Symbols the target reads by their own address.
@@ -871,7 +875,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
             }
         }
     }
-    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named, held: Names::new() })
+    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -1329,6 +1333,44 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     good.then_some((text?, body, layout))
 }
 
+/// Globals where their names say, the others and the locals in memory far apart.
+fn placed(p: &Prepared, n: &str) -> i64 {
+    p.places.get(n).copied().or(address_of_name(n)).unwrap_or_else(|| {
+        if let (Some(at), true) = (stack_offset(n), p.cx.vars.contains_key(n)) {
+            return 0x7000_0000 + at;
+        }
+        let h = n.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ b as u64);
+        0x1000_0000 + (h % 0x7FFF) as i64 * 0x8000
+    })
+}
+
+/// What the source does on each made-up memory. False when that can't be told: then no child can be checked.
+fn trace(p: &mut Prepared) -> bool {
+    let mut shared: Vec<i64> = vec![];
+    each_expr(&p.original, &mut |e| {
+        if let E::Id(n) = e {
+            if !p.cx.is_local(n) && p.cx.name_type(n).map_or(false, |t| t.func.is_none()) && !shared.contains(&placed(p, n)) {
+                shared.push(placed(p, n));
+            }
+        }
+    });
+    let mut arrays: BTreeSet<String> = p.keep.clone();
+    arrays.extend(p.cx.vars.iter().filter(|v| !v.1.dims.is_empty() || p.cx.unit.record(v.1).is_some()).map(|v| v.0.clone()));
+    let place = |n: &str| placed(p, n);
+    let in_memory = |n: &str| arrays.contains(n);
+    let old = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
+    let mut traces = vec![];
+    for seed in 0..SEEDS {
+        let Some(t) = tree_run::run(&old, seed, &shared, 6000) else { return false };
+        traces.push(t);
+    }
+    (p.shared, p.arrays, p.traces) = (shared, arrays, traces);
+    true
+}
+
+/// How many made-up memories a child is tried on.
+const SEEDS: u64 = 8;
+
 /// Whether the child does what the source does on a few made-up memories. False too when that can't be told.
 fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
     let mut vars = p.cx.vars.clone();
@@ -1351,36 +1393,15 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
         unit.globals.insert(n.clone(), t.clone());
     }
     let new = Cx { unit, vars, func_params: p.cx.func_params.clone() };
-    // globals where their names say, the others and the locals in memory far apart
-    let place = |n: &str| {
-        p.places.get(n).copied().or(address_of_name(n)).unwrap_or_else(|| {
-            if let (Some(at), true) = (stack_offset(n), p.cx.vars.contains_key(n)) {
-                return 0x7000_0000 + at;
-            }
-            let h = n.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ b as u64);
-            0x1000_0000 + (h % 0x7FFF) as i64 * 0x8000
-        })
-    };
-    let mut shared: Vec<i64> = vec![];
-    each_expr(&p.original, &mut |e| {
-        if let E::Id(n) = e {
-            if !p.cx.is_local(n) && p.cx.name_type(n).map_or(false, |t| t.func.is_none()) && !shared.contains(&place(n)) {
-                shared.push(place(n));
-            }
-        }
-    });
-    let mut arrays: BTreeSet<String> = p.keep.clone();
-    arrays.extend(p.cx.vars.keys().filter(|n| layout.merged.contains(*n)).cloned());
-    arrays.extend(p.cx.vars.iter().filter(|v| !v.1.dims.is_empty() || p.cx.unit.record(v.1).is_some()).map(|v| v.0.clone()));
-    let in_memory = |n: &str| arrays.contains(n);
-    let old = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
+    let place = |n: &str| placed(p, n);
+    let shared = &p.shared;
+    let in_memory = |n: &str| p.arrays.contains(n);
     let new = tree_run::Setting { cx: &new, params: &p.func.params, body, addresses: &place, in_memory: &in_memory };
     let mut ended = 0;
-    for seed in 0..8 {
-        let (a, b) = (tree_run::run(&old, seed, &shared, 6000), tree_run::run(&new, seed, &shared, 9000));
-        if std::env::var("DBG").is_ok() { eprintln!("{seed}: {} {:?} {:?}", matches!((&a, &b), (Some(a), Some(b)) if tree_run::same(a, b)), a, b); }
-        let (Some(a), Some(b)) = (a, b) else { return false };
-        if !tree_run::same(&a, &b) {
+    for seed in 0..SEEDS {
+        let (a, b) = (&p.traces[seed as usize], tree_run::run(&new, seed, shared, 9000));
+        let Some(b) = b else { return false };
+        if !tree_run::same(a, &b) {
             return false;
         }
         ended += 1;
@@ -1484,6 +1505,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let asm: String = asm.iter().collect();
     let mut out: Vec<(Text, Text)> = vec![];
     let Some(mut p) = prepare(source, header, &name, &asm) else { return out };
+    let mut looped = false;
+    each(&structure(p.body.clone()), &mut |s| looped |= matches!(s, S::Loop(_)));
+    if !looped || !trace(&mut p) {
+        return out;
+    }
     let body = loops(&mut p, false, false, false);
     let walked = loops(&mut p, true, true, false);
     let held = loops(&mut p, false, true, false);

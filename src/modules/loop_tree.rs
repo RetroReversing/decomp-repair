@@ -806,8 +806,11 @@ fn lift_first(c: &mut E, cx: &Cx) -> Option<S> {
 #[derive(Default)]
 pub struct Live {
     pub labels: BTreeMap<String, Names>,
-    /// Each loop with the names read after it.
-    pub loops: Vec<(S, Names)>,
+    /// The names read after each loop, by where the loop is in memory: for the tree this was made of, unchanged.
+    pub loops: BTreeMap<usize, Names>,
+    /// What each loop's top reads, so far.
+    tops: BTreeMap<usize, Names>,
+    pairs: bool,
     /// Assignments whose value nothing reads, by number in order of `each`.
     pub dead: BTreeSet<usize>,
     /// Pairs of names where the second still holds a value that is read later when the first is written.
@@ -825,18 +828,34 @@ fn reads(e: &E, out: &mut Names) {
 }
 
 impl Live {
-    /// `address`: names whose address is taken, always read.
     pub fn of(body: &[S]) -> Live {
-        let mut l = Live::default();
+        Live::with(body, false)
+    }
+    /// `pairs`: `clash` too.
+    pub fn with(body: &[S], pairs: bool) -> Live {
+        let mut l = Live { pairs, ..Live::default() };
+        let mut settled = false;
         for _ in 0..12 {
             let was = l.labels.clone();
             l.loops.clear();
             l.dead.clear();
             let n = size(body);
             l.list(body, Names::new(), &Names::new(), &Names::new(), n);
-            if was == l.labels {
+            settled = was == l.labels;
+            if settled {
                 break;
             }
+        }
+        if !settled {
+            // jumps it couldn't follow to the end: everything may be read
+            l.dead.clear();
+            let mut all = Names::new();
+            each_expr(body, &mut |e| {
+                if let E::Id(n) = e {
+                    all.insert(n.clone());
+                }
+            });
+            l.loops.values_mut().for_each(|x| x.extend(all.iter().cloned()));
         }
         l
     }
@@ -857,7 +876,9 @@ impl Live {
             S::Expr(E::Asg("=", a, b)) if matches!(**a, E::Id(_)) => {
                 let E::Id(n) = &**a else { unreachable!() };
                 let mut l = out;
-                self.clash.extend(l.iter().filter(|x| *x != n && **b != id(x)).map(|x| (n.clone(), x.clone())));
+                if self.pairs {
+                    self.clash.extend(l.iter().filter(|x| *x != n && **b != id(x)).map(|x| (n.clone(), x.clone())));
+                }
                 if !l.remove(n) {
                     self.dead.insert(at);
                 }
@@ -865,7 +886,9 @@ impl Live {
             }
             S::Expr(E::Asg(_, a, b)) if matches!(**a, E::Id(_)) => {
                 let E::Id(n) = &**a else { unreachable!() };
-                self.clash.extend(out.iter().filter(|x| *x != n).map(|x| (n.clone(), x.clone())));
+                if self.pairs {
+                    self.clash.extend(out.iter().filter(|x| *x != n).map(|x| (n.clone(), x.clone())));
+                }
                 if !out.contains(n) {
                     self.dead.insert(at);
                     return read(b, out);
@@ -890,11 +913,9 @@ impl Live {
                 read(c, l)
             }
             S::Loop(b) => {
-                match self.loops.iter_mut().find(|x| x.0 == *s) {
-                    Some(x) => x.1.extend(out.iter().cloned()),
-                    None => self.loops.push((s.clone(), out.clone())),
-                }
-                let mut top = Names::new();
+                let me = s as *const S as usize;
+                self.loops.entry(me).or_default().extend(out.iter().cloned());
+                let mut top = self.tops.get(&me).cloned().unwrap_or_default();
                 let dead = self.dead.clone();
                 loop {
                     // what an unfinished round takes for unread doesn't count
@@ -905,6 +926,7 @@ impl Live {
                     }
                     top.extend(l);
                 }
+                self.tops.insert(me, top.clone());
                 top
             }
             S::Do(b, _) => {
