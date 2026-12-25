@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "cpp_tested_virtual_calls_as_methods",
+  "description": "m2c's virtual calls through a table of `{s16 delta; s16 index; fn}` entries whose result is tested, `if ((o != NULL) && (t = M2C_FIELD(o, M2C_UNK **, V), (M2C_FIELD(t, s32 (**)(void *, s32, void *), N + 4)(M2C_FIELD(t, s16 *, N) + o, x, t) != 0)))`, written as the C++ calls they were, `((__VirtualT_V *) o)->vN(x) != 0`, on a class whose table pointer stands at V and whose methods are named for their entry's offset. The trailing `t` is not an argument: the table's register is live at the call and m2c counts it. The calls on objects embedded at K of a record, `.. + p + K, x, t)`, tested or with the result dropped, are taken with it, through the object's address. For NCC profiles only, and no call that passes a float (the methods take `...`). cpp_vtable_slot_calls_as_virtual takes the calls whose result is dropped on objects of their own, cpp_float_virtual_calls_on_member_object those whose float result is used. Case: a 470-instruction N64 stage update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 3393 -> 2038.",
+  "families": [
+    "cpp_tested_virtual_calls_as_methods"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<t>\\b\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<v>[0-9A-F]+)\\)(?:, (?P<b>\\(?)|;[ \\t]*\\n(?P<i>[ \\t]*if \\(+))M2C_FIELD\\((?P=t), s32 \\(\\*\\*\\)\\(void \\*, (?:s32|u32)(?:, void \\*)?\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P=o), (?P<a>[^;{}\\n]*?)(?:, (?P=t))?\\)(?= [!=]= )",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{b}{i}((__VirtualT_{v} *) {o})->v{n}({a})",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<w>[0-9A-F]+)\\);[ \\t]*\\n(?P<mid>(?:[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?[ \\t]*if \\()M2C_FIELD\\((?P=t), s32 \\(\\*\\*\\)\\(void \\*, (?:s32|u32)(?:, void \\*)?\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+), (?P<a>[^;{}\\n]*?)(?:, (?P=t))?\\)(?= [!=]= )",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{o}"
+          }
+        }
+      ],
+      "replace": "{mid}((__VirtualT_{same:v} *) ({o} + {=hex(w) - 0x{same:v}:x}))->v{n}({a})",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>\\w+) = M2C_FIELD\\((?P<o>\\w+), M2C_UNK \\*\\*, 0x(?P<w>[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=t), M2C_UNK \\(\\*\\*\\)\\((?![^()\\n]*\\bf(?:32|64)[,)])void \\*[\\w *,]*\\), 0x(?P<f>[0-9A-F]+)\\)\\(M2C_FIELD\\((?P=t), s16 \\*, 0x(?P<n>[0-9A-F]+)\\) \\+ (?P=o) \\+ 0x(?P<k>[0-9A-F]+)(?:, (?P<a>[^;{}\\n]*?))?(?:, (?P=t))?\\);",
+      "where": [
+        {
+          "number_holds": "hex(f) == hex(n) + 4 && hex(n) % 8 == 0 && hex(n) >= 8 && hex(n) <= 320"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x{n}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{i}((__VirtualT_{same:v} *) ({o} + {=hex(w) - 0x{same:v}:x}))->v{n}({a});",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __VirtualT_{same:v} {\n    u8 pad[0x{same:v}];\n    virtual s32 v8(...); virtual s32 v10(...); virtual s32 v18(...); virtual s32 v20(...); virtual s32 v28(...);\n    virtual s32 v30(...); virtual s32 v38(...); virtual s32 v40(...); virtual s32 v48(...); virtual s32 v50(...);\n    virtual s32 v58(...); virtual s32 v60(...); virtual s32 v68(...); virtual s32 v70(...); virtual s32 v78(...);\n    virtual s32 v80(...); virtual s32 v88(...); virtual s32 v90(...); virtual s32 v98(...); virtual s32 vA0(...);\n    virtual s32 vA8(...); virtual s32 vB0(...); virtual s32 vB8(...); virtual s32 vC0(...); virtual s32 vC8(...);\n    virtual s32 vD0(...); virtual s32 vD8(...); virtual s32 vE0(...); virtual s32 vE8(...); virtual s32 vF0(...);\n    virtual s32 vF8(...); virtual s32 v100(...); virtual s32 v108(...); virtual s32 v110(...); virtual s32 v118(...);\n    virtual s32 v120(...); virtual s32 v128(...); virtual s32 v130(...); virtual s32 v138(...); virtual s32 v140(...);\n};\n\n{type}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_tested_virtual_calls_as_methods"
+  }
+}

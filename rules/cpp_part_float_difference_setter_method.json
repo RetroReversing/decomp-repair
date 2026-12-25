@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "cpp_part_float_difference_setter_method",
+  "description": "A difference or sum of a record's float and a local stored in an object embedded in the record, `t = q; (t + S)->m = t->b - x;`, written with the classes' inline methods, `q->part.set(q->get_b() - x)`. ncc then forms the embedded object's address by itself (`addiu $v0, $v1, 0x6D0; swc1 $f6, 0x170($v0)`, where the plain store folds it, `0x840($v0)`), and the float registers of the statements after it follow. The target must keep the address and the store's offset apart. For NCC profiles only. cpp_field_difference_nested_setter_methods is the shape whose second operand is a field of the same record, passed to a call before. Case: a 470-instruction N64 stage update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 347 -> 48.",
+  "families": [
+    "cpp_part_float_difference_setter_method"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) = (?P<g>[^;{}\\n]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\((?P=t) \\+ 0x(?P<s>[0-9A-F]+)\\), f32 \\*, 0x(?P<m>[0-9A-F]+)\\) = (?:\\(f32\\) )?\\(M2C_FIELD\\((?P=t), f32 \\*, 0x(?P<b>[0-9A-F]+)\\) (?P<op>[-+]) (?P<x>\\w+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P<q>\\$\\w+), 0x{s}\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?swc1 \\$\\w+, 0x{m}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((__Owner_{s} *) {g})->part.set_{m}(((__Owner_{s} *) {g})->get_{b}() {op} {x});",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<type>[ \\t]*\\w[^\\n]*)",
+      "replace": "struct __Setter_{same:s} { void set_{same:m}(f32 v) { *(f32 *) ((u8 *) this + 0x{same:m}) = v; } };\nstruct __Owner_{same:s} {\n    u8 pad[0x{same:s}];\n    __Setter_{same:s} part;\n    f32 get_{same:b}() { return *(f32 *) ((u8 *) this + 0x{same:b}); }\n};\n\n{type}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "cpp_part_float_difference_setter_method"
+  }
+}

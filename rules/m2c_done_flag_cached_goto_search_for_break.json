@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_done_flag_cached_goto_search_for_break",
+  "description": "m2c's search of a table under a global `done` flag, the flag kept in a local across the search: `c = FLAG; if (c == 0) { i = 0; x = 0; if (N > 0) { loop: e = ..(b + x)..; if (T) { FOUND FLAG = 1; c = 1; } else { i += 1; x += 4; if (i >= N) { c = FLAG; } else { goto loop; } } } } if (c == 0)`, written as the source's `if (FLAG == 0) { for (i = 0; i < N; i++) { e = ..(b + i * 4)..; if (T) { FOUND FLAG = 1; break; } } } if (FLAG == 0)`. IDO makes the local and the stepped offset itself: the flag is read again after a loop with calls and is known to be 1 on the arm that broke out. Case: a 470-instruction N64 stage update of a C++ game (ido-7.1-ncc -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): 2038 -> 557.",
+  "families": [
+    "m2c_done_flag_cached_goto_search_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<c>\\w+) = (?P<g>\\w+);[ \\t]*\\n(?P=i0)if \\((?P=c) == 0\\) \\{[ \\t]*\\n(?P<i1>[ \\t]*)(?P<n>\\w+) = 0;[ \\t]*\\n[ \\t]*(?P<x>\\w+) = 0;[ \\t]*\\n[ \\t]*if \\((?P<cnt>[^;{}\\n]+) > 0\\) \\{[ \\t]*\\n(?P<l>\\w+):[ \\t]*\\n(?P<i2>[ \\t]*)(?P<e1>[^;{}\\n]*)\\b(?P=x)\\b(?P<e2>[^;{}\\n]*;)[ \\t]*\\n[ \\t]*if \\((?P<test>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<found>(?:(?!\\b(?:goto|break|continue|return)\\b|[{}])[\\s\\S])*?\\n)(?P<i3>[ \\t]*)(?P=g) = (?P<one>\\w+);[ \\t]*\\n[ \\t]*(?P=c) = [^;{}\\n]+;[ \\t]*\\n(?P=i2)\\} else \\{[ \\t]*\\n[ \\t]*(?P=n) \\+= 1;[ \\t]*\\n[ \\t]*(?P=x) \\+= (?P<sz>\\w+);[ \\t]*\\n[ \\t]*if \\((?P=n) >= (?P=cnt)\\) \\{[ \\t]*\\n[ \\t]*(?P=c) = (?P=g);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=l);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=i0)\\}[ \\t]*\\n(?P=i0)if \\((?P=c) == 0\\)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{x}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "x"
+      ],
+      "required": true,
+      "replace": "{i0}if ({g} == 0) {\n{i1}for ({n} = 0; {n} < {cnt}; {n}++) {\n{i2}{e1}({n} * {sz}){e2}\n{i2}if ({test}) {\n{found}{i3}{g} = {one};\n{i3}break;\n{i2}}\n{i1}}\n{i0}}\n{i0}if ({g} == 0)"
+    }
+  ],
+  "children": {
+    "all": "m2c_done_flag_cached_goto_search_for_break"
+  }
+}
