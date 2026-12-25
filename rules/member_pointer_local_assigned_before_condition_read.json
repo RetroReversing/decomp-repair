@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "member_pointer_local_assigned_before_condition_read",
+  "description": "A member read through a pointer member in a condition, `if ((o->ctx->limit - x) < 1.0f)`, where the function keeps that pointer in a local elsewhere (`c = o->ctx;`): assigned to the local just before and read through it, `c = o->ctx; if ((c->limit - x) < 1.0f)`. The load then takes `$v0` as the local's other uses do, not a temporary, and every later temporary moves with it. Case: a 269-instruction N64 stage object state machine (IDO 7.1 -O2), 100 -> 0.",
+  "families": [
+    "member_pointer_local_assigned_before_condition_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<first>[ \\t]*(?P<c>@IDENT@) = (?P<o>@IDENT@)->(?P<m>@IDENT@);\\n)(?P<mid>[\\s\\S]*?\\n)(?P<ws>[ \\t]*)(?P<head>if \\([^\\n{};]*?)(?P=o)->(?P=m)->",
+      "replace": "{first}{mid}{ws}{c} = {o}->{m};\n{ws}{head}{c}->"
+    }
+  ],
+  "children": {
+    "all": "member_pointer_local_assigned_before_condition_read"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "record_copy_words_argument_behind_two",
+  "description": "A 64-byte record passed by value behind two words, written as the copy loop's own record copy into a frame array and the array's words passed on: `*(Blk *)sp = *(Blk *)p; sp[0x11] = ((s32 *) p)[0xF]; f(m, i, sp[2], sp[3]);`. The copy is the outgoing argument area (`lw $at; sw $at` in IDO's three-word loop to `$sp + 8`, then `lw $a2, 8($sp); lw $a3, 0xC($sp)`), so it was `f(m, i, *(BlockArg *) p);`: the copy and the frame array go and the callee's word prototype opens to `f()`. m2c_block_argument_by_value is the M2C_MEMCPY_ALIGNED spelling of the same call; this is the spelling a lift or an agent leaves once that macro is gone. Case: a 96-instruction N64 matrix getter (ido-5.3 -O2 -mips2), 1980 -> 0 (the copy's source pointer is an assignment just above, folded into the argument).",
+  "families": [
+    "record_copy_words_argument_behind_two"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<e>[^;{}=]+);\\s*\\*\\(@IDENT@ \\*\\) ?(?P<b>@IDENT@)(?: \\+ 8)? = \\*\\(@IDENT@ \\*\\) ?(?P=s);\\s*(?P=b)\\[0x11\\] = \\(\\(s32 \\*\\) ?(?P=s)\\)\\[0xF\\];\\s*(?P<call>(?:[^;{}=]+ = )?(?P<f>@IDENT@)\\((?P<a>[^;{}()]+, [^;{}(),]+), )(?P=b)\\[2\\], (?P=b)\\[3\\]\\);",
+      "drop_unused": [
+        "b",
+        "s"
+      ],
+      "replace": "{lead}{call}*(BlockArg *) ({e}));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(@IDENT@ \\*\\) ?(?P<b>@IDENT@)(?: \\+ 8)? = \\*\\(@IDENT@ \\*\\) ?(?P<s>@IDENT@);\\s*(?P=b)\\[0x11\\] = \\(\\(s32 \\*\\) ?(?P=s)\\)\\[0xF\\];\\s*(?P<call>(?:[^;{}=]+ = )?(?P<f>@IDENT@)\\((?P<a>[^;{}()]+, [^;{}(),]+), )(?P=b)\\[2\\], (?P=b)\\[3\\]\\);",
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{lead}{call}*(BlockArg *) {s});"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*s32 sp\\[0x1[0-9A-F]\\];[ \\t]*\\n(?![\\s\\S]*\\bsp\\b(?!\\s*(?:=\\s*\\*\\(|\\[0x11\\] = |\\[2\\], sp\\[3\\]|\\[3\\]\\);)))",
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+@SAME:f@)\\([^,();]+, [^,();]+, [^,();]+, [^,();]+\\);",
+      "replace": "{head}();"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bBlockArg\\s*;",
+    "text": "typedef union { s32 w[16]; long long align; } BlockArg;\n"
+  },
+  "children": {
+    "all": "record_copy_words_argument_behind_two"
+  }
+}
